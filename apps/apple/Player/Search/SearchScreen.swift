@@ -623,6 +623,10 @@ private struct TitleRow: View {
 }
 
 /// A video of In the transcript: poster, title, its library, length and how many lines matched.
+/// Whether a transcript video's line shows its count: a video found by its search document whose
+/// lines the home could not count says no count, never "Matches: 0".
+func showsMatchCount(_ matches: Int) -> Bool { matches > 0 }
+
 private struct TranscriptHeader: View {
     let hit: SearchVideo
     let poster: URL
@@ -637,7 +641,9 @@ private struct TranscriptHeader: View {
                     .font(.maktabaBody(15, weight: .medium, relativeTo: .subheadline))
                     .foregroundStyle(Color.mktText)
                 Group {
-                    if sub.isEmpty { matches } else { Text("\(Text(verbatim: sub)) · \(matches)", tableName: "Search", comment: "Transcript video details and match count") }
+                    if !showsMatchCount(hit.matches) {
+                        if !sub.isEmpty { Text(verbatim: sub) }
+                    } else if sub.isEmpty { matches } else { Text("\(Text(verbatim: sub)) · \(matches)", tableName: "Search", comment: "Transcript video details and match count") }
                 }
                 .font(.maktabaBody(13, relativeTo: .caption))
                 .foregroundStyle(Color.mktMuted)

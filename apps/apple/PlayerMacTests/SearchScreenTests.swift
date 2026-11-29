@@ -31,4 +31,16 @@ import Testing
         #expect(letGo.focusChanged(false) == .open(.watch(videoID: "v1", at: 1622)))
     }
 }
+
+/// A transcript video whose lines were not counted shows no "Matches: 0".
+@Suite struct SearchMatchCount {
+    @Test func aCountedVideoShowsItsCount() {
+        #expect(showsMatchCount(1))
+        #expect(showsMatchCount(12))
+    }
+
+    @Test func anUncountedVideoShowsNoZero() {
+        #expect(!showsMatchCount(0))
+    }
+}
 #endif

@@ -197,6 +197,28 @@ class SearchScreenTest {
     }
 
     @Test
+    fun aMeaningSearchThatDidNotAnswerSaysTheResultsAreTextOnesWithTheirCounts() {
+        SearchFixtures.install(home) { SearchFixtures.results(SearchFixtures.EN, degraded = true) }
+        compose.setShell(home, sections = PlayerSection.enabled, screens = screens)
+        compose.onNodeWithTag("section-Search").performClick()
+        search("patience")
+        compose.onNodeWithText("Text matches only: the meaning search did not answer.").assertIsDisplayed()
+        compose.onNodeWithTag("search-results").performScrollToNode(hasTestTag("passage-v4-0"))
+        assertTrue("the count shows", compose.onAllNodes(hasTestTag("transcript-v4") and hasContentDescription("Matches: ", substring = true)).fetchSemanticsNodes().isNotEmpty())
+    }
+
+    @Test
+    fun aVideoWithNoCountedLinesShowsNoZeroMatches() {
+        SearchFixtures.install(home) { SearchFixtures.results(SearchFixtures.EN).replace(Regex("\"matches\":\\d+"), "\"matches\":0") }
+        compose.setShell(home, sections = PlayerSection.enabled, screens = screens)
+        compose.onNodeWithTag("section-Search").performClick()
+        search("patience")
+        compose.onNodeWithTag("search-results").performScrollToNode(hasTestTag("passage-v4-0"))
+        assertTrue("no 0 matches", compose.onAllNodes(hasTestTag("transcript-v4") and hasContentDescription("Matches", substring = true)).fetchSemanticsNodes().isEmpty())
+        compose.onNodeWithTag("transcript-v4").assertExists()
+    }
+
+    @Test
     fun meaningOnShowsNoLine() {
         open()
         assertTrue(compose.onAllNodesWithTag("search-words-only").fetchSemanticsNodes().isEmpty())

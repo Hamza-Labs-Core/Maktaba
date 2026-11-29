@@ -344,8 +344,9 @@ func (h *Handler) shownDates(ctx context.Context, ids []string) (map[string]stri
 }
 
 // countAllMatches is each transcript video's number of matching lines, by its id: what the search counted, and for a BM25 video (whose lines the page counts:
-// L) its lines that match the query's words as written (the lines' full-text index, as
-// the line path counts them). The page still shows its own count.
+// L) its lines that match the query's words as its document did (the lines' full-text
+// index: lineQuery's broad match, without the word starts the page's line path adds).
+// The page still shows its own count.
 func (h *Handler) countAllMatches(ctx context.Context, rn *run, q string) (map[string]int, error) {
 	out := make(map[string]int, len(rn.Set.Videos))
 	var ids []string
@@ -377,7 +378,7 @@ func (h *Handler) countAllMatches(ctx context.Context, rn *run, q string) (map[s
 		query = `SELECT m.video_id::text, count(*) FROM (
 				SELECT t.video_id FROM transcript_segments s
 				JOIN transcripts t ON t.id = s.transcript_id AND t.is_active
-				WHERE s.search_tsv @@ plainto_tsquery('maktaba_search', $1) AND t.video_id IN (` + in + `)
+				WHERE s.search_tsv @@ ` + lineQuery(true, false) + ` AND t.video_id IN (` + in + `)
 				LIMIT $` + strconv.Itoa(len(args)) + `
 			) m GROUP BY m.video_id`
 	}

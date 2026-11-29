@@ -1025,9 +1025,14 @@ func (h *Handler) passagesOf(ctx context.Context, rn *run, videoIDs []string, pe
 		}
 		// Hybrid: a passage outside a video's FTS top perVideo that the meaning
 		// search did not find ranks below all of them, so perVideo is enough.
+		//
+		// The line path counts the lines too: a video BM25 ranked by its document (L) has
+		// no count of its own, and without one it read "0 matches" whenever the normalised
+		// lines ran past their budget (a loaded home: every page). Its lines are matched as
+		// broadly as its document was (lineQuery): a line need not say every word.
 		if !done {
 			var err error
-			if fts, err = h.ftsPassages(ctx, rn.Q, videoIDs, perVideo); err != nil {
+			if fts, counts, err = h.ftsPassages(ctx, rn.Q, videoIDs, perVideo, rn.hasLines()); err != nil {
 				return nil, nil, err
 			}
 		}
@@ -1074,9 +1079,44 @@ func (h *Handler) passagesOf(ctx context.Context, rn *run, videoIDs []string, pe
 	return out, counts, nil
 }
 
+// hasLines reports whether a video of the search was ranked by its search document
+// (savedVideo.L): its matching lines are the page's to count.
+func (rn *run) hasLines() bool {
+	for _, v := range rn.Set.Videos {
+		if v.L {
+			return true
+		}
+	}
+	return false
+}
+
+// lineQuery is the tsquery the line path matches a line by, on $1 (Postgres). Not broad:
+// the line says every word of the query (plainto_tsquery), as runFTSVideos counts. Broad,
+// for the videos BM25 ranked by their documents: that, or the line says each of the
+// query's words that is no stop word (and, prefix, any word that starts with it: pray,
+// prayer, praying). The document matched the words anywhere in the video, so a line
+// holding only "pray" of "how to pray" is one of its matches, not none.
+//
+// prefix is for a page's own lines only: through the lines' GIN index a prefix of a common
+// word reads millions of entries (seconds for الصلاة:* on the home).
+func lineQuery(broad, prefix bool) string {
+	exact := `plainto_tsquery('maktaba_search', $1)`
+	if !broad {
+		return exact
+	}
+	star := ``
+	if prefix {
+		star = ` || ':*'`
+	}
+	return `COALESCE(` + exact + ` || NULLIF(array_to_string(ARRAY(
+		SELECT quote_literal(l)` + star + ` FROM unnest(tsvector_to_array(to_tsvector('maktaba_search', $1))) l
+		 WHERE public.maktaba_tsv_stem(l) <> ''::tsvector), ' & '), '')::tsquery, ` + exact + `)`
+}
+
 // ftsPassages reads the videos' full-text matching segments of their active
-// transcripts, best rank first, at most perVideo per video.
-func (h *Handler) ftsPassages(ctx context.Context, q string, videoIDs []string, perVideo int) (map[string][]Hit, error) {
+// transcripts, best rank first, at most perVideo per video, and how many segments of
+// each video match (broad: lineQuery's).
+func (h *Handler) ftsPassages(ctx context.Context, q string, videoIDs []string, perVideo int, broad bool) (map[string][]Hit, map[string]int, error) {
 	var args []any
 	var query string
 	if isSQLite(h.DB) {
@@ -1084,9 +1124,10 @@ func (h *Handler) ftsPassages(ctx context.Context, q string, videoIDs []string, 
 		vids := placeholders(videoIDs, &args)
 		args = append(args, perVideo)
 		query = `
-			SELECT id, video_id, start_sec, end_sec, text, score FROM (
+			SELECT id, video_id, start_sec, end_sec, text, score, n FROM (
 				SELECT s.id, t.video_id, s.start_sec, s.end_sec, s.text, ` + sqliteScore + ` AS score,
-				       row_number() OVER (PARTITION BY t.video_id ORDER BY ` + sqliteScore + ` DESC, s.id) AS rn
+				       row_number() OVER (PARTITION BY t.video_id ORDER BY ` + sqliteScore + ` DESC, s.id) AS rn,
+				       count(*) OVER (PARTITION BY t.video_id) AS n
 				FROM transcripts t JOIN transcript_segments s ON s.transcript_id = t.id
 				WHERE t.video_id IN (` + vids + `) AND t.is_active AND lower(s.text) LIKE $1 ESCAPE '\'
 			) x WHERE rn <= $` + strconv.Itoa(len(args)) + ` ORDER BY video_id, rn`
@@ -1094,29 +1135,54 @@ func (h *Handler) ftsPassages(ctx context.Context, q string, videoIDs []string, 
 		args = []any{q}
 		vids := placeholders(videoIDs, &args)
 		args = append(args, perVideo)
-		query = `
-			SELECT id, video_id, start_sec, end_sec, text, score FROM (
+		if !broad {
+			query = `
+			SELECT id, video_id, start_sec, end_sec, text, score, n FROM (
 				SELECT s.id, t.video_id::text AS video_id, s.start_sec, s.end_sec, s.text,
 				       ts_rank(s.search_tsv, plainto_tsquery('maktaba_search', $1)) AS score,
 				       row_number() OVER (PARTITION BY t.video_id
-				           ORDER BY ts_rank(s.search_tsv, plainto_tsquery('maktaba_search', $1)) DESC, s.id) AS rn
+				           ORDER BY ts_rank(s.search_tsv, plainto_tsquery('maktaba_search', $1)) DESC, s.id) AS rn,
+				       count(*) OVER (PARTITION BY t.video_id) AS n
 				FROM transcripts t JOIN transcript_segments s ON s.transcript_id = t.id
 				WHERE t.video_id IN (` + vids + `) AND t.is_active
 				  AND s.search_tsv @@ plainto_tsquery('maktaba_search', $1)
 			) x WHERE rn <= $` + strconv.Itoa(len(args)) + ` ORDER BY video_id, rn`
+		} else {
+			// the page's lines are read whole (MATERIALIZED: not through the GIN index, where a
+			// prefix of a common word costs seconds), a few thousand a video; a line that says
+			// every word ranks above one that says some of them
+			query = `
+			WITH q AS (SELECT plainto_tsquery('maktaba_search', $1) AS e, ` + lineQuery(true, true) + ` AS m),
+			lines AS MATERIALIZED (
+				SELECT s.id, t.video_id, s.search_tsv
+				  FROM transcripts t JOIN transcript_segments s ON s.transcript_id = t.id
+				 WHERE t.video_id IN (` + vids + `) AND t.is_active)
+			SELECT x.id, x.video_id::text, s.start_sec, s.end_sec, s.text, x.score, x.n FROM (
+				SELECT l.id, l.video_id, ts_rank(l.search_tsv, q.m) AS score,
+				       row_number() OVER (PARTITION BY l.video_id
+				           ORDER BY l.search_tsv @@ q.e DESC, ts_rank(l.search_tsv, q.m) DESC, l.id) AS rn,
+				       count(*) OVER (PARTITION BY l.video_id) AS n
+				  FROM q, lines l
+				 WHERE l.search_tsv @@ q.m
+			) x JOIN transcript_segments s ON s.id = x.id
+			WHERE x.rn <= $` + strconv.Itoa(len(args)) + ` ORDER BY x.video_id, x.rn`
+		}
 	}
 	rows, err := h.DB.QueryContext(ctx, query, args...)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	defer rows.Close()
 	out := map[string][]Hit{}
+	counts := map[string]int{}
 	for rows.Next() {
 		var hit Hit
-		if err := rows.Scan(&hit.SegmentID, &hit.VideoID, &hit.StartSec, &hit.EndSec, &hit.Snippet, &hit.Score); err != nil {
-			return nil, err
+		var n int
+		if err := rows.Scan(&hit.SegmentID, &hit.VideoID, &hit.StartSec, &hit.EndSec, &hit.Snippet, &hit.Score, &n); err != nil {
+			return nil, nil, err
 		}
 		out[hit.VideoID] = append(out[hit.VideoID], hit)
+		counts[hit.VideoID] = n
 	}
-	return out, rows.Err()
+	return out, counts, rows.Err()
 }

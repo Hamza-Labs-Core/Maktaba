@@ -178,6 +178,7 @@
   "search.sort.newest": "الأحدث",
   "search.sort.matches": "الأكثر مطابقات",
   "search.passages": "في التفريغات",
+  "search.degraded": "نتائج البحث بالكلمات فقط: لم يُجب البحث بالمعنى في الوقت المحدد.",
   "search.matches": "عدد المطابقات: {count}",
   "search.matches.one": "مطابقة واحدة",
   "search.alsoInTitle": "في العنوان أيضًا",

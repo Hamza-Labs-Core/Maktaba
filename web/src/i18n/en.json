@@ -178,6 +178,7 @@
   "search.sort.newest": "Newest",
   "search.sort.matches": "Most matches",
   "search.passages": "In transcripts",
+  "search.degraded": "Keyword results only: search by meaning did not answer in time.",
   "search.matches": "{count} matches",
   "search.matches.one": "1 match",
   "search.alsoInTitle": "Also in title",
