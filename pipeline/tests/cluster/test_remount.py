@@ -1,0 +1,238 @@
+"""The storage check's fix button: mount definitions learnt from the live mount, the
+platforms that can remount, the mount itself (never over files, never an unmount) and
+the request one worker of the machine takes."""
+
+from __future__ import annotations
+
+import subprocess
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from maktaba_pipeline.cluster import remount
+from maktaba_pipeline.cluster.remount import MountDef
+from maktaba_pipeline.engine.sql import dumps, is_pg, loads
+from maktaba_pipeline.runtime import Database
+
+NFSSTAT = """\
+/Users/x/nas-nfs from 192.168.50.94:/volume1/Originals
+  -- Original mount options:
+     General mount flags: 0x0
+     NFS parameters: nolocks
+     File system locations:
+       /volume1/Originals @ 192.168.50.94 (192.168.50.94)
+  -- Current mount parameters:
+     General mount flags: 0x4000018 nodev,nosuid multilabel
+     NFS parameters: vers=3,tcp,port=2049,nomntudp,hard,nointr,noresvport,nolocks
+/Volumes/Archive from nas.local:/volume2/Archive
+  -- Original mount options:
+     General mount flags: 0x1 rdonly
+     NFS parameters: vers=4
+"""
+
+NFS = MountDef(local="/Users/x/nas-nfs/", host="192.168.50.94", export="/volume1/Originals",
+               options="rw,nolocks")  # fmt: skip
+
+
+@pytest.mark.unit
+def test_macos_keeps_the_options_the_mount_was_made_with() -> None:
+    got = remount.parse_nfsstat(NFSSTAT)
+    assert got == [
+        NFS,
+        MountDef(local="/Volumes/Archive/", host="nas.local", export="/volume2/Archive",
+                 options="ro,vers=4"),
+    ]  # fmt: skip
+    assert remount.mount_command(got[0]) == [
+        "mount", "-t", "nfs", "-o", "rw,nolocks", "192.168.50.94:/volume1/Originals",
+        "/Users/x/nas-nfs",
+    ]  # fmt: skip
+
+
+@pytest.mark.unit
+def test_linux_reads_proc_mounts() -> None:
+    text = (
+        "192.168.50.94:/volume1/Originals /mnt/nas\\040nfs nfs rw,relatime,vers=3 0 0\n"
+        "//nas/Movies /mnt/movies cifs rw 0 0\n"
+    )
+    assert remount.parse_proc_nfs(text) == [
+        MountDef(local="/mnt/nas nfs/", host="192.168.50.94", export="/volume1/Originals",
+                 options="rw,relatime,vers=3"),
+    ]  # fmt: skip
+
+
+@pytest.mark.unit
+def test_only_the_path_map_folders_mounted_now_are_learnt() -> None:
+    def live() -> list[MountDef]:
+        return [NFS, MountDef(local="/Volumes/Other/", host="h", export="/x")]
+
+    mounted = {"/Users/x/nas-nfs"}
+    got = remount.learn(["/Users/x/nas-nfs/", "/Volumes/Gone/"], live=live,
+                        is_mount=lambda p: p in mounted)  # fmt: skip
+    assert got == [NFS]
+
+    # nothing mounted: the mount table is not even read
+    def no_live() -> list[MountDef]:
+        raise AssertionError("read the mount table with nothing mounted")
+
+    assert remount.learn(["/Users/x/nas-nfs/"], live=no_live, is_mount=lambda _p: False) == []
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("change", "why"),
+    [
+        ({"host": "nas; rm -rf /"}, "host"),
+        ({"host": "-oProxyCommand"}, "host"),
+        ({"export": "volume1"}, "export"),
+        ({"export": "/a b"}, "export"),
+        ({"options": "rw nolocks"}, "options"),
+        ({"options": "rw;reboot"}, "options"),
+        ({"local": "relative/"}, "local"),
+        ({"local": "/a/../etc/"}, "local"),
+        ({"protocol": "smb"}, "protocol"),
+    ],
+)
+def test_a_definition_that_could_not_be_handed_to_mount_is_refused(
+    change: dict[str, str], why: str
+) -> None:
+    d = MountDef(**{**NFS.as_json(), **change})
+    assert remount.validate(d) == why
+    assert remount.validate(NFS) is None
+
+
+@pytest.mark.unit
+def test_which_machines_remount_themselves() -> None:
+    assert remount.support(NFS, platform="darwin") == (True, "ok")
+    assert remount.support(NFS, platform="linux", euid=1000) == (False, "needs_root")
+    assert remount.support(NFS, platform="linux", euid=0) == (True, "ok")
+    assert remount.support(NFS, platform="win32") == (False, "unsupported_platform")
+    smb = MountDef(local="/Volumes/O/", host="nas", export="/O", protocol="smb")
+    assert remount.support(smb, platform="darwin") == (False, "smb")
+    assert remount.support(None, platform="darwin") == (False, "no_definition")
+
+
+def _at(tmp_path: Path) -> MountDef:
+    return MountDef(local=tmp_path.as_posix() + "/", host="192.168.50.94",
+                    export="/volume1/Originals", options="rw,nolocks")  # fmt: skip
+
+
+def _no_run(*_: Any, **__: Any) -> subprocess.CompletedProcess[str]:
+    raise AssertionError("mount was run")
+
+
+@pytest.mark.unit
+def test_the_remount_mounts_on_the_empty_mount_point(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(remount, "_platform", lambda: "darwin")
+    calls: list[list[str]] = []
+
+    def run(cmd: list[str], **kw: Any) -> subprocess.CompletedProcess[str]:
+        calls.append(cmd)
+        assert kw["timeout"] == remount.MOUNT_TIMEOUT_SEC and not kw.get("shell")
+        return subprocess.CompletedProcess(cmd, 0, "", "")
+
+    d = _at(tmp_path)
+    assert remount.perform(d, run=run) == (True, "mounted", "")
+    assert calls == [remount.mount_command(d)]
+
+    def refused(cmd: list[str], **_: Any) -> subprocess.CompletedProcess[str]:
+        return subprocess.CompletedProcess(
+            cmd, 32, "", "mount_nfs: can't mount: Permission denied\n"
+        )
+
+    assert remount.perform(d, run=refused) == (
+        False, "mount_failed", "mount_nfs: can't mount: Permission denied",
+    )  # fmt: skip
+
+
+@pytest.mark.unit
+def test_the_remount_never_hides_files_nor_mounts_twice(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(remount, "_platform", lambda: "darwin")
+    (tmp_path / "a.mp4").write_text("x")
+    assert remount.perform(_at(tmp_path), run=_no_run) == (False, "not_empty", "")
+    monkeypatch.setattr("os.path.ismount", lambda _p: True)
+    assert remount.perform(_at(tmp_path), run=_no_run) == (True, "already_mounted", "")
+
+
+@pytest.mark.unit
+def test_a_platform_that_cannot_remount_runs_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(remount, "_platform", lambda: "win32")
+    assert remount.perform(_at(tmp_path), run=_no_run) == (False, "unsupported_platform", "")
+    bad = MountDef(**{**_at(tmp_path).as_json(), "options": "a b"})
+    assert remount.perform(bad, run=_no_run) == (False, "invalid_definition", "options")
+
+
+# -- the settings ---------------------------------------------------------------------
+
+
+async def _put(db: Database, key: str, value: Any) -> None:
+    cast = "::jsonb" if is_pg(db) else ""
+    await db.execute(
+        f"INSERT INTO app_settings (key, value) VALUES ($1, $2{cast})"
+        f" ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+        key,
+        dumps(value),
+    )
+
+
+async def _get(db: Database, key: str) -> Any:
+    row = await db.fetchrow("SELECT value FROM app_settings WHERE key = $1", key)
+    return None if row is None else loads(row["value"])
+
+
+@pytest.mark.asyncio
+async def test_a_learnt_definition_is_kept_and_an_admins_stays(db: Database) -> None:
+    assert await remount.save_learned(db, "home", [NFS]) is True
+    assert await remount.save_learned(db, "home", [NFS]) is False  # unchanged: no write
+    assert await remount.load_defs(db, "home") == [NFS]
+    admin = MountDef(**{**NFS.as_json(), "options": "rw,nolocks,soft", "origin": "admin"})
+    await _put(db, remount.mounts_key("home"), {"mounts": [admin.as_json()]})
+    assert await remount.save_learned(db, "home", [NFS]) is False
+    assert await remount.load_defs(db, "home") == [admin]
+    # another machine's are its own
+    assert await remount.load_defs(db, "6d1f0c2e-0000-4000-8000-000000000001") == []
+
+
+@pytest.mark.asyncio
+async def test_one_worker_takes_the_request_and_writes_the_outcome(db: Database) -> None:
+    await remount.save_learned(db, "home", [NFS])
+    req = remount.new_request("/Users/x/nas-nfs", "user:a1")
+    await _put(db, remount.remount_key("home"), req)
+    seen: list[MountDef] = []
+
+    def perform(d: MountDef) -> tuple[bool, str, str]:
+        seen.append(d)
+        return True, "mounted", ""
+
+    done = await remount.serve(db, "home", perform_fn=perform)
+    assert done is not None and done["state"] == "done" and done["code"] == "mounted"
+    assert seen == [NFS]
+    stored = await _get(db, remount.remount_key("home"))
+    assert stored["state"] == "done" and stored["id"] == req["id"] and stored["finished_at"]
+    # nothing pending any more: a second worker takes nothing
+    assert await remount.serve(db, "home", perform_fn=perform) is None
+    assert len(seen) == 1
+
+
+@pytest.mark.asyncio
+async def test_a_request_taken_by_another_worker_is_not_taken_again(db: Database) -> None:
+    await _put(db, remount.remount_key("home"), remount.new_request("/x", "user:a1"))
+    assert await remount.claim(db, "home") is not None
+    assert await remount.claim(db, "home") is None
+
+
+@pytest.mark.asyncio
+async def test_a_request_for_a_folder_with_no_definition_fails_and_says_so(db: Database) -> None:
+    await _put(db, remount.remount_key("home"), remount.new_request("/Volumes/Gone", "user:a1"))
+
+    def perform(d: MountDef) -> tuple[bool, str, str]:
+        raise AssertionError("nothing to mount")
+
+    done = await remount.serve(db, "home", perform_fn=perform)
+    assert done is not None and (done["state"], done["code"]) == ("failed", "no_definition")

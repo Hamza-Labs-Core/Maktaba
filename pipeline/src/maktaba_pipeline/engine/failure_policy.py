@@ -6,10 +6,13 @@ failure (:mod:`.failure_classes`), refines the class with what it can see from h
 stage's model, the item's library root) and the dependency's last probe
 (``dependency_health``), and answers:
 
-* **park** - a dependency or a resource is down: the row goes back to ``pending`` with
-  ``parked_on`` set and ``not_before`` at the ``park_max_hours`` backstop; the attempt the
-  claim took is refunded. A dependency whose last probe said healthy is not the cause: the
-  failure is then ``unknown`` (no endless park and release);
+* **park** - a dependency or a resource is down (a missing or unreadable file while this
+  machine's storage check finds the item's library unreadable parks on
+  ``dependency:storage:<machine>`` until that check passes again): the row goes back to
+  ``pending`` with ``parked_on`` set and ``not_before`` at the ``park_max_hours``
+  backstop; the attempt the claim took is refunded. A dependency whose last probe said
+  healthy is not the cause: the failure is then ``unknown`` (no endless park and
+  release);
 * **retry** - with the usual backoff, while ``attempts`` is under the class budget;
 * **fail** - ``item_permanent``, a stage that said ``retryable=False``, or a spent budget.
 """
@@ -31,6 +34,7 @@ from .failure_classes import (
     ITEM_PERMANENT,
     MODEL,
     SHARE,
+    STORAGE,
     TRANSIENT,
     UNKNOWN,
     QueueHealthConfig,
@@ -51,6 +55,8 @@ __all__ = [
     "read_config",
     "root_answers",
     "root_of",
+    "set_storage_report",
+    "storage_down",
 ]
 
 _log = get_logger()
@@ -159,6 +165,58 @@ def root_of(path: str, roots: Iterable[str]) -> str | None:
     return best
 
 
+#: this process's machine and its last storage check (:mod:`..cluster.node` sets them at
+#: its start and after each check); a home process that does not check the storage (a
+#: worker that leaves the share to the others) reads the home's report from the database
+_storage_machine: str | None = None
+_storage_report: dict[str, Any] | None = None
+#: a storage report older than this is not used to park
+STORAGE_REPORT_MAX_AGE_SEC = 3600.0
+
+
+def set_storage_report(machine: str | None, report: dict[str, Any] | None) -> None:
+    global _storage_machine, _storage_report
+    _storage_machine, _storage_report = machine, report
+
+
+async def _home_report(db: Any) -> dict[str, Any] | None:
+    try:
+        row = await db.fetchrow("SELECT storage FROM instance_identity WHERE id = 1")
+    except Exception:  # noqa: BLE001 - an older schema, a node's role: no report
+        return None
+    raw = row["storage"] if row is not None else None
+    rep = loads(raw) if raw is not None else None
+    return rep if isinstance(rep, dict) else None
+
+
+def _fresh(report: dict[str, Any]) -> bool:
+    at = parse_ts(report.get("checked_at"))
+    return at is not None and (now() - at).total_seconds() <= STORAGE_REPORT_MAX_AGE_SEC
+
+
+async def storage_down(db: Any, video_id: Any) -> str | None:
+    """The machine whose last storage check found the video's library unreadable here,
+    or None (the check passed, is old, or does not name the library)."""
+    from ..cluster.remount import HOME
+
+    if _storage_report is not None and _storage_machine is not None:
+        machine, rep = _storage_machine, _storage_report
+    elif _storage_machine in (None, HOME):
+        machine, rep = HOME, await _home_report(db) or {}
+    else:
+        return None  # a node before its first check: it never reads the home's tables
+    if rep.get("read") != "error" or not _fresh(rep):
+        return None
+    libs = rep.get("unreadable")
+    if not isinstance(libs, list):
+        return machine  # a report from before the list: the whole machine
+    if video_id is None:
+        return None
+    row = await db.fetchrow("SELECT library_id FROM videos WHERE id = $1", uid(video_id))
+    lib = row["library_id"] if row is not None else None
+    return machine if lib is not None and str(lib) in {str(x) for x in libs} else None
+
+
 #: False in a worker that never touches the share (``--no-share``, the index worker): a
 #: missing file is then never put down to the share, whose probe could hang a thread
 _share_probes = True
@@ -236,6 +294,14 @@ async def decide(
     cls = class_for(cause, cfg.class_overrides)
     if cls == MODEL:
         cls = f"{MODEL}:{_model_section(stage)}"
+    elif (
+        cls == ITEM_PERMANENT
+        and cause.startswith(("file_missing", "permission_denied"))
+        and (machine := await storage_down(db, video_id))
+    ):
+        # the machine's storage check already knows: the whole library is unreadable here
+        # (a dropped mount, an empty mount point), not this one file
+        cls = f"{STORAGE}:{machine}"
     elif cause.startswith("file_missing") and cls == ITEM_PERMANENT and _share_probes:
         root = await library_root(db, video_id)
         if root is not None and not await root_answers(root, cfg.probe_timeout_seconds):

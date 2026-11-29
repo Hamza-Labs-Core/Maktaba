@@ -280,6 +280,7 @@ export const SYSTEM_HEALTH_KINDS = [
   "plugin_runners",
   "host_load",
   "update_check",
+  "storage_check",
 ] as const;
 
 export function systemHealthHelp(kind: string): HelpRef {

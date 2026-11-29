@@ -141,6 +141,19 @@ Whether the server can read each library folder, tried every time the page refre
 - **The folder does not exist**: it was moved, renamed or deleted. Put it back, or change the library to its new place.
 - **Did not answer**: the read is still waiting, often a NAS that is asleep or disconnected. Maktaba keeps one read waiting per folder and shows its answer when it comes.
 
+### Library storage {#item-storage-check}
+
+Whether each machine can read its libraries through its path map. Every machine's pipeline checks it every 5 minutes, by opening a few files of each library. When it fails, the tile names the machine, its path map and the cause:
+
+- **Empty folder, not a mount point**: the share's mount dropped and left its mount point behind (an NFS mount made by hand does not come back after a restart). The folder still opens, with nothing in it.
+- **The folder is not there**: the share is not mounted.
+- **No permission**: the machine may not read the folder (on a Mac, Full Disk Access).
+- **There, but without the files**: the folder is mounted, but the libraries' files are not in it. Check the path map on [Machines](/help/machines).
+
+While a machine cannot read its libraries, the jobs that open their files on it (thumbnails, fingerprints, content hashes) wait instead of failing, and resume by themselves once the check passes again.
+
+**Remount**: while an NFS share is mounted, the machine learns how (the server, the export and the options). When the mount drops, **Remount** asks the machine to mount it again the same way; it takes the request within 30 seconds and the tile shows the outcome. Only administrators can remount, and Maktaba never mounts over a folder that has files and never unmounts anything. A Mac remounts by itself. On Linux mounting needs an administrator: the tile shows the command to run. An SMB share needs its password, which Maktaba does not keep: connect to it again on that machine. If the machine never saw the share mounted, give the NFS server and export on the tile.
+
 ### Queues {#item-queues}
 
 The processing queues' health: how many are failing, how many wait on a dependency and how many items need you. **Learn more** on a failing queue: [Queue tile turns Failing](/help/failures#tile-failing); the items: [Failing items](/queue/failures). If workers are up but do not run their jobs, the tile says **… workers are not running their jobs** (or **no worker is running**): open [Processing](/queue) to see which and restart them; see [Some workers are not running their jobs](/help/processing#workers-stalled).

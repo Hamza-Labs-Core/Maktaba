@@ -3,7 +3,9 @@ package cluster
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"testing"
+	"time"
 
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/cluster"
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/cluster/clustertest"
@@ -74,5 +76,50 @@ func TestPGCanonicalize(t *testing.T) {
 	var state map[string]any
 	if err := json.Unmarshal(c.State, &state); err != nil || state["phase"] != "done" {
 		t.Fatalf("state %s %v", c.State, err)
+	}
+}
+
+// TestPGMounts: the mount definitions and the Remount request in app_settings, as the
+// pipeline reads and writes them (cluster/remount.py).
+func TestPGMounts(t *testing.T) {
+	db, _ := clustertest.ScratchDB(t)
+	ctx := context.Background()
+	st := &cluster.PGMounts{DB: db}
+	defs, err := st.Mounts(ctx, "home")
+	if err != nil || len(defs) != 0 {
+		t.Fatalf("none yet: %+v %v", defs, err)
+	}
+	// the pipeline learnt one while it was mounted
+	if _, err := db.ExecContext(ctx, `INSERT INTO app_settings (key, value) VALUES ('storage.mounts.home',
+		'{"mounts":[{"local":"/Users/x/nas-nfs/","protocol":"nfs","host":"192.168.50.94","export":"/volume1/Originals","options":"rw,nolocks","origin":"learned"}]}')`); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	if _, err := st.RequestRemount(ctx, "home", "/Volumes/Gone", "user:a", now); !errors.Is(err, cluster.ErrNoMount) {
+		t.Fatalf("no definition: %v", err)
+	}
+	r, err := st.RequestRemount(ctx, "home", "/Users/x/nas-nfs", "user:a", now)
+	if err != nil || r.State != "requested" || r.Local != "/Users/x/nas-nfs/" {
+		t.Fatalf("request %+v %v", r, err)
+	}
+	if _, err := st.RequestRemount(ctx, "home", "/Users/x/nas-nfs", "user:a", now); !errors.Is(err, cluster.ErrRemountPending) {
+		t.Fatalf("pending: %v", err)
+	}
+	// the machine took it and finished
+	if _, err := db.ExecContext(ctx, `UPDATE app_settings SET value = jsonb_set(jsonb_set(value, '{state}', '"done"'),
+		'{finished_at}', to_jsonb('2026-11-29T10:00:00.123456Z'::text)) WHERE key = 'storage.remount.home'`); err != nil {
+		t.Fatal(err)
+	}
+	got, err := st.Remount(ctx, "home")
+	if err != nil || got == nil || got.State != "done" || got.ID != r.ID || got.FinishedAt == nil {
+		t.Fatalf("read back %+v %v", got, err)
+	}
+	if _, err := st.RequestRemount(ctx, "home", "/Users/x/nas-nfs", "user:a", now); err != nil {
+		t.Fatalf("again once done: %v", err)
+	}
+	defs, err = st.PutMount(ctx, "home", cluster.MountDef{Local: "/Users/x/nas-nfs", Host: "nas.local",
+		Export: "/volume1/Originals", Options: "rw,nolocks,soft"})
+	if err != nil || len(defs) != 1 || defs[0].Origin != "admin" || defs[0].Host != "nas.local" {
+		t.Fatalf("put %+v %v", defs, err)
 	}
 }

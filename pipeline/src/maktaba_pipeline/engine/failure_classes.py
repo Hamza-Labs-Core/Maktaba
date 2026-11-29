@@ -33,6 +33,7 @@ __all__ = [
     "QueueHealthConfig",
     "RESOURCE",
     "SHARE",
+    "STORAGE",
     "TRANSIENT",
     "UNKNOWN",
     "YT_RATE_LIMIT",
@@ -50,6 +51,9 @@ RESOURCE = "resource"
 MODEL = "dependency:model"
 #: a missing file whose library root does not answer: ``dependency:share:<root>``
 SHARE = "dependency:share"
+#: a missing or unreadable file on a machine whose storage check finds its library
+#: unreadable (a dropped mount): ``dependency:storage:<machine>`` (``home`` or a node id)
+STORAGE = "dependency:storage"
 
 #: YouTube's "too many requests": a resource that cools down
 YT_RATE_LIMIT = "resource:youtube_rate_limit"

@@ -106,6 +106,25 @@ Use **Settings → Storage → Backups** or `maktaba-server backups set` to chan
   and joins only with `setup --node --light-nas` (`setup_node_nas.go`). Nothing hard-blocks.
 - **Storage only:** unchanged; a home on another computer reads the NAS's shares.
 
+## When a machine cannot read its shares
+
+Every machine's pipeline checks its storage every 5 minutes (`cluster/storage.py`): a sample of
+each library, opened through the machine's path map. A failed check names, per path-map folder,
+why (`diagnose`): `mount_missing`, `empty_mount_point` (a dropped mount leaves an empty folder
+that still lists), `permission` or `files_missing`.
+
+- **System health** shows one `storage_check` item per machine that cannot read
+  (`api/internal/handlers/systemstatus/storagecheck.go`), with the path map, the cause and the fix.
+- **Parked, not failed:** a missing or unreadable file of a library the machine's last check
+  found unreadable parks on `dependency:storage:<machine>` (`engine/failure_policy.py`); the
+  watchers release it once the check passes (`engine/watchers.py`).
+- **Remount:** while an NFS share is mounted the machine learns its definition (`nfsstat -m` on
+  macOS, `/proc/mounts` on Linux) into `app_settings` `storage.mounts.<machine>`
+  (`cluster/remount.py`). `POST /api/cluster/storage/remount` (admin only) writes
+  `storage.remount.<machine>`; one of the machine's workers takes it within 30 s and mounts as its
+  own user, never over files and never unmounting. macOS remounts by itself; Linux needs root, so
+  the item shows the command; SMB needs a password, which is never stored.
+
 ## The install files and the guides
 
 - `cloud/installers/docker/docker-compose.yml` is the one compose file. The Synology project
