@@ -5,6 +5,7 @@ the request one worker of the machine takes."""
 from __future__ import annotations
 
 import subprocess
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -121,11 +122,16 @@ def _at(tmp_path: Path) -> MountDef:
                     export="/volume1/Originals", options="rw,nolocks")  # fmt: skip
 
 
+# a remount mounts on a POSIX folder (macOS, Linux); Windows never remounts
+posix_only = pytest.mark.skipif(sys.platform == "win32", reason="mount runs on macOS and Linux")
+
+
 def _no_run(*_: Any, **__: Any) -> subprocess.CompletedProcess[str]:
     raise AssertionError("mount was run")
 
 
 @pytest.mark.unit
+@posix_only
 def test_the_remount_mounts_on_the_empty_mount_point(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -152,6 +158,7 @@ def test_the_remount_mounts_on_the_empty_mount_point(
 
 
 @pytest.mark.unit
+@posix_only
 def test_the_remount_never_hides_files_nor_mounts_twice(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -167,7 +174,9 @@ def test_a_platform_that_cannot_remount_runs_nothing(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(remount, "_platform", lambda: "win32")
-    assert remount.perform(_at(tmp_path), run=_no_run) == (False, "unsupported_platform", "")
+    # a POSIX folder, so the definition is valid on every runner and only the platform says no
+    srv = _at(Path("/srv/nas"))
+    assert remount.perform(srv, run=_no_run) == (False, "unsupported_platform", "")
     bad = MountDef(**{**_at(tmp_path).as_json(), "options": "a b"})
     assert remount.perform(bad, run=_no_run) == (False, "invalid_definition", "options")
 
