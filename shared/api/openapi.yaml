@@ -6893,7 +6893,7 @@ paths:
     post:
       tags:
       - System
-      summary: 'Remount a machine''s folder (admin)'
+      summary: Remount a folder on a machine (admin)
       description: 'Admin only. Asks the machine to mount the folder again with its stored definition, when its storage check finds its libraries unreadable (a dropped mount, an empty mount point). The machine''s worker takes the request within 30 seconds, never mounts over a folder that has files and never unmounts; System health shows the outcome. A machine that cannot mount as its user (Linux without root, Windows, SMB shares) says what to run instead.'
       x-maktaba-role: admin
       requestBody:

@@ -499,7 +499,7 @@ class WorkerAgent:
         """The admin's Remount for this machine (System health), within 30 s; a remount
         that ran is followed by a storage check at once."""
         try:
-            done = await remount.serve(self.db, self.machine)
+            done = await remount.serve(self.db, self.machine, self.path_map.as_json().values())
         except Exception as exc:  # noqa: BLE001 - an older schema, a busy database
             schema_compat.fallback(_log, "storage_remount_unavailable", exc)
             return

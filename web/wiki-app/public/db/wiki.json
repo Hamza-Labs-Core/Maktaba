@@ -13,7 +13,7 @@
   ],
   "counts": {
     "diagram": 14,
-    "endpoint": 282,
+    "endpoint": 284,
     "entity": 42,
     "epic": 60,
     "feature": 3,
@@ -9777,6 +9777,48 @@
         "path": "/cluster/storage/home-shares",
         "tag": "System",
         "operationId": "putHomeShares"
+      }
+    },
+    {
+      "id": "ep-put-cluster-storage-mounts-machine",
+      "type": "endpoint",
+      "title": "PUT /cluster/storage/mounts/{machine}",
+      "content": "Say how a machine mounts a folder (admin)",
+      "tags": [
+        "api",
+        "System",
+        "put"
+      ],
+      "related": [],
+      "files": {
+        "openapi": "shared/api/openapi.yaml"
+      },
+      "metadata": {
+        "method": "PUT",
+        "path": "/cluster/storage/mounts/{machine}",
+        "tag": "System",
+        "operationId": "putStorageMount"
+      }
+    },
+    {
+      "id": "ep-post-cluster-storage-remount",
+      "type": "endpoint",
+      "title": "POST /cluster/storage/remount",
+      "content": "Remount a folder on a machine (admin)",
+      "tags": [
+        "api",
+        "System",
+        "post"
+      ],
+      "related": [],
+      "files": {
+        "openapi": "shared/api/openapi.yaml"
+      },
+      "metadata": {
+        "method": "POST",
+        "path": "/cluster/storage/remount",
+        "tag": "System",
+        "operationId": "postStorageRemount"
       }
     },
     {

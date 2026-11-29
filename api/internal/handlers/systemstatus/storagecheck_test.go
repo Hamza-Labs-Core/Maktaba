@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Hamza-Labs-Core/Maktaba/api/internal/cluster"
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/handlers/queues/queuestest"
 )
 
@@ -71,7 +72,7 @@ func TestStorageCheckNamesTheDroppedMount(t *testing.T) {
 		h.Params["prefix"] != "/Volumes/Originals/" || h.Params["home"] != true {
 		t.Fatalf("home item %+v", h)
 	}
-	if h.Details["command"] != "mount -t nfs -o rw,nolocks 192.168.50.94:/volume1/Originals /Users/x/nas-nfs" ||
+	if h.Details["command"] != "mount -t nfs -o rw,nolocks,nosuid,nodev 192.168.50.94:/volume1/Originals /Users/x/nas-nfs" ||
 		h.Details["remount_supported"] != true || h.Details["machine_id"] != "home" {
 		t.Fatalf("home details %+v", h.Details)
 	}
@@ -85,7 +86,7 @@ func TestStorageCheckNamesTheDroppedMount(t *testing.T) {
 	want(t, n, StatusDown, "storage_mount_missing")
 	// a Linux node cannot mount as its user: the page says what to run, as root
 	if n.Details["remount_supported"] != false || n.Details["remount_code"] != "needs_root" ||
-		n.Details["command"] != "sudo mount -t nfs -o rw nas:/volume1/Originals /mnt/nas" {
+		n.Details["command"] != "sudo mount -t nfs -o rw,nosuid,nodev nas:/volume1/Originals /mnt/nas" {
 		t.Fatalf("node details %+v", n.Details)
 	}
 }
@@ -123,5 +124,23 @@ func TestDependenciesLeaveStorageToItsTile(t *testing.T) {
 	got := byID(checkDependencies(context.Background(), newEnv(&Handler{DB: db.DB})))
 	if _, ok := got["dependency:dependency:storage:home"]; ok || len(got) != 1 {
 		t.Fatalf("items %v", got)
+	}
+}
+
+// The command is shown for copying into a shell: every argument is quoted, and a stored
+// definition the API would refuse gives no command at all.
+func TestMountCommandIsSafeToPaste(t *testing.T) {
+	d := &cluster.MountDef{Local: "/Users/x/nas nfs/", Protocol: "nfs", Host: "nas", Export: "/v", Options: "rw"}
+	if got := mountCommand(d, false); got != "mount -t nfs -o rw,nosuid,nodev nas:/v '/Users/x/nas nfs'" {
+		t.Fatalf("command %q", got)
+	}
+	for _, bad := range []cluster.MountDef{
+		{Local: "/a/", Protocol: "nfs", Host: "nas", Export: "/v$(reboot)"},
+		{Local: "/a/", Protocol: "nfs", Host: "nas;reboot", Export: "/v"},
+		{Local: "/a/", Protocol: "nfs", Host: "nas", Export: "/v", Options: "rw,suid"},
+	} {
+		if got := mountCommand(&bad, true); got != "" {
+			t.Errorf("%+v gave %q", bad, got)
+		}
 	}
 }

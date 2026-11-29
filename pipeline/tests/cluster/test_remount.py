@@ -44,7 +44,7 @@ def test_macos_keeps_the_options_the_mount_was_made_with() -> None:
                  options="ro,vers=4"),
     ]  # fmt: skip
     assert remount.mount_command(got[0]) == [
-        "mount", "-t", "nfs", "-o", "rw,nolocks", "192.168.50.94:/volume1/Originals",
+        "mount", "-t", "nfs", "-o", "rw,nolocks,nosuid,nodev", "192.168.50.94:/volume1/Originals",
         "/Users/x/nas-nfs",
     ]  # fmt: skip
 
@@ -88,6 +88,10 @@ def test_only_the_path_map_folders_mounted_now_are_learnt() -> None:
         ({"export": "/a b"}, "export"),
         ({"options": "rw nolocks"}, "options"),
         ({"options": "rw;reboot"}, "options"),
+        ({"options": "rw,suid"}, "options"),
+        ({"options": "rw,DEV"}, "options"),
+        ({"export": "/v$(reboot)"}, "export"),
+        ({"export": "/v'x"}, "export"),
         ({"local": "relative/"}, "local"),
         ({"local": "/a/../etc/"}, "local"),
         ({"protocol": "smb"}, "protocol"),
@@ -210,13 +214,13 @@ async def test_one_worker_takes_the_request_and_writes_the_outcome(db: Database)
         seen.append(d)
         return True, "mounted", ""
 
-    done = await remount.serve(db, "home", perform_fn=perform)
+    done = await remount.serve(db, "home", ["/Users/x/nas-nfs/"], perform_fn=perform)
     assert done is not None and done["state"] == "done" and done["code"] == "mounted"
     assert seen == [NFS]
     stored = await _get(db, remount.remount_key("home"))
     assert stored["state"] == "done" and stored["id"] == req["id"] and stored["finished_at"]
     # nothing pending any more: a second worker takes nothing
-    assert await remount.serve(db, "home", perform_fn=perform) is None
+    assert await remount.serve(db, "home", ["/Users/x/nas-nfs/"], perform_fn=perform) is None
     assert len(seen) == 1
 
 
@@ -234,5 +238,26 @@ async def test_a_request_for_a_folder_with_no_definition_fails_and_says_so(db: D
     def perform(d: MountDef) -> tuple[bool, str, str]:
         raise AssertionError("nothing to mount")
 
-    done = await remount.serve(db, "home", perform_fn=perform)
+    done = await remount.serve(db, "home", ["/Volumes/Gone/"], perform_fn=perform)
     assert done is not None and (done["state"], done["code"]) == ("failed", "no_definition")
+
+
+@pytest.mark.asyncio
+async def test_only_a_folder_of_the_path_map_is_ever_mounted(db: Database) -> None:
+    # a definition for /etc/ (say) is never mounted, whoever stored it
+    etc = MountDef(**{**NFS.as_json(), "local": "/etc/"})
+    await remount.save_learned(db, "home", [NFS, etc])
+    await _put(db, remount.remount_key("home"), remount.new_request("/etc", "user:a1"))
+
+    def perform(d: MountDef) -> tuple[bool, str, str]:
+        raise AssertionError("not a path-map folder")
+
+    done = await remount.serve(db, "home", ["/Users/x/nas-nfs/"], perform_fn=perform)
+    assert done is not None and (done["state"], done["code"]) == ("failed", "not_in_path_map")
+
+
+@pytest.mark.unit
+def test_a_mount_always_brings_nosuid_and_nodev() -> None:
+    d = MountDef(**{**NFS.as_json(), "options": "ro,NoSuid"})
+    assert remount.mount_options(d) == "ro,NoSuid,nodev"
+    assert remount.mount_options(MountDef(**{**NFS.as_json(), "options": ""})) == "nosuid,nodev"

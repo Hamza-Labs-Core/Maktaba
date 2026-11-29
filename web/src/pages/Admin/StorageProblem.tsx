@@ -30,6 +30,7 @@ const CODES = new Set([
   "not_empty",
   "mount_failed",
   "no_definition",
+  "not_in_path_map",
   "invalid_definition",
   "needs_root",
   "unsupported_platform",

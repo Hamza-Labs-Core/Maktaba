@@ -5162,6 +5162,7 @@
   "health.storage.code.not_empty": "في المجلد ملفات، ولا تربط مكتبة فوق ملفات أبدًا.",
   "health.storage.code.mount_failed": "قال أمر الربط: {message}",
   "health.storage.code.no_definition": "لا يعرف هذا الجهاز كيف يُربط المجلد.",
+  "health.storage.code.not_in_path_map": "ليس المجلد من خريطة مسارات هذا الجهاز، فلا يُربط أبدًا.",
   "health.storage.code.invalid_definition": "لا يمكن استخدام تعريف الربط ({message}).",
   "health.storage.code.needs_root": "لا يستطيع {machine} الربط بمستخدم مكتبة؛ يجب أن يفعل ذلك مسؤول ذلك الجهاز.",
   "health.storage.code.unsupported_platform": "لا يستطيع {machine} إعادة الربط بنفسه؛ اربط المشاركة عليه من جديد.",

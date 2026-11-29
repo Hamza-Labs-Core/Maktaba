@@ -6778,7 +6778,7 @@
       "ar": "لا يوجد جهاز كهذا."
     },
     "/paths/~1cluster~1storage~1remount/post/summary": {
-      "en": "Remount a machine's folder (admin)",
+      "en": "Remount a folder on a machine (admin)",
       "ar": "إعادة ربط مجلد على جهاز (للمشرف)"
     },
     "/paths/~1cluster~1storage~1remount/post/description": {

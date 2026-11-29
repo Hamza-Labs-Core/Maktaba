@@ -90,6 +90,8 @@ func TestAnAdminDefinesTheMount(t *testing.T) {
 		`{"local":"/a","host":"nas","export":"/v","options":"rw nolocks"}`,
 		`{"local":"a","host":"nas","export":"/v"}`,
 		`{"local":"/a/../etc","host":"nas","export":"/v"}`,
+		`{"local":"/a","host":"nas","export":"/v","options":"rw,suid"}`,
+		`{"local":"/a","host":"nas","export":"/v$(reboot)"}`,
 	} {
 		if rec := f.do("PUT", "/api/cluster/storage/mounts/home", bad, admin()); rec.Code != http.StatusBadRequest {
 			t.Errorf("%s: %d", bad, rec.Code)

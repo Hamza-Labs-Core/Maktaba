@@ -73,9 +73,40 @@ var (
 
 var (
 	mountHostRE    = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9.\-]*$|^\[[0-9A-Fa-f:.]+\]$`)
-	mountExportRE  = regexp.MustCompile(`^/[^\s\x00]*$`)
+	mountExportRE  = regexp.MustCompile(`^/[A-Za-z0-9._/\-]*$`)
 	mountOptionsRE = regexp.MustCompile(`^[A-Za-z0-9=,._\-]*$`)
 )
+
+// refusedOptions never reach a mount: a share brings no set-user-id programs or
+// device files onto the machine (the pipeline also always adds nosuid,nodev).
+var refusedOptions = map[string]bool{"suid": true, "dev": true}
+
+func hasRefusedOption(opts string) bool {
+	for _, o := range strings.Split(opts, ",") {
+		if refusedOptions[strings.ToLower(strings.TrimSpace(o))] {
+			return true
+		}
+	}
+	return false
+}
+
+// MountOptions is d's options with nosuid,nodev added, as the pipeline mounts it.
+func MountOptions(d MountDef) string {
+	out := []string{}
+	have := map[string]bool{}
+	for _, o := range strings.Split(d.Options, ",") {
+		if o = strings.TrimSpace(o); o != "" {
+			out = append(out, o)
+			have[strings.ToLower(o)] = true
+		}
+	}
+	for _, o := range []string{"nosuid", "nodev"} {
+		if !have[o] {
+			out = append(out, o)
+		}
+	}
+	return strings.Join(out, ",")
+}
 
 func mountDir(p string) string {
 	p = strings.ReplaceAll(strings.TrimSpace(p), `\`, "/")
@@ -99,7 +130,7 @@ func NormaliseMount(d MountDef) (MountDef, error) {
 	case d.Protocol != "nfs",
 		!mountHostRE.MatchString(d.Host) || len(d.Host) > 253,
 		!mountExportRE.MatchString(d.Export) || len(d.Export) > 1024,
-		!mountOptionsRE.MatchString(d.Options) || len(d.Options) > 512,
+		!mountOptionsRE.MatchString(d.Options) || len(d.Options) > 512 || hasRefusedOption(d.Options),
 		!strings.HasPrefix(d.Local, "/") || strings.Contains(d.Local, "\x00") ||
 			strings.Contains(d.Local, "/../") || len(d.Local) > 1024:
 		return d, ErrBadMount

@@ -65,8 +65,12 @@ MOUNT_TIMEOUT_SEC = 60.0
 LEARN_TIMEOUT_SEC = 10.0
 
 _HOST_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9.\-]*$|^\[[0-9A-Fa-f:.]+\]$")
-_EXPORT_RE = re.compile(r"^/[^\s\x00]*$")
+_EXPORT_RE = re.compile(r"^/[A-Za-z0-9._/\-]*$")
 _OPTIONS_RE = re.compile(r"^[A-Za-z0-9=,._\-]*$")
+# a share never brings set-user-id programs or device files onto the machine: these
+# are refused in a definition and nosuid,nodev are always added to the mount
+_REFUSED_OPTIONS = frozenset({"suid", "dev"})
+_FORCED_OPTIONS = ("nosuid", "nodev")
 
 
 @dataclass(frozen=True, slots=True)
@@ -132,7 +136,9 @@ def validate(d: MountDef) -> str | None:
         return "host"
     if not _EXPORT_RE.match(d.export):
         return "export"
-    if not _OPTIONS_RE.match(d.options):
+    if not _OPTIONS_RE.match(d.options) or any(
+        o.strip().lower() in _REFUSED_OPTIONS for o in d.options.split(",")
+    ):
         return "options"
     if not d.local.startswith("/") or "\x00" in d.local or "/../" in d.local:
         return "local"
@@ -163,11 +169,15 @@ def support(
     return False, "unsupported_platform"
 
 
+def mount_options(d: MountDef) -> str:
+    """The definition's options with nosuid,nodev always added."""
+    opts = [o.strip() for o in d.options.split(",") if o.strip()]
+    have = {o.lower() for o in opts}
+    return ",".join([*opts, *(o for o in _FORCED_OPTIONS if o not in have)])
+
+
 def mount_command(d: MountDef) -> list[str]:
-    cmd = ["mount", "-t", "nfs"]
-    if d.options:
-        cmd += ["-o", d.options]
-    return [*cmd, d.source, d.local.rstrip("/") or "/"]
+    return ["mount", "-t", "nfs", "-o", mount_options(d), d.source, d.local.rstrip("/") or "/"]
 
 
 Run = Callable[..., "subprocess.CompletedProcess[str]"]
@@ -424,16 +434,22 @@ def new_request(local: str, by: str) -> dict[str, Any]:
 async def serve(
     db: Any,
     machine: str,
+    folders: Iterable[str],
     *,
     perform_fn: Callable[[MountDef], tuple[bool, str, str]] | None = None,
 ) -> dict[str, Any] | None:
-    """Take and carry out the machine's pending Remount; the finished request, or None."""
+    """Take and carry out the machine's pending Remount; the finished request, or None.
+    Only a folder of the machine's path map (``folders``) is ever mounted: a definition
+    for any other folder is refused as ``not_in_path_map``."""
     req = await claim(db, machine)
     if req is None:
         return None
     local = _dir(str(req.get("local") or ""))
+    allowed = {_dir(f).lower() for f in folders}
     d = next((x for x in await load_defs(db, machine) if x.local.lower() == local.lower()), None)
-    if d is None:
+    if local.lower() not in allowed:
+        ok, code, msg = False, "not_in_path_map", ""
+    elif d is None:
         ok, code, msg = False, "no_definition", ""
     else:
         fn = perform_fn or perform

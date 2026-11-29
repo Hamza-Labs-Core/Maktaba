@@ -5140,6 +5140,7 @@
   "health.storage.code.not_empty": "the folder has files in it, and Maktaba never mounts over files.",
   "health.storage.code.mount_failed": "mount said: {message}",
   "health.storage.code.no_definition": "this machine does not know how the folder is mounted.",
+  "health.storage.code.not_in_path_map": "the folder is not in this machine's path map, so it is never mounted.",
   "health.storage.code.invalid_definition": "the mount definition cannot be used ({message}).",
   "health.storage.code.needs_root": "{machine} cannot mount as Maktaba's user; an administrator of that machine has to.",
   "health.storage.code.unsupported_platform": "{machine} cannot remount by itself; mount the share again on it.",

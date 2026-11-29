@@ -125,20 +125,35 @@ func remountRequests(ctx context.Context, db *sql.DB) map[string]*cluster.Remoun
 	return out
 }
 
-// mountCommand is what to run on the machine to mount d by hand.
+// mountCommand is what to run on the machine to mount d by hand: the command the
+// pipeline would run, each argument quoted for the shell. A definition that fails the
+// API's own check (a stored row is data, not trusted) gives no command.
 func mountCommand(d *cluster.MountDef, root bool) string {
 	if d == nil || d.Protocol != "nfs" {
 		return ""
 	}
-	cmd := "mount -t nfs "
-	if d.Options != "" {
-		cmd += "-o " + d.Options + " "
+	n, err := cluster.NormaliseMount(*d)
+	if err != nil {
+		return ""
 	}
-	cmd += d.Host + ":" + d.Export + " " + strings.TrimSuffix(d.Local, "/")
+	local := strings.TrimSuffix(n.Local, "/")
+	if local == "" {
+		local = "/"
+	}
+	cmd := "mount -t nfs -o " + shellQuote(cluster.MountOptions(n)) + " " +
+		shellQuote(n.Host+":"+n.Export) + " " + shellQuote(local)
 	if root {
 		cmd = "sudo " + cmd
 	}
 	return cmd
+}
+
+// shellQuote leaves a plain word as it is and single-quotes anything else.
+func shellQuote(s string) string {
+	if s != "" && strings.Trim(s, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789=,._/:-@") == "" {
+		return s
+	}
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }
 
 // storageItem is one machine whose check fails.
