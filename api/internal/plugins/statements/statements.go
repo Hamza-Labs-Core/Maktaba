@@ -166,9 +166,8 @@ type Executor struct {
 	DB *sql.DB
 
 	cfg       Config
-	owned     bool          // DB is the executor's own (Open): Close closes it
-	slots     chan struct{} // one per connection held (kept, in a call, or in a transaction)
-	waiting   atomic.Int32
+	owned     bool   // DB is the executor's own (Open): Close closes it
+	slots     *slots // one per connection held (kept, in a call, or in a transaction)
 	stop      chan struct{}
 	reaped    chan struct{}
 	closeOnce sync.Once
@@ -181,6 +180,8 @@ type Executor struct {
 	// idle holds connections already SET ROLE to a plugin's role with its origin, by
 	// plugin@version: a statement on one is one round trip (story 54.24 N18)
 	idle map[string][]parked
+	// owner is the plugin each role connection holds a slot for
+	owner map[*sql.Conn]string
 }
 
 type querier interface {
