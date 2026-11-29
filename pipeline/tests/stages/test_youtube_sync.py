@@ -197,6 +197,84 @@ async def test_lists_channels_and_stores_rows(
     assert summary["ok"] == 1 and summary["videos"] == 2
 
 
+OTHER_CHANNEL = "UCother000000000000000"
+X = "XXXXXXXXXXX"
+
+
+async def _others_video(db: Any, *, follow: bool = False) -> UUID:
+    """Video X of a channel another library claims (its row as that library's sync wrote
+    it), listed on this channel's playlist; with ``follow`` this library follows that
+    channel as a source."""
+    other = await make_library(db, "Other")
+    await db.execute(
+        "INSERT INTO youtube_channels (channel_id, library_id, url, title) VALUES ($1,$2,$3,$4)",
+        OTHER_CHANNEL, str(other), "https://www.youtube.com/channel/" + OTHER_CHANNEL, "Other",
+    )  # fmt: skip
+    await db.execute(
+        "INSERT INTO youtube_videos (youtube_id, channel_id, title, tab, source)"
+        " VALUES ($1,$2,$3,'videos','youtube')",
+        X, OTHER_CHANNEL, "Other's title",
+    )  # fmt: skip
+    return other
+
+
+@pytest.mark.asyncio
+async def test_another_librarys_video_on_a_playlist_is_listed_not_written(
+    db: Database, tmp_path: Path, fetcher: FakeFetcher
+) -> None:
+    """The home, 2026-11-08 to 2026-11-28: a library whose channel's playlist lists a video
+    of a channel another library claims failed every sync for good (``plugin_scope``): the
+    listing upserted that video's row, which the plugin API refuses outside the job's
+    library. The listing keeps the playlist's item and leaves the row as its own library's
+    sync wrote it."""
+    lib = await make_library_with_folder(db, tmp_path)
+    await _others_video(db)
+    page = fetcher.pages[PLAYLIST_URL]
+    assert page is not None
+    page["entries"].append(entry(X, "As this playlist names it"))
+    rt = await setup_runtime(db, [])
+    job = await sync_job(db, rt, lib)
+    assert job["state"] == "done", error_of(job)
+    row = await db.fetchrow("SELECT * FROM youtube_videos WHERE youtube_id = $1", X)
+    assert row["title"] == "Other's title" and row["channel_id"] == OTHER_CHANNEL
+    items = await db.fetch(
+        "SELECT youtube_id FROM youtube_playlist_items WHERE playlist_id = $1 ORDER BY position",
+        "PLlist00001",
+    )
+    assert [r["youtube_id"] for r in items] == [B, A, X]
+    assert summary_of(job)["others_videos"] == 1
+    # this library's own videos are written as before
+    assert await db.fetchval("SELECT channel_id FROM youtube_videos WHERE youtube_id = $1", A) == (
+        CHANNEL
+    )
+
+
+@pytest.mark.asyncio
+async def test_a_followed_channels_video_on_a_playlist_is_still_written(
+    db: Database, tmp_path: Path, fetcher: FakeFetcher
+) -> None:
+    """A library that follows the other channel as a source has its videos in scope (the
+    API lets it write them), so the listing writes them as before."""
+    lib = await make_library_with_folder(db, tmp_path)
+    await _others_video(db)
+    await db.execute(
+        "INSERT INTO youtube_sources (id, library_id, kind, external_id, url)"
+        " VALUES ($1,$2,'channel',$3,$4)",
+        str(uuid.uuid4()), str(lib), OTHER_CHANNEL,
+        "https://www.youtube.com/channel/" + OTHER_CHANNEL,
+    )  # fmt: skip
+    page = fetcher.pages[PLAYLIST_URL]
+    assert page is not None
+    page["entries"].append(entry(X, "As this playlist names it"))
+    rt = await setup_runtime(db, [])
+    job = await sync_job(db, rt, lib)
+    assert job["state"] == "done", error_of(job)
+    assert await db.fetchval("SELECT title FROM youtube_videos WHERE youtube_id = $1", X) == (
+        "As this playlist names it"
+    )
+    assert "others_videos" not in summary_of(job)
+
+
 @pytest.mark.asyncio
 async def test_identical_listing_is_unchanged_and_propagates_nothing(
     db: Database, tmp_path: Path, fetcher: FakeFetcher

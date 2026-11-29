@@ -231,38 +231,61 @@ async def _set_channel_status(
     )
 
 
-async def _store_listing(db: Any, listing: ChannelListing) -> None:
+async def _foreign_videos(db: Any, library_id: UUID, playlist_ids: Sequence[str]) -> set[str]:
+    """The videos the playlists list (their items as just written) that another library's
+    channel owns: their rows are that library's to write, so the listing leaves them as they
+    are (its playlist items still name them).
+
+    A channel's playlists list other channels' videos, and the plugin API refuses
+    (``plugin_scope``) a write to a ``youtube_videos`` row outside the job's library: on the
+    home, from 2026-11-08, every sync of a library whose playlists listed one failed for
+    good. The test is the API's own (``ownersOfYouTube``,
+    api/internal/plugins/statements/resolve.go): the row's channel is claimed by a library,
+    not this one, which neither follows the channel as a source nor downloaded the video.
+    It is asked by the playlists' ids, the library's own, so the API lets it run."""
+    out: set[str] = set()
+    ids = sorted(set(playlist_ids))
+    for i in range(0, len(ids), _IN_CHUNK):
+        chunk = list(ids[i : i + _IN_CHUNK])
+        if is_pg(db):
+            rows = await db.fetch(
+                "SELECT DISTINCT i.youtube_id AS y FROM youtube_playlist_items i"
+                " JOIN youtube_videos v ON v.youtube_id = i.youtube_id"
+                " JOIN youtube_channels c ON c.channel_id = v.channel_id"
+                " WHERE i.playlist_id = ANY($1::text[]) AND c.library_id IS NOT NULL"
+                " AND c.library_id <> $2"
+                " AND NOT EXISTS (SELECT 1 FROM youtube_sources s"
+                "  WHERE s.external_id = v.channel_id AND s.library_id = $2)"
+                " AND NOT EXISTS (SELECT 1 FROM youtube_downloads d"
+                "  WHERE d.youtube_id = v.youtube_id AND d.library_id = $2)",
+                chunk,
+                uid(library_id),
+            )
+        else:
+            rows = await db.fetch(
+                "SELECT DISTINCT i.youtube_id AS y FROM youtube_playlist_items i"
+                " JOIN youtube_videos v ON v.youtube_id = i.youtube_id"
+                " JOIN youtube_channels c ON c.channel_id = v.channel_id"
+                " WHERE i.playlist_id IN (SELECT value FROM json_each($1))"
+                " AND c.library_id IS NOT NULL AND c.library_id <> $2"
+                " AND NOT EXISTS (SELECT 1 FROM youtube_sources s"
+                "  WHERE s.external_id = v.channel_id AND s.library_id = $2)"
+                " AND NOT EXISTS (SELECT 1 FROM youtube_downloads d"
+                "  WHERE d.youtube_id = v.youtube_id AND d.library_id = $2)",
+                dumps(chunk),
+                uid(library_id),
+            )
+        out.update(str(r["y"]) for r in rows)
+    return out
+
+
+async def _store_listing(db: Any, library_id: UUID, listing: ChannelListing) -> int:
+    """The channel's listing stored: its playlists and their items first, then its videos,
+    leaving out the rows of the videos another library's channel owns
+    (:func:`_foreign_videos`). How many were left out."""
     ts = to_ts(db, now())
     cid = listing.channel_id
     async with db.transaction():
-        # a video seen on a channel tab is authoritative; playlist entries only add the unseen
-        tab_ids = {v.youtube_id for v in listing.videos}
-        extra = {v.youtube_id: v for v in listing.playlist_videos if v.youtube_id not in tab_ids}
-        for v in (*listing.videos, *extra.values()):
-            quality = "approximate" if v.upload_date is not None else None
-            await db.execute(
-                "INSERT INTO youtube_videos (youtube_id, channel_id, title, upload_date,"
-                " date_quality, duration_s, tab, source, fetched_at)"
-                " VALUES ($1,$2,$3,$4,$5,$6,$7,'youtube',$8)"
-                " ON CONFLICT (youtube_id) DO UPDATE SET"
-                " duration_s = COALESCE(youtube_videos.duration_s, EXCLUDED.duration_s),"
-                " channel_id = COALESCE(youtube_videos.channel_id, EXCLUDED.channel_id),"
-                " tab = COALESCE(youtube_videos.tab, EXCLUDED.tab),"
-                " upload_date = CASE WHEN youtube_videos.date_quality IS NULL"
-                "   THEN EXCLUDED.upload_date ELSE youtube_videos.upload_date END,"
-                " date_quality = CASE WHEN youtube_videos.date_quality IS NULL"
-                "   THEN EXCLUDED.date_quality ELSE youtube_videos.date_quality END,"
-                " title = CASE WHEN youtube_videos.source = 'info_json'"
-                "   THEN youtube_videos.title ELSE EXCLUDED.title END",
-                v.youtube_id,
-                cid,
-                v.title,
-                _date(db, v.upload_date),
-                quality,
-                v.duration_s,
-                v.tab,
-                ts,
-            )
         for p in listing.playlists:
             await db.execute(
                 "INSERT INTO youtube_playlists (playlist_id, channel_id, title, item_count,"
@@ -288,6 +311,37 @@ async def _store_listing(db: Any, listing: ChannelListing) -> None:
                     yid,
                     pos,
                 )
+        foreign = await _foreign_videos(db, library_id, [p.playlist_id for p in listing.playlists])
+        # a video seen on a channel tab is authoritative; playlist entries only add the unseen
+        tab_ids = {v.youtube_id for v in listing.videos}
+        extra = {v.youtube_id: v for v in listing.playlist_videos if v.youtube_id not in tab_ids}
+        for v in (*listing.videos, *extra.values()):
+            if v.youtube_id in foreign:
+                continue
+            quality = "approximate" if v.upload_date is not None else None
+            await db.execute(
+                "INSERT INTO youtube_videos (youtube_id, channel_id, title, upload_date,"
+                " date_quality, duration_s, tab, source, fetched_at)"
+                " VALUES ($1,$2,$3,$4,$5,$6,$7,'youtube',$8)"
+                " ON CONFLICT (youtube_id) DO UPDATE SET"
+                " duration_s = COALESCE(youtube_videos.duration_s, EXCLUDED.duration_s),"
+                " channel_id = COALESCE(youtube_videos.channel_id, EXCLUDED.channel_id),"
+                " tab = COALESCE(youtube_videos.tab, EXCLUDED.tab),"
+                " upload_date = CASE WHEN youtube_videos.date_quality IS NULL"
+                "   THEN EXCLUDED.upload_date ELSE youtube_videos.upload_date END,"
+                " date_quality = CASE WHEN youtube_videos.date_quality IS NULL"
+                "   THEN EXCLUDED.date_quality ELSE youtube_videos.date_quality END,"
+                " title = CASE WHEN youtube_videos.source = 'info_json'"
+                "   THEN youtube_videos.title ELSE EXCLUDED.title END",
+                v.youtube_id,
+                cid,
+                v.title,
+                _date(db, v.upload_date),
+                quality,
+                v.duration_s,
+                v.tab,
+                ts,
+            )
         await db.execute(
             "UPDATE youtube_channels SET status = 'ok', error = NULL,"
             " title = COALESCE($2, title), url = $3, fetched_at = $4 WHERE channel_id = $1",
@@ -296,6 +350,7 @@ async def _store_listing(db: Any, listing: ChannelListing) -> None:
             listing.url,
             ts,
         )
+    return len(foreign & ({v.youtube_id for v in listing.videos} | set(extra)))
 
 
 async def _linked_videos(db: Any, library_id: UUID, youtube_ids: Sequence[str]) -> set[UUID]:
@@ -508,8 +563,16 @@ async def run(db: Any, job: Any, ctx: StageContext) -> StageResult:
             counts[exc.status] += 1
             log.append(("warn", f"channel {cid}: {exc.status}", {"channel_id": cid}))
             continue
-        await _store_listing(db, listing)
+        kept = await _store_listing(db, library_id, listing)
         counts["ok"] += 1
+        if kept:
+            counts["others_videos"] = counts.get("others_videos", 0) + kept
+            log.append((
+                "info",
+                f"channel {cid}: {kept} listed videos are another library's channel's,"
+                " left as they are",
+                {"channel_id": cid, "videos": kept},
+            ))  # fmt: skip
 
     after = await _snapshot(db, library_id)
     changed_ids = changed_youtube_ids(before, after)

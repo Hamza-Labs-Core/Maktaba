@@ -1,5 +1,5 @@
 {
- "digest": "08640699cb06be5e1dad52634761e12987eff3a45bdf501d1c627c2835c65bc9",
+ "digest": "9df297979f10cdac6ddb8ee71f45783d7f72ae995edfdf77bd9e008de130e8c5",
  "plugins": [
   {
    "digest": "90cee3b8a50fbfef9b0b1d9f12fbf0516ee5098ee7913c1d5133714f73b1b1b3",
@@ -7675,7 +7675,7 @@
    }
   },
   {
-   "digest": "30744395b761d5614b763082289965f90e704adc15c1e18f708628f029d72010",
+   "digest": "8404ebc19da64f4f50cef1b0e3eefbc5eef4de79641c3aaf74388bb5221dbf63",
    "folder": "youtube",
    "id": "tv.maktaba.youtube",
    "manifest": "# tv.maktaba.youtube: a first-party plugin of Maktaba (Epic 54, README §15.2), wave 6\n# (story 54.33): lists a library's YouTube channels and downloads their videos, newest first, then the back catalogue.\nschema     = 1\nid         = \"tv.maktaba.youtube\"\nversion    = \"0.0.0-dev\"\nplugin_api = \"1.0\"\nmaktaba    = \">=0.0.0\"\nlicence    = \"AGPL-3.0-only\"\nruntime    = \"native-python\"\n\n[strings]\nname    = \"fp.youtube.name\"\nsummary = \"fp.youtube.summary\"\n\n[trusted]\nrunner    = \"net\"\ncomponent = \"youtube\"\ndb.read   = [\"app_settings\", \"job_stages\", \"libraries\", \"media_metadata_enrichment\", \"processing_jobs\", \"series_episodes\"]\ndb.write  = [\"file_actions\", \"video_copies\", \"videos\", \"youtube_channels\", \"youtube_downloads\", \"youtube_playlist_items\", \"youtube_playlists\", \"youtube_sources\", \"youtube_videos\"]\nsettings  = [\"exactdates\"]\nfiles.read  = [\"library\"]\n# the downloads' work folder (MAKTABA_YT_WORK) is the data.cache area\nfiles.write = [\"library\", \"data.cache\"]\nexec      = [\"yt-dlp\", \"ffmpeg\", \"ffprobe\"]\n# the hosts YouTube's API and yt-dlp's YouTube extractor reach (reviewed; the nightly\n# recording run checks no other is contacted, story 54.33 T02)\nnet       = [\"www.youtube.com\", \"youtube.com\", \"*.googlevideo.com\", \"www.googleapis.com\", \"i.ytimg.com\"]\n\n[[stage]]\nname         = \"youtube_sync\"\nsubject      = \"library\"\nexport       = \"youtube-sync\"\nversion      = 1\nlabel        = \"YouTube listing\"\nsubject_kinds = [\"library\"]\npool         = \"network_yt\"\nlane         = \"sources\"\nlane_order   = 0\nmay_request  = [\"youtube_fetch\", \"youtube_backfill\"]\nentry_for    = [\"library\"]\ndebounce_sec = 300\ndebounce_max_sec = 3600\nedges        = [{ to = \"link\", map = \"videos_of\" }, { to = \"detect\", map = \"same\" }, { to = \"exact_dates\", map = \"same\" }]\nentry        = \"maktaba_fp_youtube.stages.youtube_sync:IMPL\"\nfingerprint  = { input = true, output = false }\n\n[[stage]]\nname         = \"youtube_fetch\"\nsubject      = \"library\"\nexport       = \"youtube-fetch\"\nversion      = 1\nlabel        = \"YouTube downloads\"\nsubject_kinds = [\"library\"]\npool         = \"network_yt\"\nlane         = \"sources\"\nlane_order   = 2\nmay_request  = [\"convert_mp4\", \"youtube_fetch\"]\nexternal_write = true\nentry        = \"maktaba_fp_youtube.stages.youtube_fetch:IMPL\"\nfingerprint  = { input = true, output = false }\n\n[[stage]]\nname         = \"youtube_backfill\"\nsubject      = \"library\"\nexport       = \"youtube-backfill\"\nversion      = 1\nlabel        = \"YouTube back catalogue\"\nsubject_kinds = [\"library\"]\npool         = \"network_yt\"\nlane         = \"sources\"\nlane_order   = 3\nmay_request  = [\"convert_mp4\", \"youtube_backfill\"]\nexternal_write = true\nentry        = \"maktaba_fp_youtube.stages.youtube_backfill:IMPL\"\nfingerprint  = { input = true, output = false }\n\n[[stage]]\nname         = \"exact_dates\"\nsubject      = \"library\"\nexport       = \"exact-dates\"\nversion      = 1\nlabel        = \"Exact dates\"\nsubject_kinds = [\"library\"]\npool         = \"network_yt\"\nlane         = \"sources\"\nlane_order   = 1\nentry_for    = [\"library\"]\ndebounce_sec = 300\ndebounce_max_sec = 3600\nedges        = [{ to = \"detect\", map = \"same\" }]\nentry        = \"maktaba_fp_youtube.stages.exact_dates:IMPL\"\nfingerprint  = { input = true, output = false }\n\n",
@@ -8565,6 +8565,50 @@
      "scope_arg": 1,
      "sha256": "c4d7e8bff1ce392f4919379b82120e9e01c2c51d905b0da4b0dfc9ac328e93a0",
      "text": "SELECT count(*) FROM youtube_downloads d JOIN youtube_sources s ON s.id = d.source_id WHERE d.library_id = $1 AND d.state = 'wanted' AND s.mode IN ('new_and_backfill','new_only') AND d.backfill = $2 AND (d.not_before IS NULL OR d.not_before <= $3)",
+     "writes": []
+    },
+    {
+     "also": [
+      {
+       "arg": 2,
+       "scope": "library"
+      }
+     ],
+     "mode": "read",
+     "name": "youtube_sync.foreign_videos",
+     "reads": [
+      "youtube_channels",
+      "youtube_downloads",
+      "youtube_playlist_items",
+      "youtube_sources",
+      "youtube_videos"
+     ],
+     "scope": "youtube_playlist",
+     "scope_arg": 1,
+     "sha256": "bbfa338e00f4845b0054ed41febf7f6ff65ca31837e512279d10dd9a21d8e8c5",
+     "text": "SELECT DISTINCT i.youtube_id AS y FROM youtube_playlist_items i JOIN youtube_videos v ON v.youtube_id = i.youtube_id JOIN youtube_channels c ON c.channel_id = v.channel_id WHERE i.playlist_id = ANY($1::text[]) AND c.library_id IS NOT NULL AND c.library_id <> $2 AND NOT EXISTS (SELECT 1 FROM youtube_sources s  WHERE s.external_id = v.channel_id AND s.library_id = $2) AND NOT EXISTS (SELECT 1 FROM youtube_downloads d  WHERE d.youtube_id = v.youtube_id AND d.library_id = $2)",
+     "writes": []
+    },
+    {
+     "also": [
+      {
+       "arg": 2,
+       "scope": "library"
+      }
+     ],
+     "mode": "read",
+     "name": "youtube_sync.foreign_videos.2",
+     "reads": [
+      "youtube_channels",
+      "youtube_downloads",
+      "youtube_playlist_items",
+      "youtube_sources",
+      "youtube_videos"
+     ],
+     "scope": "youtube_playlist",
+     "scope_arg": 1,
+     "sha256": "f03f002230071370fa2846089b18ad56cf60cd271b263689ac6efbde544a6c83",
+     "text": "SELECT DISTINCT i.youtube_id AS y FROM youtube_playlist_items i JOIN youtube_videos v ON v.youtube_id = i.youtube_id JOIN youtube_channels c ON c.channel_id = v.channel_id WHERE i.playlist_id IN (SELECT value FROM json_each($1)) AND c.library_id IS NOT NULL AND c.library_id <> $2 AND NOT EXISTS (SELECT 1 FROM youtube_sources s  WHERE s.external_id = v.channel_id AND s.library_id = $2) AND NOT EXISTS (SELECT 1 FROM youtube_downloads d  WHERE d.youtube_id = v.youtube_id AND d.library_id = $2)",
      "writes": []
     },
     {

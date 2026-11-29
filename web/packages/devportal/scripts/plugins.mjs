@@ -164,8 +164,8 @@ export const CODE_WORDS = {
     "الصلاحية التي يحتاجها هذا الاستدعاء غير ممنوحة."
   ),
   plugin_scope: t(
-    "The subject or library is outside the job, or a library the admin did not tick.",
-    "العنصر أو المكتبة خارج نطاق المهمة، أو مكتبة لم يحددها المدير."
+    "The subject or library is outside the job, or a library the admin did not tick; the detail names the statement or call and the id it refused.",
+    "العنصر أو المكتبة خارج نطاق المهمة، أو مكتبة لم يحددها المدير؛ وتذكر التفاصيل الاستعلام أو الاستدعاء والمعرّف الذي رُفض."
   ),
   plugin_field: t(
     "`set-field` on a field outside the allow-list.",
