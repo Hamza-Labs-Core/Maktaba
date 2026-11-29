@@ -202,3 +202,55 @@ def test_a_file_not_probed_yet_only_has_to_be_there(tmp_path: Path) -> None:
     assert check_storage([found], pm, "6f1c2a3b")["read"] == "ok"
     gone = LibrarySample("lib1", (), (("Y:/gone.mp4", 0),))
     assert check_storage([gone], pm, "6f1c2a3b")["read"] == "error"
+
+
+# -- why a library cannot be read (the System health problem names the cause) -----------
+
+
+def test_a_dropped_mount_leaves_an_empty_mount_point(tmp_path: Path) -> None:
+    """The live home's NFS mount dropped and left ~/nas-nfs as an empty folder: it lists
+    fine, so only "empty and not a mount point" tells it from a share that is there."""
+    mnt = tmp_path / "nas-nfs"
+    mnt.mkdir()
+    pm = PathMap.parse(f"/Volumes/Originals/={_slash(mnt)}/")
+    lib = _lib([("/Volumes/Originals/Movies/a.mp4", 10)])
+    got = check_storage([lib], pm, "n1")
+    assert got["read"] == "error" and got["unreadable"] == ["lib1"]
+    assert got["diagnosis"] == [
+        {
+            "prefix": "/Volumes/Originals/",
+            "local": f"{_slash(mnt)}/",
+            "cause": "empty_mount_point",
+            "libraries": ["lib1"],
+        }
+    ]
+
+
+@pytest.mark.parametrize("state", ["gone", "files elsewhere", "mounted"])
+def test_the_other_causes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, state: str) -> None:
+    mnt = tmp_path / "nas-nfs"
+    if state != "gone":
+        _file(mnt / "Other" / "b.mp4", 1)
+    if state == "mounted":
+        monkeypatch.setattr("os.path.ismount", lambda p: p == str(mnt) or p == _slash(mnt))
+    want = {"gone": "mount_missing", "files elsewhere": "files_missing", "mounted": "files_missing"}
+    assert storage.folder_cause(f"{_slash(mnt)}/") == want[state]
+
+
+@pytest.mark.skipif(os.name == "nt" or (hasattr(os, "geteuid") and os.geteuid() == 0),
+                    reason="root reads any folder; Windows has no mode bits")  # fmt: skip
+def test_a_folder_it_may_not_read(tmp_path: Path) -> None:
+    mnt = tmp_path / "nas-nfs"
+    mnt.mkdir()
+    mnt.chmod(0)
+    try:
+        assert storage.folder_cause(_slash(mnt)) == "permission"
+    finally:
+        mnt.chmod(0o755)
+
+
+def test_a_readable_library_has_no_diagnosis(tmp_path: Path) -> None:
+    _file(tmp_path / "Movies" / "a.mp4", 10)
+    pm = PathMap.parse(f"/Volumes/Originals/={_slash(tmp_path)}/")
+    got = check_storage([_lib([("/Volumes/Originals/Movies/a.mp4", 10)])], pm, "n1")
+    assert got["read"] == "ok" and "diagnosis" not in got and "unreadable" not in got

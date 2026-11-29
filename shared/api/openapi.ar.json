@@ -6744,6 +6744,74 @@
     "/paths/~1search~1ai/post/responses/429/description": {
       "en": "Eight questions are already waiting: `code` is `ai-busy`, `position` the place this one would have had; `Retry-After` says when to ask again.",
       "ar": "ثمانية أسئلة تنتظر بالفعل: `code` هو `ai-busy`، و`position` المكان الذي كان سيأخذه هذا السؤال؛ ويبيّن `Retry-After` متى يُعاد السؤال."
+    },
+    "/paths/~1cluster~1storage~1mounts~1{machine}/put/summary": {
+      "en": "Say how a machine mounts a folder (admin)",
+      "ar": "تحديد طريقة ربط جهاز لمجلد (للمشرف)"
+    },
+    "/paths/~1cluster~1storage~1mounts~1{machine}/put/description": {
+      "en": "Admin only. How a machine (`home` or a node's id) mounts a folder its path map reads: an NFS export with its options, no credentials. It replaces the definition the machine's storage check learnt from the live mount, and is what Remount uses.",
+      "ar": "للمشرف فقط. طريقة ربط جهاز (`home` أو معرّف العقدة) لمجلد يقرأ منه عبر خريطة المسارات: تصدير NFS مع خياراته، بلا بيانات اعتماد. يحلّ محلّ التعريف الذي تعلّمه فحص التخزين على الجهاز من الربط القائم، وهو ما تستخدمه إعادة الربط."
+    },
+    "/paths/~1cluster~1storage~1mounts~1{machine}/put/requestBody/description": {
+      "en": "The folder, the NFS server, its export path and the mount options (letters, digits and =,._- only).",
+      "ar": "المجلد وخادم NFS ومسار التصدير وخيارات الربط (حروف وأرقام و =,._- فقط)."
+    },
+    "/paths/~1cluster~1storage~1mounts~1{machine}/put/responses/200/description": {
+      "en": "The machine's mount definitions as saved.",
+      "ar": "تعريفات الربط على الجهاز كما حُفظت."
+    },
+    "/paths/~1cluster~1storage~1mounts~1{machine}/put/responses/400/description": {
+      "en": "A definition that cannot be handed to mount: a host with other characters, an export or folder that is not an absolute path, options with spaces.",
+      "ar": "تعريف لا يمكن تمريره إلى أمر الربط: مضيف فيه محارف أخرى، أو تصدير أو مجلد ليس مسارًا مطلقًا، أو خيارات فيها مسافات."
+    },
+    "/paths/~1cluster~1storage~1mounts~1{machine}/put/responses/401/description": {
+      "en": "Not signed in.",
+      "ar": "لم يُسجَّل الدخول."
+    },
+    "/paths/~1cluster~1storage~1mounts~1{machine}/put/responses/403/description": {
+      "en": "Admin only.",
+      "ar": "للمشرف فقط."
+    },
+    "/paths/~1cluster~1storage~1mounts~1{machine}/put/responses/404/description": {
+      "en": "No such machine.",
+      "ar": "لا يوجد جهاز كهذا."
+    },
+    "/paths/~1cluster~1storage~1remount/post/summary": {
+      "en": "Remount a folder on a machine (admin)",
+      "ar": "إعادة ربط مجلد على جهاز (للمشرف)"
+    },
+    "/paths/~1cluster~1storage~1remount/post/description": {
+      "en": "Admin only. Asks the machine to mount the folder again with its stored definition, when its storage check finds its libraries unreadable (a dropped mount, an empty mount point). The machine's worker takes the request within 30 seconds, never mounts over a folder that has files and never unmounts; System health shows the outcome. A machine that cannot mount as its user (Linux without root, Windows, SMB shares) says what to run instead.",
+      "ar": "للمشرف فقط. يطلب من الجهاز أن يربط المجلد من جديد بتعريفه المحفوظ، حين يجد فحص التخزين أن مكتباته لا تُقرأ (ربط سقط، أو نقطة ربط فارغة). يأخذ عامل الجهاز الطلب خلال 30 ثانية، ولا يربط فوق مجلد فيه ملفات، ولا يفكّ أي ربط أبدًا؛ وتعرض صفحة صحة النظام النتيجة. والجهاز الذي لا يستطيع الربط بمستخدمه (لينكس بلا صلاحيات الجذر، وويندوز، ومشاركات SMB) يقول ما يجب تشغيله بدلًا من ذلك."
+    },
+    "/paths/~1cluster~1storage~1remount/post/requestBody/description": {
+      "en": "The machine (`home` or a node's id) and the folder to remount.",
+      "ar": "الجهاز (`home` أو معرّف العقدة) والمجلد المطلوب إعادة ربطه."
+    },
+    "/paths/~1cluster~1storage~1remount/post/responses/202/description": {
+      "en": "The request, waiting for the machine.",
+      "ar": "الطلب، بانتظار الجهاز."
+    },
+    "/paths/~1cluster~1storage~1remount/post/responses/400/description": {
+      "en": "The folder is not an absolute path.",
+      "ar": "المجلد ليس مسارًا مطلقًا."
+    },
+    "/paths/~1cluster~1storage~1remount/post/responses/401/description": {
+      "en": "Not signed in.",
+      "ar": "لم يُسجَّل الدخول."
+    },
+    "/paths/~1cluster~1storage~1remount/post/responses/403/description": {
+      "en": "Admin only.",
+      "ar": "للمشرف فقط."
+    },
+    "/paths/~1cluster~1storage~1remount/post/responses/404/description": {
+      "en": "No such machine, or no mount is defined for that folder on it.",
+      "ar": "لا يوجد جهاز كهذا، أو لا يوجد تعريف ربط لهذا المجلد عليه."
+    },
+    "/paths/~1cluster~1storage~1remount/post/responses/409/description": {
+      "en": "A remount of this machine is already waiting.",
+      "ar": "إعادة ربط لهذا الجهاز بانتظار التنفيذ بالفعل."
     }
   }
 }

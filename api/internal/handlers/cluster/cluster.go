@@ -114,6 +114,9 @@ type Handler struct {
 	// Storage holds the storage servers and the home's share report (story
 	// 31.3). Nil: those routes answer 404.
 	Storage cluster.StorageStore
+	// Mounts holds each machine's mount definitions and its Remount request (the
+	// storage check's fix button). Nil: those routes answer 404.
+	Mounts cluster.MountStore
 	// WebURL and Version are the home's own web address and release (Epic 35 story
 	// 35.11), shown next to the machines'.
 	WebURL  string
@@ -207,6 +210,7 @@ func (h *Handler) Mount(r chi.Router) {
 		r.Put("/api/cluster/nodes/{id}", h.UpdateNode)
 		r.Delete("/api/cluster/nodes/{id}", h.DeleteNode)
 		h.mountStorage(r)
+		h.mountMounts(r)
 	})
 }
 

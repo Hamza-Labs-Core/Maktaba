@@ -68,6 +68,9 @@ const (
 	KindHostLoad = "host_load"
 	// KindUpdateCheck: whether the home can read GitHub's list of releases (update_check.go).
 	KindUpdateCheck = "update_check"
+	// KindStorageCheck: whether each machine reads its libraries through its path map
+	// (its pipeline's storage check: a dropped mount, an empty mount point; storagecheck.go).
+	KindStorageCheck = "storage_check"
 )
 
 // Kinds lists every kind (the help coverage test).
@@ -75,6 +78,7 @@ var Kinds = []string{
 	KindAPI, KindPostgres, KindStreaming, KindPipeline, KindProcess, KindWorkers, KindWorker,
 	KindStreamingHost, KindDependency, KindPlexLiveTV, KindQueues, KindTVChannels, KindTVChange,
 	KindTVSlot, KindTVTuner, KindHostAccess, KindComponents, KindPluginRunners, KindHostLoad, KindUpdateCheck,
+	KindStorageCheck,
 }
 
 // Item is one part of Maktaba on the page.

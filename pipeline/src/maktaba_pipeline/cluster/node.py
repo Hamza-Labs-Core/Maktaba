@@ -38,6 +38,7 @@ from datetime import UTC, datetime
 from typing import Any, Protocol
 
 from ..db import schema_compat
+from ..engine.failure_policy import set_storage_report
 from ..engine.graph import StageDef
 from ..engine.paths import PathMap, set_active_path_map
 from ..engine.sql import is_pg, loads
@@ -47,7 +48,7 @@ from ..log import get_logger
 from ..pipeline.shutdown import release_claims
 from ..sharepath.nashome import ensure_home_server, local_share_mounts, nas_home
 from ..sharepath.servers import build_for_machine, load_servers
-from . import exitcodes, nodes_db
+from . import exitcodes, nodes_db, remount
 from .schema import SCHEMA_REV, HomeSchema, pause_reason, read_home_schema
 from .stages import StageSelector, lifted_placements, refresh_stages
 from .storage import (
@@ -199,6 +200,11 @@ class WorkerAgent:
         return self.selector.paused is not None or self.selector.unreachable is not None
 
     @property
+    def machine(self) -> str:
+        """This machine in the storage settings' keys: ``home`` or the node's id."""
+        return str(self.node_id) if self.node_id is not None else remount.HOME
+
+    @property
     def node8(self) -> str:
         return (self.node_id or "").replace("-", "")[:8]
 
@@ -208,6 +214,7 @@ class WorkerAgent:
         """A node's start: its row's state, the path map (stored, or inferred and
         reported), the storage check, the switches. Call before the first compute."""
         assert self.node_id is not None
+        set_storage_report(self.machine, None)
         beat = await nodes_db.beat(self.db, self.node_id)
         self._answered_at = time.monotonic()
         if beat is None:
@@ -453,10 +460,53 @@ class WorkerAgent:
         if self.is_node:
             # the home only reports its check: its stages never stop on it
             self.selector.storage = result
+        await self._mount_facts(result)
+        set_storage_report(self.machine, result)
         self._last_storage = time.monotonic()
         if result["read"] == "error" or result["write"] == "error":
             _log.warning("cluster_storage_check_failed", **result)
         return result
+
+    async def _mount_facts(self, result: dict[str, Any]) -> None:
+        """The mounts behind the path map: learn the NFS ones mounted now (kept in the
+        settings, :mod:`.remount`), and give each unreadable folder of the check's
+        diagnosis its stored definition and whether this machine can remount it."""
+        folders = list(dict.fromkeys(self.path_map.as_json().values()))
+        learned: list[remount.MountDef] = []
+        if folders:
+            try:
+                learned = await asyncio.wait_for(
+                    asyncio.to_thread(remount.learn, folders), remount.LEARN_TIMEOUT_SEC + 5
+                )
+            except Exception as exc:  # noqa: BLE001 - a hung mount: learnt next time
+                _log.warning("storage_mounts_not_learnt", error=str(exc) or type(exc).__name__)
+        defs: list[remount.MountDef] = []
+        try:
+            if learned:
+                await remount.save_learned(self.db, self.machine, learned)
+            if result.get("diagnosis"):
+                defs = await remount.load_defs(self.db, self.machine)
+        except Exception as exc:  # noqa: BLE001 - an older schema, a busy database
+            schema_compat.fallback(_log, "storage_mounts_unavailable", exc)
+        by_local = {d.local.lower(): d for d in defs}
+        for row in result.get("diagnosis") or []:
+            d = by_local.get(str(row.get("local") or "").lower())
+            ok, why = remount.support(d)
+            row["mount"] = d.as_json() if d is not None else None
+            row["remount"] = {"supported": ok, "code": why}
+
+    async def _serve_remount(self) -> None:
+        """The admin's Remount for this machine (System health), within 30 s; a remount
+        that ran is followed by a storage check at once."""
+        try:
+            done = await remount.serve(self.db, self.machine, self.path_map.as_json().values())
+        except Exception as exc:  # noqa: BLE001 - an older schema, a busy database
+            schema_compat.fallback(_log, "storage_remount_unavailable", exc)
+            return
+        if done is not None:
+            self._storage_dirty = True
+            if self.is_node:
+                self._last_storage = 0.0
 
     # -- while running ---------------------------------------------------------
 
@@ -495,11 +545,16 @@ class WorkerAgent:
                 await self._finish_node_start()
             self.selector.switches = await nodes_db.stage_switches(self.db, self.node_id)
             self.selector.lifted = await lifted_placements(self.db, self.graph)
+            await self._serve_remount()
             if time.monotonic() - self._last_storage >= self.storage_check_sec:
                 await self._refresh_resolver()
                 storage = await self._check_storage()
                 await nodes_db.report(self.db, self.node_id, storage=storage)
-        elif self._last_storage and (
+            return await self.apply()
+        if self._last_storage:
+            # this process checks the home's storage: it also serves its Remount
+            await self._serve_remount()
+        if self._last_storage and (
             self._storage_dirty or time.monotonic() - self._last_storage >= self.storage_check_sec
         ):
             full = not self._storage_dirty

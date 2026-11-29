@@ -92,6 +92,28 @@ export interface NodeStorage {
 }
 
 /** A storage server (story 31.3): what smb://<name>/... names, and its addresses. */
+/** How a machine mounts a folder of its path map (learnt from the live mount, or an admin's). */
+export interface MountDef {
+  local: string;
+  protocol: string;
+  host: string;
+  export: string;
+  options: string;
+  origin: "learned" | "admin";
+}
+
+/** A machine's latest Remount (System health → library storage). */
+export interface RemountRequest {
+  id: string;
+  local: string;
+  state: "requested" | "running" | "done" | "failed";
+  code?: string;
+  message?: string | null;
+  requested_by: string;
+  requested_at: string;
+  finished_at?: string | null;
+}
+
 export interface StorageServer {
   id: string;
   name: string;
@@ -313,6 +335,20 @@ export const clusterApi = {
   deleteServer: (name: string) => api.delete<void>(`/api/cluster/storage-servers/${q(name)}`),
   canonicalize: (action: CanonAction) =>
     api.post<CanonStatus>("/api/cluster/storage/canonicalize", { action }),
+  // System health's library storage: how a machine mounts a folder (NFS), and a remount
+  putMount: (
+    machine: string,
+    body: { local: string; host: string; export: string; options: string }
+  ) =>
+    api.put<{ machine: string; mounts: MountDef[] }>(
+      `/api/cluster/storage/mounts/${q(machine)}`,
+      body
+    ),
+  remount: (machine: string, local: string) =>
+    api.post<{ machine: string; remount: RemountRequest }>("/api/cluster/storage/remount", {
+      machine,
+      local,
+    }),
   // Epic 59 story 59.13: a NAS home's own folders and the SMB share each one is
   getHomeShares: () => api.get<HomeShares>("/api/cluster/storage/home-shares"),
   putHomeShares: (body: {

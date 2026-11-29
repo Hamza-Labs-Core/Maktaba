@@ -155,6 +155,16 @@ def _no_gpu_probe(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture(autouse=True)
+def _no_storage_report(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The failure policy parks on the storage check a worker agent last made in the
+    process (engine/failure_policy.py): each test starts with none."""
+    from maktaba_pipeline.engine import failure_policy
+
+    monkeypatch.setattr(failure_policy, "_storage_machine", None)
+    monkeypatch.setattr(failure_policy, "_storage_report", None)
+
+
+@pytest.fixture(autouse=True)
 def _no_remembered_load_failure(monkeypatch: pytest.MonkeyPatch) -> None:
     """A failed load of the second listen's model is remembered for the process
     (stt/cohere.py, with a backoff): each test starts with none."""

@@ -3975,6 +3975,46 @@ a.mkt-guide__chanhead:hover {
   margin-block-start: auto;
   font-size: var(--font-size-sm);
 }
+/* a machine that cannot read its libraries (StorageProblem.tsx) */
+.mkt-health-storage {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  font-size: var(--font-size-sm);
+  overflow-wrap: anywhere;
+}
+.mkt-health-storage p {
+  margin: 0;
+}
+.mkt-health-storage__map,
+.mkt-health-storage__folders {
+  margin: 0;
+  padding-inline-start: var(--space-4);
+}
+.mkt-health-storage__cmd {
+  margin: 0;
+  padding: var(--space-2);
+  overflow-x: auto;
+  white-space: pre-wrap;
+  word-break: break-all;
+  background: var(--color-surface-2, rgba(127, 127, 127, 0.12));
+  border-radius: var(--radius-sm, 4px);
+}
+.mkt-health-storage__form {
+  display: grid;
+  gap: var(--space-2);
+}
+.mkt-health-storage__form label {
+  display: grid;
+  gap: var(--space-1);
+}
+.mkt-health-storage__actions {
+  display: flex;
+  gap: var(--space-2);
+}
+.mkt-health-storage__error {
+  color: var(--color-error);
+}
 .mkt-health-history {
   margin-block-start: var(--space-2);
 }

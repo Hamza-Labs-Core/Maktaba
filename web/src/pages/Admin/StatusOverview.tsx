@@ -18,6 +18,7 @@ import { HelpLink } from "../../help/HelpLink";
 import { roleName } from "./Processes";
 import { systemHealthHelp } from "../../help/registry";
 import { checkFailedWhy } from "../../lib/updatesView";
+import { StorageProblem } from "./StorageProblem";
 
 export const GROUPS = ["services", "workers", "dependencies", "integrations", "queues_tv"] as const;
 
@@ -50,6 +51,7 @@ const NAMED = new Set([
   "host_load",
   "plugin_runners",
   "update_check",
+  "storage_check",
 ]);
 
 /**
@@ -87,6 +89,8 @@ export function itemName(it: StatusItem, t: T): string {
       return dependencyName(it.name, t);
     case "tv_slot":
       return t("health.item.tv_slot_named", { slot: String(it.details?.slot ?? it.name) });
+    case "storage_check":
+      return t("health.item.storage_check_machine", { machine: it.name });
   }
   return it.name;
 }
@@ -252,6 +256,9 @@ function Tile({ it }: { it: StatusItem }) {
       </div>
       <p className="mkt-health-tile__reason">{itemReason(it, t, fmt, n, formatDate)}</p>
       {it.kind === "worker" && workerLine(it, t, n)}
+      {it.kind === "storage_check" && it.status !== "ok" && !it.history && (
+        <StorageProblem it={it} />
+      )}
       <div className="mkt-health-tile__foot">
         <span className="mkt-muted">
           {t("health.checkedAgo", { time: fmt.ago(it.last_checked) })}

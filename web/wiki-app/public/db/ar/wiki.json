@@ -13,7 +13,7 @@
   ],
   "counts": {
     "diagram": 14,
-    "endpoint": 282,
+    "endpoint": 284,
     "entity": 42,
     "epic": 60,
     "feature": 3,
@@ -11985,6 +11985,60 @@
         "lang": "ar",
         "source": {
           "content": "9767d26272bf035c"
+        }
+      }
+    },
+    {
+      "id": "ep-put-cluster-storage-mounts-machine",
+      "type": "endpoint",
+      "title": "PUT /cluster/storage/mounts/{machine}",
+      "content": "تحديد طريقة ربط جهاز لمجلد (للمشرف)",
+      "tags": [
+        "api",
+        "System",
+        "put"
+      ],
+      "related": [],
+      "files": {
+        "openapi": "shared/api/openapi.yaml"
+      },
+      "metadata": {
+        "method": "PUT",
+        "path": "/cluster/storage/mounts/{machine}",
+        "tag": "System",
+        "operationId": "putStorageMount"
+      },
+      "i18n": {
+        "lang": "ar",
+        "source": {
+          "content": "07edff902f8569df"
+        }
+      }
+    },
+    {
+      "id": "ep-post-cluster-storage-remount",
+      "type": "endpoint",
+      "title": "POST /cluster/storage/remount",
+      "content": "إعادة ربط مجلد على جهاز (للمشرف)",
+      "tags": [
+        "api",
+        "System",
+        "post"
+      ],
+      "related": [],
+      "files": {
+        "openapi": "shared/api/openapi.yaml"
+      },
+      "metadata": {
+        "method": "POST",
+        "path": "/cluster/storage/remount",
+        "tag": "System",
+        "operationId": "postStorageRemount"
+      },
+      "i18n": {
+        "lang": "ar",
+        "source": {
+          "content": "33cc40273e8d2544"
         }
       }
     },

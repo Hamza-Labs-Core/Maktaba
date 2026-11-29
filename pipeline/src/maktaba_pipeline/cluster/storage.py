@@ -9,7 +9,11 @@ most samples agree on wins, and it needs two agreeing samples (or the library's 
 video). A library whose paths already resolve here as they are needs no entry.
 
 **Storage check.** Read: the samples, through the map, stat with the right size.
-Write: create and delete ``.maktaba-<node8>.tmp`` in a library root.
+Write: create and delete ``.maktaba-<node8>.tmp`` in a library root. When a library's
+samples are not readable, :func:`diagnose` says why, per path-map folder: the folder is
+gone (``mount_missing``), an empty folder that is not a mount (``empty_mount_point``: the
+share's mount dropped and left its mount point behind), not readable (``permission``), or
+there and mounted but without the files (``files_missing``).
 """
 
 from __future__ import annotations
@@ -35,6 +39,8 @@ __all__ = [
     "candidate_roots",
     "check_shares",
     "check_storage",
+    "diagnose",
+    "folder_cause",
     "infer_path_map",
     "load_samples",
     "network_mounts",
@@ -265,6 +271,7 @@ def check_storage(
     """
     detail: list[str] = []
     read = "ok"
+    unreadable: list[LibrarySample] = []
     for lib in samples:
         if not lib.videos:
             continue
@@ -274,6 +281,7 @@ def check_storage(
             for p, s in lib.videos
         ):
             read = "error"
+            unreadable.append(lib)
             detail.append(f"no sample of library {lib.library_id} is readable here")
     write = "skipped"
     for lib in samples:
@@ -293,12 +301,78 @@ def check_storage(
             break
     if write == "ok":
         detail = [d for d in detail if not d.startswith("cannot write")]
-    return {
+    out: dict[str, Any] = {
         "read": read,
         "write": write,
         "checked_at": datetime.now(UTC).isoformat().replace("+00:00", "Z"),
         "detail": "; ".join(detail) or None,
     }
+    if unreadable:
+        out["unreadable"] = [lib.library_id for lib in unreadable]
+        out["diagnosis"] = diagnose(unreadable, path_map)
+    return out
+
+
+def folder_cause(local: str) -> str:
+    """Why the files under the folder ``local`` cannot be read here.
+
+    ``mount_missing``: the folder is not there; ``permission``: it cannot be listed;
+    ``empty_mount_point``: an empty folder that is not a mount point (a share's mount that
+    dropped leaves its mount point behind, and the folder then lists fine with nothing
+    in it); ``files_missing``: mounted or not empty, but the files are not where the
+    database says.
+    """
+    path = local.rstrip("/") or "/"
+    try:
+        if not os.path.isdir(path):
+            return "mount_missing"
+        with os.scandir(path) as it:
+            first = next(it, None)
+    except PermissionError:
+        return "permission"
+    except OSError:
+        return "mount_missing"
+    if first is None and not os.path.ismount(path):
+        return "empty_mount_point"
+    return "files_missing"
+
+
+def _entry_for(path_map: PathMap, db_path: str) -> tuple[str, str] | None:
+    p = db_path.replace("\\", "/").lower()
+    best: tuple[str, str] | None = None
+    for src, dst in path_map.entries:
+        if p.startswith(src.lower()) and (best is None or len(src) > len(best[0])):
+            best = (src, dst)
+    return best
+
+
+def diagnose(unreadable: Sequence[LibrarySample], path_map: PathMap) -> list[dict[str, Any]]:
+    """One row per folder the unreadable libraries are read through: ``{prefix, local,
+    cause, libraries}``. ``prefix`` is the path-map entry's database side (None when no
+    entry maps the files: they are opened as stored, and ``local`` is the folder of the
+    first sample)."""
+    rows: dict[str, dict[str, Any]] = {}
+    for lib in unreadable:
+        if not lib.videos:
+            continue
+        path = lib.videos[0][0]
+        entry = _entry_for(path_map, path)
+        if entry is not None:
+            prefix: str | None = entry[0]
+            local = entry[1]
+        else:
+            prefix = None
+            local = os.path.dirname(path_map.to_local(path).rstrip("/")) + "/"
+        row = rows.get(local)
+        if row is None:
+            row = rows[local] = {
+                "prefix": prefix,
+                "local": local,
+                "cause": folder_cause(local),
+                "libraries": [],
+            }
+        row["libraries"].append(lib.library_id)
+    return list(rows.values())
 
 
 def _probe_write(local_dir: str, node8: str) -> tuple[str, str | None]:

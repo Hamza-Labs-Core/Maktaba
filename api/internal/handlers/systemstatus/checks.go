@@ -50,6 +50,8 @@ func (h *Handler) checks() []check {
 			Run: checkStreamingHosts},
 		check{Name: "dependencies", Fallback: base("dependencies", GroupDependencies, KindDependency, "Dependencies"),
 			Run: checkDependencies},
+		check{Name: "storage_check", Fallback: base("storage_check", GroupDependencies, KindStorageCheck, "Library storage"),
+			Run: checkStorage},
 	)
 	if h.SupervisorURL != "" {
 		// the folders this machine reads: a Docker install's API never mounts them
@@ -598,6 +600,9 @@ func checkDependencies(ctx context.Context, e *env) []Item {
 		var checked, since flexTime
 		if err := rows.Scan(&name, &healthy, &msg, &checked, &since); err != nil {
 			continue
+		}
+		if strings.HasPrefix(name, "dependency:storage:") {
+			continue // a machine's storage check: its own tile says more (storagecheck.go)
 		}
 		it := base("dependency:"+name, GroupDependencies, KindDependency, name)
 		it.LastChecked = checked.t
