@@ -15,6 +15,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -122,19 +123,31 @@ func wheel(t *testing.T, dist, version string, files map[string][]byte) []byte {
 type pkgFiles map[string][]byte
 
 // plugin is a package of the embedded plugin id at version, as files.
+// bundleDoc is the first-party bundle, parsed once: it is megabytes, and parsing it again for
+// each of a test's cases (under -race) put TestEveryRefusalOfTheStoreRule past the unit
+// tier's hard cap.
+type testBundleDoc struct {
+	Plugins []struct {
+		ID         string                       `json:"id"`
+		Manifest   string                       `json:"manifest"`
+		Strings    map[string]map[string]string `json:"strings"`
+		Statements json.RawMessage              `json:"statements"`
+	} `json:"plugins"`
+}
+
+var (
+	testDocOnce sync.Once
+	testDoc     testBundleDoc
+	testDocErr  error
+)
+
 func plugin(t *testing.T, id, version string) pkgFiles {
 	t.Helper()
-	var doc struct {
-		Plugins []struct {
-			ID         string                       `json:"id"`
-			Manifest   string                       `json:"manifest"`
-			Strings    map[string]map[string]string `json:"strings"`
-			Statements json.RawMessage              `json:"statements"`
-		} `json:"plugins"`
+	testDocOnce.Do(func() { testDocErr = json.Unmarshal(sharedplugins.FirstParty, &testDoc) })
+	if testDocErr != nil {
+		t.Fatal(testDocErr)
 	}
-	if err := json.Unmarshal(sharedplugins.FirstParty, &doc); err != nil {
-		t.Fatal(err)
-	}
+	doc := testDoc
 	e := ByID(id)
 	for _, p := range doc.Plugins {
 		if p.ID != id {
@@ -146,7 +159,7 @@ func plugin(t *testing.T, id, version string) pkgFiles {
 			"manifest.toml":   []byte(stamp(p.Manifest, version)),
 			"i18n/en.json":    en,
 			"i18n/ar.json":    ar,
-			"statements.json": p.Statements,
+			"statements.json": append([]byte(nil), p.Statements...), // a case may change its copy
 			"wheels/" + e.Dist() + "-" + version + "-py3-none-any.whl": wheel(t, e.Dist(), version,
 				map[string][]byte{e.Dist() + "/__init__.py": []byte("")}),
 		}

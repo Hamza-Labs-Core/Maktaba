@@ -41,7 +41,18 @@ from maktaba_plugin_sdk.native import (
 
 from . import sandbox, winfiles
 
-__all__ = ["Runner", "load_impl"]
+
+def refusal_message(exc: PluginRefused) -> str:
+    """What a job refused by the plugin API fails with: the API's reason, which names the
+    statement and the row it refused, or, from an API that kept it to itself, the refused
+    call's status and code (never an empty message: "plugin_scope: " told nobody what)."""
+    detail = (exc.detail or "").strip()
+    if detail:
+        return detail
+    return f"the plugin API refused a call ({exc.status} {exc.code}) and gave no reason"
+
+
+__all__ = ["Runner", "load_impl", "refusal_message"]
 
 MAX_FRAME = 256 << 20
 
@@ -372,7 +383,7 @@ class Runner:
         except StatementUnregistered as exc:
             out: dict[str, Any] = {"status": "unregistered", "message": str(exc)}
         except PluginRefused as exc:
-            out = {"status": "refused", "code": exc.code, "message": exc.detail}
+            out = {"status": "refused", "code": exc.code, "message": refusal_message(exc)}
         except asyncio.CancelledError:
             out = {"status": "deferred", "reason": "plugin_cancelled", "retry_after_sec": 0}
         except Exception as exc:  # noqa: BLE001 - every failure goes back to the worker as raised

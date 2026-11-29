@@ -14,9 +14,17 @@ It runs after ``second_listen`` (the transcript's edge), when the API changes a 
 a speaker's name, and through the library's plan. On a library it plans: the videos
 whose document is missing, older than the stage's version, or built from another
 transcript, revision or title, and the documents of videos with no transcript left.
-Each video is its own job, at :data:`BACKFILL_PRIORITY`, behind all other work, so a
+Each video is its own job, at :data:`BACKFILL_PRIORITY`, behind all normal work, so a
 version bump rebuilds every document one job at a time while search goes on. Until a
 video has a document, keyword search finds it by its lines (story 49.7).
+
+The library's planning job runs at :data:`PLAN_PRIORITY`, and the videos' jobs at a
+priority of their own, not at the 900 of ``content_screen``'s and ``word_check``'s
+backlogs in the same pool: jobs of one priority are claimed strictly by id
+(:mod:`..claim`), so at 900 a plan made after a backlog of tens of thousands of language
+model questions waited for every one of them (on 2026-11-29 the home's 65 plans, queued
+on 2026-11-24, had 21,524 older ``content_screen`` jobs ahead of them). A class of its own
+takes its share of the pool beside the backlog, in inverse proportion to its number.
 
 It also keeps the library's terms dictionary, ``search_terms`` (story 49.8, slot 0235): in
 the transaction that writes or drops a document, the old document's words leave the counts
@@ -46,6 +54,7 @@ __all__ = [
     "IMPL",
     "KEYWORD_INDEX_VERSION",
     "PLAN_BATCH",
+    "PLAN_PRIORITY",
     "build",
     "plan_library",
     "refresh",
@@ -55,8 +64,11 @@ __all__ = [
 
 _log = get_logger()
 
-#: the planner's priority: behind everything else (lower runs first; normal is 100)
-BACKFILL_PRIORITY = 900
+#: the planned videos' priority: behind all normal work (lower runs first; normal is 100),
+#: ahead of the language model backlogs at 900 (a document is milliseconds of CPU)
+BACKFILL_PRIORITY = 800
+#: the library's planning job: one cheap job a library, never behind a backlog
+PLAN_PRIORITY = 500
 #: how often a worker that serves the stage plans every library (s)
 PLAN_EVERY_S = 1800.0
 #: how many videos one planning job enqueues at most
@@ -377,7 +389,7 @@ def _stale(v: Any, t: Any, d: Any) -> bool:
 
 async def plan_library(db: Any, library_id: Any) -> StageResult:
     """Enqueue the library's videos whose document is stale (:func:`_stale`), one job a
-    video, behind all other work."""
+    video, behind all normal work."""
     from ..enqueue import enqueue_job
 
     queued = offset = 0
@@ -460,7 +472,10 @@ async def refresh(db: Any, serving: bool) -> None:
         try:
             await enqueue_job(
                 db, subject_kind="library", subject_id=r["id"], stage="keyword_index",
-                priority=BACKFILL_PRIORITY,
+                # a plan already waiting at an older priority is moved to this one (a
+                # coalesced trigger keeps the lowest number): the plans a 900 left behind
+                # the backlog run at the next round
+                priority=PLAN_PRIORITY,
                 reason={"why": "keyword_index_plan", "by": "system"},
             )  # fmt: skip
         except Exception as exc:  # noqa: BLE001 - the other libraries are planned still

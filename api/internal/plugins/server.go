@@ -286,20 +286,32 @@ func (s *Server) refused(w http.ResponseWriter, inv *Invocation, route string, r
 	inv.mu.Lock()
 	inv.refusalsTotal++
 	inv.mu.Unlock()
-	s.logger().Warn("plugin_call_refused", "plugin", inv.PluginID, "job_id", inv.JobID, "route", route, "code", ref.Code)
+	s.logger().Warn("plugin_call_refused", "plugin", inv.PluginID, "job_id", inv.JobID, "route", route, "code", ref.Code,
+		"detail", ref.Detail)
 	writeRefusal(w, ref)
 }
 
+// writeRefusal answers a refusal: its code, and its detail when the detail is the
+// plugin's to read. A refusal of the plugin's own call (4xx: plugin_scope,
+// plugin_capability, plugin_invalid, …) says why, from what the call itself named (the
+// statement, the id, the scope it is not in): without it a job failed "plugin_scope: " and
+// nobody could tell which statement or which row (the home's youtube_sync, 2026-11). A
+// first-party statement's own failure (plugin_database) carries its Postgres code and
+// message, which its code reads (a unique violation it handles, say). Any other failure of
+// the API (5xx: a model server, the network) keeps its detail in the API's log.
 func writeRefusal(w http.ResponseWriter, ref *Refusal) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(ref.Status)
+	_ = json.NewEncoder(w).Encode(refusalBody(ref))
+}
+
+// refusalBody is what writeRefusal answers.
+func refusalBody(ref *Refusal) map[string]string {
 	out := map[string]string{"code": ref.Code}
-	if ref.Code == "plugin_database" {
-		// a first-party statement's own failure: its Postgres code and message are the
-		// plugin's code's to read (a unique violation it handles, say)
+	if ref.Detail != "" && (ref.Code == "plugin_database" || ref.Status < 500) {
 		out["detail"] = ref.Detail
 	}
-	_ = json.NewEncoder(w).Encode(out)
+	return out
 }
 
 // takeRate spends one call from the invocation's token bucket.
