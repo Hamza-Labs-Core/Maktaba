@@ -37,11 +37,11 @@ type slots struct {
 	waiters []*slotWaiter
 }
 
-func newSlots(max, per int) *slots {
-	if per <= 0 || per > max {
-		per = max
+func newSlots(total, per int) *slots {
+	if per <= 0 || per > total {
+		per = total
 	}
-	return &slots{max: max, per: per, by: map[string]int{}}
+	return &slots{max: total, per: per, by: map[string]int{}}
 }
 
 // free answers whether plugin may take a slot now (s.mu held).

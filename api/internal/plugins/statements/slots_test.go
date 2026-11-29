@@ -11,8 +11,8 @@ import (
 // The slots' fair share (slots.go; 2026-11-29: one plugin's index stage held 11 of the 12
 // connections and the other stages' calls failed).
 
-func newSlotExecutor(max, per int, slotWait, shareWait time.Duration) *Executor {
-	cfg := Config{MaxConns: max, PluginMax: per, SlotWait: slotWait, ShareWait: shareWait}.withDefaults()
+func newSlotExecutor(total, per int, slotWait, shareWait time.Duration) *Executor {
+	cfg := Config{MaxConns: total, PluginMax: per, SlotWait: slotWait, ShareWait: shareWait}.withDefaults()
 	return &Executor{cfg: cfg, slots: newSlots(cfg.MaxConns, cfg.PluginMax), idle: map[string][]parked{}}
 }
 
