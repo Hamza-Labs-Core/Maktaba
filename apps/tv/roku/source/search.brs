@@ -176,6 +176,23 @@ function SearchDidYouMean(answer as Dynamic, q as String) as String
     return d
 end function
 
+' The query's translations the keyword search also searched (story 5.8), trimmed; blank ones
+' dropped. An older home, or a skipped translation (translation_skipped), has none.
+function SearchAlsoSearched(answer as Dynamic) as Object
+    out = []
+    if type(answer) <> "roAssociativeArray" or type(answer.translations) <> "roArray" then return out
+    for each tr in answer.translations
+        if type(tr) = "roAssociativeArray" and search_IsText(tr.text) then out.Push(tr.text.Trim())
+    end for
+    return out
+end function
+
+' "Also searched: …" for those translations, shaped for its label; "" when there are none.
+function SearchAlsoSearchedLine(i18n as Object, texts as Object) as String
+    if texts.Count() = 0 then return ""
+    return i18n.Format("search.alsoSearched", [texts.Join(i18n.Fill("search.alsoSearchedJoin", []))])
+end function
+
 function SearchFacets(answer as Dynamic) as Dynamic
     if type(answer) <> "roAssociativeArray" or type(answer.facets) <> "roAssociativeArray" then return invalid
     return answer.facets

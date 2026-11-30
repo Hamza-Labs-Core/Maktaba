@@ -75,6 +75,9 @@ class TvSearchTest {
     /** Whether the home answers with story 49.8's help (off: a home before it). */
     private var help = true
 
+    /** The answer's story 5.8 fields: the translations searched too, or why none was (empty: neither). */
+    private var translated = ""
+
     private class Tokens(var a: String?, var r: String?) : TokenStore {
         override val access get() = a
         override val refresh get() = r
@@ -100,7 +103,7 @@ class TvSearchTest {
         // a real home keeps each search under a fresh id
         return """{"search_id":"s${searches().size}","q":"$q","mode":"hybrid","videos":[{"video_id":"v1","title":"On Patience","library_id":"l1","library_name":"Lessons","duration_sec":2400}],
             "videos_total":1,"transcript_videos":[{"video_id":"v4","title":"The Night Journey","library_id":"l1","passages":[{"start_sec":754,"snippet":"and so <mark>patience</mark> is half"}]}],
-            "transcript_total":1$helpFields}"""
+            "transcript_total":1$translated$helpFields}"""
     }
 
     @Before
@@ -308,6 +311,36 @@ class TvSearchTest {
         assertTrue(shows("الإنجليزية"))
         scrollTo("tv-facet-duration")
         assertTrue(shows("أكثر من ساعة"))
+    }
+
+    // ---------- story 5.8: the query's translation was searched too ----------
+
+    @Test
+    fun aSearchThatAlsoSearchedTheTranslationSaysSoQuietly() {
+        translated = ""","translations":[{"source":"en","target":"ar","text":" الصبر "},{"source":"en","target":"ar","text":" "}]"""
+        show()
+        search("patience")
+        wait { has("tv-also-searched") }
+        assertTrue(shows("Also searched: الصبر"))
+    }
+
+    @Test
+    @Config(qualifiers = "ar-w960dp-h540dp-xhdpi")
+    fun theAlsoSearchedLineIsInArabic() {
+        translated = ""","translations":[{"source":"ar","target":"en","text":"patience"}]"""
+        show()
+        search("صبر")
+        wait { has("tv-also-searched") }
+        assertTrue(shows("بحثنا أيضًا عن: patience"))
+    }
+
+    @Test
+    fun aSkippedTranslationShowsNoLine() {
+        translated = ""","translation_skipped":"timeout""""
+        show()
+        search("patience")
+        assertTrue(has("tv-search-titles"))
+        assertTrue(!has("tv-also-searched"))
     }
 
     // ---------- story 49.14: AI mode's tab, by the D-pad ----------

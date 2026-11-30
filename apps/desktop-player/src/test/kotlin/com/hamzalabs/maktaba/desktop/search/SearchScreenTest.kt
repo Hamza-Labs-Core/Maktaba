@@ -73,6 +73,45 @@ class SearchScreenTest {
         }
     }
 
+    // ---------- story 5.8: the query's translation was searched too ----------
+
+    private fun translated(fake: TestHome, extra: String): SearchModel {
+        fake.answer("POST /api/search", results.removeSuffix("}") + extra + "}")
+        return SearchModel(fake.client, rest = {}).also { runBlocking { it.submit("fasting") } }
+    }
+
+    @Test
+    fun aSearchThatAlsoSearchedTheTranslationSaysSoQuietly() = TestHome().use { fake ->
+        val m = translated(fake, ""","translations":[{"source":"en","target":"ar","text":"الصيام"}]""")
+        val home = fake.home()
+        runComposeUiTest {
+            setContent { InPlayer(home) { Box(Modifier.size(800.dp, 700.dp)) { SearchContent(m, home, fake.features.value) } } }
+            onNodeWithTag("also-searched").assertExists()
+            onNodeWithText("Also searched: الصيام").assertExists()
+        }
+    }
+
+    @Test
+    fun theAlsoSearchedLineIsInArabic() = TestHome().use { fake ->
+        val m = translated(fake, ""","translations":[{"source":"ar","target":"en","text":"fasting"},{"source":"ar","target":"en","text":"fast"}]""")
+        val home = fake.home()
+        runComposeUiTest {
+            setContent { InPlayer(home, Lang.Ar) { Box(Modifier.size(800.dp, 700.dp)) { SearchContent(m, home, fake.features.value) } } }
+            onNodeWithText("بحثنا أيضًا عن: fasting، fast").assertExists()
+        }
+    }
+
+    @Test
+    fun aSkippedTranslationShowsNoLine() = TestHome().use { fake ->
+        val m = translated(fake, ""","translation_skipped":"timeout"""")
+        val home = fake.home()
+        runComposeUiTest {
+            setContent { InPlayer(home) { Box(Modifier.size(800.dp, 700.dp)) { SearchContent(m, home, fake.features.value) } } }
+            onNodeWithTag("title-v1").assertExists()
+            assertEquals(0, onAllNodes(hasTestTag("also-searched")).fetchSemanticsNodes().size)
+        }
+    }
+
     // ---------- story 49.11 ----------
 
     private val helped = """{"search_id":"s1","q":"fasting","sort":"relevance","did_you_mean":"fasting rules","videos":[{"video_id":"v1","title":"Fasting 1"}],"videos_total":1,

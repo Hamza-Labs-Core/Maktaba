@@ -84,6 +84,8 @@
   "search.kind.title": "مقطع",
   "search.kind.speaker": "متحدث",
   "search.didYouMean": "هل تقصد %1$s؟",
+  "search.alsoSearched": "بحثنا أيضًا عن: %1$s",
+  "search.alsoSearchedJoin": "، ",
   "search.sort.relevance": "الأقرب صلة",
   "search.sort.newest": "الأحدث",
   "search.sort.matches": "الأكثر مطابقات",

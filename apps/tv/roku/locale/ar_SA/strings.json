@@ -224,6 +224,16 @@
       "widthChars": 56,
       "lines": 1
     },
+    "search.alsoSearched": {
+      "text": "بحثنا أيضًا عن: %1$s",
+      "widthChars": 56,
+      "lines": 1
+    },
+    "search.alsoSearchedJoin": {
+      "text": "، ",
+      "widthChars": 4,
+      "lines": 1
+    },
     "search.filters.on": {
       "text": "التصفية · %1$s",
       "widthChars": 14,
