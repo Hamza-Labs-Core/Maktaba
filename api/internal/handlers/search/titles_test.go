@@ -65,3 +65,54 @@ func TestRunTitles_MatchesTitlesLiterally(t *testing.T) {
 		t.Fatalf("_ must match literally, got %+v %v", none, err)
 	}
 }
+
+// Since #1803 a query's stop words carry no weight in the keyword ranking or the line
+// counts; the title leg drops them too. "the prayer" finds "On Patience and Prayer", as
+// "prayer" does, and في الصبر finds a title saying الصبر without في. A query of stop words
+// only keeps them, and a quoted phrase stays as typed.
+func TestRunTitles_DropsStopWords(t *testing.T) {
+	db, err := sql.Open("sqlite", filepath.Join(t.TempDir(), "titles.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err := db.Exec(`CREATE TABLE videos (
+		id TEXT PRIMARY KEY, library_id TEXT, title TEXT, filename TEXT, duration_sec REAL,
+		detected_language TEXT, deleted_at TEXT, created_at TEXT NOT NULL DEFAULT '')`); err != nil {
+		t.Fatal(err)
+	}
+	for _, row := range [][]any{
+		{"v1", "On Patience and Prayer"},
+		{"v2", "أهمية الصبر"},
+		{"v3", "How to cook"},
+	} {
+		if _, err := db.Exec(`INSERT INTO videos (id, library_id, title) VALUES ($1, 'lib', $2)`, row...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	h := &Handler{DB: db}
+	ids := func(q string) map[string]bool {
+		t.Helper()
+		got, err := h.runTitles(context.Background(), q, 10, Filters{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := map[string]bool{}
+		for _, v := range got {
+			out[v.V] = true
+		}
+		return out
+	}
+	if got := ids("the prayer"); len(got) != 1 || !got["v1"] {
+		t.Errorf(`"the prayer": want v1, got %v`, got)
+	}
+	if got := ids("في الصبر"); len(got) != 1 || !got["v2"] {
+		t.Errorf(`في الصبر: want v2, got %v`, got)
+	}
+	if got := ids("how to"); len(got) != 1 || !got["v3"] {
+		t.Errorf(`"how to" (stop words only, kept): want v3, got %v`, got)
+	}
+	if got := ids(`"the prayer"`); len(got) != 0 {
+		t.Errorf(`a quoted phrase stays as typed: want none, got %v`, got)
+	}
+}
