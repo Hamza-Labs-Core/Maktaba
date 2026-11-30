@@ -28,6 +28,7 @@
     <Label id="query" translation="[120,780]" width="640" />
     <LabelList id="suggest" translation="[120,836]" itemSize="[640,56]" itemSpacing="[0,6]" numRows="3" vertFocusAnimationStyle="floatingFocus" visible="false" />
     <TvButton id="dym" translation="[800,150]" width="1000" visible="false" />
+    <Label id="also" translation="[800,150]" width="1000" visible="false" />
     <Group id="tools" translation="[800,150]" visible="false">
       <TvButton id="sort0" width="250" />
       <TvButton id="sort1" width="250" />

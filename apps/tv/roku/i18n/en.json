@@ -428,6 +428,17 @@
     "lines": 1
   },
   "search.didYouMean": "Did you mean %1$s?",
+  "@search.alsoSearched": {
+    "widthChars": 56,
+    "lines": 1
+  },
+  "search.alsoSearched": "Also searched: %1$s",
+  "@search.alsoSearchedJoin": {
+    "widthChars": 4,
+    "lines": 1,
+    "value": true
+  },
+  "search.alsoSearchedJoin": ", ",
   "@search.sort.relevance": {
     "widthChars": 14,
     "lines": 1

@@ -38,6 +38,7 @@ sub init()
     m.query = m.top.FindNode("query")
     m.suggest = m.top.FindNode("suggest")
     m.dym = m.top.FindNode("dym")
+    m.also = m.top.FindNode("also")
     m.tools = m.top.FindNode("tools")
     m.results = m.top.FindNode("results")
     m.empty = m.top.FindNode("empty")
@@ -46,6 +47,7 @@ sub init()
     ui_Label(m.title, 48, c.fg, true)
     ui_Label(m.query, 34, c.accent, false)
     ui_Label(m.empty, 32, c.muted, false)
+    ui_Label(m.also, 28, c.muted, false)
     ui_List(m.suggest)
     m.results.drawFocusFeedback = false
     m.title.text = ui_Tr("search.hint")
@@ -90,6 +92,7 @@ sub init()
     m.facets = invalid
     m.labels = {}
     m.dymText = ""
+    m.alsoText = ""
     m.seq = 0
     m.lastTag = ""
     m.suggestions = []
@@ -177,6 +180,7 @@ sub onTimer()
         m.results.content = CreateObject("roSGNode", "ContentNode")
         m.empty.visible = false
         m.dymText = ""
+        m.alsoText = ""
         m.facets = invalid
         ' an emptied box starts afresh: the words typed next are new, and drop the filters
         m.sel = SearchNoSel()
@@ -209,6 +213,7 @@ sub onResults(ev as Object)
     m.facets = SearchFacets(data)
     SearchKeepLabels(m.facets, m.labels)
     m.dymText = SearchDidYouMean(data, m.q)
+    m.alsoText = SearchAlsoSearchedLine(m.i18n, SearchAlsoSearched(data))
     items = SearchResults(data)
     root = CreateObject("roSGNode", "ContentNode")
     ui_GridItems(root, items, "video", 3, true)
@@ -243,6 +248,13 @@ sub layoutColumn()
         m.dym.translation = [m.colX, y]
         y = y + 96
     end if
+    ' story 5.8: the keyword search also searched the query's translation, said quietly
+    m.also.visible = (m.alsoText <> "")
+    if m.also.visible then
+        m.also.text = m.alsoText
+        m.also.translation = [m.colX, y]
+        y = y + 56
+    end if
     hasResults = m.results.content <> invalid and m.results.content.GetChildCount() > 0
     m.tools.visible = m.q <> "" and m.lastTag <> "" and (hasResults or SearchSelCount(m.sel) > 0 or m.facets <> invalid)
     if m.tools.visible then
@@ -258,6 +270,7 @@ sub layoutColumn()
     m.results.visible = onResultsTab
     if not onResultsTab then
         m.dym.visible = false
+        m.also.visible = false
         m.tools.visible = false
         m.empty.visible = false
     end if

@@ -47,9 +47,14 @@ Apple Player (`MaktabaKit`'s `SearchAnswer` / `SearchModel.Results`) read `trans
 show "Also searched: …" / "بحثنا أيضًا عن: …" quietly under the results' notes. A skipped
 translation shows nothing.
 
+- **Android TV** (`apps/tv/android`): the same shared `SearchModel` (`SearchAnswer.alsoSearched`);
+  the line sits under Did you mean (`tv-also-searched`). Done.
+- **Desktop Player** (`apps/desktop-player`): its own `SearchModel` keeps `alsoSearched` the same
+  way; the line follows the results' notes (`also-searched`). Done.
+- **Roku** (`apps/tv/roku`): `SearchAlsoSearched` / `SearchAlsoSearchedLine` in
+  `source/search.brs`; a label under Did you mean, hidden on AI mode's tab. Done.
+
 ## 4. Open
 
-- The Android TV, Roku and Desktop Player search screens read the same answer but do not show
-  the line yet.
 - Languages beyond Arabic and English need their own model pairs (or NLLB) and a detector
   beyond the script.

@@ -34,8 +34,9 @@ runs on the home, and searches the keyword indexes with the query or its transla
   `timeout`, `error`). A missing model is not asked again for a minute. The original
   query's legs run while the translation is fetched.
 - `POST /api/search` and `GET /api/search/results/{sid}` carry `translations`
-  (`[{source, target, text}]`). The web Search page, the Android Player and the Apple Player
-  show a quiet line, "Also searched: …", in English and Arabic.
+  (`[{source, target, text}]`). The web Search page, the Android and Apple Players,
+  Android TV, Roku and the Desktop Player show a quiet line, "Also searched: …", in English
+  and Arabic.
 - No new permission: the translated legs run through the same library filter
   (`libraryWhere`, the request's library scope and the restricted-account clause) as the
   query's. A translated query never surfaces, counts or facets a library the caller cannot

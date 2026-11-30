@@ -183,6 +183,23 @@ class SearchModelTest {
     }
 
     @Test
+    fun theTranslationsTheSearchAlsoSearchedAreKeptForTheLine() = TestHome().use { fake ->
+        // story 5.8: the home searched the query's translation too; blank ones are dropped
+        fake.answer("POST /api/search", results.removeSuffix("}") + ""","translations":[{"source":"en","target":"ar","text":" الصيام "},{"source":"en","target":"ar","text":" "}]}""")
+        runBlocking {
+            val m = SearchModel(fake.client, rest = {})
+            m.submit("fasting")
+            assertEquals(listOf("الصيام"), m.answer!!.alsoSearched)
+        }
+        fake.answer("POST /api/search", results)
+        runBlocking {
+            val m = SearchModel(fake.client, rest = {})
+            m.submit("fasting")
+            assertTrue("a search without a translation has none", m.answer!!.alsoSearched.isEmpty())
+        }
+    }
+
+    @Test
     fun anOlderHomesAnswerHasNoHelp() = TestHome().use { fake ->
         fake.answer("POST /api/search", results)
         runBlocking {

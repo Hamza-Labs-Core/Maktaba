@@ -108,6 +108,12 @@ sub t_Answer()
     ck_Eq("no rows", SearchFacetRows(SearchFacets(old), SearchNoSel(), {}), [])
     ck_Eq("results", SearchResults(old).Count(), 1)
     ck_Eq("a failed answer", SearchResults(invalid), [])
+    ' story 5.8: the translations searched too, blank ones dropped; a skipped one is none
+    tr = ParseJson("{""translations"":[{""source"":""en"",""target"":""ar"",""text"":"" الصبر ""},{""source"":""en"",""target"":""ar"",""text"":"" ""},{""text"":3}]}")
+    ck_Eq("also searched", SearchAlsoSearched(tr), ["الصبر"])
+    ck_Eq("a skipped translation", SearchAlsoSearched(ParseJson("{""translation_skipped"":""timeout""}")), [])
+    ck_Eq("an older home's", SearchAlsoSearched(old), [])
+    ck_Eq("a failed answer has none", SearchAlsoSearched(invalid), [])
 end sub
 
 sub t_FacetRows()
@@ -141,6 +147,8 @@ sub t_Lines()
     ck_Eq("a title", SearchSuggestionText(en, {text: "Patience and prayer", kind: "title", videoId: "v9"}), "Patience and prayer  ·  Video")
     ck_Eq("an older home's", SearchSuggestionText(en, {text: "abc", kind: "", videoId: ""}), "abc")
     ck_Eq("did you mean", en.Format("search.didYouMean", ["patience"]), "Did you mean patience?")
+    ck_Eq("also searched", SearchAlsoSearchedLine(en, ["fasting", "fast"]), "Also searched: fasting, fast")
+    ck_Eq("no line without a translation", SearchAlsoSearchedLine(en, []), "")
 
     ' Arabic: shaped and right to left, the kind's word and the mark at the reading start
     ar = I18nNew("ar")
@@ -151,5 +159,6 @@ sub t_Lines()
     opt = SearchFacetOption(ar, {facet: "year", value: "2024", label: "", count: 2, chosen: true})
     ck_Eq("an Arabic option is shaped", opt, VisualLines("✓ السنة: 2024 · 2", 30, 1, "rtl").Join(Chr(10)))
     ck_True("its mark at the reading start, the right", Right(opt, 1) = "✓")
+    ck_Eq("also searched in Arabic", SearchAlsoSearchedLine(ar, ["patience", "fasting"]), VisualLines("بحثنا أيضًا عن: patience، fasting", 56, 1, "rtl").Join(Chr(10)))
     ck_True("Did you mean in Arabic", ar.Format("search.didYouMean", ["المدرسة"]) = VisualLines("هل تقصد المدرسة؟", 56, 1, "rtl").Join(Chr(10)))
 end sub

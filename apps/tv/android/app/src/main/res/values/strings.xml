@@ -61,6 +61,8 @@
     <string name="search_kind_title">Video</string>
     <string name="search_kind_speaker">Speaker</string>
     <string name="search_did_you_mean">Did you mean %1$s?</string>
+    <string name="search_also_searched">Also searched: %1$s</string>
+    <string name="search_also_searched_join">", "</string>
     <string name="search_sort">Sort by</string>
     <string name="search_sort_relevance">Relevance</string>
     <string name="search_sort_newest">Newest</string>

@@ -160,6 +160,10 @@ fun SearchScreen(
                 }
                 answer != null -> {
                     answer.didYouMean?.let { d -> item(key = "dym") { DidYouMean(d) { scope.launch { search.acceptDidYouMean() } } } }
+                    if (answer.alsoSearched.isNotEmpty()) {
+                        // story 5.8: the keyword search also searched the query's translation
+                        item(key = "also-searched") { AlsoSearched(answer.alsoSearched) }
+                    }
                     item(key = "refine") {
                         RefineRow(search, answer, filtersOpen, onFilters = { filtersOpen = !filtersOpen }, onSort = { scope.launch { search.sortBy(it) } }, onClear = { scope.launch { search.clearFilters() } })
                     }
@@ -197,6 +201,17 @@ fun SearchScreen(
 @Composable
 private fun Note(text: String) {
     Text(text, Modifier.padding(horizontal = Gutter).testTag("tv-search-note"), style = MaterialTheme.typography.titleLarge, color = MaktabaPalette.Text)
+}
+
+/** "Also searched: …", quietly: the query's translations the keyword search searched too (story 5.8). */
+@Composable
+private fun AlsoSearched(texts: List<String>) {
+    Text(
+        stringResource(R.string.search_also_searched, texts.joinToString(stringResource(R.string.search_also_searched_join))),
+        Modifier.padding(horizontal = Gutter).testTag("tv-also-searched"),
+        style = MaterialTheme.typography.bodyLarge,
+        color = MaktabaPalette.Muted,
+    )
 }
 
 @Composable
