@@ -140,6 +140,18 @@ jobs:
           command: rollback --message "cloud-web-deploy rollback by ${{ github.actor }}"
 
       # the live host: the app's marker and CSP, and an admin path's answer (50.34 §3)
+      # A Workers Route gets traffic only once its name has a proxied DNS record: the Tunnel's
+      # CNAME, written by cloudflare-zone.yml's tunnel step (story 50.31). Until that record
+      # exists the deployed Worker has no live host to check, so the run warns and says what is
+      # missing; once the name resolves, every check must pass.
       - name: Smoke check
         if: steps.ready.outputs.ok == 'true'
-        run: node tools/cloudflare/smoke.mjs "${{ matrix.smoke }}"
+        env:
+          SMOKE: ${{ matrix.smoke }}
+        run: |
+          host=$(node -e 'import("./tools/cloudflare/smoke.mjs").then(m => console.log(m.TARGETS[process.argv[1]][0].host))' "$SMOKE")
+          if ! getent ahosts "$host" >/dev/null; then
+            echo "::warning title=$host not on DNS::the Worker is deployed, but $host has no DNS record yet (cloudflare-zone.yml's tunnel step writes it; deploy/cloudflare/README.md, the token table): smoke check skipped"
+            exit 0
+          fi
+          node tools/cloudflare/smoke.mjs "$SMOKE"
