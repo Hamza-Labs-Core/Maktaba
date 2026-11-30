@@ -1,11 +1,11 @@
 ---
 schema: 1
-tag: v0.3.177
-up_to_commit: c38b1fdcc
-built_from: v0.3.176
+tag: v0.3.178
+up_to_commit: de65d6f43
+built_from: v0.3.177
 ---
 
-# Trail snapshot: v0.3.177
+# Trail snapshot: v0.3.178
 
 ## Keep doing
 
@@ -114,6 +114,7 @@ built_from: v0.3.176
 - Keep a read-only account's personal state open as one prefix (`/api/me/`) rather than route by route. (#1454)
 
 **Releases and live**
+- Upload release assets one file per call: a GitHub 504 can leave a `starter` asset that `--clobber` misses, so on a draft's 422 name conflict, delete the untrusted asset and verify the replacement is `uploaded` at the expected size; never delete a published release's asset, and count only `uploaded` assets before publishing. (d20261130-release-upload-504-then-422)
 - End a table-copy worker that receives nothing and a walsender whose reader stops, rather than rebuilding the whole machine copy; clear error streaks after quiet minutes, report each table and slot, and keep WAL retention below the available disk space. (#1845)
 - Reproduce a deploy failure first, then prove its fix locally with the deploy's own dry-run command. Configure every bundler for packages imported from outside the package folder, and make an edge smoke check require an edge-only response header when the origin serves the same content. (d20261130-cloud-web-and-store-first-deploys)
 - Run a watch against a node that exists before changing its code, and give probes a mode for the deployment shape running now; a watch failing since its first run can be reporting the target's state rather than a code fault. (d20261130-cloud-prod-live)
@@ -1086,7 +1087,7 @@ built_from: v0.3.176
 | #1752 | 2026-11-25 | test(cloud-relay): the single node's rehearsal starts from the last release too |
 | #1831 | 2026-11-30 | feat(cloud-web): maktaba.tv's brand and a front page for app.maktaba.tv |
 | #1832 | 2026-11-30 | feat(cloud/mail): the account mails in maktaba.tv's brand |
-| #1851 | 2026-11-30 | fix(release): an upload GitHub kept despite a 504 is redone on a draft |
+| #1850 | 2026-11-30 | feat(machines): show a machine that reaches the home through another device |
 
 ## Index
 
@@ -2009,3 +2010,4 @@ built_from: v0.3.176
 | d20261130-cloud-prod-live | 2026-11-30 | incident | Maktaba Cloud is live in production: QA had failed for five days on a missing licence key, and the daily watch failed only because nothing was deployed |
 | d20261130-cloud-web-and-store-first-deploys | 2026-11-30 | release | The cloud web Workers and the plugin store deployed: three build breaks only a real deploy showed, and a smoke check that passed on the origin |
 | d20261130-postgres-eintr-panic | 2026-11-30 | incident | The live home's PostgreSQL 18 PANICked twice when macOS interrupted WAL segment opens (EINTR), with the vnode table at its cap and the startup disk full |
+| d20261130-release-upload-504-then-422 | 2026-11-30 | incident | v0.3.176's release stopped when GitHub kept an upload it had answered with a 504, and the next try was refused as already there |
