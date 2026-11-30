@@ -5,12 +5,15 @@ import test from "node:test";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { createRequire } from "node:module";
+import zlib from "node:zlib";
 import {
   config,
   familiesChanged,
   handMadePattern,
   handMadeUrls,
   measure,
+  noisePng,
   pick,
   RUNTIME_RETRIES,
   runtimeErrorOf,
@@ -311,4 +314,82 @@ test("a low score is a measurement: collected once, never retried", async (t) =>
   });
   assert.equal(calls.length, 1, "no second collect for a score under the bar");
   assert.equal(fs.readdirSync(path.join(work, ".lighthouseci")).length, 3);
+});
+
+// ---- the image-delivery bar (the home page's screenshots) --------------------------------------
+
+const { getAllAssertionResults } = createRequire(import.meta.url)("@lhci/utils/src/assertions.js");
+
+/** A run of the home page as lhci reads it: `listed` images in image-delivery-insight, and the
+ * FCP and TTI lhci picks its median run by. */
+function homeRun(listed, fcp) {
+  const url = "http://127.0.0.1:8787/";
+  const score = (s) => ({ score: s });
+  return {
+    requestedUrl: url,
+    finalUrl: url,
+    finalDisplayedUrl: url,
+    categories: {
+      performance: score(0.98),
+      accessibility: score(1),
+      "best-practices": score(1),
+      seo: score(1),
+    },
+    audits: {
+      "first-contentful-paint": { numericValue: fcp },
+      interactive: { numericValue: fcp + 500 },
+      "cumulative-layout-shift": { numericValue: 0 },
+      "total-byte-weight": { numericValue: 280000 },
+      "image-delivery-insight": {
+        score: listed ? 0 : 1,
+        details: {
+          type: "table",
+          items: Array.from({ length: listed }, (_, i) => ({ url: `${url}shots/${i}.avif` })),
+        },
+      },
+    },
+  };
+}
+
+const imageDelivery = (rc, runs) =>
+  getAllAssertionResults(rc.ci.assert, runs).filter((a) => a.auditId === "image-delivery-insight");
+
+test("image delivery: one run that lost the emulated DPR (all 5 listed) does not fail the page", () => {
+  // CI runs 46392081649 and 46388899105: one of the three runs listed every screenshot at its CSS
+  // size, and lhci's median run (by FCP and TTI) was that run. The middle FCP is the bad run.
+  const runs = [homeRun(0, 1000), homeRun(5, 1100), homeRun(0, 1200)];
+  assert.deepEqual(imageDelivery(config(), runs), []);
+  // the bar as it was, on the median run, fails these same runs
+  const old = config();
+  for (const m of old.ci.assert.assertMatrix)
+    if (m.assertions["image-delivery-insight"])
+      m.assertions["image-delivery-insight"][1].aggregationMethod = "median-run";
+  assert.equal(imageDelivery(old, runs).length, 1);
+});
+
+test("image delivery: an image listed in most runs, or in a single run, still fails", () => {
+  for (const listed of [[1, 1, 1], [5, 5, 0], [0, 2, 2], [1]]) {
+    const runs = listed.map((n, i) => homeRun(n, 1000 + i * 100));
+    const failed = imageDelivery(config(), runs);
+    assert.equal(failed.length, 1, `listed ${listed}`);
+    assert.equal(failed[0].level, "error");
+  }
+});
+
+test("the control's oversized image: a real PNG, 300 px square, too noisy to compress", () => {
+  const png = noisePng(300);
+  assert.deepEqual([...png.subarray(0, 8)], [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  assert.equal(png.toString("ascii", 12, 16), "IHDR");
+  assert.equal(png.readUInt32BE(16), 300);
+  assert.equal(png.readUInt32BE(20), 300);
+  // each chunk's CRC is right, so a browser decodes it
+  for (let at = 8; at < png.length; ) {
+    const len = png.readUInt32BE(at);
+    const body = png.subarray(at + 4, at + 8 + len);
+    assert.equal(png.readUInt32BE(at + 8 + len), zlib.crc32(body));
+    at += 12 + len;
+  }
+  // 270 000 bytes of pixels: shown at 48 px (84 device px), Lighthouse's savings are far
+  // above its 4 KB threshold in any run, with or without the DPR
+  assert.ok(png.length > 250_000, `${png.length} bytes`);
 });

@@ -13,8 +13,9 @@
 //       under the bar, plus every page of a shard that left no result (it crashed or timed out),
 //       written to FILE and $GITHUB_STEP_SUMMARY; exits 1 when there is any
 //   node scripts/lighthouse.mjs control --out DIR
-//       T02, the positive control: a fixture page whose image arrives unsized must fail the
-//       layout-shift assertion; exits 1 when it does not
+//       T02, the positive controls: a fixture page whose image arrives unsized must fail the
+//       layout-shift assertion, and one whose image is far bigger than it is shown must fail
+//       the image-delivery assertion; exits 1 when either does not
 //
 // The sets:
 //   - pr (pull requests and the deploy run): every hand-made page (with the families' own
@@ -40,6 +41,7 @@ import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import zlib from "node:zlib";
 import { DIST, PAGES, sitePages } from "./build.mjs";
 import { inLang } from "./head.mjs";
 
@@ -467,6 +469,50 @@ const FIXTURE = `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <p>This paragraph moves down when the image above it arrives, a layout shift Lighthouse must
 see.</p></body></html>`;
 
+/** A PNG of `side` x `side` noise pixels: noise does not compress, so its bytes are about
+ * side² × 3 whatever the encoder does. */
+export function noisePng(side, seed = 1) {
+  const chunk = (type, data) => {
+    const len = Buffer.alloc(4);
+    len.writeUInt32BE(data.length);
+    const body = Buffer.concat([Buffer.from(type, "ascii"), data]);
+    const crc = Buffer.alloc(4);
+    crc.writeUInt32BE(zlib.crc32(body));
+    return Buffer.concat([len, body, crc]);
+  };
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(side, 0);
+  ihdr.writeUInt32BE(side, 4);
+  ihdr.set([8, 2, 0, 0, 0], 8); // 8-bit RGB, no interlace
+  const raw = Buffer.alloc((side * 3 + 1) * side);
+  let x = seed >>> 0 || 1;
+  for (let i = 0; i < raw.length; i++) {
+    if (i % (side * 3 + 1) === 0) continue; // each row's filter byte: none
+    x ^= x << 13;
+    x ^= x >>> 17;
+    x ^= x << 5;
+    raw[i] = x & 0xff;
+  }
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk("IHDR", ihdr),
+    chunk("IDAT", zlib.deflateSync(raw)),
+    chunk("IEND", Buffer.alloc(0)),
+  ]);
+}
+
+/** The image-delivery control's image: 300 px square (about 270 KB), shown 48 px wide. Even with
+ * the emulated 1.75 device pixel ratio applied it is about 30 times the pixels it needs. */
+const BIG_PNG = noisePng(300);
+
+/** A page at / (the path the image-delivery assertion matches) whose only image is far bigger
+ * than it is shown, with no srcset: Lighthouse lists it in every run. */
+const OVERSIZED = `<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>An oversized image</title>
+<meta name="description" content="A page whose image is far bigger than the size it is shown at."></head>
+<body><h1>An oversized image</h1><img src="/big.png" alt="Noise" width="48" height="48">
+<p>The image above is 300 pixels square and drawn 48 pixels wide.</p></body></html>`;
+
 async function control(opts) {
   const out = path.resolve(opts.out);
   fs.rmSync(out, { recursive: true, force: true });
@@ -475,6 +521,14 @@ async function control(opts) {
   const rcFile = path.join(out, "lighthouserc.json");
   fs.writeFileSync(rcFile, JSON.stringify(config(), null, 2));
   const server = http.createServer((req, res) => {
+    if (req.url === "/big.png") {
+      res.writeHead(200, { "Content-Type": "image/png" }).end(BIG_PNG);
+      return;
+    }
+    if (req.url === "/") {
+      res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end(OVERSIZED);
+      return;
+    }
     if (req.url === "/late.png") {
       setTimeout(() => res.writeHead(200, { "Content-Type": "image/png" }).end(PNG_1x1), 1500);
       return;
@@ -487,7 +541,7 @@ async function control(opts) {
     const work = path.join(out, "work");
     await measure({
       base,
-      urls: ["/unsized"],
+      urls: ["/unsized", "/"],
       runs: 1,
       work,
       rcFile,
@@ -496,15 +550,22 @@ async function control(opts) {
     });
     const { failing } = await judge({ work, rcFile, log });
     await upload({ work, rcFile, out: path.join(out, "reports"), log });
-    const cls = failing.find((a) => a.auditId === "cumulative-layout-shift");
-    if (!cls) {
+    const on = (u, id) => failing.find((a) => pathOf(a.url) === u && a.auditId === id);
+    const cls = on("/unsized", "cumulative-layout-shift");
+    const big = on("/", "image-delivery-insight");
+    if (!cls)
       console.log("::error::T02: the page with an unsized image passed the layout-shift bar");
-      return 1;
-    }
-    console.log(
-      `lighthouse control: the unsized image's CLS is ${cls.actual}: the bar refuses it, as it must`
-    );
-    return 0;
+    else
+      console.log(
+        `lighthouse control: the unsized image's CLS is ${cls.actual}: the bar refuses it, as it must`
+      );
+    if (!big)
+      console.log("::error::T02: the page with an oversized image passed the image-delivery bar");
+    else
+      console.log(
+        `lighthouse control: the oversized image is listed (${big.actual}): the bar refuses it, as it must`
+      );
+    return cls && big ? 0 : 1;
   } finally {
     server.close();
   }

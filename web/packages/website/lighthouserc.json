@@ -64,14 +64,14 @@
           }
         },
         {
-          "$comment": "the pages with product screenshots (story 60.09 T05): the home page, in both languages; 60.11 adds the download page",
+          "$comment": "the pages with product screenshots (story 60.09 T05): the home page, in both languages; 60.11 adds the download page. Judged on the median of the runs' own counts, not on the median run: in some runs the trace lacks the viewport event that carries the emulated device pixel ratio, Lighthouse then compares each screenshot's file to its CSS size (1.75 times too small) and lists every one, and the median run (picked by performance) is sometimes that run. An image that is really too big is listed in every run, so the median still refuses it (scripts/lighthouse.mjs control proves it).",
           "matchingUrlPattern": "^https?://[^/]+/(ar/)?$",
           "assertions": {
             "image-delivery-insight": [
               "error",
               {
                 "maxLength": 0,
-                "aggregationMethod": "median-run"
+                "aggregationMethod": "median"
               }
             ]
           }
