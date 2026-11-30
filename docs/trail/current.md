@@ -1,15 +1,17 @@
 ---
 schema: 1
-tag: v0.3.169
-up_to_commit: abc06e8be
-built_from: v0.3.168
+tag: v0.3.170
+up_to_commit: 9b8c1a5ad
+built_from: v0.3.169
 ---
 
-# Trail snapshot: v0.3.169
+# Trail snapshot: v0.3.170
 
 ## Keep doing
 
 **Working**
+- Give a cheap backfill its own queue priority so it interleaves with other backlogs, make every refusal name its cause, and compare home and node execution paths when only one fails scope checks. (#1795)
+- Re-check a stored mount definition in both the API and worker before using it in a command; a settings row is data, not trusted input. (#1796)
 - Verify JWTs strictly before reporting expiry, wire authentication signals through both home and full-node middleware, and validate exported plugin problems before translating them into HTTP errors. Test retry payloads with both populated and `NULL` values in real PostgreSQL. (#1767)
 - Guard queue flushes against same-worker lease reclaim races, exclude filesystem errors from database-loss handling, and mutation-test queue and healer guards. (#1768)
 - Recheck publisher ownership at countersigning, preserve shared blobs on refusal, reject duplicate JSON keys at every depth, and deliver catalog audit events through an outbox. (#1773)
@@ -101,6 +103,7 @@ built_from: v0.3.168
 - Keep a read-only account's personal state open as one prefix (`/api/me/`) rather than route by route. (#1454)
 
 **Releases and live**
+- Base dump age and retention on the timestamp in the scheduled dump name, preserve directory mtimes during archival, hold dumps in use with `BackupsHeld`, and verify decompressed contents before replacing an archive. (#1791)
 - Put Docker-version-dependent recovery cases in the real-boot VM rehearsal, bound every Docker probe and shutdown during rollback, and keep production boot healing isolated from the recovery path under test. (#1769)
 - Restore an older SQL function in a Down migration byte-for-byte, clear copy holds using only the relevant blocker, and test copy-pause concurrency under the race detector. (#1770)
 - Record a safety dump path before creating it so interrupted restores can resume, distinguish live from stale shared memory, and preflight external restores before destructive work. (#1775)
@@ -618,6 +621,10 @@ built_from: v0.3.168
 - A check that reads history at every snapshot costs snapshots × files, and the slowdown stays hidden on CI, where a git process is cheap, until it reaches 20 minutes on a Mac. (d20261122-trail-check-git-reads)
 
 **Database and migrations**
+- Diagnose plugin-pool starvation from query text and wait events, not the session user or an unrelated backlog; cap each plugin's share and expose its holdings. For HNSW writes, measure actual disk reads and size `shared_buffers` from a scaled cold-cache benchmark rather than adding batching or writers. (#1799, #1804)
+- Do not hold row locks on shared dictionary terms across a client round trip; one statement with an `xmin` guard preserved exact keyword counts and raised throughput from 5.1 to 40 documents/s in the benchmark. (#1804)
+- A budgeted search path's fallback must return the same fields, and line counts must use the same content-word semantics as document ranking. Test query plans on production-shaped data: common-word prefixes can make a GIN query far slower than scanning one page. (#1801)
+- Drop stop words by list rather than relying on IDF in a mixed-language library; score content words separately and expand prefixes through a byte-range index condition, not per-row `LIKE` or a parameterized BM25 CTE. (#1803)
 - PostgreSQL's transaction `now()` is neither a unique stamp nor proof of a write; make rate-limit decisions through `RETURNING` and keep timestamps monotone with `GREATEST`. One transaction can deterministically reproduce a concurrent timestamp collision. (#1587)
 - PostgreSQL 18 refuses updates to a published FULL-identity table with an unpublished generated column. Tables with primary keys use DEFAULT identity; a NO TRANSACTION goose migration can commit between per-table changes to bound lock duration. (d20261124-second-listen-replica-identity, d20261124-replica-identity-default)
 - Restore records data state before every destructive step and uses database identity to prove it was untouched. External restores commit explicitly only after whole-COPY and row-count checks: psql `--single-transaction` commits at end of input, and `pg_restore` can succeed on a truncated table. (#1670, #1698)
@@ -909,6 +916,10 @@ built_from: v0.3.168
 
 ## Open
 
+- Re-queue the storage jobs that failed permanently while the NFS mount was absent, and validate a requested remount folder against the machine's path map in the API as well as the worker. (#1796)
+- Arabic stemming remains inconsistent for words ending in ة; fixing it requires rebuilding `stem_text`. (#1803)
+- Vector inserts still miss roughly 300 pages a row at 24 GB of shared buffers; the joined worker's 15–50 s inter-statement stalls and the live HNSW index's pending vacuum also remain. (#1804)
+
 - The upstream PostgreSQL `EINTR` on `open()` report remains under investigation (issue #1751). (#1768)
 - Evaluate whether a second Rehearsal 17 run from `v0.3.162` justifies its additional CI time (issue #1753). (#1770)
 
@@ -1044,7 +1055,8 @@ built_from: v0.3.168
 | #1486 | 2026-11-22 | ci(apple): Xcode 27 and the 27 SDKs for every Apple build; the apps need iOS and tvOS 27 |
 | #1748 | 2026-11-25 | fix(cloud): the newest migration is recorded last, so an older release is ready on a kept schema |
 | #1752 | 2026-11-25 | test(cloud-relay): the single node's rehearsal starts from the last release too |
-| #1791 | 2026-11-27 | Add weekly backups with tiered retention and archival compression |
+| #1807 | 2026-11-29 | fix(search): one Arabic stem whatever the clitic (الصلاة finds للصلاة and صلاته) |
+| #1809 | 2026-11-29 | fix(plugind): ed25519-dalek 3.0.0 clears RUSTSEC-2026-0620 |
 
 ## Index
 
@@ -1944,3 +1956,10 @@ built_from: v0.3.168
 | 1785-western-digits-in-arabic | 2026-11-26 | pr | Western digits in Arabic across clients |
 | 1786-web-font-tokens-and-help-mockups | 2026-11-26 | pr | Shared web font tokens and help mockup counts |
 | 1788-security-alerts | 2026-11-26 | pr | Development dependency alerts and TV login redirect validation |
+| 1791-tiered-backup-retention | 2026-11-27 | pr | Weekly PostgreSQL backups with tiered retention and archival compression |
+| 1795-queue-claim-scope-errors | 2026-11-29 | pr | keyword_index plans waited behind a 900 backlog, and youtube_sync's refusals said nothing |
+| 1796-storage-health-remount | 2026-11-29 | pr | Unreadable library storage on System health, parked jobs and a Remount button |
+| 1799-plugin-database-fair-share | 2026-11-29 | pr | One busy plugin can't take every statement connection (a per-plugin share of the relay's 12) |
+| 1801-search-match-counts | 2026-11-29 | pr | Search said 0 matches for every video found through its transcript |
+| 1803-search-stop-words | 2026-11-29 | pr | Keyword search ranked videos on stop words like how and to |
+| 1804-index-writes-memory | 2026-11-29 | pr | Vector writes get the memory, keyword counts are one statement, /metrics says where (#1799's follow-up) |
