@@ -1121,11 +1121,21 @@ type Status struct {
 	LagMS     *int64     `json:"lag_ms,omitempty"`
 	// Tables and Ready: how many tables the copy follows, and how many have their first
 	// copy done.
-	Tables     int        `json:"tables,omitempty"`
-	Ready      int        `json:"ready,omitempty"`
-	Errors     int64      `json:"errors,omitempty"`
+	Tables int   `json:"tables,omitempty"`
+	Ready  int   `json:"ready,omitempty"`
+	Errors int64 `json:"errors,omitempty"`
+	// SyncErrors are the errors of the tables' first copies (part of Errors): Postgres
+	// retries each table by itself, and a copy that stalls is restarted (mendSyncs)
+	SyncErrors int64      `json:"sync_errors,omitempty"`
 	Subscribed *time.Time `json:"subscribed,omitempty"`
-	Checked    time.Time  `json:"checked"`
+	// Syncs are the tables whose first copy is not done (at most maxSyncsReported, the
+	// ones copying first); SyncSub and SyncSystem name their table-sync slots on the home
+	// (pg_<SyncSub>_sync_<table oid>_<SyncSystem>): the home drops one of them that no
+	// table here needs any more (cluster.Copies), and only those
+	Syncs      []TableSync `json:"syncs,omitempty"`
+	SyncSub    string      `json:"sync_sub,omitempty"`
+	SyncSystem string      `json:"sync_system,omitempty"`
+	Checked    time.Time   `json:"checked"`
 	// LocalSchema is this machine's database's schema version (a switch of the home
 	// takes only a machine at the home's)
 	LocalSchema int64 `json:"local_schema,omitempty"`
@@ -1177,13 +1187,15 @@ func (c Copy) Observe(ctx context.Context, now time.Time) Status {
 		found   bool
 		enabled bool
 		errs    sql.NullInt64
+		syncErr sql.NullInt64
 		at      sql.NullTime
 	)
 	err = db.QueryRowContext(octx, `SELECT s.subenabled,
 	       (SELECT count(*) FROM pg_subscription_rel r WHERE r.srsubid = s.oid),
 	       (SELECT count(*) FROM pg_subscription_rel r WHERE r.srsubid = s.oid AND r.srsubstate = 'r'),
-	       (SELECT apply_error_count + sync_error_count FROM pg_stat_subscription_stats t WHERE t.subid = s.oid)
-	  FROM pg_subscription s WHERE s.subname = $1`, Subscription).Scan(&enabled, &s.Tables, &s.Ready, &errs)
+	       (SELECT apply_error_count + sync_error_count FROM pg_stat_subscription_stats t WHERE t.subid = s.oid),
+	       (SELECT sync_error_count FROM pg_stat_subscription_stats t WHERE t.subid = s.oid)
+	  FROM pg_subscription s WHERE s.subname = $1`, Subscription).Scan(&enabled, &s.Tables, &s.Ready, &errs, &syncErr)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 	case err != nil:
@@ -1192,7 +1204,13 @@ func (c Copy) Observe(ctx context.Context, now time.Time) Status {
 	default:
 		found = true
 	}
-	s.Errors, s.enabled = errs.Int64, enabled
+	s.Errors, s.SyncErrors, s.enabled = errs.Int64, syncErr.Int64, enabled
+	if found {
+		// the tables still being copied (an error leaves them out of this look)
+		if list, sub, system, err := syncs(octx, db); err == nil {
+			s.Syncs, s.SyncSub, s.SyncSystem = list, sub, system
+		}
+	}
 	if err := db.QueryRowContext(octx, `SELECT at FROM cluster_replica_beat WHERE id = 1`).Scan(&at); err == nil && at.Valid &&
 		at.Time.After(time.Unix(0, 0)) {
 		t := at.Time.UTC()

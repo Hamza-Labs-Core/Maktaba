@@ -332,3 +332,9 @@
   align-items: baseline;
   gap: var(--space-1) var(--space-3);
 }
+
+/* a full machine's copy in detail (CopyHealthPanel) */
+.mkt-mc-copy-list {
+  margin: 0.25rem 0;
+  padding-inline-start: 1.25rem;
+}

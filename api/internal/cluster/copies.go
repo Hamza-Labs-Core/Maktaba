@@ -9,6 +9,8 @@ import (
 	"os"
 	"regexp"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/lib/pq"
@@ -32,6 +34,10 @@ type Copies struct {
 	CAFile string
 	// KeepGB returns the cap (0: none).
 	KeepGB func() int
+	// DiskFree, on Maktaba's own Postgres, is the space free on the volume that holds a
+	// path (the database's directory): the cap is held under half the room the slots could
+	// take there (diskBoundGB). Nil: the rule's cap alone.
+	DiskFree func(path string) (int64, error)
 	// OperatorPG reads rules.cluster.copies_on_operator_postgres: on a database that is not
 	// Maktaba's own Postgres the machines keep copies only while it is on (nil: off). An
 	// error leaves things as they are for that beat: no copy is ended for a rule not read.
@@ -43,6 +49,8 @@ type Copies struct {
 	// kept is the cap Postgres was last set to (-1: never)
 	kept int
 	set  bool
+	// diskTold: that the disk holds the cap under the rule's was said (once while it does)
+	diskTold bool
 	// told are the slots already warned about as not dropped (once a slot, while it lasts)
 	told map[string]bool
 	// refusedTold are the machines already logged as refused their copy (once while
@@ -53,6 +61,14 @@ type Copies struct {
 	// unreservedTold are the slots already warned about as about to be lost (once while
 	// they are)
 	unreservedTold map[string]bool
+
+	// Now is the clock (nil: time.Now).
+	Now func() time.Time
+	// syncMu guards sends (the machines' table COPYs under way, by walsender) and orphans
+	// (table-sync slots no copy needs, since when): copysync.go
+	syncMu  sync.Mutex
+	sends   map[int]*sendTrack
+	orphans map[string]time.Time
 }
 
 // BeatEvery is how often the home writes its beat while a machine follows it.
@@ -425,8 +441,16 @@ func (c *Copies) endCopies(ctx context.Context, refused string) {
 	}
 }
 
+// active is the Copies this home runs (Run), for its admin's API.
+var active atomic.Pointer[Copies]
+
+// ActiveCopies is the Copies this home runs, nil when it runs none (a node, SQLite).
+func ActiveCopies() *Copies { return active.Load() }
+
 // Run writes the beat, publishes the CA and holds the cap until ctx ends.
 func (c *Copies) Run(ctx context.Context) {
+	active.Store(c)
+	defer active.CompareAndSwap(c, nil)
 	t := time.NewTicker(BeatEvery)
 	defer t.Stop()
 	var minute time.Time
@@ -437,6 +461,8 @@ func (c *Copies) Run(ctx context.Context) {
 			minute = time.Now()
 			c.publishCA(ctx)
 			c.holdCap(ctx)
+			// before dropLost: a table's COPY whose slot is lost is ended first
+			_, _ = c.mendSyncs(ctx, SyncStallAfter, "")
 			c.dropLost(ctx)
 		}
 		select {
@@ -480,10 +506,64 @@ func (c *Copies) holdCap(ctx context.Context) {
 		return
 	}
 	gb := c.KeepGB()
+	if b := c.diskBoundGB(ctx); b > 0 && (gb <= 0 || b < gb) {
+		gb = steadyCap(c.kept, b, gb)
+		if !c.diskTold {
+			c.diskTold = true
+			c.log().Warn("cluster: the database's disk holds the machines' copies to less than the rule's cap",
+				"cap_gb", gb, "rule_gb", c.KeepGB(), "why", "a copy that stopped would otherwise fill the database's "+
+					"disk with the changes its slot keeps", "fix", "free space on the database's disk",
+				"event", "cluster_wal_keep_disk")
+		}
+	} else {
+		c.diskTold = false
+	}
 	if gb > 0 {
 		c.dropOver(ctx, int64(gb)<<30)
 	}
 	c.keepAtMost(ctx, gb)
+}
+
+// diskBoundGB is the most, in GB, the machines' slots may hold on Maktaba's own Postgres
+// (0: not known): half of the room they could take, which is the database disk's free
+// space and the WAL already kept (pg_wal, which a slot let go of frees). A copy that
+// stopped then never takes more than half of what the disk has, and the home's own
+// database and its WAL keep the other half; the rule's cap (rules.cluster.
+// replica_wal_keep_gb, 20 GB by default) is the bound while the disk has room for it.
+// Never under 1 GB: a cap that small gives up on a copy at its first slow minute.
+func (c *Copies) diskBoundGB(ctx context.Context) int {
+	if c.DiskFree == nil || !c.Bundled {
+		return 0
+	}
+	dctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	var dir string
+	var wal int64
+	// pg_monitor reads both
+	if err := c.DB.QueryRowContext(dctx, `SELECT current_setting('data_directory'),
+	    COALESCE((SELECT sum(size) FROM pg_ls_waldir()), 0)::bigint`).Scan(&dir, &wal); err != nil {
+		return 0
+	}
+	free, err := c.DiskFree(dir)
+	if err != nil || free < 0 {
+		return 0
+	}
+	return diskBound(free, wal)
+}
+
+// diskBound is diskBoundGB's arithmetic: half of free and wal, in whole GB, at least 1.
+func diskBound(free, wal int64) int {
+	return max(int((free+wal)/2>>30), 1)
+}
+
+// steadyCap is the cap to hold when the disk bounds it (bound, under the rule's): the one
+// held now (kept) while it is within a GB of the bound and under the rule, so free space
+// moving about a GB's edge does not set Postgres's cap again every minute.
+func steadyCap(kept, bound, rule int) int {
+	if kept > 0 && kept >= bound-1 && kept <= bound+1 && (rule <= 0 || kept < rule) {
+		return kept
+	}
+	return bound
 }
 
 // keepAtMost sets Postgres's own cap on what a slot holds (max_slot_wal_keep_size) to

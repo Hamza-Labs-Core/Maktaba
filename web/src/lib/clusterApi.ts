@@ -194,6 +194,57 @@ export interface NodeCopy {
   slot?: "unreserved" | "lost";
 }
 
+/** A full machine's copy as its admin sees it (GET /api/cluster/nodes/{id}/copy). */
+export interface CopyHealth {
+  node: string;
+  state?: string;
+  detail?: string;
+  reported_at?: string;
+  /** the home's cap on what a slot holds (bytes; -1: none) */
+  cap_bytes: number;
+  slots: CopySlot[];
+  tables: CopyTable[];
+  /** what a repair did (the repair's answer only) */
+  actions?: CopyAction[];
+}
+
+/** A slot the home keeps for a machine's copy. */
+export interface CopySlot {
+  name: string;
+  /** copy: the copy's own; sync: a table's first copy; orphan: no table needs it */
+  kind: "copy" | "sync" | "orphan";
+  table?: string;
+  active: boolean;
+  streaming?: boolean;
+  /** the home's changes it holds (bytes; -1: none, or lost) */
+  held_bytes: number;
+  wal_status?: string;
+}
+
+/** A table whose first copy is not done. */
+export interface CopyTable {
+  table: string;
+  state: "waiting" | "copying" | "stuck" | "catching_up" | "done" | string;
+  received_bytes: number;
+  sent_bytes: number;
+  idle_s: number;
+  restarts?: number;
+  wait?: string;
+  slot?: string;
+  held_bytes: number;
+}
+
+/** What a repair did. */
+export interface CopyAction {
+  kind: "ended_stalled" | "ended_lost" | "dropped_orphan" | string;
+  node: string;
+  table?: string;
+  slot?: string;
+  idle_s?: number;
+  held_bytes?: number;
+  error?: string;
+}
+
 export type NodeCopyState =
   | "preparing"
   | "waiting"
@@ -325,6 +376,10 @@ export const clusterApi = {
   updateNode: (id: string, body: NodeUpdate) =>
     api.put<ClusterNode>(`/api/cluster/nodes/${q(id)}`, body),
   removeNode: (id: string) => api.delete<void>(`/api/cluster/nodes/${q(id)}`),
+  /** a full machine's copy: its slots, the WAL each holds, its tables still being copied */
+  copyHealth: (id: string) => api.get<CopyHealth>(`/api/cluster/nodes/${q(id)}/copy`),
+  /** what the home does every minute for the copies, for this machine now */
+  repairCopy: (id: string) => api.post<CopyHealth>(`/api/cluster/nodes/${q(id)}/copy/repair`),
   setHomePathMap: (path_map: Record<string, string> | null) =>
     api.put<ClusterHome>("/api/cluster/home/path-map", { path_map }),
   listServers: () => api.get<{ servers: StorageServer[] }>("/api/cluster/storage-servers"),
