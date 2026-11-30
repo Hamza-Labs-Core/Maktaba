@@ -1,11 +1,11 @@
 ---
 schema: 1
-tag: v0.3.176
-up_to_commit: e005f77ed
-built_from: v0.3.175
+tag: v0.3.177
+up_to_commit: c38b1fdcc
+built_from: v0.3.176
 ---
 
-# Trail snapshot: v0.3.176
+# Trail snapshot: v0.3.177
 
 ## Keep doing
 
@@ -114,6 +114,7 @@ built_from: v0.3.175
 - Keep a read-only account's personal state open as one prefix (`/api/me/`) rather than route by route. (#1454)
 
 **Releases and live**
+- End a table-copy worker that receives nothing and a walsender whose reader stops, rather than rebuilding the whole machine copy; clear error streaks after quiet minutes, report each table and slot, and keep WAL retention below the available disk space. (#1845)
 - Reproduce a deploy failure first, then prove its fix locally with the deploy's own dry-run command. Configure every bundler for packages imported from outside the package folder, and make an edge smoke check require an edge-only response header when the origin serves the same content. (d20261130-cloud-web-and-store-first-deploys)
 - Run a watch against a node that exists before changing its code, and give probes a mode for the deployment shape running now; a watch failing since its first run can be reporting the target's state rather than a code fault. (d20261130-cloud-prod-live)
 - Base dump age and retention on the timestamp in the scheduled dump name, preserve directory mtimes during archival, hold dumps in use with `BackupsHeld`, and verify decompressed contents before replacing an archive. (#1791)
@@ -476,6 +477,7 @@ built_from: v0.3.175
 
 ## What we learned
 
+- A walsender running a table sync's `COPY` has no timeout of its own, even though `pg_stat_progress_copy` shows whether it still moves; an external guard must end a copy whose reader never reads. A first copy must fit within the WAL cap, since slow large tables otherwise have only a few hours before their slots are lost. (#1845)
 - When macOS file opens fail with `EINTR`, read `kern.num_vnodes` against `kern.maxvnodes`: vnode reclamation can interrupt a sleeping `open()`. PostgreSQL 18.7 did not retry it; the Mac payload now rebuilds its server from the source and configuration recorded in the theseus-rs archive with a bounded retry patch. Prove it against the real payload with interposed opens and an unpatched control, build generated headers and support libraries before a parallel backend build, and run the server directly because SIP and the hardened runtime can discard `DYLD` interposition. (#1825, d20261130-postgres-eintr-panic)
 - A clean merge of a refactored function still needs its tests run: context-only merging can move another branch's call into a new loop without reporting a conflict. (#1810)
 
@@ -938,6 +940,7 @@ built_from: v0.3.175
 
 ## Open
 
+- Why the Windows machine stopped reading seven table `COPY`s at once remains unknown; use the new per-worker wait events to distinguish a lock, disk stall or antivirus scan. (#1845)
 - Six harmless `tvheld_` passfiles left by earlier test runs remain in the live keys directory and can be removed by hand. (#1844)
 - Search translation beyond Arabic and English needs additional model pairs and language detection beyond script detection. (#1810)
 
@@ -1083,7 +1086,7 @@ built_from: v0.3.175
 | #1752 | 2026-11-25 | test(cloud-relay): the single node's rehearsal starts from the last release too |
 | #1831 | 2026-11-30 | feat(cloud-web): maktaba.tv's brand and a front page for app.maktaba.tv |
 | #1832 | 2026-11-30 | feat(cloud/mail): the account mails in maktaba.tv's brand |
-| #1845 | 2026-11-30 | fix(copy): a machine's copy recovers after the home's Postgres crashes; Copy details and Repair |
+| #1851 | 2026-11-30 | fix(release): an upload GitHub kept despite a 504 is redone on a draft |
 
 ## Index
 
@@ -2002,6 +2005,7 @@ built_from: v0.3.175
 | 1840-image-delivery-median | 2026-11-30 | pr | maktaba.tv's image-delivery bar judges the median of its runs: a run that lost the emulated DPR no longer fails the home page |
 | 1842-landing-title-wait | 2026-11-30 | pr | Cloud web: the front page's title test waits for the title |
 | 1844-rehearse-pgpass | 2026-11-30 | pr | dbsafe: a rehearsal removes its passfile; the start sweeps the ones left |
+| 1845-copy-crash-recovery | 2026-11-30 | pr | After the home's Postgres crashed, its machine's copy rebuilt the whole 134 GB database, and its table copies stalled mid-COPY for hours |
 | d20261130-cloud-prod-live | 2026-11-30 | incident | Maktaba Cloud is live in production: QA had failed for five days on a missing licence key, and the daily watch failed only because nothing was deployed |
 | d20261130-cloud-web-and-store-first-deploys | 2026-11-30 | release | The cloud web Workers and the plugin store deployed: three build breaks only a real deploy showed, and a smoke check that passed on the origin |
 | d20261130-postgres-eintr-panic | 2026-11-30 | incident | The live home's PostgreSQL 18 PANICked twice when macOS interrupted WAL segment opens (EINTR), with the vnode table at its cap and the startup disk full |
