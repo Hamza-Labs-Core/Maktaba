@@ -53,6 +53,7 @@ const NAMED = new Set([
   "update_check",
   "storage_check",
   "disk_space",
+  "machine_path",
 ]);
 
 /**
@@ -93,10 +94,8 @@ export function itemName(it: StatusItem, t: T): string {
     case "storage_check":
       return t("health.item.storage_check_machine", { machine: it.name });
     case "machine_path":
-      // one machine's way to the home; the item that says they cannot be read has the id
-      return it.id === "machine_path"
-        ? t("health.item.machine_path")
-        : t("health.item.machine_path_machine", { machine: it.name });
+      // one machine's way to the home (the check's own item, id machine_path, is in NAMED)
+      return t("health.item.machine_path_machine", { machine: it.name });
     case "disk_space": {
       // the data disk, the startup disk, or both on one
       const disk = typeof it.details?.disk === "string" ? it.details.disk : "";
