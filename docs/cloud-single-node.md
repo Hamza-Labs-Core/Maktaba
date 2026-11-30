@@ -248,8 +248,11 @@ checks the production node between deploys: TLS expiry of `relay.maktaba.tv`, it
 (`tls-probe.relay.maktaba.tv`), `api.maktaba.tv` and `app.maktaba.tv` (failing under 14 days),
 `/readyz` of the relay and the api, and over SSH with the pinned host key (`NODE_KNOWN_HOSTS`) the
 newest backup's age (failing over 26 hours) and `ops/backup.sh --check`. GitHub mails the owner
-when a run fails. The outside probe (`cloud-probe.yml`, story 50.10) is built for the pair's
-witness and stays off.
+when a run fails. The outside probe (`cloud-probe.yml`, story 50.10) runs with the repository
+variable `CLOUD_PROBE` set to `single-node`: every 5 minutes, from GitHub's runners, the relay's and
+the API's `/readyz` every 30 s; two failures in a row fail the run, and GitHub mails the owner. The
+pair's canary home, status page and 10 MB file (`CLOUD_PROBE` `true`) are not probed: the single
+node has none of them.
 
 ## Sizing
 
