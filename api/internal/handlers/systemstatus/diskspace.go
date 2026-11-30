@@ -107,18 +107,18 @@ func checkDiskSpace(_ context.Context, e *env) []Item {
 			out = append(out, it)
 			continue
 		}
-		var why, clear string
+		var why, todo string
 		switch d.Which {
 		case DiskData:
-			why, clear = "The database stops writing when this disk fills.", clearData
+			why, todo = "The database stops writing when this disk fills.", clearData
 		case DiskBoot:
-			why, clear = "The operating system keeps its swap here: when it fills, the machine runs out of memory and the database can crash.", clearBoot
+			why, todo = "The operating system keeps its swap here: when it fills, the machine runs out of memory and the database can crash.", clearBoot
 		default:
-			why, clear = "The database stops writing when this disk fills, and the operating system keeps its swap here: the machine runs out of memory and the database can crash.",
+			why, todo = "The database stops writing when this disk fills, and the operating system keeps its swap here: the machine runs out of memory and the database can crash.",
 				strings.TrimSuffix(clearData, ".")+"; empty the Trash and clear Downloads and other apps' caches."
 		}
 		it.set(status, "disk_"+d.Which+"_"+state, p,
-			fmt.Sprintf("Only %.1f GB free of %.1f GB. %s %s", p["free_gb"], p["total_gb"], why, clear))
+			fmt.Sprintf("Only %.1f GB free of %.1f GB. %s %s", p["free_gb"], p["total_gb"], why, todo))
 		out = append(out, it)
 	}
 	return out
