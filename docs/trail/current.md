@@ -1,15 +1,17 @@
 ---
 schema: 1
-tag: v0.3.170
-up_to_commit: 9b8c1a5ad
-built_from: v0.3.169
+tag: v0.3.171
+up_to_commit: a40ad0028
+built_from: v0.3.170
 ---
 
-# Trail snapshot: v0.3.170
+# Trail snapshot: v0.3.171
 
 ## Keep doing
 
 **Working**
+- Measure stemming changes against real vocabulary before and after, and show that the new tests fail with the old migration moved aside. (#1807)
+- Upgrade a flagged crate rather than suppressing its advisory when the upgrade builds and passes its tests; an expiring suppression leaves a release-blocking gate. (#1809)
 - Give a cheap backfill its own queue priority so it interleaves with other backlogs, make every refusal name its cause, and compare home and node execution paths when only one fails scope checks. (#1795)
 - Re-check a stored mount definition in both the API and worker before using it in a command; a settings row is data, not trusted input. (#1796)
 - Verify JWTs strictly before reporting expiry, wire authentication signals through both home and full-node middleware, and validate exported plugin problems before translating them into HTTP errors. Test retry payloads with both populated and `NULL` values in real PostgreSQL. (#1767)
@@ -235,7 +237,7 @@ built_from: v0.3.169
 - Measure an idle service's steady-state CPU before and after on a root of production shape, from the same starting data. (#1426)
 - Check every shard's result, not only the step the change was about: an iPhone-only regression showed up only there. (#1425)
 - A new core stage needs four things beyond its graph entry: a `job_stages` seed in a migration, a component in the catalog (only `core.*` components may be always on), the generated files (`make catalog-sync`, `graph_golden.py --write` after `make plugins-sync`, the plugin entries golden), and a `dist-manifest.json` rebuild when its help changes; commit `260c99965` (content_screen) is a full template. (#1482)
-- A stage version bump ships, in the same PR, the graph golden (`graph_golden.py --write`), the `job_stages` seed migration whose fresh-database result must equal the graph's stage version, and the updater's rollback rules. (#1497)
+- A stage version bump ships, in the same PR, the graph golden (`graph_golden.py --write`), the `job_stages` seed migration whose fresh-database result must equal the graph's stage version, the API, streaming-node and pipeline schema-revision floors, and the updater's rollback rules. If a migration changes pinned output, add the corresponding compat-prev test-only patch. (#1497, #1807)
 - Turn a budget's figure into an information line before dropping the budget, so its trend stays visible. (#1460)
 - A single-version pin of a runner's own files fails both ways during a runner-image rollout: pin a set while the images roll, then narrow it once one remains. (#1446)
 - Don't run a real program's `--version` to choose arguments when tests use a stand-in: read the state file (`PG_VERSION`) or the folder's name instead. (#1445)
@@ -460,6 +462,8 @@ built_from: v0.3.169
 
 ## What we learned
 
+- A stored generated column retains its old value when its function changes until a row rewrite touches a source column; changing the function therefore requires rewriting the rows. Pre-process every prefix consistently before Snowball: its own prefix handling changes later suffix rules. A queued index job uses the code present when it runs, so shipping a version bump early in a rebuild avoids repeated work. (#1807)
+- `ed25519-dalek` 3.x has no `std` feature; with default features off, `alloc` and `zeroize` suffice for plugin signatures. Its upgrade removes the flagged `curve25519-dalek` 4.x dependency without changing the signing calls. Build the plugin guest wasm before running plugind's binary tests locally. (#1809)
 - Exercise passage-budget fallbacks at query, scan, and partial-iteration boundaries, asserting passage IDs, counts, and marks when database and fallback hits combine. (#1781)
 
 - Goose's current version is the migration applied last, not the highest slot: a lower-slot migration applied late can make readiness report both a fully migrated database as behind and a database with a missing lower slot as current. Record the newest version last and preserve the failed release's logs before rollback removes them. (#1737)
@@ -1055,8 +1059,7 @@ built_from: v0.3.169
 | #1486 | 2026-11-22 | ci(apple): Xcode 27 and the 27 SDKs for every Apple build; the apps need iOS and tvOS 27 |
 | #1748 | 2026-11-25 | fix(cloud): the newest migration is recorded last, so an older release is ready on a kept schema |
 | #1752 | 2026-11-25 | test(cloud-relay): the single node's rehearsal starts from the last release too |
-| #1807 | 2026-11-29 | fix(search): one Arabic stem whatever the clitic (الصلاة finds للصلاة and صلاته) |
-| #1809 | 2026-11-29 | fix(plugind): ed25519-dalek 3.0.0 clears RUSTSEC-2026-0620 |
+| #1810 | 2026-11-30 | feat(search): translate the query once per search for cross-language keyword search (story 5.8) |
 
 ## Index
 
@@ -1963,3 +1966,5 @@ built_from: v0.3.169
 | 1801-search-match-counts | 2026-11-29 | pr | Search said 0 matches for every video found through its transcript |
 | 1803-search-stop-words | 2026-11-29 | pr | Keyword search ranked videos on stop words like how and to |
 | 1804-index-writes-memory | 2026-11-29 | pr | Vector writes get the memory, keyword counts are one statement, /metrics says where (#1799's follow-up) |
+| 1807-arabic-stem-clitics | 2026-11-29 | pr | An Arabic word stemmed one way with ال and another way with its other clitics |
+| 1809-rustsec-2026-0620 | 2026-11-29 | pr | A Rust advisory in plugin signatures held every release |
