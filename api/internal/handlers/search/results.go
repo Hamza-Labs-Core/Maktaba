@@ -17,6 +17,7 @@ import (
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/handlers/common"
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/httperror"
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/safego"
+	"github.com/Hamza-Labs-Core/Maktaba/api/internal/textnorm"
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/videotitle"
 )
 
@@ -767,7 +768,8 @@ func (h *Handler) runFTSVideosWhere(ctx context.Context, q string, limit int, f 
 	var query string
 	var args []any
 	if isSQLite(h.DB) {
-		args = []any{"%" + escapeLike(strings.ToLower(q)) + "%", strings.ToLower(q)}
+		n := sqliteNeedle(q)
+		args = []any{"%" + escapeLike(n) + "%", n}
 		where := append([]string{`lower(s.text) LIKE $1 ESCAPE '\'`}, whereVideos(f, &args)...)
 		where = append(where, limitWhere(ctx)...)
 		args = append(args, limit)
@@ -840,7 +842,7 @@ func (h *Handler) ftsMatching(ctx context.Context, q string, sem []Hit) (map[int
 	var args []any
 	var query string
 	if isSQLite(h.DB) {
-		args = []any{"%" + escapeLike(strings.ToLower(q)) + "%"}
+		args = []any{"%" + escapeLike(sqliteNeedle(q)) + "%"}
 		query = `SELECT id FROM transcript_segments s WHERE lower(s.text) LIKE $1 ESCAPE '\' AND s.id IN (` + placeholders(ids, &args) + `)`
 	} else {
 		args = []any{q}
@@ -899,6 +901,41 @@ func (h *Handler) runTitles(ctx context.Context, q string, limit int, f Filters)
 		out = append(out, t)
 	}
 	return out, rows.Err()
+}
+
+// sqliteNeedle is what SQLite's line search looks for in a line's lower-cased text: q lower
+// cased, or the core of a one-word Arabic query (textnorm.Core), so الصلاة finds the lines
+// saying للصلاة, والصلاة or صلاته. SQLite has no stemmed index; Postgres finds a word's forms
+// by maktaba_stem (slot 0240). The core is part of the word, so no line the word found is lost.
+func sqliteNeedle(q string) string {
+	lower := strings.ToLower(q)
+	if ws := strings.Fields(lower); len(ws) == 1 {
+		if c := textnorm.Core(ws[0]); c != ws[0] {
+			return c
+		}
+	}
+	return lower
+}
+
+// sqliteMarks are the words of the lines that hold the needle inside them, when it is a
+// word's core (sqliteNeedle): a line saying للصلاة marks للصلاة for الصلاة. Nil otherwise.
+func sqliteMarks(q string, lines map[string][]Hit) map[int64][]string {
+	n := sqliteNeedle(q)
+	if n == strings.ToLower(q) {
+		return nil
+	}
+	marks := map[int64][]string{}
+	for _, hits := range lines {
+		for _, hit := range hits {
+			words, _ := lineWords(hit.Snippet)
+			for _, w := range words {
+				if strings.Contains(strings.ToLower(w), n) {
+					marks[hit.SegmentID] = append(marks[hit.SegmentID], w)
+				}
+			}
+		}
+	}
+	return marks
 }
 
 // escapeLike makes q literal inside a LIKE pattern (ESCAPE '\\').
@@ -1129,6 +1166,9 @@ func (h *Handler) passagesOf(ctx context.Context, rn *run, videoIDs []string, pe
 			for seg, m := range m2 {
 				marks[seg] = m
 			}
+			if isSQLite(h.DB) {
+				marks = sqliteMarks(rn.Q, fts)
+			}
 		}
 	}
 	want := map[string]bool{}
@@ -1261,7 +1301,8 @@ func (h *Handler) ftsPassages(ctx context.Context, q string, videoIDs []string, 
 	var args []any
 	var query string
 	if isSQLite(h.DB) {
-		args = []any{"%" + escapeLike(strings.ToLower(q)) + "%", strings.ToLower(q)}
+		n := sqliteNeedle(q)
+		args = []any{"%" + escapeLike(n) + "%", n}
 		vids := placeholders(videoIDs, &args)
 		args = append(args, perVideo)
 		query = `

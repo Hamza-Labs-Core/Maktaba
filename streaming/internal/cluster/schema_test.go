@@ -118,10 +118,10 @@ func TestSchemaGuardSharedTable(t *testing.T) {
 }
 
 // Every service ships the same SchemaRev: the API's, the streaming node's and the
-// pipeline's are raised together with each migration (slot 0239: copies_paused and keepalives).
+// pipeline's are raised together with each migration (slot 0240: Arabic stems whatever the clitic).
 func TestSchemaRevIsTheSameInEveryService(t *testing.T) {
-	if SchemaRev < 239 {
-		t.Fatalf("SchemaRev = %04d, want >= 0239", SchemaRev)
+	if SchemaRev < 240 {
+		t.Fatalf("SchemaRev = %04d, want >= 0240", SchemaRev)
 	}
 	root := filepath.Join("..", "..", "..")
 	for file, pattern := range map[string]string{
