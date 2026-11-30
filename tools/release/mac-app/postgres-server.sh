@@ -41,7 +41,7 @@ command -v brew >/dev/null 2>&1 || die "Homebrew is required (the libraries' hea
 
 # the source: the theseus-rs build's tag, unpacked and patched
 version="$("$THESEUS/bin/pg_config" --version | awk '{print $2}')"
-tag="$(sed -n 's/.*"tag": *"\([^"]*\)".*/\1/p' "$THESEUS/source-input.json" | head -1)"
+tag="$(sed -n 's/.*"tag": *"\([^"]*\)".*/\1/p' "$THESEUS/source-input.json" | sed -n 1p)"
 [ "$tag" = "REL_${version//./_}" ] || die "the theseus-rs build is $version from tag '$tag'"
 case "${SRC_TARBALL##*/}" in "postgresql-$version.tar.bz2") ;; *) die "${SRC_TARBALL##*/} is not PostgreSQL $version's source" ;; esac
 mkdir -p "$WORK"
@@ -106,7 +106,7 @@ jobs="$(sysctl -n hw.ncpu)"
   make -C "$src/src/backend" generated-headers &&
     make -C "$src/src/port" -j"$jobs" && make -C "$src/src/common" -j"$jobs" &&
     make -C "$src/src/backend" -j"$jobs"; } >"$WORK/make.log" 2>&1 ||
-    { { grep -E -A3 'error:|\*\*\*' "$WORK/make.log" | grep -v '^gcc ' | head -40 >&2; } || true; die "the server did not build (make.log in $WORK)"; }
+    { { grep -E -A3 'error:|\*\*\*' "$WORK/make.log" | grep -v '^gcc ' | awk 'NR <= 40' >&2; } || true; die "the server did not build (make.log in $WORK)"; }
 bin="$src/src/backend/postgres"
 [ -x "$bin" ] || die "the build made no postgres"
 # (counted, not grep -q: an early exit would SIGPIPE nm under pipefail)
