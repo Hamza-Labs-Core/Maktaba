@@ -118,26 +118,27 @@ jobs:
           dir=$(sed -n 's/^directory = "\(.*\)"$/\1/p' "../$PKG/wrangler.toml")
           test -f "../$PKG/$dir/index.html" || { echo "::error::the build wrote no $dir/index.html for $PKG"; exit 1; }
 
+      # wrangler at the version devportal-deploy.yml pins (the packages have no package.json or
+      # lockfile of their own), run through npx, which installs it into its own cache.
+      # wrangler-action instead runs `npm i wrangler` in the package's folder; with no
+      # package.json there npm walks up into web/'s pnpm-built node_modules and fails
+      # (run 46368889832). _unit.yml bundles both Workers with this same command.
       - name: Deploy
         if: steps.ready.outputs.ok == 'true' && !inputs.rollback
-        uses: cloudflare/wrangler-action@v4.1.3
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN_WORKERS || secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          workingDirectory: ${{ matrix.package }}
-          # the version devportal-deploy.yml pins: the packages have no lockfile of their own
-          wranglerVersion: '4.154.0'
-          command: deploy
+        working-directory: ${{ matrix.package }}
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_WORKERS || secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx --yes wrangler@4.154.0 deploy
 
       - name: Roll back to the previous version
         if: steps.ready.outputs.ok == 'true' && inputs.rollback
-        uses: cloudflare/wrangler-action@v4.1.3
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN_WORKERS || secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          workingDirectory: ${{ matrix.package }}
-          wranglerVersion: '4.154.0'
-          command: rollback --message "cloud-web-deploy rollback by ${{ github.actor }}"
+        working-directory: ${{ matrix.package }}
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_WORKERS || secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          ACTOR: ${{ github.actor }}
+        run: npx --yes wrangler@4.154.0 rollback --message "cloud-web-deploy rollback by $ACTOR" --yes
 
       # the live host: the app's marker and CSP, and an admin path's answer (50.34 §3)
       # A Workers Route gets traffic only once its name has a proxied DNS record: the Tunnel's

@@ -132,6 +132,16 @@ jobs:
           node tools/lint/no-admin-in-user-bundle.mjs web/dist-cloud
           pnpm -C web exec vite build --config vite.admin.config.ts
 
+      # Story 50.34: both cloud Workers bundle with the command and wrangler version that
+      # cloud-web-deploy.yml deploys them with, without a Cloudflare call. npx installs wrangler
+      # into its own cache: an `npm i` inside web/'s pnpm tree fails (deploy run 46368889832).
+      - name: The cloud web Workers bundle as the deploy builds them
+        if: inputs.web
+        run: |
+          for pkg in cloud-web admin-web; do
+            (cd "web/packages/$pkg" && npx --yes wrangler@4.154.0 deploy --dry-run --outdir "$RUNNER_TEMP/$pkg-bundle")
+          done
+
       # Story 59.14 (T02): maktaba.tv's install pages build, and the build fails on an Arabic
       # page whose prose is mostly Latin (maktaba.dev's check, web/packages/install/src/latin.ts)
       - name: maktaba.tv's install pages build, Arabic checked
