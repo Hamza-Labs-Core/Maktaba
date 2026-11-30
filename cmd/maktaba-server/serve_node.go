@@ -126,6 +126,9 @@ func startNodeServices(ctx context.Context, cfg config.Config, commands machinea
 			// the cluster link (story 35.16): its certificate beside node.json, and the
 			// node api's loopback route to the home's channel over it
 			CertDir: filepath.Dir(config.LocalNodeConfigPath()), LocalURL: supervisor.LocalAgentURL(cfg)},
+		// this machine's addresses and its way to the home, which the home compares with
+		// where it sees this machine's connections come from (help topic machine-network)
+		Network: (&machineagent.NetworkProbe{HomeURL: n.HomeURL()}).Get,
 		State: func() machineagent.UpdateState {
 			st := machineagent.UpdateState{Version: version.Version, Platform: runtime.GOOS + "-" + runtime.GOARCH,
 				Layout: "flat"}

@@ -133,6 +133,10 @@ type Handler struct {
 	// Copies is the home's side of the machines' copies of its database (nil, or nil from
 	// it: this home keeps none): GET /api/cluster/nodes/{id}/copy and its repair.
 	Copies func() CopyKeeper
+	// SeenAddrs are the addresses the home's database sees the machines' sessions come
+	// from, by role (cluster.SeenAddrs); nil: not seen (a machine's way to the home is not
+	// shown).
+	SeenAddrs func(ctx context.Context) (map[string][]string, error)
 
 	// csrs are the pending join requests' CSRs (kept until approved or expired; a home
 	// restarted meanwhile approves without one, and the machine asks on its channel)

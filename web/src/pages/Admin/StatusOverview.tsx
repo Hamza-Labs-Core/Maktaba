@@ -92,6 +92,11 @@ export function itemName(it: StatusItem, t: T): string {
       return t("health.item.tv_slot_named", { slot: String(it.details?.slot ?? it.name) });
     case "storage_check":
       return t("health.item.storage_check_machine", { machine: it.name });
+    case "machine_path":
+      // one machine's way to the home; the item that says they cannot be read has the id
+      return it.id === "machine_path"
+        ? t("health.item.machine_path")
+        : t("health.item.machine_path_machine", { machine: it.name });
     case "disk_space": {
       // the data disk, the startup disk, or both on one
       const disk = typeof it.details?.disk === "string" ? it.details.disk : "";

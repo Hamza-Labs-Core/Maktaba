@@ -12,6 +12,7 @@
 package router
 
 import (
+	"context"
 	"database/sql"
 	"log/slog"
 
@@ -52,6 +53,9 @@ func MountP31(r chi.Router, d P31Deps) *clusterh.Handler {
 		wireMachineComponents(h, d.DB, d.Logger) // Epic 51 story 51.12
 		// the machines' copies of this database, as the home keeps them (Epic 37)
 		h.Copies = activeCopies
+		// where the database sees each machine's sessions come from (its way to the home)
+		db := d.DB
+		h.SeenAddrs = func(ctx context.Context) (map[string][]string, error) { return cluster.SeenAddrs(ctx, db) }
 	default:
 		return nil
 	}

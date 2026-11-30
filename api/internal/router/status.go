@@ -1,6 +1,7 @@
 package router
 
 import (
+	"context"
 	"database/sql"
 	"os"
 	"strings"
@@ -8,6 +9,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	clusters "github.com/Hamza-Labs-Core/Maktaba/api/internal/cluster"
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/components"
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/handlers/queues"
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/handlers/systemstatus"
@@ -51,6 +53,15 @@ func MountStatus(r chi.Router, d StatusDeps) *systemstatus.Handler {
 	}
 	if d.DB != nil {
 		h.Components = components.New(d.DB)
+	}
+	// each joined machine's way to the home, as the Machines page shows it (none before the
+	// cluster is mounted, or on a home without one)
+	h.MachinePaths = func(ctx context.Context) ([]clusters.MachinePath, error) {
+		c := dashboardMachines.Load()
+		if c == nil || c.Store == nil {
+			return nil, nil
+		}
+		return c.MachinePaths(ctx)
 	}
 	h.Mount(r)
 	return h
