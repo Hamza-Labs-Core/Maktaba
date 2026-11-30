@@ -14,10 +14,15 @@
 // contain), or { host, path, notMarker }: the host must not answer with the marker, and passes
 // on any other answer or on no answer at all (a name that does not resolve).
 
+// The Worker's answer, not the origin's: app. and admin. sit in front of the cloud server, whose
+// Caddy serves the same bundle with the same CSP, so the marker alone passes on a name that
+// bypasses Cloudflare (a DNS-only record). Only a proxied answer carries CF-Ray.
+const VIA_CLOUDFLARE = { "cf-ray": /./ };
+
 /** The checks of each target: a URL, the status it must answer, and what else must hold. */
 export const TARGETS = {
   "cloud-web": [
-    { host: "app.maktaba.tv", path: "/", status: 200, marker: 'name="maktaba-app" content="user"', headers: { "content-security-policy": /default-src/ } },
+    { host: "app.maktaba.tv", path: "/", status: 200, marker: 'name="maktaba-app" content="user"', headers: { "content-security-policy": /default-src/, ...VIA_CLOUDFLARE } },
     { host: "app.maktaba.tv", path: "/v1/admin/accounts", status: 404 },
   ],
   "admin-web": [
@@ -26,7 +31,7 @@ export const TARGETS = {
       path: "/",
       status: 200,
       marker: 'name="maktaba-app" content="admin"',
-      headers: { "x-robots-tag": /noindex/, "content-security-policy": /default-src/ },
+      headers: { "x-robots-tag": /noindex/, "content-security-policy": /default-src/, ...VIA_CLOUDFLARE },
     },
     { host: "admin.maktaba.tv", path: "/v1/admin/accounts", status: 401 },
   ],
