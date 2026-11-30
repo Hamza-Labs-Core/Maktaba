@@ -620,3 +620,76 @@ async def test_a_document_changed_while_it_is_written_is_read_again(
     t = await _terms(db, lib)
     assert {k: n for k, (_, n) in t.items()} == {"الفرج": 1, "قريب": 1}, t
     assert calls == 2
+
+
+#: slot 0231's maktaba_stem_prepare, as a document built before slot 0240 was written with it
+_STEM_PREPARE_0231 = r"""CREATE OR REPLACE FUNCTION maktaba_stem_prepare(t text) RETURNS text
+LANGUAGE sql IMMUTABLE PARALLEL SAFE STRICT AS $f$
+  SELECT regexp_replace(
+           regexp_replace(public.maktaba_normalize(t),
+             '(^|\s)(وال|بال|فال|كال|لل)(?=[ء-ي]{2})', '\1', 'g'),
+           '(^|\s)[يتن](?=[ء-ي]{3}(ون|ين|ان|وا)?(\s|$))', '\1', 'g')
+$f$"""
+
+
+@pytest.mark.asyncio
+async def test_version_3_writes_each_documents_stems_again_and_keeps_the_counts(
+    db: Database, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Slot 0240 changed maktaba_stem_prepare, and stem_text is a stored column: a document
+    keeps the stems it was written with until the stage writes it again. Version 3's plan
+    rewrites every document; its stem_text then follows the new function, so a query for
+    الصلاة (maktaba_query_stem, the API's side) finds a video that only says للصلاة or
+    صلاته. The dictionary's counts are exactly what they were: the words did not change."""
+    assert stage.KEYWORD_INDEX_VERSION >= 3
+    rt = await core_runtime(db)
+    lib = await make_library(db)
+    a = await make_video(db, lib, title="درس", filename="a.mp4")
+    b = await make_video(db, lib, title="درس", filename="b.mp4")
+    await _transcript(db, a, ["قام للصلاة في المسجد"])
+    await _transcript(db, b, ["حافظ على صلاته وصلاتهم"])
+    for v in (a, b):
+        await _index(db, rt, v)
+    before = await _terms(db, lib)
+    assert before["للصلاه"] == ("للصلاة", 1) and before["صلاته"] == ("صلاته", 1)
+    if is_pg(db):
+        # the documents as an older release left them: built with slot 0231's function, at
+        # the version before
+        new_fn = await db.fetchval(
+            "SELECT pg_get_functiondef('public.maktaba_stem_prepare(text)'::regprocedure)"
+        )
+        await db.execute(_STEM_PREPARE_0231)
+        # a stored column is worked out again only when a column it reads is set
+        await db.execute(
+            "UPDATE video_search_docs SET doc_version = $1, body = body",
+            stage.KEYWORD_INDEX_VERSION - 1,
+        )
+        await db.execute(new_fn)
+        old = await db.fetchval(
+            "SELECT stem_text FROM video_search_docs WHERE video_id = $1", str(a)
+        )
+        assert "المسجد" in old  # slot 0231 left a bare ال to Snowball
+    else:
+        await db.execute(
+            "UPDATE video_search_docs SET doc_version = $1", stage.KEYWORD_INDEX_VERSION - 1
+        )
+    plan = await stage.plan_library(db, lib)
+    assert plan.summary["planned"] == 2
+    await drain_core(db, rt, only={"keyword_index"})
+    for v in (a, b):
+        assert (await _doc(db, v) or {})["doc_version"] == stage.KEYWORD_INDEX_VERSION
+    assert await _terms(db, lib) == before
+    if not is_pg(db):
+        return
+    rows = await db.fetch(
+        "SELECT video_id, stem_text = public.maktaba_stem_prepare(title || E'\\n' || speakers"
+        " || E'\\n' || body) AS current FROM video_search_docs ORDER BY video_id"
+    )
+    assert all(r["current"] for r in rows)
+    for q in ("الصلاة", "للصلاة", "صلاته", "بالصلاة"):
+        found = await db.fetch(
+            "SELECT video_id FROM video_search_docs"
+            " WHERE to_tsvector('public.maktaba_stem', stem_text) @@ maktaba_query_stem($1)",
+            q,
+        )
+        assert {str(r["video_id"]) for r in found} == {str(a), str(b)}, q

@@ -98,8 +98,11 @@ WORD_CHECK_VERSION = 1
 CONTENT_SCREEN_VERSION = 1
 #: keyword_index (Epic 49, story 49.6): stages/keyword_index.py; a bump rebuilds every
 #: video's keyword search document through the planner, behind all other work
-#: (2, story 49.8: the terms dictionary, search_terms, filled as each document is rebuilt)
-KEYWORD_INDEX_VERSION = 2
+#: (2, story 49.8: the terms dictionary, search_terms, filled as each document is rebuilt;
+#: 3, slot 0240: stem_text written again with maktaba_stem_prepare's clitics, so الصلاة,
+#: للصلاة and صلاته share a stem. The row is rewritten as it was, so search_terms' counts
+#: do not move: a document's words are the same words)
+KEYWORD_INDEX_VERSION = 3
 #: transcript analysis (stages/chapter_infer.py, topic_assign.py, topic_recluster.py)
 CHAPTER_VERSION = 1
 CHAPTER_THUMBS_VERSION = 1
