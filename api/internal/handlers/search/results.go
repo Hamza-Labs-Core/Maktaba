@@ -872,8 +872,13 @@ func (h *Handler) ftsMatching(ctx context.Context, q string, sem []Hit) (map[int
 // database is --locale=C, where pg_trgm finds no trigram in an Arabic word, and similarity
 // gave every Arabic title 0. The spelling is search_terms.trgm's (slot 0235); a Latin
 // title's letters pass through it as they are.
+//
+// The substring is the query's content words (contentQuery), as the keyword ranking and
+// the line counts match them: "the prayer" finds "On Patience and Prayer" as "prayer"
+// does. A query of stop words only, or with operators, stays as typed. The similarity is
+// still the whole query's, so the title closest to what was typed comes first.
 func (h *Handler) runTitles(ctx context.Context, q string, limit int, f Filters) ([]savedTitle, error) {
-	args := []any{"%" + escapeLike(q) + "%", q}
+	args := []any{"%" + escapeLike(contentQuery(q)) + "%", q}
 	where := append([]string{"v.deleted_at IS NULL"}, whereVideos(f, &args)...)
 	where = append(where, limitWhere(ctx)...)
 	args = append(args, limit)
