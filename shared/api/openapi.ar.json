@@ -6832,6 +6832,90 @@
     "/paths/~1cluster~1storage~1remount/post/responses/409/description": {
       "en": "A remount of this machine is already waiting.",
       "ar": "إعادة ربط لهذا الجهاز بانتظار التنفيذ بالفعل."
+    },
+    "/paths/~1cluster~1nodes~1{id}~1copy/get/summary": {
+      "en": "A machine's copy of the home's database (admin)",
+      "ar": "نسخة جهاز من قاعدة بيانات الجهاز الرئيسي (للمدراء)"
+    },
+    "/paths/~1cluster~1nodes~1{id}~1copy/get/description": {
+      "en": "Admin only. A full machine's copy of this home's database (Epic 37) as its admin sees it: its state as the machine reported it, the slots the home keeps for it with the WAL each holds and the cap, and each table whose first copy is not done, from both ends (what the machine received, what the home sent, how long it moved nothing; stuck past five minutes).",
+      "ar": "للمدراء فقط. نسخة جهاز كامل من قاعدة بيانات هذا الجهاز الرئيسي (الملحمة 37) كما يراها مديره: حالتها كما أبلغ عنها الجهاز، والفتحات التي يحتفظ بها الجهاز الرئيسي لها مع ما تحفظه كل منها من سجل WAL والحدّ، وكل جدول لم يكتمل نسخه الأول، من الطرفين (ما استلمه الجهاز، وما أرسله الجهاز الرئيسي، والمدة التي لم يتقدّم فيها؛ ويُعدّ عالقًا بعد خمس دقائق)."
+    },
+    "/paths/~1cluster~1nodes~1{id}~1copy/get/responses/200/description": {
+      "en": "The copy.",
+      "ar": "النسخة."
+    },
+    "/paths/~1cluster~1nodes~1{id}~1copy/get/responses/401/description": {
+      "en": "Not signed in.",
+      "ar": "لم يُسجَّل الدخول."
+    },
+    "/paths/~1cluster~1nodes~1{id}~1copy/get/responses/403/description": {
+      "en": "Admin only.",
+      "ar": "للمدراء فقط."
+    },
+    "/paths/~1cluster~1nodes~1{id}~1copy/get/responses/404/description": {
+      "en": "No such machine.",
+      "ar": "لا يوجد جهاز بهذا المعرّف."
+    },
+    "/paths/~1cluster~1nodes~1{id}~1copy/get/responses/409/description": {
+      "en": "The machine keeps no copy (no_copy: not an approved full machine), or this home keeps none (copies_not_kept).",
+      "ar": "لا يحتفظ الجهاز بنسخة (no_copy: ليس جهازًا كاملًا معتمدًا)، أو لا يحتفظ هذا الجهاز الرئيسي بأي نسخة (copies_not_kept)."
+    },
+    "/paths/~1cluster~1nodes~1{id}~1copy~1repair/post/summary": {
+      "en": "Repair a machine's copy (admin)",
+      "ar": "إصلاح نسخة جهاز (للمدراء)"
+    },
+    "/paths/~1cluster~1nodes~1{id}~1copy~1repair/post/description": {
+      "en": "Admin only. Runs now, for this machine, what the home does every minute for the machines' copies: a table's COPY the home sent nothing for five minutes is ended (the machine copies that table anew; the tables already copied are kept), one whose slot lost its changes to the cap is ended, and a table-sync slot the machine's subscription no longer needs (seen so twice, with a report of the machine's between) is dropped. Answers the copy after, with what was done.",
+      "ar": "للمدراء فقط. ينفّذ الآن، لهذا الجهاز، ما يفعله الجهاز الرئيسي كل دقيقة لنسخ الأجهزة: يُنهى أمر COPY لجدول لم يرسل له الجهاز الرئيسي شيئًا منذ خمس دقائق (فينسخ الجهاز ذلك الجدول من جديد، وتبقى الجداول المنسوخة كما هي)، ويُنهى أمر COPY لجدول فقدت فتحته تغييراتها بسبب الحدّ، وتُحذف فتحة مزامنة جدول لم يعد اشتراك الجهاز يحتاجها (بعد رؤيتها كذلك مرتين بينهما تقرير من الجهاز). ويجيب بالنسخة بعد الإصلاح مع ما نُفّذ."
+    },
+    "/paths/~1cluster~1nodes~1{id}~1copy~1repair/post/responses/200/description": {
+      "en": "The copy after the repair, with actions.",
+      "ar": "النسخة بعد الإصلاح، مع الإجراءات المنفّذة."
+    },
+    "/paths/~1cluster~1nodes~1{id}~1copy~1repair/post/responses/401/description": {
+      "en": "Not signed in.",
+      "ar": "لم يُسجَّل الدخول."
+    },
+    "/paths/~1cluster~1nodes~1{id}~1copy~1repair/post/responses/403/description": {
+      "en": "Admin only.",
+      "ar": "للمدراء فقط."
+    },
+    "/paths/~1cluster~1nodes~1{id}~1copy~1repair/post/responses/404/description": {
+      "en": "No such machine.",
+      "ar": "لا يوجد جهاز بهذا المعرّف."
+    },
+    "/paths/~1cluster~1nodes~1{id}~1copy~1repair/post/responses/409/description": {
+      "en": "The machine keeps no copy (no_copy: not an approved full machine), or this home keeps none (copies_not_kept).",
+      "ar": "لا يحتفظ الجهاز بنسخة (no_copy: ليس جهازًا كاملًا معتمدًا)، أو لا يحتفظ هذا الجهاز الرئيسي بأي نسخة (copies_not_kept)."
+    },
+    "/components/schemas/CopyHealth/properties/cap_bytes/description": {
+      "en": "The home's cap on what a slot holds (max_slot_wal_keep_size; -1: none).",
+      "ar": "حدّ الجهاز الرئيسي لما تحفظه الفتحة (max_slot_wal_keep_size؛ ‎-1: لا حدّ)."
+    },
+    "/components/schemas/CopyHealth/properties/slots/items/properties/held_bytes/description": {
+      "en": "WAL the slot holds on the home (-1: none, or lost).",
+      "ar": "ما تحفظه الفتحة من سجل WAL على الجهاز الرئيسي (‎-1: لا شيء، أو فُقد)."
+    },
+    "/components/schemas/CopyHealth/properties/tables/items/properties/received_bytes/description": {
+      "en": "What the machine's COPY received (-1: none under way).",
+      "ar": "ما استلمه أمر COPY على الجهاز (‎-1: لا أمر جارٍ)."
+    },
+    "/components/schemas/CopyHealth/properties/tables/items/properties/sent_bytes/description": {
+      "en": "What the home's COPY sent (-1: none under way).",
+      "ar": "ما أرسله أمر COPY على الجهاز الرئيسي (‎-1: لا أمر جارٍ)."
+    },
+    "/components/schemas/CopyHealth/properties/tables/items/properties/idle_s/description": {
+      "en": "Seconds its COPY moved nothing.",
+      "ar": "عدد الثواني التي لم يتقدّم فيها أمر COPY."
+    },
+    "/components/schemas/CopyHealth/properties/tables/items/properties/wait/description": {
+      "en": "What the machine's worker waits on (a Postgres wait event).",
+      "ar": "ما ينتظره عامل الجهاز (حدث انتظار في Postgres)."
+    },
+    "/components/schemas/CopyHealth/properties/actions/description": {
+      "en": "What a repair did (the repair's answer only).",
+      "ar": "ما نفّذه الإصلاح (في إجابة الإصلاح فقط)."
     }
   }
 }

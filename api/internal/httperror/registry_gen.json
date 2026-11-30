@@ -7214,6 +7214,52 @@
       },
       "help": "machines#wrong-code",
       "install": null
+    },
+    {
+      "slug": "no-copy",
+      "status": 409,
+      "area": "machines",
+      "audience": "admin",
+      "codes": [
+        "no_copy"
+      ],
+      "title": {
+        "en": "This machine keeps no copy of the home's database",
+        "ar": "لا يحتفظ هذا الجهاز بنسخة من قاعدة بيانات المنزل"
+      },
+      "means": {
+        "en": "Only an approved full machine keeps a copy of this home's database, so there is no copy to show or repair.",
+        "ar": "لا يحتفظ بنسخة من قاعدة بيانات هذا المنزل إلا جهاز كامل معتمد، فلا توجد نسخة لعرضها أو إصلاحها."
+      },
+      "do": {
+        "en": "Reload Machines. To give this machine a copy, allow it one on its card.",
+        "ar": "أعيدوا تحميل صفحة الأجهزة. ولمنح هذا الجهاز نسخة، اسمحوا له بها من بطاقته."
+      },
+      "help": null,
+      "install": null
+    },
+    {
+      "slug": "copies-not-kept",
+      "status": 409,
+      "area": "machines",
+      "audience": "admin",
+      "codes": [
+        "copies_not_kept"
+      ],
+      "title": {
+        "en": "This home keeps no copies of its database",
+        "ar": "لا يحتفظ هذا المنزل بنسخ من قاعدة بياناته"
+      },
+      "means": {
+        "en": "The machines' copies are kept only by a home whose database the machines can copy, and this home isn't keeping any now.",
+        "ar": "لا يحتفظ بنسخ الأجهزة إلا منزل تستطيع الأجهزة نسخ قاعدة بياناته، وهذا المنزل لا يحتفظ بأي نسخة الآن."
+      },
+      "do": {
+        "en": "Reload Machines in a minute. If this persists, check System health for the home's database.",
+        "ar": "أعيدوا تحميل صفحة الأجهزة بعد دقيقة. وإن استمر ذلك، فافحصوا صحة النظام بحثًا عن مشكلة في قاعدة بيانات المنزل."
+      },
+      "help": null,
+      "install": null
     }
   ]
 }

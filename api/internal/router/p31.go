@@ -50,6 +50,13 @@ func MountP31(r chi.Router, d P31Deps) *clusterh.Handler {
 		h.Storage = &cluster.PGStorage{DB: d.DB}
 		h.Mounts = &cluster.PGMounts{DB: d.DB}
 		wireMachineComponents(h, d.DB, d.Logger) // Epic 51 story 51.12
+		// the machines' copies of this database, as the home keeps them (Epic 37)
+		h.Copies = func() clusterh.CopyKeeper {
+			if c := cluster.ActiveCopies(); c != nil {
+				return c
+			}
+			return nil
+		}
 	default:
 		return nil
 	}

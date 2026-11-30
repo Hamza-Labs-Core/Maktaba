@@ -37,6 +37,7 @@ import { Toggle } from "@ds/components/Choice/Toggle";
 import { useToast } from "@ds/components/Toast/Toast";
 import { AdminGate } from "../../components/AdminGate";
 import { CanonicalizePanel } from "../../components/cluster/CanonicalizePanel";
+import { CopyHealthPanel } from "../../components/cluster/CopyHealthPanel";
 import { EmergencyCard } from "../../components/cluster/EmergencyCard";
 import { pausedOf, useClusterFmt } from "../../components/cluster/format";
 import { JobsPanel } from "../../components/cluster/JobsPanel";
@@ -1179,6 +1180,7 @@ const MachineCard = memo(function MachineCard({
             {copyNote.text}
           </p>
         )}
+        {active && node.full_node === true && <CopyHealthPanel nodeId={node.id} />}
         {vod && (
           <p className="mkt-mc-note" role="note">
             {t("machines.vod.fallback", {

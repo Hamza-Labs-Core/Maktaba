@@ -21980,6 +21980,154 @@
         },
         "operationId": "revokeBroadcastInviteDevice"
       }
+    },
+    "/cluster/nodes/{id}/copy": {
+      "get": {
+        "tags": [
+          "System"
+        ],
+        "summary": "A machine's copy of the home's database (admin)",
+        "description": "Admin only. A full machine's copy of this home's database (Epic 37) as its admin sees it: its state as the machine reported it, the slots the home keeps for it with the WAL each holds and the cap, and each table whose first copy is not done, from both ends (what the machine received, what the home sent, how long it moved nothing; stuck past five minutes).",
+        "x-maktaba-role": "admin",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The copy.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CopyHealth"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Admin only.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such machine.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The machine keeps no copy (no_copy: not an approved full machine), or this home keeps none (copies_not_kept).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "operationId": "getNodeCopy"
+      }
+    },
+    "/cluster/nodes/{id}/copy/repair": {
+      "post": {
+        "tags": [
+          "System"
+        ],
+        "summary": "Repair a machine's copy (admin)",
+        "description": "Admin only. Runs now, for this machine, what the home does every minute for the machines' copies: a table's COPY the home sent nothing for five minutes is ended (the machine copies that table anew; the tables already copied are kept), one whose slot lost its changes to the cap is ended, and a table-sync slot the machine's subscription no longer needs (seen so twice, with a report of the machine's between) is dropped. Answers the copy after, with what was done.",
+        "x-maktaba-role": "admin",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The copy after the repair, with actions.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CopyHealth"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Admin only.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such machine.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The machine keeps no copy (no_copy: not an approved full machine), or this home keeps none (copies_not_kept).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "operationId": "repairNodeCopy"
+      }
     }
   },
   "components": {
@@ -26403,6 +26551,150 @@
             "type": "string",
             "format": "uuid",
             "description": "The play queue the grant names, when it names one."
+          }
+        }
+      },
+      "CopyHealth": {
+        "type": "object",
+        "required": [
+          "node",
+          "cap_bytes",
+          "slots",
+          "tables"
+        ],
+        "properties": {
+          "node": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "reported_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "cap_bytes": {
+            "type": "integer",
+            "description": "The home's cap on what a slot holds (max_slot_wal_keep_size; -1: none)."
+          },
+          "slots": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "copy",
+                    "sync",
+                    "orphan"
+                  ]
+                },
+                "table": {
+                  "type": "string"
+                },
+                "active": {
+                  "type": "boolean"
+                },
+                "streaming": {
+                  "type": "boolean"
+                },
+                "held_bytes": {
+                  "type": "integer",
+                  "description": "WAL the slot holds on the home (-1: none, or lost)."
+                },
+                "wal_status": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "tables": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "table": {
+                  "type": "string"
+                },
+                "state": {
+                  "type": "string",
+                  "enum": [
+                    "waiting",
+                    "copying",
+                    "stuck",
+                    "catching_up",
+                    "done"
+                  ]
+                },
+                "received_bytes": {
+                  "type": "integer",
+                  "description": "What the machine's COPY received (-1: none under way)."
+                },
+                "sent_bytes": {
+                  "type": "integer",
+                  "description": "What the home's COPY sent (-1: none under way)."
+                },
+                "idle_s": {
+                  "type": "integer",
+                  "description": "Seconds its COPY moved nothing."
+                },
+                "restarts": {
+                  "type": "integer"
+                },
+                "wait": {
+                  "type": "string",
+                  "description": "What the machine's worker waits on (a Postgres wait event)."
+                },
+                "slot": {
+                  "type": "string"
+                },
+                "held_bytes": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "actions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "ended_stalled",
+                    "ended_lost",
+                    "dropped_orphan"
+                  ]
+                },
+                "node": {
+                  "type": "string"
+                },
+                "table": {
+                  "type": "string"
+                },
+                "slot": {
+                  "type": "string"
+                },
+                "idle_s": {
+                  "type": "integer"
+                },
+                "held_bytes": {
+                  "type": "integer"
+                },
+                "error": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "What a repair did (the repair's answer only)."
           }
         }
       }

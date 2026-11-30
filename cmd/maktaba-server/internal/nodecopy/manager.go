@@ -44,18 +44,30 @@ type Manager struct {
 	// StuckAfter: errors applying the home's changes for this long (0: 10 min) mean the
 	// copy cannot follow any more: it subscribes anew.
 	StuckAfter time.Duration
-	// StallAfter: a first copy in which no table's copy finished for this long (0: 2 h)
-	// makes no progress: it subscribes anew.
+	// StallAfter: a first copy in which no table's copy finished and no table's COPY
+	// received anything for this long (0: 2 h) makes no progress: it subscribes anew.
 	StallAfter time.Duration
+	// SyncStallAfter: one table's COPY that received nothing for this long is restarted
+	// (0: SyncStallAfter; mendSyncs).
+	SyncStallAfter time.Duration
 
 	mu     sync.Mutex
 	status Status
-	// erring: since when the subscription's error count keeps rising (zero: it does not)
-	erring   time.Time
-	lastErrs int64
-	// stalled: since when the first copy has finished no table (zero: none under way)
-	stalled   time.Time
-	lastReady int
+	// erring: since when the subscription's errors applying the home's changes keep
+	// rising (zero: they do not), lastRise when they last rose; lastErrs their count,
+	// lastTotal every error's (the tables' first copies too)
+	erring, lastRise    time.Time
+	lastErrs, lastTotal int64
+	// homeAway: since when the home's database does not answer this machine (zero: it
+	// does): the copy's errors meanwhile are the home's absence
+	homeAway time.Time
+	// stalled: since when the first copy has finished no table and received nothing
+	// (zero: none under way); lastSyncBytes what its COPYs had received
+	stalled       time.Time
+	lastReady     int
+	lastSyncBytes int64
+	// syncs: each table's first copy as last seen (mendSyncs)
+	syncs map[string]*syncTrack
 	// reporting: a report to the home is under way; pending: the status to report next;
 	// reported and reportedAt: the last one told; offset: the home's clock minus this
 	// machine's, as the last report measured it
@@ -105,6 +117,7 @@ type Manager struct {
 	copyLoginFn    func(ctx context.Context, database string) error
 	pauseFn        func(ctx context.Context) error
 	copiesPausedFn func(ctx context.Context) bool
+	endSyncFn      func(ctx context.Context, table string, pid int) error
 }
 
 func (m *Manager) copyPausedEvery() time.Duration {
@@ -328,6 +341,7 @@ func (m *Manager) set(ctx context.Context, s Status) {
 				"changes the copy has not applied than its cap): it is copied anew if it does")
 		}
 	}
+	s.Syncs = reported(s.Syncs)
 	prev := m.status
 	m.status = s
 	m.mu.Unlock()
@@ -371,6 +385,7 @@ func (m *Manager) report(ctx context.Context, s Status) {
 			if seen, err := m.Copy.Report(ctx, s); err == nil {
 				m.homeLoginOK()
 				m.mu.Lock()
+				m.homeAway = time.Time{}
 				m.offset, m.slotLag, m.slotAt, m.slotWAL = seen.Offset, seen.SlotLag, m.now(), seen.SlotWAL
 				m.homePaused = seen.CopiesPaused
 				if seen.CopiesPaused {
@@ -379,6 +394,8 @@ func (m *Manager) report(ctx context.Context, s Status) {
 				m.mu.Unlock()
 			} else if kindOf(err) == kindAuth {
 				m.homeRefusedLogin()
+			} else if ctx.Err() == nil {
+				m.noteHomeAway()
 			}
 			m.mu.Lock()
 			if m.pending == nil || ctx.Err() != nil {
@@ -470,6 +487,7 @@ func (m *Manager) Run(ctx context.Context) {
 				continue
 			default:
 				refused = 0
+				m.noteHomeAway()
 				m.set(ctx, m.watchState(ctx, "the home's database does not answer"))
 			}
 			if !m.watch(ctx, m.retry()) {
@@ -479,6 +497,9 @@ func (m *Manager) Run(ctx context.Context) {
 		}
 		refused = 0
 		m.homeLoginOK()
+		m.mu.Lock()
+		m.homeAway = time.Time{}
+		m.mu.Unlock()
 		m.setSlotWAL(g.SlotWAL)
 		m.setHomePaused(g.CopiesPaused)
 		if g.CopiesPaused {
@@ -645,7 +666,8 @@ func (m *Manager) resubscribeReason(g Grant, local int64) string {
 		return "the home's slot for this copy lost the changes it had not applied yet (it was away or paused too long)"
 	}
 	m.mu.Lock()
-	stuck := !m.erring.IsZero() && m.now().Sub(m.erring) >= m.stuckAfter()
+	// still rising (errQuiet), and for stuckAfter at least
+	stuck := !m.erring.IsZero() && m.now().Sub(m.erring) >= m.stuckAfter() && m.now().Sub(m.lastRise) < errQuiet
 	stalled := !m.stalled.IsZero() && m.now().Sub(m.stalled) >= m.stallAfter()
 	m.mu.Unlock()
 	switch {
@@ -730,7 +752,8 @@ func (m *Manager) resubscribe(ctx context.Context, local int64, why string) erro
 		return err
 	}
 	m.mu.Lock()
-	m.erring, m.lastErrs, m.stalled, m.lastReady = time.Time{}, 0, time.Time{}, 0
+	m.erring, m.lastErrs, m.lastTotal, m.stalled, m.lastReady, m.lastSyncBytes = time.Time{}, 0, 0, time.Time{}, 0, 0
+	m.syncs = nil
 	m.slotWAL = "" // a slot made anew
 	m.mu.Unlock()
 	m.logf("subscribed to the home's publication (%d tables): %s", len(g.Tables), why)
@@ -756,8 +779,12 @@ func (m *Manager) watch(ctx context.Context, d time.Duration) bool {
 	everPaused := m.isHomePaused()
 	for {
 		s := m.withSlot(m.observe(ctx))
+		m.mendSyncs(ctx, &s)
+		if d := syncDetail(s.Syncs, syncShownAfter); d != "" && s.State == StateCopying {
+			s.Detail = joinDetail(s.Detail, d)
+		}
 		m.mu.Lock()
-		rising := s.Errors > m.lastErrs
+		rising := s.Errors > m.lastTotal
 		m.mu.Unlock()
 		m.noteErrors(s)
 		due := m.strandedDue(s, rising) // as observed: a rebuild's first copy too
@@ -906,23 +933,57 @@ func (m *Manager) copyLogin(ctx context.Context, s Status) Status {
 	return s
 }
 
+// errQuiet: a streak of errors applying the home's changes ends once none rose for this
+// long. Postgres starts a failed worker again within seconds (wal_retrieve_retry_interval,
+// 5 s), so a copy that cannot follow raises its count every few seconds; an error or two
+// when the home's Postgres restarted (a crash, an update) is not one. Before this rule a
+// streak ended only once the copy followed again: a first copy that took hours, with one
+// error early on (the home's Postgres crashed on 2026-11-30), was taken as stuck ten
+// minutes later and the whole database copied anew, the tables already copied thrown away.
+const errQuiet = 3 * time.Minute
+
+// syncShownAfter: a table's COPY that received nothing for this long is named in the
+// copy's detail (it is restarted at SyncStallAfter).
+const syncShownAfter = 5 * time.Minute
+
+// noteHomeAway notes that the home's database does not answer now.
+func (m *Manager) noteHomeAway() {
+	m.mu.Lock()
+	if m.homeAway.IsZero() {
+		m.homeAway = m.now()
+	}
+	m.mu.Unlock()
+}
+
+// noteErrors notes the copy's errors and progress in s: whether its errors applying the
+// home's changes keep rising (erring; the tables' first copies' errors are Postgres's to
+// retry, table by table, and mendSyncs's), and whether its first copy moves (stalled).
 func (m *Manager) noteErrors(s Status) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	now := m.now()
+	apply := s.Errors - s.SyncErrors
 	switch {
-	case s.Errors > m.lastErrs && m.erring.IsZero():
-		m.erring = m.now()
-	case s.Errors == m.lastErrs && !m.erring.IsZero() && s.State == StateFollowing:
+	case !m.homeAway.IsZero():
+		// the home does not answer: its workers' errors meanwhile are its absence
+		m.erring = time.Time{}
+	case apply > m.lastErrs:
+		if m.erring.IsZero() {
+			m.erring = now
+		}
+		m.lastRise = now
+	case !m.erring.IsZero() && (s.State == StateFollowing || now.Sub(m.lastRise) >= errQuiet):
 		m.erring = time.Time{}
 	}
-	m.lastErrs = s.Errors
+	m.lastErrs, m.lastTotal = apply, s.Errors
+	bytes := syncBytes(s.Syncs)
 	switch {
 	case s.State != StateCopying:
 		m.stalled = time.Time{}
-	case m.stalled.IsZero() || s.Ready > m.lastReady:
+	case m.stalled.IsZero() || s.Ready > m.lastReady || bytes > m.lastSyncBytes:
 		m.stalled = m.now()
 	}
-	m.lastReady = s.Ready
+	m.lastReady, m.lastSyncBytes = s.Ready, bytes
 }
 
 // revoked wipes the copy: this machine is not the home's any more.

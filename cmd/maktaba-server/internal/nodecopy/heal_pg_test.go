@@ -12,6 +12,7 @@ import (
 	"bytes"
 	"context"
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/url"
@@ -49,6 +50,8 @@ type rig struct {
 	mlog   bytes.Buffer
 	mlogMu sync.Mutex
 	copyDB *sql.DB
+	// syncStall is the manager's SyncStallAfter (0: its own)
+	syncStall time.Duration
 }
 
 func newRig(t *testing.T) *rig {
@@ -172,7 +175,7 @@ func (r *rig) startManager() {
 	m := &Manager{Copy: r.c, StateDir: filepath.Join(filepath.Dir(r.c.DB.Data), "node-state"),
 		Programs: func(context.Context) (string, error) { return r.pgHome, nil },
 		Every:    300 * time.Millisecond, Retry: 300 * time.Millisecond, WipeAfter: 2, WipeOver: time.Nanosecond,
-		CopyLoginEvery: 300 * time.Millisecond, AuthBackoffMax: 4 * time.Second,
+		CopyLoginEvery: 300 * time.Millisecond, AuthBackoffMax: 4 * time.Second, SyncStallAfter: r.syncStall,
 		Log: lockedWriter{w: &r.mlog, mu: &r.mlogMu}}
 	m.Want = func(on bool) error {
 		if on {
@@ -624,5 +627,95 @@ func TestCopyRebuildsAStrandedTable(t *testing.T) {
 	}
 	if got, err := r.c.Stranded(r.ctx, 0); err != nil || len(got) != 0 {
 		t.Fatalf("stranded after the rebuild: %v %v", got, err)
+	}
+}
+
+// A table's first copy that receives nothing (its worker held mid-COPY, as the live
+// machine's were on 2026-11-30) is restarted by the machine: only that table starts over,
+// its progress shows in the report the home reads, and once it can, it finishes, its
+// table-sync slot gone from the home, and the copy follows.
+func TestCopyRestartsAStalledTableCopy(t *testing.T) {
+	r := newRig(t)
+	r.following("the first copy")
+	r.follows("the first copy", "one")
+	first, _ := r.c.Mark()
+
+	// app_settings copied anew (as a table added to the publication is), its copy held at
+	// its first row by a trigger on this machine
+	r.stopManager()
+	for i := 0; i < 50; i++ {
+		r.exec(`INSERT INTO app_settings (key, value, updated_at) SELECT 'bulk.' || $1::text || '.' || g, to_jsonb(repeat('v', 300)), now()
+		    FROM generate_series(1, 100) g`, i)
+	}
+	db, err := r.c.super()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if err := r.c.Pause(r.ctx); err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{
+		`CREATE TABLE public.copy_stall (held boolean)`,
+		`INSERT INTO public.copy_stall VALUES (true)`,
+		`CREATE FUNCTION public.copy_hold() RETURNS trigger LANGUAGE plpgsql AS $$
+		 BEGIN
+		     WHILE (SELECT held FROM public.copy_stall) LOOP PERFORM pg_sleep(0.1); END LOOP;
+		     RETURN NEW;
+		 END $$`,
+		`CREATE TRIGGER copy_hold BEFORE INSERT ON public.app_settings FOR EACH ROW EXECUTE FUNCTION public.copy_hold()`,
+		`ALTER TABLE public.app_settings ENABLE ALWAYS TRIGGER copy_hold`,
+		`TRUNCATE public.app_settings`,
+		`UPDATE pg_subscription_rel SET srsubstate = 'i', srsublsn = NULL WHERE srrelid = 'public.app_settings'::regclass`,
+		`ALTER SUBSCRIPTION ` + Subscription + ` ENABLE`,
+	} {
+		if _, err := db.ExecContext(r.ctx, q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	r.syncStall = 3 * time.Second
+	r.startManager()
+	waitFor(t, "the stalled copy restarted", 2*time.Minute, func() bool {
+		r.mlogMu.Lock()
+		defer r.mlogMu.Unlock()
+		return strings.Contains(r.mlog.String(), "the first copy of app_settings received nothing")
+	})
+	// the home reads its progress: the table, its state and its table-sync slot
+	waitFor(t, "the report of the table's copy", time.Minute, func() bool {
+		var raw []byte
+		_ = r.app.QueryRowContext(r.ctx, `SELECT replica FROM cluster_nodes WHERE db_role = $1`, r.role).Scan(&raw)
+		var rep Status
+		if json.Unmarshal(raw, &rep) != nil || rep.SyncSub == "" || rep.SyncSystem == "" {
+			return false
+		}
+		for _, s := range rep.Syncs {
+			if s.Table == "app_settings" && s.Restarts >= 1 && strings.HasPrefix(s.Slot, "pg_"+rep.SyncSub+"_sync_") &&
+				strings.HasSuffix(s.Slot, "_"+rep.SyncSystem) {
+				return true
+			}
+		}
+		return false
+	})
+	if mk, _ := r.c.Mark(); !mk.Subscribed.Equal(first.Subscribed) {
+		t.Fatalf("the copy was made anew for one stalled table\n%s", r.dump())
+	}
+	// it can go on: it finishes, and its slot on the home goes
+	for _, q := range []string{`UPDATE public.copy_stall SET held = false`,
+		`ALTER TABLE public.app_settings DISABLE TRIGGER copy_hold`} {
+		if _, err := db.ExecContext(r.ctx, q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	r.following("after the stalled copy")
+	r.follows("after the stalled copy", "two")
+	var n, syncs int
+	if err := r.copyDB.QueryRowContext(r.ctx, `SELECT count(*) FROM app_settings WHERE key LIKE 'bulk.%'`).Scan(&n); err != nil || n != 5000 {
+		t.Fatalf("the table's rows on the copy: %d %v", n, err)
+	}
+	if err := r.super.QueryRowContext(r.ctx, `SELECT count(*) FROM pg_replication_slots WHERE slot_name ~ '^pg_[0-9]+_sync_'`).Scan(&syncs); err != nil || syncs != 0 {
+		t.Fatalf("table-sync slots left on the home: %d %v", syncs, err)
+	}
+	if mk, _ := r.c.Mark(); !mk.Subscribed.Equal(first.Subscribed) {
+		t.Fatalf("the copy was made anew\n%s", r.dump())
 	}
 }

@@ -130,6 +130,9 @@ type Handler struct {
 	// components chosen as it is approved, and its component switches kept in step with
 	// its stage switches. Nil: none (an approve with components is refused).
 	Components MachineComponents
+	// Copies is the home's side of the machines' copies of its database (nil, or nil from
+	// it: this home keeps none): GET /api/cluster/nodes/{id}/copy and its repair.
+	Copies func() CopyKeeper
 
 	// csrs are the pending join requests' CSRs (kept until approved or expired; a home
 	// restarted meanwhile approves without one, and the machine asks on its channel)
@@ -209,6 +212,8 @@ func (h *Handler) Mount(r chi.Router) {
 		r.Post("/api/cluster/nodes/{id}/revoke", h.Revoke)
 		r.Put("/api/cluster/nodes/{id}", h.UpdateNode)
 		r.Delete("/api/cluster/nodes/{id}", h.DeleteNode)
+		r.Get("/api/cluster/nodes/{id}/copy", h.CopyHealth)
+		r.Post("/api/cluster/nodes/{id}/copy/repair", h.RepairCopy)
 		h.mountStorage(r)
 		h.mountMounts(r)
 	})
