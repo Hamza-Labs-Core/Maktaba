@@ -1,15 +1,18 @@
 ---
 schema: 1
-tag: v0.3.174
-up_to_commit: 93b7b8319
-built_from: v0.3.173
+tag: v0.3.175
+up_to_commit: 4ee455c30
+built_from: v0.3.174
 ---
 
-# Trail snapshot: v0.3.174
+# Trail snapshot: v0.3.175
 
 ## Keep doing
 
 **Working**
+- Build a sub-site's look from the website's design sources at build time instead of copying tokens, keeping one source for the brand. (#1833)
+- Open an actual render before committing a batch of CI renders as references, and validate the full-path `Reference images:` list before updating the PR body; re-run body-dependent failed checks after an edit because their old failures remain in the rollup. (#1830)
+- Check both the data and startup disks on a Mac, and reserve memory for the ML services before sizing PostgreSQL's pageable `shared_buffers`; a full startup disk also prevents swap from growing. Commit the website manifest when a System health Help anchor changes. (#1826, d20261130-postgres-eintr-panic)
 - Build a follow-up on its prerequisite's branch while that prerequisite is in CI, then rebase onto main after it merges; rebase in the worktree that still holds the branch. Check every client in both languages against one scratch home, then fix the server once. (#1813, #1814)
 - Give every scope test a negative control: remove the filter and require the test to fail; role tests of search should assert totals and facets because rendered cards can re-check libraries and hide a leak. (#1810)
 - Convert third-party translation models from their original repositories at pinned commits, without sending a stale token for public downloads; isolate and remove conversion caches rather than leaving source weights in a shared cache. (#1810)
@@ -469,6 +472,7 @@ built_from: v0.3.173
 
 ## What we learned
 
+- When macOS file opens fail with `EINTR`, read `kern.num_vnodes` against `kern.maxvnodes`: vnode reclamation can interrupt a sleeping `open()`. PostgreSQL 18.7 did not retry it; the Mac payload now rebuilds its server from the source and configuration recorded in the theseus-rs archive with a bounded retry patch. Prove it against the real payload with interposed opens and an unpatched control, build generated headers and support libraries before a parallel backend build, and run the server directly because SIP and the hardened runtime can discard `DYLD` interposition. (#1825, d20261130-postgres-eintr-panic)
 - A clean merge of a refactored function still needs its tests run: context-only merging can move another branch's call into a new loop without reporting a conflict. (#1810)
 
 - A stored generated column retains its old value when its function changes until a row rewrite touches a source column; changing the function therefore requires rewriting the rows. Pre-process every prefix consistently before Snowball: its own prefix handling changes later suffix rules. A queued index job uses the code present when it runs, so shipping a version bump early in a rebuild avoids repeated work. (#1807)
@@ -901,7 +905,7 @@ built_from: v0.3.173
 **maktaba.tv (Epic 60)**
 - The zone is active with no DNS records at all; hundreds of repo links point at it (most at `/problems/`). The server image `ghcr.io/hamza-labs-core/maktaba-server` is public since 2026-11-11 (owner action A1): an anonymous pull works on amd64 and arm64, guarded by 60.08's release and daily checks. (#1158, #1184)
 - Problem types now have a registry: `shared/api/problems.json` holds 288 entries in English and Arabic, most from the codes runtime call sites relay (plugins/admin alone, 114, mostly from the store and the supervisor), so the story's estimate of 120 literals was repo-wide. `httperror.Write` checks every type: under test an unregistered or empty type is written to `MAKTABA_UNREGISTERED_PROBLEMS` and fails the unit job; production logs `problem_type_unregistered` and sends the status's generic type. `literal_test.go` keeps literal slugs out of `api/` and `cloud/`. Swapping a literal for the same constant needs a `No-Test-Change` trailer, not new tests. Local golangci-lint is v1 and CI's v2: trust CI's lint on `api/`. Playwright's `--update-snapshots=changed` keeps a reference whose new pixels fall within the 0.1% tolerance, so a text change can leave the old text: delete that page's references for the language and render again. (#1158, #1162, #1185)
-- Wrangler: `versions upload`/`versions deploy` never apply routes or custom domains (`wrangler triggers deploy` does), and a bare `wrangler rollback` can return to a version that never went live; record the live version and roll back to it. `versions upload` cannot create a Worker, so a first deploy bootstraps it with `wrangler deploy` on the config less its routes (`workers_dev = false`), and `triggers deploy` attaches the domains after the preview smoke; `preview_urls = true` with `workers_dev = false` holds. Read the upload's version and preview URL from `WRANGLER_OUTPUT_FILE_PATH`, and sort `deployments list --json` by `created_on`. (#1158, #1161)
+- Wrangler: `versions upload`/`versions deploy` never apply routes or custom domains (`wrangler triggers deploy` does), and a bare `wrangler rollback` can return to a version that never went live or find no stable version; record the live version and roll back to it. A gradual `versions deploy` must name both versions with shares totaling 100%, and a `workflow_dispatch` on a tag uses the workflow as it was at that tag, so a workflow fix needs a new tag. `versions upload` cannot create a Worker, so a first deploy bootstraps it with `wrangler deploy` on the config less its routes (`workers_dev = false`), and `triggers deploy` attaches the domains after the preview smoke; `preview_urls = true` with `workers_dev = false` holds. Read the upload's version and preview URL from `WRANGLER_OUTPUT_FILE_PATH`, and sort `deployments list --json` by `created_on`. (#1158, #1161, #1833)
 - `release.json`'s `assets` lists only the server archives and `checksums.txt` has no desktop installers; the Releases API gives every asset's size and sha256 `digest`. `_pr-body-check.yml` reads the body from the event payload and `ci.yml` does not trigger on `edited`; `ci-paths.yml` has no negation. (#1158)
 - `lint / maktaba.tv links` (`web/packages/website/scripts/links.mjs`) checks every maktaba.tv link in tracked files, problem links against `shared/api/problems.json` and the rest against `dist-manifest.json`; dead links wait in `links-baseline.json` with their fixing story, and the check fails on a new dead link and on a baseline entry now live or gone, so the baseline only shrinks. Write maktaba.tv in prose without a path. `tools/release/image-public.sh` pulls the server image with no login, as a leaf job of `release.yml` and daily in `image-public.yml`. (#1160)
 - The link check reads every tracked file, so a pull request that moves or adds maktaba.tv strings runs `links.mjs` before merging even if its CI passed: three merges in an hour (#1160, #1162, #1161) each green alone turned main red. `--write-manifest` writes JSON Prettier rejects: run `prettier --write` on `dist-manifest.json` after it. (#1169)
@@ -934,9 +938,9 @@ built_from: v0.3.173
 
 - Re-queue the storage jobs that failed permanently while the NFS mount was absent, and validate a requested remount folder against the machine's path map in the API as well as the worker. (#1796)
 - Arabic stemming remains inconsistent for words ending in ة; fixing it requires rebuilding `stem_text`. (#1803)
-- Vector inserts still miss roughly 300 pages a row at 24 GB of shared buffers; the joined worker's 15–50 s inter-statement stalls and the live HNSW index's pending vacuum also remain. (#1804)
+- Vector inserts still miss roughly 300 pages a row; with the ML services reserved, the live Mac's next PostgreSQL start should use 20.6 GB rather than 24 GB of shared buffers. The joined worker's 15–50 s inter-statement stalls, live HNSW pending vacuum, and MLX worker growth under load also remain. (#1804, #1826)
 
-- The upstream PostgreSQL `EINTR` on `open()` report remains under investigation (issue #1751). (#1768)
+- The live Mac's `open()` `EINTR` fix ships in this release; verify the panics stop after deployment. The vnode-holder investigation and possible `kern.maxvnodes` adjustment remain, `AllocateDir()`'s `opendir()` is not retried, and Linux and Windows payloads keep the unpatched server (issue #1751). (#1768, #1825, d20261130-postgres-eintr-panic)
 - Evaluate whether a second Rehearsal 17 run from `v0.3.162` justifies its additional CI time (issue #1753). (#1770)
 
 - Cloud QA still needs a full pass with broadcasting, licensing and applied-set readiness (issue #1707, issue #1715); update-hold wording and the interrupted WAL-open failure remain on issue #1753 and issue #1751. (#1708, #1737, #1754)
@@ -972,6 +976,7 @@ built_from: v0.3.173
 - The VPS kernel patch for CVE-2026-98432, and a `SECURITY.md`. (#518)
 - Epic 52: the real gold set and calibration curves; the rehearsal's "one component more" step. (#672)
 - Epic 54 on Windows: no GPU device grants (an `ml` runner may fall back to CPU) until CI has a GPU. While a library root is on a share, only `thumb_small`, `chapter_thumbs` and `subtitle_gen` run in their runners (`SHARE_RUNNER_STAGES`); every other library stage stays in the worker (`windows_share_library`). Still to come: a write broker for the full-write groups (convert, dedup, repair, youtube), and runner proof for transcribe and second_listen on a share. A share the group writes in full is served read-only by the broker, and a write op there goes to the worker. `serving_group("fp")` does not wait for its runner. `events/emit` refusals are not logged with the plugin, event and reason, as relay refusals now are. (#956, #953, #968, #976, #977, #990, #986, #1018, #1019, #1021)
+- The plugin store's server-rendered `/buy/` pages retain their plain look until paid plugins open; Cloudflare Web Analytics remains blocked by the listing pages' CSP pending a configuration choice. (#1833)
 - Epic 54 Phase 2 and paid plugins (signing ships dark, no root keys): Phase 2 is built through the store browser, and buying, entitlements, private paid packages and purchase moves are in; the store and its Cloudflare resources are deployed dark with an empty catalog while secrets are unset. Its go-live steps remain: root keys and key S, Worker secrets, `plugins-cdn.maktaba.tv`, bucket versioning, the WAF rate limit, `SIGNUP_OPEN` and the first admin. Once the root keys are committed a release fails while the store's CDN is down (re-run); the isolated runner waits for Containers on the account; Apple snapshot references for the plugin panels (issue #876). (#733, #735, #743, #751, #753, #770, #778, #819, #820, #815, #837, #861, #886, d20261130-cloud-web-and-store-first-deploys)
 - Epic 54 Phase 4: waves 1-3 and 5-8 are in; YouTube's download swap is not file-scoped; the nightly YouTube hosts check meets a bot wall on data-centre runners, and yt-dlp needs a JS runtime the plugin cannot run (issue #900); the legacy `extract` and `thumbnail` stages with their hand chaining turned into edges (54.29), moving `enrich` (a secrets route for first-party plugins and a rule for its page reads, an owner decision), the rest of wave 9 (54.31, 54.36; the core stages now run in `tv.maktaba.core-media`; 54.36 §4's removal of the in-process path waits for (a) every `GRAPH` stage with a plugin or kept in the core (`enrich` and `categorize` are owner decisions; `word_check`, `display_title`, `youtube_collections` and `youtube_tartube` need conversion), (b) a non-in-process path or an announced end of support for SQLite homes (a product decision), (c) the Windows share fallback retired, (d) the Chroma index store retired or run from the runner, and (e) a full release with no fallback counted on the live home, read from `GET /api/queues/fallbacks` (story 54.43, slot 0218 `stage_fallbacks`); `extract` has no ml runner yet and runs in the transcription plugin's group; `categorize` has never had a handler, and removing it or keeping it declared is an owner decision), the job-scoped path check (issue #796), every wave's rehearsal scenarios (issue #804), N16 for `tv_stage`, `tv_swap` and `tv_rollback` (the bench cannot rerun a state transition), a runner call for a stage's `refresh` (still run from the worker); per-plugin `.mkplugin` packages in `checksums.txt` wait for a release-workflow change. (#731, #750, #760, #773, #789, #800, #806, #823, #842, #844, #890, #899, #847, #919, #920, #921, #925, #942, #948, #998, #1041, #1078, #1080)
 - Epic 54 joined machines: a machine's plugin compute always asks the home's models; its own GPU models are not offered to plugins. (#767)
@@ -1071,12 +1076,9 @@ built_from: v0.3.173
 | #1486 | 2026-11-22 | ci(apple): Xcode 27 and the 27 SDKs for every Apple build; the apps need iOS and tvOS 27 |
 | #1748 | 2026-11-25 | fix(cloud): the newest migration is recorded last, so an older release is ready on a kept schema |
 | #1752 | 2026-11-25 | test(cloud-relay): the single node's rehearsal starts from the last release too |
-| #1825 | 2026-11-30 | fix(mac-app): PostgreSQL 18 retries open() on EINTR instead of PANICking |
-| #1826 | 2026-11-30 | feat(health): disk space warnings; Strong's Postgres memory beside the ML services |
 | #1831 | 2026-11-30 | feat(cloud-web): maktaba.tv's brand and a front page for app.maktaba.tv |
 | #1832 | 2026-11-30 | feat(cloud/mail): the account mails in maktaba.tv's brand |
-| #1833 | 2026-11-30 | feat(store): plugins.maktaba.tv in maktaba.tv's look |
-| #1836 | 2026-11-30 | fix(store-deploy): the gradual step names the version serving now |
+| #1842 | 2026-11-30 | test(cloud-web): wait for the front page's title |
 
 ## Index
 
@@ -1988,5 +1990,10 @@ built_from: v0.3.173
 | 1810-translate-search-queries | 2026-11-29 | pr | Keyword search translates the query once, on the home, and searches both languages |
 | 1813-also-searched-tv-roku-desktop | 2026-11-30 | pr | Android TV, Roku and the Desktop Player show what else a search searched |
 | 1814-search-titles-stop-words | 2026-11-30 | pr | The title list still matched a query's stop words |
+| 1825-postgres-open-eintr | 2026-11-30 | pr | The Mac app's PostgreSQL 18 retries open() on EINTR instead of PANICking |
+| 1826-disk-space-memory-beside | 2026-11-30 | pr | System health warns on low disks; Strong's Postgres memory counts the ML services first |
+| 1830-messages-under-help | 2026-11-30 | pr | maktaba.tv: the Messages catalogue sits under Help |
+| 1833-store-in-maktaba-look | 2026-11-30 | pr | plugins.maktaba.tv in maktaba.tv's look, and the store's first gradual deploy fixed |
 | d20261130-cloud-prod-live | 2026-11-30 | incident | Maktaba Cloud is live in production: QA had failed for five days on a missing licence key, and the daily watch failed only because nothing was deployed |
 | d20261130-cloud-web-and-store-first-deploys | 2026-11-30 | release | The cloud web Workers and the plugin store deployed: three build breaks only a real deploy showed, and a smoke check that passed on the origin |
+| d20261130-postgres-eintr-panic | 2026-11-30 | incident | The live home's PostgreSQL 18 PANICked twice when macOS interrupted WAL segment opens (EINTR), with the vnode table at its cap and the startup disk full |
