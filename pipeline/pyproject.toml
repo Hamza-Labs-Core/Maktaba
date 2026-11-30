@@ -98,6 +98,11 @@ search = [
     # chapter_infer and topic_recluster use numpy directly
     "numpy>=2",
     "sentence-transformers>=3.0,<7",
+    # story 5.8: the search query's translation (search/translate.py), opus-mt ar<->en in
+    # int8 on the CPU, on every platform (the stt extra's CTranslate2 skips macOS: MLX
+    # runs Whisper there); the conversion uses sentence-transformers' transformers + torch
+    "ctranslate2>=4.6.3,<5",
+    "sentencepiece>=0.2",
 ]
 
 # torch on Windows x86_64 (story 38.9): PyPI's build is the CPU one (124 MB), which the stt and

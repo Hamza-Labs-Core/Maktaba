@@ -412,6 +412,20 @@ private fun Results(
                 )
             }
         }
+        if (answer.alsoSearched.isNotEmpty()) {
+            // story 5.8: the keyword search also searched the query's translation
+            item(key = "also-searched") {
+                Text(
+                    stringResource(
+                        R.string.search_also_searched,
+                        answer.alsoSearched.joinToString(stringResource(R.string.search_also_searched_join)),
+                    ),
+                    Modifier.padding(horizontal = 16.dp, vertical = 8.dp).testTag("also-searched"),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
         if (answer.titles.isNotEmpty()) {
             item(key = "titles-header") { SectionHeading(stringResource(R.string.search_group_titles), Modifier.padding(16.dp).testTag("titles-header")) }
             items(answer.titles, key = { "t-${it.videoId}" }) { hit -> TitleRow(hit, client, hit.videoId == selected) { openVideo(hit.videoId) } }

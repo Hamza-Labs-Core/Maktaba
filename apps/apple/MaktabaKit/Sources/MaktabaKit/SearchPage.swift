@@ -53,6 +53,8 @@ public final class SearchModel {
         /// The counts of the videos found (nil when none were, or from an older home). The
         /// pages after the first keep them.
         public let facets: SearchFacets?
+        /// The query's translations the keyword search also searched (story 5.8).
+        public let alsoSearched: [String]
 
         public var isEmpty: Bool { titles.isEmpty && transcripts.isEmpty }
 
@@ -69,6 +71,7 @@ public final class SearchModel {
             sort = a.sort ?? asked
             didYouMean = a.didYouMean.flatMap { SearchModel.sendable($0) == sent ? nil : $0 }
             facets = a.facets.flatMap { $0.isEmpty ? nil : $0 }
+            alsoSearched = a.translations
             let kept = !a.searchID.isEmpty
             titlesNext = kept && a.titles.count < titlesTotal ? max(a.pageSize, a.titles.count) : nil
             transcriptsNext = kept && a.transcripts.count < transcriptsTotal ? max(a.pageSize, a.transcripts.count) : nil

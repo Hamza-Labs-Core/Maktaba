@@ -34,6 +34,17 @@
         }
       }
     },
+    "Also searched: %@" : {
+      "comment" : "The search also searched the query's translation (the translated words)",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "بحثنا أيضًا عن: %@"
+          }
+        }
+      }
+    },
     "Clear all" : {
       "comment" : "Forgets every recent search",
       "localizations" : {

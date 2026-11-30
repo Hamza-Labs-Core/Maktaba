@@ -64,6 +64,23 @@ class SearchModelTest {
     }
 
     @Test
+    fun theTranslationsTheSearchAlsoSearchedAreKeptForTheLine() = runBlocking {
+        // story 5.8: the home searched the query's translation too; blank ones are dropped
+        SearchFixtures.install(home) {
+            SearchFixtures.results(SearchFixtures.EN).replace(
+                "\"degraded\":false",
+                "\"degraded\":false,\"translations\":[{\"source\":\"en\",\"target\":\"ar\",\"text\":\" الصبر \"},{\"source\":\"en\",\"target\":\"ar\",\"text\":\" \"}]",
+            )
+        }
+        val m = SearchModel(home.home.client)
+        m.submit("patience")
+        assertEquals(listOf("الصبر"), m.answer!!.alsoSearched)
+        home.answer("/api/search") { json(SearchFixtures.EMPTY) }
+        m.submit("nothing")
+        assertTrue("a search without a translation has none", m.answer!!.alsoSearched.isEmpty())
+    }
+
+    @Test
     fun withoutTitlesTheFirstIsTheFirstTranscriptsVideo() = runBlocking {
         SearchFixtures.install(home) { SearchFixtures.results(SearchFixtures.EN.copy(titles = emptyList())) }
         val m = SearchModel(home.home.client)

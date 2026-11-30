@@ -72,7 +72,29 @@ export interface SearchResponse {
   did_you_mean?: string;
   /** The meaning search did not answer in time: the results are keyword ones only. */
   degraded?: boolean;
+  /** The query's translations the keyword search also searched (story 5.8). */
+  translations?: SearchTranslation[] | null;
+  /** Why the query was searched without its translation (unavailable, loading, timeout, error). */
+  translation_skipped?: string;
 }
+
+/** A query's translation a search also searched (story 5.8). */
+export interface SearchTranslation {
+  source?: string;
+  target?: string;
+  text?: string;
+}
+
+/** The translations a search also searched, each with its language (empty: none). */
+export const translationsOf = (
+  res: { translations?: SearchTranslation[] | null } | null | undefined
+): { text: string; lang: string }[] =>
+  (Array.isArray(res?.translations) ? res.translations : [])
+    .map((tr) => ({
+      text: typeof tr?.text === "string" ? tr.text.trim() : "",
+      lang: typeof tr?.target === "string" ? tr.target : "",
+    }))
+    .filter((tr) => tr.text !== "");
 
 // Story 49.10: the search page's sort and facet filters (story 49.8's API).
 export type Sort = "relevance" | "newest" | "matches";
@@ -341,6 +363,8 @@ export interface ResultsPage<T> {
   /** Its facets and did-you-mean, with facets=1. */
   facets?: Facets | null;
   did_you_mean?: string;
+  /** The query's translations the search also searched (story 5.8). */
+  translations?: SearchTranslation[] | null;
 }
 export interface PassagesPage {
   search_id: string;

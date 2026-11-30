@@ -109,6 +109,9 @@ var copyReviewed = []string{
 	// credential); copied so channel_publishable_only() limits a published channel on a
 	// machine running on its copy as it does on the home
 	"broadcast_channels",
+	// slot 0241 (story 5.8): search queries' translations (words and a model id, no user,
+	// no secret); a promoted copy translates a repeated query without the model
+	"search_translations",
 }
 
 // Every table of a migrated database is either reviewed as copied or left out.

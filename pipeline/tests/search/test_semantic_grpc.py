@@ -126,10 +126,14 @@ def test_a_worker_without_the_index_answers_no_semantic_search(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """``semantic=False`` (MAKTABA_PIPELINE_SEMANTIC=off, the main worker beside the index
-    worker): the server never builds the search backends, so it never loads the model."""
+    worker): the server never builds the search backends, so it never loads the model, nor
+    the query translation's (story 5.8: ``Translate`` answers not configured)."""
 
     def backends() -> Any:
         raise AssertionError("the search index must stay closed in this worker")
+
+    def translate_backend(*_: Any) -> Any:
+        raise AssertionError("the translation model must stay unloaded in this worker")
 
     built: list[PipelineService] = []
 
@@ -139,6 +143,7 @@ def test_a_worker_without_the_index_answers_no_semantic_search(
             built.append(self)
 
     monkeypatch.setattr(grpc_server, "default_search_backends", backends)
+    monkeypatch.setattr(grpc_server, "default_translate_backend", translate_backend)
     monkeypatch.setattr(grpc_server, "PipelineService", Recording)
 
     async def run() -> None:
@@ -149,3 +154,10 @@ def test_a_worker_without_the_index_answers_no_semantic_search(
     asyncio.run(run())
     (svc,) = built
     assert "not configured" in _call(svc, svc.semantic_search, {"q": "x"})["error"]
+    tr = {
+        "q": "patience",
+        "source": "en",
+        "target": "ar",
+        "model": "Helsinki-NLP/opus-mt-en-ar@ct2-int8",
+    }
+    assert "not configured" in _call(svc, svc.translate, tr)["error"]

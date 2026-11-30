@@ -172,6 +172,21 @@ func searchSemantic(d P6Deps) search.SemanticClient {
 	return nil
 }
 
+// searchTranslator is the search's query translator (story 5.8): the Translate RPC of the
+// process that answers SemanticSearch (SearchPipelineClient, the index worker, else the
+// pipeline), where the search models load; nil (keyword search in the query's language
+// only) without one. A nil interface is returned as nil, never as a typed nil.
+func searchTranslator(d P6Deps) search.QueryTranslator {
+	client := d.PipelineClient
+	if d.SearchPipelineClient != nil {
+		client = d.SearchPipelineClient
+	}
+	if tr, ok := client.(grpcpipeline.Translator); ok && tr != nil {
+		return tr
+	}
+	return nil
+}
+
 // MountP6 attaches every Phase 6 handler onto r. Safe to call with a
 // nil DB — handlers gracefully degrade (returning 503 or empty lists
 // where appropriate), keeping the dev/test path runnable without a
@@ -267,6 +282,11 @@ func MountP6(r chi.Router, d P6Deps) {
 	if d.PerfRegistry != nil {
 		d.PerfRegistry.Register(embedCache)
 	}
+	// story 5.8: the query translations of this process (search_translations behind it)
+	translateCache := perfpkg.NewCache[string]("search_translate", 5000, time.Hour)
+	if d.PerfRegistry != nil {
+		d.PerfRegistry.Register(translateCache)
+	}
 	// one yt-dlp runner (its timeout cap and concurrency) for the Search page and
 	// for resolving a YouTube source the Queues page adds (Epic 47)
 	ytdlp := search.NewYtDlpSearcher(os.Getenv("MAKTABA_YTDLP"))
@@ -276,6 +296,8 @@ func MountP6(r chi.Router, d P6Deps) {
 		EmbedCache:     embedCache,
 		SemanticBudget: d.SearchSemanticBudget,
 		Settings:       runtimeSettings,
+		Translator:     searchTranslator(d),
+		TranslateCache: translateCache,
 		// Story 26.8: "From YouTube" runs yt-dlp's own search (no API key),
 		// the binary the TV live slots use. Without yt-dlp the Search page
 		// hides the section.

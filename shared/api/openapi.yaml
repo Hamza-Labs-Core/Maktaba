@@ -15500,6 +15500,35 @@ components:
         did_you_mean:
           type: string
           description: 'When the search found fewer than 5 videos: the query with each word that the caller''s libraries hold rarely or not at all replaced by the closest frequent word, as written in the transcripts (`مدرسة` for `مدرصة`). Absent when nothing would change, and for a restricted account (one under parental controls).'
+        translations:
+          type: array
+          items:
+            $ref: '#/components/schemas/SearchTranslation'
+          description: "The query's translation into the library's other language (Arabic to English, English to Arabic) that the keyword legs also searched (story 5.8), made on the home. Matches of the query itself rank first. Absent when nothing was translated."
+        translation_skipped:
+          type: string
+          enum:
+          - unavailable
+          - loading
+          - timeout
+          - error
+          description: 'Why the query was not translated: `unavailable` (no translation model), `loading` (the model is loading), `timeout` (no answer within the budget) or `error`. The search ran on the query alone. Absent when not skipped.'
+    SearchTranslation:
+      type: object
+      required:
+      - source
+      - target
+      - text
+      properties:
+        source:
+          type: string
+          description: The query's language (`ar` or `en`).
+        target:
+          type: string
+          description: The translation's language.
+        text:
+          type: string
+          description: The translation that was searched.
     SearchFacets:
       type: object
       properties:

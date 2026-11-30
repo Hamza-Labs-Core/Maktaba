@@ -122,6 +122,8 @@ GRANT SELECT ON components, component_overrides, component_status, component_met
 GRANT EXECUTE ON FUNCTION component_override_seed(uuid, jsonb) TO maktaba_worker;
 -- slot 0227: a broadcast ingest token is a credential
 REVOKE ALL ON broadcast_ingest_tokens FROM maktaba_worker;
+-- slot 0241
+REVOKE ALL ON search_translations FROM maktaba_worker;
 `
 
 // groupNameRe is a group role's name groupSQL accepts.

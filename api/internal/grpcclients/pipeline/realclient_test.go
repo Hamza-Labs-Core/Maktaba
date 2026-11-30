@@ -39,6 +39,7 @@ func newFakePipelineClient(t *testing.T, handlers map[string]func(map[string]any
 			{MethodName: "Embed", Handler: mk(handlers["Embed"])},
 			{MethodName: "EmbedTexts", Handler: mk(handlers["EmbedTexts"])},
 			{MethodName: "SemanticSearch", Handler: mk(handlers["SemanticSearch"])},
+			{MethodName: "Translate", Handler: mk(handlers["Translate"])},
 			{MethodName: "ListBackends", Handler: mk(handlers["ListBackends"])},
 			{MethodName: "ExtractEmbeddedSubtitle", Handler: mk(handlers["ExtractEmbeddedSubtitle"])},
 			{MethodName: "Transcribe", Handler: mk(handlers["Transcribe"])},

@@ -105,6 +105,20 @@ extension BrowseClient {
             #expect(SearchModel.Results(empty, sent: "x").facets == nil)
         }
 
+        /// Story 5.8: the translations the keyword search also searched, blanks and odd
+        /// entries left out; an older home's answer has none.
+        @Test func theAnswerNamesTheTranslationsItAlsoSearched() throws {
+            let json = #"""
+            {"q":"patience","translations":[{"source":"en","target":"ar","text":" الصبر "},{"text":"  "},7],
+             "translation_skipped":""}
+            """#
+            let a = try JSONDecoder().decode(SearchAnswer.self, from: Data(json.utf8))
+            #expect(a.translations == ["الصبر"])
+            #expect(SearchModel.Results(a, sent: "patience").alsoSearched == ["الصبر"])
+            let old = try JSONDecoder().decode(SearchAnswer.self, from: Data(#"{"q":"x","translations":null}"#.utf8))
+            #expect(old.translations.isEmpty && SearchModel.Results(old, sent: "x").alsoSearched.isEmpty)
+        }
+
         /// The did-you-mean that only repeats the query is left out.
         @Test func aDidYouMeanThatIsTheQueryIsLeftOut() throws {
             let a = try JSONDecoder().decode(SearchAnswer.self, from: Data(#"{"did_you_mean":"المدرسة"}"#.utf8))

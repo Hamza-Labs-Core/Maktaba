@@ -4731,7 +4731,8 @@ button.mkt-video__hero {
 .mkt-feature-off p {
   margin: 0;
 }
-.mkt-search__words-only {
+.mkt-search__words-only,
+.mkt-search__also {
   margin-block: var(--space-2) 0;
   font-size: var(--font-size-sm);
 }
