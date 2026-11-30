@@ -144,7 +144,8 @@ jobs:
       # A Workers Route gets traffic only once its name has a proxied DNS record: the Tunnel's
       # CNAME, written by cloudflare-zone.yml's tunnel step (story 50.31). Until that record
       # exists the deployed Worker has no live host to check, so the run warns and says what is
-      # missing; once the name resolves, every check must pass.
+      # missing, and the same while the name resolves to a DNS-only record; once the name is
+      # proxied, every check must pass (the CF-Ray header among them: smoke.mjs).
       - name: Smoke check
         if: steps.ready.outputs.ok == 'true'
         env:
@@ -153,6 +154,12 @@ jobs:
           host=$(node -e 'import("./tools/cloudflare/smoke.mjs").then(m => console.log(m.TARGETS[process.argv[1]][0].host))' "$SMOKE")
           if ! getent ahosts "$host" >/dev/null; then
             echo "::warning title=$host not on DNS::the Worker is deployed, but $host has no DNS record yet (cloudflare-zone.yml's tunnel step writes it; deploy/cloudflare/README.md, the token table): smoke check skipped"
+            exit 0
+          fi
+          # a DNS-only record (grey cloud) sends the name straight to the origin, whose Caddy
+          # serves the same bundle: the Worker gets no traffic until the record is proxied
+          if ! curl -sS -m 20 -o /dev/null -D - "https://$host/" | grep -qi '^cf-ray:'; then
+            echo "::warning title=$host not proxied::the Worker is deployed, but $host answers without Cloudflare (no CF-Ray: a DNS-only record, so the origin answers itself); the Worker serves once the record is proxied (cloudflare-zone.yml's tunnel step): smoke check skipped"
             exit 0
           fi
           node tools/cloudflare/smoke.mjs "$SMOKE"

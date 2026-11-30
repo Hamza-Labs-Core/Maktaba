@@ -5,6 +5,8 @@ import { once, run } from "./smoke.mjs";
 import { fakeServer } from "./fake.mjs";
 
 const quiet = { attempts: 2, waitMs: 1, log: () => {} };
+// what Cloudflare adds to every proxied answer
+const RAY = "8e1f00aa11bb22cc-AMS";
 
 function env(url) {
   return { SMOKE_BASE_APP: url, SMOKE_BASE_ADMIN: url, SMOKE_BASE_API: url };
@@ -12,11 +14,11 @@ function env(url) {
 
 test("the user and admin hosts with the right answers pass", async () => {
   const app = await fakeServer({
-    "GET /": () => [200, '<meta name="maktaba-app" content="user">', { "Content-Security-Policy": "default-src 'self'" }],
+    "GET /": () => [200, '<meta name="maktaba-app" content="user">', { "Content-Security-Policy": "default-src 'self'", "CF-Ray": RAY }],
     "GET /v1/admin/accounts": () => [404, { error: "not_found" }],
   });
   const admin = await fakeServer({
-    "GET /": () => [200, '<meta name="maktaba-app" content="admin">', { "Content-Security-Policy": "default-src 'self'", "X-Robots-Tag": "noindex, nofollow" }],
+    "GET /": () => [200, '<meta name="maktaba-app" content="admin">', { "Content-Security-Policy": "default-src 'self'", "X-Robots-Tag": "noindex, nofollow", "CF-Ray": RAY }],
     "GET /v1/admin/accounts": () => [401, { error: "unauthorized" }],
   });
   try {
@@ -25,7 +27,7 @@ test("the user and admin hosts with the right answers pass", async () => {
     assert.deepEqual(await run("admin-web", { ...quiet, env: e }), []);
     // the admin host without noindex fails
     const noRobots = await fakeServer({
-      "GET /": () => [200, '<meta name="maktaba-app" content="admin">', { "Content-Security-Policy": "default-src 'self'" }],
+      "GET /": () => [200, '<meta name="maktaba-app" content="admin">', { "Content-Security-Policy": "default-src 'self'", "CF-Ray": RAY }],
       "GET /v1/admin/accounts": () => [401, {}],
     });
     try {
@@ -42,7 +44,7 @@ test("the user and admin hosts with the right answers pass", async () => {
 
 test("a missing CSP fails", async () => {
   const f = await fakeServer({
-    "GET /": () => [200, '<meta name="maktaba-app" content="user">'],
+    "GET /": () => [200, '<meta name="maktaba-app" content="user">', { "CF-Ray": RAY }],
     "GET /v1/admin/accounts": () => [404, { error: "not_found" }],
   });
   try {
@@ -54,9 +56,28 @@ test("a missing CSP fails", async () => {
   }
 });
 
+test("the origin's own answer, the same page and CSP but not through Cloudflare, fails", async () => {
+  for (const [target, meta, extra] of [
+    ["cloud-web", "user", {}],
+    ["admin-web", "admin", { "X-Robots-Tag": "noindex" }],
+  ]) {
+    const f = await fakeServer({
+      "GET /": () => [200, `<meta name="maktaba-app" content="${meta}">`, { "Content-Security-Policy": "default-src 'self'", Server: "Caddy", ...extra }],
+      "GET /v1/admin/accounts": () => [target === "cloud-web" ? 404 : 401, {}],
+    });
+    try {
+      const fails = await run(target, { ...quiet, env: env(f.url) });
+      assert.equal(fails.length, 1, target);
+      assert.match(fails[0], /header cf-ray missing/);
+    } finally {
+      await f.close();
+    }
+  }
+});
+
 test("an admin path answering 200 on the user host fails", async () => {
   const f = await fakeServer({
-    "GET /": () => [200, '<meta name="maktaba-app" content="user">', { "Content-Security-Policy": "default-src 'self'" }],
+    "GET /": () => [200, '<meta name="maktaba-app" content="user">', { "Content-Security-Policy": "default-src 'self'", "CF-Ray": RAY }],
     "GET /v1/admin/accounts": () => [200, { accounts: [] }],
   });
   try {
