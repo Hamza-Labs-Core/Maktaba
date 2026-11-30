@@ -1,15 +1,16 @@
 ---
 schema: 1
-tag: v0.3.172
-up_to_commit: 207e28085
-built_from: v0.3.171
+tag: v0.3.173
+up_to_commit: 5c2c51c96
+built_from: v0.3.172
 ---
 
-# Trail snapshot: v0.3.172
+# Trail snapshot: v0.3.173
 
 ## Keep doing
 
 **Working**
+- Build a follow-up on its prerequisite's branch while that prerequisite is in CI, then rebase onto main after it merges; rebase in the worktree that still holds the branch. Check every client in both languages against one scratch home, then fix the server once. (#1813, #1814)
 - Give every scope test a negative control: remove the filter and require the test to fail; role tests of search should assert totals and facets because rendered cards can re-check libraries and hide a leak. (#1810)
 - Convert third-party translation models from their original repositories at pinned commits, without sending a stale token for public downloads; isolate and remove conversion caches rather than leaving source weights in a shared cache. (#1810)
 - Measure stemming changes against real vocabulary before and after, and show that the new tests fail with the old migration moved aside. (#1807)
@@ -107,6 +108,7 @@ built_from: v0.3.171
 - Keep a read-only account's personal state open as one prefix (`/api/me/`) rather than route by route. (#1454)
 
 **Releases and live**
+- Run a watch against a node that exists before changing its code, and give probes a mode for the deployment shape running now; a watch failing since its first run can be reporting the target's state rather than a code fault. (d20261130-cloud-prod-live)
 - Base dump age and retention on the timestamp in the scheduled dump name, preserve directory mtimes during archival, hold dumps in use with `BackupsHeld`, and verify decompressed contents before replacing an archive. (#1791)
 - Put Docker-version-dependent recovery cases in the real-boot VM rehearsal, bound every Docker probe and shutdown during rollback, and keep production boot healing isolated from the recovery path under test. (#1769)
 - Restore an older SQL function in a Down migration byte-for-byte, clear copy holds using only the relevant blocker, and test copy-pause concurrency under the race detector. (#1770)
@@ -144,6 +146,8 @@ built_from: v0.3.171
 - Prove a new Postgres major's tree on each built payload — the version, the preload, the extensions, a query through its index, the schema migrating — with a `pg_upgrade` of the payload's own cluster. (#1441)
 
 **Tests and CI**
+- Test keyword-search branch stacks with `server/postgres-18/` and `pg_textsearch` preloaded, as homes run it; bundled PostgreSQL 16 silently skips stemmed search. Use a previously untranslated query to exercise the pipeline-down path. (#1813, #1814)
+- Apply the query's stop-word handling to title matching as well as ranking and counts, and account for real-home UI helpers that assume English or wait for an idle signal the app never sends. (#1814)
 - Pin clock-sensitive fixtures to one home day and exact instants, pass the target ref through branch-head CI, and reject an epic-status document with no parsed story rows before rewriting its summary. (#1772)
 - Opt Cast UI scenarios into their required context, and require real-SDK tests to verify the configured receiver and post-prompt discovery; surface simulator log-collection failures in CI. (#1779)
 - Align SBOM and CVE scanning with shipped binaries and optional dependency groups, normalize local Python versions for advisory lookup, and anchor nightly history at the earliest matching non-trail tree. (#1780)
@@ -463,6 +467,7 @@ built_from: v0.3.171
 - Assuming a home's release catalog is current because GitHub has published a newer release. (d20261124-stale-catalog-step-down)
 
 ## What we learned
+
 - A clean merge of a refactored function still needs its tests run: context-only merging can move another branch's call into a new loop without reporting a conflict. (#1810)
 
 - A stored generated column retains its old value when its function changes until a row rewrite touches a source column; changing the function therefore requires rewriting the rows. Pre-process every prefix consistently before Snowball: its own prefix handling changes later suffix rules. A queued index job uses the code present when it runs, so shipping a version bump early in a rebuild avoids repeated work. (#1807)
@@ -922,7 +927,7 @@ built_from: v0.3.171
 - The updater's 8 MiB GitHub release-list cap froze every home's catalog once 30 releases with assets exceeded it. The scheduler continued installing from that stale list and could select a version below a rolled-back one; paginated reads, migration-set blocking and fresh-catalog gating address the failure. (d20261124-stale-catalog-step-down)
 
 ## Open
-- Android TV, Roku and Desktop Player search screens still need to show the translated-query line. (#1810)
+
 - Search translation beyond Arabic and English needs additional model pairs and language detection beyond script detection. (#1810)
 
 - Re-queue the storage jobs that failed permanently while the NFS mount was absent, and validate a requested remount folder against the machine's path map in the API as well as the worker. (#1796)
@@ -934,7 +939,7 @@ built_from: v0.3.171
 
 - Cloud QA still needs a full pass with broadcasting, licensing and applied-set readiness (issue #1707, issue #1715); update-hold wording and the interrupted WAL-open failure remain on issue #1753 and issue #1751. (#1708, #1737, #1754)
 - Failure healing currently covers only video stages; scan-based healing still has no retry cap, older failures without `error_cause` are not matched, and some web retry paths drop job payloads. Re-review minors are on issue #1764. (#1761)
-- Cloud: finish production deployment and off-node backups; mail webhooks (issue #1714), applied-set readiness (issue #1715), privacy retention (issue #1731), and the intermittent apply power-cut rehearsal (issue #1722) remain. Production mail still needs Turnstile keys and delivered-mail DKIM/DMARC verification. (d20261124-cloud-deploy-goes-back, d20261124-cloud-single-node-qa, #1716)
+- Cloud production is live; off-node backups, Resend webhook and Turnstile environment settings, mail webhooks (issue #1714), applied-set readiness (issue #1715), privacy retention (issue #1731), and the intermittent apply power-cut rehearsal (issue #1722) remain. Production mail still needs delivered-mail DKIM/DMARC verification. (d20261124-cloud-deploy-goes-back, d20261124-cloud-single-node-qa, #1716, d20261130-cloud-prod-live)
 - Desktop Player: stories 13.20–13.22 (subtitles, engine setting, Live TV and JavaFX removal) remain unbuilt; the device probe's easy committed clips overstate 2160p support and need realistic media or a correction. (#1591, #1629, #1633)
 - Apple: migrate testers from the retired tablet apps and remove their old App IDs after expiry; Cast still needs receiver registration, publication and device checks, and SDK 4.8.6 crashes on a malformed TXT record. (#1616, #1621)
 - Restore and Postgres follow-ups are tracked on issue #1681, issue #1688, issue #1671, issue #1689 and issue #1720; `--abandon` still needs the running server, and pgvector can prevent an unprivileged own-Postgres restore from recreating `public`. (#1670, #1691, #1698, #1727)
@@ -1064,8 +1069,9 @@ built_from: v0.3.171
 | #1486 | 2026-11-22 | ci(apple): Xcode 27 and the 27 SDKs for every Apple build; the apps need iOS and tvOS 27 |
 | #1748 | 2026-11-25 | fix(cloud): the newest migration is recorded last, so an older release is ready on a kept schema |
 | #1752 | 2026-11-25 | test(cloud-relay): the single node's rehearsal starts from the last release too |
-| #1813 | 2026-11-30 | feat(search): Android TV, Roku and Desktop show what else a search searched |
-| #1814 | 2026-11-30 | fix(search): the title list drops a query's stop words, as the ranking does |
+| #1817 | 2026-11-30 | fix(cloud-web-deploy): build the Workers' bundles from the web workspace |
+| #1818 | 2026-11-30 | feat(store): the store's real Cloudflare resources and its first deploy |
+| #1823 | 2026-11-30 | fix(store): the Worker bundle resolves smol-toml |
 
 ## Index
 
@@ -1975,3 +1981,6 @@ built_from: v0.3.171
 | 1807-arabic-stem-clitics | 2026-11-29 | pr | An Arabic word stemmed one way with ال and another way with its other clitics |
 | 1809-rustsec-2026-0620 | 2026-11-29 | pr | A Rust advisory in plugin signatures held every release |
 | 1810-translate-search-queries | 2026-11-29 | pr | Keyword search translates the query once, on the home, and searches both languages |
+| 1813-also-searched-tv-roku-desktop | 2026-11-30 | pr | Android TV, Roku and the Desktop Player show what else a search searched |
+| 1814-search-titles-stop-words | 2026-11-30 | pr | The title list still matched a query's stop words |
+| d20261130-cloud-prod-live | 2026-11-30 | incident | Maktaba Cloud is live in production: QA had failed for five days on a missing licence key, and the daily watch failed only because nothing was deployed |
