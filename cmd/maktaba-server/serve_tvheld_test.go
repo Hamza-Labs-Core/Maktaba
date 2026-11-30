@@ -106,6 +106,9 @@ func scratchHome(t *testing.T) string {
 	if testing.Short() {
 		t.Skip("runs Postgres, builds maktaba-api and starts processes")
 	}
+	// the slots' passfiles (dsn.ProcessEnv in config.KeysDir()) in a keys dir of the
+	// test's own, never this machine's
+	t.Setenv("MAKTABA_CONFIG", filepath.Join(t.TempDir(), "server.toml"))
 	admin, err := sql.Open("postgres", base)
 	if err != nil {
 		t.Fatal(err)

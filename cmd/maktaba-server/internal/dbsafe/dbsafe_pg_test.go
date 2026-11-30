@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Hamza-Labs-Core/Maktaba/cmd/maktaba-server/internal/config"
 	"github.com/Hamza-Labs-Core/Maktaba/cmd/maktaba-server/internal/pgbundle"
 	"github.com/Hamza-Labs-Core/Maktaba/cmd/maktaba-server/internal/pgtest"
 )
@@ -31,6 +32,9 @@ func newPGRig(t *testing.T) *pgRig {
 	programs := pgtest.Programs(t)
 	ctx := context.Background()
 	dir := t.TempDir()
+	// a rehearsal's passfile (config.KeysDir()) in the test's own keys dir, never this
+	// machine's
+	t.Setenv("MAKTABA_CONFIG", filepath.Join(dir, "config", "server.toml"))
 	b, _ := pgtest.Bundle(ctx, t, programs, dir, false)
 	migrate := pgtest.Migrator(t)
 	appURL, err := b.URL()
@@ -345,6 +349,11 @@ func TestRehearsalOnAScratchCopy(t *testing.T) {
 	// nothing to rehearse: the release adds no migration
 	if res, err := r.t.Rehearse(ctx, r.api, r.repoMg, 20, &log); err != nil || res.Skipped == "" {
 		t.Fatalf("no pending migrations: %+v %v", res, err)
+	}
+	// each rehearsal removed the passfile its migrate was given (after a failure too)
+	left, err := filepath.Glob(filepath.Join(config.KeysDir(), "pgpass-*"+RehearsePrefix+"*"))
+	if err != nil || len(left) != 0 {
+		t.Fatalf("rehearsals' passfiles left in the keys dir: %v %v", left, err)
 	}
 }
 
