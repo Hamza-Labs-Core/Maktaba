@@ -712,9 +712,47 @@ def test_node_watch_workflow_is_daily_pinned_and_leaves_cloud_probe_alone() -> N
     forget = next(s for s in watch_steps if s.get("name") == "Forget the key")
     assert forget["if"] == "always()" and "node_key" in forget["run"]
     assert names.index("Forget the key") == len(names) - 1
-    # cloud-probe.yml stays off (gated behind CLOUD_PROBE == 'true')
+    # cloud-probe.yml runs only when CLOUD_PROBE says which cloud ('true': the pair; 'single-node')
     probe = yaml.safe_load((ROOT / ".github/workflows/cloud-probe.yml").read_text())
-    assert probe["jobs"]["probe"]["if"] == "vars.CLOUD_PROBE == 'true'"
+    assert probe["jobs"]["probe"]["if"] == "vars.CLOUD_PROBE == 'true' || vars.CLOUD_PROBE == 'single-node'"
+
+
+def _expr(value: str, cloud_probe: str) -> str:
+    """Evaluate the probe's `${{ vars.CLOUD_PROBE ... && 'a' || 'b' }}` env values for one setting."""
+    m = re.fullmatch(r"\$\{\{ vars\.CLOUD_PROBE (==|!=) '([a-z-]+)' && '([^']*)' \|\| '([^']*)' \}\}", value)
+    if not m:
+        return value
+    op, name, yes, no = m.groups()
+    hit = (cloud_probe == name) == (op == "==")
+    # GitHub's `a && b || c` gives c when b is empty: the same as the Python below only for a
+    # non-empty b, which this asserts
+    assert yes, value
+    return yes if hit else no
+
+
+@pytest.mark.parametrize(
+    ("setting", "want"),
+    [
+        (
+            "single-node",
+            {"CANARY_URL": "https://relay.maktaba.tv/readyz", "API_URL": "https://api.maktaba.tv/readyz", "STATUS_URL": "", "FILE_URL": ""},
+        ),
+        (
+            "true",
+            {
+                "CANARY_URL": "https://canary.relay.maktaba.tv/api/health",
+                "API_URL": "https://api.maktaba.tv/readyz",
+                "STATUS_URL": "https://status.maktaba.tv",
+                "FILE_URL": "https://canary.relay.maktaba.tv/canary/10mb.bin",
+            },
+        ),
+    ],
+)
+def test_cloud_probe_probes_what_the_cloud_has(setting: str, want: dict[str, str]) -> None:
+    probe = yaml.safe_load((ROOT / ".github/workflows/cloud-probe.yml").read_text())
+    step = next(s for s in probe["jobs"]["probe"]["steps"] if s.get("name") == "Probe from outside Hetzner")
+    got = {k: _expr(str(step["env"][k]), setting) for k in want}
+    assert got == want
 
 
 def test_node_watch_parses_backup_age_and_enforces_thresholds(node_watch: Any, tmp_path: Path) -> None:

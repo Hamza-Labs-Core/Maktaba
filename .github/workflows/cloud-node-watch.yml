@@ -1,7 +1,7 @@
 # Daily watch of the single cloud node's certificates, /readyz, and nightly backups between
 # deploys (#1665, docs/cloud-single-node.md). Runs each day after the 03:17 UTC backup timer and
 # on manual dispatch; any failure fails the run so GitHub notifies the repository owner.
-# The outside pair probe (cloud-probe.yml, story 50.10) stays off.
+# The outside probe (cloud-probe.yml, CLOUD_PROBE 'single-node') checks /readyz every 5 minutes.
 name: Cloud node watch
 
 on:
