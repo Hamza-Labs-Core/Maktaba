@@ -46,6 +46,12 @@ func DataRotational(cfg config.Config, dir string) (bool, string) {
 	return goos == "linux", hostinfo.DiskUnknown
 }
 
+// ServicesOf is what else heavy runs on cfg's machine beside Postgres (the language model
+// server, the speech workers, the index worker), which Strong's memory is sized around
+// (hostinfo.Defaults.Beside). The supervisor sets it (it plans those processes); nil counts
+// none.
+var ServicesOf func(cfg config.Config) hostinfo.Services
+
 // goos is runtime.GOOS (tests replace it).
 var goos = runtime.GOOS
 
@@ -57,7 +63,11 @@ var settingName = regexp.MustCompile(`^[a-z_][a-z0-9_]*(\.[a-z_][a-z0-9_]*)?$`)
 func Tuning(cfg config.Config, dir string) []string {
 	var out []string
 	if tier, ok := hostinfo.ParseTier(cfg.Server.Tier); ok {
-		d := hostinfo.DefaultsFor(tier, hostinfo.Machine{Memory: hostinfo.Memory{LimitBytes: memoryLimit()}})
+		limit := memoryLimit()
+		d := hostinfo.DefaultsFor(tier, hostinfo.Machine{Memory: hostinfo.Memory{LimitBytes: limit}})
+		if ServicesOf != nil {
+			d = d.Beside(limit, ServicesOf(cfg))
+		}
 		out = append(out, "shared_buffers="+d.SharedBuffers, "work_mem="+d.WorkMem,
 			"maintenance_work_mem="+d.MaintenanceWorkMem)
 		if d.EffectiveCacheSize != "" {

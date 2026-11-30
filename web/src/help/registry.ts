@@ -281,6 +281,7 @@ export const SYSTEM_HEALTH_KINDS = [
   "host_load",
   "update_check",
   "storage_check",
+  "disk_space",
 ] as const;
 
 export function systemHealthHelp(kind: string): HelpRef {

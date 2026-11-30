@@ -94,6 +94,17 @@ How busy the computer that runs Maktaba is: its load (how much work wants the pr
 - **Load … on … cores**: fine.
 - **This machine is overloaded**: the load has been more than twice the cores for both the last minute and the last five minutes. Everything on the machine is slow while this lasts: jobs take longer, pages open slowly, and the database may stop answering in time. The line names the programs **using the most CPU** when Maktaba could list them. If one of them is not part of Maktaba (another app, a build, a backup), close it or find out why it runs; if it is Maktaba's own work, pause the queues on [Processing](/queue) until the machine recovers. Maktaba stops no program by itself. The notice clears a minute or so after the load goes. On Linux a share or disk that stopped answering can raise the load too, with the processor idle.
 
+### This machine's disks {#item-disk-space}
+
+The free space of the disk with Maktaba's data (the library database, its backups, the models, the caches) and of the startup disk, where the operating system keeps its swap. When both are one disk, one line shows it.
+
+- **… GB free of … GB**: fine.
+- **Low** (yellow): less than a tenth of the disk is free (between 10 and 50 GB, whatever its size). **Full** (red): less than 3% (between 3 and 15 GB).
+- **Data disk** low or full: the database stops writing when it fills, and every job fails. Keep fewer backups or move them to another disk, clear Maktaba's caches (the **Caches** card on this page), or move Maktaba's data to a larger disk, all on [Storage & discovery](/settings/storage).
+- **Startup disk** low or full: macOS (and Linux and Windows) keeps its swap here. When it cannot grow, the machine runs out of memory and slows down, and the database can crash. Empty the Trash and clear Downloads and other apps' caches. On a Mac, also remove old iOS simulators and Xcode's DerivedData, and Time Machine's local snapshots (`tmutil listlocalsnapshots /`).
+
+Maktaba deletes nothing by itself. The line clears at the next check once there is room.
+
 ### Components {#item-components}
 
 The parts of Maktaba you can turn on and off (transcription, Live TV, YouTube and the rest), on every machine. Only a part that **failed**, or stayed **degraded** for more than 10 minutes, needs a look. A part you turned off or stopped, or one waiting for a part you turned off, is your choice and never counts. Open [Components](/settings/components) to see why a part failed and to start it again.

@@ -793,6 +793,7 @@ func runServe() error {
 			router.MountStatus(r, router.StatusDeps{
 				DB: appDB, Version: version.Version, StartTime: processStart,
 				PipelineAddr: pipelineAddr, SupervisorURL: supervisorURL, Secrets: homeSecrets,
+				DataDir: statsDataDir,
 			})
 			// Epic 45 story 45.3: Settings, Storage & discovery (server.toml through the
 			// supervisor, and a restart)
