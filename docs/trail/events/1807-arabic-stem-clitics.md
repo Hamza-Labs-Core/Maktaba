@@ -39,8 +39,9 @@ agent: claude-code
 
 - A stage version bump also changes `shared/plugins/graph.golden.json` (`graph_golden.py
   --write`), and a new migration slot also raises the SchemaRev test floors in the API, the
-  streaming node and the pipeline. The first push of #1807 failed `plugins / first-party` and
-  `affected-tests` on these.
+  streaming node and the pipeline, and the stage's seed row in `job_stages` must be raised by a
+  migration (as slot 0235 did for version 2: `test_seed_matches_graph`). #1807 failed `plugins / first-party` and
+  `affected-tests` and `integration / pipeline` on these.
 - Changing a function's output, keeping its signature, is additive for the previous release's
   code, but not for its tests that pin the old output. compat-prev ran v0.3.169's
   `TestSlot0234UpAndDownOnPostgres`, which pins slot 0231's `stem_text`, and it failed. A
