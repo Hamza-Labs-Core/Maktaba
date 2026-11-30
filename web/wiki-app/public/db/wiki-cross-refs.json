@@ -3,8 +3,8 @@
   "generated_for": "Maktaba",
   "totals": {
     "epics": 60,
-    "stories": 751,
-    "plans": 372,
+    "stories": 752,
+    "plans": 373,
     "diagrams": 14,
     "mockups": 63
   },
@@ -770,6 +770,17 @@
       "story_file": "specs/epics/05-search-indexing/story-05-07-chapter-inference.md",
       "plan_files": [
         "specs/epics/05-search-indexing/plan-05-07-chapter-inference.md"
+      ]
+    },
+    {
+      "id": "05.08",
+      "epic": 5,
+      "num": "08",
+      "slug": "query-translation",
+      "title": "Cross-language keyword search: the query translated once per search",
+      "story_file": "specs/epics/05-search-indexing/story-05-08-query-translation.md",
+      "plan_files": [
+        "specs/epics/05-search-indexing/plan-05-08-query-translation.md"
       ]
     },
     {

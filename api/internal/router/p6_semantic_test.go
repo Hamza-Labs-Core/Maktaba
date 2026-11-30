@@ -82,3 +82,37 @@ func TestSearchLLMOn_FollowsTheComponent(t *testing.T) {
 		t.Fatal("another component off leaves the llm on")
 	}
 }
+
+// translatingPipeline has the Translate RPC (story 5.8).
+type translatingPipeline struct{ grpcpipeline.Client }
+
+func (translatingPipeline) Translate(context.Context, string, string, string, string) (string, error) {
+	return "", nil
+}
+
+// Story 5.8: the search translates through the process that answers SemanticSearch (the
+// index worker when there is one), and without the RPC it searches the query alone.
+func TestSearchTranslator_Wiring(t *testing.T) {
+	if got := searchTranslator(P6Deps{}); got != nil {
+		t.Fatalf("no pipeline client: want nil, got %T", got)
+	}
+	if got := searchTranslator(P6Deps{PipelineClient: plainPipeline{}}); got != nil {
+		t.Fatalf("client without Translate: want nil, got %T", got)
+	}
+	if _, ok := searchTranslator(P6Deps{PipelineClient: translatingPipeline{}}).(translatingPipeline); !ok {
+		t.Fatal("client with Translate: want it")
+	}
+	type mainPipeline struct{ translatingPipeline }
+	got := searchTranslator(P6Deps{PipelineClient: mainPipeline{}, SearchPipelineClient: translatingPipeline{}})
+	if _, ok := got.(translatingPipeline); !ok {
+		t.Fatalf("the index worker translates, got %T", got)
+	}
+	if got := searchTranslator(P6Deps{PipelineClient: translatingPipeline{}, SearchPipelineClient: plainPipeline{}}); got != nil {
+		t.Fatalf("an index worker without the RPC: want nil, got %T", got)
+	}
+	cfg := grpcpipeline.DefaultConfig()
+	cfg.Addr = "127.0.0.1:1"
+	if searchTranslator(P6Deps{PipelineClient: grpcpipeline.NewRealClient(cfg)}) == nil {
+		t.Fatal("the real pipeline client must carry Translate")
+	}
+}

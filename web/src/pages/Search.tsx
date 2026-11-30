@@ -112,6 +112,7 @@ import {
   requestFilters,
   facetsOf,
   didYouMeanOf,
+  translationsOf,
   savedOf,
   searchParamsOf,
   selCount,
@@ -189,6 +190,8 @@ interface Snapshot {
   didYouMean: string;
   /** The meaning search did not answer: the results are keyword ones only. */
   degraded?: boolean;
+  /** The query's translations the keyword search also searched (story 5.8). */
+  alsoSearched?: { text: string; lang: string }[];
 }
 /** The pages on screen of a saved search, kept for a return (lib/pageCache). */
 interface KeptSearch {
@@ -637,6 +640,7 @@ export function Search() {
           facets: facetsOf(res),
           didYouMean: didYouMeanOf(res, query),
           degraded: res?.degraded === true,
+          alsoSearched: translationsOf(res),
         };
         // Without a sid (an admin token) there is nothing to page.
         const vPage = s.sid ? Math.min(want.vp, pageCount(s.titlesTotal, s.pageSize)) : 1;
@@ -736,6 +740,8 @@ export function Search() {
             (typeof read?.did_you_mean === "string" && read.did_you_mean.trim() !== query
               ? read.did_you_mean.trim()
               : ""),
+          // every page of a kept search names its translations (story 5.8)
+          alsoSearched: translationsOf(a),
         };
         last.ask = { ...ask, sort: snapshot.sort };
         // A page past the end (a hand-made link) shows the last page.
@@ -1211,6 +1217,18 @@ export function Search() {
       {snap && !err && snap.degraded && snap.mode !== "fts" && (
         <p className="mkt-muted mkt-search__words-only" role="note" data-testid="search-degraded">
           {t("search.degraded")}
+        </p>
+      )}
+
+      {snap && !err && snap.alsoSearched && snap.alsoSearched.length > 0 && (
+        <p className="mkt-muted mkt-search__also" role="note" data-testid="search-also-searched">
+          {t("search.alsoSearched")}{" "}
+          {snap.alsoSearched.map((tr, i) => (
+            <span key={tr.text}>
+              {i > 0 && t("search.alsoSearchedJoin")}
+              <bdi lang={tr.lang || undefined}>{tr.text}</bdi>
+            </span>
+          ))}
         </p>
       )}
 

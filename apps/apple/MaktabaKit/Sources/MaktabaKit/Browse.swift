@@ -998,6 +998,9 @@ public struct SearchAnswer: Decodable, Sendable {
     /// The counts of the videos found (the first page only); nil when none were found, or
     /// from a home before story 49.8.
     public let facets: SearchFacets?
+    /// The query's translations the keyword search also searched (story 5.8): their words,
+    /// blanks left out; empty when there were none.
+    public let translations: [String]
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: AnyKey.self)
@@ -1016,6 +1019,23 @@ public struct SearchAnswer: Decodable, Sendable {
         didYouMean = (c.lenient(k("did_you_mean")) as String?)
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.flatMap { $0.isEmpty ? nil : $0 }
         facets = c.lenient(k("facets"))
+        translations = (c.lenientList(k("translations")) as [SearchTranslation])
+            .map { $0.text.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+    }
+}
+
+/// A query's translation a search also searched (story 5.8).
+public struct SearchTranslation: Decodable, Sendable {
+    public let source: String
+    public let target: String
+    public let text: String
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: AnyKey.self)
+        func k(_ s: String) -> AnyKey { AnyKey(stringValue: s) }
+        source = c.lenient(k("source")) ?? ""
+        target = c.lenient(k("target")) ?? ""
+        text = c.lenient(k("text")) ?? ""
     }
 }
 

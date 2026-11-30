@@ -442,6 +442,15 @@ private struct ResultsList: View {
                     .listRowBackground(Color.clear)
                     .accessibilityIdentifier("search.degraded")
             }
+            if !results.alsoSearched.isEmpty {
+                // story 5.8: the keyword search also searched the query's translation
+                Text("Also searched: \(results.alsoSearched.joined(separator: ", "))", tableName: "Search",
+                     comment: "The search also searched the query's translation (the translated words)")
+                    .font(.maktabaBody(13, relativeTo: .footnote))
+                    .foregroundStyle(Color.mktMuted)
+                    .listRowBackground(Color.clear)
+                    .accessibilityIdentifier("search.alsoSearched")
+            }
             if !results.titles.isEmpty {
                 Section {
                     ForEach(results.titles) { hit in

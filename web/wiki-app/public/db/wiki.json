@@ -19,9 +19,9 @@
     "feature": 3,
     "mockup": 63,
     "phase": 17,
-    "plan": 372,
+    "plan": 373,
     "review": 15,
-    "story": 751
+    "story": 752
   },
   "parts": [
     "wiki-epics-01-09.json",
@@ -296,6 +296,7 @@
         "story-5.5",
         "story-5.6",
         "story-5.7",
+        "story-5.8",
         "plan-05.01-unit-chunking",
         "plan-05.02-fts-tsvector",
         "plan-05.03-chroma-vector",
@@ -303,6 +304,7 @@
         "plan-05.05-incremental-indexing",
         "plan-05.06-query-suggestions",
         "plan-05.07-chapter-inference",
+        "plan-05.08-query-translation",
         "epic-03-transcription",
         "epic-07-api-server",
         "epic-08-streaming"
@@ -313,8 +315,8 @@
       "metadata": {
         "milestone": "M3 — Outputs",
         "owner": "Pipeline writes both indexes; API service reads (proxies semantic queries via gRPC Embed)",
-        "story_count": 7,
-        "plan_count": 7,
+        "story_count": 8,
+        "plan_count": 8,
         "mockup_count": 0
       },
       "api_endpoints": [
@@ -5654,6 +5656,7 @@
       ],
       "related": [
         "story-5.6",
+        "story-5.8",
         "story-7.8",
         "story-7.9",
         "story-7.19",
@@ -5694,6 +5697,7 @@
       ],
       "related": [
         "story-5.6",
+        "story-5.8",
         "story-7.8",
         "story-7.9",
         "story-7.19",

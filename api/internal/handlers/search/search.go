@@ -28,6 +28,7 @@ import (
 	"net/http"
 	"sort"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 	"unicode"
@@ -189,6 +190,21 @@ type Handler struct {
 	// Settings holds the runtime fusion weights (search.fts_weight,
 	// search.semantic_weight; nil or unset: 1 each, plain RRF).
 	Settings *runtimecfg.Reader
+
+	// Translator translates a search's query into the library's other language (story
+	// 5.8; the pipeline's Translate RPC). Nil: keyword search matches the query's own
+	// language only.
+	Translator QueryTranslator
+	// TranslateCache memoises translations in this process, keyed by the normalised
+	// query, the languages and the model (search_translations behind it). Nil: every
+	// search reads search_translations.
+	TranslateCache *perf.Cache[string]
+	// TranslateBudget is the most a search waits for its translation (zero:
+	// DefaultTranslateBudget); late, the search runs on the query alone.
+	TranslateBudget time.Duration
+
+	trMu       sync.Mutex
+	trOffUntil time.Time // the pipeline has no translation model: skip until then
 
 	// SemanticOn reports whether the search.semantic component is on (Epic 51 story
 	// 51.09). Off: the semantic leg is not asked at all, the answer is the keyword

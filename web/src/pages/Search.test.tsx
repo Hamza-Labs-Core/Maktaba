@@ -324,6 +324,34 @@ describe("Search (test-cases/search.md)", () => {
     expect(screen.queryByTestId("search-degraded")).toBeNull();
   });
 
+  it("story 5.8: a search that also searched the query's translation says so, quietly", async () => {
+    serveSearch({
+      search_id: "",
+      translations: [{ source: "en", target: "ar", text: "الصبر" }],
+      transcript_videos: [{ ...titleVideo("v1", "درس الصبر"), matches: 2, passages: null }],
+      transcript_total: 1,
+    });
+    renderSearchPage();
+    await submit("patience");
+    const note = await screen.findByTestId("search-also-searched");
+    expect(note).toHaveTextContent("Also searched: الصبر");
+    // the Arabic words keep their own direction inside the English line
+    expect(note.querySelector("bdi")).toHaveAttribute("lang", "ar");
+  });
+
+  it("story 5.8: a search without a translation, or whose translation was skipped, shows no line", async () => {
+    serveSearch({
+      search_id: "",
+      translation_skipped: "timeout",
+      transcript_videos: [{ ...titleVideo("v1", "Prayer"), matches: 3, passages: null }],
+      transcript_total: 1,
+    });
+    renderSearchPage();
+    await submit("prayer");
+    expect(await screen.findByText("3 matches")).toBeInTheDocument();
+    expect(screen.queryByTestId("search-also-searched")).toBeNull();
+  });
+
   it("SRC-07: YouTube reason disabled (yt-dlp went away) shows no section", async () => {
     serveSearch({ youtube: { reason: "disabled" } });
     renderSearchPage();
