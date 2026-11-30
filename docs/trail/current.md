@@ -1,15 +1,18 @@
 ---
 schema: 1
-tag: v0.3.175
-up_to_commit: 4ee455c30
-built_from: v0.3.174
+tag: v0.3.176
+up_to_commit: e005f77ed
+built_from: v0.3.175
 ---
 
-# Trail snapshot: v0.3.175
+# Trail snapshot: v0.3.176
 
 ## Keep doing
 
 **Working**
+- Judge a trace-dependent Lighthouse audit by the median of its own values, inspect every run's uploaded report, and give the rule a positive control that must fail. (#1840)
+- Wait for a value written by an effect, not merely for its rendered element; fix an unrelated flaky test in its own PR, then re-run the original PR's failed job. (#1842)
+- Set `MAKTABA_CONFIG` to a temporary path in tests that reach `config.KeysDir()`, and remove the passfile returned by `dsn.ProcessEnv` when a unique scratch connection would otherwise leave one per run. (#1844)
 - Build a sub-site's look from the website's design sources at build time instead of copying tokens, keeping one source for the brand. (#1833)
 - Open an actual render before committing a batch of CI renders as references, and validate the full-path `Reference images:` list before updating the PR body; re-run body-dependent failed checks after an edit because their old failures remain in the rollup. (#1830)
 - Check both the data and startup disks on a Mac, and reserve memory for the ML services before sizing PostgreSQL's pageable `shared_buffers`; a full startup disk also prevents swap from growing. Commit the website manifest when a System health Help anchor changes. (#1826, d20261130-postgres-eintr-panic)
@@ -364,6 +367,7 @@ built_from: v0.3.174
 
 ## Stop doing
 
+- Judging a per-run, trace-derived Lighthouse result on one run selected by unrelated timing metrics. (#1840)
 - Running native Postgres servers or update rehearsals on the live home's Mac; use CPU-limited Docker or CI, and clean up leaked System V shared-memory segments by their owning PIDs. (#1754)
 - Treating a failed query as an empty answer, a first-refusal migration check as sufficient, or a mutation test's unrelated failure as proof that it caught the mutation. (d20261124-cloud-deploy-without-its-runner, d20261125-cloud-first-deploy-stays-down)
 - Sending account mail without abuse limits that preserve the recipient's access; per-address daily caps, link supersession and Origin-only bot checks each create lock-out or bypass paths. (#1716)
@@ -934,6 +938,7 @@ built_from: v0.3.174
 
 ## Open
 
+- Six harmless `tvheld_` passfiles left by earlier test runs remain in the live keys directory and can be removed by hand. (#1844)
 - Search translation beyond Arabic and English needs additional model pairs and language detection beyond script detection. (#1810)
 
 - Re-queue the storage jobs that failed permanently while the NFS mount was absent, and validate a requested remount folder against the machine's path map in the API as well as the worker. (#1796)
@@ -1078,7 +1083,7 @@ built_from: v0.3.174
 | #1752 | 2026-11-25 | test(cloud-relay): the single node's rehearsal starts from the last release too |
 | #1831 | 2026-11-30 | feat(cloud-web): maktaba.tv's brand and a front page for app.maktaba.tv |
 | #1832 | 2026-11-30 | feat(cloud/mail): the account mails in maktaba.tv's brand |
-| #1842 | 2026-11-30 | test(cloud-web): wait for the front page's title |
+| #1845 | 2026-11-30 | fix(copy): a machine's copy recovers after the home's Postgres crashes; Copy details and Repair |
 
 ## Index
 
@@ -1994,6 +1999,9 @@ built_from: v0.3.174
 | 1826-disk-space-memory-beside | 2026-11-30 | pr | System health warns on low disks; Strong's Postgres memory counts the ML services first |
 | 1830-messages-under-help | 2026-11-30 | pr | maktaba.tv: the Messages catalogue sits under Help |
 | 1833-store-in-maktaba-look | 2026-11-30 | pr | plugins.maktaba.tv in maktaba.tv's look, and the store's first gradual deploy fixed |
+| 1840-image-delivery-median | 2026-11-30 | pr | maktaba.tv's image-delivery bar judges the median of its runs: a run that lost the emulated DPR no longer fails the home page |
+| 1842-landing-title-wait | 2026-11-30 | pr | Cloud web: the front page's title test waits for the title |
+| 1844-rehearse-pgpass | 2026-11-30 | pr | dbsafe: a rehearsal removes its passfile; the start sweeps the ones left |
 | d20261130-cloud-prod-live | 2026-11-30 | incident | Maktaba Cloud is live in production: QA had failed for five days on a missing licence key, and the daily watch failed only because nothing was deployed |
 | d20261130-cloud-web-and-store-first-deploys | 2026-11-30 | release | The cloud web Workers and the plugin store deployed: three build breaks only a real deploy showed, and a smoke check that passed on the origin |
 | d20261130-postgres-eintr-panic | 2026-11-30 | incident | The live home's PostgreSQL 18 PANICked twice when macOS interrupted WAL segment opens (EINTR), with the vnode table at its cap and the startup disk full |
