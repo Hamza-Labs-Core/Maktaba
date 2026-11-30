@@ -85,9 +85,9 @@ func (t Templates) message(lang, to, kind string, foot l2, c content) Message {
 	}
 	if link != "" {
 		u := html.EscapeString(link)
-		b.WriteString(`<p style="margin:24px 0"><a href="` + u + `" style="display:inline-block;padding:12px 20px;border-radius:8px;` +
-			`background:#1f2937;color:#ffffff;text-decoration:none;font-weight:600">` + html.EscapeString(c.label) + `</a></p>` +
-			`<p dir="ltr" style="margin:0 0 16px;font-size:13px;color:#6b7280;word-break:break-all;text-align:start">` + u + `</p>`)
+		b.WriteString(`<p style="margin:24px 0"><a href="` + u + `" style="display:inline-block;padding:12px 22px;border-radius:8px;` +
+			`background:` + brass + `;color:` + onBrass + `;text-decoration:none;font-weight:600">` + html.EscapeString(c.label) + `</a></p>` +
+			`<p dir="ltr" style="margin:0 0 16px;font-size:13px;color:` + muted + `;word-break:break-all;text-align:start">` + u + `</p>`)
 	}
 	for _, p := range c.after {
 		b.WriteString(para(p))
@@ -100,19 +100,51 @@ func para(s string) string {
 	return `<p style="margin:0 0 16px">` + strings.ReplaceAll(html.EscapeString(s), "\n", "<br>") + `</p>`
 }
 
-// page is the mail's one layout: text and a link, nothing loaded from anywhere.
+// maktaba.tv's colours (web/design-system/tokens, the site group's light values): the brass of
+// the wordmark and the buttons, the navy of the header band, and the text on the light card.
+const (
+	brass   = "#E3B252" // brand-500, the buttons and the rule
+	onBrass = "#1A1408" // accent-fg, text on brass
+	navy    = "#0B111C" // the dark background, the header band
+	onNavy  = "#E8ECF3" // text on navy
+	ink     = "#1C1810" // text
+	muted   = "#5A5040" // quieter text (AA on white and on cream)
+	cream   = "#FBF5E8" // the page around the card, and the footer band
+	rule    = "#EFE3C8" // borders
+	display = "Georgia,'Times New Roman',serif"
+)
+
+// wordmark is the mail's lockup in text (a mail loads no image): Maktaba in the display face,
+// a brass rule, then Cloud in brass, in the mail's language.
+func wordmark(lang string) string {
+	name, cloud, face := "Maktaba", "Cloud", display
+	if lang == LangAR {
+		name, cloud, face = "مكتبة", "السحابية", "'Amiri','Times New Roman',serif"
+	}
+	span := func(color, text string) string {
+		return `<span style="font-family:` + face + `;font-weight:700;font-size:22px;line-height:28px;color:` + color + `">` + text + `</span>`
+	}
+	return span(onNavy, name) + `<span style="display:inline-block;width:1px;height:18px;margin:0 10px;vertical-align:-2px;background:` + brass + `"></span>` + span(brass, cloud)
+}
+
+// page is the mail's one layout, in maktaba.tv's look: the wordmark on a navy band with a brass
+// line, the text and a link on a light card, and the footer; nothing loaded from anywhere.
 func page(lang, title, inner, foot string) string {
 	dir := "ltr"
 	if lang == LangAR {
 		dir = "rtl"
 	}
 	return `<!doctype html><html lang="` + lang + `" dir="` + dir + `"><head><meta charset="utf-8">` +
-		`<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark">` +
+		`<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light only">` +
 		`<title>` + html.EscapeString(title) + `</title></head>` +
-		`<body dir="` + dir + `" style="margin:0;padding:24px;font-family:-apple-system,'Segoe UI',Tahoma,Arial,sans-serif;font-size:16px;line-height:1.6">` +
-		`<div dir="` + dir + `" style="max-width:560px;margin:0 auto;text-align:start">` +
-		`<h1 style="font-size:20px;margin:0 0 16px">` + html.EscapeString(title) + `</h1>` + inner +
-		`<p style="margin:32px 0 0;font-size:13px;color:#6b7280">` + html.EscapeString(foot) + `</p></div></body></html>`
+		`<body dir="` + dir + `" style="margin:0;padding:24px 12px;background:` + cream + `;color:` + ink + `;font-family:-apple-system,'Segoe UI',Tahoma,Arial,sans-serif;font-size:16px;line-height:1.6">` +
+		`<div dir="` + dir + `" style="max-width:560px;margin:0 auto;text-align:start;background:#FFFFFF;border:1px solid ` + rule + `;border-radius:12px;overflow:hidden">` +
+		`<div style="padding:18px 28px;background:` + navy + `;border-bottom:3px solid ` + brass + `">` + wordmark(lang) + `</div>` +
+		`<div style="padding:28px 28px 12px">` +
+		`<h1 style="font-family:` + display + `;font-size:24px;line-height:32px;margin:0 0 16px;color:` + ink + `">` + html.EscapeString(title) + `</h1>` + inner +
+		`</div>` +
+		`<p style="margin:0;padding:16px 28px;background:` + cream + `;border-top:1px solid ` + rule + `;font-size:13px;color:` + muted + `">` + html.EscapeString(foot) + `</p>` +
+		`</div></body></html>`
 }
 
 // VerifyEmail is sent at registration and on resend.
@@ -235,6 +267,6 @@ func Both(to, kind, subject, en, ar string) Message {
 		return `<div lang="` + lang + `" dir="` + dir + `" style="text-align:start">` + para(s) + `</div>`
 	}
 	return Message{To: to, Kind: kind, Subject: subject, Body: en + "\n\n———\n\n" + ar,
-		HTML: page(LangEN, subject, half(LangEN, "ltr", en)+`<hr style="border:0;border-top:1px solid #d1d5db;margin:24px 0">`+half(LangAR, "rtl", ar),
+		HTML: page(LangEN, subject, half(LangEN, "ltr", en)+`<hr style="border:0;border-top:1px solid `+rule+`;margin:24px 0">`+half(LangAR, "rtl", ar),
 			"Maktaba Cloud · سحابة مكتبة")}
 }

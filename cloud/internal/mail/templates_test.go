@@ -147,3 +147,24 @@ func TestGuard(t *testing.T) {
 		}
 	}
 }
+
+// The mails wear maktaba.tv's brand: the text wordmark in the mail's language on the navy band,
+// the brass button; the plain-text part stays plain.
+func TestTheMailsAreBranded(t *testing.T) {
+	tpl := Templates{WebURL: "https://app.example.test"}
+	for lang, name := range map[string][2]string{LangEN: {"Maktaba", "Cloud"}, LangAR: {"مكتبة", "السحابية"}} {
+		m := tpl.VerifyEmail(lang, "a@example.test", "t")
+		for _, want := range []string{">" + name[0] + "</span>", ">" + name[1] + "</span>", "background:" + navy, "border-bottom:3px solid " + brass,
+			"background:" + brass + ";color:" + onBrass} {
+			if !strings.Contains(m.HTML, want) {
+				t.Errorf("%s: no %q in the HTML", lang, want)
+			}
+		}
+		if strings.Contains(m.Body, "<") || strings.Contains(m.Body, "style=") {
+			t.Errorf("%s: the text part holds markup: %q", lang, m.Body)
+		}
+	}
+	if b := Both("a@example.test", "moderation_x", "S", "en", "ar"); !strings.Contains(b.HTML, ">Maktaba</span>") {
+		t.Errorf("Both: no wordmark")
+	}
+}
