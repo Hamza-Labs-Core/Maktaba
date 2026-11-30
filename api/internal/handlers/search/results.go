@@ -1014,7 +1014,8 @@ func (h *Handler) passagesOf(ctx context.Context, rn *run, videoIDs []string, pe
 		if ready, _ := h.bm25Now(ctx); ready {
 			// the lines matched as the videos were ranked: a word prefixed by و that no
 			// document holds, without it (withoutConjunctions; story 49.9)
-			q := h.withoutConjunctions(ctx, rn.Q, rn.Filters.LibraryID)
+			// and by its content words, as the documents were ranked (contentQuery)
+			q := contentQuery(h.withoutConjunctions(ctx, rn.Q, rn.Filters.LibraryID))
 			hits, n, m, ok, err := h.normalisedLines(ctx, q, videoIDs, perVideo)
 			if err != nil {
 				return nil, nil, err
@@ -1092,14 +1093,16 @@ func (rn *run) hasLines() bool {
 
 // lineQuery is the tsquery the line path matches a line by, on $1 (Postgres). Not broad:
 // the line says every word of the query (plainto_tsquery), as runFTSVideos counts. Broad,
-// for the videos BM25 ranked by their documents: that, or the line says each of the
-// query's words that is no stop word (and, prefix, any word that starts with it: pray,
-// prayer, praying). The document matched the words anywhere in the video, so a line
-// holding only "pray" of "how to pray" is one of its matches, not none.
+// for the videos BM25 ranked by their documents: that, or the line says one of the query's
+// content words (any; each of them for a query of stop words only), on content (the parameter
+// holding contentQuery's text: the words the documents were ranked by, stop words dropped),
+// and, prefix, any word that starts with one: pray, prayer, praying. The document matched
+// the words anywhere in the video, so a line holding only "pray" of "how to pray", or only
+// one of two content words, is one of its matches, not none.
 //
 // prefix is for a page's own lines only: through the lines' GIN index a prefix of a common
 // word reads millions of entries (seconds for الصلاة:* on the home).
-func lineQuery(broad, prefix bool) string {
+func lineQuery(broad, prefix bool, content string, anyWord bool) string {
 	exact := `plainto_tsquery('maktaba_search', $1)`
 	if !broad {
 		return exact
@@ -1108,9 +1111,13 @@ func lineQuery(broad, prefix bool) string {
 	if prefix {
 		star = ` || ':*'`
 	}
+	join := ` & `
+	if anyWord {
+		join = ` | `
+	}
 	return `COALESCE(` + exact + ` || NULLIF(array_to_string(ARRAY(
-		SELECT quote_literal(l)` + star + ` FROM unnest(tsvector_to_array(to_tsvector('maktaba_search', $1))) l
-		 WHERE public.maktaba_tsv_stem(l) <> ''::tsvector), ' & '), '')::tsquery, ` + exact + `)`
+		SELECT quote_literal(l)` + star + ` FROM unnest(tsvector_to_array(to_tsvector('maktaba_search', ` + content + `))) l),
+		'` + join + `'), '')::tsquery, ` + exact + `)`
 }
 
 // ftsPassages reads the videos' full-text matching segments of their active
@@ -1135,6 +1142,7 @@ func (h *Handler) ftsPassages(ctx context.Context, q string, videoIDs []string, 
 		args = []any{q}
 		vids := placeholders(videoIDs, &args)
 		args = append(args, perVideo)
+		perArg := len(args)
 		if !broad {
 			query = `
 			SELECT id, video_id, start_sec, end_sec, text, score, n FROM (
@@ -1151,8 +1159,9 @@ func (h *Handler) ftsPassages(ctx context.Context, q string, videoIDs []string, 
 			// the page's lines are read whole (MATERIALIZED: not through the GIN index, where a
 			// prefix of a common word costs seconds), a few thousand a video; a line that says
 			// every word ranks above one that says some of them
+			args = append(args, contentQuery(q))
 			query = `
-			WITH q AS (SELECT plainto_tsquery('maktaba_search', $1) AS e, ` + lineQuery(true, true) + ` AS m),
+			WITH q AS (SELECT plainto_tsquery('maktaba_search', $1) AS e, ` + lineQuery(true, true, "$"+strconv.Itoa(len(args)), !stopOnly(q)) + ` AS m),
 			lines AS MATERIALIZED (
 				SELECT s.id, t.video_id, s.search_tsv
 				  FROM transcripts t JOIN transcript_segments s ON s.transcript_id = t.id
@@ -1165,7 +1174,7 @@ func (h *Handler) ftsPassages(ctx context.Context, q string, videoIDs []string, 
 				  FROM q, lines l
 				 WHERE l.search_tsv @@ q.m
 			) x JOIN transcript_segments s ON s.id = x.id
-			WHERE x.rn <= $` + strconv.Itoa(len(args)) + ` ORDER BY x.video_id, x.rn`
+			WHERE x.rn <= $` + strconv.Itoa(perArg) + ` ORDER BY x.video_id, x.rn`
 		}
 	}
 	rows, err := h.DB.QueryContext(ctx, query, args...)

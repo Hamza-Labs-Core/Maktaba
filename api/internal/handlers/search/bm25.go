@@ -22,6 +22,7 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"math/bits"
 	"regexp"
 	"sort"
 	"strconv"
@@ -64,6 +65,19 @@ const (
 	// phraseBudget bounds the phrase boost's query: past it the list keeps its BM25 order
 	// (a phrase of common words over a large library's lines), and the query its 50 ms
 	phraseBudget = 20 * time.Millisecond
+	// bm25TermsMax is the most content words scored one by one (two legs each, at once); a
+	// longer query is scored whole, its stop words dropped
+	bm25TermsMax = 4
+	// bm25CoverBudget bounds asking the documents' text for a common word (bm25Covered), and
+	// bm25CoverTop is how many of the best videos lacking it are asked
+	bm25CoverBudget = 40 * time.Millisecond
+	bm25CoverTop    = 200
+	// bm25PrefixMin is the shortest word, in letters, whose longer words count as its forms
+	// (termForms; the page's lines: lexemeIn), bm25FormsMax how many of them a word asks for,
+	// and bm25FormsBudget how long the dictionary may take
+	bm25PrefixMin   = 4
+	bm25FormsMax    = 8
+	bm25FormsBudget = 50 * time.Millisecond
 )
 
 // passageBudget bounds the page's normalised lines (normalisedLines): past it the page
@@ -268,12 +282,46 @@ func (h *Handler) bm25LegRun(ctx context.Context, q string, limit int, f Filters
 	return out, ends, rows.Err()
 }
 
-// runBM25Videos ranks the videos by their documents (see the file's words).
+// runBM25Videos ranks the videos by their documents (see the file's words), on the query's
+// content words (contentWords: its stop words carry no weight). With two content words or
+// more each is scored on its own, and a video holding more of them ranks above one holding
+// fewer (bm25ByTerm); the phrase boost still looks for the query as typed.
 func (h *Handler) runBM25Videos(ctx context.Context, q string, limit int, f Filters) ([]savedVideo, error) {
+	var out []savedVideo
+	var err error
+	terms := contentWords(q)
+	if len(terms) >= 2 && len(terms) <= bm25TermsMax {
+		out, err = h.bm25ByTerm(ctx, terms, h.termForms(ctx, terms, f.LibraryID), limit, f)
+	} else {
+		cq := contentQuery(q)
+		if len(terms) == 1 {
+			cq = h.termForms(ctx, terms, f.LibraryID)[0]
+		}
+		out, err = h.bm25Legs(ctx, cq, limit, f)
+	}
+	if err != nil {
+		return nil, err
+	}
+	if len(out) > limit {
+		out = out[:limit]
+	}
+	if err := h.phraseBoost(ctx, q, out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// bm25Scored is one video's score over both indexes, and the query words its document holds.
+type bm25Scored struct {
+	s     float64
+	terms uint64 // bit i: the i-th content word
+}
+
+// bm25Pair runs one query on both indexes at once: the exact leg's rows and the stemmed one's.
+func (h *Handler) bm25Pair(ctx context.Context, q string, limit int, f Filters) (exact, stem []savedVideo, err error) {
 	var (
-		wg          sync.WaitGroup
-		exact, stem []savedVideo
-		e1, e2      error
+		wg     sync.WaitGroup
+		e1, e2 error
 	)
 	leg, stemLeg := min(limit, bm25TopK), min(limit, bm25StemTopK)
 	wg.Add(2)
@@ -291,29 +339,235 @@ func (h *Handler) runBM25Videos(ctx context.Context, q string, limit int, f Filt
 	}()
 	wg.Wait()
 	if e1 != nil {
-		return nil, e1
+		return nil, nil, e1
 	}
 	if e2 != nil {
-		return nil, e2
+		return nil, nil, e2
 	}
-	by := map[string]*savedVideo{}
+	return exact, stem, nil
+}
+
+// bm25Legs is q's videos by their exact score counted bm25ExactWeight times plus their
+// stemmed one, best first.
+func (h *Handler) bm25Legs(ctx context.Context, q string, limit int, f Filters) ([]savedVideo, error) {
+	exact, stem, err := h.bm25Pair(ctx, q, limit, f)
+	if err != nil {
+		return nil, err
+	}
+	by := map[string]*bm25Scored{}
 	var order []string
 	add := func(vs []savedVideo, w float64) {
 		for _, v := range vs {
 			s, ok := by[v.V]
 			if !ok {
-				s = &savedVideo{V: v.V, L: true}
+				s = &bm25Scored{}
 				by[v.V] = s
 				order = append(order, v.V)
 			}
-			s.S += w * v.S
+			s.s += w * v.S
 		}
 	}
 	add(exact, bm25ExactWeight)
 	add(stem, 1)
+	return bm25Ranked(order, by, 0), nil
+}
+
+// bm25ByTerm ranks the videos holding the content words: by how many of the words their
+// documents hold (each word as typed or in another form: pray, prayer, praying; الصلاة,
+// صلاته), then by the sum of each word's score, the exact one counted bm25ExactWeight
+// times. BM25 is a sum over the query's words, so the sum is the score the whole query
+// would have.
+//
+// Each word's legs give its bm25TopK best videos. A word in more documents than that (a
+// common word: its stemmed leg full) may be in a video none of its legs gave; for the
+// videos that lack only such words, the documents' text is asked (bm25Covered).
+// forms are the words each term's legs ask for (termForms: the term and the dictionary's
+// words starting with it); the text check asks for the term as typed.
+func (h *Handler) bm25ByTerm(ctx context.Context, terms, forms []string, limit int, f Filters) ([]savedVideo, error) {
+	type legs struct{ exact, stem []savedVideo }
+	got := make([]legs, len(terms))
+	errs := make([]error, len(terms))
+	var wg sync.WaitGroup
+	for i := range terms {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			defer safego.Recover(nil, "search_bm25_term")
+			errs[i] = errSearchPanicked
+			got[i].exact, got[i].stem, errs[i] = h.bm25Pair(ctx, forms[i], limit, f)
+		}()
+	}
+	wg.Wait()
+	for _, err := range errs {
+		if err != nil {
+			return nil, err
+		}
+	}
+	by := map[string]*bm25Scored{}
+	var order []string
+	var partial uint64 // bit i: the i-th word's legs may have left out a video holding it
+	for i, g := range got {
+		bit := uint64(1) << i
+		if len(g.stem) >= min(limit, bm25StemTopK) || len(g.exact) >= min(limit, bm25TopK) {
+			partial |= bit
+		}
+		for _, l := range []struct {
+			vs []savedVideo
+			w  float64
+		}{{g.exact, bm25ExactWeight}, {g.stem, 1}} {
+			for _, v := range l.vs {
+				s, ok := by[v.V]
+				if !ok {
+					s = &bm25Scored{}
+					by[v.V] = s
+					order = append(order, v.V)
+				}
+				s.s += l.w * v.S
+				s.terms |= bit
+			}
+		}
+	}
+	all := uint64(1)<<len(terms) - 1
+	if partial != 0 {
+		h.bm25Covered(ctx, terms, partial, order, by)
+	}
+	return bm25Ranked(order, by, all), nil
+}
+
+// termForms is, for each of the query's words, the word with the libraries' dictionary words
+// (search_terms) that start with it, the bm25FormsMax most common, joined by spaces: "pray"
+// asks for pray, prayer, prayers and praying (Snowball stems prayer as prayer, not pray). A
+// word shorter than bm25PrefixMin letters asks for itself (art is no prefix of article). On
+// an error, or past bm25FormsBudget, each word asks for itself.
+func (h *Handler) termForms(ctx context.Context, terms, libs []string) []string {
+	out := append([]string(nil), terms...)
+	var keys []string
+	idx := map[string][]int{}
+	for i, t := range terms {
+		k := searchterms.Key(strings.TrimFunc(t, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsNumber(r) }))
+		if utf8.RuneCountInString(k) < bm25PrefixMin {
+			continue
+		}
+		if _, ok := idx[k]; !ok {
+			keys = append(keys, k)
+		}
+		idx[k] = append(idx[k], i)
+	}
+	if len(keys) == 0 {
+		return out
+	}
+	pctx, cancel := context.WithTimeout(ctx, bm25FormsBudget)
+	defer cancel()
+	// the words starting with the key: those from it up to it followed by the last code point,
+	// in byte order (text_pattern_ops' operators, search_terms_term_prefix's: a LIKE pattern of
+	// each row's key is no index condition, and read the dictionary whole, 10 s on the home)
+	args := []any{pq.Array(keys)}
+	rows, err := h.DB.QueryContext(pctx, `
+		SELECT k.key, f.term FROM unnest($1::text[]) AS k(key)
+		CROSS JOIN LATERAL (
+			SELECT term FROM search_terms
+			 WHERE term ~>=~ k.key AND term ~<~ (k.key || U&'\+10FFFF') AND term <> k.key
+			   AND `+libraryWhere("library_id", libs, &args)+`
+			 GROUP BY term ORDER BY sum(df) DESC, term LIMIT `+strconv.Itoa(bm25FormsMax)+`) f`, args...)
+	if err != nil {
+		return out
+	}
+	defer rows.Close()
+	more := map[string][]string{}
+	for rows.Next() {
+		var k, term string
+		if err := rows.Scan(&k, &term); err != nil {
+			return out
+		}
+		more[k] = append(more[k], term)
+	}
+	if rows.Err() != nil {
+		return out
+	}
+	for k, is := range idx {
+		for _, i := range is {
+			if len(more[k]) > 0 {
+				out[i] = terms[i] + " " + strings.Join(more[k], " ")
+			}
+		}
+	}
+	return out
+}
+
+// bm25Covered asks the documents' text, within bm25CoverBudget, which of the best
+// bm25CoverTop videos lacking a word of partial hold it after all: a word of the Arabic script
+// by its stem (maktaba_tsv_stem) inside the document's stem_text, another by a word starting
+// with its stem (pray: prayer, praying) in its search_text. Past the budget, or on an
+// error, the words the legs gave stand.
+func (h *Handler) bm25Covered(ctx context.Context, terms []string, partial uint64, order []string, by map[string]*bm25Scored) {
+	cands := append([]string(nil), order...)
+	sort.SliceStable(cands, func(i, j int) bool { return by[cands[i]].s > by[cands[j]].s })
+	pctx, cancel := context.WithTimeout(ctx, bm25CoverBudget)
+	defer cancel()
+	for i, t := range terms {
+		bit := uint64(1) << i
+		if partial&bit == 0 {
+			continue
+		}
+		var ids []string
+		for _, id := range cands {
+			if s := by[id]; s.terms&bit == 0 && s.terms != 0 {
+				ids = append(ids, id)
+				if len(ids) == bm25CoverTop {
+					break
+				}
+			}
+		}
+		if len(ids) == 0 {
+			continue
+		}
+		args := []any{t}
+		rows, err := h.DB.QueryContext(pctx, `
+			WITH w AS (SELECT public.maktaba_normalize(lower($1)) AS word,
+			                  (tsvector_to_array(public.maktaba_tsv_stem($1)))[1] AS stem)
+			SELECT d.video_id::text FROM video_search_docs d, w
+			 WHERE d.video_id IN (`+placeholders(ids, &args)+`)
+			   AND CASE WHEN w.word ~ '[ء-ي]'
+			            THEN strpos(d.stem_text, coalesce(w.stem, w.word)) > 0
+			            ELSE d.search_text ~* ('\m' || regexp_replace(
+			                     CASE WHEN w.stem IS NOT NULL AND left(w.word, length(w.stem)) = w.stem
+			                          THEN w.stem ELSE w.word END,
+			                     '([^[:alnum:]])', '\\\1', 'g')) END`, args...)
+		if err != nil {
+			if pctx.Err() == nil && ctx.Err() == nil {
+				h.log().InfoContext(ctx, "search: a word's documents not asked", "event", "search_bm25_cover_failed", "err", err.Error())
+			}
+			return
+		}
+		for rows.Next() {
+			var id string
+			if rows.Scan(&id) == nil {
+				if s := by[id]; s != nil {
+					s.terms |= bit
+				}
+			}
+		}
+		_ = rows.Close()
+		if pctx.Err() != nil {
+			return
+		}
+	}
+}
+
+// bm25Ranked is the videos best first: by how many of all's words they hold, then by score.
+// Each one's S is its score above every video holding fewer words (the word count's tier
+// over the best score), so an order by S (the phrase boost, the fusion) keeps it.
+func bm25Ranked(order []string, by map[string]*bm25Scored, all uint64) []savedVideo {
+	tier := func(s *bm25Scored) int { return bits.OnesCount64(s.terms & all) }
+	span := 0.0
+	for _, id := range order {
+		span = max(span, by[id].s)
+	}
+	span++
 	out := make([]savedVideo, 0, len(order))
 	for _, id := range order {
-		out = append(out, *by[id])
+		s := by[id]
+		out = append(out, savedVideo{V: id, S: s.s + float64(tier(s))*span, L: true})
 	}
 	sort.SliceStable(out, func(i, j int) bool {
 		if out[i].S != out[j].S {
@@ -321,13 +575,7 @@ func (h *Handler) runBM25Videos(ctx context.Context, q string, limit int, f Filt
 		}
 		return out[i].V < out[j].V
 	})
-	if len(out) > limit {
-		out = out[:limit]
-	}
-	if err := h.phraseBoost(ctx, q, out); err != nil {
-		return nil, err
-	}
-	return out, nil
+	return out
 }
 
 // phraseBoost lifts, among the first bm25PhraseTop videos, those a line of whose active
@@ -506,6 +754,26 @@ func (h *Handler) normalisedLines(ctx context.Context, q string, videoIDs []stri
 		return hits, counts, marks, true, nil
 	}
 	loose := looseStems(stems)
+	// a query with a content word: a line saying any of its words is one of the video's
+	// matches (its document was ranked by each word anywhere in it); one of stop words only:
+	// a line saying every word
+	anyWord := !stopOnly(q)
+	contains := func(s string, lexemes []string) bool {
+		if anyWord {
+			return containsAny(s, lexemes)
+		}
+		return containsAll(s, lexemes)
+	}
+	has := func(words, lexemes []string) (n, d int) {
+		if anyWord {
+			return hasAny(words, lexemes)
+		}
+		n = hasAll(words, lexemes)
+		if n > 0 {
+			d = len(lexemes)
+		}
+		return n, d
+	}
 	args := []any{}
 	rows, err := h.DB.QueryContext(pctx, `
 		SELECT s.id, t.video_id::text, s.start_sec, s.end_sec, s.text
@@ -531,13 +799,14 @@ func (h *Handler) normalisedLines(ctx context.Context, q string, videoIDs []stri
 		// most lines say none of it: a substring test on the folded line skips them before
 		// any word is split
 		folded := foldWord(l.hit.Snippet)
-		inExact := len(exact) > 0 && containsAll(folded, exact)
-		if !inExact && (len(loose) == 0 || !containsAll(folded, loose)) {
+		inExact := len(exact) > 0 && contains(folded, exact)
+		if !inExact && (len(loose) == 0 || !contains(folded, loose)) {
 			continue
 		}
 		l.words, l.norm = lineWords(l.hit.Snippet)
-		if n := hasAll(l.norm, exact); inExact && n > 0 {
-			l.hit.Score = exactLine + float64(n)
+		if n, d := has(l.norm, exact); inExact && n > 0 {
+			// the more of the query's words a line says, the higher; then the more often
+			l.hit.Score = exactLine*float64(d) + float64(n)
 			matched = append(matched, l)
 		} else {
 			// a word with punctuation in it (Qur'an, well-known, 2.0: one lexeme to the
@@ -551,13 +820,17 @@ func (h *Handler) normalisedLines(ctx context.Context, q string, videoIDs []stri
 	if err := rows.Err(); err != nil {
 		return late(err)
 	}
-	exactSet := map[string]bool{}
-	for _, e := range exact {
-		exactSet[e] = true
+	isExact := func(w string) bool {
+		for _, e := range exact {
+			if lexemeIn(w, e) {
+				return true
+			}
+		}
+		return false
 	}
 	for i := range matched {
 		for j, w := range matched[i].norm {
-			if exactSet[w] {
+			if isExact(w) {
 				marks[matched[i].hit.SegmentID] = append(marks[matched[i].hit.SegmentID], matched[i].words[j])
 			}
 		}
@@ -575,6 +848,11 @@ func (h *Handler) normalisedLines(ctx context.Context, q string, videoIDs []stri
 			byID[ids[i]] = &maybe[i]
 		}
 		args := []any{q}
+		// the line's match: every word (e, st), or, with a content word, any (eo, so)
+		e, st := "q.e", "q.st"
+		if anyWord {
+			e, st = "q.eo", "q.so"
+		}
 		rows, err := h.DB.QueryContext(pctx, `
 			WITH q AS (SELECT public.maktaba_query($1) AS e, public.maktaba_query_stem($1) AS st,
 			                  NULLIF(array_to_string(ARRAY(SELECT quote_literal(l)
@@ -582,14 +860,14 @@ func (h *Handler) normalisedLines(ctx context.Context, q string, videoIDs []stri
 			                  NULLIF(array_to_string(ARRAY(SELECT quote_literal(l)
 			                      FROM unnest(tsvector_to_array(public.maktaba_tsv_stem($1))) l), ' | '), '')::tsquery AS so)
 			SELECT s.id,
-			       CASE WHEN public.maktaba_tsv(s.text) @@ q.e
-			            THEN `+strconv.Itoa(exactLine)+` + ts_rank(public.maktaba_tsv(s.text), q.e)
-			            ELSE ts_rank(public.maktaba_tsv_stem(s.text), q.st) END,
+			       CASE WHEN public.maktaba_tsv(s.text) @@ `+e+`
+			            THEN `+strconv.Itoa(exactLine)+` + ts_rank(public.maktaba_tsv(s.text), `+e+`)
+			            ELSE ts_rank(public.maktaba_tsv_stem(s.text), `+st+`) END,
 			       ARRAY(SELECT w FROM regexp_split_to_table(s.text, '\s+') w
 			              WHERE w <> '' AND (public.maktaba_tsv(w) @@ q.eo OR public.maktaba_tsv_stem(w) @@ q.so))
 			  FROM q, transcript_segments s
 			 WHERE s.id IN (`+placeholders(ids, &args)+`)
-			   AND (public.maktaba_tsv(s.text) @@ q.e OR public.maktaba_tsv_stem(s.text) @@ q.st)`, args...)
+			   AND (public.maktaba_tsv(s.text) @@ `+e+` OR public.maktaba_tsv_stem(s.text) @@ `+st+`)`, args...)
 		if err != nil {
 			if !passageBudgetExpired(ctx, pctx) {
 				return late(err)
@@ -731,8 +1009,15 @@ func foldAccents(w string) string {
 	return strings.ToLower(w)
 }
 
-// hasAll counts the occurrences of the lexemes in words when each lexeme is among them,
-// and is 0 otherwise.
+// lexemeIn reports whether the line's normalised word w is the query's lexeme l, or one of
+// its longer forms: a word starting with it, for a lexeme of bm25PrefixMin letters or more
+// (pray: prayer, praying), as the documents were ranked (termForms).
+func lexemeIn(w, l string) bool {
+	return w == l || (strings.HasPrefix(w, l) && utf8.RuneCountInString(l) >= bm25PrefixMin)
+}
+
+// hasAll counts the occurrences of the lexemes in words (lexemeIn) when each lexeme is among
+// them, and is 0 otherwise.
 func hasAll(words, lexemes []string) int {
 	if len(lexemes) == 0 {
 		return 0
@@ -741,7 +1026,7 @@ func hasAll(words, lexemes []string) int {
 	for _, l := range lexemes {
 		c := 0
 		for _, w := range words {
-			if w == l {
+			if lexemeIn(w, l) {
 				c++
 			}
 		}
@@ -751,6 +1036,34 @@ func hasAll(words, lexemes []string) int {
 		n += c
 	}
 	return n
+}
+
+// hasAny counts the occurrences of the lexemes in words (lexemeIn), n, and how many of the
+// lexemes are among them, d.
+func hasAny(words, lexemes []string) (n, d int) {
+	for _, l := range lexemes {
+		c := 0
+		for _, w := range words {
+			if lexemeIn(w, l) {
+				c++
+			}
+		}
+		if c > 0 {
+			n += c
+			d++
+		}
+	}
+	return n, d
+}
+
+// containsAny reports whether a lexeme is a substring of s.
+func containsAny(s string, lexemes []string) bool {
+	for _, l := range lexemes {
+		if strings.Contains(s, l) {
+			return true
+		}
+	}
+	return false
 }
 
 // containsAll reports whether every lexeme is a substring of s (a stem is inside each of
