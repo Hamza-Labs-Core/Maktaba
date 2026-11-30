@@ -41,6 +41,12 @@ agent: claude-code
   --write`), and a new migration slot also raises the SchemaRev test floors in the API, the
   streaming node and the pipeline. The first push of #1807 failed `plugins / first-party` and
   `affected-tests` on these.
+- Changing a function's output, keeping its signature, is additive for the previous release's
+  code, but not for its tests that pin the old output. compat-prev ran v0.3.169's
+  `TestSlot0234UpAndDownOnPostgres`, which pins slot 0231's `stem_text`, and it failed. A
+  test-only patch in `tools/compat-prev/testfixes/below-schema-0240` fixes it. The same run's
+  tvchange `TestControllerGivesItsLockBackWhenItStops` failure was a flake: it passed 5 of 5
+  on the same database.
 
 ## Keep doing
 - Measure a stemming change against real vocabulary (read-only: the home's `search_terms`,
