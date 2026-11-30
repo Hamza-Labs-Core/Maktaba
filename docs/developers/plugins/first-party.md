@@ -219,6 +219,19 @@ A header with fewer checks than its comparisons need is stale, and `check` fails
 `sync` rewrites it. A read the parse tree cannot type gets its checks by hand in
 `statements.toml`, with its `reason`, as a write does.
 
+### The API's connections for statements
+
+The plugin API runs every plugin's statements on a pool of its own, apart from the API's
+(`api/internal/plugins/statements/pool.go`), so plugins can never take the connections logins and
+pages need. It holds at most 12 connections at once (kept between calls, running a statement or
+holding a transaction). One plugin holds at most two thirds of them (8): the rest are there for the
+other plugins, whose next call starts at once however long one plugin's statements run. A call
+of a plugin that holds its whole share waits up to 2 minutes for one of its own connections: the
+job slows down instead of failing. A call that finds all 12 busy waits up to 10 s, then fails
+as retryable (`503 plugin_database`, `DatabaseUnavailable` in the SDK), and the job is tried
+again. A freed connection goes to the waiting plugin that holds the fewest. The admin's health
+shows what each plugin holds (`plugin_relay.held_by_plugin`).
+
 ## Where a stage runs: the switch
 
 `job_stages.impl` says, per stage, `inproc` (the worker) or `plugin` (the runner). Each wave's

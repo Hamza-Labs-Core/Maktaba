@@ -3,6 +3,7 @@ package statements
 import (
 	"context"
 	"database/sql"
+	"reflect"
 	"testing"
 	"time"
 )
@@ -103,7 +104,7 @@ func TestRelayPluginsExhaustingTheirConnectionsLeaveTheAPIUsable(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			w := newWorld(t)
 			w.db.SetMaxOpenConns(5)
-			e := w.executor(t, own, Config{MaxConns: 3, SlotWait: 300 * time.Millisecond})
+			e := w.executor(t, own, Config{MaxConns: 3, PluginMax: 3, SlotWait: 300 * time.Millisecond})
 			sc := w.catalog()
 			for i := 0; i < 3; i++ {
 				begin(t, e, sc) // each holds a connection, as the incident's idle transactions did
@@ -307,7 +308,59 @@ func TestRelayACallAfterTheCommitIsRefused(t *testing.T) {
 		}
 		t.Fatalf("a call on the committed transaction: %v, want 409", ref)
 	}
-	if after := e.Stats(); after != before {
+	if after := e.Stats(); !reflect.DeepEqual(after, before) {
 		t.Fatalf("the refused call changed the connections: %+v, was %+v", after, before)
 	}
+}
+
+// One plugin whose statements run long (2026-11-29: the index stage's vector writes, 30 to
+// 100 s each, held 11 of the 12 connections) can't starve another of connections: the
+// other's call starts at once, and the busy plugin's calls past its share wait for its own
+// connections rather than fail.
+func TestRelayOneBusyPluginCannotStarveAnother(t *testing.T) {
+	w := newWorld(t)
+	e := w.executor(t, true, Config{MaxConns: 3, SlotWait: 300 * time.Millisecond, ShareWait: 30 * time.Second},
+		Statement{Name: "a.slow", Mode: "read", Scope: "catalog", Text: `SELECT pg_sleep(1.5)`})
+	if err := e.Register(w.b, []Statement{{Name: "b.origin", Mode: "read", Scope: "catalog",
+		Text: `SELECT current_setting('maktaba.origin') AS origin, current_user AS who`}}); err != nil {
+		t.Fatal(err)
+	}
+	if st := e.Stats(); st.PluginMax != 2 {
+		t.Fatalf("the default share of 3: %+v", st)
+	}
+	busy := w.catalog()
+	errs := make(chan *Error, 4)
+	for i := 0; i < 4; i++ {
+		go func() {
+			_, ref := e.Stmt(context.Background(), busy, Request{Name: "a.slow", Op: "fetch"})
+			errs <- ref
+		}()
+	}
+	eventually(t, "the busy plugin holds its share", func() bool {
+		st := e.Stats()
+		return st.HeldByPlugin[w.a] == 2 && st.Waiting == 2
+	})
+	other := w.catalog()
+	other.PluginID, other.Invocation = w.b, "inv_"+w.b
+	start := time.Now()
+	out, ref := e.Stmt(context.Background(), other, Request{Name: "b.origin", Op: "fetch"})
+	if ref != nil {
+		t.Fatalf("the other plugin's call while one is busy: %v", ref)
+	}
+	if d := time.Since(start); d > time.Second {
+		t.Fatalf("the other plugin's call waited %s", d)
+	}
+	if got := out.Rows[0][1]; got != Role(w.b) {
+		t.Fatalf("ran as %v", got)
+	}
+	if st := e.Stats(); st.HeldByPlugin[w.a] > 2 {
+		t.Fatalf("the busy plugin past its share: %+v", st)
+	}
+	// the busy plugin's four calls all succeed: the two past its share waited for its own
+	for i := 0; i < 4; i++ {
+		if ref := <-errs; ref != nil {
+			t.Fatalf("the busy plugin's call %d: %v", i, ref)
+		}
+	}
+	eventually(t, "nothing waits", func() bool { return e.Stats().Waiting == 0 })
 }
