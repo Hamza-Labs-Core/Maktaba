@@ -70,3 +70,14 @@ func TestDashboardOfflineMachinesFollowTheCluster(t *testing.T) {
 		t.Fatalf("names %v %v, want n1 named Attic", names, err)
 	}
 }
+
+// The cluster handler's copies are none while this home runs no cluster.Copies: a nil
+// interface, so its copy routes say copies_not_kept rather than call a nil keeper.
+func TestNoCopiesRunningIsNoKeeper(t *testing.T) {
+	if cluster.ActiveCopies() != nil {
+		t.Skip("a cluster.Copies runs in this test binary")
+	}
+	if k := activeCopies(); k != nil {
+		t.Fatalf("activeCopies() = %#v, want nil", k)
+	}
+}

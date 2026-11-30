@@ -751,6 +751,18 @@ describe("Machines admin page: the home's database", () => {
     },
   };
 
+  it("offers a full machine's Copy details, and none on a worker-only machine", async () => {
+    routesWith([
+      { ...baseNode, full_node: true },
+      { ...baseNode, id: "n2", name: "Attic PC", full_node: false },
+    ]);
+    renderPage();
+    const full = await screen.findByRole("article", { name: "Studio Mac" });
+    expect(within(full).getByTestId("copy-health")).toHaveTextContent("Copy details");
+    const worker = await screen.findByRole("article", { name: "Attic PC" });
+    expect(within(worker).queryByTestId("copy-health")).toBeNull();
+  });
+
   it("does not show it as healthy, says why, and opens its logs", async () => {
     routesWith([unreachable]);
     renderPage();
