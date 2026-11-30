@@ -115,12 +115,13 @@ jobs:
           $f "$POSTGRES_URL" "$POSTGRES_SHA256" "$d/postgresql-$POSTGRES_VERSION.tar.gz"
           $f "$PGVECTOR_URL" "$PGVECTOR_SHA256" "$d/pgvector-$PGVECTOR_VERSION.tar.gz"
           $f "$POSTGRES18_URL" "$POSTGRES18_SHA256" "$d/postgresql-$POSTGRES18_VERSION.tar.gz"
+          $f "$POSTGRES18_SRC_URL" "$POSTGRES18_SRC_SHA256" "$d/postgresql-$POSTGRES18_SRC_VERSION.tar.bz2"
           $f "$PGTEXTSEARCH_URL" "$PGTEXTSEARCH_SHA256" "$d/pg_textsearch-$PGTEXTSEARCH_VERSION.tar.gz"
           $f "$FFMPEG_URL" "$FFMPEG_SHA256" "$d/ffmpeg-$FFMPEG_VERSION.zip"
           $f "$FFPROBE_URL" "$FFPROBE_SHA256" "$d/ffprobe-$FFMPEG_VERSION.zip"
           $f "$PYTHON_URL" "$PYTHON_SHA256" "$d/cpython-$PYTHON_VERSION.tar.gz"
           $f "$OLLAMA_URL" "$OLLAMA_SHA256" "$d/ollama-$OLLAMA_VERSION-darwin.tgz"
-          keep=" postgresql-$POSTGRES_VERSION.tar.gz pgvector-$PGVECTOR_VERSION.tar.gz postgresql-$POSTGRES18_VERSION.tar.gz pg_textsearch-$PGTEXTSEARCH_VERSION.tar.gz ffmpeg-$FFMPEG_VERSION.zip ffprobe-$FFMPEG_VERSION.zip cpython-$PYTHON_VERSION.tar.gz ollama-$OLLAMA_VERSION-darwin.tgz "
+          keep=" postgresql-$POSTGRES_VERSION.tar.gz pgvector-$PGVECTOR_VERSION.tar.gz postgresql-$POSTGRES18_VERSION.tar.gz postgresql-$POSTGRES18_SRC_VERSION.tar.bz2 pg_textsearch-$PGTEXTSEARCH_VERSION.tar.gz ffmpeg-$FFMPEG_VERSION.zip ffprobe-$FFMPEG_VERSION.zip cpython-$PYTHON_VERSION.tar.gz ollama-$OLLAMA_VERSION-darwin.tgz "
           for x in "$d"/*; do
             case "$keep" in *" ${x##*/} "*) ;; *) echo "dropping ${x##*/} (no pin names it)"; rm -rf "$x" ;; esac
           done
@@ -148,7 +149,7 @@ jobs:
           shellcheck -x tools/release/mac-app/payload.sh tools/release/mac-app/check.sh tools/release/mac-app/build-app.sh \
             tools/release/mac-app/lib.sh tools/release/mac-app/pins-check.sh tools/release/mac-app/tauri-build.sh \
             tools/release/mac-app/tauri-build-check.sh tools/release/mac-app/stage.sh tools/release/mac-app/stage-check.sh \
-            tools/release/mac-app/check-dmg.sh tools/release/bundle-size/core-home.sh
+            tools/release/mac-app/check-dmg.sh tools/release/mac-app/postgres-server.sh tools/release/bundle-size/core-home.sh
 
       # dry run of the pins (pins.env complete) and the checked download, offline
       - name: Pins (dry run)
@@ -186,6 +187,24 @@ jobs:
           go test -tags integration -count=1 -timeout 15m -run '^(TestRealMajorUpgrade|TestRealPgTextsearchPreloaded)$' -v ./internal/pgbundle/ 2>&1 | tee "$RUNNER_TEMP/major.out"
           grep -q -- '--- PASS: TestRealMajorUpgrade' "$RUNNER_TEMP/major.out"
           grep -q -- '--- PASS: TestRealPgTextsearchPreloaded' "$RUNNER_TEMP/major.out"
+
+      # The payload's PostgreSQL 18 server (bin/postgres, built from source with
+      # tools/release/mac-app/postgres-patches) under an interposed open() that fails with EINTR,
+      # as macOS's does under vnode pressure: it survives interrupted WAL segment and relation
+      # file opens. The theseus-rs build's own bin/postgres, from the pinned archive, is the
+      # control: the same interposer must make it fail and PANIC, as the live home did.
+      - name: PostgreSQL 18 survives open() failing with EINTR (TestRealOpenEINTR)
+        working-directory: cmd/maktaba-server
+        run: |
+          set -euo pipefail
+          . ../../tools/release/mac-app/pins.env
+          tar -xzf "../../build/mac-app/downloads/postgresql-$POSTGRES18_VERSION.tar.gz" -C "$RUNNER_TEMP"
+          export MAKTABA_TEST_PG18_HOME="$GITHUB_WORKSPACE/build/mac-app/server/postgres-18"
+          export MAKTABA_TEST_PG18_UNPATCHED_POSTGRES="$RUNNER_TEMP/postgresql-$POSTGRES18_VERSION-aarch64-apple-darwin/bin/postgres"
+          go test -tags integration -count=1 -timeout 10m -run '^TestRealOpenEINTR$' -v ./internal/pgbundle/ 2>&1 | tee "$RUNNER_TEMP/eintr.out"
+          for t in 'TestRealOpenEINTR/patched' 'TestRealOpenEINTR/unpatched,_from_the_start' 'TestRealOpenEINTR/unpatched,_once_up'; do
+            grep -q -- "--- PASS: $t " "$RUNNER_TEMP/eintr.out" || { echo "::error::$t did not pass (skipped or failed)"; exit 1; }
+          done
 
       - name: Sizes
         if: always()
@@ -332,12 +351,13 @@ jobs:
           $f "$POSTGRES_URL" "$POSTGRES_SHA256" "$d/postgresql-$POSTGRES_VERSION.tar.gz"
           $f "$PGVECTOR_URL" "$PGVECTOR_SHA256" "$d/pgvector-$PGVECTOR_VERSION.tar.gz"
           $f "$POSTGRES18_URL" "$POSTGRES18_SHA256" "$d/postgresql-$POSTGRES18_VERSION.tar.gz"
+          $f "$POSTGRES18_SRC_URL" "$POSTGRES18_SRC_SHA256" "$d/postgresql-$POSTGRES18_SRC_VERSION.tar.bz2"
           $f "$PGTEXTSEARCH_URL" "$PGTEXTSEARCH_SHA256" "$d/pg_textsearch-$PGTEXTSEARCH_VERSION.tar.gz"
           $f "$FFMPEG_URL" "$FFMPEG_SHA256" "$d/ffmpeg-$FFMPEG_VERSION.zip"
           $f "$FFPROBE_URL" "$FFPROBE_SHA256" "$d/ffprobe-$FFMPEG_VERSION.zip"
           $f "$PYTHON_URL" "$PYTHON_SHA256" "$d/cpython-$PYTHON_VERSION.tar.gz"
           $f "$OLLAMA_URL" "$OLLAMA_SHA256" "$d/ollama-$OLLAMA_VERSION-darwin.tgz"
-          keep=" postgresql-$POSTGRES_VERSION.tar.gz pgvector-$PGVECTOR_VERSION.tar.gz postgresql-$POSTGRES18_VERSION.tar.gz pg_textsearch-$PGTEXTSEARCH_VERSION.tar.gz ffmpeg-$FFMPEG_VERSION.zip ffprobe-$FFMPEG_VERSION.zip cpython-$PYTHON_VERSION.tar.gz ollama-$OLLAMA_VERSION-darwin.tgz "
+          keep=" postgresql-$POSTGRES_VERSION.tar.gz pgvector-$PGVECTOR_VERSION.tar.gz postgresql-$POSTGRES18_VERSION.tar.gz postgresql-$POSTGRES18_SRC_VERSION.tar.bz2 pg_textsearch-$PGTEXTSEARCH_VERSION.tar.gz ffmpeg-$FFMPEG_VERSION.zip ffprobe-$FFMPEG_VERSION.zip cpython-$PYTHON_VERSION.tar.gz ollama-$OLLAMA_VERSION-darwin.tgz "
           for x in "$d"/*; do
             case "$keep" in *" ${x##*/} "*) ;; *) echo "dropping ${x##*/} (no pin names it)"; rm -rf "$x" ;; esac
           done
