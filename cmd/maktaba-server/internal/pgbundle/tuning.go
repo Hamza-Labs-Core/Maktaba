@@ -60,6 +60,9 @@ func Tuning(cfg config.Config, dir string) []string {
 		d := hostinfo.DefaultsFor(tier, hostinfo.Machine{Memory: hostinfo.Memory{LimitBytes: memoryLimit()}})
 		out = append(out, "shared_buffers="+d.SharedBuffers, "work_mem="+d.WorkMem,
 			"maintenance_work_mem="+d.MaintenanceWorkMem)
+		if d.EffectiveCacheSize != "" {
+			out = append(out, "effective_cache_size="+d.EffectiveCacheSize)
+		}
 		if rot, _ := DataRotational(cfg, dir); rot {
 			out = append(out, RotationalSettings...)
 		}

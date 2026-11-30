@@ -513,3 +513,110 @@ async def test_a_video_whose_library_was_merged_away_is_counted_in_its_new_one(
     assert (await _terms(db, new))["الصبر"] == ("الصبر", 1)
     d = await _doc(db, vid)
     assert d is not None and str(d["library_id"]) == str(new)
+
+
+# --- #1799's follow-up: concurrent jobs share the library's common words ---------------
+
+
+def _doc_of(vid: Any, lib: Any, body: str, *, title: str = "t") -> dict[str, Any]:
+    return {"video_id": str(vid), "library_id": str(lib), "language": "ar", "title": title,
+            "speakers": "", "body": body, "transcript_id": str(uuid4()),
+            "transcript_revision": 0, "doc_version": stage.KEYWORD_INDEX_VERSION}  # fmt: skip
+
+
+@pytest.mark.asyncio
+async def test_concurrent_jobs_count_exactly_and_hold_no_lock_while_the_client_waits(
+    db: Database, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """On the home (2026-11-29) keyword_index jobs sat idle in transaction for 15 to 50 s
+    after their search_terms upsert, and every other job waited on their common words.
+    Each statement here is followed by a wait of the client: no session may be left in a
+    transaction across it, and six jobs writing shared words at once count them exactly."""
+    if not is_pg(db):
+        pytest.skip("Postgres: SQLite has one writer")
+    import asyncio
+    from collections import Counter
+
+    import asyncpg  # type: ignore[import-untyped]  # no stubs ship with asyncpg
+
+    from maktaba_pipeline.search.terms import doc_terms
+
+    lib = await make_library(db)
+    common = "الصبر مفتاح الفرج والعلم نور "
+    docs = []
+    for i in range(18):
+        vid = await make_video(db, lib, title=f"t{i}", filename=f"v{i}.mp4")
+        docs.append(_doc_of(vid, lib, common * 3 + f"كلمة{i} " * 2 + ("خاص " if i % 2 else "")))
+    mon = await asyncpg.connect(db._dsn)
+    open_tx: list[int] = []
+    one = asyncio.Lock()
+    real_execute, real_fetchrow = Database.execute, Database.fetchrow
+
+    async def wait_after(result: Any) -> Any:
+        await asyncio.sleep(0.02)
+        async with one:
+            open_tx.append(await mon.fetchval(
+            "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database()"
+                " AND state LIKE 'idle in transaction%' AND pid <> pg_backend_pid()"))  # fmt: skip
+        return result
+
+    async def execute(self: Database, sql: str, *a: Any) -> Any:
+        return await wait_after(await real_execute(self, sql, *a))
+
+    async def fetchrow(self: Database, sql: str, *a: Any) -> Any:
+        return await wait_after(await real_fetchrow(self, sql, *a))
+
+    monkeypatch.setattr(Database, "execute", execute)
+    monkeypatch.setattr(Database, "fetchrow", fetchrow)
+    try:
+
+        async def job(k: int) -> None:
+            for d in docs[k::6]:
+                await stage._write(db, d)
+
+        await asyncio.gather(*(job(k) for k in range(6)))
+        # half of them lose their transcript: their words leave the counts
+        await asyncio.gather(*(stage._drop(db, d["video_id"]) for d in docs[::2]))
+    finally:
+        monkeypatch.setattr(Database, "execute", real_execute)
+        monkeypatch.setattr(Database, "fetchrow", real_fetchrow)
+        await mon.close()
+    assert open_tx and max(open_tx) == 0, open_tx
+    want: Counter[str] = Counter()
+    for d in docs[1::2]:
+        want.update(doc_terms(d["title"], d["speakers"], d["body"]).keys())
+    got = {k: n for k, (_, n) in (await _terms(db, lib)).items()}
+    assert got == dict(want)
+    assert "خاص" in got and not any(f"كلمه{i}" in got for i in range(0, 18, 2))
+
+
+@pytest.mark.asyncio
+async def test_a_document_changed_while_it_is_written_is_read_again(
+    db: Database, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The write changes the document only while it is the version read (Postgres): a job
+    that wrote it in between makes the write read it again, so the counts moved are the
+    ones of the document it replaces."""
+    if not is_pg(db):
+        pytest.skip("Postgres")
+    lib = await make_library(db)
+    vid = await make_video(db, lib, title="t", filename="t.mp4")
+    await stage._write(db, _doc_of(vid, lib, "الصبر جميل"))
+    real = stage._deltas
+    calls = 0
+
+    async def racing(db_: Any, old: Any, doc: Any) -> Any:
+        nonlocal calls
+        calls += 1
+        out = await real(db_, old, doc)
+        if calls == 1:  # another job writes the document after this one read it
+            monkeypatch.setattr(stage, "_deltas", real)
+            await stage._write(db, _doc_of(vid, lib, "المصيبة عظيمة"))
+            monkeypatch.setattr(stage, "_deltas", racing)
+        return out
+
+    monkeypatch.setattr(stage, "_deltas", racing)
+    await stage._write(db, _doc_of(vid, lib, "الفرج قريب"))
+    t = await _terms(db, lib)
+    assert {k: n for k, (_, n) in t.items()} == {"الفرج": 1, "قريب": 1}, t
+    assert calls == 2

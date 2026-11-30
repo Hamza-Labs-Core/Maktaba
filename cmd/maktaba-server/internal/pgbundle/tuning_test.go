@@ -46,7 +46,8 @@ func TestTuningByTier(t *testing.T) {
 		t.Errorf("standard: %v", got)
 	}
 	cfg.Server.Tier = "strong"
-	if got := Tuning(cfg, "/d"); !slices.Contains(got, "shared_buffers=4096MB") || !slices.Contains(got, "maintenance_work_mem=256MB") {
+	if got := Tuning(cfg, "/d"); !slices.Contains(got, "shared_buffers=8192MB") || !slices.Contains(got, "maintenance_work_mem=256MB") ||
+		!slices.Contains(got, "effective_cache_size=16384MB") {
 		t.Errorf("strong on 32 GB: %v", got)
 	}
 	cfg.Server.Tier = ""
