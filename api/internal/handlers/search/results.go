@@ -1166,9 +1166,6 @@ func (h *Handler) passagesOf(ctx context.Context, rn *run, videoIDs []string, pe
 			for seg, m := range m2 {
 				marks[seg] = m
 			}
-			if isSQLite(h.DB) {
-				marks = sqliteMarks(rn.Q, fts)
-			}
 		}
 	}
 	want := map[string]bool{}
@@ -1251,7 +1248,15 @@ func (h *Handler) keywordLines(ctx context.Context, rn *run, q string, videoIDs 
 	// lines ran past their budget (a loaded home: every page). Its lines are matched as
 	// broadly as its document was (lineQuery): a line need not say every word.
 	fts, counts, err := h.ftsPassages(ctx, q, videoIDs, perVideo, rn.hasLines())
-	return fts, counts, nil, err
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	// SQLite matches a line by a substring: the words holding it are marked (sqliteMarks)
+	var marks map[int64][]string
+	if isSQLite(h.DB) {
+		marks = sqliteMarks(q, fts)
+	}
+	return fts, counts, marks, nil
 }
 
 // hasLines reports whether a video of the search was ranked by its search document
