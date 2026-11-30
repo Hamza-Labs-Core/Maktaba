@@ -1,7 +1,7 @@
 // The store's Worker `store-web` (story 54.15 §1): plugins.maktaba.tv — the store API (/v1/…),
 // accounts, the developer console (static assets), linking a home (/link) and the admin and
-// review pages (/admin). Every id below is a placeholder until the owner creates the
-// resources (store/README.md, "Going live"); secrets are never in this file.
+// review pages (/admin). The D1 ids are the store's databases on the Maktaba account (created
+// 2026-11-30, store/README.md "Going live" step 4); secrets are never in this file.
 {
   "name": "store-web",
   "main": "web/index.ts",
@@ -38,25 +38,25 @@
     {
       "binding": "DB_ACCOUNTS",
       "database_name": "store-accounts",
-      "database_id": "00000000-0000-0000-0000-000000000001",
+      "database_id": "bb5ffeb6-bd63-42fd-95ef-4a37a910be6a",
       "migrations_dir": "migrations/accounts",
     },
     {
       "binding": "DB_CATALOG",
       "database_name": "store-catalog",
-      "database_id": "00000000-0000-0000-0000-000000000002",
+      "database_id": "2fa54a01-9a4f-4752-8370-b5a9435682e5",
       "migrations_dir": "migrations/catalog",
     },
     {
       "binding": "DB_INSTALLS",
       "database_name": "store-installs",
-      "database_id": "00000000-0000-0000-0000-000000000003",
+      "database_id": "e5fe32df-95dd-43bb-92b8-c249b353c3c4",
       "migrations_dir": "migrations/installs",
     },
     {
       "binding": "DB_COMMERCE",
       "database_name": "store-commerce",
-      "database_id": "00000000-0000-0000-0000-000000000004",
+      "database_id": "e8cd50e7-9259-49f1-8dd9-c78c9e53af11",
       "migrations_dir": "migrations/commerce",
     },
   ],

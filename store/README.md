@@ -24,7 +24,8 @@ recompute it, and no real build trusts one (`TestTheCommittedRootListsNoTestKey`
 
 ## Going live: what the owner does
 
-Nothing below has been done. The code ships dark: the committed root
+Done so far (2026-11-30): step 4's D1 databases, R2 buckets and queues exist and their ids are
+in `wrangler.jsonc`. Nothing else below has been done. The code ships dark: the committed root
 (`shared/plugins/plugins-root.json`) holds no keys, so no home accepts any store signature, and
 every plugin file is Unreviewed until these steps are done.
 
