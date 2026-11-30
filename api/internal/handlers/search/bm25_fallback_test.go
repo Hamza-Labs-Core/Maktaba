@@ -11,6 +11,8 @@ import (
 	"testing"
 )
 
+// The lines Postgres decides (another form of a word too short to count its longer words:
+// art, not arts) stand as far as the budget went.
 func TestNormalisedLinesPostgresBudgetFallback(t *testing.T) {
 	for _, tc := range []struct {
 		name string
@@ -25,7 +27,7 @@ func TestNormalisedLinesPostgresBudgetFallback(t *testing.T) {
 			db := sql.OpenDB(conn)
 			defer db.Close()
 			h := &Handler{DB: db}
-			hits, counts, marks, ok, err := h.normalisedLines(context.Background(), "test", []string{"video"}, 10)
+			hits, counts, marks, ok, err := h.normalisedLines(context.Background(), "art", []string{"video"}, 10)
 			if err != nil || !ok || !conn.stalled || counts["video"] != len(tc.ids) {
 				t.Fatalf("hits=%v counts=%v marks=%v ok=%v err=%v stalled=%v", hits, counts, marks, ok, err, conn.stalled)
 			}
@@ -33,9 +35,9 @@ func TestNormalisedLinesPostgresBudgetFallback(t *testing.T) {
 			for _, hit := range hits["video"] {
 				got = append(got, hit.SegmentID)
 			}
-			wantMarks := map[int64][]string{1: {"test"}}
+			wantMarks := map[int64][]string{1: {"art"}}
 			if tc.name == "partial" {
-				wantMarks[2] = []string{"testing"}
+				wantMarks[2] = []string{"arts"}
 			}
 			if !reflect.DeepEqual(got, tc.ids) || !reflect.DeepEqual(marks, wantMarks) {
 				t.Fatalf("IDs=%v marks=%v, want %v and %v", got, marks, tc.ids, wantMarks)
@@ -58,12 +60,12 @@ func (c *passageTestConn) Begin() (driver.Tx, error)                    { return
 func (c *passageTestConn) QueryContext(ctx context.Context, query string, _ []driver.NamedValue) (driver.Rows, error) {
 	switch {
 	case strings.Contains(query, "SELECT tsvector_to_array"):
-		return &passageTestRows{width: 2, values: [][]driver.Value{{"{test}", "{test}"}}}, nil
+		return &passageTestRows{width: 2, values: [][]driver.Value{{"{art}", "{art}"}}}, nil
 	case strings.Contains(query, "FROM transcripts"):
 		return &passageTestRows{width: 5, values: [][]driver.Value{
-			{int64(1), "video", 0.0, 1.0, "test"},
-			{int64(2), "video", 1.0, 2.0, "testing"},
-			{int64(3), "video", 2.0, 3.0, "tested"},
+			{int64(1), "video", 0.0, 1.0, "art"},
+			{int64(2), "video", 1.0, 2.0, "arts"},
+			{int64(3), "video", 2.0, 3.0, "arted"},
 		}}, nil
 	case strings.Contains(query, "FROM q, transcript_segments"):
 		wait := func() error {
@@ -78,11 +80,11 @@ func (c *passageTestConn) QueryContext(ctx context.Context, query string, _ []dr
 			return &passageTestRows{width: 3, after: func(dest []driver.Value) error {
 				_ = wait()
 				// Next delivers a row, so Scan observes either cancellation or the bad ID.
-				copy(dest, []driver.Value{"invalid ID", 0.1, "{testing}"})
+				copy(dest, []driver.Value{"invalid ID", 0.1, "{arts}"})
 				return nil
 			}}, nil
 		case "partial":
-			return &passageTestRows{width: 3, values: [][]driver.Value{{int64(2), 0.1, "{testing}"}},
+			return &passageTestRows{width: 3, values: [][]driver.Value{{int64(2), 0.1, "{arts}"}},
 				after: func([]driver.Value) error { return wait() }}, nil
 		}
 	}

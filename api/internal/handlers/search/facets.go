@@ -374,11 +374,13 @@ func (h *Handler) countAllMatches(ctx context.Context, rn *run, q string) (map[s
 		// this epic replaced. Past the cap the order is that of the lines read.
 		args = []any{q}
 		in := placeholders(ids, &args)
+		args = append(args, contentQuery(q))
+		content := "$" + strconv.Itoa(len(args))
 		args = append(args, ftsCandidates)
 		query = `SELECT m.video_id::text, count(*) FROM (
 				SELECT t.video_id FROM transcript_segments s
 				JOIN transcripts t ON t.id = s.transcript_id AND t.is_active
-				WHERE s.search_tsv @@ ` + lineQuery(true, false) + ` AND t.video_id IN (` + in + `)
+				WHERE s.search_tsv @@ ` + lineQuery(true, false, content, !stopOnly(q)) + ` AND t.video_id IN (` + in + `)
 				LIMIT $` + strconv.Itoa(len(args)) + `
 			) m GROUP BY m.video_id`
 	}
