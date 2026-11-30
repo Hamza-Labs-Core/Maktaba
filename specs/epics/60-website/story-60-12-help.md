@@ -93,6 +93,10 @@ with a table) and every topic on deploy.
 | `help.related` | Related topics | مواضيع ذات صلة |
 | `help.filter` | Find a topic | البحث عن موضوع |
 | `help.noMatch` | No topic matches. Try a shorter word. | لا موضوع يطابق ما كتبتم. جرّبوا كلمة أقصر. |
+| `help.messages` | Messages | الرسائل |
+| `help.messagesCard` | Messages and what they mean | الرسائل ومعانيها |
+| `help.messagesLine` | Look up a message Maktaba showed you: what it means, and what you can do. | ابحثوا عن رسالة عرضها عليكم برنامج مكتبة: ما معناها، وما الذي يمكنكم فعله. |
+| `help.aboutThis` | Messages about this | رسائل عن هذا الموضوع |
 
 The Arabic addresses the household in the plural and names the product «مكتبة», as the rest of
 the site does.

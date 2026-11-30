@@ -858,10 +858,36 @@ kbd {
 
 /* ---------------------------------------------------------------- the problem page */
 
+/* The trail above a page in Help (Help › Messages › the message): links in the muted colour, the
+   page itself last in the text colour, the separators pointing onward (they mirror in Arabic). */
 .crumbs {
   margin: 0 0 var(--spacing-4);
   font-size: var(--fs-small);
   line-height: var(--lh-small);
+}
+
+.crumbs ol {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--spacing-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.crumbs li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-1);
+  min-block-size: 32px;
+  color: var(--color-semantic-muted);
+}
+
+.crumbs li svg {
+  inline-size: 16px;
+  block-size: 16px;
+  flex: none;
 }
 
 .crumbs a {
@@ -870,6 +896,10 @@ kbd {
   gap: var(--spacing-1);
   min-block-size: 32px;
   color: var(--color-semantic-muted);
+}
+
+.crumbs [aria-current="page"] {
+  color: var(--color-semantic-fg);
 }
 
 .who {

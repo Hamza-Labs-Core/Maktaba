@@ -157,8 +157,9 @@ describe("the built site (dist/)", () => {
       "legal/terms/index.html",
       "404.html",
     ];
+    // the messages are part of Help: Help is their nav item (they have none of their own)
     const current: Record<string, string | null> = {
-      problems: "/problems/",
+      problems: "/help/",
       legal: null,
       "404.html": null,
     };
@@ -184,6 +185,69 @@ describe("the built site (dist/)", () => {
         // part A's mark (an <img>) is gone
         expect(html, rel).not.toMatch(/<a class="mark"[^>]*><img /);
       }
+  });
+
+  it("Messages are part of Help: no page's nav has a Messages item; Help is current on every message", () => {
+    const pages: string[] = [];
+    const walk = (dir: string) => {
+      for (const f of fs.readdirSync(dir, { withFileTypes: true })) {
+        const p = path.join(dir, f.name);
+        if (f.isDirectory()) walk(p);
+        else if (f.name.endsWith(".html")) pages.push(path.relative(DIST, p));
+      }
+    };
+    walk(DIST);
+    let navs = 0;
+    for (const rel of pages) {
+      const html = read(rel);
+      const at = html.indexOf('<nav class="nav" id="site-nav"');
+      if (at < 0) continue;
+      navs++;
+      const nav = html.slice(at, html.indexOf("</nav>", at));
+      expect(nav, rel).not.toMatch(/href="(\/ar)?\/problems\//);
+      expect(nav, rel).not.toMatch(/>(Messages|الرسائل)</);
+      if (/^(ar\/)?problems\//.test(rel)) {
+        const pre = rel.startsWith("ar/") ? "/ar" : "";
+        expect(nav, rel).toContain(`<a href="${pre}/help/" aria-current="page">`);
+      }
+    }
+    expect(navs).toBeGreaterThan(700);
+  });
+
+  it("every message's page is still at its problem type URI's path, with the trail Help › Messages › it", () => {
+    const reg = JSON.parse(fs.readFileSync(path.join(REPO, "shared/api/problems.json"), "utf8"));
+    expect(reg.base).toBe("https://maktaba.tv/problems/");
+    for (const e of reg.problems as { slug: string; title: Record<string, string> }[])
+      for (const lang of ["en", "ar"]) {
+        const pre = lang === "ar" ? "ar/" : "";
+        const rel = `${pre}problems/${e.slug}/index.html`;
+        expect(fs.existsSync(path.join(DIST, rel)), rel).toBe(true);
+      }
+    for (const [rel, help, messages] of [
+      ["problems/access-denied/index.html", '"/help/">Help<', '"/problems/">Messages<'],
+      ["ar/problems/access-denied/index.html", '"/ar/help/">المساعدة<', '"/ar/problems/">الرسائل<'],
+    ]) {
+      const html = read(rel);
+      const trail = html.match(/<nav class="crumbs"[^]*?<\/nav>/)?.[0] ?? "";
+      expect(trail, rel).toContain(help);
+      expect(trail, rel).toContain(messages);
+      expect(trail, rel).toMatch(/<span aria-current="page">[^<]+<\/span>/);
+      expect(html, rel).toContain('"@type":"BreadcrumbList"');
+    }
+    for (const [rel, lead] of [
+      ["problems/index.html", '<a href="/help/">Help</a>'],
+      ["ar/problems/index.html", '<a href="/ar/help/">المساعدة</a>'],
+    ]) {
+      expect(read(rel), rel).toMatch(/<title>[^<]+ · (Help|المساعدة) · (Maktaba|مكتبة)<\/title>/);
+      expect(read(rel), rel).toContain(lead);
+    }
+    // the help hub links the messages
+    expect(read("help/index.html")).toContain(
+      '<a href="/problems/"><strong>Messages and what they mean</strong>'
+    );
+    expect(read("ar/help/index.html")).toContain(
+      '<a href="/ar/problems/"><strong>الرسائل ومعانيها</strong>'
+    );
   });
 
   it("Phase 3: every page in part B's shell has part B's social card, and the install guides keep theirs", () => {
