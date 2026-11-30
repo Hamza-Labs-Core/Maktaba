@@ -20,6 +20,7 @@ import {
   renderProblem,
   T,
   topicLinks,
+  trailOf,
 } from "./problems.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -103,16 +104,22 @@ test("T09: identifiers in a text are code; a plain word that is also a slug stay
   assert.equal(marksCode("<b>", known), "&lt;b&gt;");
 });
 
-test("a page has every section: the way back, title, who, means, do, who helps, details", () => {
+test("a page has every section: the trail, title, who, means, do, who helps, details", () => {
   for (const lang of ["en", "ar"]) {
     const t = T[lang];
     const html = renderProblem(problemDoc(entry(), lang));
     const prefix = lang === "ar" ? "/ar" : "";
+    // Help › Messages › the message: the messages are part of Help
+    const sep = '<svg class="dir-icon" data-mirror [^>]*>.*?</svg>';
     assert.match(
       html,
       new RegExp(
-        `<a href="${prefix}/problems/"><svg class="dir-icon" data-mirror [^>]*>.*?</svg>${t.crumbs}</a>`
-      )
+        `<nav class="crumbs" aria-label="${lang === "ar" ? "مسار التنقل" : "Breadcrumb"}"><ol>` +
+          `<li><a href="${prefix}/help/">${t.help}</a></li>` +
+          `<li>${sep}<a href="${prefix}/problems/">${t.crumbs}</a></li>` +
+          `<li>${sep}<span aria-current="page">${entry().title[lang]}</span></li></ol></nav>`
+      ),
+      lang
     );
     assert.match(html, /<h1>[^<]+<\/h1>/);
     assert.match(
@@ -162,7 +169,28 @@ test("related pages appear only when the page they name is built", () => {
   assert.ok(
     some.includes('<a href="/install/troubleshooting/#port-in-use">Install troubleshooting</a>')
   );
-  assert.doesNotMatch(some, /\/help\//);
+  // no help topic among the related pages (the trail links Help itself)
+  assert.doesNotMatch(some, /\/help\/users\//);
+});
+
+test("the trail: Help › Messages on the index, Help › Messages › the message on a page", () => {
+  assert.deepEqual(trailOf("en"), [{ text: "Help", href: "/help/" }, { text: "Messages" }]);
+  assert.deepEqual(trailOf("ar", "عنوان"), [
+    { text: "المساعدة", href: "/help/" },
+    { text: "الرسائل", href: "/problems/" },
+    { text: "عنوان" },
+  ]);
+  for (const lang of ["en", "ar"]) {
+    const pre = lang === "ar" ? "/ar" : "";
+    const html = renderIndex(indexDoc([entry()], lang));
+    assert.ok(
+      html.includes(
+        `<li><a href="${pre}/help/">${T[lang].help}</a></li><li><svg class="dir-icon" data-mirror`
+      ),
+      lang
+    );
+    assert.match(html, new RegExp(`<span aria-current="page">${T[lang].crumbs}</span>`), lang);
+  }
 });
 
 test("the index groups by area in AREAS' order, sorts by title, and leaves empty areas out", () => {
@@ -213,8 +241,22 @@ test("every slug of the registry has both pages, each with every section, and bo
       const out = `${lang === "ar" ? "ar/" : ""}problems/${e.slug}/index.html`;
       const p = pages.find((x) => x.out === out);
       assert.ok(p, `${out} is built`);
-      assert.equal(p.title, e.title[lang]);
+      // the title names Help; the address is the API's problem `type` URI, unchanged
+      assert.equal(p.title, `${e.title[lang]} · ${T[lang].help} · ${T[lang].site}`);
       assert.equal(p.path, `/problems/${e.slug}/`);
+      assert.equal(`https://maktaba.tv${p.path.slice(0, -1)}`, `${BASE}${e.slug}`);
+      // the trail as structured data: Help, Messages, the page, each at its address
+      const ld = JSON.parse(p.head.match(/<script type="application\/ld\+json">(.*)<\/script>/)[1]);
+      const pre = lang === "ar" ? "/ar" : "";
+      assert.equal(ld["@type"], "BreadcrumbList");
+      assert.deepEqual(
+        ld.itemListElement.map((i) => [i.position, i.name, i.item]),
+        [
+          [1, T[lang].help, `https://maktaba.tv${pre}/help/`],
+          [2, T[lang].crumbs, `https://maktaba.tv${pre}/problems/`],
+          [3, e.title[lang], `https://maktaba.tv${pre}/problems/${e.slug}/`],
+        ]
+      );
       for (const id of ["means", "do", "who-helps", "details-title"])
         assert.ok(p.body.includes(`id="${id}"`), `${out}: #${id}`);
       assert.ok(p.body.includes(`data-problem="${e.slug}"`), out);
@@ -222,7 +264,15 @@ test("every slug of the registry has both pages, each with every section, and bo
   // each index lists every entry once
   for (const lang of ["en", "ar"]) {
     const idx = pages.find((p) => p.out === `${lang === "ar" ? "ar/" : ""}problems/index.html`);
-    const links = [...idx.body.matchAll(/<li><a href="([^"]+)"/g)].map((m) => m[1]);
+    assert.equal(
+      idx.title,
+      lang === "ar"
+        ? "الرسائل ومعانيها · المساعدة · مكتبة"
+        : "Messages and what they mean · Help · Maktaba"
+    );
+    const links = [...idx.body.matchAll(/<li><a href="((?:\/ar)?\/problems\/[^"]+)"/g)].map(
+      (m) => m[1]
+    );
     assert.equal(links.length, REG.problems.length, lang);
     assert.equal(new Set(links).size, REG.problems.length, lang);
   }

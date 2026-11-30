@@ -208,6 +208,8 @@ export const ICONS = {
     '<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/>'
   ),
   search: svg('<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/>'),
+  // a breadcrumb's separator: points onward, so it mirrors on an Arabic page
+  crumb: svg('<path d="M9 6l6 6-6 6"/>', true),
   person: svg(
     '<circle cx="12" cy="8" r="3.5"/><path d="M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5"/>'
   ),
@@ -231,7 +233,7 @@ export const T = {
     skip: "Skip to the page",
     menu: "Menu",
     nav: "Main",
-    messages: "Messages",
+    help: "Help",
     download: "Download",
     other: { lang: "ar", dir: "rtl", label: "العربية" },
     footerAbout:
@@ -278,7 +280,7 @@ export const T = {
     skip: "الانتقال إلى محتوى الصفحة",
     menu: "القائمة",
     nav: "الرئيسية",
-    messages: "الرسائل",
+    help: "المساعدة",
     download: "التنزيل",
     other: { lang: "en", dir: "ltr", label: "English" },
     footerAbout:
@@ -327,7 +329,6 @@ export const T = {
  * links instead (bLinks). */
 export const T_B = {
   en: {
-    help: "Help",
     homeName: "Maktaba, home",
     footerAbout:
       "Maktaba keeps a household’s films and series on its own computer, and plays them on every screen at home, in Arabic and English. Free and open source, under the MIT licence.",
@@ -364,7 +365,6 @@ export const T_B = {
     ],
   },
   ar: {
-    help: "المساعدة",
     homeName: "مكتبة، الصفحة الرئيسية",
     footerAbout:
       "يحفظ برنامج مكتبة أفلام البيت ومسلسلاته على حاسوبه الخاص، ويعرضها على كل شاشة فيه، بالعربية والإنجليزية. وهو برنامج حرّ مفتوح المصدر برخصة MIT.",
@@ -451,8 +451,9 @@ export function currentOf(sitePath) {
   const en = sitePath.replace(/^\/ar(?=\/)/, "");
   // an install guide belongs to Download: the one page that lists every guide (60.05, 60.11)
   if (en === "/download/" || en.startsWith("/install/")) return "download";
-  if (en.startsWith("/problems/")) return "messages";
-  if (en.startsWith("/help/")) return "help";
+  // the messages (/problems/, 60.06) are part of Help: the nav has no item of their own, and
+  // their addresses stay where the API's problem `type` URIs point
+  if (en.startsWith("/help/") || en.startsWith("/problems/")) return "help";
   return null;
 }
 
@@ -479,7 +480,7 @@ export function header(lang, sitePath, { skipTo = "main", variant = "a", links =
     <nav class="nav" id="site-nav" aria-label="${esc(t.nav)}">
       <ul>
         ${item("download", "/download/")}
-        ${item("messages", "/problems/")}
+        ${item("help", HELP)}
       </ul>
     </nav>
     <a id="lang-switch" class="lang-switch" href="${switchHref(lang, sitePath)}" hreflang="${o.lang}" lang="${o.lang}" dir="${o.dir}">${ICONS.lang}<span>${esc(o.label)}</span></a>
@@ -488,9 +489,9 @@ export function header(lang, sitePath, { skipTo = "main", variant = "a", links =
 </header>${hint(lang, sitePath)}`;
 }
 
-/** Part B's header (design/README.md, part B): the single-script lockup, then the Phase 2 nav
- * (Download, Help, Messages: the install guides are reached from Download, 60.05), the language
- * switch and the Menu button. */
+/** Part B's header (design/README.md, part B): the single-script lockup, then the nav
+ * (Download and Help: the install guides are reached from Download, 60.05, and the messages from
+ * Help), the language switch and the Menu button. */
 function headerB(lang, sitePath, links) {
   const t = { ...T[lang], ...T_B[lang] };
   const o = t.other;
@@ -508,7 +509,6 @@ ${SPRITE}
       <ul>
         ${item("download", links.download)}
         ${item("help", links.help)}
-        ${item("messages", "/problems/")}
       </ul>
     </nav>
     <a id="lang-switch" class="lang-switch" href="${switchHref(lang, sitePath)}" hreflang="${o.lang}" lang="${o.lang}" dir="${o.dir}">${ICONS.lang}<span>${esc(o.label)}</span></a>
@@ -597,6 +597,40 @@ export function steps(items) {
   return `<ol class="steps">
 ${items.map((s) => `  <li><h3>${esc(s.title)}</h3>${s.html}</li>`).join("\n")}
 </ol>`;
+}
+
+// ---- breadcrumbs ---------------------------------------------------------------------------------
+// Where a page sits in Help: Help › Messages › <message> on a problem page, Help › <topic> on a
+// help topic. The trail reads in the page's direction (the separators mirror on an Arabic page);
+// the last item is the page itself (aria-current="page"), not a link. The same trail goes to
+// search engines as a schema.org BreadcrumbList (breadcrumbJsonLd).
+
+const CRUMBS_NAME = { en: "Breadcrumb", ar: "مسار التنقل" };
+
+/** The trail: `items` [{ text, href }] from the top, the last without href (the page). An href
+ * is an English site path; it is drawn in the page's language. */
+export function crumbs(lang, items) {
+  const li = items.map(
+    ({ text, href }, i) =>
+      `<li>${i ? ICONS.crumb : ""}${href ? `<a href="${local(lang, href)}">${esc(text)}</a>` : `<span aria-current="page">${esc(text)}</span>`}</li>`
+  );
+  return `<nav class="crumbs" aria-label="${CRUMBS_NAME[lang]}"><ol>${li.join("")}</ol></nav>`;
+}
+
+/** The trail as structured data: every item with its absolute address, the last being `here`
+ * (the page's English path), in the page's language. */
+export function breadcrumbJsonLd(lang, items, here) {
+  const data = {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    itemListElement: items.map(({ text, href }, i) => ({
+      "@type": "ListItem",
+      position: i + 1,
+      name: text,
+      item: `${ORIGIN}${inLang(lang, href ?? here)}`,
+    })),
+  };
+  return `<script type="application/ld+json">${JSON.stringify(data).replace(/</g, "\\u003c")}</script>`;
 }
 
 // ---- the document -----------------------------------------------------------------------------
