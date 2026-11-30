@@ -63,6 +63,9 @@ type Handler struct {
 	// HostLoad is the load of the machine this server runs on (false: not readable
 	// here); nil: no "This machine's load" item.
 	HostLoad func(ctx context.Context) (hostload.State, bool)
+	// Disks are the data disk and the startup disk to check for space (Disks); nil: no
+	// disk items.
+	Disks func() []Disk
 	// UpdateState reads the update check's state (tests); nil reads app_settings.
 	UpdateState func(ctx context.Context) (updates.State, bool)
 	// PluginStages answers the stages set to run as plugins (tests); nil reads job_stages.

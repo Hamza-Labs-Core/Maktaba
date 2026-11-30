@@ -175,12 +175,85 @@ func DefaultsFor(t Tier, m Machine) Defaults {
 const StrongSharedBuffersMaxMB = 32 << 10
 
 // StrongSharedBuffers is 25% of the memory limit, at most StrongSharedBuffersMaxMB, in MB
-// ("24576MB" on 96 GB); an unknown limit gives Postgres's own default ("128MB").
-func StrongSharedBuffers(limit uint64) string {
+// ("24576MB" on 96 GB); an unknown limit gives Postgres's own default ("128MB"). It counts
+// no other heavy service: StrongSharedBuffersBeside does.
+func StrongSharedBuffers(limit uint64) string { return StrongSharedBuffersBeside(limit, Services{}) }
+
+// StrongEffectiveCacheSize is half the memory limit, in MB: what the planner assumes
+// shared_buffers and the operating system's cache hold together (Postgres's 4 GB default
+// undercounts a large machine). An unknown limit leaves Postgres's own ("").
+func StrongEffectiveCacheSize(limit uint64) string {
+	return StrongEffectiveCacheSizeBeside(limit, Services{})
+}
+
+// Services are the machine's other heavy, long-lived memory users that Postgres shares it
+// with: the bundled language model server, the speech workers, and the search index's
+// worker (its embedding model). Each holds its memory for as long as it runs, beside
+// Postgres's shared_buffers, which is held from the server's start to its stop.
+type Services struct {
+	// LLM: the bundled Ollama runs here (not off, no [llm] url elsewhere).
+	LLM bool `json:"llm"`
+	// SpeechWorkers run speech to text, each holding a model of SpeechWorkerMB (the main
+	// worker's own transcription is not counted: it shares the main worker's memory).
+	SpeechWorkers  int `json:"speech_workers"`
+	SpeechWorkerMB int `json:"speech_worker_mb"`
+	// IndexWorker: the search index runs in a worker of its own, with the embedding model.
+	IndexWorker bool `json:"index_worker"`
+}
+
+// What each service is counted at: what it holds while it works, not its worst case.
+//   - LLMReserveMB: Ollama with qwen2.5:7b (the default model) loaded, its context and
+//     llama-server's buffers: 7.1 GB resident on the live home (2026-11-30), so 8 GB. Ollama
+//     keeps one model loaded at a time here.
+//   - IndexWorkerReserveMB: the index worker's process, its embedding model and a batch's
+//     vectors: 0.7 GB resident on the live home, counted at 2 GB for the model's working
+//     memory under load.
+//   - A speech worker: its model's SpeechModel.WorkerMB (the model and 300 MB). On Apple
+//     Silicon an MLX worker may grow towards MAKTABA_STT_GPU_GB under load, but it backs off
+//     on its own below its MinFreePct of free memory, so its steady model is what is counted.
+const (
+	LLMReserveMB         = 8 << 10
+	IndexWorkerReserveMB = 2 << 10
+)
+
+// ReservedMB is what s holds, in MB.
+func (s Services) ReservedMB() uint64 {
+	var mb uint64
+	if s.LLM {
+		mb += LLMReserveMB
+	}
+	if s.IndexWorker {
+		mb += IndexWorkerReserveMB
+	}
+	if s.SpeechWorkers > 0 && s.SpeechWorkerMB > 0 {
+		mb += uint64(s.SpeechWorkers) * uint64(s.SpeechWorkerMB)
+	}
+	return mb
+}
+
+// StrongSharedBuffersBeside is Strong's shared_buffers on a machine that also runs s: 25% of
+// what the memory limit leaves after s (the usual rule of a quarter of the memory, taken of
+// the memory Postgres actually shares with the operating system's cache rather than of all
+// of it), at most StrongSharedBuffersMaxMB, and never under an eighth of the whole limit
+// (so a machine with every service on still keeps a useful cache).
+//
+// Why: #1804 raised Strong's cap from 4 GB to 32 GB, since only memory Postgres holds keeps
+// HNSW inserts fast (on a scaled copy, 77% of the index in shared_buffers wrote 5.3 times as
+// many rows a second as 13%). On a Mac, shared_buffers is ordinary pageable memory: when
+// the language model, the speech workers and the index's model take their share on top of
+// it, macOS compresses and swaps, and the live home's 96 GB Mac ran with its swap full and
+// about 40 GB compressed when its Postgres crashed (2026-11-30). Counting those services
+// first keeps their memory and Postgres's from being promised twice. On that Mac (Ollama,
+// two turbo speech workers, the index worker: 13.7 GB) it gives 20.6 GB instead of 24 GB,
+// still about two thirds of its 31 GB vector index; a machine without them keeps #1804's
+// 25%.
+func StrongSharedBuffersBeside(limit uint64, s Services) string {
 	if limit == 0 {
 		return "128MB"
 	}
-	mb := limit / 4 >> 20
+	total := limit >> 20
+	free := total - min(total, s.ReservedMB())
+	mb := max(free/4, total/8)
 	if mb > StrongSharedBuffersMaxMB {
 		mb = StrongSharedBuffersMaxMB
 	}
@@ -190,14 +263,27 @@ func StrongSharedBuffers(limit uint64) string {
 	return formatMB(mb)
 }
 
-// StrongEffectiveCacheSize is half the memory limit, in MB: what the planner assumes
-// shared_buffers and the operating system's cache hold together (Postgres's 4 GB default
-// undercounts a large machine). An unknown limit leaves Postgres's own ("").
-func StrongEffectiveCacheSize(limit uint64) string {
+// StrongEffectiveCacheSizeBeside is half of what the memory limit leaves after s, in MB (the
+// planner's guess of what shared_buffers and the operating system's cache hold together:
+// the services' memory is in neither). An unknown limit leaves Postgres's own ("").
+func StrongEffectiveCacheSizeBeside(limit uint64, s Services) string {
 	if limit == 0 {
 		return ""
 	}
-	return formatMB(max(limit/2>>20, 128))
+	total := limit >> 20
+	free := total - min(total, s.ReservedMB())
+	return formatMB(max(free/2, 128))
+}
+
+// Beside is d with its Postgres memory sized for a machine with memory limit limit that also
+// runs s: only Strong's depends on it (Light's and Standard's are fixed and small).
+func (d Defaults) Beside(limit uint64, s Services) Defaults {
+	if d.Tier != TierStrong {
+		return d
+	}
+	d.SharedBuffers = StrongSharedBuffersBeside(limit, s)
+	d.EffectiveCacheSize = StrongEffectiveCacheSizeBeside(limit, s)
+	return d
 }
 
 func formatMB(mb uint64) string { return strconv.FormatUint(mb, 10) + "MB" }

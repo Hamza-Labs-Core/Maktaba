@@ -52,6 +52,7 @@ const NAMED = new Set([
   "plugin_runners",
   "update_check",
   "storage_check",
+  "disk_space",
 ]);
 
 /**
@@ -91,6 +92,13 @@ export function itemName(it: StatusItem, t: T): string {
       return t("health.item.tv_slot_named", { slot: String(it.details?.slot ?? it.name) });
     case "storage_check":
       return t("health.item.storage_check_machine", { machine: it.name });
+    case "disk_space": {
+      // the data disk, the startup disk, or both on one
+      const disk = typeof it.details?.disk === "string" ? it.details.disk : "";
+      const key = `health.item.disk_space_${disk}`;
+      const words = t(key);
+      return words === key ? it.name : words;
+    }
   }
   return it.name;
 }

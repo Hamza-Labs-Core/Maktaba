@@ -71,6 +71,8 @@ const (
 	// KindStorageCheck: whether each machine reads its libraries through its path map
 	// (its pipeline's storage check: a dropped mount, an empty mount point; storagecheck.go).
 	KindStorageCheck = "storage_check"
+	// KindDiskSpace: the free space of the data disk and the startup disk (diskspace.go).
+	KindDiskSpace = "disk_space"
 )
 
 // Kinds lists every kind (the help coverage test).
@@ -78,7 +80,7 @@ var Kinds = []string{
 	KindAPI, KindPostgres, KindStreaming, KindPipeline, KindProcess, KindWorkers, KindWorker,
 	KindStreamingHost, KindDependency, KindPlexLiveTV, KindQueues, KindTVChannels, KindTVChange,
 	KindTVSlot, KindTVTuner, KindHostAccess, KindComponents, KindPluginRunners, KindHostLoad, KindUpdateCheck,
-	KindStorageCheck,
+	KindStorageCheck, KindDiskSpace,
 }
 
 // Item is one part of Maktaba on the page.

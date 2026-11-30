@@ -26,6 +26,9 @@ type StatusDeps struct {
 	PipelineAddr  string
 	SupervisorURL string
 	Secrets       secrets.Store
+	// DataDir is Maktaba's data folder (MAKTABA_DATA_DIR): its disk and the startup disk are
+	// checked for space; "": the startup disk alone.
+	DataDir string
 }
 
 // MountStatus wires GET /api/admin/system/status (admin only). The streaming
@@ -42,6 +45,7 @@ func MountStatus(r chi.Router, d StatusDeps) *systemstatus.Handler {
 		SupervisorURL: d.SupervisorURL,
 		Queues:        &queues.Handler{DB: d.DB},
 		HostLoad:      HostLoad.State,
+		Disks:         func() []systemstatus.Disk { return systemstatus.Disks(d.DataDir) },
 		TVCluster:     cluster,
 		TV:            &tv.Handler{DB: d.DB, Secrets: d.Secrets},
 	}

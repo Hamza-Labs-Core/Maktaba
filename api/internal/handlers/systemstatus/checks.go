@@ -34,6 +34,10 @@ func (h *Handler) checks() []check {
 		cs = append(cs, check{Name: "host_load",
 			Fallback: base("host_load", GroupServices, KindHostLoad, "This machine's load"), Run: checkHostLoad})
 	}
+	if h.Disks != nil {
+		cs = append(cs, check{Name: "disk_space",
+			Fallback: base("disk_space", GroupServices, KindDiskSpace, "This machine's disks"), Run: checkDiskSpace})
+	}
 	if h.SupervisorURL != "" {
 		cs = append(cs, check{Name: "processes",
 			Fallback: base("processes", GroupServices, KindProcess, "Processes"), Run: checkProcesses})
