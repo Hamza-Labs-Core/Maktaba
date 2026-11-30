@@ -70,6 +70,8 @@ export interface SearchResponse {
   facets?: Facets | null;
   /** The query with its rare or unknown words corrected, when few videos were found. */
   did_you_mean?: string;
+  /** The meaning search did not answer in time: the results are keyword ones only. */
+  degraded?: boolean;
 }
 
 // Story 49.10: the search page's sort and facet filters (story 49.8's API).

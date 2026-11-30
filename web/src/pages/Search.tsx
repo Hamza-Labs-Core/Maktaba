@@ -187,6 +187,8 @@ interface Snapshot {
   /** Its facets (from the first page's answer) and its did-you-mean. */
   facets: Facets | null;
   didYouMean: string;
+  /** The meaning search did not answer: the results are keyword ones only. */
+  degraded?: boolean;
 }
 /** The pages on screen of a saved search, kept for a return (lib/pageCache). */
 interface KeptSearch {
@@ -634,6 +636,7 @@ export function Search() {
           sel: ask.sel,
           facets: facetsOf(res),
           didYouMean: didYouMeanOf(res, query),
+          degraded: res?.degraded === true,
         };
         // Without a sid (an admin token) there is nothing to page.
         const vPage = s.sid ? Math.min(want.vp, pageCount(s.titlesTotal, s.pageSize)) : 1;
@@ -1205,6 +1208,12 @@ export function Search() {
 
       {err && <ErrorState kind="server" title={t("common.error")} description={err} />}
 
+      {snap && !err && snap.degraded && snap.mode !== "fts" && (
+        <p className="mkt-muted mkt-search__words-only" role="note" data-testid="search-degraded">
+          {t("search.degraded")}
+        </p>
+      )}
+
       {snap && !err && snap.didYouMean && (
         <DidYouMean
           text={snap.didYouMean}
@@ -1513,7 +1522,8 @@ function TranscriptResult({
   const [open, setOpen] = useState(false);
   const badges = (
     <>
-      <Badge tone="accent">{matchesLabel(t, n, video.matches)}</Badge>
+      {/* a video found by its document whose lines were not counted shows no count, not "0" */}
+      {video.matches > 0 && <Badge tone="accent">{matchesLabel(t, n, video.matches)}</Badge>}
       {video.in_title && <Badge tone="success">{t("search.alsoInTitle")}</Badge>}
     </>
   );
