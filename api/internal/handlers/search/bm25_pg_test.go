@@ -134,9 +134,9 @@ func TestBM25_Postgres(t *testing.T) {
 	}
 	for _, v := range resp.TranscriptVideos {
 		if v.VideoID == va {
-			// its matching lines counted for the page, as the line path counts them: the 6
-			// lines that say الله ("والله" is one word to maktaba_search)
-			if v.Matches != 6 || len(v.Passages) == 0 || !strings.Contains(v.Passages[0].Snippet, "<mark>") {
+			// its matching lines counted for the page: the 6 lines that say الله, and the one
+			// saying والله, a form of it (slot 0240: الله's stem; slot 0231 stemmed it له)
+			if v.Matches != 7 || len(v.Passages) == 0 || !strings.Contains(v.Passages[0].Snippet, "<mark>") {
 				t.Fatalf("%s: %d matches, passages %+v", va, v.Matches, v.Passages)
 			}
 		}
@@ -254,7 +254,7 @@ func TestBM25_VariantsHaveMatchesAndPassages(t *testing.T) {
 
 // A common word inside many others (الله in والله, بالله) sends many lines to Postgres's
 // stemmer: past maybeCap the rest are not asked, and the lines matched as typed still count
-// and are marked.
+// and are marked. The lines asked match: والله and بالله are forms of الله (slot 0240).
 func TestBM25_CommonWordWithinOthers(t *testing.T) {
 	db := bm25DB(t)
 	v := pgUUID(141)
@@ -274,12 +274,22 @@ func TestBM25_CommonWordWithinOthers(t *testing.T) {
 	if err != nil || !ok {
 		t.Fatalf("normalisedLines: %v, ok %v", err, ok)
 	}
-	if counts[v] != 2 || len(hits[v]) != 2 {
-		t.Fatalf("counts %v, %d passages: want the 2 lines saying الله", counts, len(hits[v]))
+	// the 2 lines saying الله, and the maybeCap lines asked of the stemmer, of the 40 saying
+	// والله or بالله
+	if counts[v] != 2+maybeCap || len(hits[v]) != 2+maybeCap {
+		t.Fatalf("counts %v, %d passages: want the 2 lines saying الله and %d asked", counts, len(hits[v]), maybeCap)
 	}
+	exact := 0
 	for _, hit := range hits[v] {
-		if len(marks[hit.SegmentID]) == 0 || marks[hit.SegmentID][0] != "الله" {
-			t.Fatalf("marks of %q: %q", hit.Snippet, marks[hit.SegmentID])
+		m := marks[hit.SegmentID]
+		if len(m) == 0 || (m[0] != "الله" && m[0] != "والله" && m[0] != "بالله") {
+			t.Fatalf("marks of %q: %q", hit.Snippet, m)
 		}
+		if m[0] == "الله" {
+			exact++
+		}
+	}
+	if exact != 2 {
+		t.Fatalf("%d lines marked الله, want 2", exact)
 	}
 }

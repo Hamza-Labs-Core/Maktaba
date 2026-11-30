@@ -31,9 +31,12 @@ the transaction that writes or drops a document, the old document's words leave 
 (when they were counted: ``terms_counted``) and the new one's join them
 (:mod:`maktaba_pipeline.search.terms`); its named speakers move the same way in
 ``search_speakers``. Version 2 rebuilds every document once, which fills
-the dictionary. On Postgres the document's write and both moves are one statement, so the
-library's common words, which every job moves, are locked only while it runs, never
-across a wait of the client (see ``_pg_change``).
+the dictionary. Version 3 rebuilds every document once more, so its stored ``stem_text``
+(slot 0234's generated column) follows slot 0240's ``maktaba_stem_prepare``: the row is
+written again with the same words, and the dictionary's counts do not move. On Postgres
+the document's write and both moves are one statement, so the library's common words,
+which every job moves, are locked only while it runs, never across a wait of the client
+(see ``_pg_change``).
 """
 
 from __future__ import annotations

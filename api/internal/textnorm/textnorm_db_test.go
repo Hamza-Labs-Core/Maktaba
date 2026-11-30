@@ -143,3 +143,45 @@ func TestArabicSearchOnSQLite(t *testing.T) {
 		t.Error("an unnormalised query matched the normalised text: the control does not hold")
 	}
 }
+
+// #1803's follow-up (slot 0240): one word, one stem, whatever clitic it carries. Slot 0231
+// left a bare ال to Snowball, which then kept the word's last ه (ة, folded): الصلاة stemmed to
+// صلاه and للصلاة, صلاته to صلا. The text's side (maktaba_tsv_stem, stem_text's function) and
+// the query's (maktaba_query_stem) give each form the same stem, and every form finds the
+// others; words that are not one word stay apart.
+func TestArabicStemsAgreeAcrossClitics(t *testing.T) {
+	db, _ := clustertest.ScratchDB(t)
+	stem := func(w string) (text, query string) {
+		t.Helper()
+		if err := db.QueryRow(`SELECT array_to_string(tsvector_to_array(maktaba_tsv_stem($1)), ' '),
+			querytree(maktaba_query_stem($1))`, w).Scan(&text, &query); err != nil {
+			t.Fatal(err)
+		}
+		return text, strings.Trim(query, "'")
+	}
+	for _, set := range [][]string{
+		{"الصلاة", "للصلاة", "والصلاة", "بالصلاة", "فالصلاة", "كالصلاة", "وللصلاة", "صلاة", "صلاه", "صلاته", "صلاتهم", "صلاتها", "صلاتكم", "وصلاته", "بصلاته", "فصلاته"},
+		{"الرحمة", "رحمة", "رحمته", "بالرحمة"},
+		{"المدرسة", "مدرسة", "مدرسته", "للمدرسة"},
+		{"الحياة", "حياة", "حياته"},
+		{"نعمة", "النعمة", "نعمته", "بنعمة"}, // a noun with ة keeps its first letter (slot 0231 took ن)
+		{"الله", "والله", "بالله", "فالله", "تالله"},
+		{"المسجد", "بالمسجد", "مسجد", "مسجدنا"},
+		{"الصبر", "بالصبر", "صبروا", "يصبر"}, // slot 0231's own, kept
+	} {
+		want, _ := stem(set[0])
+		for _, w := range set {
+			text, query := stem(w)
+			if text != want || query != want {
+				t.Errorf("%s: text %q, query %q; %s: %q", w, text, query, set[0], want)
+			}
+		}
+	}
+	for _, pair := range [][2]string{{"علي", "علم"}, {"يوم", "وم"}, {"نور", "ور"}, {"الوجه", "وج"}, {"الكتاب", "كتب"}} {
+		a, _ := stem(pair[0])
+		b, _ := stem(pair[1])
+		if a == b {
+			t.Errorf("%s and %s share the stem %q", pair[0], pair[1], a)
+		}
+	}
+}

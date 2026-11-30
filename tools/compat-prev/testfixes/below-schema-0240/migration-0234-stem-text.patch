@@ -1,0 +1,14 @@
+diff --git a/api/internal/searchindex/migration_0234_test.go b/api/internal/searchindex/migration_0234_test.go
+index 506066fd6..21c582696 100644
+--- a/api/internal/searchindex/migration_0234_test.go
++++ b/api/internal/searchindex/migration_0234_test.go
+@@ -28,7 +28,8 @@ func TestSlot0234UpAndDownOnPostgres(t *testing.T) {
+ 	run(t, db, "a document", []string{`INSERT INTO video_search_docs (video_id, library_id, title, speakers, body, transcript_id)
+ 		VALUES ('` + vid + `', '` + lib + `', 'درس في الصبر', 'الشيخ أحمد', 'والصابرون عند المصيبة', gen_random_uuid())`})
+ 	got := scalar[string](t, db, `SELECT search_text || '|' || stem_text FROM video_search_docs`)
+-	if want := "درس في الصبر\nالشيخ احمد\nوالصابرون عند المصيبه|درس في الصبر\nالشيخ احمد\nصابرون عند المصيبه"; got != want {
++	// stem_text: every definite prefix stripped, the bare ال too (slot 0240's maktaba_stem_prepare)
++	if want := "درس في الصبر\nالشيخ احمد\nوالصابرون عند المصيبه|درس في صبر\nشيخ احمد\nصابرون عند مصيبه"; got != want {
+ 		t.Fatalf("columns:\n%q\nwant\n%q", got, want)
+ 	}
+ 	run(t, db, "a title", []string{`UPDATE video_search_docs SET title = 'إسلام'`})
