@@ -44,7 +44,8 @@ func TestAStalledTableCopyIsEndedAndItsOrphanDropped(t *testing.T) {
 		t.Skipf("scratch Postgres unreachable: %v", err)
 	}
 	if level != "logical" {
-		t.Fatalf("the test server needs wal_level=logical, has %s", level)
+		// the replica job's servers run with it (and run this test); the integration tier's not
+		t.Skip("the server does not run with wal_level=logical")
 	}
 	suffix := strings.ReplaceAll(uuid.NewString()[:8], "-", "")
 	homeName, subName := "t_sync_home_"+suffix, "t_sync_sub_"+suffix
