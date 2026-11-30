@@ -634,6 +634,8 @@ func (t Target) rehearse(ctx context.Context, api, dir string, maxBytes int64, l
 	if err != nil {
 		return r, err
 	}
+	// the passfile is the scratch database's own (its name is random): it goes with it
+	defer removeScratchPassFile(env, scratch)
 	cmd.Env = env
 	var out bytes.Buffer
 	cmd.Stdout = io.MultiWriter(&out, orDiscard(log))
@@ -719,6 +721,50 @@ func (t Target) DropScratch(ctx context.Context) error {
 		}
 	}
 	return nil
+}
+
+// removeScratchPassFile removes the passfile dsn.ProcessEnv wrote for a rehearsal's
+// migrate (PGPASSFILE in env), once it has run: only one named by the scratch database,
+// never one other connections share.
+func removeScratchPassFile(env []string, scratch string) {
+	for _, e := range env {
+		if p, ok := strings.CutPrefix(e, "PGPASSFILE="); ok && scratch != "" &&
+			strings.HasPrefix(filepath.Base(p), "pgpass-") && strings.Contains(filepath.Base(p), scratch) {
+			_ = os.Remove(p)
+		}
+	}
+}
+
+// rehearsePassRe names a rehearsal's passfile: one of its connections (joined by "+") is
+// a scratch database (dsn.ProcessEnv's "pgpass-user@host-port-db").
+var rehearsePassRe = regexp.MustCompile(`^pgpass-.*-` + RehearsePrefix + `[0-9a-f]{8}(\+.*)?$`)
+
+// SweepRehearsePassFiles removes the passfiles rehearsals left in dir (the keys dir)
+// before their removal was made: regular files only, last written before now-olderThan
+// (a rehearsal running now keeps its own).
+func SweepRehearsePassFiles(dir string, olderThan time.Duration, now time.Time) (removed int, err error) {
+	ents, err := os.ReadDir(dir)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return 0, nil
+		}
+		return 0, err
+	}
+	for _, e := range ents {
+		if !e.Type().IsRegular() || !rehearsePassRe.MatchString(e.Name()) {
+			continue
+		}
+		info, ierr := e.Info()
+		if ierr != nil || now.Sub(info.ModTime()) < olderThan {
+			continue
+		}
+		if rerr := os.Remove(filepath.Join(dir, e.Name())); rerr == nil {
+			removed++
+		} else if !errors.Is(rerr, os.ErrNotExist) && err == nil {
+			err = rerr
+		}
+	}
+	return removed, err
 }
 
 var identRe = regexp.MustCompile(`^[a-z_][a-z0-9_]*$`)

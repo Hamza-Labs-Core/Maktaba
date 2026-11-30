@@ -572,6 +572,15 @@ func startUpdates(ctx context.Context, cfg config.Config, releaseDir string, hom
 				dctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 				defer cancel()
 				_ = t.DropScratch(dctx)
+				// ...and the passfiles rehearsals left in the keys dir before each removed its
+				// own: two hours old at least, never that of a rehearsal running now
+				n, err := dbsafe.SweepRehearsePassFiles(config.KeysDir(), 2*time.Hour, time.Now())
+				if n > 0 {
+					fmt.Fprintf(os.Stderr, "[serve] update: removed %d passfiles rehearsals left\n", n)
+				}
+				if err != nil {
+					fmt.Fprintf(os.Stderr, "[serve] level=warn update: the passfiles rehearsals left: %v\n", err)
+				}
 			}()
 		}
 	}
