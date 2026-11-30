@@ -73,6 +73,10 @@ type Node struct {
 	// behind, when it last applied the home's changes; copy_reported_at when it said so.
 	Copy           json.RawMessage `json:"copy"`
 	CopyReportedAt *time.Time      `json:"copy_reported_at"`
+	// Path is the machine's way to the home (cluster.ClassifyPath): straight, or through
+	// another device the home sees its connections come from; absent while it is not
+	// connected, or on a home that cannot see its database's sessions.
+	Path *cluster.NetPath `json:"path,omitempty"`
 }
 
 // liveStates are the machine agents' last update.state (nil without the hub).
@@ -178,6 +182,54 @@ func (h *Handler) views(ctx context.Context, now time.Time) ([]Node, error) {
 		}
 		out = append(out, v)
 	}
+	h.paths(ctx, out, live)
+	return out, nil
+}
+
+// paths gives each connected machine its way to the home: what its machine agent says of
+// its network (its live update.state) against where the home's database sees its sessions
+// come from. A home that cannot read those sees none, and says nothing.
+func (h *Handler) paths(ctx context.Context, nodes []Node, live map[string]json.RawMessage) {
+	if h.SeenAddrs == nil || len(live) == 0 {
+		return
+	}
+	var seen map[string][]string
+	read := false
+	for i := range nodes {
+		n := &nodes[i]
+		nw := cluster.NetworkOf(live[n.ID])
+		if n.State != cluster.StateApproved || nw == nil {
+			continue
+		}
+		if !read {
+			read = true
+			s, err := h.SeenAddrs(ctx)
+			if err != nil {
+				h.log().DebugContext(ctx, "cluster: the machines' sessions could not be read", "err", err)
+			}
+			seen = s
+		}
+		role := ""
+		if n.DBRole != nil {
+			role = *n.DBRole
+		}
+		p := cluster.ClassifyPath(cluster.NodeSeen(seen, role), nw)
+		n.Path = &p
+	}
+}
+
+// MachinePaths are the approved machines' ways to the home, by name (System health).
+func (h *Handler) MachinePaths(ctx context.Context) ([]cluster.MachinePath, error) {
+	views, err := h.views(ctx, h.now())
+	if err != nil {
+		return nil, err
+	}
+	out := []cluster.MachinePath{}
+	for _, v := range views {
+		if v.Path != nil {
+			out = append(out, cluster.MachinePath{ID: v.ID, Name: v.Name, Path: *v.Path})
+		}
+	}
 	return out, nil
 }
 
@@ -209,7 +261,10 @@ func (h *Handler) writeNode(w http.ResponseWriter, r *http.Request, id string) {
 			mine = append(mine, wk)
 		}
 	}
-	common.WriteJSON(w, r, http.StatusOK, h.live(view(n, mine, stages[id], now), h.liveStates()))
+	live := h.liveStates()
+	v := []Node{h.live(view(n, mine, stages[id], now), live)}
+	h.paths(ctx, v, live)
+	common.WriteJSON(w, r, http.StatusOK, v[0])
 }
 
 // OfflineMachines are the approved machines that are not online now, by the Machines page's

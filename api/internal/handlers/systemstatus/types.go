@@ -73,6 +73,9 @@ const (
 	KindStorageCheck = "storage_check"
 	// KindDiskSpace: the free space of the data disk and the startup disk (diskspace.go).
 	KindDiskSpace = "disk_space"
+	// KindMachinePath: whether each joined machine reaches the home straight, or through
+	// another device (cluster.ClassifyPath; help topic machine-network).
+	KindMachinePath = "machine_path"
 )
 
 // Kinds lists every kind (the help coverage test).
@@ -80,7 +83,7 @@ var Kinds = []string{
 	KindAPI, KindPostgres, KindStreaming, KindPipeline, KindProcess, KindWorkers, KindWorker,
 	KindStreamingHost, KindDependency, KindPlexLiveTV, KindQueues, KindTVChannels, KindTVChange,
 	KindTVSlot, KindTVTuner, KindHostAccess, KindComponents, KindPluginRunners, KindHostLoad, KindUpdateCheck,
-	KindStorageCheck, KindDiskSpace,
+	KindStorageCheck, KindDiskSpace, KindMachinePath,
 }
 
 // Item is one part of Maktaba on the page.

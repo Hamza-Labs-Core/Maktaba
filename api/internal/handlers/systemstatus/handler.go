@@ -14,6 +14,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	authmw "github.com/Hamza-Labs-Core/Maktaba/api/internal/auth/middleware"
+	"github.com/Hamza-Labs-Core/Maktaba/api/internal/cluster"
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/handlers/common"
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/handlers/queues"
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/handlers/tv"
@@ -70,6 +71,9 @@ type Handler struct {
 	UpdateState func(ctx context.Context) (updates.State, bool)
 	// PluginStages answers the stages set to run as plugins (tests); nil reads job_stages.
 	PluginStages func(ctx context.Context) ([]string, error)
+	// MachinePaths are the joined machines' ways to the home (the Machines page's); nil:
+	// no "Way to the home" items.
+	MachinePaths func(ctx context.Context) ([]cluster.MachinePath, error)
 
 	// HTTP probes the streaming service and the supervisor; nil: a default
 	// client (each request carries the check's deadline).

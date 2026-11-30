@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Hamza-Labs-Core/Maktaba/api/internal/cluster"
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/handlers/processes"
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/handlers/queues"
 )
@@ -52,6 +53,8 @@ func (h *Handler) checks() []check {
 		check{Name: "workers", Fallback: crit(base("workers", GroupWorkers, KindWorkers, "Workers")), Run: checkWorkers},
 		check{Name: "streaming_hosts", Fallback: base("streaming_hosts", GroupWorkers, KindStreamingHost, "Streaming machines"),
 			Run: checkStreamingHosts},
+		check{Name: "machine_path", Fallback: base("machine_path", GroupWorkers, KindMachinePath, "Way to the home"),
+			Run: checkMachinePaths},
 		check{Name: "dependencies", Fallback: base("dependencies", GroupDependencies, KindDependency, "Dependencies"),
 			Run: checkDependencies},
 		check{Name: "storage_check", Fallback: base("storage_check", GroupDependencies, KindStorageCheck, "Library storage"),
@@ -508,6 +511,50 @@ func checkWorkers(ctx context.Context, e *env) []Item {
 		return one(it)
 	}
 	return workerItems(ws, runningByWorker(ctx, e.h.DB), e.now, e.rules)
+}
+
+// checkMachinePaths: one item per joined machine whose way to the home is known, Degraded
+// when another device is in the way (its connections, its copy of the database and its
+// media go through that device). A machine whose way is not known has no item.
+func checkMachinePaths(ctx context.Context, e *env) []Item {
+	if e.h.MachinePaths == nil {
+		return nil
+	}
+	paths, err := e.h.MachinePaths(ctx)
+	if err != nil {
+		it := base("machine_path", GroupWorkers, KindMachinePath, "Way to the home")
+		it.set(StatusDegraded, "machine_path_unreadable", map[string]any{"detail": errText(err)},
+			"The machines' ways to the home cannot be read: "+errText(err))
+		return one(it)
+	}
+	out := []Item{}
+	for _, m := range paths {
+		it := base("machine_path:"+m.ID, GroupWorkers, KindMachinePath, m.Name)
+		it.Link = "/admin/machines"
+		it.LastChecked = e.now
+		p := map[string]any{"machine": m.Name, "seen": m.Path.Seen, "tailscale_ip": m.Path.TailscaleIP,
+			"home_ip": m.Path.HomeIP}
+		it.Details = map[string]any{"state": m.Path.State, "seen": m.Path.Seen,
+			"tailscale_ip": m.Path.TailscaleIP, "home_ip": m.Path.HomeIP}
+		switch m.Path.State {
+		case cluster.PathDirect:
+			it.set(StatusOK, "machine_path_direct", p, m.Name+" reaches the home directly.")
+		case cluster.PathRemote:
+			it.set(StatusOK, "machine_path_remote", p,
+				m.Name+" reaches the home over the internet or the cloud relay, as it is set up to.")
+		case cluster.PathTailscaleSubnet:
+			it.set(StatusDegraded, "machine_path_tailscale_subnet", p,
+				m.Name+" sends its traffic for the home into Tailscale: a Tailscale subnet route takes it "+
+					"through another device. On that machine, turn off Use Tailscale subnets.")
+		case cluster.PathIndirect:
+			it.set(StatusDegraded, "machine_path_indirect", p,
+				fmt.Sprintf("%s reaches the home through %s, not directly.", m.Name, m.Path.Seen))
+		default:
+			continue
+		}
+		out = append(out, it)
+	}
+	return out
 }
 
 func checkStreamingHosts(ctx context.Context, e *env) []Item {

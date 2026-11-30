@@ -4,7 +4,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
-import { I18nProvider } from "../../lib/i18n";
+import { I18nProvider, bidiIsolate } from "../../lib/i18n";
 import { ToastProvider } from "@ds/components/Toast/Toast";
 
 const { get, post, put, del } = vi.hoisted(() => ({
@@ -438,6 +438,100 @@ describe("Machines admin page", () => {
     renderPage();
     expect(await screen.findByText(/admins only|forbidden|permission/i)).toBeInTheDocument();
     expect(get).not.toHaveBeenCalled();
+  });
+
+  it("a machine that reaches the home through another device says so, with the fix (en + ar)", async () => {
+    // the Tailscale case: its system sends to the home from its Tailscale address
+    const viaTailscale: ClusterNode = {
+      ...baseNode,
+      path: {
+        state: "tailscale_subnet",
+        seen: "192.168.50.94",
+        tailscale_ip: "100.101.102.103",
+        home_ip: "192.168.50.177",
+      },
+    };
+    get.mockImplementation(() =>
+      Promise.resolve({ ...fixture(), nodes: [viaTailscale] } satisfies ClusterView)
+    );
+    const first = renderPage();
+    const card = await screen.findByRole("article", { name: "Studio Mac" });
+    const note = within(card).getByTestId("machine-path");
+    expect(note).toHaveTextContent(
+      `This machine sends its traffic for the home into Tailscale (${bidiIsolate("100.101.102.103")}): a Tailscale subnet route takes it through another device.`
+    );
+    expect(note).toHaveTextContent(
+      `The home sees its connections come from ${bidiIsolate("192.168.50.94")}.`
+    );
+    expect(note).toHaveTextContent(
+      "Its copy of the database and its media go through that device, which slows them and stops them whenever that device stalls."
+    );
+    expect(note).toHaveTextContent("turn off Use Tailscale subnets in the Tailscale menu");
+    expect(note).toHaveTextContent("tailscale set --accept-routes=false");
+    expect(within(note).getByRole("link", { name: "What to change" })).toHaveAttribute(
+      "href",
+      "/help/machine-network#tailscale-subnets"
+    );
+    first.unmount();
+
+    localStorage.setItem("mkt:locale", "ar");
+    const second = renderPage();
+    const ar = within(await screen.findByRole("article", { name: "Studio Mac" })).getByTestId(
+      "machine-path"
+    );
+    expect(ar).toHaveTextContent("يرسل هذا الجهاز حركته المتجهة إلى الجهاز الرئيسي عبر Tailscale");
+    expect(ar).toHaveTextContent("يرى الجهاز الرئيسي اتصالاته آتية من");
+    expect(ar).toHaveTextContent("192.168.50.94");
+    expect(ar).toHaveTextContent("أطفئ Use Tailscale subnets من قائمة Tailscale");
+    expect(within(ar).getByRole("link", { name: "ما الذي يجب تغييره" })).toBeInTheDocument();
+    second.unmount();
+
+    // a device that forwards it with its own address, cause unknown: no guess at it
+    localStorage.setItem("mkt:locale", "en");
+    const viaOther: ClusterNode = {
+      ...baseNode,
+      path: { state: "indirect", seen: "192.168.50.94", home_ip: "192.168.50.177" },
+    };
+    get.mockImplementation(() =>
+      Promise.resolve({ ...fixture(), nodes: [viaOther] } satisfies ClusterView)
+    );
+    const third = renderPage();
+    const other = within(await screen.findByRole("article", { name: "Studio Mac" })).getByTestId(
+      "machine-path"
+    );
+    expect(other).toHaveTextContent(
+      `This machine reaches the home through ${bidiIsolate("192.168.50.94")}, not directly.`
+    );
+    expect(other).not.toHaveTextContent("Tailscale");
+    expect(within(other).getByRole("link", { name: "What to change" })).toHaveAttribute(
+      "href",
+      "/help/machine-network#other-device"
+    );
+    third.unmount();
+
+    localStorage.setItem("mkt:locale", "ar");
+    const fourth = renderPage();
+    const otherAr = within(await screen.findByRole("article", { name: "Studio Mac" })).getByTestId(
+      "machine-path"
+    );
+    expect(otherAr).toHaveTextContent("يصل هذا الجهاز إلى الجهاز الرئيسي عبر");
+    expect(otherAr).toHaveTextContent("لا مباشرة.");
+    fourth.unmount();
+
+    // straight to the home, or over the relay as set up: no note
+    localStorage.setItem("mkt:locale", "en");
+    for (const state of ["direct", "remote", "unknown"] as const) {
+      get.mockImplementation(() =>
+        Promise.resolve({
+          ...fixture(),
+          nodes: [{ ...baseNode, path: { state } }],
+        } satisfies ClusterView)
+      );
+      const r = renderPage();
+      const c = await screen.findByRole("article", { name: "Studio Mac" });
+      expect(within(c).queryByTestId("machine-path")).toBeNull();
+      r.unmount();
+    }
   });
 
   it("shows a machine paused for the home's database schema (en + ar)", async () => {

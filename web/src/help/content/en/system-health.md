@@ -125,6 +125,10 @@ One worker on one machine: its role (**main** or **transcription**), when it las
 
 A machine that airs channels: online, draining, switched off, unable to take channels, or without a heartbeat. See [Machines](/help/machines).
 
+### Way to the home {#item-machine-path}
+
+Whether each joined machine reaches the home directly, or through another device on the network. **OK** when the home sees the machine's connections come from the machine's own address, or when the machine reaches the home through the cloud relay as it is set up to. **Degraded** when they come from another device's address: the machine's copy of the database and its media then go through that device, which slows them and stops them whenever that device stalls. A machine on an older release, or one whose connections the home has not seen yet, has no line. See [A machine reaches the home through another device](/help/machine-network).
+
 ### Dependency {#item-dependency}
 
 Something jobs need that Maktaba checks every minute (Queue health): the language model at the Tag check address, each library share, the free disk space and the database's shared memory. **Down** while it is not available: jobs that need it wait instead of failing and start again by themselves when it is back. **Stale** when no check ran for a while: the worker that runs the checks may be stopped. See [Failure classes](/help/failures#classes).

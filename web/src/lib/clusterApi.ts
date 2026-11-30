@@ -178,6 +178,20 @@ export interface ClusterNode {
   update_state?: Record<string, unknown>;
   /** Epic 37: the machine's copy of this home's database; {} before it reported one */
   copy?: NodeCopy;
+  /** its way to the home (help topic machine-network); absent while not known */
+  path?: NodePath;
+}
+
+/** A machine's way to the home: straight, or through another device the home sees its
+ * connections come from (indirect), or a Tailscale subnet route it says takes them. */
+export interface NodePath {
+  state: "direct" | "indirect" | "tailscale_subnet" | "remote" | "unknown";
+  /** the address the home sees that is not the machine's own */
+  seen?: string;
+  /** the machine's Tailscale address its system sends to the home from */
+  tailscale_ip?: string;
+  /** the home's address the machine dials */
+  home_ip?: string;
 }
 
 /** A full machine's copy of its home's database (Epic 37), as its supervisor keeps it. */

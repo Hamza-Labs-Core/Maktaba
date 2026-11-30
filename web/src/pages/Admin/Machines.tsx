@@ -74,6 +74,7 @@ import {
   type ClusterNode,
   type ClusterView,
   type NodeCopy,
+  type NodePath,
   type NodeStorage,
   type NodeUpdate,
   type StorageServer,
@@ -82,7 +83,7 @@ import { bidiIsolate, lookupMessage, useI18n } from "../../lib/i18n";
 import { safeHttpUrl } from "../../lib/navigation";
 import { logWindow, nodeLogsLink } from "../../lib/logLinks";
 import { accessAnswerWords, homeDbOf, type HomeDb } from "../../lib/homeDb";
-import { TitleRow } from "../../help/HelpLink";
+import { HelpLink, TitleRow } from "../../help/HelpLink";
 import { useReadOrder, type ReadOrder } from "../../lib/readOrder";
 import "../../styles/queue.css";
 import "../../styles/machines.css";
@@ -1062,6 +1063,33 @@ function HomeDbNotice({ homeDb, nodeId }: { homeDb: HomeDb; nodeId: string }) {
   );
 }
 
+/** A machine whose connections reach the home through another device: what the home sees,
+ * why it matters, and what to change (help topic machine-network). Nothing while it reaches
+ * the home directly, over the relay as set up, or its way is not known. */
+function NetPathNotice({ path }: { path: NodePath }) {
+  const { t } = useI18n();
+  if (path.state !== "indirect" && path.state !== "tailscale_subnet") return null;
+  const tailscale = path.state === "tailscale_subnet";
+  const seen = path.seen ? bidiIsolate(path.seen) : "";
+  return (
+    <div className="mkt-mc-note mkt-mc-note--warn" role="alert" data-testid="machine-path">
+      <p>
+        {tailscale
+          ? t("machines.path.tailscale", { tailscale: bidiIsolate(path.tailscale_ip ?? "") })
+          : t("machines.path.indirect", { seen })}
+      </p>
+      {tailscale && path.seen && <p>{t("machines.path.seen", { seen })}</p>}
+      <p>{t("machines.path.why")}</p>
+      <p>{tailscale ? t("machines.path.fixTailscale") : t("machines.path.fixOther", { seen })}</p>
+      <HelpLink
+        to={{ topic: "machine-network", anchor: tailscale ? "tailscale-subnets" : "other-device" }}
+      >
+        {t("machines.path.help")}
+      </HelpLink>
+    </div>
+  );
+}
+
 function useHomeDbWords() {
   const { t, locale } = useI18n();
   return { t, has: (key: string) => lookupMessage(locale, key) !== undefined };
@@ -1175,6 +1203,7 @@ const MachineCard = memo(function MachineCard({
         {active && homeDb && homeDb.ok === false && (
           <HomeDbNotice homeDb={homeDb} nodeId={node.id} />
         )}
+        {active && node.path && <NetPathNotice path={node.path} />}
         {active && copyNote && (
           <p className={`mkt-mc-note${copyNote.warn ? " mkt-mc-note--warn" : ""}`} role="note">
             {copyNote.text}
