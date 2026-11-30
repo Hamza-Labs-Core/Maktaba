@@ -64,10 +64,11 @@ const (
 	// phraseBudget bounds the phrase boost's query: past it the list keeps its BM25 order
 	// (a phrase of common words over a large library's lines), and the query its 50 ms
 	phraseBudget = 20 * time.Millisecond
-	// passageBudget bounds the page's normalised lines (normalisedLines): past it the page
-	// shows the line path's passages and counts
-	passageBudget = 60 * time.Millisecond
 )
+
+// passageBudget bounds the page's normalised lines (normalisedLines): past it the page
+// shows the line path's passages and counts (a variable: a test runs past it)
+var passageBudget = 60 * time.Millisecond
 
 // bm25State is what the handler knows of the BM25 path, refreshed every bm25StateTTL.
 type bm25State struct {

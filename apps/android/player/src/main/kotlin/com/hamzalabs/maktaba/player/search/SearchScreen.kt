@@ -499,7 +499,9 @@ private fun TitleRow(hit: TitleHit, client: ApiClient, selected: Boolean, onClic
 /** A video of In the transcript: its header (opens the page), then each passage (plays from its time). */
 @Composable
 private fun TranscriptBlock(hit: TranscriptHit, client: ApiClient, selected: Boolean, open: () -> Unit, play: (Passage) -> Unit) {
-    val sub = listOf(details(hit.libraryName, hit.durationSec), stringResource(R.string.search_matches, hit.matches))
+    // a video found by its document whose lines the page could not count says no count, not "0"
+    val matches = if (hit.matches > 0) stringResource(R.string.search_matches, hit.matches) else ""
+    val sub = listOf(details(hit.libraryName, hit.durationSec), matches)
         .filter { it.isNotBlank() }.joinToString(" · ")
     Column(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
         Row(

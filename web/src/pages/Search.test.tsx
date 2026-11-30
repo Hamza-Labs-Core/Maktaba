@@ -284,6 +284,46 @@ describe("Search (test-cases/search.md)", () => {
     expect(screen.queryByRole("navigation", { name: "In transcripts" })).toBeNull();
   });
 
+  it('a transcript video with no counted lines shows no "0 matches"', async () => {
+    serveSearch({
+      search_id: "",
+      transcript_videos: [{ ...titleVideo("v1", "Uncounted"), matches: 0, passages: null }],
+      transcript_total: 1,
+    });
+    renderSearchPage();
+    await submit("x");
+    expect(await screen.findByRole("link", { name: "Uncounted" })).toBeInTheDocument();
+    expect(screen.queryByText("0 matches")).toBeNull();
+  });
+
+  it("a hybrid search whose meaning search did not answer says the results are keyword ones", async () => {
+    serveSearch({
+      search_id: "",
+      mode: "hybrid",
+      degraded: true,
+      transcript_videos: [{ ...titleVideo("v1", "Prayer"), matches: 3, passages: null }],
+      transcript_total: 1,
+    });
+    renderSearchPage();
+    await submit("x");
+    expect(await screen.findByTestId("search-degraded")).toHaveTextContent(
+      "Keyword results only: search by meaning did not answer in time."
+    );
+    expect(screen.getByText("3 matches")).toBeInTheDocument();
+  });
+
+  it("a search that was not degraded shows no keyword-only note", async () => {
+    serveSearch({
+      search_id: "",
+      transcript_videos: [{ ...titleVideo("v1", "Prayer"), matches: 3, passages: null }],
+      transcript_total: 1,
+    });
+    renderSearchPage();
+    await submit("x");
+    expect(await screen.findByText("3 matches")).toBeInTheDocument();
+    expect(screen.queryByTestId("search-degraded")).toBeNull();
+  });
+
   it("SRC-07: YouTube reason disabled (yt-dlp went away) shows no section", async () => {
     serveSearch({ youtube: { reason: "disabled" } });
     renderSearchPage();
