@@ -1,15 +1,17 @@
 ---
 schema: 1
-tag: v0.3.171
-up_to_commit: a40ad0028
-built_from: v0.3.170
+tag: v0.3.172
+up_to_commit: 207e28085
+built_from: v0.3.171
 ---
 
-# Trail snapshot: v0.3.171
+# Trail snapshot: v0.3.172
 
 ## Keep doing
 
 **Working**
+- Give every scope test a negative control: remove the filter and require the test to fail; role tests of search should assert totals and facets because rendered cards can re-check libraries and hide a leak. (#1810)
+- Convert third-party translation models from their original repositories at pinned commits, without sending a stale token for public downloads; isolate and remove conversion caches rather than leaving source weights in a shared cache. (#1810)
 - Measure stemming changes against real vocabulary before and after, and show that the new tests fail with the old migration moved aside. (#1807)
 - Upgrade a flagged crate rather than suppressing its advisory when the upgrade builds and passes its tests; an expiring suppression leaves a release-blocking gate. (#1809)
 - Give a cheap backfill its own queue priority so it interleaves with other backlogs, make every refusal name its cause, and compare home and node execution paths when only one fails scope checks. (#1795)
@@ -461,6 +463,7 @@ built_from: v0.3.170
 - Assuming a home's release catalog is current because GitHub has published a newer release. (d20261124-stale-catalog-step-down)
 
 ## What we learned
+- A clean merge of a refactored function still needs its tests run: context-only merging can move another branch's call into a new loop without reporting a conflict. (#1810)
 
 - A stored generated column retains its old value when its function changes until a row rewrite touches a source column; changing the function therefore requires rewriting the rows. Pre-process every prefix consistently before Snowball: its own prefix handling changes later suffix rules. A queued index job uses the code present when it runs, so shipping a version bump early in a rebuild avoids repeated work. (#1807)
 - `ed25519-dalek` 3.x has no `std` feature; with default features off, `alloc` and `zeroize` suffice for plugin signatures. Its upgrade removes the flagged `curve25519-dalek` 4.x dependency without changing the signing calls. Build the plugin guest wasm before running plugind's binary tests locally. (#1809)
@@ -919,6 +922,8 @@ built_from: v0.3.170
 - The updater's 8 MiB GitHub release-list cap froze every home's catalog once 30 releases with assets exceeded it. The scheduler continued installing from that stale list and could select a version below a rolled-back one; paginated reads, migration-set blocking and fresh-catalog gating address the failure. (d20261124-stale-catalog-step-down)
 
 ## Open
+- Android TV, Roku and Desktop Player search screens still need to show the translated-query line. (#1810)
+- Search translation beyond Arabic and English needs additional model pairs and language detection beyond script detection. (#1810)
 
 - Re-queue the storage jobs that failed permanently while the NFS mount was absent, and validate a requested remount folder against the machine's path map in the API as well as the worker. (#1796)
 - Arabic stemming remains inconsistent for words ending in ة; fixing it requires rebuilding `stem_text`. (#1803)
@@ -1059,7 +1064,8 @@ built_from: v0.3.170
 | #1486 | 2026-11-22 | ci(apple): Xcode 27 and the 27 SDKs for every Apple build; the apps need iOS and tvOS 27 |
 | #1748 | 2026-11-25 | fix(cloud): the newest migration is recorded last, so an older release is ready on a kept schema |
 | #1752 | 2026-11-25 | test(cloud-relay): the single node's rehearsal starts from the last release too |
-| #1810 | 2026-11-30 | feat(search): translate the query once per search for cross-language keyword search (story 5.8) |
+| #1813 | 2026-11-30 | feat(search): Android TV, Roku and Desktop show what else a search searched |
+| #1814 | 2026-11-30 | fix(search): the title list drops a query's stop words, as the ranking does |
 
 ## Index
 
@@ -1968,3 +1974,4 @@ built_from: v0.3.170
 | 1804-index-writes-memory | 2026-11-29 | pr | Vector writes get the memory, keyword counts are one statement, /metrics says where (#1799's follow-up) |
 | 1807-arabic-stem-clitics | 2026-11-29 | pr | An Arabic word stemmed one way with ال and another way with its other clitics |
 | 1809-rustsec-2026-0620 | 2026-11-29 | pr | A Rust advisory in plugin signatures held every release |
+| 1810-translate-search-queries | 2026-11-29 | pr | Keyword search translates the query once, on the home, and searches both languages |
