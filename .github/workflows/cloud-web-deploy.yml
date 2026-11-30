@@ -158,7 +158,8 @@ jobs:
           fi
           # a DNS-only record (grey cloud) sends the name straight to the origin, whose Caddy
           # serves the same bundle: the Worker gets no traffic until the record is proxied
-          if ! curl -sS -m 20 -o /dev/null -D - "https://$host/" | grep -qi '^cf-ray:'; then
+          headers=$(curl -sS -m 20 -o /dev/null -D - "https://$host/" || true)
+          if ! grep -qi '^cf-ray:' <<<"$headers"; then
             echo "::warning title=$host not proxied::the Worker is deployed, but $host answers without Cloudflare (no CF-Ray: a DNS-only record, so the origin answers itself); the Worker serves once the record is proxied (cloudflare-zone.yml's tunnel step): smoke check skipped"
             exit 0
           fi
