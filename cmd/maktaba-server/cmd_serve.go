@@ -798,8 +798,27 @@ func webHandler(cfg config.Config, node *nodeServices) http.Handler {
 	// Epic 53 story 53.04: the recovery console, the supervisor's own page
 	mux.Handle("/recovery", http.HandlerFunc(serveRecoveryHTTP))
 	mux.Handle("/recovery/", http.HandlerFunc(serveRecoveryHTTP))
+	// the metrics are the API admin's (loopback): the web port says where, never the
+	// app's page with a 200 a scraper would take for metrics
+	mux.Handle("/metrics", metricsElsewhere(cfg.Server.AdminAddr))
 	mux.Handle("/", webui.Handler("/api/", "/stream/"))
 	return mux
+}
+
+// metricsElsewhere answers /metrics on the web port: a 404 that names the address
+// Prometheus scrapes, the API's admin listener ([server] admin_addr, 127.0.0.1:9100 by
+// default), which carries the API's, its plugins' (maktaba_plugin_relay_*), the
+// supervisor's and the joined machines' families. The web port listens on the network, so
+// it does not proxy them.
+func metricsElsewhere(adminAddr string) http.Handler {
+	at := "http://" + supervisor.LocalAddr(adminAddr, ports.APIAdmin.PortString()) + "/metrics"
+	return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-store")
+		w.WriteHeader(http.StatusNotFound)
+		_, _ = io.WriteString(w, "metrics are not served on the web port: scrape "+at+
+			" on this machine ([server] admin_addr)\n")
+	})
 }
 
 // publicStreamPaths are the web-port paths the streaming service serves

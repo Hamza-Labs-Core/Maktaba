@@ -31,7 +31,9 @@ the transaction that writes or drops a document, the old document's words leave 
 (when they were counted: ``terms_counted``) and the new one's join them
 (:mod:`maktaba_pipeline.search.terms`); its named speakers move the same way in
 ``search_speakers``. Version 2 rebuilds every document once, which fills
-the dictionary.
+the dictionary. On Postgres the document's write and both moves are one statement, so the
+library's common words, which every job moves, are locked only while it runs, never
+across a wait of the client (see ``_pg_change``).
 """
 
 from __future__ import annotations
@@ -159,8 +161,11 @@ _FIELDS = ("library_id", "language", "title", "speakers", "body", "transcript_id
 
 
 async def _current(db: Any, video_id: Any) -> Any:
+    """The video's document as stored, with (Postgres) its row version, ``xmin``: the write
+    that follows changes the row only while it is still the version read."""
+    version = ", xmin::text AS row_version" if is_pg(db) else ""
     return await db.fetchrow(
-        "SELECT " + ", ".join(_FIELDS) + ", terms_counted FROM video_search_docs"
+        "SELECT " + ", ".join(_FIELDS) + ", terms_counted" + version + " FROM video_search_docs"
         " WHERE video_id = $1",
         uid(video_id),
     )
@@ -182,28 +187,58 @@ def _terms_of(row: Any) -> dict[str, str]:
     return doc_terms(str(row["title"]), str(row["speakers"]), str(row["body"]))
 
 
+#: a library's moves of its terms dictionary (key: (shown, +n or -n)) and of its named
+#: speakers ((key, name): +n or -n), by library
+_Terms = dict[str, dict[str, tuple[str, int]]]
+_Speakers = dict[str, dict[tuple[str, str], int]]
+
+
+def _speakers_of(row: Any) -> set[tuple[str, str]]:
+    """A document's named speakers by word start, none for one never counted."""
+    if row is None or not bool(row["terms_counted"]):
+        return set()
+    return speaker_keys(str(row["speakers"]))
+
+
+async def _deltas(db: Any, old: Any, doc: dict[str, Any] | None) -> tuple[_Terms, _Speakers]:
+    """How the dictionaries move from the old document's words and speakers to the new
+    one's, by library (a library deleted or merged away took its dictionaries with it, so
+    nothing is taken off it)."""
+    sp_before = _speakers_of(old)
+    sp_after = speaker_keys(doc["speakers"]) if doc is not None else set()
+    before = _terms_of(old)
+    after = doc_terms(doc["title"], doc["speakers"], doc["body"]) if doc is not None else {}
+    old_lib = str(old["library_id"]) if old is not None else None
+    new_lib = str(doc["library_id"]) if doc is not None else None
+    terms: _Terms = {}
+    speakers: _Speakers = {}
+    if old_lib == new_lib:
+        if new_lib is not None:
+            delta = {k: (s, 1) for k, s in after.items() if k not in before}
+            delta.update({k: (s, -1) for k, s in before.items() if k not in after})
+            sp = {k: 1 for k in sp_after - sp_before}
+            sp.update({k: -1 for k in sp_before - sp_after})
+            terms[new_lib], speakers[new_lib] = delta, sp
+        return terms, speakers
+    if old_lib is not None and await db.fetchval(
+        "SELECT count(*) FROM libraries WHERE id = $1", uid(old_lib)
+    ):
+        terms[old_lib] = {k: (s, -1) for k, s in before.items()}
+        speakers[old_lib] = {k: -1 for k in sp_before}
+    if new_lib is not None:
+        terms[new_lib] = {k: (s, 1) for k, s in after.items()}
+        speakers[new_lib] = {k: 1 for k in sp_after}
+    return terms, speakers
+
+
+# --- SQLite: one writer at a time, the moves in the document's transaction --------------
+
+
 async def _count(db: Any, library_id: Any, delta: dict[str, tuple[str, int]]) -> None:
-    """``search_terms`` of the library moved by ``delta`` (key: (shown, +n or -n)), in key
-    order (two jobs that share words lock them in the same order), and the words no
-    document holds any longer removed. A word keeps the shown form it was first counted
-    with."""
+    """``search_terms`` of the library moved by ``delta``, and the words no document holds
+    any longer removed (SQLite). A word keeps the shown form it was first counted with."""
     keys = sorted(k for k, (_, d) in delta.items() if d)
-    if not keys:
-        return
     lib = uid(library_id)
-    if is_pg(db):
-        await db.execute(
-            "INSERT INTO search_terms (library_id, term, shown, df)"
-            " SELECT $1, x.t, x.s, x.d FROM unnest($2::text[], $3::text[], $4::int[])"
-            "   WITH ORDINALITY AS x(t, s, d, n) ORDER BY x.n"
-            " ON CONFLICT (library_id, term) DO UPDATE SET df = search_terms.df + excluded.df",
-            lib, keys, [delta[k][0] for k in keys], [delta[k][1] for k in keys],
-        )  # fmt: skip
-        await db.execute(
-            "DELETE FROM search_terms WHERE library_id = $1 AND term = ANY($2::text[]) AND df <= 0",
-            lib, keys,
-        )  # fmt: skip
-        return
     for k in keys:
         await db.execute(
             "INSERT INTO search_terms (library_id, term, shown, df) VALUES ($1, $2, $3, $4)"
@@ -219,16 +254,9 @@ async def _count(db: Any, library_id: Any, delta: dict[str, tuple[str, int]]) ->
         )  # fmt: skip
 
 
-def _speakers_of(row: Any) -> set[tuple[str, str]]:
-    """A document's named speakers by word start, none for one never counted."""
-    if row is None or not bool(row["terms_counted"]):
-        return set()
-    return speaker_keys(str(row["speakers"]))
-
-
 async def _count_speakers(db: Any, library_id: Any, delta: dict[tuple[str, str], int]) -> None:
-    """``search_speakers`` of the library moved by ``delta`` ((key, name): +1 or -1), in
-    order, and the names no document holds any longer removed."""
+    """``search_speakers`` of the library moved by ``delta``, in order, and the names no
+    document holds any longer removed (SQLite)."""
     rows = sorted(k for k, d in delta.items() if d)
     lib = uid(library_id)
     for k, name in rows:
@@ -248,37 +276,166 @@ async def _count_speakers(db: Any, library_id: Any, delta: dict[tuple[str, str],
 
 async def _recount(db: Any, old: Any, doc: dict[str, Any] | None) -> None:
     """The dictionaries moved from the old document's words and speakers to the new
-    one's."""
-    sp_before = _speakers_of(old)
-    sp_after = speaker_keys(doc["speakers"]) if doc is not None else set()
-    before = _terms_of(old)
-    after = doc_terms(doc["title"], doc["speakers"], doc["body"]) if doc is not None else {}
-    old_lib = str(old["library_id"]) if old is not None else None
-    new_lib = str(doc["library_id"]) if doc is not None else None
-    if old_lib == new_lib:
-        delta = {k: (s, 1) for k, s in after.items() if k not in before}
-        delta.update({k: (s, -1) for k, s in before.items() if k not in after})
-        sp = {k: 1 for k in sp_after - sp_before}
-        sp.update({k: -1 for k in sp_before - sp_after})
-        if new_lib is not None:
-            await _count(db, new_lib, delta)
-            await _count_speakers(db, new_lib, sp)
-        return
-    if old_lib is not None and await db.fetchval(
-        "SELECT count(*) FROM libraries WHERE id = $1", uid(old_lib)
-    ):
-        # (a library deleted or merged away took its dictionaries with it)
-        await _count(db, old_lib, {k: (s, -1) for k, s in before.items()})
-        await _count_speakers(db, old_lib, {k: -1 for k in sp_before})
-    if new_lib is not None:
-        await _count(db, new_lib, {k: (s, 1) for k, s in after.items()})
-        await _count_speakers(db, new_lib, {k: 1 for k in sp_after})
+    one's (SQLite, in the caller's transaction)."""
+    terms, speakers = await _deltas(db, old, doc)
+    for lib, delta in terms.items():
+        await _count(db, lib, delta)
+        await _count_speakers(db, lib, speakers.get(lib, {}))
+
+
+# --- Postgres: the document and its counts in one statement ------------------------------
+#
+# Every document holds the library's common words, so every job moves the same rows of
+# search_terms. In a transaction of several statements those row locks were held from the
+# first upsert to COMMIT, across the speakers' statements, the document's write and every
+# wait of the client in between: on 2026-11-29 the home's keyword_index jobs (a joined
+# machine's worker) sat idle in transaction for 15 to 50 s after their search_terms upsert,
+# and every other job waited on them for its common words (#1799's follow-up). Now the
+# document's write and both dictionaries' moves are one statement, committed by the server
+# as it ends: the rows are locked only while it runs, never across a round trip. The
+# document is changed only while it is still the version read (its xmin), so the counts
+# moved are its own; a document changed in between is read again.
+
+#: how many times a write is tried when its document changed under it or a lock deadlocked
+_PG_TRIES = 8
+
+_PG_MOVE = (
+    ", t AS (INSERT INTO search_terms (library_id, term, shown, df)"
+    " SELECT x.l, x.t, x.s, x.d FROM unnest(${0}::uuid[], ${1}::text[], ${2}::text[], ${3}::int[])"
+    "   WITH ORDINALITY AS x(l, t, s, d, n) WHERE EXISTS (SELECT 1 FROM doc) ORDER BY x.n"
+    " ON CONFLICT (library_id, term) DO UPDATE SET df = search_terms.df + excluded.df"
+    " RETURNING 1)"
+    ", sp AS (INSERT INTO search_speakers (library_id, key, name, df)"
+    " SELECT x.l, x.k, x.m, x.d FROM unnest(${4}::uuid[], ${5}::text[], ${6}::text[], ${7}::int[])"
+    "   WITH ORDINALITY AS x(l, k, m, d, n) WHERE EXISTS (SELECT 1 FROM doc) ORDER BY x.n"
+    " ON CONFLICT (library_id, key, name) DO UPDATE SET df = search_speakers.df + excluded.df"
+    " RETURNING 1)"
+    " SELECT (SELECT count(*) FROM doc) AS written, (SELECT count(*) FROM t) AS terms,"
+    " (SELECT count(*) FROM sp) AS speakers"
+)
+
+
+def _term_rows(terms: _Terms) -> list[tuple[str, str, str, int]]:
+    """(library, key, shown, move), sorted: every statement locks rows in the same order."""
+    return sorted(
+        (lib, k, s, d) for lib, delta in terms.items() for k, (s, d) in delta.items() if d
+    )
+
+
+def _speaker_rows(speakers: _Speakers) -> list[tuple[str, str, str, int]]:
+    return sorted(
+        (lib, k, n, d) for lib, delta in speakers.items() for (k, n), d in delta.items() if d
+    )
+
+
+def _columns(rows: list[tuple[str, str, str, int]]) -> list[list[Any]]:
+    return [[r[0] for r in rows], [r[1] for r in rows], [r[2] for r in rows], [r[3] for r in rows]]
+
+
+async def _pg_change(
+    db: Any, doc_sql: str, doc_args: list[Any], terms: _Terms, speakers: _Speakers
+) -> bool:
+    """The document's change (``doc_sql``, RETURNING a row when it applied) and the
+    dictionaries' moves in one statement; whether it applied."""
+    n = len(doc_args)
+    sql = "WITH doc AS (" + doc_sql + ")" + _PG_MOVE.format(*(f"{n + i}" for i in range(1, 9)))
+    t, sp = _term_rows(terms), _speaker_rows(speakers)
+    row = await db.fetchrow(sql, *doc_args, *_columns(t), *_columns(sp))
+    return bool(row["written"])
+
+
+async def _pg_prune(db: Any, terms: _Terms, speakers: _Speakers) -> None:
+    """The words and names no document holds any longer removed, their rows locked in
+    order. Its own statement: a row can change once a statement, and the moves' statement
+    changed these. A count it finds above 0 again (a document counted it since) stays."""
+    gone = [(lib, k) for lib, delta in terms.items() for k, (_, d) in delta.items() if d < 0]
+    if gone:
+        gone.sort()
+        await db.execute(
+            "DELETE FROM search_terms s USING (SELECT st.library_id, st.term"
+            " FROM search_terms st JOIN unnest($1::uuid[], $2::text[]) AS x(l, t)"
+            " ON st.library_id = x.l AND st.term = x.t WHERE st.df <= 0"
+            " ORDER BY st.library_id, st.term FOR UPDATE OF st) g"
+            " WHERE s.library_id = g.library_id AND s.term = g.term AND s.df <= 0",
+            [g[0] for g in gone], [g[1] for g in gone],
+        )  # fmt: skip
+    left = sorted((lib, k, m) for lib, d in speakers.items() for (k, m), v in d.items() if v < 0)
+    if left:
+        await db.execute(
+            "DELETE FROM search_speakers s USING (SELECT ss.library_id, ss.key, ss.name"
+            " FROM search_speakers ss"
+            " JOIN unnest($1::uuid[], $2::text[], $3::text[]) AS x(l, k, m)"
+            " ON ss.library_id = x.l AND ss.key = x.k AND ss.name = x.m WHERE ss.df <= 0"
+            " ORDER BY ss.library_id, ss.key, ss.name FOR UPDATE OF ss) g"
+            " WHERE s.library_id = g.library_id AND s.key = g.key AND s.name = g.name"
+            " AND s.df <= 0",
+            [x[0] for x in left], [x[1] for x in left], [x[2] for x in left],
+        )  # fmt: skip
+
+
+def _retryable(exc: BaseException) -> bool:
+    """A deadlock or a serialization failure: the statement changed nothing, try again."""
+    return getattr(exc, "sqlstate", None) in ("40P01", "40001")
+
+
+async def _pg_write(db: Any, doc: dict[str, Any]) -> None:
+    cols = ("video_id", *_FIELDS, "terms_counted", "built_at")
+    for _ in range(_PG_TRIES):
+        cur = await _current(db, doc["video_id"])
+        terms, speakers = await _deltas(db, cur, doc)
+        vals = [uid(doc["video_id"]), *(doc[f] for f in _FIELDS), True, to_ts(db, now())]
+        if cur is None:
+            marks = ", ".join(f"${i}" for i in range(1, len(cols) + 1))
+            doc_sql = (
+                f"INSERT INTO video_search_docs ({', '.join(cols)}) VALUES ({marks})"
+                " ON CONFLICT (video_id) DO NOTHING RETURNING 1"
+            )
+            args = vals
+        else:
+            sets = ", ".join(f"{c} = ${i}" for i, c in enumerate(cols[1:], start=2))
+            doc_sql = (
+                f"UPDATE video_search_docs SET {sets}"
+                f" WHERE video_id = $1 AND xmin::text = ${len(cols) + 1} RETURNING 1"
+            )
+            args = [*vals, str(cur["row_version"])]
+        try:
+            if await _pg_change(db, doc_sql, args, terms, speakers):
+                await _pg_prune(db, terms, speakers)
+                return
+        except Exception as exc:
+            if not _retryable(exc):
+                raise
+    raise RuntimeError(f"video {doc['video_id']}: its document kept changing while it was written")
+
+
+async def _pg_drop(db: Any, video_id: Any) -> bool:
+    for _ in range(_PG_TRIES):
+        row = await _current(db, video_id)
+        if row is None:
+            return False
+        terms, speakers = await _deltas(db, row, None)
+        doc_sql = (
+            "DELETE FROM video_search_docs WHERE video_id = $1 AND xmin::text = $2 RETURNING 1"
+        )
+        try:
+            args = [uid(video_id), str(row["row_version"])]
+            if await _pg_change(db, doc_sql, args, terms, speakers):
+                await _pg_prune(db, terms, speakers)
+                return True
+        except Exception as exc:
+            if not _retryable(exc):
+                raise
+    raise RuntimeError(f"video {video_id}: its document kept changing while it was dropped")
 
 
 async def _write(db: Any, doc: dict[str, Any]) -> None:
-    """The document upserted, the terms dictionary moved to its words, and on SQLite its
-    FTS5 row, in one transaction: a run cut short between them would leave a current row
-    whose FTS5 row or counts a retry never writes (the run finds the row current)."""
+    """The document upserted and the terms dictionary moved to its words together, and on
+    SQLite its FTS5 row, in one transaction: a run cut short between them would leave a
+    current row whose FTS5 row or counts a retry never writes (the run finds the row
+    current). On Postgres the document and the counts are one statement."""
+    if is_pg(db):
+        await _pg_write(db, doc)
+        return
     cols = ("video_id", *_FIELDS, "terms_counted", "built_at")
     vals = [doc["video_id"], *(doc[f] for f in _FIELDS), True, to_ts(db, now())]
     marks = ", ".join(f"${i}" for i in range(1, len(cols) + 1))
@@ -291,8 +448,7 @@ async def _write(db: Any, doc: dict[str, Any]) -> None:
             f" ON CONFLICT (video_id) DO UPDATE SET {sets}",
             *vals,
         )
-        if not is_pg(db):
-            await _write_fts(db, doc, new=cur is None)
+        await _write_fts(db, doc, new=cur is None)
 
 
 #: FTS5 rows written since #1483 are keyed above every rowid FTS5 gave on its own before
@@ -327,6 +483,8 @@ async def _write_fts(db: Any, doc: dict[str, Any], *, new: bool) -> None:
 async def _drop(db: Any, video_id: Any) -> bool:
     """The video's document deleted (its FTS5 row with it: slot 0232's trigger), and its
     words taken off the terms dictionary."""
+    if is_pg(db):
+        return await _pg_drop(db, video_id)
     async with db.transaction():
         row = await _current(db, video_id)
         if row is None:

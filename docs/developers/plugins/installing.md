@@ -106,7 +106,13 @@ always included.
 outcome}` (`ok`, `failed`), `maktaba_plugin_job_seconds{plugin, quantile}` (0.5 and 0.95 over
 its last 20 jobs), `maktaba_plugin_memory_peak_bytes{plugin}` (the highest of those jobs), and
 `maktaba_plugin_refusals_total{plugin, code}` and `maktaba_plugin_api_calls_total{plugin,
-route}` from the plugin API.
+route}` from the plugin API. The first-party plugins' database statements add
+`maktaba_plugin_relay_connections_held`, `maktaba_plugin_relay_connections_held_by_plugin{plugin}`,
+`maktaba_plugin_relay_plugin_max` and `maktaba_plugin_relay_waiting`.
+
+`/metrics` is on the API's admin address, `http://127.0.0.1:9100/metrics` (`[server] admin_addr`
+in `server.toml`). It listens on the home's own loopback only, so scrape it from that machine. The
+web port (`:8088`) serves the app's pages: its `/metrics` answers 404 with the admin address.
 
 ## What it wrote
 

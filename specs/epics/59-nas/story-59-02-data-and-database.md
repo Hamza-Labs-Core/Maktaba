@@ -46,8 +46,11 @@ Memory per tier (59.04):
 |---|---|---|---|
 | Light | 256MB | 4MB | 64MB |
 | Standard | 512MB | 8MB | 128MB |
-| Strong | 25% of the memory limit, ≤ 4GB | 16MB | 256MB |
+| Strong | 25% of the memory limit, ≤ 32GB | 16MB | 256MB |
 
+- On Strong, `effective_cache_size` is half the memory limit. The cap on `shared_buffers` was 4GB
+  until #1799's follow-up. On a 96 GB Mac every semantic-search insert then read its 31 GB vector
+  index from disk, so the cap is now 32GB: a 96 GB machine gets 24GB.
 - `max_connections` stays 300 on every tier. `pgbundle.go` records that the home alone opens
   about 130 connections and that 100 did not fit. Lowering it is out of this story: it would
   need every pool sized per tier and measured first.

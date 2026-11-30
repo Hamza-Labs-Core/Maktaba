@@ -83,9 +83,11 @@ const turboGPUMiB = 4096
 type Defaults struct {
 	Tier Tier `json:"tier"`
 	// Postgres memory (59.02): shared_buffers, work_mem and maintenance_work_mem. On
-	// Strong, shared_buffers is SharedBuffersPct of the memory limit, at most 4 GB.
+	// Strong, shared_buffers is SharedBuffersPct of the memory limit, at most
+	// StrongSharedBuffersMaxMB, and effective_cache_size half of it ("": Postgres's own).
 	SharedBuffers      string `json:"shared_buffers"`
 	SharedBuffersPct   int    `json:"shared_buffers_pct,omitempty"`
+	EffectiveCacheSize string `json:"effective_cache_size,omitempty"`
 	WorkMem            string `json:"work_mem"`
 	MaintenanceWorkMem string `json:"maintenance_work_mem"`
 	// PipelineWorkers caps the pipeline's worker processes, the main worker counted
@@ -146,6 +148,7 @@ func DefaultsFor(t Tier, m Machine) Defaults {
 	d := Defaults{Tier: TierStrong, SharedBuffersPct: 25, WorkMem: "16MB", MaintenanceWorkMem: "256MB",
 		SpeechOn: true, SpeechModel: ModelSmall}
 	d.SharedBuffers = StrongSharedBuffers(m.Memory.LimitBytes)
+	d.EffectiveCacheSize = StrongEffectiveCacheSize(m.Memory.LimitBytes)
 	switch {
 	case SpeechRaisedByGPU(m):
 		d.SpeechModel = ModelTurbo
@@ -162,20 +165,39 @@ func DefaultsFor(t Tier, m Machine) Defaults {
 	return d
 }
 
-// StrongSharedBuffers is 25% of the memory limit, at most 4 GB, in MB ("4096MB"); an
-// unknown limit gives Postgres's own default ("128MB").
+// StrongSharedBuffersMaxMB caps Strong's shared_buffers: 32 GB. It was 4 GB until #1799's
+// follow-up: on the owner's 96 GB Mac every semantic-search insert then read its 31 GB
+// HNSW index (segment_embeddings_hnsw) from disk, about 1,000 pages a row, and the
+// operating system's cache did not keep it (the external SSD served ~19,000 reads a
+// second, ~18 rows a second for 14 index jobs). An HNSW insert walks the whole graph, so
+// only memory Postgres holds for it keeps it fast: on a scaled copy, 77% of the index in
+// shared_buffers wrote 5.3 times as many rows a second as 13%.
+const StrongSharedBuffersMaxMB = 32 << 10
+
+// StrongSharedBuffers is 25% of the memory limit, at most StrongSharedBuffersMaxMB, in MB
+// ("24576MB" on 96 GB); an unknown limit gives Postgres's own default ("128MB").
 func StrongSharedBuffers(limit uint64) string {
 	if limit == 0 {
 		return "128MB"
 	}
 	mb := limit / 4 >> 20
-	if mb > 4096 {
-		mb = 4096
+	if mb > StrongSharedBuffersMaxMB {
+		mb = StrongSharedBuffersMaxMB
 	}
 	if mb < 128 {
 		mb = 128
 	}
 	return formatMB(mb)
+}
+
+// StrongEffectiveCacheSize is half the memory limit, in MB: what the planner assumes
+// shared_buffers and the operating system's cache hold together (Postgres's 4 GB default
+// undercounts a large machine). An unknown limit leaves Postgres's own ("").
+func StrongEffectiveCacheSize(limit uint64) string {
+	if limit == 0 {
+		return ""
+	}
+	return formatMB(max(limit/2>>20, 128))
 }
 
 func formatMB(mb uint64) string { return strconv.FormatUint(mb, 10) + "MB" }

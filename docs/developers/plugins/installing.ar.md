@@ -92,7 +92,14 @@
 outcome}` (`ok` و`failed`)، و`maktaba_plugin_job_seconds{plugin, quantile}` (0.5 و0.95 على آخر
 عشرين مهمة)، و`maktaba_plugin_memory_peak_bytes{plugin}` (الأعلى بين تلك المهام)، و
 `maktaba_plugin_refusals_total{plugin, code}` و`maktaba_plugin_api_calls_total{plugin, route}` من
-الواجهة البرمجية للإضافات.
+الواجهة البرمجية للإضافات. وتضيف عبارات قاعدة البيانات في إضافات الطرف الأول
+`maktaba_plugin_relay_connections_held` و`maktaba_plugin_relay_connections_held_by_plugin{plugin}`
+و`maktaba_plugin_relay_plugin_max` و`maktaba_plugin_relay_waiting`.
+
+يُقدَّم `/metrics` على عنوان الإدارة في الواجهة البرمجية، `http://127.0.0.1:9100/metrics`
+(`[server] admin_addr` في `server.toml`). وهو يستمع على حلقة الجهاز الرئيسي المحلية وحدها، فاجمعه من
+ذلك الجهاز. أما منفذ الويب (`:8088`) فيقدّم صفحات التطبيق، ويجيب `/metrics` عليه بالرمز 404 مع عنوان
+الإدارة.
 
 ## ما كتبته
 
