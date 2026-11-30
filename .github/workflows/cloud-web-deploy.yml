@@ -26,6 +26,12 @@ on:
       # system, the build configs and the workspace's pins
       - 'web/src/**'
       - 'web/design-system/**'
+      # maktaba.tv's brand, which the user app imports from the website (its icon, faces and
+      # site tokens)
+      - 'web/packages/website/static/icon.svg'
+      - 'web/packages/website/static/fonts/**'
+      - 'web/packages/website/design/fonts.css'
+      - 'web/packages/website/design/site-tokens.css'
       - 'web/vite.cloud.config.ts'
       - 'web/vite.admin.config.ts'
       - 'web/package.json'
