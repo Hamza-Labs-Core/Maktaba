@@ -110,7 +110,7 @@ func ClassifyPath(seen []string, nw *MachineNetwork) NetPath {
 	foreign, sawLAN := "", false
 	for _, s := range seen {
 		ip, ok := parseAddr(s)
-		if !ok || ip.IsLoopback() || ip.IsUnspecified() || !(ip.IsPrivate() || cgnat.Contains(ip)) {
+		if !ok || ip.IsLoopback() || ip.IsUnspecified() || (!ip.IsPrivate() && !cgnat.Contains(ip)) {
 			continue
 		}
 		sawLAN = true
