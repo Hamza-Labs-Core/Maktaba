@@ -4,7 +4,8 @@
 # that run out fail the step with gh's status; a read's stdout is the successful try's only.
 # Then release-assets.sh, every call through it: upload on a draft and a published release;
 # ensure's lookups and `release edit` (v0.3.147 failed on a stream CANCEL there); a create
-# whose answer was lost is found on the next try, never made twice. And a guard: a bare gh
+# whose answer was lost is found on the next try, never made twice; an upload refused (422,
+# already exists) after a 504 is redone on a draft, refused on a published release. And a guard: a bare gh
 # call in release-assets.sh fails this test. Needs bash; touches nothing outside its temporary
 # directory; waits no time (GH_RETRY_DELAYS of zeros).
 set -euo pipefail
@@ -22,7 +23,8 @@ fail() { printf '  FAIL  %s\n' "$*"; fails=$((fails + 1)); }
 # succeeds. The release lookups (release-assets.sh) answer one release, id 7, DRAFT, ASSETS;
 # none while NO_RELEASE is set and no create has made it. The other calls take their outcomes
 # from ${STATE}/KIND.outcomes and log to ${STATE}/KIND.calls, KIND one of list (the releases'
-# lookup), draft, assets, edit, create: "partial:MSG" prints a first page, then fails with MSG
+# lookup), draft, assets, edit, create, lookup (one asset by name: "row:<id> <state> <size>"
+# or "none"), delete (an asset): "partial:MSG" prints a first page, then fails with MSG
 # (assets); "lost:MSG" makes the release, then fails with MSG, its answer lost (create).
 mkdir -p "${work}/stubs" "${work}/state"
 export STATE="${work}/state"
@@ -87,12 +89,28 @@ case "$1 $2" in
                 case "${o}" in "" | ok) echo "${DRAFT:-true}" ;; *) fail "${o}" ;; esac
                 ;;
             *"/releases/7/assets?per_page=100")
+                # upload_file's lookup of one asset by name: "row:<id> <state> <size>", "none"
+                if [[ "$*" == *'select(.name =='* ]]; then
+                    o="$(next lookup "$@")"
+                    case "${o}" in "" | none) ;; row:*) echo "${o#row:}" ;; *) fail "${o}" ;; esac
+                    exit 0
+                fi
+                # publish's finished assets: ASSETS but those named in STARTER
+                if [[ "$*" == *'.state == "uploaded"'* ]] && [ -n "${STARTER:-}" ]; then
+                    next assets "$@" >/dev/null
+                    printf '%s\n' "${ASSETS:-}" | grep -vxF -- "${STARTER}" || true
+                    exit 0
+                fi
                 o="$(next assets "$@")"
                 case "${o}" in
                     "" | ok) printf '%s\n' "${ASSETS:-}" ;;
                     partial:*) printf '%s\n' "${ASSETS:-}" | sed -n 1p; fail "${o#partial:}" ;;
                     *) fail "${o}" ;;
                 esac
+                ;;
+            *"/releases/assets/"*)
+                o="$(next delete "$@")"
+                case "${o}" in "" | ok) exit 0 ;; *) fail "${o}" ;; esac
                 ;;
             *) echo "gh stub: $*" >&2; exit 1 ;;
         esac
@@ -179,9 +197,10 @@ upload() { # upload DRAFT ASSETS: release-assets.sh upload; its log in ${work}/l
 
 outcomes "${cancel}" ok
 upload true ""
-if [ "${rc}" = 0 ] && [ "$(calls)" = 2 ] && grep -q "there already (draft)" "${work}/log" &&
-    [ "$(sed -n 2p "${work}/calls")" = "release upload v0.3.2 ${work}/dist/a.tar.gz ${work}/dist/b.tar.gz --clobber" ]; then
-    ok "a draft's upload is tried again after a stream CANCEL, every file with --clobber"
+if [ "${rc}" = 0 ] && [ "$(calls)" = 3 ] && grep -q "there already (draft)" "${work}/log" &&
+    [ "$(sed -n 2p "${work}/calls")" = "release upload v0.3.2 ${work}/dist/a.tar.gz --clobber" ] &&
+    [ "$(sed -n 3p "${work}/calls")" = "release upload v0.3.2 ${work}/dist/b.tar.gz --clobber" ]; then
+    ok "a draft's upload is tried again after a stream CANCEL, file by file with --clobber"
 else
     fail "draft upload (rc ${rc}, $(calls) calls): $(cat "${work}/log" "${work}/calls")"
 fi
@@ -333,6 +352,110 @@ if [ "${rc}" != 0 ] && [ "$(kcalls create)" = 1 ] && grep -q "could not be creat
     ok "a create refused with no release made fails the step"
 else
     fail "422 create (rc ${rc}, $(kcalls create) creates): $(cat "${work}/log")"
+fi
+
+# v0.3.176: an upload's 504 after GitHub had kept the file; the next try was refused with a
+# 422 (already exists), and the release stopped. gh-retry.sh's own decision stays: a 4xx after
+# a 5xx is not tried again
+# (gh prints the error's field on a line of its own; an outcome here is one line)
+e422x="HTTP 422: Validation Failed (https://uploads.github.com/repos/o/r/releases/7/assets?label=&name=a.tar.gz) ReleaseAsset.name already exists"
+outcomes "${e504}" "${e422x}" ok
+retry
+if [ "${rc}" = 1 ] && [ "$(calls)" = 2 ] && grep -q "not a transient error" "${work}/log"; then
+    ok "gh-retry.sh: a 504, then a 422 (already exists): not tried again, as any 4xx"
+else
+    fail "gh-retry.sh 504 then 422 (rc ${rc}, $(calls) calls): $(cat "${work}/log")"
+fi
+
+# release-assets.sh upload on a draft, the same two answers: the asset is looked up by name,
+# deleted, uploaded again, and checked finished at this file's size (a.tar.gz is 1 byte)
+kinds "lookup=row:11 starter 0,row:21 uploaded 1"
+outcomes "${e504}" "${e422x}" ok ok
+upload true ""
+if [ "${rc}" = 0 ] && [ "$(calls)" = 4 ] && [ "$(kcalls delete)" = 1 ] &&
+    grep -q "releases/assets/11 --method DELETE" "${STATE}/delete.calls" &&
+    grep -q "a.tar.gz is there already after a failed try (starter, 0 bytes" "${work}/log" &&
+    grep -q "a.tar.gz uploaded again (1 bytes)" "${work}/log" &&
+    [ "$(sed -n 4p "${work}/calls")" = "release upload v0.3.2 ${work}/dist/b.tar.gz --clobber" ]; then
+    ok "a draft: a starter asset left by a 504 is deleted and the file uploaded again"
+else
+    fail "draft starter (rc ${rc}, $(calls) uploads, $(kcalls delete) deletes): $(cat "${work}/log")"
+fi
+
+kinds "lookup=row:12 uploaded 1,row:22 uploaded 1"
+outcomes "${e504}" "${e422x}" ok ok
+upload true ""
+if [ "${rc}" = 0 ] && [ "$(calls)" = 4 ] && [ "$(kcalls delete)" = 1 ] &&
+    grep -q "releases/assets/12 --method DELETE" "${STATE}/delete.calls" &&
+    grep -q "a.tar.gz uploaded again (1 bytes)" "${work}/log"; then
+    ok "a draft: an asset uploaded despite the 504, even at the right size, is replaced (never trusted)"
+else
+    fail "draft uploaded-after-504 (rc ${rc}, $(calls) uploads, $(kcalls delete) deletes): $(cat "${work}/log")"
+fi
+
+# the delete's own answer lost (a 504, then a 404 on the try after): done, as the asset is gone
+kinds "lookup=row:11 starter 0,none,row:23 uploaded 1" "delete=${e504},HTTP 404: Not Found"
+outcomes "${e504}" "${e422x}" ok ok
+upload true ""
+if [ "${rc}" = 0 ] && [ "$(kcalls delete)" = 2 ] && [ "$(calls)" = 4 ] &&
+    grep -q "a.tar.gz uploaded again (1 bytes)" "${work}/log"; then
+    ok "a draft: a delete whose answer was lost is done once the asset is gone"
+else
+    fail "lost delete (rc ${rc}, $(calls) uploads, $(kcalls delete) deletes): $(cat "${work}/log")"
+fi
+
+# the copy uploaded again is checked: one cut short again fails the step
+kinds "lookup=row:11 starter 0,row:24 uploaded 0"
+outcomes "${e504}" "${e422x}" ok ok
+upload true ""
+if [ "${rc}" != 0 ] && [ "$(calls)" = 3 ] &&
+    grep -q "a.tar.gz uploaded again, but the release has it uploaded, 0 bytes" "${work}/log"; then
+    ok "a draft: a copy uploaded again at the wrong size fails the step"
+else
+    fail "re-upload short (rc ${rc}, $(calls) uploads): $(cat "${work}/log")"
+fi
+
+# a published release: refused, nothing deleted
+kinds
+outcomes "${e504}" "${e422x}" ok ok
+upload false ""
+if [ "${rc}" != 0 ] && [ "$(calls)" = 2 ] && [ "$(kcalls delete)" = 0 ] && [ "$(kcalls lookup)" = 0 ] &&
+    grep -q "is published and already has a a.tar.gz" "${work}/log"; then
+    ok "a published release: a 422 (already exists) fails the step, its asset never deleted"
+else
+    fail "published 422 (rc ${rc}, $(calls) uploads, $(kcalls delete) deletes): $(cat "${work}/log")"
+fi
+
+# a 422 for anything else: fails at once, nothing looked up or deleted
+kinds
+outcomes "HTTP 422: Validation Failed (timeout of the asset name)" ok ok
+upload true ""
+if [ "${rc}" != 0 ] && [ "$(calls)" = 1 ] && [ "$(kcalls delete)" = 0 ] && [ "$(kcalls lookup)" = 0 ] &&
+    grep -q "a.tar.gz could not be uploaded" "${work}/log"; then
+    ok "a draft: an unrelated 422 fails the step at once"
+else
+    fail "unrelated 422 (rc ${rc}, $(calls) uploads, $(kcalls delete) deletes): $(cat "${work}/log")"
+fi
+
+# a name that keeps being refused: three rounds, then the step fails
+kinds "lookup=row:1 starter 0,row:2 starter 0,row:3 starter 0"
+outcomes "${e422x}" "${e422x}" "${e422x}" "${e422x}" ok
+upload true ""
+if [ "${rc}" != 0 ] && [ "$(calls)" = 4 ] && [ "$(kcalls delete)" = 3 ]; then
+    ok "a draft: a name refused again and again is deleted three times at most, then the step fails"
+else
+    fail "endless 422 (rc ${rc}, $(calls) uploads, $(kcalls delete) deletes): $(cat "${work}/log")"
+fi
+
+# publish counts finished assets only: a starter one (an upload never finished) keeps the draft
+kinds
+STARTER=release.json \
+    ASSETS="$(printf 'release.json\nchecksums.txt\nchecksums.txt.sigstore.json\ncomponents-0.3.2-rc.1.json')" \
+    assets publish v0.3.2-rc.1
+if [ "${rc}" = 0 ] && [ "$(kcalls edit)" = 0 ] && grep -q "stays a draft until it has release.json" "${work}/log"; then
+    ok "publish: a starter asset is not counted, the draft waits"
+else
+    fail "publish starter (rc ${rc}, edit $(kcalls edit)): $(cat "${work}/log")"
 fi
 
 # the guard: every gh call in release-assets.sh goes through gh-retry.sh (gh_); a bare one is

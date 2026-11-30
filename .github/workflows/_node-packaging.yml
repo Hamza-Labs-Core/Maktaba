@@ -231,8 +231,9 @@ jobs:
         run: bash tools/release/release-assets-test.sh
       # every GitHub release call goes through gh-retry.sh: a transient GitHub error (HTTP 5xx,
       # a stream CANCEL, a timeout) is tried again (reads, release edit, create-once, uploads
-      # and downloads with --clobber); a 4xx fails at once; a bare gh call in release-assets.sh
-      # fails the test
+      # and downloads with --clobber); a 4xx fails at once, but for an upload refused as
+      # already there after a 504 (v0.3.176), redone on a draft and refused on a published
+      # release; a bare gh call in release-assets.sh fails the test
       - name: release calls retry transient errors
         if: runner.os == 'Linux'
         run: bash tools/release/gh-retry-test.sh
