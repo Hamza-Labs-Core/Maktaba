@@ -1,0 +1,341 @@
+Subject: [PATCH] Retry open() when it fails with EINTR (backport to 18.7, backend only)
+
+Maktaba's backport of the upstream patch "Retry open() when it fails with EINTR"
+by Henson Choi (pgsql-hackers, August 2026, not committed to any branch as of
+REL_18_7):
+  https://www.postgresql.org/message-id/attachment/202414/nocfbot-9004-open-eintr-retry.txt
+  https://www.postgresql.org/message-id/attachment/203239/nocfbot-9003-open-eintr-retry.txt
+Related report: bug #16827, "macOS interrupted syscall leads to a crash",
+  https://www.postgresql.org/message-id/16827-7606aeb21d38c228%40postgresql.org
+
+POSIX allows open() to fail with EINTR and macOS returns it: an open() that
+has to sleep (a vnode table pinned at kern.maxvnodes, where opening an
+uncached file waits for a vnode to be reclaimed) can be interrupted, and
+SA_RESTART does not cover it. BasicOpenFilePerm() retried only EMFILE and
+ENFILE, so the EINTR reached its callers as a failure: an ERROR on a relation
+(md.c, through PathNameOpenFile) and a PANIC on a WAL segment (xlog.c's
+XLogFileOpen/XLogFileInit, through BasicOpenFile).
+
+Differences from the upstream patch:
+- Only the files compiled into the postgres server binary (src/backend,
+  src/common, src/port, src/timezone, src/include): Maktaba replaces only
+  bin/postgres, and keeps the other programs of the pinned build.
+- pg_open() gives up after PG_OPEN_EINTR_RETRIES (1000) interrupted attempts
+  and fails with EINTR, as open() did before, instead of looping unbounded.
+- fd.c's hunk rebased onto REL_18_7.
+
+Every WAL and relation open in 18.7 goes through BasicOpenFilePerm(): xlog.c
+uses BasicOpenFile() (XLogFileInitInternal, XLogFileCopy, XLogFileOpen,
+ReadControlFile, WriteControlFile) and md.c uses PathNameOpenFile(); neither
+calls open() directly.
+---
+diff --git a/src/backend/postmaster/fork_process.c b/src/backend/postmaster/fork_process.c
+index a64eeb7..8b5af2c 100644
+--- a/src/backend/postmaster/fork_process.c
++++ b/src/backend/postmaster/fork_process.c
+@@ -96,7 +96,7 @@ fork_process(void)
+ 			 * Use open() not stdio, to ensure we control the open flags. Some
+ 			 * Linux security environments reject anything but O_WRONLY.
+ 			 */
+-			int			fd = open(oomfilename, O_WRONLY, 0);
++			int			fd = pg_open(oomfilename, O_WRONLY, 0);
+ 
+ 			/* We ignore all errors */
+ 			if (fd >= 0)
+diff --git a/src/backend/postmaster/syslogger.c b/src/backend/postmaster/syslogger.c
+index 50c2ede..74d1798 100644
+--- a/src/backend/postmaster/syslogger.c
++++ b/src/backend/postmaster/syslogger.c
+@@ -218,7 +218,7 @@ SysLoggerMain(const void *startup_data, size_t startup_data_len)
+ 	 */
+ 	if (redirection_done)
+ 	{
+-		int			fd = open(DEVNULL, O_WRONLY, 0);
++		int			fd = pg_open(DEVNULL, O_WRONLY, 0);
+ 
+ 		/*
+ 		 * The closes might look redundant, but they are not: we want to be
+diff --git a/src/backend/storage/file/fd.c b/src/backend/storage/file/fd.c
+index a9565fd..628fee5 100644
+--- a/src/backend/storage/file/fd.c
++++ b/src/backend/storage/file/fd.c
+@@ -1134,9 +1134,9 @@ tryAgain:
+ 					   O_TRUNC |
+ 					   O_WRONLY)) == 0,
+ 					 "PG_O_DIRECT value collides with standard flag");
+-	fd = open(fileName, fileFlags & ~PG_O_DIRECT, fileMode);
++	fd = pg_open(fileName, fileFlags & ~PG_O_DIRECT, fileMode);
+ #else
+-	fd = open(fileName, fileFlags, fileMode);
++	fd = pg_open(fileName, fileFlags, fileMode);
+ #endif
+ 
+ 	if (fd >= 0)
+diff --git a/src/backend/utils/error/elog.c b/src/backend/utils/error/elog.c
+index 69fb230..12f57b4 100644
+--- a/src/backend/utils/error/elog.c
++++ b/src/backend/utils/error/elog.c
+@@ -2147,8 +2147,8 @@ DebugFileOpen(void)
+ 		 *
+ 		 * Make sure we can write the file, and find out if it's a tty.
+ 		 */
+-		if ((fd = open(OutputFileName, O_CREAT | O_APPEND | O_WRONLY,
+-					   0666)) < 0)
++		if ((fd = pg_open(OutputFileName, O_CREAT | O_APPEND | O_WRONLY,
++						  0666)) < 0)
+ 			ereport(FATAL,
+ 					(errcode_for_file_access(),
+ 					 errmsg("could not open file \"%s\": %m", OutputFileName)));
+diff --git a/src/backend/utils/init/miscinit.c b/src/backend/utils/init/miscinit.c
+index df18257..1ab77f4 100644
+--- a/src/backend/utils/init/miscinit.c
++++ b/src/backend/utils/init/miscinit.c
+@@ -1272,7 +1272,7 @@ CreateLockFile(const char *filename, bool amPostmaster,
+ 		 * Think not to make the file protection weaker than 0600/0640.  See
+ 		 * comments below.
+ 		 */
+-		fd = open(filename, O_RDWR | O_CREAT | O_EXCL, pg_file_create_mode);
++		fd = pg_open(filename, O_RDWR | O_CREAT | O_EXCL, pg_file_create_mode);
+ 		if (fd >= 0)
+ 			break;				/* Success; exit the retry loop */
+ 
+@@ -1289,7 +1289,7 @@ CreateLockFile(const char *filename, bool amPostmaster,
+ 		 * Read the file to get the old owner's PID.  Note race condition
+ 		 * here: file might have been deleted since we tried to create it.
+ 		 */
+-		fd = open(filename, O_RDONLY, pg_file_create_mode);
++		fd = pg_open(filename, O_RDONLY, pg_file_create_mode);
+ 		if (fd < 0)
+ 		{
+ 			if (errno == ENOENT)
+@@ -1578,7 +1578,7 @@ AddToDataDirLockFile(int target_line, const char *str)
+ 	char		srcbuffer[BLCKSZ];
+ 	char		destbuffer[BLCKSZ];
+ 
+-	fd = open(DIRECTORY_LOCK_FILE, O_RDWR | PG_BINARY, 0);
++	fd = pg_open(DIRECTORY_LOCK_FILE, O_RDWR | PG_BINARY, 0);
+ 	if (fd < 0)
+ 	{
+ 		ereport(LOG,
+@@ -1702,7 +1702,7 @@ RecheckDataDirLockFile(void)
+ 	long		file_pid;
+ 	char		buffer[BLCKSZ];
+ 
+-	fd = open(DIRECTORY_LOCK_FILE, O_RDWR | PG_BINARY, 0);
++	fd = pg_open(DIRECTORY_LOCK_FILE, O_RDWR | PG_BINARY, 0);
+ 	if (fd < 0)
+ 	{
+ 		/*
+diff --git a/src/common/controldata_utils.c b/src/common/controldata_utils.c
+index fa375dc..f4a95cf 100644
+--- a/src/common/controldata_utils.c
++++ b/src/common/controldata_utils.c
+@@ -93,7 +93,7 @@ retry:
+ 				 errmsg("could not open file \"%s\" for reading: %m",
+ 						ControlFilePath)));
+ #else
+-	if ((fd = open(ControlFilePath, O_RDONLY | PG_BINARY, 0)) == -1)
++	if ((fd = pg_open(ControlFilePath, O_RDONLY | PG_BINARY, 0)) == -1)
+ 		pg_fatal("could not open file \"%s\" for reading: %m",
+ 				 ControlFilePath);
+ #endif
+@@ -225,8 +225,8 @@ update_controlfile(const char *DataDir,
+ 				 errmsg("could not open file \"%s\": %m",
+ 						ControlFilePath)));
+ #else
+-	if ((fd = open(ControlFilePath, O_WRONLY | PG_BINARY,
+-				   pg_file_create_mode)) == -1)
++	if ((fd = pg_open(ControlFilePath, O_WRONLY | PG_BINARY,
++					  pg_file_create_mode)) == -1)
+ 		pg_fatal("could not open file \"%s\": %m", ControlFilePath);
+ #endif
+ 
+diff --git a/src/common/file_utils.c b/src/common/file_utils.c
+index 7b62687..c28e04c 100644
+--- a/src/common/file_utils.c
++++ b/src/common/file_utils.c
+@@ -62,7 +62,7 @@ do_syncfs(const char *path)
+ {
+ 	int			fd;
+ 
+-	fd = open(path, O_RDONLY, 0);
++	fd = pg_open(path, O_RDONLY, 0);
+ 
+ 	if (fd < 0)
+ 	{
+@@ -361,7 +361,7 @@ pre_sync_fname(const char *fname, bool isdir)
+ #ifdef PG_FLUSH_DATA_WORKS
+ 	int			fd;
+ 
+-	fd = open(fname, O_RDONLY | PG_BINARY, 0);
++	fd = pg_open(fname, O_RDONLY | PG_BINARY, 0);
+ 
+ 	if (fd < 0)
+ 	{
+@@ -420,7 +420,7 @@ fsync_fname(const char *fname, bool isdir)
+ 	 * unsupported operations, e.g. opening a directory under Windows), and
+ 	 * logging others.
+ 	 */
+-	fd = open(fname, flags, 0);
++	fd = pg_open(fname, flags, 0);
+ 	if (fd < 0)
+ 	{
+ 		if (errno == EACCES || (isdir && errno == EISDIR))
+@@ -494,7 +494,7 @@ durable_rename(const char *oldfile, const char *newfile)
+ 	if (fsync_fname(oldfile, false) != 0)
+ 		return -1;
+ 
+-	fd = open(newfile, PG_BINARY | O_RDWR, 0);
++	fd = pg_open(newfile, PG_BINARY | O_RDWR, 0);
+ 	if (fd < 0)
+ 	{
+ 		if (errno != ENOENT)
+diff --git a/src/include/port.h b/src/include/port.h
+index 0048ea3..11b9432 100644
+--- a/src/include/port.h
++++ b/src/include/port.h
+@@ -228,6 +228,21 @@ extern int	pg_printf(const char *fmt,...) pg_attribute_printf(1, 2);
+ #define pg_pwrite pwrite
+ #endif
+ 
++/*
++ * We add a pg_ prefix as a warning that this retries EINTR, which POSIX
++ * permits open() to fail with and macOS does return.  An open() that has to
++ * sleep can be interrupted -- a saturated vnode table, where opening an
++ * uncached file waits for a vnode to be reclaimed, is one way to get there --
++ * and the filesystem hands the EINTR up rather than asking for a restart, so
++ * SA_RESTART does not cover it.  The read and write paths in fd.c retry
++ * already; open() was the one that did not.
++ */
++#if defined(WIN32) && !defined(__CYGWIN__)
++#define pg_open open
++#else
++extern int	pg_open(const char *path, int flags, mode_t mode);
++#endif
++
+ /*
+  * We use __VA_ARGS__ for printf to prevent replacing references to
+  * the "printf" format archetype in format() attribute declarations.
+diff --git a/src/port/Makefile b/src/port/Makefile
+index 4274949..2a26b06 100644
+--- a/src/port/Makefile
++++ b/src/port/Makefile
+@@ -51,6 +51,7 @@ OBJS = \
+ 	pg_strong_random.o \
+ 	pgcheckdir.o \
+ 	pgmkdirp.o \
++	pgopen.o \
+ 	pgsleep.o \
+ 	pgstrcasecmp.o \
+ 	pgstrsignal.o \
+diff --git a/src/port/meson.build b/src/port/meson.build
+index fc7b059..43406c0 100644
+--- a/src/port/meson.build
++++ b/src/port/meson.build
+@@ -14,6 +14,7 @@ pgport_sources = [
+   'pg_strong_random.c',
+   'pgcheckdir.c',
+   'pgmkdirp.c',
++  'pgopen.c',
+   'pgsleep.c',
+   'pgstrcasecmp.c',
+   'pgstrsignal.c',
+diff --git a/src/port/mkdtemp.c b/src/port/mkdtemp.c
+index 027b957..cde87f4 100644
+--- a/src/port/mkdtemp.c
++++ b/src/port/mkdtemp.c
+@@ -180,7 +180,7 @@ GETTEMP(char *path, int *doopen, int domkdir)
+ 		if (doopen)
+ 		{
+ 			if ((*doopen =
+-				 open(path, O_CREAT | O_EXCL | O_RDWR, 0600)) >= 0)
++				 pg_open(path, O_CREAT | O_EXCL | O_RDWR, 0600)) >= 0)
+ 				return 1;
+ 			if (errno != EEXIST)
+ 				return 0;
+diff --git a/src/port/pg_strong_random.c b/src/port/pg_strong_random.c
+index ea6780d..1d0c58b 100644
+--- a/src/port/pg_strong_random.c
++++ b/src/port/pg_strong_random.c
+@@ -153,7 +153,7 @@ pg_strong_random(void *buf, size_t len)
+ 	char	   *p = buf;
+ 	ssize_t		res;
+ 
+-	f = open("/dev/urandom", O_RDONLY, 0);
++	f = pg_open("/dev/urandom", O_RDONLY, 0);
+ 	if (f == -1)
+ 		return false;
+ 
+diff --git a/src/port/pgopen.c b/src/port/pgopen.c
+new file mode 100644
+index 0000000..b3388a4
+--- /dev/null
++++ b/src/port/pgopen.c
+@@ -0,0 +1,45 @@
++/*-------------------------------------------------------------------------
++ *
++ * pgopen.c
++ *	  open() with retry on EINTR
++ *
++ * The retry is bounded: an open() still interrupted after
++ * PG_OPEN_EINTR_RETRIES attempts fails with EINTR, as it did before, rather
++ * than spinning for ever under a signal storm.
++ *
++ * Portions Copyright (c) 1996-2026, PostgreSQL Global Development Group
++ * Portions Copyright (c) 1994, Regents of the University of California
++ *
++ *
++ * IDENTIFICATION
++ *	  src/port/pgopen.c
++ *
++ *-------------------------------------------------------------------------
++ */
++
++#if !defined(WIN32) || defined(__CYGWIN__)
++
++#ifndef FRONTEND
++#include "postgres.h"
++#else
++#include "postgres_fe.h"
++#endif
++
++#include <fcntl.h>
++
++#define PG_OPEN_EINTR_RETRIES 1000
++
++int
++pg_open(const char *path, int flags, mode_t mode)
++{
++	int			fd;
++	int			attempts = 0;
++
++	do
++		fd = open(path, flags, mode);
++	while (fd < 0 && errno == EINTR && ++attempts < PG_OPEN_EINTR_RETRIES);
++
++	return fd;
++}
++
++#endif							/* !WIN32 || __CYGWIN__ */
+diff --git a/src/timezone/pgtz.c b/src/timezone/pgtz.c
+index 671b4d7..653555f 100644
+--- a/src/timezone/pgtz.c
++++ b/src/timezone/pgtz.c
+@@ -101,7 +101,7 @@ pg_open_tzfile(const char *name, char *canonname)
+ 		fullname[fullnamelen] = '/';
+ 		/* test above ensured this will fit: */
+ 		strcpy(fullname + fullnamelen + 1, name);
+-		result = open(fullname, O_RDONLY | PG_BINARY, 0);
++		result = pg_open(fullname, O_RDONLY | PG_BINARY, 0);
+ 		if (result >= 0)
+ 			return result;
+ 		/* If that didn't work, fall through to do it the hard way */
+@@ -138,7 +138,7 @@ pg_open_tzfile(const char *name, char *canonname)
+ 	if (canonname)
+ 		strlcpy(canonname, fullname + orignamelen + 1, TZ_STRLEN_MAX + 1);
+ 
+-	return open(fullname, O_RDONLY | PG_BINARY, 0);
++	return pg_open(fullname, O_RDONLY | PG_BINARY, 0);
+ }
+ 
+ 
