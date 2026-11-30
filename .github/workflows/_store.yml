@@ -74,6 +74,12 @@ jobs:
         working-directory: store
         run: npm test
 
+      # the Worker's bundle as store-deploy.yml builds it, without a Cloudflare call: an import
+      # the bundler cannot resolve fails here, not at the deploy
+      - name: The Worker bundles
+        working-directory: store
+        run: npx wrangler deploy --dry-run --outdir "$RUNNER_TEMP/store-bundle"
+
       # 54.14 T01-T05, T07, T08 (go) on the same vectors
       - name: The home's verifier on the vectors
         working-directory: shared/plugins

@@ -8,6 +8,10 @@
   "compatibility_date": "2026-08-15",
   "compatibility_flags": ["nodejs_compat"],
   "rules": [{ "type": "CompiledWasm", "globs": ["**/*.wasm"], "fallthrough": true }],
+  // the plugin SDK's manifest reader (tools/plugin-sdk/js, outside store/) imports smol-toml,
+  // which only store/node_modules has: the bundle resolves it there, as vitest.config.ts and the
+  // tsconfigs do
+  "alias": { "smol-toml": "./node_modules/smol-toml/dist/index.js" },
   // plugins.maktaba.tv, and paid packages on the CDN's host (story 54.19 §6): the rest of
   // plugins-cdn.maktaba.tv is the public bucket's custom domain
   "routes": [
