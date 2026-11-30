@@ -1,0 +1,49 @@
+// The listing pages in maktaba.tv's shell: the wordmark to maktaba.tv, Help and Download, the
+// language switch, English left to right and Arabic right to left, the empty catalogue in both
+// languages, the social card, and a CSP that names only this origin for style, fonts and images.
+import { describe, expect, it } from "vitest";
+import { exports } from "cloudflare:workers";
+
+const get = (path: string) => (exports as unknown as { default: Fetcher }).default.fetch(`https://plugins.maktaba.tv${path}`);
+
+describe("the listing pages' shell", () => {
+  it("English: the wordmark, the nav to maktaba.tv, the empty catalogue and the card", async () => {
+    const res = await get("/");
+    const html = await res.text();
+    expect(html).toContain('<html lang="en" dir="ltr">');
+    expect(html).toMatch(/<a class="mark" href="https:\/\/maktaba\.tv\/"[^>]*><span class="wordmark">/);
+    expect(html).toContain('<span class="wm-name">Maktaba</span>');
+    expect(html).toContain('href="https://maktaba.tv/help/"');
+    expect(html).toContain('href="https://maktaba.tv/download/"');
+    expect(html).toContain('<a class="lang-switch" href="/ar" hreflang="ar"');
+    expect(html).toContain('<link rel="stylesheet" href="/brand/brand.css">');
+    expect(html).toContain('<link rel="icon" href="/brand/icon.svg"');
+    expect(html).toContain('content="https://plugins.maktaba.tv/brand/card-en.png"');
+    expect(html).toContain('<meta name="theme-color" content="#0B111C"');
+    // the catalogue is empty in a test store: what plugins are, and that it opens soon
+    expect(html).toContain('id="opening"');
+    expect(html).toContain("The catalogue opens soon");
+    expect(html).toContain("What a plugin is");
+    expect(html).toContain('class="site-footer"');
+    expect(html).not.toContain("<script");
+    const csp = res.headers.get("Content-Security-Policy") ?? "";
+    expect(csp).toContain("default-src 'none'");
+    expect(csp).toContain("font-src 'self'");
+    expect(csp).toContain("style-src 'self' 'unsafe-inline'");
+    expect(csp).not.toMatch(/https:\/\/(?!plugins-cdn\.maktaba\.tv)/);
+  });
+
+  it("Arabic: right to left, the Arabic wordmark, maktaba.tv's Arabic pages and the empty catalogue", async () => {
+    const html = await (await get("/ar")).text();
+    expect(html).toContain('<html lang="ar" dir="rtl">');
+    expect(html).toContain('<span class="wm-name">مكتبة</span>');
+    expect(html).toContain('<span class="wm-store">الإضافات</span>');
+    expect(html).toContain('href="https://maktaba.tv/ar/help/"');
+    expect(html).toContain('href="https://maktaba.tv/ar/download/"');
+    expect(html).toContain('<a class="lang-switch" href="/" hreflang="en" lang="en" dir="ltr"');
+    expect(html).toContain("المتجر يُفتح قريبًا");
+    expect(html).toContain("ما الإضافة؟");
+    expect(html).toContain('content="https://plugins.maktaba.tv/brand/card-ar.png"');
+    expect(html).toContain('rel="preload" href="/brand/fonts/maktaba-text-400-arabic.woff2"');
+  });
+});

@@ -2,6 +2,7 @@
 // submission's evidence with the decisions. English and Arabic. Every decision asks for a
 // passkey confirmed in the last 5 minutes (the server checks; this page asks when told).
 import { useEffect, useState } from "react";
+import { LangButton, SiteFooter, SiteHeader } from "../Shell";
 import { ApiError, api, getPasskey } from "../api";
 import { type Lang, translate } from "../i18n";
 
@@ -126,44 +127,44 @@ export function Review({ initialLang = "en" }: { initialLang?: Lang }) {
     document.documentElement.dir = lang === "ar" ? "rtl" : "ltr";
   }, [lang]);
   return (
-    <main>
-      <header className="bar">
-        <strong>{t(lang, "review.title")}</strong>
-        <span className="spacer" />
-        <button type="button" onClick={() => setLang(lang === "en" ? "ar" : "en")}>
-          {t(lang, "lang.switch")}
-        </button>
-      </header>
-      {error && <p role="alert">{translate(lang, `error.${error}`)}</p>}
-      {open ? (
-        <Submission id={open} lang={lang} onBack={() => (setOpen(null), void load())} />
-      ) : items === null ? null : items.length === 0 ? (
-        <p>{t(lang, "review.empty")}</p>
-      ) : (
-        <table>
-          <tbody>
-            {items.map((i) => (
-              <tr key={i.id}>
-                <td dir="ltr">
-                  <code>
-                    {i.plugin} {i.version}
-                  </code>
-                </td>
-                <td>{t(lang, i.first_version ? "review.first" : "review.update")}</td>
-                <td>{i.status === "asked" ? t(lang, "review.asked") : t(lang, "review.days", { n: i.business_days })}</td>
-                <td>{i.over_sla && <strong className="warn">{t(lang, "review.over_sla")}</strong>}</td>
-                <td dir="ltr">{[...i.reasons, ...i.flags].join(", ")}</td>
-                <td>
-                  <button type="button" onClick={() => setOpen(i.id)}>
-                    {t(lang, "review.open")}
-                  </button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-    </main>
+    <>
+      <SiteHeader lang={lang} navLabel={t(lang, "review.title")}>
+        <LangButton lang={lang} label={t(lang, "lang.switch")} onClick={() => setLang(lang === "en" ? "ar" : "en")} />
+      </SiteHeader>
+      <main id="main" className="frame console-page">
+        <h1>{t(lang, "review.title")}</h1>
+        {error && <p role="alert">{translate(lang, `error.${error}`)}</p>}
+        {open ? (
+          <Submission id={open} lang={lang} onBack={() => (setOpen(null), void load())} />
+        ) : items === null ? null : items.length === 0 ? (
+          <p>{t(lang, "review.empty")}</p>
+        ) : (
+          <table>
+            <tbody>
+              {items.map((i) => (
+                <tr key={i.id}>
+                  <td dir="ltr">
+                    <code>
+                      {i.plugin} {i.version}
+                    </code>
+                  </td>
+                  <td>{t(lang, i.first_version ? "review.first" : "review.update")}</td>
+                  <td>{i.status === "asked" ? t(lang, "review.asked") : t(lang, "review.days", { n: i.business_days })}</td>
+                  <td>{i.over_sla && <strong className="warn">{t(lang, "review.over_sla")}</strong>}</td>
+                  <td dir="ltr">{[...i.reasons, ...i.flags].join(", ")}</td>
+                  <td>
+                    <button type="button" onClick={() => setOpen(i.id)}>
+                      {t(lang, "review.open")}
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </main>
+      <SiteFooter lang={lang} />
+    </>
   );
 }
 
@@ -229,7 +230,10 @@ function Submission({ id, lang, onBack }: { id: string; lang: Lang; onBack: () =
       {d.report?.flow && (
         <>
           <h2>
-            {t(lang, "review.flow")} <bdi dir="ltr">{d.report.flow.id} {d.report.flow.version}</bdi>
+            {t(lang, "review.flow")}{" "}
+            <bdi dir="ltr">
+              {d.report.flow.id} {d.report.flow.version}
+            </bdi>
           </h2>
           {d.flow_chart && (
             <img

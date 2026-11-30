@@ -8,13 +8,29 @@ import CAPS from "../checks/capabilities.json";
 import type { Env } from "./env";
 import { flowSVG } from "./flowchart";
 import { OPEN_SCRIPT, openScriptHash } from "./open-script";
-
-type Lang = "en" | "ar";
+import { ARCH, DEV, ICONS, type Lang, TV, esc, footer, head, header, listingCsp } from "./shell";
 
 const W = {
   en: {
     title: "Maktaba Plugins",
-    lead: "Plugins add new functions to your Maktaba home. They run without internet, in a sandbox, with only the access you grant.",
+    heading: "Plugins for your Maktaba",
+    lead: "Plugins add new things to Maktaba. Each one runs on the computer at home and reaches only what you allow.",
+    description:
+      "Plugins add new things to Maktaba. Each one is checked and signed, runs on the computer at home, and reaches only what you allow.",
+    what: "What a plugin is",
+    facts: [
+      ["At home", "A plugin runs on the computer that runs Maktaba, in a space of its own, sealed off from the rest."],
+      ["Only what you allow", "Before you add one, Maktaba shows you what it can reach. It gets that and nothing more."],
+      [
+        "Checked and signed",
+        "Every plugin is checked before it is listed here, and signed, so your home knows it arrived as the store sent it.",
+      ],
+    ],
+    soon: "The catalogue opens soon",
+    soonText: "We’re getting the first plugins ready. When they are listed, you’ll find them here, and add them from your Maktaba.",
+    getMaktaba: "Download Maktaba",
+    writePlugin: "Write a plugin",
+    all: "All plugins",
     open: "Open in my Maktaba",
     download: "Download file",
     reviewed: "Reviewed",
@@ -25,9 +41,6 @@ const W = {
     versions: "Versions",
     by: "By {dev}",
     machine: "Arabic machine translated",
-    none: "The plugin store is opening soon.",
-    lang: "العربية",
-    langHref: "/ar",
     reviews: "Reviews",
     home: "Your Maktaba's address (for example http://192.168.1.10:8096)",
     openAt: "No Maktaba app here? Open it at your Maktaba's address",
@@ -43,7 +56,21 @@ const W = {
   },
   ar: {
     title: "إضافات مكتبة",
-    lead: "تضيف الإضافات وظائف جديدة إلى جهازك الرئيسي في مكتبة. وتعمل بلا إنترنت، في عزل، ولا ترى إلا ما تسمح به.",
+    heading: "إضافات لمكتبتكم",
+    lead: "تضيف الإضافات إلى مكتبة أشياء جديدة. وكل إضافة تعمل على الحاسوب الذي في بيتكم، ولا تصل إلا إلى ما تسمحون لها به.",
+    description:
+      "تضيف الإضافات إلى مكتبة أشياء جديدة. وكل إضافة مفحوصة وموقَّعة، وتعمل على الحاسوب الذي في بيتكم، ولا تصل إلا إلى ما تسمحون لها به.",
+    what: "ما الإضافة؟",
+    facts: [
+      ["في بيتكم", "تعمل الإضافة على الحاسوب الذي يشغّل مكتبة، في مساحة خاصة بها، معزولة عن غيرها."],
+      ["بإذنكم وحده", "قبل أن تضيفوا إضافة، تعرض لكم مكتبة ما تستطيع الوصول إليه، ولا تصل إلى غيره."],
+      ["مفحوصة وموقَّعة", "تُفحص كل إضافة قبل أن تُعرض هنا، وتُوقَّع ليعرف جهازكم أنها وصلت كما أرسلها المتجر."],
+    ],
+    soon: "المتجر يُفتح قريبًا",
+    soonText: "نجهّز الإضافات الأولى الآن. وحين تُعرض، ستجدونها هنا، وتضيفونها من مكتبتكم.",
+    getMaktaba: "تنزيل مكتبة",
+    writePlugin: "كتابة إضافة",
+    all: "كل الإضافات",
     open: "افتح في مكتبتي",
     download: "نزّل الملف",
     reviewed: "مراجَعة",
@@ -54,9 +81,6 @@ const W = {
     versions: "الإصدارات",
     by: "من {dev}",
     machine: "ترجمة آلية",
-    none: "متجر الإضافات يُفتح قريبًا.",
-    lang: "English",
-    langHref: "/",
     reviews: "المراجعات",
     home: "عنوان مكتبتك (مثل http://192.168.1.10:8096)",
     openAt: "لا يوجد تطبيق مكتبة هنا؟ افتحها على عنوان مكتبتك",
@@ -72,10 +96,7 @@ const W = {
   },
 } as const;
 
-/** HTML-escapes text: a plugin's words and reviews are shown as text, never as markup. */
-export function esc(s: unknown): string {
-  return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
-}
+export { esc };
 
 interface CatVersion {
   version: string;
@@ -112,42 +133,37 @@ async function catalog(env: Env): Promise<CatPlugin[]> {
 }
 
 function capWords(name: string, lang: Lang): string {
-  const c = (CAPS as { capabilities: { name: string; words: Record<Lang, string> }[] }).capabilities.find((x) => x.name === name.split(":", 1)[0]);
+  const c = (CAPS as { capabilities: { name: string; words: Record<Lang, string> }[] }).capabilities.find(
+    (x) => x.name === name.split(":", 1)[0],
+  );
   return c ? c.words[lang] : name;
 }
 
 const fill = (s: string, p: Record<string, string | number>) => s.replace(/\{(\w+)\}/g, (_, k: string) => String(p[k] ?? ""));
 
-async function page(lang: Lang, title: string, body: string, path: string): Promise<Response> {
-  const script = body.includes('id="home-open"');
-  const w = W[lang];
+async function page(
+  env: Env,
+  lang: Lang,
+  o: { title: string; description: string; body: string; path: string; current?: "plugins" },
+): Promise<Response> {
+  const script = o.body.includes('id="home-open"');
   const html = `<!doctype html>
 <html lang="${lang}" dir="${lang === "ar" ? "rtl" : "ltr"}">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${esc(title)}</title>
-<link rel="alternate" hreflang="en" href="${esc(path.replace(/^\/ar/, "") || "/")}">
-<link rel="alternate" hreflang="ar" href="${esc("/ar" + (path.replace(/^\/ar/, "") === "/" ? "" : path.replace(/^\/ar/, "")))}">
-<style>
-:root{--bg:#fbfaf7;--fg:#1c1b19;--muted:#6b675f;--line:#ddd8cc;--accent:#1f6f5c;color-scheme:light}
-@media (prefers-color-scheme:dark){:root{--bg:#141412;--fg:#ecebe7;--muted:#a39f95;--line:#34322d;--accent:#6cc4ad;color-scheme:dark}}
-body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.5 system-ui,"Noto Naskh Arabic",sans-serif}
-header,main{max-inline-size:56rem;margin-inline:auto;padding:1rem}
-header{display:flex;gap:1rem;align-items:center;border-block-end:1px solid var(--line)}
-a{color:var(--accent)} .muted{color:var(--muted)} .badge{border:1px solid var(--line);border-radius:4px;padding:0 .4rem;font-size:.85em}
-ul.plugins{list-style:none;padding:0} ul.plugins li{border-block-end:1px solid var(--line);padding-block:.75rem}
-</style>
+${head(lang, { title: o.title, description: o.description, path: o.path, origin: env.STORE_ORIGIN })}
 </head>
 <body>
-<header><strong><a href="${lang === "ar" ? "/ar" : "/"}">${esc(w.title)}</a></strong><span style="flex:1"></span><a href="${esc(w.langHref + (path.replace(/^\/ar/, "") === "/" ? "" : path.replace(/^\/ar/, "")))}" lang="${lang === "ar" ? "en" : "ar"}">${esc(w.lang)}</a></header>
-<main>${body}</main>
+${header(lang, o.path, o.current ?? null)}
+<main id="main">${o.body}</main>
+${footer(lang, o.path)}
 ${script ? `<script>${OPEN_SCRIPT}</script>` : ""}
 </body>
 </html>`;
   return new Response(html, {
     headers: {
       "Content-Type": "text/html; charset=utf-8",
-      "Content-Security-Policy": `default-src 'none'; style-src 'unsafe-inline'; img-src https://plugins-cdn.maktaba.tv; base-uri 'none'; frame-ancestors 'none'; form-action 'none'${script ? `; script-src ${await openScriptHash()}` : ""}`,
+      "Content-Security-Policy": listingCsp(script ? await openScriptHash() : undefined),
       "Cache-Control": "public, max-age=300",
       "X-Content-Type-Options": "nosniff",
     },
@@ -167,18 +183,33 @@ function ratingLine(p: CatPlugin, lang: Lang): string {
   return p.rating_count >= 5 ? fill(w.rating, { avg: (p.rating_avg_x100 / 100).toFixed(1), n: p.rating_count }) : w.few;
 }
 
-/** GET / and /ar: every listed plugin. */
+/** GET / and /ar: every listed plugin; while none is listed, what plugins are and that the
+ * catalogue opens soon. */
 export async function listPage(env: Env, lang: Lang): Promise<Response> {
   const w = W[lang];
   const plugins = await catalog(env);
+  const at = lang === "ar" ? "/ar" : "";
   const items = plugins
     .map(
       (p) =>
-        `<li><a href="${lang === "ar" ? "/ar" : ""}/p/${esc(p.id)}"><strong>${esc(word(p.names, lang))}</strong></a> <span class="muted">${esc(word(p.summaries, lang))}</span><br><span class="muted">${esc(fill(w.by, { dev: p.developer }))} · ${esc(ratingLine(p, lang))}</span></li>`,
+        `<li><h3><a href="${at}/p/${esc(p.id)}">${esc(word(p.names, lang))}</a></h3><p class="muted">${esc(word(p.summaries, lang))}</p><p class="small muted">${esc(fill(w.by, { dev: p.developer }))} · ${esc(ratingLine(p, lang))}</p></li>`,
     )
     .join("");
-  const body = `<h1>${esc(w.title)}</h1><p>${esc(w.lead)}</p>${plugins.length ? `<ul class="plugins">${items}</ul>` : `<p>${esc(w.none)}</p>`}`;
-  return page(lang, w.title, body, lang === "ar" ? "/ar" : "/");
+  const facts = `<ul class="facts">${w.facts.map(([h, t]) => `<li><strong>${esc(h)}</strong><span>${esc(t)}</span></li>`).join("")}</ul>`;
+  const empty = `<div class="opening" id="opening"><div><h2>${esc(w.soon)}</h2><p>${esc(w.soonText)}</p></div><div class="actions"><a class="button" href="${TV}${at}/download/">${esc(w.getMaktaba)}</a><a class="button quiet" href="${DEV}${at}/plugins/">${esc(w.writePlugin)} ${ICONS.onward}</a></div></div>`;
+  const body = `<section class="page-head with-arch"><div class="frame">
+<p class="kicker">${esc(w.title)}</p>
+<h1 class="display">${esc(w.heading)}</h1>
+<p class="lead">${esc(w.lead)}</p>
+</div>${ARCH}</section>
+<section class="band"><div class="frame">
+${
+  plugins.length
+    ? `<h2 class="section-title">${esc(w.all)}</h2><ul class="plugins">${items}</ul>`
+    : `<h2 class="section-title">${esc(w.what)}</h2>${facts}${empty}`
+}
+</div></section>`;
+  return page(env, lang, { title: w.title, description: w.description, body, path: lang === "ar" ? "/ar" : "/", current: "plugins" });
 }
 
 /** GET /p/<id> and /ar/p/<id>: one plugin. */
@@ -187,7 +218,9 @@ export async function pluginPage(env: Env, lang: Lang, id: string): Promise<Resp
   const p = (await catalog(env)).find((x) => x.id === id);
   if (!p) return new Response("not found", { status: 404, headers: { "Content-Type": "text/plain; charset=utf-8" } });
   const v = newest(p.versions);
-  const reviews = await env.DB_CATALOG.prepare("SELECT author, stars, text, reply FROM ratings WHERE plugin = ? AND hidden_at IS NULL ORDER BY updated DESC LIMIT 20")
+  const reviews = await env.DB_CATALOG.prepare(
+    "SELECT author, stars, text, reply FROM ratings WHERE plugin = ? AND hidden_at IS NULL ORDER BY updated DESC LIMIT 20",
+  )
     .bind(id)
     .all<{ author: string; stars: number; text: string; reply: string }>()
     .then((r) => r.results)
@@ -203,7 +236,8 @@ export async function pluginPage(env: Env, lang: Lang, id: string): Promise<Resp
   const mine = (l: string[], at: (x: string) => string) => l.filter((x) => at(x).includes(id + "/") || at(x) === id);
   const events = flow ? mine(JSON.parse(flow.events) as string[], (x) => x) : [];
   const subs = flow ? mine(JSON.parse(flow.subscriptions) as string[], (x) => x.split(" -> ")[1] ?? "") : [];
-  const list = (l: string[]) => (l.length ? `<ul dir="ltr">${l.map((x) => `<li><code>${esc(x)}</code></li>`).join("")}</ul>` : `<p class="muted">${esc(w.none2)}</p>`);
+  const list = (l: string[]) =>
+    l.length ? `<ul dir="ltr">${l.map((x) => `<li><code>${esc(x)}</code></li>`).join("")}</ul>` : `<p class="muted">${esc(w.none2)}</p>`;
   const flowHTML = flow
     ? `<h2>${esc(w.flow)}</h2><figure style="overflow-x:auto;margin:0">${flowSVG(JSON.parse(flow.graph), { title: fill(w.flowAlt, { id: flow.id }), highlight: id, lang })}</figure>
 <h3>${esc(w.events)}</h3>${list(events)}<h3>${esc(w.subscriptions)}</h3>${list(subs)}`
@@ -212,18 +246,35 @@ export async function pluginPage(env: Env, lang: Lang, id: string): Promise<Resp
   const machine = lang === "ar" && p.machine_translated.includes("ar") ? ` <span class="badge">${esc(w.machine)}</span>` : "";
   const level = v?.review_level === "reviewed" ? w.reviewed : w.automated;
   const desc = word(p.extra?.descriptions, lang);
-  const body = `<h1>${esc(word(p.names, lang))}</h1>
-<p>${esc(word(p.summaries, lang))}${machine}</p>
-${desc ? `<p style="white-space:pre-line">${esc(desc)}</p>` : ""}
-<p class="muted">${esc(fill(w.by, { dev: p.developer }))} · <span class="badge">${esc(level)}</span> · ${esc(ratingLine(p, lang))}</p>
-${p.price && p.price !== "free" ? `<p class="muted">${esc(w.paid)}</p><p><a href="/buy/${esc(p.id)}/home${lang === "ar" ? "?lang=ar" : ""}"><strong>${esc(w.buy)}</strong></a></p>` : ""}
-<p><a href="maktaba://plugins/${esc(p.id)}">${esc(w.open)}</a>${v ? ` · <a href="${esc(v.url)}" download>${esc(w.download)}</a> (${esc(v.version)})` : ""}</p>
+  const at = lang === "ar" ? "/ar" : "";
+  const name = word(p.names, lang);
+  const summary = word(p.summaries, lang);
+  const side = `<aside class="side">
+${p.price && p.price !== "free" ? `<p class="muted small">${esc(w.paid)}</p><a class="button" href="/buy/${esc(p.id)}/home${lang === "ar" ? "?lang=ar" : ""}">${esc(w.buy)}</a>` : ""}
+<a class="button${p.price && p.price !== "free" ? " quiet" : ""}" href="maktaba://plugins/${esc(p.id)}">${esc(w.open)}</a>
+${v ? `<a class="button quiet" href="${esc(v.url)}" download>${esc(w.download)} <span class="muted" dir="ltr">${esc(v.version)}</span></a>` : ""}
 <details><summary>${esc(w.openAt)}</summary><form id="home-open" data-plugin="${esc(p.id)}"><label>${esc(w.home)} <input id="home-addr" type="url" required dir="ltr" placeholder="http://192.168.1.10:8096"></label> <button type="submit">${esc(w.go)}</button> <span id="home-bad" class="muted" hidden>${esc(w.bad)}</span></form></details>
+</aside>`;
+  const body = `<section class="page-head compact"><div class="frame">
+<p class="kicker"><a href="${at || "/"}">${esc(w.all)}</a></p>
+<h1>${esc(name)}</h1>
+<p class="lead">${esc(summary)}${machine}</p>
+<p class="meta">${esc(fill(w.by, { dev: p.developer }))} · <span class="badge mark">${esc(level)}</span> · ${esc(ratingLine(p, lang))}</p>
+</div></section>
+<section class="band"><div class="frame plugin-page">
+<div>
+${desc ? `<p style="white-space:pre-line">${esc(desc)}</p>` : ""}
 <h2>${esc(w.capabilities)}</h2><ul>${caps}</ul>
 ${flowHTML}
 <h2>${esc(w.versions)}</h2><ul>${p.versions.map((x) => `<li dir="ltr">${esc(x.version)} · ${esc(x.maktaba)}</li>`).join("")}</ul>
-<h2>${esc(w.reviews)}</h2><ul>${reviews
-    .map((r) => `<li>${"★".repeat(r.stars)}${"☆".repeat(5 - r.stars)} <bdi>${esc(r.author)}</bdi><p style="white-space:pre-line">${esc(r.text)}</p>${r.reply ? `<blockquote>${esc(r.reply)}</blockquote>` : ""}</li>`)
-    .join("")}</ul>`;
-  return page(lang, `${word(p.names, lang)} · ${w.title}`, body, `${lang === "ar" ? "/ar" : ""}/p/${id}`);
+<h2>${esc(w.reviews)}</h2><ul class="reviews">${reviews
+    .map(
+      (r) =>
+        `<li><span class="stars">${"★".repeat(r.stars)}${"☆".repeat(5 - r.stars)}</span> <bdi>${esc(r.author)}</bdi><p style="white-space:pre-line">${esc(r.text)}</p>${r.reply ? `<blockquote>${esc(r.reply)}</blockquote>` : ""}</li>`,
+    )
+    .join("")}</ul>
+</div>
+${side}
+</div></section>`;
+  return page(env, lang, { title: `${name} · ${w.title}`, description: summary || w.description, body, path: `${at}/p/${id}` });
 }

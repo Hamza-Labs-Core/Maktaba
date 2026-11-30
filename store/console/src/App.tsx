@@ -7,6 +7,7 @@ import { Account } from "./pages/Account";
 import { Developers } from "./pages/Developers";
 import { Link } from "./pages/Link";
 import { SignIn, SignUp, Verify } from "./pages/Auth";
+import { LangButton, SiteFooter, SiteHeader } from "./Shell";
 
 export interface Me {
   id: string;
@@ -102,46 +103,60 @@ export function App({ path: initialPath }: { path?: string }) {
     return <Account />;
   })();
 
+  // signing in, signing up and the email's check are one short form: a card in the middle
+  const narrow = path.startsWith("/verify") || path.startsWith("/signup") || (!me && !path.startsWith("/link"));
+
   const nav = (p: string, k: Key) => (
-    <a
-      href={p}
-      aria-current={path.startsWith(p) ? "page" : undefined}
-      onClick={(e) => {
-        e.preventDefault();
-        shell.go(p);
-      }}
-    >
-      {shell.t(k)}
-    </a>
+    <li>
+      <a
+        href={p}
+        aria-current={path.startsWith(p) ? "page" : undefined}
+        onClick={(e) => {
+          e.preventDefault();
+          shell.go(p);
+        }}
+      >
+        {shell.t(k)}
+      </a>
+    </li>
   );
 
   return (
     <Ctx.Provider value={shell}>
-      <header className="bar">
-        <strong>{shell.t("app.name")}</strong>
-        <nav aria-label={shell.t("app.name")}>
-          {me ? (
-            <>
-              {nav("/account", "nav.account")}
-              {nav("/developers", "nav.developers")}
-              {nav("/link", "nav.link")}
-            </>
-          ) : (
-            <>
-              {nav("/signin", "nav.signin")}
-              {nav("/signup", "nav.signup")}
-            </>
-          )}
-        </nav>
-        <span className="spacer" />
-        <button type="button" onClick={() => setLang(lang === "en" ? "ar" : "en")} lang={lang === "en" ? "ar" : "en"}>
-          {shell.t("lang.switch")}
-        </button>
-        <button type="button" aria-label={shell.t("theme.toggle")} onClick={() => setTheme(theme === "dark" ? "light" : "dark")}>
+      <SiteHeader
+        lang={lang}
+        navLabel={shell.t("app.name")}
+        nav={
+          <ul>
+            {me ? (
+              <>
+                {nav("/account", "nav.account")}
+                {nav("/developers", "nav.developers")}
+                {nav("/link", "nav.link")}
+              </>
+            ) : (
+              <>
+                {nav("/signin", "nav.signin")}
+                {nav("/signup", "nav.signup")}
+              </>
+            )}
+          </ul>
+        }
+      >
+        <LangButton lang={lang} label={shell.t("lang.switch")} onClick={() => setLang(lang === "en" ? "ar" : "en")} />
+        <button
+          type="button"
+          className="theme"
+          aria-label={shell.t("theme.toggle")}
+          onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
+        >
           ◐
         </button>
-      </header>
-      <main>{loaded ? page : null}</main>
+      </SiteHeader>
+      <main id="main" className={narrow ? "frame console-page narrow" : "frame console-page"}>
+        {loaded ? page : null}
+      </main>
+      <SiteFooter lang={lang} />
     </Ctx.Provider>
   );
 }

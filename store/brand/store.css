@@ -1,0 +1,568 @@
+/*
+ * The store's layer on maktaba.tv's shell (brand/build.mjs puts it after the site's tokens,
+ * fonts and shell.css). The wordmark is part B's (web/packages/website/design/site.css), with
+ * the store's name after the rule; the rest is the catalogue, a plugin's page, the empty
+ * catalogue, and the console's forms, lists and dialogs. Logical properties only, as the
+ * site's, so one stylesheet reads both ways.
+ */
+
+/* ---------------------------------------------------------------- the wordmark */
+
+.wordmark {
+  --wm: 32px;
+  display: inline-flex;
+  align-items: center;
+  gap: calc(var(--wm) * 0.34);
+  color: var(--color-semantic-fg);
+  font-family: var(--site-type-family-display);
+  font-weight: 700;
+  font-size: calc(var(--wm) * 0.72);
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.wordmark.wm-28 {
+  --wm: 28px;
+}
+
+:root:lang(ar) .wordmark .wm-name:lang(ar),
+.wordmark .wm-name:lang(ar) {
+  font-size: 1.12em;
+}
+
+.wordmark img {
+  inline-size: var(--wm);
+  block-size: var(--wm);
+  flex: none;
+}
+
+.wordmark .wm-rule {
+  inline-size: 1px;
+  block-size: calc(var(--wm) * 0.7);
+  background: var(--site-accent-mark);
+  opacity: 0.6;
+}
+
+/* the store's name after the rule: the text face, quieter than the name */
+.wordmark .wm-store {
+  font-family: var(--site-type-family);
+  font-weight: 400;
+  font-size: var(--fs-body);
+  color: var(--color-semantic-muted);
+}
+
+.site-header .mark,
+.site-footer .about .mark {
+  font-size: inherit;
+}
+
+.site-header .mark:hover .wm-store,
+.site-footer .about .mark:hover .wm-store {
+  color: var(--color-semantic-fg);
+}
+
+@media (max-width: 399.98px) {
+  .site-header .wordmark {
+    gap: var(--spacing-2);
+  }
+}
+
+/* the bar's links when the page has no script: in a row, wrapped under the mark on a phone */
+.site-header .nav a svg,
+.site-footer li a svg {
+  flex: none;
+}
+
+/* ---------------------------------------------------------------- the catalogue's head */
+
+.page-head .kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-2);
+  margin: 0 0 var(--spacing-3);
+  color: var(--site-accent-mark);
+  font-weight: 600;
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  letter-spacing: 0.04em;
+}
+
+:root:lang(ar) .page-head .kicker {
+  letter-spacing: 0;
+}
+
+.page-head .display {
+  font-family: var(--site-type-family-display);
+  font-weight: 700;
+  letter-spacing: 0;
+}
+
+/* the arch stays the front door's one decoration: on the empty catalogue it stands at the
+   end of the line from 1024 px, as on maktaba.tv */
+
+.section-title {
+  margin: 0 0 var(--spacing-6);
+  font-size: var(--fs-h2);
+  line-height: var(--lh-h2);
+  font-weight: 600;
+}
+
+/* ---------------------------------------------------------------- the empty catalogue */
+
+.opening {
+  display: grid;
+  gap: var(--spacing-6);
+  margin-block-start: var(--spacing-12);
+  padding: var(--spacing-8) var(--site-space-gutter);
+  border: 1px solid var(--site-line-rule);
+  border-radius: var(--radius-lg);
+  background: radial-gradient(80% 120% at 50% 0%, var(--site-accent-glow), transparent 70%), var(--site-surface-section);
+}
+
+@media (min-width: 768px) {
+  .opening {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    padding: var(--spacing-8) var(--spacing-12);
+  }
+}
+
+.opening h2 {
+  margin: 0 0 var(--spacing-2);
+  font-size: var(--fs-h2);
+  line-height: var(--lh-h2);
+  font-weight: 600;
+}
+
+.opening p {
+  margin: 0;
+  max-inline-size: var(--site-measure-text);
+  color: var(--color-semantic-muted);
+}
+
+.opening .actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-3);
+}
+
+/* ---------------------------------------------------------------- the catalogue */
+
+.plugins {
+  display: grid;
+  gap: var(--spacing-4);
+  grid-template-columns: minmax(0, 1fr);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+@media (min-width: 768px) {
+  .plugins {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1024px) {
+  .plugins {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.plugins li {
+  position: relative;
+  display: grid;
+  gap: var(--spacing-2);
+  align-content: start;
+  padding: var(--spacing-6);
+  border: 1px solid var(--site-line-rule);
+  border-radius: var(--radius-lg);
+  background: var(--site-surface-section);
+}
+
+.plugins li:hover {
+  border-color: var(--site-line-control);
+}
+
+.plugins h3 {
+  margin: 0;
+  font-size: var(--fs-h3);
+  line-height: var(--lh-h3);
+  font-weight: 600;
+}
+
+/* the whole card opens the plugin: its name's link covers it */
+.plugins h3 a {
+  color: var(--color-semantic-fg);
+  text-decoration: none;
+}
+
+.plugins h3 a::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-lg);
+}
+
+.plugins h3 a:focus-visible {
+  outline: none;
+}
+
+.plugins h3 a:focus-visible::after {
+  outline: 2px solid var(--site-accent-focus);
+  outline-offset: 3px;
+}
+
+.plugins p {
+  margin: 0;
+}
+
+.muted {
+  color: var(--color-semantic-muted);
+}
+
+.small {
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+}
+
+.badge {
+  display: inline-block;
+  padding-inline: var(--spacing-2);
+  border: 1px solid var(--site-line-control);
+  border-radius: var(--radius-full);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  color: var(--color-semantic-fg);
+}
+
+.badge.mark {
+  border-color: var(--site-accent-mark);
+  color: var(--color-semantic-accent-text);
+}
+
+/* ---------------------------------------------------------------- a plugin's page */
+
+.plugin-page {
+  display: grid;
+  gap: var(--spacing-8);
+  grid-template-columns: minmax(0, 1fr);
+}
+
+@media (min-width: 1024px) {
+  .plugin-page {
+    grid-template-columns: minmax(0, 1fr) 20rem;
+    align-items: start;
+  }
+}
+
+.plugin-page h2 {
+  margin: var(--spacing-8) 0 var(--spacing-3);
+  font-size: var(--fs-h2);
+  line-height: var(--lh-h2);
+  font-weight: 600;
+}
+
+.plugin-page h2:first-child {
+  margin-block-start: 0;
+}
+
+.plugin-page h3 {
+  margin: var(--spacing-6) 0 var(--spacing-2);
+  font-size: var(--fs-h3);
+  line-height: var(--lh-h3);
+  font-weight: 600;
+}
+
+.plugin-page ul {
+  padding-inline-start: var(--spacing-6);
+}
+
+.plugin-page .side {
+  display: grid;
+  gap: var(--spacing-4);
+  padding: var(--spacing-6);
+  border: 1px solid var(--site-line-rule);
+  border-radius: var(--radius-lg);
+  background: var(--site-surface-section);
+}
+
+.plugin-page .side p {
+  margin: 0;
+}
+
+.plugin-page .side .button {
+  inline-size: 100%;
+}
+
+.plugin-page details summary {
+  cursor: pointer;
+  color: var(--color-semantic-accent-text);
+}
+
+.plugin-page form {
+  display: grid;
+  gap: var(--spacing-3);
+  margin-block-start: var(--spacing-3);
+}
+
+.plugin-page .stars {
+  color: var(--site-accent-mark);
+  letter-spacing: 0.1em;
+}
+
+.plugin-page .reviews {
+  list-style: none;
+  padding: 0;
+}
+
+.plugin-page .reviews li {
+  padding-block: var(--spacing-4);
+  border-block-end: 1px solid var(--site-line-rule);
+}
+
+.plugin-page blockquote {
+  margin: var(--spacing-2) 0 0;
+  padding-inline-start: var(--spacing-4);
+  border-inline-start: 2px solid var(--site-accent-mark);
+  color: var(--color-semantic-muted);
+}
+
+.plugin-page figure svg {
+  max-inline-size: 100%;
+  block-size: auto;
+}
+
+/* ---------------------------------------------------------------- forms (console and pages) */
+
+label {
+  display: grid;
+  gap: var(--spacing-1);
+  margin-block: var(--spacing-3);
+  font-weight: 600;
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+}
+
+label:has(input[type="checkbox"]) {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-2);
+  font-weight: 400;
+  font-size: var(--fs-body);
+}
+
+input:not([type="checkbox"]),
+textarea,
+select {
+  inline-size: 100%;
+  min-block-size: 44px;
+  padding-block: var(--spacing-2);
+  padding-inline: var(--spacing-3);
+  border: 1px solid var(--site-line-control);
+  border-radius: var(--radius-md);
+  background: var(--site-surface-code);
+  color: var(--color-semantic-fg);
+  font: inherit;
+  font-weight: 400;
+  font-size: var(--fs-body);
+}
+
+input[type="checkbox"] {
+  inline-size: 20px;
+  block-size: 20px;
+  accent-color: var(--site-accent-cta);
+}
+
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible {
+  outline-offset: 1px;
+  border-color: var(--site-accent-focus);
+}
+
+button:not(.button):not(.menu-button) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--spacing-2);
+  min-block-size: 44px;
+  margin-block: var(--spacing-1);
+  margin-inline-end: var(--spacing-2);
+  padding-block: var(--spacing-2);
+  padding-inline: var(--spacing-4);
+  border: 1px solid var(--site-line-control);
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--color-semantic-fg);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+button:not(.button):not(.menu-button):hover {
+  border-color: var(--site-accent-mark);
+}
+
+/* a form's own action: brass, as maktaba.tv's call to action */
+button[type="submit"]:not(.button) {
+  border-color: var(--site-accent-cta);
+  background: var(--site-accent-cta);
+  color: var(--site-accent-cta-fg);
+}
+
+button[type="submit"]:not(.button):hover {
+  border-color: var(--site-accent-cta-hover);
+  background: var(--site-accent-cta-hover);
+}
+
+/* ---------------------------------------------------------------- the console */
+
+/* the app's root stands in for <body> in the site's column: header, page, footer */
+#root {
+  display: flex;
+  flex-direction: column;
+  flex: 1 0 auto;
+}
+
+#root > main,
+body > main.console {
+  flex: 1 0 auto;
+}
+
+.console-page {
+  padding-block: var(--spacing-12) var(--site-space-section);
+}
+
+.console-page > section,
+.console-page > p {
+  max-inline-size: 44rem;
+}
+
+.console-page.narrow > section {
+  max-inline-size: 28rem;
+  margin-inline: auto;
+  padding: var(--spacing-8) var(--site-space-gutter);
+  border: 1px solid var(--site-line-rule);
+  border-radius: var(--radius-lg);
+  background: var(--site-surface-section);
+}
+
+.console-page h1 {
+  margin: 0 0 var(--spacing-3);
+  font-size: var(--fs-h1);
+  line-height: var(--lh-h1);
+  font-weight: 600;
+  text-wrap: balance;
+}
+
+.console-page.narrow h1 {
+  font-size: var(--fs-h2);
+  line-height: var(--lh-h2);
+}
+
+.console-page h2 {
+  margin: var(--spacing-12) 0 var(--spacing-3);
+  padding-block-start: var(--spacing-6);
+  border-block-start: 1px solid var(--site-line-rule);
+  font-size: var(--fs-h2);
+  line-height: var(--lh-h2);
+  font-weight: 600;
+}
+
+.console-page form {
+  margin-block: var(--spacing-4);
+}
+
+.console-page form button[type="submit"] {
+  margin-block-start: var(--spacing-3);
+}
+
+.console-page.narrow form button[type="submit"] {
+  inline-size: 100%;
+  margin-inline: 0;
+}
+
+.console-page.narrow section > button {
+  inline-size: 100%;
+  margin-inline: 0;
+}
+
+.console-page ul {
+  padding-inline-start: var(--spacing-6);
+}
+
+.console-page li {
+  margin-block: var(--spacing-2);
+}
+
+.console-page table {
+  inline-size: 100%;
+  border-collapse: collapse;
+}
+
+.console-page td,
+.console-page th {
+  padding-block: var(--spacing-3);
+  padding-inline: var(--spacing-2);
+  border-block-end: 1px solid var(--site-line-rule);
+  text-align: start;
+  vertical-align: top;
+}
+
+.note {
+  color: var(--color-semantic-muted);
+}
+
+.warn,
+[role="alert"] {
+  color: var(--color-semantic-warn);
+}
+
+[role="status"] {
+  color: var(--color-semantic-success);
+}
+
+.dialog {
+  margin-block: var(--spacing-6);
+  padding: var(--spacing-6);
+  border: 1px solid var(--site-line-control);
+  border-inline-start: 3px solid var(--site-accent-mark);
+  border-radius: var(--radius-md);
+  background: var(--site-surface-section);
+}
+
+.dialog h2 {
+  margin-block-start: 0;
+  padding-block-start: 0;
+  border: 0;
+}
+
+code {
+  overflow-wrap: anywhere;
+}
+
+.flow-chart {
+  max-inline-size: 100%;
+  block-size: auto;
+  border: 1px solid var(--site-line-rule);
+  border-radius: var(--radius-md);
+  background: #fff;
+}
+
+/* the console's bar keeps its own buttons: the language and the theme */
+.site-header .bar button:not(.menu-button) {
+  margin: 0;
+  min-block-size: 44px;
+  font-weight: 400;
+}
+
+.site-header .bar button.lang-switch {
+  border-radius: var(--radius-full);
+}
+
+.site-header .theme {
+  inline-size: 44px;
+  padding-inline: 0;
+  border-radius: var(--radius-full);
+}
