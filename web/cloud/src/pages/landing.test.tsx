@@ -50,7 +50,9 @@ describe("the front page", () => {
         screen.getByRole("heading", { name: en[`landing.${f}.title` as keyof typeof en] })
       ).toBeInTheDocument();
     }
-    expect(document.title).toBe(en["landing.title"]);
+    // the title is set in an effect after the first paint; wait for it rather than read it
+    // in the same tick as the heading (it read empty on a slow runner)
+    await waitFor(() => expect(document.title).toBe(en["landing.title"]));
     expect(document.documentElement.dir).toBe("ltr");
   });
 
@@ -107,7 +109,9 @@ describe("the front page", () => {
     expect(
       within(screen.getByRole("contentinfo")).getByRole("link", { name: /الخصوصية/ })
     ).toHaveAttribute("href", "https://maktaba.tv/ar/legal/privacy/");
-    expect(document.title).toBe(ar["landing.title"]);
+    // the title is set in an effect after the first paint; wait for it rather than read it
+    // in the same tick as the heading (it read empty on a slow runner)
+    await waitFor(() => expect(document.title).toBe(ar["landing.title"]));
   });
 
   it("switches language from the header and back", async () => {
