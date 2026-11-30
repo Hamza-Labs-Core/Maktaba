@@ -226,7 +226,7 @@ def _convert(spec: ModelSpec, out: Path) -> None:
     a crash leaves no half-written model that looks finished)."""
     hub = importlib.import_module("huggingface_hub")
     converters = importlib.import_module("ctranslate2.converters")
-    tmp = out.with_name(out.name + ".partial")
+    tmp = out.with_name(out.name + ".converting")
     download = out.with_name(out.name + ".download")
     shutil.rmtree(tmp, ignore_errors=True)
     tmp.parent.mkdir(parents=True, exist_ok=True)
