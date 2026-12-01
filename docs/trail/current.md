@@ -1,20 +1,23 @@
 ---
 schema: 1
-tag: v0.3.178
-up_to_commit: de65d6f43
-built_from: v0.3.177
+tag: v0.3.179
+up_to_commit: 73bb37859
+built_from: v0.3.178
 ---
 
-# Trail snapshot: v0.3.178
+# Trail snapshot: v0.3.179
 
 ## Keep doing
 
 **Working**
+- A new Help topic ships its website manifest, hub visual references, hub mockups and cards together; every fixed System health item id belongs in `NAMED` so its Arabic name is checked. (#1850)
+- Delegate a cross-cutting streaming change only after locating its cause, files and intended outcome, then review the design before merging. (#1856)
+- Read a newly failing test's code before re-running it, especially when it first fails at a calendar boundary; an injected clock mixed with a real database clock is a product bug, not a flake. (#1857)
 - Judge a trace-dependent Lighthouse audit by the median of its own values, inspect every run's uploaded report, and give the rule a positive control that must fail. (#1840)
 - Wait for a value written by an effect, not merely for its rendered element; fix an unrelated flaky test in its own PR, then re-run the original PR's failed job. (#1842)
 - Set `MAKTABA_CONFIG` to a temporary path in tests that reach `config.KeysDir()`, and remove the passfile returned by `dsn.ProcessEnv` when a unique scratch connection would otherwise leave one per run. (#1844)
 - Build a sub-site's look from the website's design sources at build time instead of copying tokens, keeping one source for the brand. (#1833)
-- Open an actual render before committing a batch of CI renders as references, and validate the full-path `Reference images:` list before updating the PR body; re-run body-dependent failed checks after an edit because their old failures remain in the rollup. (#1830)
+- Open an actual render before committing a batch of CI renders as references, and validate the full-path `Reference images:` list before updating the PR body; re-run body-dependent failed checks after an edit because their old failures remain in the rollup. (#1830, #1850)
 - Check both the data and startup disks on a Mac, and reserve memory for the ML services before sizing PostgreSQL's pageable `shared_buffers`; a full startup disk also prevents swap from growing. Commit the website manifest when a System health Help anchor changes. (#1826, d20261130-postgres-eintr-panic)
 - Build a follow-up on its prerequisite's branch while that prerequisite is in CI, then rebase onto main after it merges; rebase in the worktree that still holds the branch. Check every client in both languages against one scratch home, then fix the server once. (#1813, #1814)
 - Give every scope test a negative control: remove the filter and require the test to fail; role tests of search should assert totals and facets because rendered cards can re-check libraries and hide a leak. (#1810)
@@ -478,6 +481,9 @@ built_from: v0.3.177
 
 ## What we learned
 
+- A machine whose database connections come from an address it does not report may be reaching the home indirectly; compare its reported addresses and route with `pg_stat_activity` before blaming it for a slow copy. (#1850)
+- Every player reads an HLS EVENT playlist without ENDLIST as live. When duration is known, a fixed-keyframe grid lets the server publish the complete VOD playlist from the first load and restart ffmpeg at a far seek without changing clients. (#1856)
+- Usage queued at a month's end can be sent in the next month; date the report inside the month it bills rather than by the outbox row's real-clock `created_at`. (#1857)
 - A walsender running a table sync's `COPY` has no timeout of its own, even though `pg_stat_progress_copy` shows whether it still moves; an external guard must end a copy whose reader never reads. A first copy must fit within the WAL cap, since slow large tables otherwise have only a few hours before their slots are lost. (#1845)
 - When macOS file opens fail with `EINTR`, read `kern.num_vnodes` against `kern.maxvnodes`: vnode reclamation can interrupt a sleeping `open()`. PostgreSQL 18.7 did not retry it; the Mac payload now rebuilds its server from the source and configuration recorded in the theseus-rs archive with a bounded retry patch. Prove it against the real payload with interposed opens and an unpatched control, build generated headers and support libraries before a parallel backend build, and run the server directly because SIP and the hardened runtime can discard `DYLD` interposition. (#1825, d20261130-postgres-eintr-panic)
 - A clean merge of a refactored function still needs its tests run: context-only merging can move another branch's call into a new loop without reporting a conflict. (#1810)
@@ -1064,7 +1070,6 @@ built_from: v0.3.177
 - No CI job runs actionlint. The `tv-web` tizen-reload test failed twice on one PR: watch for it. Issue #804 is still open though 16.9's row is on main. (#1233, #1266, #1023)
 - The StreamProxy cut-body test flake remains open; the former Watch a broadcast follow-ups are paused with broadcasting off. (#1407, #1624)
 - 49.11 leftovers: the TV's transcript results open the video's page, not the player at a passage; the big screen's video tiles are a `button` with `role="listitem"` (axe `aria-allowed-role`); whether tvOS sends `onSubmit(of: .search)` from its search keyboard is unproven (the TV does not rely on it); `TVSearchUITests.testSuggestionsShowTheirKindsAndATitleOpensItsPage` flaked once on a slow simulator, and if it fails again the presses should wait for the focus to land instead of sleeping a fixed time. Roku's ✓ mark is drawn from IBM Plex Sans Arabic (which has U+2713) on a device while brs-engine draws a look-alike — check it on a device; and the Roku screen tests T05 and T06 (parental player) and T03 once fail in local macOS full runs untouched by #1519, where CI's Linux job is the reference. (#1515, d20261122-bigscreen-roku-search)
-- The TV app's player and the media notification still show a growing transcode's partial duration; web (hls.js) and Apple (AVPlayer) read the same EVENT playlist the same way, so a server-side fix — a full VOD playlist up front, the transcode restarted at the requested segment — would cover every client. (#1521)
 - The older transcode profiles have no audio-only remux: DTS or TrueHD on a phone without that decoder still transcodes the video as well. (#1521)
 
 ## Missing events
@@ -1087,7 +1092,7 @@ built_from: v0.3.177
 | #1752 | 2026-11-25 | test(cloud-relay): the single node's rehearsal starts from the last release too |
 | #1831 | 2026-11-30 | feat(cloud-web): maktaba.tv's brand and a front page for app.maktaba.tv |
 | #1832 | 2026-11-30 | feat(cloud/mail): the account mails in maktaba.tv's brand |
-| #1850 | 2026-11-30 | feat(machines): show a machine that reaches the home through another device |
+| #1859 | 2026-12-01 | fix(web): react-router 7.18.5 for two high-severity advisories |
 
 ## Index
 
@@ -2007,7 +2012,10 @@ built_from: v0.3.177
 | 1842-landing-title-wait | 2026-11-30 | pr | Cloud web: the front page's title test waits for the title |
 | 1844-rehearse-pgpass | 2026-11-30 | pr | dbsafe: a rehearsal removes its passfile; the start sweeps the ones left |
 | 1845-copy-crash-recovery | 2026-11-30 | pr | After the home's Postgres crashed, its machine's copy rebuilt the whole 134 GB database, and its table copies stalled mid-COPY for hours |
+| 1850-machine-path | 2026-11-30 | pr | Machines: a machine that reaches the home through another device is shown |
 | d20261130-cloud-prod-live | 2026-11-30 | incident | Maktaba Cloud is live in production: QA had failed for five days on a missing licence key, and the daily watch failed only because nothing was deployed |
 | d20261130-cloud-web-and-store-first-deploys | 2026-11-30 | release | The cloud web Workers and the plugin store deployed: three build breaks only a real deploy showed, and a smoke check that passed on the origin |
 | d20261130-postgres-eintr-panic | 2026-11-30 | incident | The live home's PostgreSQL 18 PANICked twice when macOS interrupted WAL segment opens (EINTR), with the vnode table at its cap and the startup disk full |
 | d20261130-release-upload-504-then-422 | 2026-11-30 | incident | v0.3.176's release stopped when GitHub kept an upload it had answered with a 504, and the next try was refused as already there |
+| 1856-vod-full-length | 2026-12-01 | pr | Streaming: a video transcoded on the fly shows its whole length from the first load |
+| 1857-usage-report-month | 2026-12-01 | pr | Billing: a usage report is dated inside the month it bills |
