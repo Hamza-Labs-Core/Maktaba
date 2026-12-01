@@ -127,10 +127,27 @@ func (r *Reporter) Enqueue(ctx context.Context, month time.Time) (int, error) {
 	return queued, nil
 }
 
+// UsageAt is the time a report of month's usage is sent with: when it was queued, kept
+// inside that month. The provider bills a report in the month of its time, and the last
+// hours of a month are queued on the 1st of the next (Run): dated then, they would be
+// billed a month late and missing from the month they were used in.
+func UsageAt(month, queued time.Time) time.Time {
+	start := MonthStart(month)
+	end := start.AddDate(0, 1, 0).Add(-time.Second)
+	switch q := queued.UTC(); {
+	case q.Before(start):
+		return start
+	case q.After(end):
+		return end
+	default:
+		return q
+	}
+}
+
 // Send sends the queued reports, oldest first. A failure stays queued for the next run.
 func (r *Reporter) Send(ctx context.Context) (sent int, err error) {
 	rows, err := r.DB.QueryContext(ctx, `
-        SELECT o.id, o.gb, o.created_at, COALESCE(s.provider_subscription_id, ''), COALESCE(s.provider_customer_id, '')
+        SELECT o.id, o.gb, o.month, o.created_at, COALESCE(s.provider_subscription_id, ''), COALESCE(s.provider_customer_id, '')
           FROM billing_usage_outbox o LEFT JOIN subscriptions s ON s.user_id = o.user_id
          WHERE o.sent_at IS NULL ORDER BY o.created_at LIMIT 500`)
 	if err != nil {
@@ -139,10 +156,12 @@ func (r *Reporter) Send(ctx context.Context) (sent int, err error) {
 	var reports []UsageReport
 	for rows.Next() {
 		var u UsageReport
-		if err := rows.Scan(&u.ID, &u.GB, &u.At, &u.SubscriptionID, &u.CustomerID); err != nil {
+		var month time.Time
+		if err := rows.Scan(&u.ID, &u.GB, &month, &u.At, &u.SubscriptionID, &u.CustomerID); err != nil {
 			_ = rows.Close()
 			return 0, err
 		}
+		u.At = UsageAt(month, u.At)
 		reports = append(reports, u)
 	}
 	_ = rows.Close()
