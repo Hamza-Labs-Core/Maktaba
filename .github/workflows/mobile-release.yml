@@ -335,6 +335,9 @@ jobs:
         run: pod install
 
       # UNSIGNED archive — proves the project compiles + packs on CI.
+      # IPHONEOS_DEPLOYMENT_TARGET on the command line applies to every target, the
+      # Pods' too: Capacitor 6 scaffolds iOS 13, and Xcode 27 builds for 15 and later
+      # only (every Mobile Release from v0.3.168 failed so).
       # `exportArchive` → a distributable .ipa needs a Distribution cert +
       # provisioning profile (see the header TODO); that step is left out
       # until signing material is provisioned.
@@ -349,7 +352,8 @@ jobs:
             -sdk iphoneos \
             -archivePath "${RUNNER_TEMP}/Maktaba.xcarchive" \
             archive \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+            IPHONEOS_DEPLOYMENT_TARGET=15.0
 
       # TODO(signing): once Apple Distribution cert + provisioning profile
       # are imported into the keychain and an ExportOptions.plist exists,
