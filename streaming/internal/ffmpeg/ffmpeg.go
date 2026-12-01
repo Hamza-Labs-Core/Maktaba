@@ -257,6 +257,13 @@ type EncodePlan struct {
 	// "aac" stereo at 192 kbit/s; "": AAC at 128 kbit/s at the encoder's
 	// channels, as every other profile's.
 	AudioCodec string
+	// Grid, when set, makes an HLS transcode one run of the video's segment
+	// grid (grid.go): it starts at the first frame of segment Grid.From (Start
+	// is that segment's multiple), numbers its segments from there, keeps the
+	// video's times (shifted by GridTSShift) and stops before segment Grid.To.
+	// Each segment is written whole or not at all (temp_file): a run stopped
+	// for another leaves no part of one behind.
+	Grid *GridRun
 }
 
 // audioArgs is a transcode's audio encoding (EncodePlan.AudioCodec).
@@ -385,7 +392,7 @@ func rungArgs(i int, rung Rendition, enc string, p EncodePlan) Args {
 		// High, the profile the master playlist names (hlsVideoCodec): NVENC and
 		// QuickSync would otherwise pick their own
 		"-profile:v:"+n, "high",
-		"-force_key_frames:v:"+n, "expr:gte(t,n_forced*"+itoa(segmentSeconds)+")",
+		"-force_key_frames:v:"+n, keyFrameExpr(p),
 	)
 	if p.ToneMap == "" {
 		a = append(a, "-filter:v:"+n, rungFilter(rung.Height, enc, p))
@@ -397,6 +404,15 @@ func rungArgs(i int, rung Rendition, enc string, p EncodePlan) Args {
 		a = append(a, "-forced-idr:v:"+n, "1")
 	}
 	return a
+}
+
+// keyFrameExpr is a rung's -force_key_frames: a key frame at each multiple of
+// segmentSeconds, or at each of a grid run's boundaries (GridRun.keyFrames).
+func keyFrameExpr(p EncodePlan) string {
+	if p.Grid != nil {
+		return p.Grid.keyFrames()
+	}
+	return "expr:gte(t,n_forced*" + itoa(segmentSeconds) + ")"
 }
 
 // rungFilter is a rung's video filter: FitScale's size, and for VA-API the
@@ -537,7 +553,18 @@ func HLSArgs(input, outputDir, masterName string, ladder []Rendition, p EncodePl
 		}
 		args = append(args, audioArgs(p)...)
 	}
-	if p.Start > 0 {
+	flags := "independent_segments"
+	switch {
+	case p.Grid != nil:
+		// the video's times (its first frame's, so the runs' segments join),
+		// numbered from the run's first segment, up to the next one written
+		args = append(args, "-output_ts_offset", seconds(p.Grid.offset()+GridTSShift))
+		if t := p.Grid.length(); t > 0 {
+			args = append(args, "-t", seconds(t))
+		}
+		args = append(args, "-start_number", itoa(p.Grid.From))
+		flags += "+temp_file"
+	case p.Start > 0:
 		// the segments' timestamps the source's, as the served playlist's times
 		// are (gaps before the start, handlers.gapsBefore)
 		args = append(args, "-output_ts_offset", itoa(p.Start))
@@ -547,7 +574,7 @@ func HLSArgs(input, outputDir, masterName string, ladder []Rendition, p EncodePl
 		"-hls_time", itoa(segmentSeconds),
 		"-hls_playlist_type", "event",
 		"-hls_list_size", "0",
-		"-hls_flags", "independent_segments",
+		"-hls_flags", flags,
 	)
 	ext := "ts"
 	if p.Segments == SegmentsFMP4 {
@@ -569,6 +596,7 @@ func HLSArgs(input, outputDir, masterName string, ladder []Rendition, p EncodePl
 // dynamic while the transcode runs, static once it is done.
 func DASHArgs(input, outputDir string, ladder []Rendition, p EncodePlan) Args {
 	p.Start = 0 // a DASH transcode starts at the source's start
+	p.Grid = nil
 	args := append(inputArgs(input, p), videoGraph(ladder, p)...)
 	for i, rung := range ladder {
 		args = append(args, rungArgs(i, rung, encoderAt(p, i), p)...)

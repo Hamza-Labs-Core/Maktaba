@@ -177,6 +177,29 @@ const hlsFMP4TimestampBase = 0
 // hlsFMP4 is the sidecar route's hls= value for an fMP4 session's rendition.
 const hlsFMP4 = "fmp4"
 
+// hlsGrid and hlsGridFMP4 are the sidecar route's hls= values for a grid
+// session's rendition (session.Row.Grid), in TS and in fMP4: its segments'
+// timestamps sit ffmpeg.GridTSShift later.
+const (
+	hlsGrid     = "grid"
+	hlsGridFMP4 = "grid-fmp4"
+)
+
+// hlsBase is the timestamp of the video's time 0 for a sidecar route's hls=
+// value.
+func hlsBase(hls string) int {
+	shift := ffmpeg.GridTSShift * 90000
+	switch hls {
+	case hlsFMP4:
+		return hlsFMP4TimestampBase
+	case hlsGrid:
+		return hlsTimestampBase + shift
+	case hlsGridFMP4:
+		return hlsFMP4TimestampBase + shift
+	}
+	return hlsTimestampBase
+}
+
 // hlsTimestampQuery on the sidecar route asks for the WebVTT as an HLS
 // segment: with X-TIMESTAMP-MAP, which ties its cue times to the segments'
 // timestamps. Without it, a player takes cue time 0 for timestamp 0 and shows
@@ -296,6 +319,20 @@ func subtitlePlaylist(lang string, durationSec float64, hls string) []byte {
 		"#EXT-X-ENDLIST\n", target, durationSec, lang, hlsTimestampQuery, hls)
 }
 
+// subtitleHLS is the sidecar route's hls= value for a session's subtitle
+// rendition: its segments in fMP4 or TS, on the grid or not.
+func subtitleHLS(fmp4, grid bool) string {
+	switch {
+	case grid && fmp4:
+		return hlsGridFMP4
+	case grid:
+		return hlsGrid
+	case fmp4:
+		return hlsFMP4
+	}
+	return "1"
+}
+
 // subtitles is the request's session's subtitle set when renditions can be
 // made of it (a lister wired, the video's length known, a sidecar there).
 func (h *ManifestHandler) subtitles(r *http.Request) (SubtitleSet, bool) {
@@ -321,8 +358,8 @@ func (h *ManifestHandler) ServeSubtitlePlaylist(w http.ResponseWriter, r *http.R
 	}
 	hls := "1"
 	if id, err := uuid.Parse(auth.SubjectFromContext(r.Context())); err == nil {
-		if row, ok, err := h.Sessions.Get(r.Context(), id); err == nil && ok && row.Segments == ffmpeg.SegmentsFMP4 {
-			hls = hlsFMP4
+		if row, ok, err := h.Sessions.Get(r.Context(), id); err == nil && ok {
+			hls = subtitleHLS(row.Segments == ffmpeg.SegmentsFMP4, row.Grid())
 		}
 	}
 	data := subtitlePlaylist(lang, set.DurationSec, hls)

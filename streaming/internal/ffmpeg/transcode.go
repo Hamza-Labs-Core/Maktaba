@@ -60,9 +60,17 @@ type Job struct {
 	// copied into HLS or DASH, never encoded; the ladder, the encoder verdict
 	// and StartSec are not used.
 	Remux *RemuxPlan
+	// DurationSec is the video's length (the catalogue's; 0: not known) and
+	// FPS its frame rate (0: not known). With a length, an HLS transcode runs
+	// on the video's segment grid (grid.go): it starts at StartSec's segment,
+	// and its Handle starts it again at any segment asked for (AwaitSegment).
+	DurationSec float64
+	FPS         float64
 
 	// toneMap: the runner's tone-mapping for an HDR source (toneMapFor)
 	toneMap string
+	// grid: the part of the segment grid this run writes (nil: no grid)
+	grid *GridRun
 }
 
 // Handle is the live transcode controller pinned to a session. It
@@ -91,9 +99,11 @@ type Handle struct {
 	// encoded the whole source (its last encoder exited 0, not stopped)
 	ended, finished bool
 	onEnd           []func()
-	stopFn          func(context.Context) error
-	pidFn           func() int
-	actFn           func() bool
+	// grid: a grid transcode's runs (nil: one run, no grid)
+	grid   *handleGrid
+	stopFn func(context.Context) error
+	pidFn  func() int
+	actFn  func() bool
 }
 
 // current is the encoder running now, and its context's cancel.
@@ -643,6 +653,20 @@ func (e *execRunner) Start(ctx context.Context, job Job) (*Handle, error) {
 		return h, nil
 	}
 	job.toneMap = e.toneMapFor(ctx, job)
+	if n := GridSegments(job.DurationSec); n > 0 && !strings.EqualFold(job.Format, "dash") {
+		run := GridRun{From: min(max(job.StartSec, 0)/segmentSeconds, n-1), To: n, Segments: n, FPS: job.FPS}
+		job.grid = &run
+		ext := "ts"
+		if job.Segments == SegmentsFMP4 {
+			ext = "m4s"
+		}
+		h.grid = &handleGrid{
+			segments: n, fps: job.FPS, dir: job.OutputDir, ext: ext, rungs: len(job.Ladder), run: run,
+			heads: map[int]gridHead{},
+			rerun: func(j Job, hw string) error { return e.run(context.Background(), h, j, hw) },
+			log:   e.logger(),
+		}
+	}
 	if err := e.run(ctx, h, job, job.HWAccel); err != nil {
 		return nil, err
 	}
@@ -686,6 +710,10 @@ func (e *execRunner) run(ctx context.Context, h *Handle, job Job, hw string) err
 	plan := PlanFor(hw, hwRungs, rungs, job.SourceCodec, !job.NoAudio)
 	plan.ToneMap = job.toneMap
 	plan.Start = job.StartSec
+	if job.grid != nil {
+		run := *job.grid
+		plan.Start, plan.Grid = run.From*segmentSeconds, &run
+	}
 	plan.Segments = job.Segments
 	plan.AudioCodec = job.AudioCodec
 	if hw == string(HWAccelVAAPI) && hwRungs > 0 {
@@ -711,6 +739,8 @@ func (e *execRunner) run(ctx context.Context, h *Handle, job Job, hw string) err
 		h.exited(errStopped)
 		return nil
 	}
+	done := make(chan struct{})
+	gen := h.gridStarted(job, hw, done)
 	started := time.Now()
 	poll, stall := e.stallLimits()
 	go e.watchOutput(proc, job, hw, e.clock(), poll, stall)
@@ -718,7 +748,24 @@ func (e *execRunner) run(ctx context.Context, h *Handle, job Job, hw string) err
 		werr := proc.Wait()
 		stderr := proc.stderrAfterExit(2 * time.Second)
 		giveBack(hwRungs > 0 && refusedSession(stderr))
-		e.logExit(job, hw, werr, stderr, time.Since(started), h.isStopped())
+		close(done)
+		replaced := h.superseded(gen)
+		e.logExit(job, hw, werr, stderr, time.Since(started), h.isStopped() || replaced)
+		if replaced {
+			return // a run at another segment took its place (Handle.restartAt)
+		}
+		if h.grid != nil {
+			// what follows (the grid's next run, the run again in software) is
+			// one restart's at a time
+			h.grid.restartMu.Lock()
+			defer h.grid.restartMu.Unlock()
+			if h.superseded(gen) {
+				return
+			}
+		}
+		if werr == nil && job.grid != nil && !h.isStopped() && e.nextGridRun(h, job, hw) {
+			return
+		}
 		if werr == nil || time.Since(started) >= fallbackWindow {
 			h.exited(werr)
 			return

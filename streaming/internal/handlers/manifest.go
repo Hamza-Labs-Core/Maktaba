@@ -55,6 +55,10 @@ type ManifestHandler struct {
 	// 404 then ends playback in a player that does not retry it (Safari's own HLS,
 	// AVPlayer), though the playlist is a second away.
 	FirstWrite time.Duration
+	// SegmentWait is how long a grid session's segment not yet written is
+	// waited for (its transcode started again there when it is far from what
+	// is written; gridplaylist.go). 0: defaultSegmentWait.
+	SegmentWait time.Duration
 	// Subtitles lists the session's sidecar subtitles, which an HLS master
 	// also lists as subtitle renditions (subtitle_playlist.go). Nil: none.
 	Subtitles SubtitleLister
@@ -258,12 +262,19 @@ func (h *ManifestHandler) ServeRenditionIndex(w http.ResponseWriter, r *http.Req
 	if !h.reloaded(w, r, row) {
 		return
 	}
-	if !row.TranscodeFinished() {
-		// ffmpeg writes it on SIGTERM too: until its end is recorded (then a
-		// 410), a reload must not end the video at the cut
-		data = withoutEndlist(data)
+	switch {
+	case row.Grid():
+		// the whole video from the first load (served once the transcode's first
+		// segment is there, as ffmpeg's own playlist is)
+		data = gridPlaylist(row.DurationSec, row.FPS, row.Segments)
+	default:
+		if !row.TranscodeFinished() {
+			// ffmpeg writes it on SIGTERM too: until its end is recorded (then a
+			// 410), a reload must not end the video at the cut
+			data = withoutEndlist(data)
+		}
+		data = startAt(gapsBefore(data, row.StartSec), row.StartSec)
 	}
-	data = startAt(gapsBefore(data, row.StartSec), row.StartSec)
 	if sig := r.URL.Query().Get("sig"); sig != "" {
 		data = SignPlaylist(data, sig)
 	}
@@ -326,6 +337,19 @@ func (h *ManifestHandler) ServeSegment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	data, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		// a grid session lists every segment: one not written yet is waited
+		// for, or its transcode started again there (a seek)
+		if row, ok, gerr := h.Sessions.Get(r.Context(), id); gerr == nil && ok && row.Grid() {
+			if h.awaitGridSegment(r.Context(), row, rendition, segment) {
+				data, err = os.ReadFile(path)
+			} else if row.TranscodeCut() {
+				// over short of the end: never coming (the player opens the video again)
+				_ = h.reloaded(w, r, row)
+				return
+			}
+		}
+	}
 	if err != nil {
 		h.readFailed(r, path, err)
 		// AC-3: 404 if segment not yet on disk. Players will refetch
