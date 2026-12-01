@@ -35,11 +35,15 @@ const restartExitWait = 15 * time.Second
 // handleGrid is a grid transcode's state: its fields under Handle.mu, its runs
 // started one at a time (restartMu).
 type handleGrid struct {
-	segments int     // the grid's segment count
-	fps      float64 // the video's frame rate (0: unknown)
-	dir      string  // the session's folder (each rung's in v<rung>)
-	ext      string  // the segments' extension ("ts", "m4s")
-	rungs    int
+	segments int // the grid's segment count
+	// limit: the segments there are to write (segments, less those past the
+	// stream's real end: the catalogue's length can run past the video's last
+	// frame, and a run from there exits 0 having written nothing)
+	limit int
+	fps   float64 // the video's frame rate (0: unknown)
+	dir   string  // the session's folder (each rung's in v<rung>)
+	ext   string  // the segments' extension ("ts", "m4s")
+	rungs int
 
 	restartMu sync.Mutex
 	run       GridRun       // the run now
@@ -109,9 +113,12 @@ func (g *handleGrid) nextWritten(seg int) int {
 
 // firstMissing is the first segment some rung lacks, looking from seg on and
 // then from the start; false when every segment is written.
-func (g *handleGrid) firstMissing(seg int) (int, bool) {
-	for k := 0; k < g.segments; k++ {
-		if i := (seg + k) % g.segments; !g.writtenAll(i) {
+func (g *handleGrid) firstMissing(seg, limit int) (int, bool) {
+	if limit <= 0 {
+		return 0, false
+	}
+	for k := 0; k < limit; k++ {
+		if i := (seg + k) % limit; !g.writtenAll(i) {
 			return i, true
 		}
 	}
@@ -180,7 +187,10 @@ func (h *Handle) AwaitSegment(ctx context.Context, rung, seg int, wait time.Dura
 		return false
 	}
 	g := h.grid
-	if seg < 0 || seg >= g.segments || rung < 0 || rung >= g.rungs {
+	h.mu.Lock()
+	limit := g.limit
+	h.mu.Unlock()
+	if seg < 0 || seg >= limit || rung < 0 || rung >= g.rungs {
 		return false
 	}
 	deadline := time.Now().Add(wait)
@@ -264,7 +274,17 @@ func (h *Handle) restartAt(seg, rung int) error {
 // transcode is done). Called with the grid's restartMu held.
 func (e *execRunner) nextGridRun(h *Handle, job Job, hw string) bool {
 	g := h.grid
-	seg, ok := g.firstMissing(job.grid.To % g.segments)
+	h.mu.Lock()
+	if !g.writtenAll(job.grid.From) && job.grid.From < g.limit {
+		// a clean exit with its first segment unwritten: the stream ends before
+		// it (the catalogue's length runs past the last frame)
+		g.limit = job.grid.From
+		e.logger().Info("vod transcode: the stream ends before the length it was listed with",
+			"session_id", job.SessionID, "segments", g.segments, "written_to", g.limit, "event", "vod_transcode_short_stream")
+	}
+	limit := g.limit
+	h.mu.Unlock()
+	seg, ok := g.firstMissing(job.grid.To%max(limit, 1), limit)
 	if !ok {
 		return false
 	}

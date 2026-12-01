@@ -119,6 +119,7 @@ func (h *Handle) set(proc *Process, cancel context.CancelFunc) bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.stopped {
+		h.restarting = false // stopped while a run was starting: no run follows
 		return false
 	}
 	h.proc, h.procCancel, h.restarting = proc, cancel, false
@@ -661,7 +662,7 @@ func (e *execRunner) Start(ctx context.Context, job Job) (*Handle, error) {
 			ext = "m4s"
 		}
 		h.grid = &handleGrid{
-			segments: n, fps: job.FPS, dir: job.OutputDir, ext: ext, rungs: len(job.Ladder), run: run,
+			segments: n, limit: n, fps: job.FPS, dir: job.OutputDir, ext: ext, rungs: len(job.Ladder), run: run,
 			heads: map[int]gridHead{},
 			rerun: func(j Job, hw string) error { return e.run(context.Background(), h, j, hw) },
 			log:   e.logger(),

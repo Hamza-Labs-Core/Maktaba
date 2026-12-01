@@ -35,6 +35,7 @@ echo "$start ${t:-end}" >> "$LOG"
 end=$TOTAL
 if [ -n "$t" ]; then end=$(awk "BEGIN{print $start + int($t/6 + 0.999)}"); fi
 n=0; i=$start
+if [ -n "$STREAM_END" ] && [ $end -gt $STREAM_END ]; then end=$STREAM_END; fi
 while [ $i -lt $end ]; do
   if [ -n "$LIMIT" ] && [ $n -ge $LIMIT ]; then exec sleep 60; fi
   r=0
@@ -61,6 +62,7 @@ func gridRunner(t *testing.T, total, limit int) (*execRunner, string, func() []s
 	t.Setenv("LOG", log)
 	t.Setenv("TOTAL", strconv.Itoa(total))
 	t.Setenv("RUNGS", "2")
+	t.Setenv("STREAM_END", "")
 	if limit > 0 {
 		t.Setenv("LIMIT", strconv.Itoa(limit))
 	} else {
@@ -158,6 +160,27 @@ func TestGridTranscode_WaitsNearRestartsFar(t *testing.T) {
 	}
 	if !waitUntil(5*time.Second, h.Ended) || h.Finished() {
 		t.Fatalf("stopped: ended %v finished %v", h.Ended(), h.Finished())
+	}
+}
+
+// A catalogue length past the stream's last frame (the last two segments are
+// never written): the run from the first of them writes nothing and exits 0,
+// and the transcode is over there, not run again and again.
+func TestGridTranscode_StreamShorterThanItsLength(t *testing.T) {
+	e, out, runs := gridRunner(t, 10, 0)
+	t.Setenv("STREAM_END", "8")
+	h, err := e.Start(context.Background(), gridJob(out, 10, 0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !waitUntil(10*time.Second, h.Ended) || !h.Finished() {
+		t.Fatalf("ended %v finished %v, runs %v", h.Ended(), h.Finished(), runs())
+	}
+	if got := strings.Join(runs(), " "); got != "0/end 8/end" {
+		t.Fatalf("runs %q, want one to the end and one that found nothing", got)
+	}
+	if h.AwaitSegment(context.Background(), 0, 9, 5*time.Second) {
+		t.Fatal("a segment past the stream's end was awaited")
 	}
 }
 
