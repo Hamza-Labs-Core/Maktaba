@@ -105,6 +105,19 @@ type Row struct {
 	// Segments is an HLS session's segment format ("fmp4"; "" or "ts": TS):
 	// its subtitle renditions take that format's timestamp base.
 	Segments string
+	// DurationSec is the video's length (the catalogue's) when the session is
+	// an HLS transcode on the video's segment grid (ffmpeg.GridSegments), FPS
+	// its frame rate (0: unknown): its playlists list the whole video from the
+	// first load, and its segments are written where they are asked for. 0: no
+	// grid (a growing playlist, as before).
+	DurationSec float64
+	FPS         float64
+}
+
+// Grid reports whether the session is an HLS transcode on the video's segment
+// grid (DurationSec).
+func (r *Row) Grid() bool {
+	return r.Mode == ModeTranscode && r.Format == FormatHLS && r.DurationSec > 0
 }
 
 // Ender is a Transcoder that tells how its transcode ended (the ffmpeg
