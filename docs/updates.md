@@ -903,7 +903,7 @@ one release at a time, so its cap bounds the answer, not the memory.
   releases can make (each release twice the largest recorded one, `AssetGrowth`) too. The About
   check, `selfupdate` and `ghasset` are tested against the same page.
 - **GitHub's release list check** (`api/cmd/release-list-check`, through the home's own code: the same
-  URLs, headers, pages and caps) reads the live list hourly
+  URLs, headers, pages and caps) reads the live list every 6 hours
   ([`github-release-list.yml`](../.github/workflows/github-release-list.yml), which opens an issue on a failure
   and closes it once the list reads again), and in each release workflow once it publishes
   (`tools/release/release-list-check.sh`). It fails when any page or the newest release's own read is over

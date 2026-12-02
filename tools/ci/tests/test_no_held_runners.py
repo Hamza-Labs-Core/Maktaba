@@ -192,13 +192,7 @@ def test_a_shard_is_queued_once_its_own_devices_build_is_done(device: str) -> No
     assert [leg["device"] for leg in build["strategy"]["matrix"]["include"]] == [device]
     assert tests["strategy"]["matrix"]["device"] == [device]
     # no status function: a shard is not queued at all when its build did not pass
-    # the iPad: main, release/** and the product screenshots only; a pull request runs the iPhone's
-    assert build["if"] == tests["if"] == (
-        "inputs.player_ui"
-        if device == "iphone"
-        else "inputs.player_ui && (inputs.shots_only || github.ref == 'refs/heads/main'"
-        " || startsWith(github.ref, 'refs/heads/release/'))"
-    )
+    assert build["if"] == tests["if"] == "inputs.player_ui"
     assert "needs" not in build
     assert "continue-on-error" not in build and "continue-on-error" not in tests
 
@@ -213,7 +207,9 @@ def test_both_devices_run_the_same_steps_and_shards() -> None:
         matrix = job["strategy"]["matrix"]
         assert "[\"1\", \"2\", \"3\", \"4\", \"5\", \"6\", \"shots\"]" in matrix["shard"]
         assert matrix["shards"] == [6]
-    assert iphone["strategy"]["matrix"]["shard"] == ipad["strategy"]["matrix"]["shard"]
+    # the iPad's test shards on main and release/** only; elsewhere its `shots` shard alone
+    assert "github.ref == 'refs/heads/main'" in ipad["strategy"]["matrix"]["shard"]
+    assert "github.ref" not in iphone["strategy"]["matrix"]["shard"]
 
 
 @pytest.mark.parametrize("device", DEVICES)
