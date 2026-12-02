@@ -51,9 +51,9 @@ def test_the_list_check_follows_the_publish_step_and_can_fail_the_release(
     assert run[0]["env"]["TAG"] == "${{ github.ref_name }}"
 
 
-def test_the_hourly_check_reads_as_a_home_and_opens_an_issue() -> None:
+def test_the_scheduled_check_reads_as_a_home_and_opens_an_issue() -> None:
     wf = load(".github/workflows/github-release-list.yml")
-    assert wf[True]["schedule"][0]["cron"].split()[1:] == ["*", "*", "*", "*"]  # hourly
+    assert wf[True]["schedule"][0]["cron"].split()[1:] == ["*/6", "*", "*", "*"]  # every 6 hours
     job = wf["jobs"]["list"]
     assert job["permissions"] == {"contents": "read", "issues": "write"}
     steps = {s.get("name"): s for s in job["steps"]}

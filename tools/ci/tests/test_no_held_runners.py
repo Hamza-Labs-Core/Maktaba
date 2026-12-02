@@ -192,7 +192,13 @@ def test_a_shard_is_queued_once_its_own_devices_build_is_done(device: str) -> No
     assert [leg["device"] for leg in build["strategy"]["matrix"]["include"]] == [device]
     assert tests["strategy"]["matrix"]["device"] == [device]
     # no status function: a shard is not queued at all when its build did not pass
-    assert build["if"] == tests["if"] == "inputs.player_ui"
+    # the iPad: main, release/** and the product screenshots only; a pull request runs the iPhone's
+    assert build["if"] == tests["if"] == (
+        "inputs.player_ui"
+        if device == "iphone"
+        else "inputs.player_ui && (inputs.shots_only || github.ref == 'refs/heads/main'"
+        " || startsWith(github.ref, 'refs/heads/release/'))"
+    )
     assert "needs" not in build
     assert "continue-on-error" not in build and "continue-on-error" not in tests
 

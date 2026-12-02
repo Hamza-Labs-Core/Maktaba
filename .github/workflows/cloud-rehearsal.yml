@@ -331,6 +331,7 @@ jobs:
     needs: [image, scenario, single-node, single-node-reboots]
     if: always()
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
       - name: The verdict
         env:

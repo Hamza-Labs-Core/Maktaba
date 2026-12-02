@@ -214,7 +214,10 @@ jobs:
 
   player-ui-build-ipad:
     name: Player UI tests build (${{ matrix.device }})
-    if: inputs.player_ui
+    # iPad: main, release/** and the product screenshots only. A pull request (and a branch
+    # head) runs the iPhone's shards alone: the same universal app, half the Mac minutes.
+    # Every push to main still runs both devices.
+    if: inputs.player_ui && (inputs.shots_only || github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release/'))
     runs-on: xcode-27
     timeout-minutes: 30
     strategy:
@@ -487,7 +490,10 @@ jobs:
   player-ui-tests-ipad:
     name: Player UI tests (${{ matrix.device }} ${{ matrix.shard }}/${{ matrix.shards }})
     needs: [player-ui-build-ipad]
-    if: inputs.player_ui
+    # iPad: main, release/** and the product screenshots only. A pull request (and a branch
+    # head) runs the iPhone's shards alone: the same universal app, half the Mac minutes.
+    # Every push to main still runs both devices.
+    if: inputs.player_ui && (inputs.shots_only || github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release/'))
     runs-on: xcode-27
     timeout-minutes: 60
     strategy:

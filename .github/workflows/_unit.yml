@@ -313,6 +313,7 @@ jobs:
         uses: actions/upload-artifact@v7.0.1
         with:
           name: mdns-linux-logs
+          retention-days: 7
           path: ${{ runner.temp }}/mdns-linux-logs
           if-no-files-found: warn
 
@@ -399,6 +400,7 @@ jobs:
         uses: actions/upload-artifact@v7.0.1
         with:
           name: logbench
+          retention-days: 7
           path: |
             ${{ runner.temp }}/logbench.json
             ${{ runner.temp }}/logbench-python.json
