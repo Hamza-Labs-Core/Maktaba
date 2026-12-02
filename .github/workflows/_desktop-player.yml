@@ -329,6 +329,7 @@ jobs:
         uses: actions/upload-artifact@v7.0.1
         with:
           name: desktop-player-new-references
+          retention-days: 7
           if-no-files-found: ignore
           path: |
             apps/desktop-player/build/new-references/
@@ -339,6 +340,7 @@ jobs:
         uses: actions/upload-artifact@v7.0.1
         with:
           name: desktop-player-reports-${{ matrix.label }}
+          retention-days: 7
           path: |
             apps/desktop-player/build/reports/
             apps/android/client/build/reports/

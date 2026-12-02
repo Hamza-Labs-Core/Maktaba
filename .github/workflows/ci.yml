@@ -88,6 +88,7 @@ jobs:
     # The path filters: one output per filter of .github/ci-paths.yml, true on a push to main
     # or release/**; on a pull request or a branch head, each filter's own result.
     runs-on: ubuntu-22.04
+    timeout-minutes: 10
     outputs:
       # a file other than the Claude trail changed: the always-run jobs run
       repo: ${{ steps.scope.outputs.full == 'true' || steps.repo.outputs.repo == 'true' }}
@@ -620,6 +621,7 @@ jobs:
       && github.event.pull_request.head.repo.fork == true
       && (needs.changes.outputs.e2e == 'true' || needs.changes.outputs.perf_ci == 'true')
     runs-on: ubuntu-22.04
+    timeout-minutes: 5
     permissions:
       pull-requests: write
     steps:
@@ -687,6 +689,7 @@ jobs:
       - affected-tests
     if: always()
     runs-on: ubuntu-22.04
+    timeout-minutes: 5
     steps:
       - name: Verify all gates
         env:

@@ -115,6 +115,7 @@ jobs:
         uses: actions/upload-artifact@v7.0.1
         with:
           name: components-live-logs
+          retention-days: 7
           path: ${{ github.workspace }}/components-logs
           if-no-files-found: ignore
 
@@ -161,5 +162,6 @@ jobs:
         uses: actions/upload-artifact@v7.0.1
         with:
           name: components-chaos-logs
+          retention-days: 7
           path: ${{ github.workspace }}/components-logs
           if-no-files-found: ignore

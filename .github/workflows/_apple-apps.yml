@@ -237,7 +237,7 @@ jobs:
       matrix:
         device: [iphone]
         # `shots`: the product screenshots (PlayerDemoShots, story 60.09), on a shard of their own
-        shard: &player-ui-shards ${{ fromJSON(inputs.shots_only && '["shots"]' || '["1", "2", "3", "4", "5", "6", "shots"]') }}
+        shard: ${{ fromJSON(inputs.shots_only && '["shots"]' || '["1", "2", "3", "4", "5", "6", "shots"]') }}
         shards: [6]
     env: &player-ui-tests-env
       PRODUCTS: ${{ github.workspace }}/build/player-ui-products
@@ -494,7 +494,10 @@ jobs:
       fail-fast: false
       matrix:
         device: [ipad]
-        shard: *player-ui-shards
+        # the iPad's test shards on main and release/** only: a pull request (and a branch head)
+        # runs its build and its `shots` shard (the iPad product screenshots), and the iPhone's
+        # shards; every push to main runs them all. Saves ~75k Mac minutes a month.
+        shard: ${{ fromJSON((inputs.shots_only || !(github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release/'))) && '["shots"]' || '["1", "2", "3", "4", "5", "6", "shots"]') }}
         shards: [6]
     env: *player-ui-tests-env
     steps: *player-ui-tests-steps

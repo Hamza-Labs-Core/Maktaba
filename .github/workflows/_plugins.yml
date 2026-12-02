@@ -514,6 +514,7 @@ jobs:
         uses: actions/upload-artifact@v7.0.1
         with:
           name: parity-report
+          retention-days: 7
           path: ${{ runner.temp }}/parity-report
           if-no-files-found: ignore
 

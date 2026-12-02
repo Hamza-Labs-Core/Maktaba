@@ -207,7 +207,9 @@ def test_both_devices_run_the_same_steps_and_shards() -> None:
         matrix = job["strategy"]["matrix"]
         assert "[\"1\", \"2\", \"3\", \"4\", \"5\", \"6\", \"shots\"]" in matrix["shard"]
         assert matrix["shards"] == [6]
-    assert iphone["strategy"]["matrix"]["shard"] == ipad["strategy"]["matrix"]["shard"]
+    # the iPad's test shards on main and release/** only; elsewhere its `shots` shard alone
+    assert "github.ref == 'refs/heads/main'" in ipad["strategy"]["matrix"]["shard"]
+    assert "github.ref" not in iphone["strategy"]["matrix"]["shard"]
 
 
 @pytest.mark.parametrize("device", DEVICES)

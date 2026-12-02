@@ -540,6 +540,7 @@ jobs:
         uses: actions/upload-artifact@v7.0.1
         with:
           name: rehearsal-seed-logs-${{ matrix.profile }}
+          retention-days: 7
           path: ${{ runner.temp }}/rh-logs
           if-no-files-found: ignore
 
@@ -813,6 +814,7 @@ jobs:
         uses: actions/upload-artifact@v7.0.1
         with:
           name: rehearsal-logs-${{ matrix.id }}
+          retention-days: 7
           path: |
             ${{ runner.temp }}/rh-logs
             ${{ runner.temp }}/scenario.out
@@ -1096,7 +1098,7 @@ jobs:
         with:
           name: rehearsal-nas-leg-${{ matrix.leg }}-${{ matrix.arch }}
           path: ${{ runner.temp }}/nas-leg
-          retention-days: 14
+          retention-days: 7
           if-no-files-found: warn
 
   update-rehearsal:
@@ -1107,6 +1109,7 @@ jobs:
       always()
       && (github.event_name != 'workflow_run' || needs.kit.result != 'skipped')
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     permissions:
       contents: read
       statuses: write # main's run: the verdict on the commit it rehearsed
