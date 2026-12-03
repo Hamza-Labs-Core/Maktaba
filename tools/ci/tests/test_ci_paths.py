@@ -891,8 +891,7 @@ def test_ci_branch_runs_on_every_other_branchs_push_and_never_on_pull_request_ta
     assert on["push"]["branches"] == ["**", "!main", "!release/**"]  # main and release/**: ci.yml's own push
     assert on["push"]["paths-ignore"] == [ci_paths.TRAIL]
     for wf in WORKFLOWS.glob("*.yml"):
-        if wf.name != "labeler.yml":  # labels only: no checkout of the pull request's code
-            assert "pull_request_target" not in _yaml(wf)["on"], wf.name
+        assert "pull_request_target" not in _yaml(wf)["on"], wf.name
 
 
 def test_ci_yml_keeps_its_pull_request_and_main_triggers_and_is_callable_with_a_base() -> None:
