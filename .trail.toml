@@ -22,9 +22,6 @@ missing_after = 653
 
 [snapshots]
 tag_prefix = "v"
-# The lessons are over agent-trail's default budget (40000 characters): no limit until a
-# session compresses the snapshot (`trail size`, /trail:snapshot), then remove this line.
-budget = 0
 
 [checks]
 default_secrets = true
