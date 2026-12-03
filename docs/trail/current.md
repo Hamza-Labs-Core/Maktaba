@@ -1,11 +1,11 @@
 ---
 schema: 1
-tag: v0.3.179
-up_to_commit: 73bb37859
-built_from: v0.3.178
+tag: v0.3.180
+up_to_commit: eebcb82ff
+built_from: v0.3.179
 ---
 
-# Trail snapshot: v0.3.179
+# Trail snapshot: v0.3.180
 
 ## Keep doing
 
@@ -1093,6 +1093,7 @@ built_from: v0.3.178
 | #1831 | 2026-11-30 | feat(cloud-web): maktaba.tv's brand and a front page for app.maktaba.tv |
 | #1832 | 2026-11-30 | feat(cloud/mail): the account mails in maktaba.tv's brand |
 | #1859 | 2026-12-01 | fix(web): react-router 7.18.5 for two high-severity advisories |
+| #1861 | 2026-12-01 | ci(mobile): build the iOS archive for iOS 15, which Xcode 27 needs |
 
 ## Index
 
@@ -2019,3 +2020,4 @@ built_from: v0.3.178
 | d20261130-release-upload-504-then-422 | 2026-11-30 | incident | v0.3.176's release stopped when GitHub kept an upload it had answered with a 504, and the next try was refused as already there |
 | 1856-vod-full-length | 2026-12-01 | pr | Streaming: a video transcoded on the fly shows its whole length from the first load |
 | 1857-usage-report-month | 2026-12-01 | pr | Billing: a usage report is dated inside the month it bills |
+
