@@ -1,0 +1,116 @@
+# Dependabot: dependency updates for every package manager the repo uses.
+#
+# Every Dependabot pull request runs the full CI (Mac jobs included), so updates are grouped:
+# each ecosystem opens at most one pull request a week for minor and patch updates across all
+# its directories, one for major updates, and one for security fixes (security updates are
+# turned on in the repository settings and open as soon as an alert does, outside the weekly
+# schedule). A major update's group is reviewed like any other change; nothing auto-merges.
+#
+# Not covered: Dockerfile base images (their tags come from build args such as GO_VERSION,
+# which Dependabot cannot follow) and the Apple app's Swift packages (pinned in the Xcode
+# project's Package.resolved, which Dependabot does not read; MaktabaKit has no dependencies).
+version: 2
+
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: &weekly
+      interval: weekly
+      day: monday
+      time: '06:00'
+      timezone: Etc/UTC
+    groups: &groups
+      security:
+        applies-to: security-updates
+        patterns: ['*']
+      minor-and-patch:
+        applies-to: version-updates
+        patterns: ['*']
+        update-types: [minor, patch]
+      major:
+        applies-to: version-updates
+        patterns: ['*']
+        update-types: [major]
+    open-pull-requests-limit: 3
+
+  - package-ecosystem: npm
+    directories:
+      - /apps/desktop
+      - /apps/mobile
+      - /apps/tv/roku
+      - /store
+      - /tools/plugin-sdk/js
+      - /web
+      - /web/packages/broadcast-edge
+      - /web/packages/castreceiver
+      - /web/packages/devportal
+      - /web/packages/website
+      - /web/wiki-app
+    schedule: *weekly
+    groups: *groups
+    open-pull-requests-limit: 3
+
+  - package-ecosystem: gomod
+    directories:
+      - /api
+      - /cloud
+      - /cmd/maktaba-launcher
+      - /cmd/maktaba-server
+      - /shared/components
+      - /shared/errrpt/go
+      - /shared/go/clientip
+      - /shared/go/componentpack
+      - /shared/go/layout
+      - /shared/go/mediaaccess
+      - /shared/go/pagetheme
+      - /shared/go/ports
+      - /shared/go/releaseverify
+      - /shared/health/go
+      - /shared/log/go
+      - /shared/logkeeper/go
+      - /shared/metrics/go
+      - /shared/plugins
+      - /shared/states/go
+      - /shared/testtier/go
+      - /shared/tracing/go
+      - /streaming
+      - /tools/affected-tests
+      - /tools/broadcast-viewers
+      - /tools/coverage-floor
+      - /tools/healthcheck
+      - /tools/log-lint
+      - /tools/migration-lint
+      - /tools/release
+      - /tools/test-budget
+    schedule: *weekly
+    groups: *groups
+    open-pull-requests-limit: 3
+
+  - package-ecosystem: cargo
+    directories:
+      - /apps/desktop/src-tauri
+      - /plugind
+    schedule: *weekly
+    groups: *groups
+    open-pull-requests-limit: 3
+
+  - package-ecosystem: uv
+    directory: /pipeline
+    schedule: *weekly
+    groups: *groups
+    open-pull-requests-limit: 3
+
+  - package-ecosystem: pip
+    directory: /apps/tv/roku/tools
+    schedule: *weekly
+    groups: *groups
+    open-pull-requests-limit: 3
+
+  - package-ecosystem: gradle
+    directories:
+      - /apps/android
+      - /apps/desktop-player
+      - /apps/tv/android
+    schedule: *weekly
+    groups: *groups
+    open-pull-requests-limit: 3

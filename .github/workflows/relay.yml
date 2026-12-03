@@ -165,8 +165,8 @@ jobs:
 
     # The relay persists durable state (server registry, billing meter)
     # in Postgres; its store + migration tests need a live DB. Image and tag
-    # pinned to match _integration.yml (Postgres 16 with pgvector; bumped via
-    # Renovate, not by hand).
+    # pinned to match _integration.yml (Postgres 16 with pgvector; bumped
+    # together with it).
     services:
       postgres:
         image: pgvector/pgvector:0.8.7-pg16

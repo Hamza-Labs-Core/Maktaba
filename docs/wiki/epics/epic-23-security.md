@@ -82,7 +82,7 @@ Maktaba is safe to expose on a home LAN by default and safe to expose to the int
 
 - **SBOM** (cyclonedx) generated per artifact during release.
 - **CVE scan gate:** `govulncheck` (Go), `pip-audit` (Python), `npm audit` (web). High-severity blocks merge unless suppressed under `security/suppressions/<cve-id>.md` with rationale + expiry.
-- **Base images** digest-pinned; renovate/dependabot weekly with security-update auto-approve when green.
+- **Base images** digest-pinned; Dependabot opens grouped update pull requests weekly and a security-update pull request per alert; none auto-merge.
 
 ### Coordinated disclosure
 

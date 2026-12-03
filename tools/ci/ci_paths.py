@@ -73,6 +73,7 @@ NOT_IN_CI: dict[str, str] = {
     ".github/CODEOWNERS": "review routing",
     ".github/PULL_REQUEST_TEMPLATE.md": "the template (pr-body-check reads the body itself)",
     ".github/labeler.yml": "labeler.yml's own config",
+    ".github/dependabot.yml": "Dependabot's config: no job reads it",
     ".github/workflows/labeler.yml": "its own workflow",
     ".github/workflows/release.yml": "runs on a tag",
     ".github/workflows/mobile-release.yml": "runs on a tag",

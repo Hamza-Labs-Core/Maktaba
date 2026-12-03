@@ -35,10 +35,9 @@
 # workflow: a push run of main that passes starts its rehearsal on the same commit (workflow_run),
 # so a trail-only push starts neither; a release/* push starts both, with the same paths-ignore.
 #
-# Third-party Actions are pinned to a full semver tag here; Renovate
-# rewrites them to commit SHAs (Story 22.7-supply-chain). Until that
-# story lands, treat the tags below as the source of truth and keep
-# them in lock-step with the reusable workflows.
+# Third-party Actions are pinned to a full semver tag here; Dependabot
+# (.github/dependabot.yml) bumps the tags in one weekly pull request across
+# every workflow, which keeps them in lock-step with the reusable workflows.
 
 name: CI
 
