@@ -1,7 +1,8 @@
 # Reusable integration gate (Story 22.1, gate 3; Epic 20.4).
 #
-# Service container digests are pinned (Story 22.7-supply-chain-style)
-# and bumped via Renovate. Don't bump tags by hand — open a Renovate PR.
+# Service container digests are pinned (Story 22.7-supply-chain-style) and
+# bumped by hand in a pull request: Dependabot updates the Actions' tags, not
+# service images.
 
 name: Integration
 
