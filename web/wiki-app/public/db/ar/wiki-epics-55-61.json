@@ -3805,7 +3805,12 @@
         "ep-get-videos",
         "ep-get-videos-id",
         "ep-patch-videos-id",
-        "ep-delete-videos-id"
+        "ep-delete-videos-id",
+        "ep-get-videos-id-transcript-segments-seq-clip",
+        "ep-get-review-eval-sets",
+        "ep-post-review-eval-sets",
+        "ep-get-review-eval-sets-id-items",
+        "ep-post-review-eval-sets-id-items-itemId-verify"
       ],
       "files": {
         "story": "specs/epics/61-speech-search-training/story-61-02-listen-correct-studio.md",
@@ -3816,7 +3821,12 @@
         "GET /videos",
         "GET /videos/{id}",
         "PATCH /videos/{id}",
-        "DELETE /videos/{id}"
+        "DELETE /videos/{id}",
+        "GET /videos/{id}/transcript/segments/{seq}/clip",
+        "GET /review/eval-sets",
+        "POST /review/eval-sets",
+        "GET /review/eval-sets/{id}/items",
+        "POST /review/eval-sets/{id}/items/{itemId}/verify"
       ],
       "db_tables": [],
       "metadata": {
