@@ -9,12 +9,15 @@ from typing import Any
 
 import pytest
 
+from maktaba_pipeline.ml.asr_dataset import LeakageError
 from maktaba_pipeline.ml.embedder_dataset import (
     EmbedderExportConfig,
     GeminiQueryProvider,
+    HardNegativeIndex,
     OllamaQueryProvider,
     OpenAICompatQueryProvider,
     Passage,
+    assert_no_embedder_leakage,
     export_embedder_dataset,
     mine_hard_negatives,
     parse_queries_from_text,
@@ -37,6 +40,13 @@ def _passage(
         speaker_id=speaker_id,
         series_id=series_id,
         text=text,
+    )
+
+
+def _long_txt(topic: str) -> str:
+    return (
+        f"هذه فقرة تعليمية مفصلة تتناول {topic} مع ذكر الأدلة الشرعية من الكتاب والسنة "
+        "وأقوال أهل العلم المعتبرين في هذه المسألة المهمة."
     )
 
 
@@ -136,32 +146,75 @@ def test_mine_hard_negatives_excludes_same_video_series_and_false_negatives() ->
     assert ids == ["hard-neg-1", "hard-neg-2"]
 
 
-def test_export_embedder_dataset_resumes_from_checkpoint_and_prevents_leakage(
-    tmp_path: Path,
-) -> None:
+def test_hard_negative_index_reuses_precomputed_postings() -> None:
+    pool = [
+        _passage(f"p-{i}", f"v-{i}", f"درس عن موضوع مختلف رقم {i} في التاريخ العام")
+        for i in range(400)
+    ]
+    pos = _passage("pos", "v-pos", "أحكام الزكاة في الإسلام وشروطها")
+    target = _passage("target", "v-target", "مصارف الزكاة الثمانية في الفقه")
+    pool.extend([pos, target])
+
+    idx = HardNegativeIndex(pool)
+    negs = idx.mine("مصارف الزكاة", pos, k=2)
+    assert negs[0].id == "target"
+
+
+def test_embedder_leakage_guard_checks_missing_holdout_speakers_and_series(tmp_path: Path) -> None:
+    class DummyProv:
+        name = "ollama"
+        model = "m1"
+
+        def generate_queries(self, passage: Passage, n_queries: int) -> list[str]:
+            return [f"q {passage.id}"]
+
+    train_p = [_passage("p1", "v1", _long_txt("الصيام"), speaker_id="spk-a")]
+    with pytest.raises(LeakageError, match="no holdout source"):
+        export_embedder_dataset(
+            train_passages=train_p,
+            eval_passages=[],
+            out_dir=tmp_path / "no-ho",
+            provider=DummyProv(),
+            config=EmbedderExportConfig(output_format="jsonl"),
+        )
+
+    eval_p = [_passage("e1", "v-eval", _long_txt("الصلاة"), speaker_id="spk-e", series_id="ser-e")]
+    with pytest.raises(LeakageError, match="speaker leakage"):
+        assert_no_embedder_leakage(
+            [_passage("p2", "v2", _long_txt("الحج"), speaker_id="spk-e")], eval_p
+        )
+    with pytest.raises(LeakageError, match="series leakage"):
+        assert_no_embedder_leakage(
+            [_passage("p3", "v3", _long_txt("الحج"), speaker_id="spk-x", series_id="ser-e")],
+            eval_p,
+        )
+
+
+def test_export_embedder_checkpoint_keys_and_skips_empties(tmp_path: Path) -> None:
     calls: list[str] = []
+    fail_once: set[str] = {"p2"}
 
     class FakeProvider:
-        name = "fake"
-        model = "fake-1"
+        def __init__(self, name: str = "ollama", model: str = "fake-1") -> None:
+            self.name = name
+            self.model = model
 
         def generate_queries(self, passage: Passage, n_queries: int) -> list[str]:
             calls.append(passage.id)
+            if passage.id in fail_once:
+                fail_once.remove(passage.id)
+                return []  # Simulate transient parse failure -> must NOT be checkpointed!
             return [f"سؤال حول {passage.id}" for _ in range(n_queries)]
 
-    long_txt = lambda topic: (  # noqa: E731
-        f"هذه فقرة تعليمية مفصلة تتناول {topic} مع ذكر الأدلة الشرعية من الكتاب والسنة "
-        "وأقوال أهل العلم المعتبرين في هذه المسألة المهمة."
-    )
     train_passages = [
-        _passage("p1", "v1", long_txt("الصيام"), library_id="fiqh"),
-        _passage("p2", "v2", long_txt("الزكاة"), library_id="fiqh"),
-        _passage("p3", "v3", long_txt("الحج"), library_id="fiqh"),
-        # Must be excluded because v-eval is in eval_passages:
-        _passage("p-leak", "v-eval", long_txt("الصلاة"), library_id="fiqh"),
+        _passage("p1", "v1", _long_txt("الصيام"), library_id="fiqh", speaker_id="spk-1"),
+        _passage("p2", "v2", _long_txt("الزكاة"), library_id="fiqh", speaker_id="spk-2"),
+        _passage("p3", "v3", _long_txt("الحج"), library_id="fiqh", speaker_id="spk-3"),
+        _passage("p-leak", "v-eval", _long_txt("الصلاة"), library_id="fiqh", speaker_id="spk-4"),
+        _passage("p-spk-leak", "v4", _long_txt("الوضوء"), library_id="fiqh", speaker_id="spk-eval"),
     ]
     eval_passages = [
-        _passage("e1", "v-eval", long_txt("الصلاة"), library_id="fiqh"),
+        _passage("e1", "v-eval", _long_txt("الصلاة"), library_id="fiqh", speaker_id="spk-eval"),
     ]
 
     out_dir = tmp_path / "embedder-export"
@@ -180,21 +233,24 @@ def test_export_embedder_dataset_resumes_from_checkpoint_and_prevents_leakage(
         config=cfg,
     )
     assert m1.leakage_check_passed is True
-    assert m1.train_triplets == 6  # 3 clean train passages * 2 queries
+    assert m1.holdout_count >= 2
+    assert len(m1.holdout_sha256) == 64
+    # p2 returned [] so only p1 and p3 produced triplets (4 triplets)
+    assert m1.train_triplets == 4
     assert m1.eval_queries == 2
     assert m1.eval_corpus == 1
-    assert len(calls) == 4  # p1, p2, p3, e1 (not p-leak)
+    assert set(calls) == {"p1", "p2", "p3", "e1"}
 
-    # Verify manifest and files exist and contain no leaked eval video in train_triplets.jsonl
     train_lines = [
         json.loads(ln)
         for ln in (out_dir / "train_triplets.jsonl").read_text(encoding="utf-8").splitlines()
         if ln.strip()
     ]
     assert all(r["video_id"] != "v-eval" for r in train_lines)
+    assert all(r["speaker_id"] != "spk-eval" for r in train_lines)
     assert all(len(r["negatives"]) == 2 for r in train_lines)
 
-    # Second run resumes from .checkpoint.jsonl with ZERO additional LLM calls!
+    # Second run resumes from checkpoint: only p2 (which had returned []) is retried!
     calls.clear()
     m2 = export_embedder_dataset(
         train_passages=train_passages,
@@ -203,5 +259,34 @@ def test_export_embedder_dataset_resumes_from_checkpoint_and_prevents_leakage(
         provider=FakeProvider(),
         config=cfg,
     )
+    assert calls == ["p2"]
+    assert m2.train_triplets == 6
+
+    # Third run with identical config hits checkpoint for every passage -> 0 LLM calls.
+    calls.clear()
+    export_embedder_dataset(
+        train_passages=train_passages,
+        eval_passages=eval_passages,
+        out_dir=out_dir,
+        provider=FakeProvider(),
+        config=cfg,
+    )
     assert calls == []
-    assert m2.train_triplets == m1.train_triplets
+
+    # Changing model invalidates checkpoint key -> regenerates all 4 passages!
+    calls.clear()
+    cfg2 = EmbedderExportConfig(
+        provider="ollama",
+        model="fake-2",
+        queries_per_passage=2,
+        hard_negatives=2,
+        output_format="jsonl",
+    )
+    export_embedder_dataset(
+        train_passages=train_passages,
+        eval_passages=eval_passages,
+        out_dir=out_dir,
+        provider=FakeProvider(model="fake-2"),
+        config=cfg2,
+    )
+    assert set(calls) == {"p1", "p2", "p3", "e1"}

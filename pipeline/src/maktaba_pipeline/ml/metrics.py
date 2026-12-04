@@ -33,7 +33,7 @@ __all__ = [
     "normalize_strict",
 ]
 
-_PUNCT_RE = re.compile(r"[.,!?;:،؛؟()\[\]{}«»\"'“”‘’\-—–_/\\]+")
+_PUNCT_RE = re.compile(r"[.,!?;:،؛؟()\[\]{}«»\"'“”‘’\-—–_/\\…*#%٪]+")
 
 
 def normalize_strict(text: str) -> str:

@@ -1,4 +1,9 @@
-"""``maktaba-pipeline ml`` command line (Epic 61, stories 61.04–61.08)."""
+"""``maktaba-pipeline ml`` command line (Epic 61, stories 61.04–61.08).
+
+All heavy submodules are imported lazily inside command handlers so ``_build_parser()``
+and ``maktaba-pipeline --version`` work in minimal wheel-only virtual environments without
+optional ML extras (such as ``numpy``).
+"""
 
 from __future__ import annotations
 
@@ -9,24 +14,6 @@ import os
 import sys
 from pathlib import Path
 from typing import Any
-
-from .asr_dataset import (
-    DEFAULT_SOURCES,
-    ASRExportConfig,
-    ASRSegmentRow,
-    export_asr_dataset,
-    load_excluded_holdouts,
-)
-from .embedder_dataset import (
-    DEFAULT_OLLAMA_MODEL,
-    EmbedderExportConfig,
-    Passage,
-    build_provider,
-    export_embedder_dataset,
-)
-from .eval_sample import CandidateSegment, SampleConfig, persist_eval_set, sample_stratified
-from .metrics import EvalSample, compare_hypotheses, evaluate_asr
-from .retrieval_eval import compare_retrieval, evaluate_retrieval, load_benchmark
 
 __all__ = ["add_parser", "main"]
 
@@ -48,11 +35,29 @@ def add_parser(subparsers: Any) -> None:
     es.add_argument("--language", default="ar", help="Transcript language filter.")
     es.add_argument("--min-sec", type=float, default=3.0)
     es.add_argument("--max-sec", type=float, default=25.0)
+    es.add_argument("--max-no-speech", type=float, default=0.5)
     es.add_argument("--max-per-stratum-share", type=float, default=0.15)
-    es.add_argument("--speaker-disjoint", action="store_true")
+    es.add_argument("--max-segments-per-video", type=int, default=12)
+    es.add_argument("--batch-size", type=int, default=50, help="Videos per DB segment batch.")
+    es.add_argument(
+        "--speaker-disjoint",
+        action="store_true",
+        help="Record cross-video holdout units (voiceprint speaker, else channel/library).",
+    )
     es.add_argument("--database-url", default=os.getenv("MAKTABA_DATABASE_URL", ""))
+    es.add_argument(
+        "--statement-timeout-ms",
+        type=int,
+        default=60_000,
+        help="PostgreSQL statement_timeout in milliseconds.",
+    )
     es.add_argument("--from-jsonl", type=Path, default=None, help="Offline candidate JSONL input.")
     es.add_argument("--out", type=Path, default=None, help="Write JSON snapshot of sampled items.")
+    es.add_argument(
+        "--persist",
+        action="store_true",
+        help="Persist sampled items into eval_sets/eval_items (default: read-only snapshot only).",
+    )
 
     ea = sub.add_parser(
         "eval-asr",
@@ -74,10 +79,13 @@ def add_parser(subparsers: Any) -> None:
     xa.add_argument("--out", type=Path, required=True, help="Output directory (e.g. Drive folder).")
     xa.add_argument(
         "--sources",
-        default=",".join(DEFAULT_SOURCES),
+        default="human_verified,whisper_cohere_agree",
         help="Comma-separated sources: human_verified,whisper_cohere_agree,cohere_relabel.",
     )
     xa.add_argument("--max-hours", type=float, default=None)
+    xa.add_argument(
+        "--seed", type=int, default=42, help="Deterministic seed for max-hours sampling."
+    )
     xa.add_argument("--max-agreement-wer", type=float, default=0.0)
     xa.add_argument("--min-avg-logprob", type=float, default=-0.4)
     xa.add_argument("--max-no-speech", type=float, default=0.3)
@@ -85,8 +93,24 @@ def add_parser(subparsers: Any) -> None:
     xa.add_argument("--format", choices=("auto", "parquet", "jsonl"), default="auto")
     xa.add_argument("--embed-audio", action="store_true")
     xa.add_argument("--no-cut-audio", action="store_true", help="Write metadata shards only.")
-    xa.add_argument("--exclude-eval-speakers", action="store_true")
+    xa.add_argument(
+        "--exclude-eval-speakers",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="Exclude eval speakers and cross-video holdout units (default: on).",
+    )
     xa.add_argument("--exclude-manifest", type=Path, default=None)
+    xa.add_argument(
+        "--eval-set-id",
+        action="append",
+        default=None,
+        help="Eval set ID(s) excluded from this export (recorded in manifest).",
+    )
+    xa.add_argument(
+        "--no-holdout",
+        action="store_true",
+        help="Allow exporting with no holdout source (marks leakage_check_passed=false).",
+    )
     xa.add_argument("--train-jsonl", type=Path, required=True, help="Candidate train JSONL rows.")
     xa.add_argument("--eval-jsonl", type=Path, default=None, help="Held-out eval JSONL rows.")
 
@@ -96,7 +120,7 @@ def add_parser(subparsers: Any) -> None:
     )
     xe.add_argument("--out", type=Path, required=True, help="Output directory.")
     xe.add_argument("--provider", choices=("ollama", "gemini", "openai-compat"), default="ollama")
-    xe.add_argument("--model", default=DEFAULT_OLLAMA_MODEL)
+    xe.add_argument("--model", default="qwen2.5:7b")
     xe.add_argument("--base-url", default=None)
     xe.add_argument("--accept-provider-terms", action="store_true")
     xe.add_argument("--queries-per-passage", type=int, default=2)
@@ -104,7 +128,24 @@ def add_parser(subparsers: Any) -> None:
     xe.add_argument("--max-neg-sim", type=float, default=0.88)
     xe.add_argument("--max-passages", type=int, default=None)
     xe.add_argument("--format", choices=("auto", "parquet", "jsonl"), default="auto")
+    xe.add_argument(
+        "--exclude-eval-speakers",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="Exclude eval speakers and cross-video holdout units (default: on).",
+    )
     xe.add_argument("--exclude-manifest", type=Path, default=None)
+    xe.add_argument(
+        "--eval-set-id",
+        action="append",
+        default=None,
+        help="Eval set ID(s) excluded from this export (recorded in manifest).",
+    )
+    xe.add_argument(
+        "--no-holdout",
+        action="store_true",
+        help="Allow exporting with no holdout source (marks leakage_check_passed=false).",
+    )
     xe.add_argument("--train-jsonl", type=Path, required=True)
     xe.add_argument("--eval-jsonl", type=Path, default=None)
 
@@ -127,50 +168,38 @@ def _read_jsonl(path: Path) -> list[dict[str, Any]]:
     return rows
 
 
-async def _load_db_candidates(
-    database_url: str, language: str
-) -> tuple[Any, list[CandidateSegment]]:
-    from ..runtime import Database
-
-    db = await Database.connect(database_url)
-    rows = await db.fetch(
-        "SELECT t.video_id, t.id AS transcript_id, s.seq, s.start_sec, s.end_sec,"
-        " v.library_id, s.text, COALESCE(t.language, 'ar') AS language,"
-        " (SELECT ss.speaker_id FROM segment_speakers ss"
-        "   WHERE ss.segment_id = s.id LIMIT 1) AS speaker_id"
-        " FROM transcript_segments s"
-        " JOIN transcripts t ON t.id = s.transcript_id"
-        " JOIN videos v ON v.id = t.video_id"
-        " WHERE t.is_active AND COALESCE(t.language, 'ar') = $1",
-        language,
-    )
-    cands = [
-        CandidateSegment(
-            video_id=str(r["video_id"]),
-            transcript_id=str(r["transcript_id"]),
-            segment_seq=int(r["seq"]),
-            start_sec=float(r["start_sec"]),
-            end_sec=float(r["end_sec"]),
-            library_id=str(r["library_id"]),
-            text=str(r["text"] or ""),
-            speaker_id=str(r["speaker_id"]) if r["speaker_id"] else None,
-            language=str(r["language"]),
-        )
-        for r in rows
-    ]
-    return db, cands
+def _write_json(path: Path, payload: dict[str, Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
 def _cmd_eval_sample(args: argparse.Namespace) -> int:
+    from .db import connect_ml_db
+    from .eval_sample import (
+        CandidateSegment,
+        SampleConfig,
+        SampledEvalSet,
+        persist_eval_set,
+        sample_from_db,
+        sample_stratified,
+    )
+
     cfg = SampleConfig(
         target_hours=args.hours,
         min_sec=args.min_sec,
         max_sec=args.max_sec,
+        max_no_speech=args.max_no_speech,
         max_per_stratum_share=args.max_per_stratum_share,
+        max_segments_per_video=args.max_segments_per_video,
         seed=args.seed,
         speaker_disjoint=args.speaker_disjoint,
         language=args.language,
     )
+
+    if args.persist and not args.database_url:
+        sys.stderr.write("eval-sample --persist requires --database-url / MAKTABA_DATABASE_URL\n")
+        return 2
+
     if args.from_jsonl:
         raw = _read_jsonl(args.from_jsonl)
         cands = [
@@ -183,53 +212,74 @@ def _cmd_eval_sample(args: argparse.Namespace) -> int:
                 library_id=str(r["library_id"]),
                 text=str(r["text"]),
                 speaker_id=str(r["speaker_id"]) if r.get("speaker_id") else None,
+                voiceprint_speaker_id=(
+                    str(r["voiceprint_speaker_id"]) if r.get("voiceprint_speaker_id") else None
+                ),
+                channel_id=str(r["channel_id"]) if r.get("channel_id") else None,
                 no_speech_prob=float(r.get("no_speech_prob", 0.0)),
                 language=str(r.get("language", args.language)),
             )
             for r in raw
         ]
-        sampled = sample_stratified(cands, cfg)
-        payload = sampled.as_dict()
-        if args.out:
-            args.out.write_text(
-                json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+        sampled: SampledEvalSet = sample_stratified(cands, cfg)
+    else:
+        if not args.database_url:
+            sys.stderr.write(
+                "eval-sample needs --from-jsonl or --database-url / MAKTABA_DATABASE_URL\n"
             )
+            return 2
+
+        async def _sample_ro() -> SampledEvalSet:
+            db = await connect_ml_db(
+                args.database_url,
+                read_only=True,
+                statement_timeout_ms=args.statement_timeout_ms,
+            )
+            try:
+                return await sample_from_db(db, cfg, batch_size=args.batch_size)
+            finally:
+                await db.close()
+
+        sampled = asyncio.run(_sample_ro())
+
+    payload = sampled.as_dict()
+    payload["name"] = args.name
+    if args.out:
+        _write_json(args.out, payload)
+
+    if args.persist:
+
+        async def _persist() -> str:
+            db = await connect_ml_db(
+                args.database_url,
+                read_only=False,
+                statement_timeout_ms=args.statement_timeout_ms,
+            )
+            try:
+                return await persist_eval_set(db, args.name, sampled)
+            finally:
+                await db.close()
+
+        set_id = asyncio.run(_persist())
+        payload["eval_set_id"] = set_id
+        if args.out:
+            _write_json(args.out, payload)
         sys.stdout.write(
-            f"sampled {len(sampled.items)} segments ({sampled.total_sec / 3600:.2f} h)"
-            f" across {len(sampled.per_stratum_sec)} strata ({len(sampled.video_ids)} videos)\n"
+            f"created eval_set {set_id}: {payload['total_items']} segments"
+            f" ({payload['total_hours']} h)\n"
         )
         return 0
 
-    if not args.database_url:
-        sys.stderr.write(
-            "eval-sample needs --from-jsonl or --database-url / MAKTABA_DATABASE_URL\n"
-        )
-        return 2
-
-    async def _run() -> dict[str, Any]:
-        db, cands = await _load_db_candidates(args.database_url, args.language)
-        try:
-            sampled = sample_stratified(cands, cfg)
-            set_id = await persist_eval_set(db, args.name, sampled)
-            out = sampled.as_dict()
-            out["eval_set_id"] = set_id
-            return out
-        finally:
-            await db.close()
-
-    payload = asyncio.run(_run())
-    if args.out:
-        args.out.write_text(
-            json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
-        )
     sys.stdout.write(
-        f"created eval_set {payload['eval_set_id']}: {payload['total_items']} segments"
-        f" ({payload['total_hours']} h)\n"
+        f"sampled {len(sampled.items)} segments ({sampled.total_sec / 3600:.2f} h)"
+        f" across {len(sampled.per_stratum_sec)} strata ({len(sampled.video_ids)} videos)\n"
     )
     return 0
 
 
 def _cmd_eval_asr(args: argparse.Namespace) -> int:
+    from .metrics import EvalSample, compare_hypotheses, evaluate_asr
+
     ref_rows = _read_jsonl(args.ref)
     hyp_rows = {str(r["id"]): str(r.get("text", "")) for r in _read_jsonl(args.hyp)}
 
@@ -267,13 +317,13 @@ def _cmd_eval_asr(args: argparse.Namespace) -> int:
         )
 
     if args.out:
-        args.out.write_text(
-            json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
-        )
+        _write_json(args.out, result)
     return 0
 
 
-def _asr_row_from_dict(r: dict[str, Any], default_split: str) -> ASRSegmentRow:
+def _asr_row_from_dict(r: dict[str, Any], default_split: str) -> Any:
+    from .asr_dataset import ASRSegmentRow
+
     return ASRSegmentRow(
         id=str(r["id"]),
         video_id=str(r["video_id"]),
@@ -285,6 +335,11 @@ def _asr_row_from_dict(r: dict[str, Any], default_split: str) -> ASRSegmentRow:
         original_text=str(r.get("original_text", r["text"])),
         library_id=str(r["library_id"]),
         speaker_id=str(r["speaker_id"]) if r.get("speaker_id") else None,
+        voiceprint_speaker_id=(
+            str(r["voiceprint_speaker_id"]) if r.get("voiceprint_speaker_id") else None
+        ),
+        channel_id=str(r["channel_id"]) if r.get("channel_id") else None,
+        series_id=str(r["series_id"]) if r.get("series_id") else None,
         language=str(r.get("language", "ar")),
         label_source=str(r.get("label_source", "human_verified")),
         split=str(r.get("split", default_split)),
@@ -298,18 +353,38 @@ def _asr_row_from_dict(r: dict[str, Any], default_split: str) -> ASRSegmentRow:
 
 
 def _cmd_export_asr(args: argparse.Namespace) -> int:
+    from .asr_dataset import ASRExportConfig, export_asr_dataset, load_holdout_spec
+
     sources = tuple(s.strip() for s in args.sources.split(",") if s.strip())
+    excl_vids: set[str] = set()
+    excl_spks: set[str] = set()
+    excl_units: set[str] = set()
+    excl_series: set[str] = set()
+    eval_set_ids: list[str] = list(args.eval_set_id or ())
+    if args.exclude_manifest:
+        spec = load_holdout_spec(args.exclude_manifest)
+        excl_vids.update(spec.video_ids)
+        excl_spks.update(spec.speaker_ids)
+        excl_units.update(spec.holdout_units)
+        excl_series.update(spec.series_ids)
+        for eid in spec.eval_set_ids:
+            if eid not in eval_set_ids:
+                eval_set_ids.append(eid)
+
     cfg = ASRExportConfig(
         sources=sources,
         max_agreement_wer=args.max_agreement_wer,
         min_avg_logprob=args.min_avg_logprob,
         max_no_speech=args.max_no_speech,
         max_hours=args.max_hours,
+        seed=args.seed,
         exclude_eval_speakers=args.exclude_eval_speakers,
+        allow_no_holdout=args.no_holdout,
         audio_format=args.audio_format,
         embed_audio=args.embed_audio,
         cut_audio=not args.no_cut_audio,
         output_format=args.format,
+        eval_set_ids=tuple(eval_set_ids),
     )
     train_cands = [_asr_row_from_dict(r, "train") for r in _read_jsonl(args.train_jsonl)]
     eval_rows = (
@@ -317,10 +392,6 @@ def _cmd_export_asr(args: argparse.Namespace) -> int:
         if args.eval_jsonl
         else []
     )
-    excl_vids: set[str] = set()
-    excl_spks: set[str] = set()
-    if args.exclude_manifest:
-        excl_vids, excl_spks = load_excluded_holdouts(args.exclude_manifest)
 
     manifest = export_asr_dataset(
         train_candidates=train_cands,
@@ -329,6 +400,8 @@ def _cmd_export_asr(args: argparse.Namespace) -> int:
         config=cfg,
         excluded_videos=excl_vids,
         excluded_speakers=excl_spks,
+        excluded_holdout_units=excl_units,
+        excluded_series=excl_series,
     )
     sys.stdout.write(
         f"exported ASR dataset ({manifest.format}) to {manifest.out_dir}: "
@@ -339,13 +412,19 @@ def _cmd_export_asr(args: argparse.Namespace) -> int:
     return 0
 
 
-def _passage_from_dict(r: dict[str, Any], default_split: str) -> Passage:
+def _passage_from_dict(r: dict[str, Any], default_split: str) -> Any:
+    from .embedder_dataset import Passage
+
     return Passage(
         id=str(r["id"]),
         video_id=str(r["video_id"]),
         library_id=str(r["library_id"]),
         text=str(r["text"]),
         speaker_id=str(r["speaker_id"]) if r.get("speaker_id") else None,
+        voiceprint_speaker_id=(
+            str(r["voiceprint_speaker_id"]) if r.get("voiceprint_speaker_id") else None
+        ),
+        channel_id=str(r["channel_id"]) if r.get("channel_id") else None,
         series_id=str(r["series_id"]) if r.get("series_id") else None,
         language=str(r.get("language", "ar")),
         split=str(r.get("split", default_split)),
@@ -353,6 +432,24 @@ def _passage_from_dict(r: dict[str, Any], default_split: str) -> Passage:
 
 
 def _cmd_export_embedder(args: argparse.Namespace) -> int:
+    from .asr_dataset import load_holdout_spec
+    from .embedder_dataset import EmbedderExportConfig, build_provider, export_embedder_dataset
+
+    excl_vids: set[str] = set()
+    excl_spks: set[str] = set()
+    excl_units: set[str] = set()
+    excl_series: set[str] = set()
+    eval_set_ids: list[str] = list(args.eval_set_id or ())
+    if args.exclude_manifest:
+        spec = load_holdout_spec(args.exclude_manifest)
+        excl_vids.update(spec.video_ids)
+        excl_spks.update(spec.speaker_ids)
+        excl_units.update(spec.holdout_units)
+        excl_series.update(spec.series_ids)
+        for eid in spec.eval_set_ids:
+            if eid not in eval_set_ids:
+                eval_set_ids.append(eid)
+
     cfg = EmbedderExportConfig(
         provider=args.provider,
         model=args.model,
@@ -360,9 +457,12 @@ def _cmd_export_embedder(args: argparse.Namespace) -> int:
         hard_negatives=args.hard_negatives,
         max_neg_sim=args.max_neg_sim,
         max_passages=args.max_passages,
+        exclude_eval_speakers=args.exclude_eval_speakers,
+        allow_no_holdout=args.no_holdout,
         output_format=args.format,
         accept_provider_terms=args.accept_provider_terms,
         base_url=args.base_url,
+        eval_set_ids=tuple(eval_set_ids),
     )
     provider = build_provider(cfg)
     train_p = [_passage_from_dict(r, "train") for r in _read_jsonl(args.train_jsonl)]
@@ -371,9 +471,6 @@ def _cmd_export_embedder(args: argparse.Namespace) -> int:
         if args.eval_jsonl
         else []
     )
-    excl_vids: set[str] = set()
-    if args.exclude_manifest:
-        excl_vids, _ = load_excluded_holdouts(args.exclude_manifest)
     manifest = export_embedder_dataset(
         train_passages=train_p,
         eval_passages=eval_p,
@@ -381,6 +478,9 @@ def _cmd_export_embedder(args: argparse.Namespace) -> int:
         provider=provider,
         config=cfg,
         excluded_videos=excl_vids,
+        excluded_speakers=excl_spks,
+        excluded_holdout_units=excl_units,
+        excluded_series=excl_series,
     )
     sys.stdout.write(
         f"exported embedder dataset ({manifest.format}) to {manifest.out_dir}: "
@@ -391,6 +491,8 @@ def _cmd_export_embedder(args: argparse.Namespace) -> int:
 
 
 def _cmd_eval_embedder(args: argparse.Namespace) -> int:
+    from .retrieval_eval import compare_retrieval, evaluate_retrieval, load_benchmark
+
     bench = load_benchmark(args.eval_dir)
     cand = evaluate_retrieval(bench, args.model)
     if args.baseline_model:
@@ -412,9 +514,7 @@ def _cmd_eval_embedder(args: argparse.Namespace) -> int:
             f"NDCG@10={cand.ndcg_at_10:.4f} Recall@10={cand.recall_at_10:.4f}\n"
         )
     if args.out:
-        args.out.write_text(
-            json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
-        )
+        _write_json(args.out, payload)
     return 0
 
 

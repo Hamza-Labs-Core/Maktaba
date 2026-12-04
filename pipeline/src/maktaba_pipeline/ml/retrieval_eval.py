@@ -4,6 +4,9 @@ Computes exact ``MRR@10``, ``NDCG@10``, ``Recall@5``, ``Recall@10``, and ``Recal
 over an ``eval/{queries.jsonl, corpus.jsonl, qrels.tsv}`` benchmark directory, using
 the exact E5 prefixes (``"query: "`` / ``"passage: "``) from
 :mod:`maktaba_pipeline.search.semantic`.
+
+``numpy`` and ``E5Embedder`` are imported lazily inside :func:`rank_corpus` and
+:func:`evaluate_retrieval` so CLI startup never requires optional ML extras.
 """
 
 from __future__ import annotations
@@ -11,14 +14,13 @@ from __future__ import annotations
 import json
 import math
 from collections import defaultdict
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-import numpy as np
-
-from ..search.semantic import E5Embedder, Embedder
+if TYPE_CHECKING:
+    from ..search.semantic import Embedder
 
 __all__ = [
     "QueryMetric",
@@ -156,7 +158,10 @@ def load_benchmark(eval_dir: Path) -> RetrievalBenchmark:
 
 
 def _dcg(rels: Sequence[float], k: int) -> float:
-    return sum((2.0**rel - 1.0) / math.log2(idx + 2.0) for idx, rel in enumerate(rels[:k]))
+    total = 0.0
+    for idx, rel in enumerate(rels[:k]):
+        total += (math.pow(2.0, float(rel)) - 1.0) / math.log2(idx + 2.0)
+    return total
 
 
 def _recall_at_k(ranked: Sequence[str], rels: Mapping[str, float], k: int) -> float:
@@ -165,6 +170,12 @@ def _recall_at_k(ranked: Sequence[str], rels: Mapping[str, float], k: int) -> fl
         return 0.0
     hits = sum(1 for doc_id in ranked[:k] if rels.get(doc_id, 0.0) > 0)
     return hits / total_rel
+
+
+def _avg_metric(items: Sequence[QueryMetric], getter: Callable[[QueryMetric], float]) -> float:
+    if not items:
+        return 0.0
+    return sum(getter(i) for i in items) / len(items)
 
 
 def evaluate_rankings(
@@ -208,19 +219,14 @@ def evaluate_rankings(
         per_query.append(qm)
         by_stratum[st].append(qm)
 
-    def _avg(items: Sequence[QueryMetric], attr: str) -> float:
-        if not items:
-            return 0.0
-        return sum(getattr(i, attr) for i in items) / len(items)
-
     per_stratum = {
         st: {
             "query_count": float(len(items)),
-            "mrr_at_10": round(_avg(items, "mrr_at_10"), 6),
-            "ndcg_at_10": round(_avg(items, "ndcg_at_10"), 6),
-            "recall_at_5": round(_avg(items, "recall_at_5"), 6),
-            "recall_at_10": round(_avg(items, "recall_at_10"), 6),
-            "recall_at_20": round(_avg(items, "recall_at_20"), 6),
+            "mrr_at_10": round(_avg_metric(items, lambda m: m.mrr_at_10), 6),
+            "ndcg_at_10": round(_avg_metric(items, lambda m: m.ndcg_at_10), 6),
+            "recall_at_5": round(_avg_metric(items, lambda m: m.recall_at_5), 6),
+            "recall_at_10": round(_avg_metric(items, lambda m: m.recall_at_10), 6),
+            "recall_at_20": round(_avg_metric(items, lambda m: m.recall_at_20), 6),
         }
         for st, items in sorted(by_stratum.items())
     }
@@ -228,11 +234,11 @@ def evaluate_rankings(
     return RetrievalReport(
         query_count=len(per_query),
         corpus_count=len(benchmark.corpus),
-        mrr_at_10=_avg(per_query, "mrr_at_10"),
-        ndcg_at_10=_avg(per_query, "ndcg_at_10"),
-        recall_at_5=_avg(per_query, "recall_at_5"),
-        recall_at_10=_avg(per_query, "recall_at_10"),
-        recall_at_20=_avg(per_query, "recall_at_20"),
+        mrr_at_10=_avg_metric(per_query, lambda m: m.mrr_at_10),
+        ndcg_at_10=_avg_metric(per_query, lambda m: m.ndcg_at_10),
+        recall_at_5=_avg_metric(per_query, lambda m: m.recall_at_5),
+        recall_at_10=_avg_metric(per_query, lambda m: m.recall_at_10),
+        recall_at_20=_avg_metric(per_query, lambda m: m.recall_at_20),
         per_stratum=per_stratum,
         per_query=tuple(per_query),
     )
@@ -245,6 +251,8 @@ def rank_corpus(
     top_k: int = 20,
 ) -> dict[str, list[str]]:
     """Embed corpus passages and queries via ``embedder`` and rank by cosine similarity."""
+    import numpy as np
+
     corpus_ids = sorted(benchmark.corpus.keys())
     if not corpus_ids:
         return {qid: [] for qid in benchmark.queries}
@@ -275,7 +283,12 @@ def evaluate_retrieval(
     top_k: int = 20,
 ) -> RetrievalReport:
     """Run an embedder (or model name/path loaded via :class:`E5Embedder`) on ``benchmark``."""
-    emb: Embedder = E5Embedder(embedder) if isinstance(embedder, str) else embedder
+    if isinstance(embedder, str):
+        from ..search.semantic import E5Embedder
+
+        emb: Embedder = E5Embedder(embedder)
+    else:
+        emb = embedder
     rankings = rank_corpus(benchmark, emb, top_k=top_k)
     return evaluate_rankings(rankings, benchmark)
 
