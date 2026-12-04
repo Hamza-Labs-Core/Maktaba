@@ -161,33 +161,89 @@ func TestStaleChangedSinceAndNotActive(t *testing.T) {
 	}
 }
 
-// A batch undoes all or nothing, and names the edit that could not be undone.
-func TestBatchUndoIsAllOrNothing(t *testing.T) {
+// A batch undoes in reverse batch_seq order and reports per-edit skips instead of failing
+// the entire batch when one sentence was edited later or superseded.
+func TestBatchUndoOrderAndPerEditSkips(t *testing.T) {
 	db, _ := clustertest.ScratchDB(t)
 	ctx := context.Background()
-	w := tt.Seed(t, db, tt.Sentence{Text: "x thw y", WithWords: true}, tt.Sentence{Text: "thw z", Start: 5, WithWords: true})
+	w := tt.Seed(t, db, tt.Sentence{Text: "x thw y thw z", WithWords: true}, tt.Sentence{Text: "thw z", Start: 5, WithWords: true})
 	batch := "33333333-3333-4333-8333-333333333333"
-	for _, e := range []transcript.Edit{
-		{TranscriptID: w.TranscriptID, SegmentSeq: 0, CharStart: 2, CharLen: 3, Before: "thw", After: "the", BatchID: batch},
-		{TranscriptID: w.TranscriptID, SegmentSeq: 1, CharStart: 0, CharLen: 3, Before: "thw", After: "the", BatchID: batch},
-	} {
-		if err := inTx(t, db, func(tx *sql.Tx) error { _, err := transcript.ApplyEdit(ctx, tx, e); return err }); err != nil {
-			t.Fatal(err)
+	// Apply two edits in the SAME segment (right-to-left) plus a second segment in ONE transaction
+	// so all three share identical created_at and rely on batch_seq for deterministic reverse undo.
+	if err := inTx(t, db, func(tx *sql.Tx) error {
+		for _, e := range []transcript.Edit{
+			{TranscriptID: w.TranscriptID, SegmentSeq: 0, CharStart: 8, CharLen: 3, Before: "thw", After: "there", BatchID: batch},
+			{TranscriptID: w.TranscriptID, SegmentSeq: 0, CharStart: 2, CharLen: 3, Before: "thw", After: "there", BatchID: batch},
+			{TranscriptID: w.TranscriptID, SegmentSeq: 1, CharStart: 0, CharLen: 3, Before: "thw", After: "the", BatchID: batch},
+		} {
+			if _, err := transcript.ApplyEdit(ctx, tx, e); err != nil {
+				return err
+			}
 		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
 	}
-	// someone edits the second sentence's word again: the batch cannot be undone whole
+	if got, _ := text(t, db, w, 0); got != "x there y there z" {
+		t.Fatalf("after batch apply seg 0 = %q", got)
+	}
+	// Someone edits the second sentence's word again: segment 1 is skipped, while both edits
+	// in segment 0 still undo cleanly in reverse batch_seq order.
 	if err := inTx(t, db, func(tx *sql.Tx) error {
 		_, err := transcript.ApplyEdit(ctx, tx, transcript.Edit{TranscriptID: w.TranscriptID, SegmentSeq: 1, CharStart: 0, CharLen: 3, Before: "the", After: "The"})
 		return err
 	}); err != nil {
 		t.Fatal(err)
 	}
-	err := inTx(t, db, func(tx *sql.Tx) error { _, err := transcript.UndoBatch(ctx, tx, batch); return err })
-	var be *transcript.BatchError
-	if !errors.As(err, &be) || be.EditID == "" {
+	var res transcript.BatchUndoResult
+	if err := inTx(t, db, func(tx *sql.Tx) error {
+		var err error
+		res, err = transcript.UndoBatch(ctx, tx, batch)
+		return err
+	}); err != nil {
 		t.Fatalf("batch undo: %v", err)
 	}
-	if got, _ := text(t, db, w, 0); got != "x the y" {
-		t.Fatalf("a refused batch changed the first sentence: %q", got)
+	if res.Undone != 2 || len(res.Skipped) != 1 || res.Skipped[0].Reason != transcript.ErrChangedSince.Error() {
+		t.Fatalf("batch undo result = %+v, want 2 undone and 1 changed_since skip", res)
+	}
+	if got, _ := text(t, db, w, 0); got != "x thw y thw z" {
+		t.Fatalf("seg 0 after reverse batch undo = %q", got)
+	}
+	if got, _ := text(t, db, w, 1); got != "The z" {
+		t.Fatalf("seg 1 should remain untouched = %q", got)
+	}
+
+	// Batch spanning a superseded transcript skips the inactive edit instead of failing.
+	w2 := tt.Seed(t, db, tt.Sentence{Text: "alpha beta", WithWords: true})
+	batch2 := "44444444-4444-4444-8444-444444444444"
+	if err := inTx(t, db, func(tx *sql.Tx) error {
+		if _, err := transcript.ApplyEdit(ctx, tx, transcript.Edit{
+			TranscriptID: w.TranscriptID, SegmentSeq: 0, CharStart: 2, CharLen: 3, Before: "thw", After: "the", BatchID: batch2,
+		}); err != nil {
+			return err
+		}
+		_, err := transcript.ApplyEdit(ctx, tx, transcript.Edit{
+			TranscriptID: w2.TranscriptID, SegmentSeq: 0, CharStart: 0, CharLen: 5, Before: "alpha", After: "omega", BatchID: batch2,
+		})
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`UPDATE transcripts SET is_active = false WHERE id = $1`, w2.TranscriptID); err != nil {
+		t.Fatal(err)
+	}
+	var res2 transcript.BatchUndoResult
+	if err := inTx(t, db, func(tx *sql.Tx) error {
+		var err error
+		res2, err = transcript.UndoBatch(ctx, tx, batch2)
+		return err
+	}); err != nil {
+		t.Fatalf("batch2 undo: %v", err)
+	}
+	if res2.Undone != 1 || len(res2.Skipped) != 1 || res2.Skipped[0].Reason != transcript.ErrNotActive.Error() {
+		t.Fatalf("batch2 undo result = %+v, want 1 undone and 1 not_active skip", res2)
+	}
+	if got, _ := text(t, db, w, 0); got != "x thw y thw z" {
+		t.Fatalf("active transcript should be undone: %q", got)
 	}
 }

@@ -11,6 +11,7 @@ modules = [
     # state it advances is the worker's (orchestrator.advance, the relayed advance)
     "maktaba_pipeline.audio.extract:load_selected_track,commit_extract,commit_extract_skipped,transcription_handled",
     "maktaba_pipeline.transcript.edits:carry_over",
+    "maktaba_pipeline.transcript.rules:apply_rules,load_rules",
     "maktaba_pipeline.word_review.vocabulary:load,derived_prompt,prompt_terms",
 ]
 

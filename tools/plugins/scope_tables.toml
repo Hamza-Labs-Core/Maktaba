@@ -157,6 +157,9 @@ id = "season"
 series_id = "series"
 library_id = "library"
 
+[tables.speakers]
+video_id = "subject"
+
 [tables.subtitle_files]
 video_id = "subject"
 transcript_id = "transcript"
@@ -272,6 +275,9 @@ catalog_only = true
 
 [home.books]
 reason = "reference data about a published book, keyed by its name: no library's data"
+
+[home.correction_rules]
+reason = "learned correction rules span global, library, channel and speaker scopes; transcription reads enabled rules for the transcript language and increments hit counts"
 
 [home.plex_livetv_state]
 reason = "the one row of the home's Plex Live TV link (id 1)"

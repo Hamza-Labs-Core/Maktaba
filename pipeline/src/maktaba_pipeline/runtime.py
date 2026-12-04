@@ -178,8 +178,8 @@ class Database:
     Transactions are task-scoped: inside ``async with db.transaction()``
     every ``fetchrow`` / ``fetch`` / ``execute`` of the same task runs on
     the transaction's connection (Postgres) or under the transaction's lock
-    (SQLite), and a nested ``transaction()`` joins the outer one (a
-    savepoint on Postgres). Other tasks wait for the SQLite connection, so
+    (SQLite), and a nested ``transaction()`` opens a savepoint on both
+    Postgres and SQLite. Other tasks wait for the SQLite connection, so
     concurrent tasks cannot interleave statements into someone else's
     transaction. SQLite runs in autocommit mode (``isolation_level=None``):
     a statement outside a transaction commits on its own.
@@ -203,6 +203,7 @@ class Database:
         self._dsn = dsn  # only used by acquire_listener (postgres only)
         self._tls = tls  # the DSN's TLS (db/pgtls.py), for acquire_listener's connection
         self._lock: asyncio.Lock | None = None  # sqlite only, created lazily on the loop
+        self._sp_seq: int = 0  # sqlite only, unique savepoint names for nested transactions
 
     @classmethod
     async def connect(cls, url: str) -> Database:
@@ -281,7 +282,16 @@ class Database:
                     _TX_CONN.reset(token)
             return
         if outer is not None:
-            yield self._conn  # join the outer transaction
+            self._sp_seq += 1
+            sp = f"sp_{self._sp_seq}"
+            await self._sqlite_savepoint_begin(sp)
+            try:
+                yield self._conn
+            except BaseException:
+                await self._sqlite_savepoint_rollback(sp)
+                raise
+            else:
+                await self._sqlite_end(f"RELEASE SAVEPOINT {sp}")
             return
         async with self._sqlite_lock():
             await self._sqlite_begin()
@@ -314,6 +324,37 @@ class Database:
                 await begin
                 if self._conn.in_transaction:
                     await self._conn.execute("ROLLBACK")
+            raise
+
+    async def _sqlite_savepoint_begin(self, sp: str) -> None:
+        """``SAVEPOINT sp`` inside an active SQLite transaction, cleaning up if cancelled."""
+        stmt = asyncio.ensure_future(self._conn.execute(f"SAVEPOINT {sp}"))
+        try:
+            await asyncio.shield(stmt)
+        except asyncio.CancelledError:
+            with contextlib.suppress(Exception):
+                await stmt
+                if self._conn.in_transaction:
+                    await self._conn.execute(f"ROLLBACK TO SAVEPOINT {sp}")
+                    await self._conn.execute(f"RELEASE SAVEPOINT {sp}")
+            raise
+
+    async def _sqlite_savepoint_rollback(self, sp: str) -> None:
+        """Roll back and release ``sp`` to completion even when cancelled."""
+
+        async def _run() -> None:
+            if not self._conn.in_transaction:
+                return
+            await self._conn.execute(f"ROLLBACK TO SAVEPOINT {sp}")
+            if self._conn.in_transaction:
+                await self._conn.execute(f"RELEASE SAVEPOINT {sp}")
+
+        end = asyncio.ensure_future(_run())
+        try:
+            await asyncio.shield(end)
+        except asyncio.CancelledError:
+            with contextlib.suppress(Exception):
+                await end
             raise
 
     async def _sqlite_end(self, sql: str) -> None:

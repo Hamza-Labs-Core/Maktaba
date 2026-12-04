@@ -54,6 +54,14 @@ STAGE_ROLES: dict[str, dict[str, tuple[str, ...]]] = {
 }
 
 
+#: Per-plugin write tables whose grants are narrowed below full CRUD (least privilege):
+#: ``correction_rules`` is read and has its hit counter updated during transcription,
+#: never inserted or deleted.
+TABLE_PRIVILEGES: dict[tuple[str, str], str] = {
+    ("tv.maktaba.transcription", "correction_rules"): "SELECT, UPDATE",
+}
+
+
 def role_of(plugin_id: str) -> str:
     short = plugin_id.removeprefix("tv.maktaba.")
     return "maktaba_fp_" + re.sub(r"[-.]", "_", short)
@@ -76,9 +84,11 @@ def role_sql(m: dict[str, object]) -> str:
     assert isinstance(trusted, dict)
     db = trusted.get("db") or {}
     assert isinstance(db, dict)
-    reads = sorted(set(db.get("read") or ()) - set(db.get("write") or ()))
-    writes = sorted(set(db.get("write") or ()))
-    return _role_block(pid, role, reads, writes)
+    all_writes = sorted(set(db.get("write") or ()))
+    reads = sorted(set(db.get("read") or ()) - set(all_writes))
+    narrowed = [(t, TABLE_PRIVILEGES[(pid, t)]) for t in all_writes if (pid, t) in TABLE_PRIVILEGES]
+    writes = [t for t in all_writes if (pid, t) not in TABLE_PRIVILEGES]
+    return _role_block(pid, role, reads, writes, narrowed)
 
 
 def stage_role_of(stage: str) -> str:
@@ -97,8 +107,14 @@ def stage_body() -> str:
     return "\n".join(stage_role_sql(s) for s in sorted(STAGE_ROLES))
 
 
-def _role_block(pid: str, role: str, reads: list[str], writes: list[str]) -> str:
-    for t in [*reads, *writes]:
+def _role_block(
+    pid: str,
+    role: str,
+    reads: list[str],
+    writes: list[str],
+    narrowed: tuple[tuple[str, str], ...] | list[tuple[str, str]] = (),
+) -> str:
+    for t in [*reads, *writes, *(tbl for tbl, _ in narrowed)]:
         if not _IDENT.match(t):
             raise SystemExit(f"{pid}: table name {t!r}")
     lines = [
@@ -148,6 +164,10 @@ def _role_block(pid: str, role: str, reads: list[str], writes: list[str]) -> str
         )
         lines.append("        END LOOP;")
         lines.append("    END LOOP;")
+    for tbl, privs in narrowed:
+        lines.append(f"    IF to_regclass('public.{tbl}') IS NOT NULL THEN")
+        lines.append(f"        EXECUTE 'GRANT {privs} ON {tbl} TO {role}';")
+        lines.append("    END IF;")
     lines += [
         "    -- every machine's API may SET ROLE to it; membership alone gives no right",
         "    -- (a role made by another database's owner on a shared Postgres may not be ours to",

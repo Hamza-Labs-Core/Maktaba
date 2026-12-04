@@ -22310,6 +22310,138 @@
           }
         }
       }
+    },
+    "/review/similar/search": {
+      "post": {
+        "tags": [
+          "Review"
+        ],
+        "summary": "Find similar transcript spans across libraries (admin)",
+        "description": "Admin only. Searches exact, Arabic-normalized, and fuzzy occurrences of a phrase plus open word flags across active transcripts (Epic 61).",
+        "x-maktaba-role": "admin",
+        "operationId": "searchSimilarTranscriptSpans",
+        "responses": {
+          "200": {
+            "description": "Matching spans list"
+          },
+          "403": {
+            "$ref": "#/components/responses/Restricted"
+          }
+        }
+      }
+    },
+    "/review/similar/apply": {
+      "post": {
+        "tags": [
+          "Review"
+        ],
+        "summary": "Bulk-apply a correction across similar occurrences (admin)",
+        "description": "Admin only. Applies a correction across selected occurrences under one undoable batch_id and optionally saves a correction rule (Epic 61).",
+        "x-maktaba-role": "admin",
+        "operationId": "applySimilarTranscriptSpans",
+        "responses": {
+          "200": {
+            "description": "Batch apply summary"
+          },
+          "403": {
+            "$ref": "#/components/responses/Restricted"
+          }
+        }
+      }
+    },
+    "/review/rules": {
+      "get": {
+        "tags": [
+          "Review"
+        ],
+        "summary": "List learned correction rules (admin)",
+        "description": "Admin only. Lists scoped wrong-to-right Arabic correction rules (Epic 61).",
+        "x-maktaba-role": "admin",
+        "operationId": "listCorrectionRules",
+        "responses": {
+          "200": {
+            "description": "Correction rules list"
+          },
+          "403": {
+            "$ref": "#/components/responses/Restricted"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Review"
+        ],
+        "summary": "Create a learned correction rule (admin)",
+        "description": "Admin only. Creates a scoped wrong-to-right correction rule applied to future transcripts (Epic 61).",
+        "x-maktaba-role": "admin",
+        "operationId": "createCorrectionRule",
+        "responses": {
+          "201": {
+            "description": "Correction rule created"
+          },
+          "403": {
+            "$ref": "#/components/responses/Restricted"
+          }
+        }
+      }
+    },
+    "/review/rules/{id}": {
+      "put": {
+        "tags": [
+          "Review"
+        ],
+        "summary": "Update a learned correction rule (admin)",
+        "description": "Admin only. Updates a correction rule's mode, scope, replacement, or enabled state (Epic 61).",
+        "x-maktaba-role": "admin",
+        "operationId": "updateCorrectionRule",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Correction rule updated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Restricted"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Review"
+        ],
+        "summary": "Delete a learned correction rule (admin)",
+        "description": "Admin only. Removes a learned correction rule (Epic 61).",
+        "x-maktaba-role": "admin",
+        "operationId": "deleteCorrectionRule",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Correction rule deleted"
+          },
+          "403": {
+            "$ref": "#/components/responses/Restricted"
+          }
+        }
+      }
     }
   },
   "components": {

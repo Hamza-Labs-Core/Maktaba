@@ -37,6 +37,8 @@ const Settings = /* @__PURE__ */ page(() => import("./pages/Settings"), "Setting
 // Epic 52: word review (home admins only)
 const Review = /* @__PURE__ */ page(() => import("./pages/review/Review"), "Review");
 const ReviewStudio = /* @__PURE__ */ page(() => import("./pages/review/Studio"), "ReviewStudio");
+const ReviewSimilar = /* @__PURE__ */ page(() => import("./pages/review/Similar"), "ReviewSimilar");
+const ReviewRules = /* @__PURE__ */ page(() => import("./pages/review/Rules"), "ReviewRules");
 const ReviewHistory = /* @__PURE__ */ page(() => import("./pages/review/History"), "ReviewHistory");
 const Vocabulary = /* @__PURE__ */ page(() => import("./pages/review/Vocabulary"), "Vocabulary");
 const LanguagePacks = /* @__PURE__ */ page(
@@ -123,6 +125,8 @@ export function serverRoutes() {
       <Route path="/review/studio" element={<ReviewStudio />} />
       <Route path="/review/studio/:videoId" element={<ReviewStudio />} />
       <Route path="/review/eval/:setId" element={<ReviewStudio />} />
+      <Route path="/review/similar" element={<ReviewSimilar />} />
+      <Route path="/review/rules" element={<ReviewRules />} />
       <Route path="/review/history" element={<ReviewHistory />} />
       <Route path="/review/vocabulary" element={<Vocabulary />} />
       <Route path="/review/languages" element={<LanguagePacks />} />
