@@ -260,12 +260,19 @@ export interface EvalItem {
   status: "pending" | "verified" | "skipped";
   edit_count: number;
   verified_at: string | null;
+  stale?: boolean;
 }
 
 export interface VerifyEvalResult {
   status: "verified" | "skipped";
   edit_id: string | null;
   text: string;
+  stale?: boolean;
+}
+
+export interface UndoEvalResult {
+  status: "pending";
+  undone_edit_id: string | null;
 }
 
 export interface SimilarMatch {
@@ -396,6 +403,10 @@ export const reviewApi = {
     api.post<VerifyEvalResult>(
       `/api/review/eval-sets/${encodeURIComponent(setId)}/items/${encodeURIComponent(itemId)}/verify`,
       body
+    ),
+  undoEvalItem: (setId: string, itemId: string) =>
+    api.post<UndoEvalResult>(
+      `/api/review/eval-sets/${encodeURIComponent(setId)}/items/${encodeURIComponent(itemId)}/undo`
     ),
   searchSimilar: (body: {
     query: string;

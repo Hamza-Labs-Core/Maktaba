@@ -17,7 +17,18 @@ export function studioKeyAction(e: KeyboardEvent, inField: boolean): StudioAct |
   const target = e.target as HTMLElement | null;
   if (
     target &&
-    (target.tagName === "INPUT" || target.tagName === "SELECT" || target.tagName === "TEXTAREA")
+    (target.tagName === "INPUT" ||
+      target.tagName === "SELECT" ||
+      target.tagName === "TEXTAREA" ||
+      target.isContentEditable)
+  )
+    return null;
+  if (
+    (e.code === "Enter" || e.code === "Space") &&
+    target &&
+    (target.tagName === "BUTTON" ||
+      target.tagName === "A" ||
+      Boolean(target.closest?.("button, a, [role='button']")))
   )
     return null;
   if (mod) return e.code === "KeyZ" ? { kind: "undo" } : null;

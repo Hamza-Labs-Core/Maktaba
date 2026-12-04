@@ -125,7 +125,16 @@ func (h *ClipHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		end = start + 1
 	}
 	maxSec := MaxClipSec
-	if r.URL.Query().Get("mode") == "segment" {
+	if mode := r.URL.Query().Get("mode"); mode != "" {
+		if mode != "segment" {
+			httpx.Write(w, http.StatusBadRequest, "bad-clip-mode", "unknown clip mode", "")
+			return
+		}
+		cl, ok := auth.ClaimsFromContext(r.Context())
+		if !ok || cl.ClipMode != "segment" {
+			httpx.Write(w, http.StatusForbidden, "unsigned-clip-mode", "segment clip mode requires a segment-signed URL", "")
+			return
+		}
 		maxSec = MaxSegmentClipSec
 	}
 	if end-start > maxSec {

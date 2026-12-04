@@ -274,6 +274,30 @@ func TestSignedURL_ContextCarriesClaims(t *testing.T) {
 	}
 }
 
+func TestSignedURL_PreservesClipModeClaim(t *testing.T) {
+	f := newFixture(t)
+	tok := f.mint(t, auth.Claims{
+		Aud:      "streaming-direct",
+		Sub:      f.video.String(),
+		Usr:      f.user.String(),
+		Lib:      []string{f.libA.String()},
+		ClipMode: "segment",
+	})
+	var seen *auth.Claims
+	r := chi.NewRouter()
+	r.With(auth.SignedURL(f.verifier, auth.AudDirect, "sub")).
+		Get("/stream/clip/{sub}", func(w http.ResponseWriter, req *http.Request) {
+			seen, _ = auth.ClaimsFromContext(req.Context())
+			w.WriteHeader(200)
+		})
+	req := httptest.NewRequest("GET", "/stream/clip/"+f.video.String()+"?mode=segment&sig="+tok, nil)
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, req)
+	if rec.Code != 200 || seen == nil || seen.ClipMode != "segment" {
+		t.Fatalf("status=%d seen=%+v", rec.Code, seen)
+	}
+}
+
 func TestProblemBodyShape(t *testing.T) {
 	rec := httptest.NewRecorder()
 	httpx.WriteSignedURLError(rec, httpx.SignedURLMissing)

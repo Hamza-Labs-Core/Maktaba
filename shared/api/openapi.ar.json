@@ -6977,6 +6977,18 @@
       "en": "Evaluation item updated",
       "ar": "تم تحديث عنصر التقييم"
     },
+    "/paths/~1review~1eval-sets~1{id}~1items~1{itemId}~1undo/post/summary": {
+      "en": "Undo verification of an evaluation item (admin)",
+      "ar": "التراجع عن التحقق من عنصر تقييم (للمسؤول)"
+    },
+    "/paths/~1review~1eval-sets~1{id}~1items~1{itemId}~1undo/post/description": {
+      "en": "Admin only. Undoes any linked transcript edit and resets an evaluation item back to pending (Epic 61).",
+      "ar": "للمسؤول فقط. يتراجع عن أي تعديل تفريغ نصي مرتبط ويعيد عنصر التقييم إلى قيد الانتظار (الملحمة 61)."
+    },
+    "/paths/~1review~1eval-sets~1{id}~1items~1{itemId}~1undo/post/responses/200/description": {
+      "en": "Evaluation item reset to pending",
+      "ar": "أُعيد عنصر التقييم إلى قيد الانتظار"
+    },
     "/paths/~1review~1similar~1search/post/summary": {
       "en": "Find similar transcript spans across libraries (admin)",
       "ar": "البحث عن مواضع متشابهة في النصوص عبر المكتبات (للمسؤول)"

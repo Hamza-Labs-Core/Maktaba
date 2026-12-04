@@ -2,8 +2,8 @@
   "schema_version": 2,
   "generated_for": "Maktaba",
   "totals": {
-    "epics": 60,
-    "stories": 752,
+    "epics": 61,
+    "stories": 760,
     "plans": 373,
     "diagrams": 14,
     "mockups": 63
@@ -428,6 +428,13 @@
       "title": "maktaba.tv, the website households find Maktaba on",
       "description": "maktaba.tv, the website households find Maktaba on.\n\nRequirement: every maktaba.tv address the product prints opens a real page, in English and in Arabic, and a household that hears of Maktaba can learn what it is, see it, download it for each of its devices, install it and get help, on a site that looks as good as the apps.",
       "readme": "specs/epics/60-website/README.md"
+    },
+    {
+      "id": "61",
+      "slug": "speech-search-training",
+      "title": "Speech & Search Model Training Pipeline",
+      "description": "Speech & Search Model Training Pipeline.\n\nMaktaba transcribes tens of thousands of hours of Arabic lectures and indexes tens of millions of segments for semantic and keyword search. General-purpose models (`whisper-large-v3-turbo` and `intfloat/multilingual-e5-small`) miss recurring speaker names, scholarly terminology, Quranic and hadith phrasing, and dialectal pronunciations across channels with heavy per-speaker repetition.",
+      "readme": "specs/epics/61-speech-search-training/README.md"
     }
   ],
   "stories": [
@@ -7937,6 +7944,78 @@
       "slug": "store-gallery",
       "title": "Store gallery images: every app's listing, in every store it ships to, in English and Arabic",
       "story_file": "specs/epics/60-website/story-60-14-store-gallery.md",
+      "plan_files": []
+    },
+    {
+      "id": "61.01",
+      "epic": 61,
+      "num": "01",
+      "slug": "ml-training-schema",
+      "title": "Data model & migration slot 0242 for ML training and correction rules",
+      "story_file": "specs/epics/61-speech-search-training/story-61-01-ml-training-schema.md",
+      "plan_files": []
+    },
+    {
+      "id": "61.02",
+      "epic": 61,
+      "num": "02",
+      "slug": "listen-correct-studio",
+      "title": "Listen-and-Correct Studio (30 s segment clips, eval verification API & RTL workbench)",
+      "story_file": "specs/epics/61-speech-search-training/story-61-02-listen-correct-studio.md",
+      "plan_files": []
+    },
+    {
+      "id": "61.03",
+      "epic": 61,
+      "num": "03",
+      "slug": "similar-correction-rules",
+      "title": "Find Similar Everywhere & Learned Correction Rules",
+      "story_file": "specs/epics/61-speech-search-training/story-61-03-similar-correction-rules.md",
+      "plan_files": []
+    },
+    {
+      "id": "61.04",
+      "epic": 61,
+      "num": "04",
+      "slug": "eval-sampler-metrics",
+      "title": "Stratified held-out eval sampler & Arabic WER/CER scoring",
+      "story_file": "specs/epics/61-speech-search-training/story-61-04-eval-sampler-metrics.md",
+      "plan_files": []
+    },
+    {
+      "id": "61.05",
+      "epic": 61,
+      "num": "05",
+      "slug": "asr-dataset-export",
+      "title": "ASR training dataset export (human + pseudo-label agreement, leakage-proof)",
+      "story_file": "specs/epics/61-speech-search-training/story-61-05-asr-dataset-export.md",
+      "plan_files": []
+    },
+    {
+      "id": "61.06",
+      "epic": 61,
+      "num": "06",
+      "slug": "embedder-dataset-eval",
+      "title": "Search-embedder dataset export (synthetic queries + hard negatives) & retrieval eval",
+      "story_file": "specs/epics/61-speech-search-training/story-61-06-embedder-dataset-eval.md",
+      "plan_files": []
+    },
+    {
+      "id": "61.07",
+      "epic": 61,
+      "num": "07",
+      "slug": "colab-notebooks",
+      "title": "Resumable Google Colab training notebooks (Whisper Turbo & E5 Embedder)",
+      "story_file": "specs/epics/61-speech-search-training/story-61-07-colab-notebooks.md",
+      "plan_files": []
+    },
+    {
+      "id": "61.08",
+      "epic": 61,
+      "num": "08",
+      "slug": "model-import-ab",
+      "title": "Model import back, custom model resolver, A/B comparison & safe switchover",
+      "story_file": "specs/epics/61-speech-search-training/story-61-08-model-import-ab.md",
       "plan_files": []
     }
   ],

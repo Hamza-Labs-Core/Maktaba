@@ -75,6 +75,7 @@ func (h *Handler) Mount(r chi.Router) {
 	r.Post("/api/review/eval-sets", h.CreateEvalSet)
 	r.Get("/api/review/eval-sets/{id}/items", h.ListEvalItems)
 	r.Post("/api/review/eval-sets/{id}/items/{itemId}/verify", h.VerifyEvalItem)
+	r.Post("/api/review/eval-sets/{id}/items/{itemId}/undo", h.UndoEvalItem)
 	r.Post("/api/review/similar/search", h.SearchSimilar)
 	r.Post("/api/review/similar/apply", h.ApplySimilar)
 	r.Get("/api/review/rules", h.ListRules)
@@ -103,6 +104,7 @@ var Routes = []struct{ Method, Path string }{
 	{"GET", "/api/videos/{id}/transcript/segments/{seq}/clip"},
 	{"GET", "/api/review/eval-sets"}, {"POST", "/api/review/eval-sets"},
 	{"GET", "/api/review/eval-sets/{id}/items"}, {"POST", "/api/review/eval-sets/{id}/items/{itemId}/verify"},
+	{"POST", "/api/review/eval-sets/{id}/items/{itemId}/undo"},
 	{"POST", "/api/review/similar/search"}, {"POST", "/api/review/similar/apply"},
 	{"GET", "/api/review/rules"}, {"POST", "/api/review/rules"},
 	{"PUT", "/api/review/rules/{id}"}, {"DELETE", "/api/review/rules/{id}"},
@@ -652,6 +654,19 @@ func (h *Handler) UndoEdit(w http.ResponseWriter, r *http.Request) {
 	}
 	h.inTx(w, r, func(tx *sql.Tx) (any, error) {
 		if err := transcript.Undo(r.Context(), tx, id); err != nil {
+			return nil, err
+		}
+		if _, err := tx.ExecContext(r.Context(), `UPDATE eval_items i
+			SET status = 'pending',
+				ref_text = NULL,
+				verified_by = NULL,
+				verified_at = NULL,
+				edit_count = GREATEST(i.edit_count - 1, 0),
+				metadata = COALESCE(i.metadata, '{}'::jsonb) - 'last_edit_id'
+			FROM eval_sets e
+			WHERE e.id = i.eval_set_id
+			  AND e.status <> 'frozen'
+			  AND i.metadata->>'last_edit_id' = $1`, id); err != nil {
 			return nil, err
 		}
 		return map[string]any{"undone": 1}, nil

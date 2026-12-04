@@ -1,6 +1,6 @@
 {
   "version": "2.0",
-  "part": "wiki-epics-55-60.json",
+  "part": "wiki-epics-55-61.json",
   "lang": "ar",
   "entries": [
     {
@@ -3752,6 +3752,296 @@
         "source": {
           "title": "ee07ddac002bf70c",
           "content": "7649cbf86c6284a0"
+        }
+      }
+    },
+    {
+      "id": "story-61.1",
+      "type": "story",
+      "title": "نموذج البيانات وترحيل الفتحة 0242 لتدريب التعلم الآلي وقواعد التصحيح",
+      "epic": "61-speech-search-training",
+      "phase": 5,
+      "content": "# القصة 61.01 — نموذج البيانات وترحيل الفتحة 0242 لتدريب التعلم الآلي وقواعد التصحيح\n\n> الملحمة 61 · المرحلة 1 · تعتمد على: الملحمة 52 (الفتحات 0186–0188) · تشترطها: 61.02، 61.03، 61.04، 61.08\n\n## لماذا\n\nتحتاج القصص من 61.02 إلى 61.08 إلى تخزين دائم لقواعد التصحيح ذات النطاق، ومجموعات التقييم الطبقية ومراجع المقاطع الموثّقة، والنماذج المحلية المخصصة المسجّلة، وجولات المقارنة والتقييم الثنائية. شحن المخطط في ترحيل إضافي واحد أولًا يُبقي كل قصة لاحقة مركّزة ويضمن اتساق فحوصات نسخ العُقد (`copy_tables_pg_test.go`) و`SchemaRev` وصلاحيات `maktaba_worker`.",
+      "tags": [
+        "story",
+        "61-speech-search-training",
+        "phase-5"
+      ],
+      "related": [
+        "epic-61-speech-search-training"
+      ],
+      "files": {
+        "story": "specs/epics/61-speech-search-training/story-61-01-ml-training-schema.md",
+        "plan": null,
+        "mockups": []
+      },
+      "api_endpoints": [],
+      "db_tables": [],
+      "metadata": {
+        "slug": "ml-training-schema"
+      },
+      "i18n": {
+        "lang": "ar",
+        "source": {
+          "title": "dafb83e5c7c9763c",
+          "content": "97219fa8b16e2455"
+        }
+      }
+    },
+    {
+      "id": "story-61.2",
+      "type": "story",
+      "title": "استوديو الاستماع والتصحيح (مقاطع صوتية حتى 30 ثانية، واجهة توثيق التقييم ومنصة عمل من اليمين إلى اليسار)",
+      "epic": "61-speech-search-training",
+      "phase": 5,
+      "content": "# القصة 61.02 — استوديو الاستماع والتصحيح (مقاطع صوتية حتى 30 ثانية، واجهة توثيق التقييم ومنصة عمل من اليمين إلى اليسار)\n\n> الملحمة 61 · المرحلة 1 · تعتمد على: 61.01 · تشترطها: التوثيق البشري لمجموعة التقييم الأولية (3–5 ساعات)\n\n## لماذا\n\nتصلح صفحة `/review` في الملحمة 52 كلمات مفردة مُعلَّمة، ويتيح `WordPicker` في صفحة الفيديو تحرير نطاقات الكلمات دون صوت متزامن. ويتطلب بناء مجموعة تقييم عربية عالية الجودة موثّقة بشريًا (3–5 ساعات) وتصحيح مقاطع المحاضرات الكاملة بكفاءة استوديو متواصل للاستماع والتصحيح مقطعًا بمقطع يجمع تشغيل الصوت وتحرير العربية والحفظ والتراجع والتوثيق.",
+      "tags": [
+        "story",
+        "61-speech-search-training",
+        "phase-5"
+      ],
+      "related": [
+        "epic-61-speech-search-training",
+        "ep-get-videos",
+        "ep-get-videos-id",
+        "ep-patch-videos-id",
+        "ep-delete-videos-id"
+      ],
+      "files": {
+        "story": "specs/epics/61-speech-search-training/story-61-02-listen-correct-studio.md",
+        "plan": null,
+        "mockups": []
+      },
+      "api_endpoints": [
+        "GET /videos",
+        "GET /videos/{id}",
+        "PATCH /videos/{id}",
+        "DELETE /videos/{id}"
+      ],
+      "db_tables": [],
+      "metadata": {
+        "slug": "listen-correct-studio"
+      },
+      "i18n": {
+        "lang": "ar",
+        "source": {
+          "title": "ba2e0507f02f9059",
+          "content": "a4fb53cbadcd3c40"
+        }
+      }
+    },
+    {
+      "id": "story-61.3",
+      "type": "story",
+      "title": "العثور على الأخطاء المشابهة في كل مكان وقواعد التصحيح المتعلَّمة",
+      "epic": "61-speech-search-training",
+      "phase": 5,
+      "content": "# القصة 61.03 — العثور على الأخطاء المشابهة في كل مكان وقواعد التصحيح المتعلَّمة\n\n> الملحمة 61 · المرحلة 1 · تعتمد على: 61.01 · تشترطها: التنظيف السريع عبر المكتبة ومنع الأخطاء المتكررة\n\n## لماذا\n\nتتكرر في مكتبات المحاضرات الإسلامية أسماء العلماء وعناوين الكتب وسلاسل الإسناد والمصطلحات العربية آلاف المرات. واليوم يطال `ApplyToSameKey` في الملحمة 52 فقط الإشارات المفتوحة الأخرى في `word_flags` التي تحمل مفتاح الكلمة المفردة نفسه؛ أما المقاطع غير المُعلَّمة عبر المكتبة فلا تُمس، ولا يمكن إصلاح العبارات متعددة الكلمات دفعة واحدة، وتتكرر الأخطاء في كل فيديو يُفرَّغ حديثًا.\n\n## الوصف",
+      "tags": [
+        "story",
+        "61-speech-search-training",
+        "phase-5"
+      ],
+      "related": [
+        "epic-61-speech-search-training",
+        "entity-transcript_segments",
+        "ep-get-search",
+        "ep-post-search"
+      ],
+      "files": {
+        "story": "specs/epics/61-speech-search-training/story-61-03-similar-correction-rules.md",
+        "plan": null,
+        "mockups": []
+      },
+      "api_endpoints": [
+        "GET /search",
+        "POST /search"
+      ],
+      "db_tables": [
+        "transcript_segments"
+      ],
+      "metadata": {
+        "slug": "similar-correction-rules"
+      },
+      "i18n": {
+        "lang": "ar",
+        "source": {
+          "title": "06830f97d175dd87",
+          "content": "3412c9e05e224495"
+        }
+      }
+    },
+    {
+      "id": "story-61.4",
+      "type": "story",
+      "title": "أخذ عينات تقييم طبقية محجوزة وحساب معدل خطأ الكلمات والأحرف للعربية",
+      "epic": "61-speech-search-training",
+      "phase": 5,
+      "content": "# القصة 61.04 — أخذ عينات تقييم طبقية محجوزة وحساب معدل خطأ الكلمات والأحرف للعربية\n\n> الملحمة 61 · المرحلة 2 · تعتمد على: 61.01 · تشترطها: 61.05، 61.06، 61.07، 61.08\n\n## لماذا\n\nمن دون مجموعة تقييم عربية متوازنة ومحجوزة وموثّقة بشريًا، لا يمكن للضبط الدقيق للنماذج التمييز بين التحسن الحقيقي وفرط التخصيص لمتحدث واحد أو مكتبة واحدة. ولأن كبار المتحدثين قد يشكلون آلاف الساعات بينما لا تتجاوز القنوات الأصغر عشرات الساعات، فإن أخذ العينات العشوائي البسيط يُميل التقييم لصوت واحد.\n\n## الوصف\n\n### 1. مقاييس التعرف على الكلام الواعية بالعربية (`pipeline/src/maktaba_pipeline/ml/metrics.py`)\n- تنفيذ بايثون خالص وحتمي",
+      "tags": [
+        "story",
+        "61-speech-search-training",
+        "phase-5"
+      ],
+      "related": [
+        "epic-61-speech-search-training"
+      ],
+      "files": {
+        "story": "specs/epics/61-speech-search-training/story-61-04-eval-sampler-metrics.md",
+        "plan": null,
+        "mockups": []
+      },
+      "api_endpoints": [],
+      "db_tables": [],
+      "metadata": {
+        "slug": "eval-sampler-metrics"
+      },
+      "i18n": {
+        "lang": "ar",
+        "source": {
+          "title": "731f2f5d5ac67527",
+          "content": "e1e4da97bf7f98cb"
+        }
+      }
+    },
+    {
+      "id": "story-61.5",
+      "type": "story",
+      "title": "تصدير مجموعة تدريب التعرف على الكلام (موثّقة بشريًا واتفاق التسميات الزائفة، مع منع التسرب)",
+      "epic": "61-speech-search-training",
+      "phase": 5,
+      "content": "# القصة 61.05 — تصدير مجموعة تدريب التعرف على الكلام (موثّقة بشريًا واتفاق التسميات الزائفة، مع منع التسرب)\n\n> الملحمة 61 · المرحلة 2 · تعتمد على: 61.04 · تشترطها: 61.07\n\n## لماذا\n\nتوفّر المقاطع الموثّقة بشريًا إشرافًا ذهبيًا، بينما توفّر المقاطع التي يتفق فيها نموذج ويسبر السريع والاستماع الثاني العربي من كوهير بشكل مستقل مئات إلى آلاف الساعات من الصوت العربي النقي المتخصص دون كلفة تفريغ يدوي. ويجب تعبئة كليهما بصوت أحادي بمعدل 16 كيلوهرتز وبصيغة متوافقة مع مكتبة `datasets` من هاغينغ فيس مع ضمانات آلية ضد تسرب مجموعة التقييم.",
+      "tags": [
+        "story",
+        "61-speech-search-training",
+        "phase-5"
+      ],
+      "related": [
+        "epic-61-speech-search-training",
+        "entity-audio_cache"
+      ],
+      "files": {
+        "story": "specs/epics/61-speech-search-training/story-61-05-asr-dataset-export.md",
+        "plan": null,
+        "mockups": []
+      },
+      "api_endpoints": [],
+      "db_tables": [
+        "audio_cache"
+      ],
+      "metadata": {
+        "slug": "asr-dataset-export"
+      },
+      "i18n": {
+        "lang": "ar",
+        "source": {
+          "title": "e1f94cd6438e3f51",
+          "content": "b54974952375145d"
+        }
+      }
+    },
+    {
+      "id": "story-61.6",
+      "type": "story",
+      "title": "تصدير مجموعة بيانات نموذج التضمين للبحث (استعلامات مولَّدة وأمثلة سلبية صعبة) وتقييم الاسترجاع",
+      "epic": "61-speech-search-training",
+      "phase": 5,
+      "content": "# القصة 61.06 — تصدير مجموعة بيانات نموذج التضمين للبحث (استعلامات مولَّدة وأمثلة سلبية صعبة) وتقييم الاسترجاع\n\n> الملحمة 61 · المرحلة 2 · تعتمد على: 61.04 · تشترطها: 61.07\n\n## لماذا\n\nيعتمد البحث الدلالي حاليًا على النموذج العام `intfloat/multilingual-e5-small` (384 بُعدًا وبادئتا `query: ` و`passage: `). ويؤدي ضبطه الدقيق على مقاطع المحاضرات الإسلامية العربية المقترنة باستعلامات بحث واقعية للمستخدمين وأمثلة سلبية صعبة (مقاطع متقاربة موضوعيًا من محاضرات أخرى) إلى تحسين جودة استرجاع أفضل 10 نتائج في أسئلة الفقه والتفسير والحديث والعلماء.\n\n## الوصف\n\n### 1. مولّد الاستعلامات الاصطناعية القابل للتبديل",
+      "tags": [
+        "story",
+        "61-speech-search-training",
+        "phase-5"
+      ],
+      "related": [
+        "epic-61-speech-search-training",
+        "ep-get-speakers"
+      ],
+      "files": {
+        "story": "specs/epics/61-speech-search-training/story-61-06-embedder-dataset-eval.md",
+        "plan": null,
+        "mockups": []
+      },
+      "api_endpoints": [
+        "GET /speakers"
+      ],
+      "db_tables": [],
+      "metadata": {
+        "slug": "embedder-dataset-eval"
+      },
+      "i18n": {
+        "lang": "ar",
+        "source": {
+          "title": "345428a677405b1e",
+          "content": "e18811a0c0409145"
+        }
+      }
+    },
+    {
+      "id": "story-61.7",
+      "type": "story",
+      "title": "دفاتر تدريب غوغل كولاب القابلة للاستئناف (ويسبر السريع ونموذج التضمين)",
+      "epic": "61-speech-search-training",
+      "phase": 5,
+      "content": "# القصة 61.07 — دفاتر تدريب غوغل كولاب القابلة للاستئناف (ويسبر السريع ونموذج التضمين)\n\n> الملحمة 61 · المرحلة 3 · تعتمد على: 61.05، 61.06 · تشترطها: 61.08\n\n## لماذا\n\nيتطلب تدريب ويسبر السريع و`multilingual-e5-small` بطاقات رسوميات عالية الذاكرة، وقد تنقطع جلسات كولاب في أي وقت. وتضمن الدفاتر المحفوظة في المستودع والمفحوصة والقابلة للاستئناف جولات تدريب متكررة، واستعادة تلقائية لنقاط الحفظ من غوغل درايف، وتقييمًا موضوعيًا على المجموعة المحجوزة في نهاية كل جولة، وصيغ تصدير دقيقة متوافقة مع أجهزة أبل سيليكون وويندوز ولينكس.",
+      "tags": [
+        "story",
+        "61-speech-search-training",
+        "phase-5"
+      ],
+      "related": [
+        "epic-61-speech-search-training"
+      ],
+      "files": {
+        "story": "specs/epics/61-speech-search-training/story-61-07-colab-notebooks.md",
+        "plan": null,
+        "mockups": []
+      },
+      "api_endpoints": [],
+      "db_tables": [],
+      "metadata": {
+        "slug": "colab-notebooks"
+      },
+      "i18n": {
+        "lang": "ar",
+        "source": {
+          "title": "2806638124e08b09",
+          "content": "7f85873aae5ba1c9"
+        }
+      }
+    },
+    {
+      "id": "story-61.8",
+      "type": "story",
+      "title": "استيراد النماذج المدرَّبة ومحلّل النماذج المخصصة والمقارنة الثنائية والتبديل الآمن",
+      "epic": "61-speech-search-training",
+      "phase": 5,
+      "content": "# القصة 61.08 — استيراد النماذج المدرَّبة ومحلّل النماذج المخصصة والمقارنة الثنائية والتبديل الآمن\n\n> الملحمة 61 · المرحلة 3 · تعتمد على: 61.01، 61.04، 61.06، 61.07\n\n## لماذا\n\nبعد عودة نموذج ويسبر أو نموذج التضمين المضبوط دقيقًا من غوغل كولاب، يحتاج Maktaba إلى طريقة آمنة قابلة للتحقق لتثبيته محليًا، واختباره جنبًا إلى جنب مع النموذج الإنتاجي الحالي على مجموعة التقييم المحجوزة، واختياره بسلاسة عبر مشغّلات أبل سيليكون وويندوز ولينكس دون تعديل الملف الموقّع `shared/components/catalog.toml`، وإطلاق إعادة التفريغ أو إعادة التضمين بنطاق محدد فقط عند الجاهزية.\n\n## الوصف",
+      "tags": [
+        "story",
+        "61-speech-search-training",
+        "phase-5"
+      ],
+      "related": [
+        "epic-61-speech-search-training",
+        "ep-get-components"
+      ],
+      "files": {
+        "story": "specs/epics/61-speech-search-training/story-61-08-model-import-ab.md",
+        "plan": null,
+        "mockups": []
+      },
+      "api_endpoints": [
+        "GET /components"
+      ],
+      "db_tables": [],
+      "metadata": {
+        "slug": "model-import-ab"
+      },
+      "i18n": {
+        "lang": "ar",
+        "source": {
+          "title": "2a73a6c6cf742d23",
+          "content": "4e513340083fa5d7"
         }
       }
     }
