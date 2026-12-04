@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import importlib.util
 import json
 import sqlite3
 from pathlib import Path
@@ -401,7 +402,7 @@ async def test_transcribe_worker_without_custom_stt_model_defers_and_declines_pl
 
     monkeypatch.setenv(MODEL_CACHE_ENV, str(tmp_path / "empty-cache"))
     monkeypatch.setattr(stt_engine, "current", lambda: stt_engine.CT2)
-    monkeypatch.setattr(transcribe_stage.importlib.util, "find_spec", lambda name: object())
+    monkeypatch.setattr(importlib.util, "find_spec", lambda name: object())
     monkeypatch.setattr(
         transcribe_stage,
         "_RULES",
