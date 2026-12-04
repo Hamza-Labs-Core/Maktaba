@@ -5,8 +5,9 @@ checks SHA-256 and byte size of every declared file (rejecting path traversal, p
 weights such as ``pytorch_model.bin``, wrong embedding dimensions, missing files, or
 corrupt weights before touching the cache), installs atomically into
 ``<MAKTABA_MODEL_CACHE_DIR>/custom/<slug>/``, and resolves ``custom:<slug>`` references
-for :mod:`maktaba_pipeline.stt.engine` and :mod:`maktaba_pipeline.search.semantic`
-without touching signed ``shared/components/catalog.toml``.
+for :mod:`maktaba_pipeline.stt.engine` and offline embedder evaluation in
+:mod:`maktaba_pipeline.ml.compare` without touching signed
+``shared/components/catalog.toml``.
 """
 
 from __future__ import annotations

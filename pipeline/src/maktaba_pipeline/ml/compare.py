@@ -79,6 +79,19 @@ def compare_asr_hypotheses_ab(
     )
 
 
+def _resolve_embedder_arg(embedder: Any) -> Any:
+    """Resolve ``custom:<slug>`` to its verified local directory for offline A/B eval."""
+    if isinstance(embedder, str):
+        raw = embedder.strip()
+        if raw.startswith("custom:"):
+            from .model_import import resolve_custom_model_dir
+
+            return str(
+                resolve_custom_model_dir(raw, kind="embedding", runtime="sentence_transformers")
+            )
+    return embedder
+
+
 def compare_embedders_ab(
     *,
     benchmark: RetrievalBenchmark,
@@ -87,9 +100,9 @@ def compare_embedders_ab(
     baseline_embedder: Any,
     candidate_embedder: Any,
 ) -> ABRunRecord:
-    """Evaluate baseline and candidate embedders on ``benchmark`` and return an ABRunRecord."""
-    base_rep = evaluate_retrieval(benchmark, baseline_embedder)
-    cand_rep = evaluate_retrieval(benchmark, candidate_embedder)
+    """Evaluate baseline and candidate embedders offline on ``benchmark`` and return an ABRunRecord."""
+    base_rep = evaluate_retrieval(benchmark, _resolve_embedder_arg(baseline_embedder))
+    cand_rep = evaluate_retrieval(benchmark, _resolve_embedder_arg(candidate_embedder))
     comp: RetrievalComparison = compare_retrieval(base_rep, cand_rep)
     return ABRunRecord(
         kind="embedding",

@@ -76,6 +76,77 @@ def test_compare_asr_and_embedders_ab_computes_deltas() -> None:
     assert emb_rec.delta["mrr_at_10"] == pytest.approx(0.5)
 
 
+def test_compare_embedders_resolves_custom_slug_offline(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Offline embedder A/B resolves ``custom:<slug>`` in-process without touching Postgres."""
+    import hashlib
+
+    from maktaba_pipeline.ml import compare as compare_mod
+    from maktaba_pipeline.ml.model_import import MANIFEST_FILENAME, MODEL_CACHE_ENV
+
+    model_dir = tmp_path / "custom" / "e5-offline-v1"
+    model_dir.mkdir(parents=True)
+    cfg = b'{"hidden_size":384}'
+    weights = b"E5SAFE"
+    (model_dir / "config.json").write_bytes(cfg)
+    (model_dir / "model.safetensors").write_bytes(weights)
+    (model_dir / MANIFEST_FILENAME).write_text(
+        json.dumps(
+            {
+                "schema_version": 1,
+                "slug": "e5-offline-v1",
+                "kind": "embedding",
+                "runtime": "sentence_transformers",
+                "embedding_dim": 384,
+                "files": {
+                    "config.json": {"sha256": hashlib.sha256(cfg).hexdigest(), "size_bytes": len(cfg)},
+                    "model.safetensors": {
+                        "sha256": hashlib.sha256(weights).hexdigest(),
+                        "size_bytes": len(weights),
+                    },
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.setenv(MODEL_CACHE_ENV, str(tmp_path))
+
+    seen: list[object] = []
+
+    def _fake_eval(benchmark: RetrievalBenchmark, embedder: object) -> object:
+        from maktaba_pipeline.ml.retrieval_eval import RetrievalReport
+
+        seen.append(embedder)
+        score = 0.8 if embedder == str(model_dir) else 0.5
+        return RetrievalReport(
+            query_count=1,
+            corpus_count=2,
+            mrr_at_10=score,
+            ndcg_at_10=score,
+            recall_at_5=score,
+            recall_at_10=score,
+            recall_at_20=score,
+        )
+
+    monkeypatch.setattr(compare_mod, "evaluate_retrieval", _fake_eval)
+    bench = RetrievalBenchmark(
+        queries={"q1": "fiqh"},
+        corpus={"d1": "fiqh doc", "d2": "tafsir doc"},
+        qrels={"q1": {"d1": 1.0}},
+    )
+    rec = compare_embedders_ab(
+        benchmark=bench,
+        baseline_ref="intfloat/multilingual-e5-small",
+        candidate_ref="custom:e5-offline-v1",
+        baseline_embedder="intfloat/multilingual-e5-small",
+        candidate_embedder="custom:e5-offline-v1",
+    )
+    assert seen == ["intfloat/multilingual-e5-small", str(model_dir)]
+    assert rec.candidate_ref == "custom:e5-offline-v1"
+    assert rec.delta["mrr_at_10"] == pytest.approx(0.3)
+
+
 @pytest.mark.asyncio
 async def test_persist_ab_runs_against_real_0242_schema(tmp_path: Path) -> None:
     db_path = tmp_path / "compare.sqlite"

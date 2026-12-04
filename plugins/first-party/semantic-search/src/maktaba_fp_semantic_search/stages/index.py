@@ -36,7 +36,7 @@ from typing import Any
 from uuid import UUID
 
 from maktaba_pipeline.db.jobs import Job
-from maktaba_pipeline.engine.context import JobDeferred, StageContext, StageFailure
+from maktaba_pipeline.engine.context import StageContext, StageFailure
 from maktaba_pipeline.engine.graph import StageResult, Subject
 from maktaba_pipeline.engine.hashing import canonical_hash
 from maktaba_pipeline.engine.sql import uid
@@ -49,9 +49,8 @@ from maktaba_pipeline.search.semantic import (
     Embedder,
     IndexedSegment,
     SemanticUnavailable,
-    active_embed_model_ref,
     batch_size,
-    embed_model_fingerprint,
+    embed_model,
     embed_segments,
     get_embedder,
 )
@@ -122,14 +121,12 @@ async def _fingerprint(
     *,
     missing: bool = False,
     off: bool = False,
-    model_id: str | None = None,
 ) -> str:
-    resolved_model = model_id or embed_model_fingerprint(await active_embed_model_ref(db))
     fields: dict[str, Any] = {
         "transcript": active[0] if active else None,
         "segments": active[1] if active else 0,
         "language": await video_language(db, video_id),
-        "model": resolved_model,
+        "model": embed_model(),
         "v": INDEX_VERSION,
     }
     if missing:
@@ -146,9 +143,7 @@ async def _fingerprint(
     return canonical_hash(fields)
 
 
-async def _missing_vectors(
-    db: Any, video_id: UUID | str, active: tuple[str, int] | None, model_id: str
-) -> bool:
+async def _missing_vectors(db: Any, video_id: UUID | str, active: tuple[str, int] | None) -> bool:
     """The video has segments without their vectors (a new home after a switchover; a
     video whose vectors were only in Chroma, or that its copy moved in part)."""
     if active is None or active[1] == 0:
@@ -156,25 +151,19 @@ async def _missing_vectors(
     state = await store_state(db)
     if not state.ready or state.copying:
         return False  # the Chroma copy is bringing them: never embedded again (43.5)
-    return not await PgVectorStore(db, model_id).has_vectors(video_id, active[0])
+    return not await PgVectorStore(db, embed_model()).has_vectors(video_id, active[0])
 
 
 async def input_fingerprint(db: Any, subject: Subject) -> str | None:
     """DB only: the active transcript, its size, the language, the model and the format;
-    and whether the video has vectors.
-
-    Includes ``rules.search.custom_embed_model`` so activating a custom embedder with
-    ``reprocess_scope="none"`` enqueues no immediate sweep while new videos and any later
-    cascade/re-run index with the new model alongside the old model's vectors.
-    """
+    and whether the video has vectors."""
     if await load_video(db, subject.id) is None:
         return None
     active = await active_transcript(db, subject.id)
-    model_id = embed_model_fingerprint(await active_embed_model_ref(db))
     if not (await store_state(db)).ready:
-        return await _fingerprint(db, subject.id, active, off=True, model_id=model_id)
-    missing = await _missing_vectors(db, subject.id, active, model_id)
-    return await _fingerprint(db, subject.id, active, missing=missing, model_id=model_id)
+        return await _fingerprint(db, subject.id, active, off=True)
+    missing = await _missing_vectors(db, subject.id, active)
+    return await _fingerprint(db, subject.id, active, missing=missing)
 
 
 _log = get_logger()
@@ -207,17 +196,7 @@ async def run(db: Any, job: Job, ctx: StageContext) -> StageResult:
             input_hash=await _fingerprint(db, v.id, active, off=True),
             summary={"segments": 0, "reason": SEMANTIC_OFF},
         )
-    model_ref = await active_embed_model_ref(db)
-    try:
-        embedder = (
-            get_embedder(model_ref) if _embedder_factory is get_embedder else _embedder_factory()
-        )
-    except RuntimeError as exc:
-        if type(exc).__name__ == "ModelImportError":
-            raise JobDeferred(
-                f"custom embedding model not installed on this machine: {exc}", 300.0
-            ) from exc
-        raise
+    embedder = _embedder_factory()
     model = embedder.model_name
     pg = PgVectorStore(db, model)
     active = await active_transcript(db, v.id)

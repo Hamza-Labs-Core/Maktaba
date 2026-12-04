@@ -13,7 +13,7 @@
   ],
   "counts": {
     "diagram": 14,
-    "endpoint": 284,
+    "endpoint": 289,
     "entity": 42,
     "epic": 61,
     "feature": 3,
@@ -21,7 +21,7 @@
     "phase": 17,
     "plan": 373,
     "review": 15,
-    "story": 760
+    "story": 761
   },
   "parts": [
     "wiki-epics-01-09.json",
@@ -3109,13 +3109,14 @@
         "story-61.5",
         "story-61.6",
         "story-61.7",
-        "story-61.8"
+        "story-61.8",
+        "story-61.9"
       ],
       "files": {
         "readme": "specs/epics/61-speech-search-training/README.md"
       },
       "metadata": {
-        "story_count": 8,
+        "story_count": 9,
         "plan_count": 0,
         "mockup_count": 0
       }
@@ -12086,6 +12087,122 @@
         "path": "/broadcast/access/invites/{id}/devices/{pass}",
         "tag": "Broadcast",
         "operationId": "revokeBroadcastInviteDevice"
+      }
+    },
+    {
+      "id": "ep-get-ml-models",
+      "type": "endpoint",
+      "title": "GET /ml/models",
+      "content": "List custom ML models (admin)",
+      "tags": [
+        "api",
+        "System",
+        "get"
+      ],
+      "related": [
+        "story-61.8",
+        "story-61.9"
+      ],
+      "files": {
+        "openapi": "shared/api/openapi.yaml"
+      },
+      "metadata": {
+        "method": "GET",
+        "path": "/ml/models",
+        "tag": "System",
+        "operationId": "listCustomMLModels"
+      }
+    },
+    {
+      "id": "ep-post-ml-models",
+      "type": "endpoint",
+      "title": "POST /ml/models",
+      "content": "Register a verified custom ML model (admin)",
+      "tags": [
+        "api",
+        "System",
+        "post"
+      ],
+      "related": [
+        "story-61.8",
+        "story-61.9"
+      ],
+      "files": {
+        "openapi": "shared/api/openapi.yaml"
+      },
+      "metadata": {
+        "method": "POST",
+        "path": "/ml/models",
+        "tag": "System",
+        "operationId": "registerCustomMLModel"
+      }
+    },
+    {
+      "id": "ep-post-ml-models-id-activate",
+      "type": "endpoint",
+      "title": "POST /ml/models/{id}/activate",
+      "content": "Activate a custom ML model (admin)",
+      "tags": [
+        "api",
+        "System",
+        "post"
+      ],
+      "related": [
+        "story-61.8",
+        "story-61.9"
+      ],
+      "files": {
+        "openapi": "shared/api/openapi.yaml"
+      },
+      "metadata": {
+        "method": "POST",
+        "path": "/ml/models/{id}/activate",
+        "tag": "System",
+        "operationId": "activateCustomMLModel"
+      }
+    },
+    {
+      "id": "ep-post-ml-models-id-deactivate",
+      "type": "endpoint",
+      "title": "POST /ml/models/{id}/deactivate",
+      "content": "Deactivate a custom ML model (admin)",
+      "tags": [
+        "api",
+        "System",
+        "post"
+      ],
+      "related": [],
+      "files": {
+        "openapi": "shared/api/openapi.yaml"
+      },
+      "metadata": {
+        "method": "POST",
+        "path": "/ml/models/{id}/deactivate",
+        "tag": "System",
+        "operationId": "deactivateCustomMLModel"
+      }
+    },
+    {
+      "id": "ep-get-ml-eval-runs",
+      "type": "endpoint",
+      "title": "GET /ml/eval-runs",
+      "content": "List ML evaluation runs (admin)",
+      "tags": [
+        "api",
+        "System",
+        "get"
+      ],
+      "related": [
+        "story-61.8"
+      ],
+      "files": {
+        "openapi": "shared/api/openapi.yaml"
+      },
+      "metadata": {
+        "method": "GET",
+        "path": "/ml/eval-runs",
+        "tag": "System",
+        "operationId": "listMLEvalRuns"
       }
     },
     {

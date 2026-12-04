@@ -230,7 +230,8 @@ Each Parquet row carries: `id`, `audio` (`{bytes, path}` or relative path), `tex
 | [61.05](story-61-05-asr-dataset-export.md) | 2 | ASR training dataset exporter: human-verified + Whisper/Cohere agreement pseudo-labels, 16 kHz mono audio, HF Parquet + leakage proof |
 | [61.06](story-61-06-embedder-dataset-eval.md) | 2 | Search-embedder dataset exporter (Ollama/Gemini/OpenAI-compat synthetic queries + hard negatives) & retrieval evaluator (MRR/NDCG/Recall) |
 | [61.07](story-61-07-colab-notebooks.md) | 3 | Resumable Google Colab notebooks for Whisper large-v3 turbo (LoRA & full) and `multilingual-e5-small` with Drive checkpoints, eval, and CT2/MLX/ST export |
-| [61.08](story-61-08-model-import-ab.md) | 3 | Custom model import with SHA-256 verification, `custom:<slug>` pipeline resolver, A/B eval comparison, and safe scoped switchover |
+| [61.08](story-61-08-model-import-ab.md) | 3 | Custom model import with SHA-256 verification, `custom:<slug>` pipeline resolver, A/B eval comparison, and safe scoped STT switchover |
+| [61.09](story-61-09-embedder-rollout.md) | 4 | Zero-drop custom search-embedder rollout via lazy `segment_embeddings_next` side table, dual-write indexing, per-video backfill coverage, and atomic cutover |
 
 ## 10. Acceptance Criteria
 

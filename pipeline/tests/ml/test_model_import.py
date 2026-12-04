@@ -20,14 +20,8 @@ from maktaba_pipeline.ml.model_import import (
     import_custom_model,
     load_and_verify_manifest,
     persist_custom_model,
+    read_installed_model_identity,
     resolve_custom_model_dir,
-)
-from maktaba_pipeline.search.pgstore import PgVectorStore, resolve_search_model
-from maktaba_pipeline.search.semantic import (
-    E5Embedder,
-    active_embed_model_ref,
-    embed_model,
-    embed_model_fingerprint,
 )
 from maktaba_pipeline.stt import engine
 
@@ -194,15 +188,17 @@ def test_import_and_resolve_ct2_mlx_shared_base_fingerprint_and_embedder_identit
     assert engine.fingerprint_model("custom:whisper-ar-v1-ct2") == "custom:whisper-ar-v1"
     assert engine.fingerprint_model("custom:whisper-ar-v1-mlx") == "custom:whisper-ar-v1"
 
-    # Embedder resolution & portable fingerprint custom:<slug>@<sha256_tree> (never absolute path!)
-    monkeypatch.setenv("MAKTABA_EMBED_MODEL", "custom:e5-ar-v1")
-    assert embed_model() == str(imp_emb.install_dir)
-    expected_fp = f"custom:e5-ar-v1@{imp_emb.manifest.sha256_tree}"
-    assert embed_model_fingerprint("custom:e5-ar-v1") == expected_fp
-    assert embed_model_fingerprint(str(imp_emb.install_dir)) == expected_fp
-    emb = E5Embedder("custom:e5-ar-v1")
-    assert emb.model_path == str(imp_emb.install_dir)
-    assert emb.model_name == expected_fp
+    # Embedder resolves offline for A/B eval via resolve_custom_model_dir and exposes
+    # portable (slug, sha256_tree) identity without touching live semantic search.
+    assert (
+        resolve_custom_model_dir(
+            "custom:e5-ar-v1", kind="embedding", runtime="sentence_transformers"
+        )
+        == imp_emb.install_dir
+    )
+    assert read_installed_model_identity(
+        "custom:e5-ar-v1", kind="embedding", runtime="sentence_transformers"
+    ) == ("e5-ar-v1", imp_emb.manifest.sha256_tree)
 
     # Re-importing without overwrite fails cleanly; overwrite swaps atomically
     with pytest.raises(ModelImportError, match="already installed"):
@@ -328,31 +324,21 @@ async def test_persist_custom_model_real_0242_schema_and_active_overwrite_guard(
 
 
 @pytest.mark.asyncio
-async def test_activation_settings_wire_transcribe_and_index_end_to_end(
+async def test_activation_settings_wire_transcribe_end_to_end(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Activating rules.transcription.custom_model / rules.search.custom_embed_model in
-    app_settings changes both transcribe and index fingerprints without env vars."""
-    from maktaba_fp_semantic_search.stages import index as index_stage
+    """Activating rules.transcription.custom_model in app_settings changes the transcribe
+    fingerprint without env vars, and stays portable across machine cache paths."""
     from maktaba_fp_transcription.stages import transcribe as transcribe_stage
 
     cache = tmp_path / "cache"
     monkeypatch.setenv(MODEL_CACHE_ENV, str(cache))
     monkeypatch.delenv("MAKTABA_STT_MODEL", raising=False)
-    monkeypatch.delenv("MAKTABA_EMBED_MODEL", raising=False)
 
     ct2_src = _make_bundle(tmp_path / "src-ct2", slug="whisper-e2e-ct2", kind="stt", runtime="ct2")
     mlx_src = _make_bundle(tmp_path / "src-mlx", slug="whisper-e2e-mlx", kind="stt", runtime="mlx")
-    emb_src = _make_bundle(
-        tmp_path / "src-emb",
-        slug="e5-e2e",
-        kind="embedding",
-        runtime="sentence_transformers",
-        embedding_dim=384,
-    )
     import_custom_model(ct2_src, cache_dir=cache)
     import_custom_model(mlx_src, cache_dir=cache)
-    imp_emb = import_custom_model(emb_src, cache_dir=cache)
 
     db_path = tmp_path / "e2e.sqlite"
     _init_real_0242_sqlite(db_path)
@@ -370,148 +356,34 @@ async def test_activation_settings_wire_transcribe_and_index_end_to_end(
             "INSERT INTO transcripts (id, video_id, is_active) VALUES ($1, $2, 1)", tid, vid
         )
 
-        # Baseline fingerprints with default settings
+        # Baseline fingerprint with default settings
         v_subject = Subject("video", UUID(vid))
         tr_before = await transcribe_stage.input_fingerprint(db, v_subject)
-        idx_before = await index_stage.input_fingerprint(db, v_subject)
-        assert tr_before is not None and idx_before is not None
+        assert tr_before is not None
 
-        # Activate custom STT and custom embedder in app_settings (exact format Handler writes)
+        # Activate custom STT in app_settings (exact format Handler writes)
         await db.execute(
-            "INSERT INTO app_settings (key, value) VALUES ($1, $2), ($3, $4)",
+            "INSERT INTO app_settings (key, value) VALUES ($1, $2)",
             "rules.transcription",
             json.dumps({"custom_model": "custom:whisper-e2e"}),
-            "rules.search",
-            json.dumps({"custom_embed_model": "custom:e5-e2e"}),
         )
 
-        assert await active_embed_model_ref(db) == "custom:e5-e2e"
         tr_after = await transcribe_stage.input_fingerprint(db, v_subject)
-        idx_after = await index_stage.input_fingerprint(db, v_subject)
         assert tr_after != tr_before
-        assert idx_after != idx_before
 
-        # Moving the cache to another directory keeps index_stage fingerprint IDENTICAL
-        # because the fingerprint uses custom:<slug>@<sha256_tree>, never absolute path!
+        # Moving the cache to another directory keeps transcribe fingerprint IDENTICAL
+        # because the fingerprint uses custom:<base-slug>, never an absolute path.
         cache2 = tmp_path / "cache-other-machine"
-        import_custom_model(emb_src, cache_dir=cache2)
+        import_custom_model(ct2_src, cache_dir=cache2)
+        import_custom_model(mlx_src, cache_dir=cache2)
         monkeypatch.setenv(MODEL_CACHE_ENV, str(cache2))
-        idx_other_machine = await index_stage.input_fingerprint(db, v_subject)
-        assert idx_other_machine == idx_after
-        assert (
-            embed_model_fingerprint("custom:e5-e2e")
-            == f"custom:e5-e2e@{imp_emb.manifest.sha256_tree}"
-        )
+        tr_other_machine = await transcribe_stage.input_fingerprint(db, v_subject)
+        assert tr_other_machine == tr_after
     finally:
         from maktaba_pipeline.stt.placement import TranscriptionConfig
 
         transcribe_stage._RULES = TranscriptionConfig()
         await db.close()
-
-
-@pytest.mark.asyncio
-async def test_resolve_search_model_keeps_old_vectors_until_coverage_and_caches(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    from maktaba_pipeline.search import pgstore
-
-    pgstore.forget_state()
-    clock = [100.0]
-    monkeypatch.setattr(pgstore, "_clock", lambda: clock[0])
-
-    class _CoverageDB:
-        def __init__(self, counts: dict[str, int]) -> None:
-            self.counts = counts
-            self.queries = 0
-            self.deleted_batches: list[tuple[str, int]] = []
-
-        async def fetchrow(self, sql: str, *args: Any) -> dict[str, int]:
-            self.queries += 1
-            preferred, fallback = str(args[0]), str(args[1])
-            return {
-                "preferred": self.counts.get(preferred, 0),
-                "fallback": self.counts.get(fallback, 0),
-            }
-
-        async def execute(self, sql: str, *args: Any) -> str:
-            if "DELETE FROM segment_embeddings" in sql:
-                keep_model, limit = str(args[0]), int(args[1])
-                self.deleted_batches.append((keep_model, limit))
-                removed = 0
-                for m in list(self.counts):
-                    if m != keep_model:
-                        removed += self.counts.pop(m)
-                return f"DELETE {removed}"
-            return "OK"
-
-    # During rollout with (segment_id, model) coexistence: 10 new alongside all 100 old ->
-    # keep serving old model so 0 videos disappear!
-    db = _CoverageDB({"custom:e5@sha": 10, "intfloat/multilingual-e5-small": 100})
-    chosen = await resolve_search_model(
-        db, "custom:e5@sha", "intfloat/multilingual-e5-small", min_coverage=0.95
-    )
-    assert chosen == "intfloat/multilingual-e5-small"
-    assert db.queries == 1
-
-    # Second call within MODEL_RESOLVE_TTL_SEC uses cache (0 extra DB scans)
-    clock[0] += 10.0
-    chosen_cached = await resolve_search_model(
-        db, "custom:e5@sha", "intfloat/multilingual-e5-small", min_coverage=0.95
-    )
-    assert chosen_cached == "intfloat/multilingual-e5-small"
-    assert db.queries == 1
-
-    # Pruning before cutover deletes NOTHING
-    assert (
-        await pgstore.prune_superseded_models(
-            db, "custom:e5@sha", "intfloat/multilingual-e5-small", min_coverage=0.95
-        )
-        == 0
-    )
-    assert db.deleted_batches == []
-
-    # Backfill reaches 96/100 alongside old rows; once cache TTL expires, switch completes
-    db.counts["custom:e5@sha"] = 96
-    clock[0] += pgstore.MODEL_RESOLVE_TTL_SEC + 1.0
-    chosen2 = await resolve_search_model(
-        db, "custom:e5@sha", "intfloat/multilingual-e5-small", min_coverage=0.95
-    )
-    assert chosen2 == "custom:e5@sha"
-    assert db.queries == 2
-
-    # After cutover, pruning reclaims old-model rows
-    pruned = await pgstore.prune_superseded_models(
-        db, "custom:e5@sha", "intfloat/multilingual-e5-small", min_coverage=0.95
-    )
-    assert pruned == 100
-    assert db.deleted_batches == [("custom:e5@sha", 10_000)]
-
-    # Verify PgVectorStore.search SQL explicitly filters by model
-    seen_sql: list[tuple[str, tuple[Any, ...]]] = []
-
-    class _Tx:
-        async def __aenter__(self) -> None:
-            return None
-
-        async def __aexit__(self, *_: Any) -> None:
-            return None
-
-    class _CaptureDB:
-        def transaction(self) -> _Tx:
-            return _Tx()
-
-        async def execute(self, sql: str, *args: Any) -> None:
-            return None
-
-        async def fetch(self, sql: str, *args: Any) -> list[Any]:
-            seen_sql.append((sql, args))
-            return []
-
-    await PgVectorStore(_CaptureDB(), "custom:e5@sha").search([0.1, 0.2], k=5)
-    assert len(seen_sql) == 1
-    assert "model = $3" in seen_sql[0][0]
-    assert seen_sql[0][1][2] == "custom:e5@sha"
-    pgstore.forget_state()
 
 
 @pytest.mark.asyncio

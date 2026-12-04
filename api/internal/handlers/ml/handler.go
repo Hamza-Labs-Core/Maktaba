@@ -33,15 +33,13 @@ const (
 	RulesKeyTranscription = "rules.transcription"
 	// RulesFieldCustomSTTModel is the field inside rules.transcription holding "custom:<slug>".
 	RulesFieldCustomSTTModel = "custom_model"
-	// RulesKeySearch is the app_settings JSON object for rules.search.
-	RulesKeySearch = "rules.search"
-	// RulesFieldCustomEmbedModel is the field inside rules.search holding "custom:<slug>".
-	RulesFieldCustomEmbedModel = "custom_embed_model"
 
 	// SettingKeyCustomSTTModel is the logical setting path reported in API responses.
 	SettingKeyCustomSTTModel = RulesKeyTranscription + "." + RulesFieldCustomSTTModel
-	// SettingKeyCustomEmbedModel is the logical setting path reported in API responses.
-	SettingKeyCustomEmbedModel = RulesKeySearch + "." + RulesFieldCustomEmbedModel
+
+	// CodeEmbedderActivationUnsupported is returned with 409 Conflict when an operator attempts
+	// to activate or deactivate a custom embedding model before story 61.09's side-table rollout.
+	CodeEmbedderActivationUnsupported = "embedder_activation_unsupported"
 
 	manifestFilename     = "maktaba-model.json"
 	expectedEmbeddingDim = 384
@@ -49,8 +47,8 @@ const (
 
 var slugRe = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{1,62}[a-z0-9]$`)
 
-// EnqueueFunc enqueues one video for scoped re-transcription or re-indexing when an operator
-// explicitly requests reprocess_scope="library" or "videos" on model activation.
+// EnqueueFunc enqueues one video for scoped re-transcription when an operator
+// explicitly requests reprocess_scope="library" or "videos" on STT model activation.
 type EnqueueFunc func(ctx context.Context, stage, videoID, reason string) error
 
 // Handler serves /api/ml/* endpoints for home admins.
@@ -577,20 +575,6 @@ func checkABGate(ctx context.Context, tx *sql.Tx, modelID, kind string) error {
 			return fmt.Errorf("candidate ASR model regresses wer_norm by %+.4f against baseline (pass force: true to override)", delta)
 		}
 		return nil
-	case "embedding":
-		delta, ok := extractFloat(deltaMap, "mrr_at_10")
-		if !ok {
-			cVal, cOK := extractFloat(candMap, "mrr_at_10")
-			bVal, bOK := extractFloat(baseMap, "mrr_at_10")
-			if !cOK || !bOK {
-				return errors.New("eval_run missing mrr_at_10 comparison metrics (pass force: true to override)")
-			}
-			delta = cVal - bVal
-		}
-		if delta < 0 {
-			return fmt.Errorf("candidate embedder regresses mrr_at_10 by %+.4f against baseline (pass force: true to override)", delta)
-		}
-		return nil
 	default:
 		return fmt.Errorf("unsupported model kind %q", kind)
 	}
@@ -608,18 +592,19 @@ func extractFloat(m map[string]any, key string) (float64, bool) {
 	return f, ok
 }
 
-func ruleTargetForKind(kind string) (section, field, settingKey, stage string) {
-	if kind == "embedding" {
-		return "search", RulesFieldCustomEmbedModel, SettingKeyCustomEmbedModel, "index"
-	}
-	return "transcription", RulesFieldCustomSTTModel, SettingKeyCustomSTTModel, "transcribe"
+func embedderActivationUnsupportedErr() *httperror.Error {
+	return httperror.Conflict(
+		httperror.TypeConflict,
+		"live activation of custom embedding models is not yet supported; see story 61.09 for the side-table rollout",
+	).With("code", CodeEmbedderActivationUnsupported)
 }
 
 // ActivateModel handles POST /api/ml/models/{id}/activate.
-// Requires a linked non-regressing A/B eval_run against a baseline unless force=true,
-// merges the active model ref into rules.transcription / rules.search via the normal
-// rules write path (version key, lock, validation), and defaults to reprocess_scope="none"
-// (lazy: no immediate sweep; new videos and any later cascade use the new model).
+// Custom STT models require a linked non-regressing A/B eval_run against a baseline unless
+// force=true, write rules.transcription.custom_model via the normal rules write path (version
+// key, lock, validation), and default to reprocess_scope="none" (lazy: no immediate sweep;
+// new videos and any later cascade use the new model). Custom embedding models return 409
+// embedder_activation_unsupported (deferred to story 61.09's side-table rollout).
 func (h *Handler) ActivateModel(w http.ResponseWriter, r *http.Request) {
 	p, ok := requireAdmin(w, r)
 	if !ok {
@@ -683,6 +668,15 @@ func (h *Handler) ActivateModel(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if kind == "embedding" {
+		httperror.Write(w, r, embedderActivationUnsupportedErr())
+		return
+	}
+	if kind != "stt" {
+		httperror.Write(w, r, httperror.BadRequest(fmt.Sprintf("unsupported model kind %q", kind)))
+		return
+	}
+
 	if !body.Force {
 		if err := checkABGate(ctx, tx, id, kind); err != nil {
 			httperror.Write(w, r, httperror.Conflict(httperror.TypeConflict, err.Error()))
@@ -708,7 +702,12 @@ func (h *Handler) ActivateModel(w http.ResponseWriter, r *http.Request) {
 	}
 
 	ref := "custom:" + slug
-	rulesSection, rulesField, settingKey, stage := ruleTargetForKind(kind)
+	const (
+		rulesSection = "transcription"
+		rulesField   = RulesFieldCustomSTTModel
+		settingKey   = SettingKeyCustomSTTModel
+		stage        = "transcribe"
+	)
 	if err := rules.PatchInTx(ctx, tx, h.DB, rulesSection, map[string]any{rulesField: ref}, nil, h.now(), p.UserID); err != nil {
 		httperror.Write(w, r, httperror.Internal("save active model setting").Wrap(err))
 		return
@@ -769,9 +768,10 @@ func (h *Handler) ActivateModel(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// DeactivateModel handles POST /api/ml/models/{id}/deactivate: returns the model from
-// "active" to "evaluated" and resets rules.transcription.custom_model or
-// rules.search.custom_embed_model back to the built-in default via the normal rules path.
+// DeactivateModel handles POST /api/ml/models/{id}/deactivate: returns an active custom
+// STT model from "active" to "evaluated" and resets rules.transcription.custom_model back
+// to the built-in default via the normal rules path. Custom embedding models return 409
+// embedder_activation_unsupported (deferred to story 61.09).
 func (h *Handler) DeactivateModel(w http.ResponseWriter, r *http.Request) {
 	p, ok := requireAdmin(w, r)
 	if !ok {
@@ -802,8 +802,21 @@ func (h *Handler) DeactivateModel(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if kind == "embedding" {
+		httperror.Write(w, r, embedderActivationUnsupportedErr())
+		return
+	}
+	if kind != "stt" {
+		httperror.Write(w, r, httperror.BadRequest(fmt.Sprintf("unsupported model kind %q", kind)))
+		return
+	}
+
 	ref := "custom:" + slug
-	rulesSection, rulesField, settingKey, _ := ruleTargetForKind(kind)
+	const (
+		rulesSection = "transcription"
+		rulesField   = RulesFieldCustomSTTModel
+		settingKey   = SettingKeyCustomSTTModel
+	)
 	wasActive := status == "active"
 	newStatus := status
 	if wasActive {

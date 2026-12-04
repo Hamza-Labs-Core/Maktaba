@@ -6075,14 +6075,6 @@
      "default": 120,
      "minimum": 10,
      "maximum": 600
-    },
-    {
-     "name": "custom_embed_model",
-     "kind": "str",
-     "group": "Search results",
-     "label": "Custom search embedder",
-     "help": "Locally imported fine-tuned embedding model ref (custom:<slug>). Empty uses the built-in default model.",
-     "default": ""
     }
    ]
   },

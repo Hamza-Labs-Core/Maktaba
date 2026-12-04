@@ -1,5 +1,5 @@
 {
- "digest": "2b570fc1dd741d037d522c17630cea329b25891fe6689fec63b82d838f7392cb",
+ "digest": "9df297979f10cdac6ddb8ee71f45783d7f72ae995edfdf77bd9e008de130e8c5",
  "plugins": [
   {
    "digest": "90cee3b8a50fbfef9b0b1d9f12fbf0516ee5098ee7913c1d5133714f73b1b1b3",
@@ -6395,10 +6395,10 @@
    }
   },
   {
-   "digest": "625daaaab28a96fc67d6752ea6783ed900a513a555045c05cd4ab7f6558cd24f",
+   "digest": "606fea9fc3c31c2f846b50adde00089a097367265872a71a99f2f2425900cab0",
    "folder": "semantic-search",
    "id": "tv.maktaba.semantic-search",
-   "manifest": "# tv.maktaba.semantic-search: a first-party plugin of Maktaba (Epic 54, README §15.2), wave 3\n# (story 54.30): the search index, chapters and topics, in the index runner.\nschema     = 1\nid         = \"tv.maktaba.semantic-search\"\nversion    = \"0.0.0-dev\"\nplugin_api = \"1.0\"\nmaktaba    = \">=0.0.0\"\nlicence    = \"AGPL-3.0-only\"\nruntime    = \"native-python\"\n\n[strings]\nname    = \"fp.semantic-search.name\"\nsummary = \"fp.semantic-search.summary\"\n\n[trusted]\nrunner    = \"index\"\ncomponent = \"search.semantic\"\ndb.read   = [\"app_settings\", \"libraries\", \"semantic_store_state\", \"transcript_segments\", \"transcripts\", \"videos\"]\ndb.write  = [\"chapters\", \"library_topics\", \"segment_embeddings\", \"video_embeddings\", \"video_topics\"]\nsettings  = [\"search\"]\nfiles.read  = [\"models\"]\n\n[[stage]]\nname         = \"index\"\nsubject      = \"video\"\nexport       = \"index\"\nversion      = 2\nlabel        = \"Search index\"\nsubject_kinds = [\"video\"]\npool         = \"cpu\"\nlane         = \"speech\"\nlane_order   = 5\nplacement    = \"home\"\nedges        = [{ to = \"chapter_infer\", map = \"same\" }]\nentry        = \"maktaba_fp_semantic_search.stages.index:IMPL\"\nfingerprint  = { input = true, output = false }\n\n[[stage]]\nname         = \"chapter_infer\"\nsubject      = \"video\"\nexport       = \"chapter-infer\"\nversion      = 1\nlabel        = \"Chapters\"\nsubject_kinds = [\"video\"]\npool         = \"cpu\"\nlane         = \"speech\"\nlane_order   = 6\nplacement    = \"home\"\nedges        = [{ to = \"chapter_thumbs\", map = \"same\" }, { to = \"topic_assign\", map = \"same\" }]\nentry        = \"maktaba_fp_semantic_search.stages.chapter_infer:IMPL\"\nfingerprint  = { input = true, output = false }\n\n[[stage]]\nname         = \"topic_assign\"\nsubject      = \"video\"\nexport       = \"topic-assign\"\nversion      = 1\nlabel        = \"Topics\"\nsubject_kinds = [\"video\"]\npool         = \"cpu\"\nlane         = \"speech\"\nlane_order   = 8\nedges        = [{ to = \"topic_recluster\", map = \"library_of\", when = \"always\" }]\nentry        = \"maktaba_fp_semantic_search.stages.topic_assign:IMPL\"\nfingerprint  = { input = true, output = false }\n\n[[stage]]\nname         = \"topic_recluster\"\nsubject      = \"library\"\nexport       = \"topic-recluster\"\nversion      = 1\nlabel        = \"Library topics\"\nsubject_kinds = [\"library\"]\npool         = \"cpu\"\nlane         = \"speech\"\nlane_order   = 9\ndebounce_sec = 1800\ndebounce_max_sec = 21600\nentry        = \"maktaba_fp_semantic_search.stages.topic_recluster:IMPL\"\nfingerprint  = { input = true, output = false }\n",
+   "manifest": "# tv.maktaba.semantic-search: a first-party plugin of Maktaba (Epic 54, README §15.2), wave 3\n# (story 54.30): the search index, chapters and topics, in the index runner.\nschema     = 1\nid         = \"tv.maktaba.semantic-search\"\nversion    = \"0.0.0-dev\"\nplugin_api = \"1.0\"\nmaktaba    = \">=0.0.0\"\nlicence    = \"AGPL-3.0-only\"\nruntime    = \"native-python\"\n\n[strings]\nname    = \"fp.semantic-search.name\"\nsummary = \"fp.semantic-search.summary\"\n\n[trusted]\nrunner    = \"index\"\ncomponent = \"search.semantic\"\ndb.read   = [\"libraries\", \"semantic_store_state\", \"transcript_segments\", \"transcripts\", \"videos\"]\ndb.write  = [\"chapters\", \"library_topics\", \"segment_embeddings\", \"video_embeddings\", \"video_topics\"]\nfiles.read  = [\"models\"]\n\n[[stage]]\nname         = \"index\"\nsubject      = \"video\"\nexport       = \"index\"\nversion      = 2\nlabel        = \"Search index\"\nsubject_kinds = [\"video\"]\npool         = \"cpu\"\nlane         = \"speech\"\nlane_order   = 5\nplacement    = \"home\"\nedges        = [{ to = \"chapter_infer\", map = \"same\" }]\nentry        = \"maktaba_fp_semantic_search.stages.index:IMPL\"\nfingerprint  = { input = true, output = false }\n\n[[stage]]\nname         = \"chapter_infer\"\nsubject      = \"video\"\nexport       = \"chapter-infer\"\nversion      = 1\nlabel        = \"Chapters\"\nsubject_kinds = [\"video\"]\npool         = \"cpu\"\nlane         = \"speech\"\nlane_order   = 6\nplacement    = \"home\"\nedges        = [{ to = \"chapter_thumbs\", map = \"same\" }, { to = \"topic_assign\", map = \"same\" }]\nentry        = \"maktaba_fp_semantic_search.stages.chapter_infer:IMPL\"\nfingerprint  = { input = true, output = false }\n\n[[stage]]\nname         = \"topic_assign\"\nsubject      = \"video\"\nexport       = \"topic-assign\"\nversion      = 1\nlabel        = \"Topics\"\nsubject_kinds = [\"video\"]\npool         = \"cpu\"\nlane         = \"speech\"\nlane_order   = 8\nedges        = [{ to = \"topic_recluster\", map = \"library_of\", when = \"always\" }]\nentry        = \"maktaba_fp_semantic_search.stages.topic_assign:IMPL\"\nfingerprint  = { input = true, output = false }\n\n[[stage]]\nname         = \"topic_recluster\"\nsubject      = \"library\"\nexport       = \"topic-recluster\"\nversion      = 1\nlabel        = \"Library topics\"\nsubject_kinds = [\"library\"]\npool         = \"cpu\"\nlane         = \"speech\"\nlane_order   = 9\ndebounce_sec = 1800\ndebounce_max_sec = 21600\nentry        = \"maktaba_fp_semantic_search.stages.topic_recluster:IMPL\"\nfingerprint  = { input = true, output = false }\n",
    "statements": [
     {
      "mode": "write",
@@ -6588,25 +6588,25 @@
       }
      ],
      "mode": "read",
-     "name": "pgstore.has_vectors.3",
+     "name": "pgstore.has_vectors.2",
      "reads": [
       "segment_embeddings",
       "transcript_segments"
      ],
      "scope": "subject",
      "scope_arg": 1,
-     "sha256": "9d0f3ff34ee04e091b94210f3e99c0596233a245fe1b65faa0c4542fdac3337c",
-     "text": "SELECT (SELECT count(*) FROM segment_embeddings e JOIN transcript_segments s ON s.id = e.segment_id WHERE e.video_id = $1::uuid AND s.transcript_id = $2::uuid AND e.model = $3) >= (SELECT count(*) FROM transcript_segments s WHERE s.transcript_id = $2::uuid AND btrim(s.text) <> '')",
+     "sha256": "e83a9a84218f3028fa9d308b3e8d7a335ee1f5f3ed2c3a9d209a34e3c80ac312",
+     "text": "SELECT (SELECT count(*) FROM segment_embeddings e JOIN transcript_segments s ON s.id = e.segment_id WHERE e.video_id = $1::uuid AND s.transcript_id = $2::uuid) >= (SELECT count(*) FROM transcript_segments s WHERE s.transcript_id = $2::uuid AND btrim(s.text) <> '')",
      "writes": []
     },
     {
      "mode": "write",
-     "name": "pgstore.keep_only.2",
+     "name": "pgstore.keep_only",
      "reads": [],
      "scope": "subject",
      "scope_arg": 1,
-     "sha256": "172f5d52cb33f60035e9601cb447762439b00bc16e820c8bdc7939916e4fbdad",
-     "text": "DELETE FROM segment_embeddings WHERE video_id = $1::uuid AND model = $2 AND segment_id <> ALL($3::bigint[])",
+     "sha256": "1d893d8ae4d30d4dda35c84c47dbdbf4f46f152d61ef002a9b48d91ceba45551",
+     "text": "DELETE FROM segment_embeddings WHERE video_id = $1::uuid AND segment_id <> ALL($2::bigint[])",
      "writes": [
       "segment_embeddings"
      ]
@@ -6625,34 +6625,34 @@
     },
     {
      "mode": "read",
-     "name": "pgstore.video_vectors.3",
+     "name": "pgstore.video_vectors",
      "reads": [
       "segment_embeddings",
       "transcript_segments"
      ],
      "scope": "subject",
      "scope_arg": 1,
-     "sha256": "983fbf1558bdc3ee26c55cccc6ce5a0e9389244ad148ffa95503eb46d13e3676",
-     "text": "SELECT e.segment_id, s.transcript_id, s.seq, s.start_sec, s.end_sec, s.text, e.embedding::text AS embedding FROM segment_embeddings e JOIN transcript_segments s ON s.id = e.segment_id WHERE e.video_id = $1::uuid AND e.model = $2 ORDER BY s.seq",
+     "sha256": "0bfeed079aceecf7d1f4c77d8da6e05a998ff574fc18278bc16fcfa0b1510034",
+     "text": "SELECT e.segment_id, s.transcript_id, s.seq, s.start_sec, s.end_sec, s.text, e.embedding::text AS embedding FROM segment_embeddings e JOIN transcript_segments s ON s.id = e.segment_id WHERE e.video_id = $1::uuid ORDER BY s.seq",
      "writes": []
     },
     {
      "also": [
       {
-       "arg": 3,
+       "arg": 2,
        "scope": "transcript"
       }
      ],
      "mode": "read",
-     "name": "pgstore.video_vectors.4",
+     "name": "pgstore.video_vectors.2",
      "reads": [
       "segment_embeddings",
       "transcript_segments"
      ],
      "scope": "subject",
      "scope_arg": 1,
-     "sha256": "dd2402d2255cb292d2a862d5b7397deea934fb09a65e78246616dc68279e492d",
-     "text": "SELECT e.segment_id, s.transcript_id, s.seq, s.start_sec, s.end_sec, s.text, e.embedding::text AS embedding FROM segment_embeddings e JOIN transcript_segments s ON s.id = e.segment_id WHERE e.video_id = $1::uuid AND e.model = $2 AND s.transcript_id = $3::uuid ORDER BY s.seq",
+     "sha256": "b8d7a41f265c960d39971e1eec628bb30d175d57af14ffe0d1cfb271fb5a9546",
+     "text": "SELECT e.segment_id, s.transcript_id, s.seq, s.start_sec, s.end_sec, s.text, e.embedding::text AS embedding FROM segment_embeddings e JOIN transcript_segments s ON s.id = e.segment_id WHERE e.video_id = $1::uuid AND s.transcript_id = $2::uuid ORDER BY s.seq",
      "writes": []
     },
     {
@@ -6667,29 +6667,17 @@
       }
      ],
      "mode": "write",
-     "name": "pgstore.write_vectors.2",
+     "name": "pgstore.write_vectors",
      "reads": [
       "transcript_segments"
      ],
      "scope": "subject",
      "scope_arg": 1,
-     "sha256": "d41a1584242ae559c2b0dc0b74c8b306519e72cc0a5a09929aa6fc14b927137b",
-     "text": "INSERT INTO segment_embeddings (segment_id, video_id, library_id, language, model, embedding) SELECT u.segment_id, $1::uuid, $2::uuid, $3, $4, u.embedding::halfvec FROM unnest($5::bigint[], $6::text[]) AS u(segment_id, embedding) JOIN transcript_segments s ON s.id = u.segment_id ON CONFLICT (segment_id, model) DO UPDATE SET video_id = EXCLUDED.video_id, library_id = EXCLUDED.library_id, language = EXCLUDED.language, embedding = EXCLUDED.embedding",
+     "sha256": "77d9aad7df7e5ba09ed6c8444baa34bbaec4dc046d1774c1f3def19615585ca3",
+     "text": "INSERT INTO segment_embeddings (segment_id, video_id, library_id, language, model, embedding) SELECT u.segment_id, $1::uuid, $2::uuid, $3, $4, u.embedding::halfvec FROM unnest($5::bigint[], $6::text[]) AS u(segment_id, embedding) JOIN transcript_segments s ON s.id = u.segment_id ON CONFLICT (segment_id) DO UPDATE SET video_id = EXCLUDED.video_id, library_id = EXCLUDED.library_id, language = EXCLUDED.language, model = EXCLUDED.model, embedding = EXCLUDED.embedding",
      "writes": [
       "segment_embeddings"
      ]
-    },
-    {
-     "mode": "read",
-     "name": "rules.read",
-     "reads": [
-      "app_settings"
-     ],
-     "scope": "settings",
-     "scope_arg": 1,
-     "sha256": "ee2788811521c36000e70c683028eea361a5329e30e4566e65e3b99fdc19ea07",
-     "text": "SELECT value FROM app_settings WHERE key = $1",
-     "writes": []
     },
     {
      "mode": "read",

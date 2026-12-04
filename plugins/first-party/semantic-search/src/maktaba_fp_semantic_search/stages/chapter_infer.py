@@ -43,11 +43,7 @@ from maktaba_pipeline.engine.stages._common import load_video, require_video
 from maktaba_pipeline.engine.stages.registry import StageImpl
 from maktaba_pipeline.library_mgmt.chapter import Segment, extractive_title, infer_topic_chapters
 from maktaba_pipeline.search.pgstore import PgVectorStore, store_state
-from maktaba_pipeline.search.semantic import (
-    StoredVector,
-    active_embed_model_ref,
-    embed_model_fingerprint,
-)
+from maktaba_pipeline.search.semantic import StoredVector, embed_model
 
 __all__ = ["CHAPTER_VERSION", "IMPL"]
 
@@ -74,7 +70,7 @@ async def input_fingerprint(db: Any, subject: Subject) -> str | None:
         {
             "transcript": active[0] if active else None,
             "segments": active[1] if active else 0,
-            "model": embed_model_fingerprint(await active_embed_model_ref(db)),
+            "model": embed_model(),
             "enabled": await _enabled(db, v.library_id),
             "authored": await _authored(db, v.id),
             "v": CHAPTER_VERSION,
@@ -93,8 +89,7 @@ async def _video_vectors(db: Any, video_id: Any, transcript_id: str) -> list[Sto
             "semantic search needs Postgres with pgvector",
             retryable=False,
         )
-    model_id = embed_model_fingerprint(await active_embed_model_ref(db))
-    return await PgVectorStore(db, model_id).video_vectors(video_id, transcript_id)
+    return await PgVectorStore(db, embed_model()).video_vectors(video_id, transcript_id)
 
 
 def _mean(vectors: list[StoredVector]) -> list[float]:
@@ -146,7 +141,7 @@ async def _replace_inferred(db: Any, video_id: Any, chapters: list[dict[str, Any
 async def run(db: Any, job: Job, ctx: StageContext) -> StageResult:
     v = await require_video(db, job.subject.id)
     active = await active_transcript(db, v.id)
-    model = embed_model_fingerprint(await active_embed_model_ref(db))
+    model = embed_model()
     if active is None:
         await _replace_inferred(db, v.id, [])
         await drop_embedding(db, v.id)

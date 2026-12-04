@@ -14311,7 +14311,7 @@ paths:
       tags:
         - System
       summary: Activate a custom ML model (admin)
-      description: "Admin only. Activates a custom model via the normal rules write path after passing the non-regression A/B gate (unless force=true). Defaults to reprocess_scope='none' (reprocess_mode='lazy': no immediate bulk sweep; newly ingested videos and any later cascade/re-run use the new model). Passing 'library' or 'videos' additionally enqueues those targets (reprocess_mode='scoped_and_lazy')."
+      description: "Admin only. Activates a custom STT model via the normal rules write path after passing the non-regression A/B gate (unless force=true). Defaults to reprocess_scope='none' (reprocess_mode='lazy': no immediate bulk sweep; newly ingested videos and any later cascade/re-run use the new model). Passing 'library' or 'videos' additionally enqueues those targets (reprocess_mode='scoped_and_lazy'). Returns 409 embedder_activation_unsupported for custom embedding models (deferred to story 61.09)."
       x-maktaba-role: admin
       operationId: activateCustomMLModel
       parameters:
@@ -14326,12 +14326,14 @@ paths:
           description: Custom model activated (includes reprocess_scope, reprocess_mode, and enqueued count)
         '403':
           $ref: '#/components/responses/Restricted'
+        '409':
+          description: A/B gate refused activation or embedder_activation_unsupported (story 61.09)
   /ml/models/{id}/deactivate:
     post:
       tags:
         - System
       summary: Deactivate a custom ML model (admin)
-      description: Admin only. Returns an active custom model to evaluated status and resets rules.transcription.custom_model or rules.search.custom_embed_model back to the built-in default via the normal rules write path (Epic 61).
+      description: Admin only. Returns an active custom STT model to evaluated status and resets rules.transcription.custom_model back to the built-in default via the normal rules write path (Epic 61). Returns 409 embedder_activation_unsupported for custom embedding models (story 61.09).
       x-maktaba-role: admin
       operationId: deactivateCustomMLModel
       parameters:
@@ -14346,6 +14348,8 @@ paths:
           description: Custom model deactivated
         '403':
           $ref: '#/components/responses/Restricted'
+        '409':
+          description: Custom embedding deactivation unsupported (embedder_activation_unsupported, story 61.09)
   /ml/eval-runs:
     get:
       tags:

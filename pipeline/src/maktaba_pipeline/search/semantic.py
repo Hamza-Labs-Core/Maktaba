@@ -38,10 +38,8 @@ __all__ = [
     "SegmentHit",
     "SemanticUnavailable",
     "StoredVector",
-    "active_embed_model_ref",
     "batch_size",
     "embed_model",
-    "embed_model_fingerprint",
     "embed_segments",
     "get_embedder",
     "get_query_embedder",
@@ -69,65 +67,9 @@ class SemanticUnavailable(RuntimeError):
     """The ``search`` extra (sentence-transformers) is not installed."""
 
 
-def embed_model(model_override: str | None = None) -> str:
-    """The embedding model load target: ``model_override`` or ``MAKTABA_EMBED_MODEL``
-    (resolving ``custom:<slug>`` to its verified local cache directory) or the
-    multilingual e5-small default."""
-    raw = (model_override or "").strip() or os.getenv(MODEL_ENV, "").strip() or DEFAULT_EMBED_MODEL
-    if raw.startswith("custom:"):
-        from ..ml.model_import import resolve_custom_model_dir
-
-        return str(resolve_custom_model_dir(raw, kind="embedding", runtime="sentence_transformers"))
-    return raw
-
-
-def embed_model_fingerprint(model_ref_or_path: str | None = None) -> str:
-    """Portable embedding model identity for fingerprints and ``segment_embeddings.model``.
-
-    Returns ``custom:<slug>@<sha256_tree>`` for custom models (independent of the machine's
-    cache path) and the HF model id unchanged for built-in models.
-    """
-    raw = (
-        (model_ref_or_path or "").strip() or os.getenv(MODEL_ENV, "").strip() or DEFAULT_EMBED_MODEL
-    )
-    from ..ml.model_import import read_installed_model_identity
-
-    ident = read_installed_model_identity(raw, kind="embedding", runtime="sentence_transformers")
-    if ident is not None:
-        slug, sha256_tree = ident
-        return f"custom:{slug}@{sha256_tree}"
-    return raw
-
-
-async def active_embed_model_ref(db: Any | None, *, fallback_on_error: bool = False) -> str:
-    """Active embedding model ref from ``rules.search.custom_embed_model`` (falling back to
-    ``MAKTABA_EMBED_MODEL`` and :data:`DEFAULT_EMBED_MODEL`).
-
-    When ``fallback_on_error=True`` (used on the live search/embed query path), any error
-    reading ``rules.search`` falls back to the env/default model rather than breaking
-    semantic search.
-    """
-    default_ref = os.getenv(MODEL_ENV, "").strip() or DEFAULT_EMBED_MODEL
-    if db is not None and hasattr(db, "fetchrow"):
-        from ..rules import read as read_rules
-
-        try:
-            cfg, _, _ = await read_rules(db, "search")
-        except Exception as exc:  # noqa: BLE001 — query path must stay resilient to settings errors
-            if not fallback_on_error:
-                raise
-            from ..log import get_logger
-
-            get_logger().warning(
-                "active_embed_model_ref_fallback",
-                error=f"{type(exc).__name__}: {exc}",
-                fallback=default_ref,
-            )
-            return default_ref
-        custom = str(getattr(cfg, "custom_embed_model", "") or "").strip()
-        if custom:
-            return custom
-    return default_ref
+def embed_model() -> str:
+    """The embedding model: ``MAKTABA_EMBED_MODEL`` or the multilingual e5-small default."""
+    return os.getenv(MODEL_ENV, "").strip() or DEFAULT_EMBED_MODEL
 
 
 def batch_size() -> int:
@@ -202,21 +144,7 @@ class E5Embedder:
         batch: int | None = None,
         loader: Callable[[str, str], Any] | None = None,
     ) -> None:
-        raw_chosen = (
-            (model_name or "").strip() or os.getenv(MODEL_ENV, "").strip() or DEFAULT_EMBED_MODEL
-        )
-        load_path = raw_chosen
-        if raw_chosen.startswith("custom:"):
-            from ..ml.model_import import resolve_custom_model_dir
-
-            load_path = str(
-                resolve_custom_model_dir(
-                    raw_chosen, kind="embedding", runtime="sentence_transformers"
-                )
-            )
-        self.model_path = load_path
-        # Portable identity (custom:<slug>@<sha256_tree> for custom models; HF id for built-ins)
-        self.model_name = embed_model_fingerprint(raw_chosen)
+        self.model_name = model_name or embed_model()
         self._device = device
         self._batch = batch or batch_size()
         self._loader = loader
@@ -239,7 +167,7 @@ class E5Embedder:
         with self._lock:
             if self._model is None:
                 if self._loader is not None:
-                    self._model = self._loader(self.model_path, self.device)
+                    self._model = self._loader(self.model_name, self.device)
                 else:
                     try:
                         st = importlib.import_module("sentence_transformers")
@@ -248,7 +176,7 @@ class E5Embedder:
                             "sentence-transformers is not installed; install the optional "
                             "`search` extra (uv sync --extra search)"
                         ) from exc
-                    self._model = st.SentenceTransformer(self.model_path, device=self.device)
+                    self._model = st.SentenceTransformer(self.model_name, device=self.device)
         return self._model
 
     def warm(self) -> None:
@@ -282,12 +210,11 @@ _EMBEDDERS_LOCK = threading.Lock()
 
 def get_embedder(model: str | None = None) -> E5Embedder:
     """The process-wide embedder of ``model`` (loaded once, shared by stage and RPC)."""
-    raw = (model or "").strip() or os.getenv(MODEL_ENV, "").strip() or DEFAULT_EMBED_MODEL
-    key = embed_model_fingerprint(raw)
+    name = model or embed_model()
     with _EMBEDDERS_LOCK:
-        emb = _EMBEDDERS.get(key)
+        emb = _EMBEDDERS.get(name)
         if emb is None:
-            emb = _EMBEDDERS[key] = E5Embedder(raw)
+            emb = _EMBEDDERS[name] = E5Embedder(name)
         return emb
 
 
@@ -299,13 +226,12 @@ def get_query_embedder(model: str | None = None) -> E5Embedder:
     ``MAKTABA_QUERY_EMBED_DEVICE`` (default ``cpu``). One short sentence embeds in
     milliseconds on the CPU and never waits behind the index stage's GPU batches (one
     Metal user per process at a time) while a library is being indexed."""
-    raw = (model or "").strip() or os.getenv(MODEL_ENV, "").strip() or DEFAULT_EMBED_MODEL
-    key = embed_model_fingerprint(raw)
+    name = model or embed_model()
     device = os.environ.get("MAKTABA_QUERY_EMBED_DEVICE", "cpu")
     with _EMBEDDERS_LOCK:
-        emb = _QUERY_EMBEDDERS.get((key, device))
+        emb = _QUERY_EMBEDDERS.get((name, device))
         if emb is None:
-            emb = _QUERY_EMBEDDERS[(key, device)] = E5Embedder(raw, device=device)
+            emb = _QUERY_EMBEDDERS[(name, device)] = E5Embedder(name, device=device)
         return emb
 
 

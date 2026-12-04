@@ -329,7 +329,8 @@ func TestMLModelsAuthRegisterABGateActivateAndEvalRuns(t *testing.T) {
 		t.Fatalf("unexpected enqueued list: %v", enqueued)
 	}
 
-	// 8. Embedding model with force=true bypasses A/B gate and writes rules.search.custom_embed_model
+	// 8. Embedding model registers cleanly (for offline compare), but live activate/deactivate
+	// return 409 embedder_activation_unsupported pointing at story 61.09 (even with force=true).
 	embDir, embTree := makeModelBundleOnDisk(t, modelsRoot, "e5-ar-v1", "embedding", "sentence_transformers", map[string][]byte{
 		"config.json":       []byte(`{"hidden_size":384}`),
 		"model.safetensors": []byte("E5SAFE"),
@@ -346,58 +347,66 @@ func TestMLModelsAuthRegisterABGateActivateAndEvalRuns(t *testing.T) {
 	}
 	_ = json.Unmarshal(rec.Body.Bytes(), &embResp)
 
-	// Pre-populate another rules.search override to confirm activation merges and deactivation preserves it.
-	_, _ = db.Exec(`INSERT INTO app_settings (key, value) VALUES (?, '{"page_size_list":12}')`, RulesKeySearch)
-
-	rec = httptest.NewRecorder()
-	r.ServeHTTP(rec, withPrincipal(httptest.NewRequest(http.MethodPost, "/api/ml/models/"+embResp.ID+"/activate", strings.NewReader(`{"force":true}`)), admin))
-	if rec.Code != http.StatusOK {
-		t.Fatalf("force activate embedder = %d (%s), want 200", rec.Code, rec.Body.String())
+	for _, body := range []string{`{}`, `{"force":true}`} {
+		rec = httptest.NewRecorder()
+		r.ServeHTTP(rec, withPrincipal(httptest.NewRequest(http.MethodPost, "/api/ml/models/"+embResp.ID+"/activate", strings.NewReader(body)), admin))
+		if rec.Code != http.StatusConflict {
+			t.Fatalf("activate embedder (%s) = %d (%s), want 409", body, rec.Code, rec.Body.String())
+		}
+		var errResp map[string]any
+		if err := json.Unmarshal(rec.Body.Bytes(), &errResp); err != nil {
+			t.Fatalf("decode 409 body: %v", err)
+		}
+		if errResp["code"] != CodeEmbedderActivationUnsupported {
+			t.Fatalf("embedder activate error code = %v, want %q", errResp["code"], CodeEmbedderActivationUnsupported)
+		}
+		if detail, _ := errResp["detail"].(string); !strings.Contains(detail, "61.09") {
+			t.Fatalf("embedder activate detail = %q, want mention of story 61.09", detail)
+		}
 	}
-	var actEmbResp map[string]any
-	_ = json.Unmarshal(rec.Body.Bytes(), &actEmbResp)
-	if actEmbResp["reprocess_mode"] != "lazy" || actEmbResp["reprocess_scope"] != "none" {
-		t.Fatalf("activate default reprocess_mode/scope = %v/%v, want lazy/none", actEmbResp["reprocess_mode"], actEmbResp["reprocess_scope"])
-	}
-	var savedSearch string
-	if err := db.QueryRow(`SELECT value FROM app_settings WHERE key = ?`, RulesKeySearch).Scan(&savedSearch); err != nil {
-		t.Fatalf("rules.search missing: %v", err)
-	}
-	var searchObj map[string]any
-	_ = json.Unmarshal([]byte(savedSearch), &searchObj)
-	if searchObj[RulesFieldCustomEmbedModel] != "custom:e5-ar-v1" || searchObj["page_size_list"] != float64(12) {
-		t.Fatalf("rules.search = %v, want custom_embed_model=custom:e5-ar-v1 and page_size_list=12", searchObj)
-	}
-	var savedSearchVer string
-	if err := db.QueryRow(`SELECT value FROM app_settings WHERE key = 'rules_version.search'`).Scan(&savedSearchVer); err != nil {
-		t.Fatalf("rules_version.search missing after activation: %v", err)
-	}
-
-	// 8b. Deactivate embedding model -> resets custom_embed_model while preserving page_size_list
 	rec = httptest.NewRecorder()
 	r.ServeHTTP(rec, withPrincipal(httptest.NewRequest(http.MethodPost, "/api/ml/models/"+embResp.ID+"/deactivate", nil), admin))
+	if rec.Code != http.StatusConflict {
+		t.Fatalf("deactivate embedder = %d (%s), want 409", rec.Code, rec.Body.String())
+	}
+	var embDeactErr map[string]any
+	_ = json.Unmarshal(rec.Body.Bytes(), &embDeactErr)
+	if embDeactErr["code"] != CodeEmbedderActivationUnsupported {
+		t.Fatalf("embedder deactivate error code = %v, want %q", embDeactErr["code"], CodeEmbedderActivationUnsupported)
+	}
+	var embStatus string
+	if err := db.QueryRow(`SELECT status FROM custom_models WHERE id = ?`, embResp.ID).Scan(&embStatus); err != nil {
+		t.Fatalf("query embedder status: %v", err)
+	}
+	if embStatus != "imported" {
+		t.Fatalf("embedder status changed to %q, want imported", embStatus)
+	}
+
+	// 8b. Deactivate active STT model -> resets rules.transcription.custom_model while preserving relisten_tries
+	rec = httptest.NewRecorder()
+	r.ServeHTTP(rec, withPrincipal(httptest.NewRequest(http.MethodPost, "/api/ml/models/"+regResp.ID+"/deactivate", nil), admin))
 	if rec.Code != http.StatusOK {
-		t.Fatalf("deactivate embedder = %d (%s), want 200", rec.Code, rec.Body.String())
+		t.Fatalf("deactivate STT = %d (%s), want 200", rec.Code, rec.Body.String())
 	}
 	var deactResp map[string]any
 	_ = json.Unmarshal(rec.Body.Bytes(), &deactResp)
 	if deactResp["deactivated"] != true || deactResp["status"] != "evaluated" {
 		t.Fatalf("deactivate response = %v, want deactivated=true status=evaluated", deactResp)
 	}
-	if err := db.QueryRow(`SELECT value FROM app_settings WHERE key = ?`, RulesKeySearch).Scan(&savedSearch); err != nil {
-		t.Fatalf("rules.search missing after deactivate: %v", err)
+	if err := db.QueryRow(`SELECT value FROM app_settings WHERE key = ?`, RulesKeyTranscription).Scan(&savedSetting); err != nil {
+		t.Fatalf("rules.transcription missing after deactivate: %v", err)
 	}
-	searchObj = map[string]any{}
-	_ = json.Unmarshal([]byte(savedSearch), &searchObj)
-	if _, stillSet := searchObj[RulesFieldCustomEmbedModel]; stillSet {
-		t.Fatalf("rules.search.custom_embed_model still present after deactivate: %v", searchObj)
+	rulesObj = map[string]any{}
+	_ = json.Unmarshal([]byte(savedSetting), &rulesObj)
+	if _, stillSet := rulesObj[RulesFieldCustomSTTModel]; stillSet {
+		t.Fatalf("rules.transcription.custom_model still present after deactivate: %v", rulesObj)
 	}
-	if searchObj["page_size_list"] != float64(12) {
-		t.Fatalf("rules.search.page_size_list lost after deactivate: %v", searchObj)
+	if rulesObj["relisten_tries"] != float64(8) {
+		t.Fatalf("rules.transcription.relisten_tries lost after deactivate: %v", rulesObj)
 	}
 	// Second deactivate is idempotent
 	rec = httptest.NewRecorder()
-	r.ServeHTTP(rec, withPrincipal(httptest.NewRequest(http.MethodPost, "/api/ml/models/"+embResp.ID+"/deactivate", nil), admin))
+	r.ServeHTTP(rec, withPrincipal(httptest.NewRequest(http.MethodPost, "/api/ml/models/"+regResp.ID+"/deactivate", nil), admin))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("repeat deactivate = %d, want 200", rec.Code)
 	}
@@ -406,17 +415,25 @@ func TestMLModelsAuthRegisterABGateActivateAndEvalRuns(t *testing.T) {
 		t.Fatalf("repeat deactivate should report deactivated=false, got %v", deactResp)
 	}
 
-	// 8c. Corrupted rules.search JSON must fail activation rather than silently wiping rules.search
-	_, _ = db.Exec(`UPDATE app_settings SET value = '{not-valid-json' WHERE key = ?`, RulesKeySearch)
+	// 8c. Corrupted rules.transcription JSON must fail activation rather than silently wiping rules.transcription
+	_, _ = db.Exec(`UPDATE app_settings SET value = '{not-valid-json' WHERE key = ?`, RulesKeyTranscription)
 	rec = httptest.NewRecorder()
-	r.ServeHTTP(rec, withPrincipal(httptest.NewRequest(http.MethodPost, "/api/ml/models/"+embResp.ID+"/activate", strings.NewReader(`{"force":true}`)), admin))
+	r.ServeHTTP(rec, withPrincipal(httptest.NewRequest(http.MethodPost, "/api/ml/models/"+regResp.ID+"/activate", strings.NewReader(`{"force":true}`)), admin))
 	if rec.Code != http.StatusInternalServerError {
-		t.Fatalf("activate over corrupted rules.search = %d (%s), want 500", rec.Code, rec.Body.String())
+		t.Fatalf("activate over corrupted rules.transcription = %d (%s), want 500", rec.Code, rec.Body.String())
 	}
 	var rawAfter string
-	_ = db.QueryRow(`SELECT value FROM app_settings WHERE key = ?`, RulesKeySearch).Scan(&rawAfter)
+	_ = db.QueryRow(`SELECT value FROM app_settings WHERE key = ?`, RulesKeyTranscription).Scan(&rawAfter)
 	if rawAfter != "{not-valid-json" {
-		t.Fatalf("corrupted rules.search was overwritten: %q", rawAfter)
+		t.Fatalf("corrupted rules.transcription was overwritten: %q", rawAfter)
+	}
+
+	// Restore valid rules.transcription and re-activate STT so list assertion checks active state
+	_, _ = db.Exec(`UPDATE app_settings SET value = '{"relisten_tries":8}' WHERE key = ?`, RulesKeyTranscription)
+	rec = httptest.NewRecorder()
+	r.ServeHTTP(rec, withPrincipal(httptest.NewRequest(http.MethodPost, "/api/ml/models/"+regResp.ID+"/activate", strings.NewReader(`{}`)), admin))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("re-activate STT = %d (%s), want 200", rec.Code, rec.Body.String())
 	}
 
 	// 9. List models & eval runs against real 0242 columns

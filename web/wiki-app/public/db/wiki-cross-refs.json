@@ -3,7 +3,7 @@
   "generated_for": "Maktaba",
   "totals": {
     "epics": 61,
-    "stories": 760,
+    "stories": 761,
     "plans": 373,
     "diagrams": 14,
     "mockups": 63
@@ -8016,6 +8016,15 @@
       "slug": "model-import-ab",
       "title": "Model import back, custom model resolver, A/B comparison & safe switchover",
       "story_file": "specs/epics/61-speech-search-training/story-61-08-model-import-ab.md",
+      "plan_files": []
+    },
+    {
+      "id": "61.09",
+      "epic": 61,
+      "num": "09",
+      "slug": "embedder-rollout",
+      "title": "Safe zero-drop custom embedder rollout via side table",
+      "story_file": "specs/epics/61-speech-search-training/story-61-09-embedder-rollout.md",
       "plan_files": []
     }
   ],

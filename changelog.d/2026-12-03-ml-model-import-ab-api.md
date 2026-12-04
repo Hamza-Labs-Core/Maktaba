@@ -1,13 +1,13 @@
 ### Added
 
-- **Custom model import, pipeline activation wiring, A/B eval gate, and `/api/ml/*` admin API.**
-  Added `maktaba-pipeline ml import-model` (safetensors-only verification, `embedding_dim == 384`
-  enforcement, atomic swap, active-slug overwrite protection) and `maktaba-pipeline ml compare`,
-  wired `rules.transcription.custom_model` and `rules.search.custom_embed_model` end to end with
-  portable model fingerprints (`custom:<slug>` for STT across MLX/CT2 and
-  `custom:<slug>@<sha256_tree>` for embedders), keyed `segment_embeddings` by `(segment_id, model)`
-  with cached rollout cutover resolution and post-cutover old-model pruning so videos stay
-  searchable throughout an embedder rollout, added graceful fallback/deferral when a custom model
-  is absent on a worker or search settings cannot be read, bounded eval-sampler voiceprint lookups
-  to pass-2 batches, and added on-disk verified registration, A/B-gated activation with explicit
-  lazy `reprocess_mode`, and `/api/ml/models/{id}/deactivate` using the normal rules write path.
+- **Custom model import, STT activation wiring, offline A/B eval, and `/api/ml/*` admin API.**
+  Added `maktaba-pipeline ml import-model` for both speech-to-text and embedding models
+  (safetensors-only verification, `embedding_dim == 384` enforcement, atomic swap, active-slug
+  overwrite protection) and `maktaba-pipeline ml compare` (ASR and offline embedder retrieval A/B
+  evaluation persisted to `eval_runs`), wired `rules.transcription.custom_model` end to end with
+  portable `custom:<slug>` STT fingerprints across MLX and CTranslate2 workers (declining
+  placement and deferring claimed jobs via `JobDeferred` when a worker lacks the model), bounded
+  eval-sampler voiceprint lookups to pass-2 batches, and added `/api/ml/*` admin endpoints with
+  on-disk verified registration, A/B-gated STT activation (explicit lazy `reprocess_mode`) and
+  deactivation via `rules.PatchInTx` (embedder live activation returns `409
+  embedder_activation_unsupported`, deferred to story 61.09's side-table rollout).
