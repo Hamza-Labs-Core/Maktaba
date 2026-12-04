@@ -74,6 +74,8 @@ _pipeline: &pipeline
   # the plugin SDK and Maktaba's first-party plugins ride in the pipeline's wheel
   - 'plugins/**'
   - 'tools/plugins/**'
+  # Colab training notebooks & validator (Epic 61, story 61.07)
+  - 'tools/ml/**'
   # the packaging files and docs its tests check
   - 'deploy/packaging/**'
   # test_help_coverage reads the web's help pages
