@@ -65,3 +65,4 @@ older epics, a story file and a plan file per story. The number is the order the
 | 58 | [Apps for the TVs Maktaba does not reach yet: Fire TV, Google Cast, Samsung, LG and Roku](58-smart-tv-platforms/README.md) |
 | 59 | [Maktaba on a NAS: Synology, TrueNAS and the rest](59-nas/README.md) |
 | 60 | [maktaba.tv, the website households find Maktaba on](60-website/README.md) |
+| 61 | [Speech & Search Model Training Pipeline](61-speech-search-training/README.md) |
