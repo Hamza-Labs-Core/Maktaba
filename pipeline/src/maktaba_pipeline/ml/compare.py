@@ -100,7 +100,7 @@ def compare_embedders_ab(
     baseline_embedder: Any,
     candidate_embedder: Any,
 ) -> ABRunRecord:
-    """Evaluate baseline and candidate embedders offline on ``benchmark`` and return an ABRunRecord."""
+    """Evaluate baseline and candidate embedders offline on ``benchmark``."""
     base_rep = evaluate_retrieval(benchmark, _resolve_embedder_arg(baseline_embedder))
     cand_rep = evaluate_retrieval(benchmark, _resolve_embedder_arg(candidate_embedder))
     comp: RetrievalComparison = compare_retrieval(base_rep, cand_rep)

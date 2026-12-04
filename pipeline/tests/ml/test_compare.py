@@ -100,7 +100,10 @@ def test_compare_embedders_resolves_custom_slug_offline(
                 "runtime": "sentence_transformers",
                 "embedding_dim": 384,
                 "files": {
-                    "config.json": {"sha256": hashlib.sha256(cfg).hexdigest(), "size_bytes": len(cfg)},
+                    "config.json": {
+                        "sha256": hashlib.sha256(cfg).hexdigest(),
+                        "size_bytes": len(cfg),
+                    },
                     "model.safetensors": {
                         "sha256": hashlib.sha256(weights).hexdigest(),
                         "size_bytes": len(weights),
