@@ -1,7 +1,6 @@
 package searchindex
 
 import (
-	"context"
 	"database/sql"
 	"os"
 	"path/filepath"
@@ -49,61 +48,59 @@ func TestSlot0243OnSQLite(t *testing.T) {
 	run(t, db, "0243 up again", stripIfNotExists(up))
 }
 
-func TestSlot0243UpDownAndEnsureSimilarOnPostgres(t *testing.T) {
+func TestSlot0243And0244UpDownOnPostgres(t *testing.T) {
 	db, _ := clustertest.ScratchDB(t)
-	ctx := context.Background()
 
-	// Column and index exist after migrate up.
+	// Slot 0243: column and index exist after migrate up; no automatic GIN index on transcript_segments.
 	if !scalar[bool](t, db, `SELECT EXISTS (SELECT 1 FROM information_schema.columns
 		WHERE table_schema = 'public' AND table_name = 'transcript_edits' AND column_name = 'batch_seq')`) {
 		t.Fatal("transcript_edits.batch_seq missing after migration")
 	}
-	if !scalar[bool](t, db, `SELECT to_regprocedure('public.maktaba_similar_index_statements()') IS NOT NULL`) {
-		t.Fatal("maktaba_similar_index_statements missing after migration")
+	if scalar[bool](t, db, `SELECT to_regprocedure('public.maktaba_similar_index_statements()') IS NOT NULL`) {
+		t.Fatal("maktaba_similar_index_statements must not exist")
 	}
 
-	// EnsureSimilar builds transcript_segments_norm_tsv_idx CONCURRENTLY, is idempotent,
-	// and recovers from an invalid partial index.
-	ran, err := EnsureSimilar(ctx, db)
-	if err != nil || len(ran) != 1 || !strings.HasPrefix(ran[0], "CREATE INDEX CONCURRENTLY IF NOT EXISTS transcript_segments_norm_tsv_idx") {
-		t.Fatalf("EnsureSimilar = %q (%v)", ran, err)
-	}
-	ready, err := SimilarReady(ctx, db)
-	if err != nil || !ready {
-		t.Fatalf("SimilarReady = %v (%v)", ready, err)
-	}
-	if ran2, err := EnsureSimilar(ctx, db); err != nil || len(ran2) != 0 {
-		t.Fatalf("second EnsureSimilar = %q (%v)", ran2, err)
-	}
-	// Simulate an interrupted CONCURRENTLY build (indisvalid=false).
-	if _, err := db.Exec(`UPDATE pg_index SET indisvalid = false WHERE indexrelid = 'public.transcript_segments_norm_tsv_idx'::regclass`); err != nil {
-		t.Fatal(err)
-	}
-	ran3, err := EnsureSimilar(ctx, db)
-	if err != nil || len(ran3) != 2 || !strings.HasPrefix(ran3[0], "DROP INDEX CONCURRENTLY IF EXISTS public.transcript_segments_norm_tsv_idx") {
-		t.Fatalf("EnsureSimilar recovery = %q (%v)", ran3, err)
-	}
-
-	// Down cleanly removes function, indexes, and column; Up restores idempotently.
-	up, down := gooseStatements(t, "0243_review_similar_and_batch_seq.sql")
-	run(t, db, "0243 down", down)
+	// Slot 0243 Down cleanly removes index and column; Up restores idempotently.
+	up243, down243 := gooseStatements(t, "0243_review_similar_and_batch_seq.sql")
+	run(t, db, "0243 down", down243)
 	if scalar[bool](t, db, `SELECT EXISTS (SELECT 1 FROM information_schema.columns
 		WHERE table_schema = 'public' AND table_name = 'transcript_edits' AND column_name = 'batch_seq')`) {
 		t.Fatal("batch_seq still present after down")
 	}
-	if scalar[bool](t, db, `SELECT to_regclass('public.transcript_segments_norm_tsv_idx') IS NOT NULL`) {
-		t.Fatal("transcript_segments_norm_tsv_idx still present after down")
+	run(t, db, "0243 up again", up243)
+	run(t, db, "0243 up twice", up243)
+
+	// Slot 0244: maktaba_fp_transcription has SELECT on speakers, SELECT+UPDATE (not INSERT/DELETE)
+	// on correction_rules.
+	if scalar[bool](t, db, `SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'maktaba_fp_transcription')`) {
+		for _, tc := range []struct {
+			table, priv string
+			want        bool
+		}{
+			{"speakers", "SELECT", true},
+			{"speakers", "INSERT", false},
+			{"correction_rules", "SELECT", true},
+			{"correction_rules", "UPDATE", true},
+			{"correction_rules", "INSERT", false},
+			{"correction_rules", "DELETE", false},
+		} {
+			got := scalar[bool](t, db, `SELECT has_table_privilege('maktaba_fp_transcription', $1, $2)`, tc.table, tc.priv)
+			if got != tc.want {
+				t.Errorf("maktaba_fp_transcription %s on %s = %v, want %v", tc.priv, tc.table, got, tc.want)
+			}
+		}
 	}
-	run(t, db, "0243 up again", up)
-	run(t, db, "0243 up twice", up)
 }
 
-func TestManifestListsSlot0243(t *testing.T) {
+func TestManifestListsSlots0243And0244(t *testing.T) {
 	raw, err := os.ReadFile(filepath.Join(migrationsDir(t), "MANIFEST.md"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(string(raw), "| `0243` | `0243_review_similar_and_batch_seq.sql` |") {
 		t.Fatal("MANIFEST.md does not list slot 0243")
+	}
+	if !strings.Contains(string(raw), "| `0244` | `0244_fp_roles.sql` |") {
+		t.Fatal("MANIFEST.md does not list slot 0244")
 	}
 }

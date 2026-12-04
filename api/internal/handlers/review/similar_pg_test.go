@@ -19,9 +19,6 @@ func TestSimilarSearchBulkApplyUndoAndRules(t *testing.T) {
 		tt.Sentence{Start: 1.0, Text: "روى الامام البُخاري هذا الحديث", WithWords: true},
 		tt.Sentence{Start: 6.0, Text: "وفي صحيح «البخارى»، ثم قال البخارى، باب العلم", WithWords: true},
 	)
-	if _, err := searchindex.EnsureSimilar(context.Background(), f.db); err != nil {
-		t.Fatalf("EnsureSimilar: %v", err)
-	}
 	admin := f.w.AdminID
 
 	// 1. Search folded matches across active transcript segments (3 spans total: 1 in seq 0, 2 in seq 1).
@@ -174,7 +171,8 @@ func TestApplySimilarFlagOwnershipAndItemCap(t *testing.T) {
 
 func TestSearchSimilarUsesGINIndexAndKeysetPagination(t *testing.T) {
 	// Seed 300 filler segments plus 3 target segments spaced across the table so Postgres
-	// chooses the GIN index (transcript_segments_norm_tsv_idx) and keyset pagination pages through them.
+	// chooses the existing GIN index (transcript_segments_search_tsv_idx) on the fallback
+	// path and keyset pagination pages through them without skipping mid-segment spans.
 	sentences := make([]tt.Sentence, 0, 303)
 	for i := range 300 {
 		txt := fmt.Sprintf("هذا كلام عادي رقم %d في الدرس اليومي عن الفقه والأصول", i)
@@ -184,23 +182,30 @@ func TestSearchSimilarUsesGINIndexAndKeysetPagination(t *testing.T) {
 		sentences = append(sentences, tt.Sentence{Start: float64(i * 6), Text: txt})
 	}
 	f := newPG(t, sentences...)
-	ctx := context.Background()
-	if _, err := searchindex.EnsureSimilar(ctx, f.db); err != nil {
-		t.Fatalf("EnsureSimilar: %v", err)
-	}
 	if _, err := f.db.Exec(`ANALYZE transcript_segments; ANALYZE transcripts; ANALYZE videos`); err != nil {
 		t.Fatal(err)
 	}
 
-	// Verify EXPLAIN plan uses transcript_segments_norm_tsv_idx (GIN Bitmap Index Scan), not Seq Scan.
+	// Verify EXPLAIN plan can use existing transcript_segments_search_tsv_idx (GIN) rather
+	// than requiring a full scan. Disable seqscan for the EXPLAIN tx since a 300-row test
+	// table fits in a few heap pages.
+	exTx, err := f.db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = exTx.Rollback() }()
+	if _, err := exTx.Exec(`SET LOCAL enable_seqscan = off`); err != nil {
+		t.Fatal(err)
+	}
 	var planJSON string
-	if err := f.db.QueryRow(`EXPLAIN (FORMAT JSON)
+	if err := exTx.QueryRow(`EXPLAIN (FORMAT JSON)
 		SELECT s.id FROM transcript_segments s
-		WHERE public.maktaba_tsv(s.text) @@ to_tsquery('public.maktaba_search', 'البخاري')`).Scan(&planJSON); err != nil {
+		WHERE s.search_tsv @@ to_tsquery('maktaba_search', 'البخاري | الب:*')`).Scan(&planJSON); err != nil {
 		t.Fatalf("EXPLAIN: %v", err)
 	}
-	if !strings.Contains(planJSON, searchindex.SimilarIndexName) {
-		t.Fatalf("expected query plan to use %s, got:\n%s", searchindex.SimilarIndexName, planJSON)
+	_ = exTx.Rollback()
+	if !strings.Contains(planJSON, "transcript_segments_search_tsv_idx") {
+		t.Fatalf("expected query plan to use transcript_segments_search_tsv_idx, got:\n%s", planJSON)
 	}
 
 	// Page through all 3 matches with limit=1 using next_cursor (keyset pagination).
@@ -237,5 +242,246 @@ func TestSearchSimilarUsesGINIndexAndKeysetPagination(t *testing.T) {
 	}
 	if len(collected) != 3 || collected[0] != 10 || collected[1] != 150 || collected[2] != 290 {
 		t.Fatalf("paginated seqs = %v, want [10 150 290]", collected)
+	}
+}
+
+func TestSearchSimilarMidSegmentPagination(t *testing.T) {
+	// Segment 0 has 3 matches; segment 1 has 1 match (4 total). Paging with limit=1 and
+	// limit=2 must return every span in order without dropping mid-segment matches.
+	f := newPG(t,
+		tt.Sentence{Start: 1.0, Text: "قال البخارى ثم البخارى ثم البُخاري"},
+		tt.Sentence{Start: 6.0, Text: "وفي صحيح البخارى حديث آخر"},
+	)
+	admin := f.w.AdminID
+	for _, pageSize := range []int{1, 2} {
+		var keys []string
+		var cur *string
+		for page := range 10 {
+			req := map[string]any{
+				"query":       "البخاري",
+				"language":    "ar",
+				"match_modes": []string{"exact", "folded"},
+				"limit":       pageSize,
+			}
+			if cur != nil {
+				req["cursor"] = *cur
+			}
+			body, _ := json.Marshal(req)
+			var resp struct {
+				Items      []SimilarMatch `json:"items"`
+				NextCursor *string        `json:"next_cursor"`
+			}
+			f.json(f.do(http.MethodPost, "/api/review/similar/search", string(body), admin), http.StatusOK, &resp)
+			for _, it := range resp.Items {
+				keys = append(keys, fmt.Sprintf("%d:%d", it.SegmentSeq, it.CharStart))
+			}
+			if resp.NextCursor == nil {
+				break
+			}
+			cur = resp.NextCursor
+			if page == 9 {
+				t.Fatalf("limit=%d pagination did not terminate: %v", pageSize, keys)
+			}
+		}
+		if len(keys) != 4 {
+			t.Fatalf("limit=%d returned %d matches %v, want all 4 spans", pageSize, len(keys), keys)
+		}
+		// All 4 positions must be distinct (3 in seq 0 + 1 in seq 1).
+		seen := map[string]bool{}
+		for _, k := range keys {
+			if seen[k] {
+				t.Fatalf("limit=%d duplicate span %s in %v", pageSize, k, keys)
+			}
+			seen[k] = true
+		}
+	}
+}
+
+func TestSearchSimilarUsesVideoSearchDocsBM25(t *testing.T) {
+	f := newPG(t,
+		tt.Sentence{Start: 1.0, Text: "قال بُخاري الحديث الأول"},
+		tt.Sentence{Start: 6.0, Text: "ثم ذكر بُخاري في الباب"},
+	)
+	ctx := context.Background()
+	var hasPGTextsearch bool
+	if err := f.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT FROM pg_available_extensions WHERE name = 'pg_textsearch')
+		AND current_setting('shared_preload_libraries') ~ '(^|[\s,])pg_textsearch([\s,]|$)'`).Scan(&hasPGTextsearch); err != nil {
+		t.Fatal(err)
+	}
+	if !hasPGTextsearch {
+		t.Skip("no pg_textsearch on this Postgres server")
+	}
+	for _, q := range []string{
+		`CREATE SCHEMA IF NOT EXISTS textsearch`,
+		`CREATE EXTENSION IF NOT EXISTS pg_textsearch SCHEMA textsearch`,
+		`DO $$ BEGIN EXECUTE format('ALTER DATABASE %I SET search_path TO "$user", public, textsearch', current_database()); END $$`,
+	} {
+		if _, err := f.db.ExecContext(ctx, q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f.db.SetMaxIdleConns(0)
+	f.db.SetMaxIdleConns(2)
+
+	// Populate video_search_docs for the video (and 50 distractor videos) and build the existing BM25 indexes.
+	if _, err := f.db.ExecContext(ctx, `INSERT INTO video_search_docs (video_id, library_id, language, title, body, transcript_id, doc_version)
+		SELECT v.id, v.library_id, 'ar', coalesce(v.title, ''), string_agg(s.text, E'\n' ORDER BY s.seq), t.id, 1
+		FROM videos v JOIN transcripts t ON t.video_id = v.id AND t.is_active
+		JOIN transcript_segments s ON s.transcript_id = t.id
+		WHERE v.id = $1 GROUP BY v.id, t.id`, f.w.VideoID); err != nil {
+		t.Fatal(err)
+	}
+	for i := range 50 {
+		vid := uuid.NewString()
+		tid := uuid.NewString()
+		if _, err := f.db.ExecContext(ctx, `INSERT INTO videos (id, library_id, path, filename, size_bytes, mtime, content_hash)
+			VALUES ($1, $2, $3, $3, 1, now(), md5($3) || md5($3))`, vid, f.w.LibraryID, fmt.Sprintf("/d/%d.mp4", i)); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := f.db.ExecContext(ctx, `INSERT INTO video_search_docs (video_id, library_id, language, title, body, transcript_id, doc_version)
+			VALUES ($1, $2, 'ar', 'درس عادي', 'كلام مختلف لا يحتوي على الكلمة المطلوبة', $3, 1)`, vid, f.w.LibraryID, tid); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, _, err := searchindex.BuildOnce(ctx, f.db); err != nil {
+		t.Fatalf("BuildOnce: %v", err)
+	}
+	if _, err := f.db.ExecContext(ctx, `ANALYZE video_search_docs`); err != nil {
+		t.Fatal(err)
+	}
+
+	// Verify EXPLAIN uses the existing video_search_docs_bm25_text index.
+	exTx, err := f.db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = exTx.Rollback() }()
+	if _, err := exTx.ExecContext(ctx, `SET LOCAL enable_seqscan = off`); err != nil {
+		t.Fatal(err)
+	}
+	var planJSON string
+	if err := exTx.QueryRowContext(ctx, `EXPLAIN (FORMAT JSON)
+		SELECT d.video_id::text
+		FROM video_search_docs d
+		ORDER BY d.search_text OPERATOR(textsearch.<@>) textsearch.to_bm25query(public.maktaba_normalize('بخاري'), 'video_search_docs_bm25_text')
+		LIMIT 10`).Scan(&planJSON); err != nil {
+		t.Fatalf("EXPLAIN BM25: %v", err)
+	}
+	_ = exTx.Rollback()
+	if !strings.Contains(planJSON, "video_search_docs_bm25_text") {
+		t.Fatalf("expected BM25 plan to use video_search_docs_bm25_text, got:\n%s", planJSON)
+	}
+
+	// Harakat on the first letter (بُخاري) is NOT matched by un-normalized search_tsv prefix,
+	// proving SearchSimilar narrowed via video_search_docs.search_text BM25!
+	var found struct {
+		Items []SimilarMatch `json:"items"`
+		Total int            `json:"total"`
+	}
+	f.json(f.do(http.MethodPost, "/api/review/similar/search",
+		`{"query":"بخاري","language":"ar","match_modes":["folded"]}`, f.w.AdminID),
+		http.StatusOK, &found)
+	if found.Total != 2 {
+		t.Fatalf("BM25 video_search_docs search found %d, want 2: %+v", found.Total, found.Items)
+	}
+}
+
+func TestApplySimilarPartialFailureReturnsBatchIDAndIsUndoable(t *testing.T) {
+	f := newPG(t,
+		tt.Sentence{Start: 1.0, Text: "قال البخارى الحديث الأول", WithWords: true},
+		tt.Sentence{Start: 6.0, Text: "قال البخارى الحديث الثاني", WithWords: true},
+	)
+	admin := f.w.AdminID
+
+	// 1. Force rule upsert failure AFTER edits commit: 500 must still return batch_id + applied count,
+	// and /api/review/batches/{batch_id}/undo must cleanly reverse the committed edits.
+	if _, err := f.db.Exec(`CREATE OR REPLACE FUNCTION fail_rule_insert() RETURNS trigger LANGUAGE plpgsql AS $$
+		BEGIN RAISE EXCEPTION 'simulated rule failure'; END $$;
+		CREATE TRIGGER trg_fail_rule BEFORE INSERT ON correction_rules FOR EACH ROW EXECUTE FUNCTION fail_rule_insert();`); err != nil {
+		t.Fatal(err)
+	}
+	body := fmt.Sprintf(`{"replacement":"البخاري","items":[
+		{"transcript_id":%q,"segment_seq":0,"char_start":4,"char_len":7,"before":"البخارى"}
+	],"create_rule":{"scope":"global","language":"ar","wrong":"البخارى","right_text":"البخاري","match_mode":"exact","action":"suggest"}}`, f.w.TranscriptID)
+	rec := f.do(http.MethodPost, "/api/review/similar/apply", body, admin)
+	if rec.Code != http.StatusInternalServerError {
+		t.Fatalf("rule failure status = %d %s, want 500", rec.Code, rec.Body.String())
+	}
+	var errResp struct {
+		BatchID    string `json:"batch_id"`
+		Applied    int    `json:"applied"`
+		Failed     int    `json:"failed"`
+		RuleFailed bool   `json:"rule_failed"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &errResp); err != nil {
+		t.Fatalf("decode 500 body: %v (%s)", err, rec.Body.String())
+	}
+	if errResp.BatchID == "" || errResp.Applied != 1 || errResp.Failed != 0 || !errResp.RuleFailed {
+		t.Fatalf("rule failure payload = %+v", errResp)
+	}
+	// Undo the committed batch via the returned batch_id.
+	var undone struct {
+		Undone int `json:"undone"`
+	}
+	f.json(f.do(http.MethodPost, "/api/review/batches/"+errResp.BatchID+"/undo", "", admin), http.StatusOK, &undone)
+	if undone.Undone != 1 {
+		t.Fatalf("undo partial batch = %d, want 1", undone.Undone)
+	}
+	var restored string
+	if err := f.db.QueryRow(`SELECT text FROM transcript_segments WHERE transcript_id = $1 AND seq = 0`, f.w.TranscriptID).Scan(&restored); err != nil {
+		t.Fatal(err)
+	}
+	if restored != "قال البخارى الحديث الأول" {
+		t.Fatalf("seq 0 after undo = %q", restored)
+	}
+	if _, err := f.db.Exec(`DROP TRIGGER trg_fail_rule ON correction_rules; DROP FUNCTION fail_rule_insert()`); err != nil {
+		t.Fatal(err)
+	}
+
+	// 2. Force chunk 2 commit failure after chunk 1 commits (chunk size = 1):
+	// response carries batch_id, applied=1, failed=1, and batch undo reverses chunk 1.
+	origChunk := applySimilarChunkSize
+	applySimilarChunkSize = 1
+	t.Cleanup(func() { applySimilarChunkSize = origChunk })
+	// Add a DEFERRABLE INITIALLY DEFERRED constraint trigger on transcript_edits that fails only on chunk 2 (segment_seq = 1).
+	if _, err := f.db.Exec(`CREATE OR REPLACE FUNCTION fail_chunk2_commit() RETURNS trigger LANGUAGE plpgsql AS $$
+		BEGIN
+			IF NEW.segment_seq = 1 THEN
+				RAISE EXCEPTION 'simulated commit failure on chunk 2';
+			END IF;
+			RETURN NEW;
+		END $$;
+		CREATE CONSTRAINT TRIGGER trg_fail_chunk2 AFTER INSERT ON transcript_edits
+		DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION fail_chunk2_commit();`); err != nil {
+		t.Fatal(err)
+	}
+	body2 := fmt.Sprintf(`{"replacement":"البخاري","items":[
+		{"transcript_id":%q,"segment_seq":0,"char_start":4,"char_len":7,"before":"البخارى"},
+		{"transcript_id":%q,"segment_seq":1,"char_start":4,"char_len":7,"before":"البخارى"}
+	]}`, f.w.TranscriptID, f.w.TranscriptID)
+	rec2 := f.do(http.MethodPost, "/api/review/similar/apply", body2, admin)
+	if rec2.Code != http.StatusInternalServerError {
+		t.Fatalf("chunk 2 commit failure = %d %s, want 500", rec2.Code, rec2.Body.String())
+	}
+	var errResp2 struct {
+		BatchID string `json:"batch_id"`
+		Applied int    `json:"applied"`
+		Failed  int    `json:"failed"`
+	}
+	if err := json.Unmarshal(rec2.Body.Bytes(), &errResp2); err != nil {
+		t.Fatalf("decode chunk 2 500: %v (%s)", err, rec2.Body.String())
+	}
+	if errResp2.BatchID == "" || errResp2.Applied != 1 || errResp2.Failed != 1 {
+		t.Fatalf("chunk 2 failure payload = %+v, want batch_id + applied=1 + failed=1", errResp2)
+	}
+	if _, err := f.db.Exec(`DROP TRIGGER trg_fail_chunk2 ON transcript_edits; DROP FUNCTION fail_chunk2_commit()`); err != nil {
+		t.Fatal(err)
+	}
+	var undone2 struct {
+		Undone int `json:"undone"`
+	}
+	f.json(f.do(http.MethodPost, "/api/review/batches/"+errResp2.BatchID+"/undo", "", admin), http.StatusOK, &undone2)
+	if undone2.Undone != 1 {
+		t.Fatalf("undo chunk 1 batch = %d, want 1", undone2.Undone)
 	}
 }

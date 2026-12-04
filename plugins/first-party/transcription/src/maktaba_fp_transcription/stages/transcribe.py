@@ -1472,20 +1472,33 @@ async def carry_over_edits(db: Any, video_id: Any, new_tid: Any) -> None:
 
 async def apply_correction_rules(db: Any, video_id: Any, new_tid: Any, language: str) -> None:
     """Apply learned correction rules to ``new_tid`` after :func:`carry_over_edits` inside
-    the transcript commit transaction (Epic 61, story 61.03)."""
+    a savepoint of the transcript commit transaction (Epic 61, story 61.03).
+
+    A rules failure rolls back only its savepoint and logs a warning so it never aborts or
+    poisons the surrounding transcript commit transaction.
+    """
     from maktaba_pipeline.transcript.rules import apply_rules
 
-    vid = await db.fetchrow("SELECT library_id FROM videos WHERE id = $1", uid(video_id))
-    if vid is None:
-        return
-    spks = await db.fetch("SELECT id FROM speakers WHERE video_id = $1", uid(video_id))
-    await apply_rules(
-        db,
-        new_tid,
-        library_id=vid["library_id"],
-        speaker_ids=[r["id"] for r in spks],
-        language=language or "ar",
-    )
+    try:
+        async with db.transaction():
+            vid = await db.fetchrow("SELECT library_id FROM videos WHERE id = $1", uid(video_id))
+            if vid is None:
+                return
+            spks = await db.fetch("SELECT id FROM speakers WHERE video_id = $1", uid(video_id))
+            await apply_rules(
+                db,
+                new_tid,
+                library_id=vid["library_id"],
+                speaker_ids=[r["id"] for r in spks],
+                language=language or "ar",
+            )
+    except Exception as exc:  # noqa: BLE001 - rules must not abort transcript commit
+        _log.warning(
+            "correction_rules.skipped",
+            video_id=str(video_id),
+            transcript_id=str(new_tid),
+            error=f"{type(exc).__name__}: {exc}",
+        )
 
 
 async def _first_audio_track(db: Any, video_id: Any) -> int:

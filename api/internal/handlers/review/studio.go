@@ -697,13 +697,32 @@ func (h *Handler) UndoEvalItem(w http.ResponseWriter, r *http.Request) {
 	}
 	editDelta := 0
 	undoneEditID := ""
+	editUndoSkipped := ""
 	if lastEditID.Valid && lastEditID.String != "" {
-		if err := transcript.Undo(ctx, tx, lastEditID.String); err != nil {
-			writeEditErr(w, r, err)
+		if _, err := tx.ExecContext(ctx, "SAVEPOINT sp_eval_undo"); err != nil {
+			httperror.Write(w, r, httperror.Internal("savepoint").Wrap(err))
 			return
 		}
-		editDelta = 1
-		undoneEditID = lastEditID.String
+		if err := transcript.Undo(ctx, tx, lastEditID.String); err != nil {
+			if errors.Is(err, transcript.ErrNotActive) ||
+				errors.Is(err, transcript.ErrChangedSince) ||
+				errors.Is(err, transcript.ErrUndone) ||
+				errors.Is(err, transcript.ErrNotFound) {
+				if _, rbErr := tx.ExecContext(ctx, "ROLLBACK TO SAVEPOINT sp_eval_undo"); rbErr != nil {
+					httperror.Write(w, r, httperror.Internal("rollback savepoint").Wrap(rbErr))
+					return
+				}
+				_, _ = tx.ExecContext(ctx, "RELEASE SAVEPOINT sp_eval_undo")
+				editUndoSkipped = err.Error()
+			} else {
+				writeEditErr(w, r, err)
+				return
+			}
+		} else {
+			_, _ = tx.ExecContext(ctx, "RELEASE SAVEPOINT sp_eval_undo")
+			editDelta = 1
+			undoneEditID = lastEditID.String
+		}
 	}
 	if _, err := tx.ExecContext(ctx, `UPDATE eval_items
 		SET status = 'pending',
@@ -720,8 +739,12 @@ func (h *Handler) UndoEvalItem(w http.ResponseWriter, r *http.Request) {
 		httperror.Write(w, r, httperror.Internal("commit").Wrap(err))
 		return
 	}
-	common.WriteJSON(w, r, http.StatusOK, map[string]any{
+	resp := map[string]any{
 		"status":         "pending",
 		"undone_edit_id": nullable(undoneEditID),
-	})
+	}
+	if editUndoSkipped != "" {
+		resp["skipped_edit_undo"] = editUndoSkipped
+	}
+	common.WriteJSON(w, r, http.StatusOK, resp)
 }

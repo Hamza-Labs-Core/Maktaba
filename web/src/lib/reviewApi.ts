@@ -273,6 +273,7 @@ export interface VerifyEvalResult {
 export interface UndoEvalResult {
   status: "pending";
   undone_edit_id: string | null;
+  skipped_edit_undo?: string;
 }
 
 export interface SimilarMatch {
@@ -447,6 +448,7 @@ export const reviewApi = {
       batch_id: string;
       applied: number;
       skipped_stale: number;
+      failed?: number;
       rule_id: string | null;
     }>("/api/review/similar/apply", body),
   rules: (f: { scope?: string; language?: string; q?: string; enabled?: string } = {}) =>

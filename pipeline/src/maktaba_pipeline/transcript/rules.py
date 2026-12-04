@@ -6,24 +6,30 @@ Rules live in ``correction_rules`` (slot 0242) with scope precedence:
 
 When a transcript is committed (``transcribe.commit_transcript`` and
 ``second_listen._commit``), :func:`maktaba_pipeline.transcript.edits.carry_over` runs first
-and :func:`apply_rules` runs immediately after inside the same transaction:
+and :func:`apply_rules` runs immediately after inside a savepoint of the same transaction:
 
 - ``carry_over`` re-applies any live reviewer edits (including prior auto-applied rules)
   onto the new transcript first.
-- ``apply_rules`` reads existing live ``transcript_edits`` on ``transcript_id`` and skips
-  any span overlapping an already-edited range, so re-transcription never applies a rule
-  twice, never double-counts ``correction_rules.hits``, and never clobbers a human override.
+- ``apply_rules`` reads existing live ``transcript_edits`` on ``transcript_id`` and undone
+  ``transcript_edits`` across prior transcripts of the same video so re-transcription never
+  applies a rule twice, never double-counts ``correction_rules.hits``, never clobbers a human
+  override, and never re-applies an auto-rule edit the reviewer explicitly undid.
 - ``auto_apply`` rules require ``match_mode == "exact"`` (any folded rule configured as
   ``auto_apply`` is downgraded to ``suggest`` as defense-in-depth against Arabic homograph
   collisions such as ``علي`` vs ``على``). Matched spans exclude surrounding punctuation so
   commas, quotes, and brackets are preserved.
+- Each segment's word runs and folded keys are precomputed once, all non-overlapping rule
+  matches are resolved in scope-precedence order, and ``auto_apply`` / ``suggest`` actions
+  are computed in one right-to-left pass so ``word_flags`` offsets and contexts always match
+  the post-edit segment text.
 - ``auto_apply`` writes durable ``transcript_edits`` with monotonic ``batch_seq`` under one
   ``batch_id``, shifts packed ``word_data``, bumps ``transcripts.revision``, increments
   ``correction_rules.hits``, and queues ``subtitle_gen`` and ``index`` follow-up jobs
   (matching Go's ``transcript.followUps``) when running outside a stage runner whose graph
   edges already schedule them.
 - ``suggest`` rules emit an open ``word_flags`` row with ``near_vocabulary`` and the rule's
-  replacement as the top candidate (``source: "correction_rule"``).
+  replacement as the top candidate (``source: "correction_rule"``), counting ``hits`` only
+  when the same rule/term was not already suggested on a prior transcript of the video.
 """
 
 from __future__ import annotations
@@ -33,10 +39,10 @@ from dataclasses import dataclass
 from typing import Any
 from uuid import uuid4
 
-from ..engine.sql import dumps, now, to_ts, uid
+from ..engine.sql import dumps, loads, now, to_ts, uid
 from ..text.arabic import fold
 from ..word_review.db import array_param
-from .edits import _word_runs, apply_text_edit, find_spans, trim_punct
+from .edits import WINDOW_S, _word_runs, apply_text_edit, trim_punct
 
 __all__ = [
     "SCOPE_PRECEDENCE",
@@ -76,30 +82,114 @@ class AppliedRules:
     batch_id: str | None = None
 
 
-def _exact_spans(text: str, wanted: str) -> list[tuple[int, int]]:
-    q = wanted.strip()
-    if not q or not text:
-        return []
-    n = max(1, len(q.split()))
+@dataclass(frozen=True, slots=True)
+class _PreparedRule:
+    rule: CorrectionRule
+    query: str
+    n_words: int
+    folded_key: str
+    first_folded: str
+    eff_action: str  # auto_apply | suggest
+
+
+@dataclass(frozen=True, slots=True)
+class _PreparedSegment:
+    text: str
+    runs: list[tuple[int, int]]
+    folded: list[str]
+    by_first: dict[str, list[int]]
+
+
+@dataclass(frozen=True, slots=True)
+class _PlannedMatch:
+    cs: int
+    cl: int
+    rule: CorrectionRule
+    eff_action: str
+
+
+def _fkey(text: str) -> str:
+    return fold(text).replace(" ", "")
+
+
+def _prepare_rule(rule: CorrectionRule) -> _PreparedRule | None:
+    q = rule.wrong.strip()
+    if not q:
+        return None
+    parts = q.split()
+    n = len(parts)
+    fk = _fkey(q)
+    if rule.match_mode != "exact" and not fk:
+        return None
+    first_fk = _fkey(parts[0])
+    # Defense-in-depth: folded auto_apply is downgraded to suggest to prevent Arabic
+    # homograph rewrites (e.g. علي vs على) even if inserted outside the API.
+    eff_action = (
+        "auto_apply" if rule.action == "auto_apply" and rule.match_mode == "exact" else "suggest"
+    )
+    return _PreparedRule(
+        rule=rule,
+        query=q,
+        n_words=n,
+        folded_key=fk,
+        first_folded=first_fk,
+        eff_action=eff_action,
+    )
+
+
+def _prepare_segment(text: str) -> _PreparedSegment:
     runs = _word_runs(text)
+    folded = [_fkey(text[a:b]) for a, b in runs]
+    by_first: dict[str, list[int]] = {}
+    for idx, fk in enumerate(folded):
+        by_first.setdefault(fk, []).append(idx)
+    return _PreparedSegment(text=text, runs=runs, folded=folded, by_first=by_first)
+
+
+def _match_prepared(seg: _PreparedSegment, pr: _PreparedRule) -> list[tuple[int, int]]:
+    runs = seg.runs
+    n = pr.n_words
+    max_start = len(runs) - n
+    if max_start < 0:
+        return []
+    candidates = seg.by_first.get(pr.first_folded, ()) if pr.first_folded else range(max_start + 1)
+    text = seg.text
     out: list[tuple[int, int]] = []
-    for i in range(len(runs) - n + 1):
-        a, b = runs[i][0], runs[i + n - 1][1]
-        if text[a:b] == q:
-            out.append((a, b - a))
+    if pr.rule.match_mode == "exact":
+        q = pr.query
+        for i in candidates:
+            if i > max_start:
+                continue
+            a, b = runs[i][0], runs[i + n - 1][1]
+            if text[a:b] == q:
+                out.append((a, b - a))
+                continue
+            ca, cb = trim_punct(text, a, b)
+            if ca < cb and text[ca:cb] == q:
+                out.append((ca, cb - ca))
+        return out
+    folded = seg.folded
+    want_key = pr.folded_key
+    for i in candidates:
+        if i > max_start:
             continue
-        ca, cb = trim_punct(text, a, b)
-        if ca < cb and text[ca:cb] == q:
-            out.append((ca, cb - ca))
+        if (folded[i] if n == 1 else "".join(folded[i : i + n])) == want_key:
+            a, b = runs[i][0], runs[i + n - 1][1]
+            ca, cb = trim_punct(text, a, b)
+            if ca < cb:
+                out.append((ca, cb - ca))
     return out
 
 
 def find_rule_spans(text: str, rule: CorrectionRule) -> list[tuple[int, int]]:
     """Every whole-word span (char_start, char_len) in ``text`` matched by ``rule``,
     preserving leading and trailing punctuation."""
-    if rule.match_mode == "exact":
-        return _exact_spans(text, rule.wrong)
-    return find_spans(text, rule.wrong)
+    if not text:
+        return []
+    pr = _prepare_rule(rule)
+    if pr is None:
+        return []
+    return _match_prepared(_prepare_segment(text), pr)
 
 
 def _rank_rules(rules: Sequence[CorrectionRule]) -> list[CorrectionRule]:
@@ -134,16 +224,13 @@ async def load_rules(
     language: str = "ar",
 ) -> list[CorrectionRule]:
     """Load enabled correction rules applicable to a transcript, ordered by scope precedence."""
-    try:
-        rows = await db.fetch(
-            "SELECT id, scope, scope_id, language, wrong, wrong_key, right_text,"
-            " match_mode, action, enabled"
-            " FROM correction_rules"
-            " WHERE enabled = true AND language = $1",
-            language,
-        )
-    except Exception:  # noqa: BLE001 - database without slot 0242 has no rules
-        return []
+    rows = await db.fetch(
+        "SELECT id, scope, scope_id, language, wrong, wrong_key, right_text,"
+        " match_mode, action, enabled"
+        " FROM correction_rules"
+        " WHERE enabled = true AND language = $1",
+        language,
+    )
     lib_s = str(library_id) if library_id else None
     chan_s = str(channel_id) if channel_id else None
     spk_set = {str(s) for s in speaker_ids if s}
@@ -175,9 +262,7 @@ async def load_rules(
     return _rank_rules(matched)
 
 
-async def _enqueue_followups(
-    db: Any, video_id: Any, transcript_id: Any, seqs: list[int]
-) -> None:
+async def _enqueue_followups(db: Any, video_id: Any, transcript_id: Any, seqs: list[int]) -> None:
     """Queue the same follow-up jobs Go's transcript.followUps queues (subtitle_gen + index)."""
     if getattr(db, "engine_relay", None) is not None:
         # Inside a plugin stage runner (transcribe / second_listen), downstream graph edges
@@ -227,7 +312,8 @@ async def apply_rules(
         )
     )
     res = AppliedRules()
-    if not active_rules:
+    prepared_rules = [pr for r in active_rules if (pr := _prepare_rule(r)) is not None]
+    if not prepared_rules:
         return res
 
     tr = await db.fetchrow(
@@ -258,6 +344,64 @@ async def apply_rules(
         after_s = str(row["after"] or "")
         protected.setdefault(int(row["segment_seq"]), []).append((cs, cs + max(len(after_s), 1)))
 
+    # Track undone edits and prior suggest flags on this video so re-transcription neither
+    # re-applies an auto-rule edit the user undid nor double-counts suggest hits.
+    undone_edits: list[tuple[str, str, str, float]] = []
+    current_flag_positions: set[tuple[int, int]] = set()
+    prior_suggest_hits: list[tuple[str, str, float]] = []
+    if tr is not None:
+        undone_rows = await db.fetch(
+            "SELECT e.before, e.after, s.start_sec"
+            " FROM transcript_edits e"
+            " JOIN transcripts t ON t.id = e.transcript_id"
+            " JOIN transcript_segments s"
+            "   ON s.transcript_id = e.transcript_id AND s.seq = e.segment_seq"
+            " WHERE t.video_id = $1 AND e.undone_at IS NOT NULL",
+            uid(tr["video_id"]),
+        )
+        for row in undone_rows:
+            before_s = str(row["before"] or "")
+            undone_edits.append(
+                (before_s, _fkey(before_s), str(row["after"] or ""), float(row["start_sec"]))
+            )
+        flag_rows = await db.fetch(
+            "SELECT transcript_id, segment_seq, char_start, start_sec, scores, key"
+            " FROM word_flags"
+            " WHERE video_id = $1 AND kind = 'word'",
+            uid(tr["video_id"]),
+        )
+        tid_s = str(transcript_id)
+        for row in flag_rows:
+            if str(row["transcript_id"]) == tid_s:
+                current_flag_positions.add((int(row["segment_seq"]), int(row["char_start"])))
+                continue
+            sc = loads(row["scores"]) if row["scores"] is not None else None
+            if isinstance(sc, dict) and sc.get("correction_rule"):
+                prior_suggest_hits.append(
+                    (
+                        str(sc["correction_rule"]),
+                        str(row["key"] or ""),
+                        float(row["start_sec"] or 0.0),
+                    )
+                )
+
+    def _was_undone(seg_start: float, orig: str, right_text: str) -> bool:
+        if not undone_edits:
+            return False
+        orig_key = _fkey(orig)
+        return any(
+            abs(seg_start - u_start) <= WINDOW_S
+            and u_after == right_text
+            and (u_before == orig or (orig_key and u_key == orig_key))
+            for u_before, u_key, u_after, u_start in undone_edits
+        )
+
+    def _already_suggested(rule_id: str, key: str, seg_start: float) -> bool:
+        return any(
+            p_rid == rule_id and p_key == key and abs(seg_start - p_start) <= WINDOW_S
+            for p_rid, p_key, p_start in prior_suggest_hits
+        )
+
     batch_id = str(uuid4())
     batch_seq = 0
     rule_hits: dict[str, int] = {}
@@ -265,95 +409,83 @@ async def apply_rules(
 
     for seg in segs:
         seq = int(seg["seq"])
+        seg_start = float(seg["start_sec"])
         text = str(seg["text"] or "")
         data = bytes(seg["word_data"]) if seg["word_data"] else None
-        seg_protected = list(protected.get(seq, ()))
-        changed = False
+        if not text:
+            continue
 
-        for rule in active_rules:
-            spans = find_rule_spans(text, rule)
+        # 1. Precompute word runs & folded keys once for this segment, then resolve all
+        #    non-overlapping rule matches in scope-precedence order.
+        prep = _prepare_segment(text)
+        claimed = list(protected.get(seq, ()))
+        planned: list[_PlannedMatch] = []
+        for pr in prepared_rules:
+            spans = _match_prepared(prep, pr)
             if not spans:
                 continue
-            # Defense-in-depth: folded auto_apply is downgraded to suggest to prevent Arabic
-            # homograph rewrites (e.g. علي vs على) even if inserted outside the API.
-            eff_action = (
-                "auto_apply"
-                if rule.action == "auto_apply" and rule.match_mode == "exact"
-                else "suggest"
-            )
-            if eff_action == "auto_apply":
-                # Apply right-to-left so earlier code-point offsets stay valid.
-                for cs, cl in reversed(spans):
-                    if _overlaps(cs, cl, seg_protected):
-                        continue
-                    before = text[cs : cs + cl]
-                    if before == rule.right_text:
-                        continue
-                    text, data = apply_text_edit(text, data, cs, cl, rule.right_text)
-                    batch_seq += 1
-                    await db.execute(
-                        "INSERT INTO transcript_edits"
-                        " (id, transcript_id, segment_seq, char_start, char_len,"
-                        "  before, after, batch_id, batch_seq)"
-                        " VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
-                        uid(uuid4()),
-                        uid(transcript_id),
-                        seq,
-                        cs,
-                        cl,
-                        before,
-                        rule.right_text,
-                        uid(batch_id),
-                        batch_seq,
-                    )
-                    delta = len(rule.right_text) - cl
-                    seg_protected = [
-                        (rs + delta, re_ + delta) if rs >= cs + cl else (rs, re_)
-                        for rs, re_ in seg_protected
+            for cs, cl in spans:
+                if _overlaps(cs, cl, claimed):
+                    continue
+                orig = text[cs : cs + cl]
+                if orig == pr.rule.right_text:
+                    continue
+                if pr.eff_action == "auto_apply" and _was_undone(
+                    seg_start, orig, pr.rule.right_text
+                ):
+                    claimed.append((cs, cs + max(cl, 1)))
+                    continue
+                if pr.eff_action == "suggest" and tr is None:
+                    continue
+                claimed.append((cs, cs + max(cl, 1)))
+                planned.append(_PlannedMatch(cs=cs, cl=cl, rule=pr.rule, eff_action=pr.eff_action))
+
+        if not planned:
+            continue
+
+        # 2. One right-to-left pass: apply auto_apply edits right-to-left (preserving earlier
+        #    offsets and UndoBatch reverse batch_seq order) while shifting already-recorded
+        #    right-side suggest offsets by each edit's delta.
+        planned.sort(key=lambda m: m.cs, reverse=True)
+        pending_suggests: list[tuple[int, int, CorrectionRule]] = []
+        changed = False
+
+        for m in planned:
+            if m.eff_action == "auto_apply":
+                before = text[m.cs : m.cs + m.cl]
+                if before == m.rule.right_text:
+                    continue
+                text, data = apply_text_edit(text, data, m.cs, m.cl, m.rule.right_text)
+                batch_seq += 1
+                await db.execute(
+                    "INSERT INTO transcript_edits"
+                    " (id, transcript_id, segment_seq, char_start, char_len,"
+                    "  before, after, batch_id, batch_seq)"
+                    " VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
+                    uid(uuid4()),
+                    uid(transcript_id),
+                    seq,
+                    m.cs,
+                    m.cl,
+                    before,
+                    m.rule.right_text,
+                    uid(batch_id),
+                    batch_seq,
+                )
+                delta = len(m.rule.right_text) - m.cl
+                if delta != 0 and pending_suggests:
+                    pending_suggests = [
+                        (s_cs + delta, s_cl, s_rule)
+                        if s_cs >= m.cs + m.cl
+                        else (s_cs, s_cl, s_rule)
+                        for s_cs, s_cl, s_rule in pending_suggests
                     ]
-                    seg_protected.append((cs, cs + max(len(rule.right_text), 1)))
-                    res.auto_applied += 1
-                    rule_hits[rule.id] = rule_hits.get(rule.id, 0) + 1
-                    edited_seqs.add(seq)
-                    changed = True
-            elif tr is not None:
-                for cs, cl in spans:
-                    if _overlaps(cs, cl, seg_protected):
-                        continue
-                    orig = text[cs : cs + cl]
-                    if orig == rule.right_text:
-                        continue
-                    await db.execute(
-                        "INSERT INTO word_flags"
-                        " (id, kind, transcript_id, video_id, library_id, audio_track_id,"
-                        "  segment_seq, char_start, char_len, start_sec, end_sec,"
-                        "  original, context, language, reasons, scores, priority,"
-                        "  candidates, key, status)"
-                        " VALUES ($1, 'word', $2, $3, $4, $5, $6, $7, $8, $9, $10,"
-                        "  $11, $12, $13, $14, $15, 0.85, $16, $17, 'open')"
-                        " ON CONFLICT (transcript_id, segment_seq, char_start) DO NOTHING",
-                        uid(uuid4()),
-                        uid(transcript_id),
-                        uid(tr["video_id"]),
-                        uid(library_id),
-                        tr["audio_track_id"],
-                        seq,
-                        cs,
-                        cl,
-                        float(seg["start_sec"]),
-                        float(seg["end_sec"]),
-                        orig,
-                        text,
-                        language,
-                        array_param(db, ["near_vocabulary"]),
-                        dumps({"correction_rule": rule.id, "time_estimated": True}),
-                        dumps(
-                            [{"text": rule.right_text, "source": "correction_rule", "score": 1.0}]
-                        ),
-                        fold(orig).replace(" ", ""),
-                    )
-                    res.suggested += 1
-                    rule_hits[rule.id] = rule_hits.get(rule.id, 0) + 1
+                res.auto_applied += 1
+                rule_hits[m.rule.id] = rule_hits.get(m.rule.id, 0) + 1
+                edited_seqs.add(seq)
+                changed = True
+            else:
+                pending_suggests.append((m.cs, m.cl, m.rule))
 
         if changed:
             await db.execute(
@@ -364,6 +496,47 @@ async def apply_rules(
                 text,
                 data,
             )
+
+        # 3. Emit suggest word_flags using the final post-edit segment text and shifted offsets.
+        if tr is not None and pending_suggests:
+            for s_cs, s_cl, rule in reversed(pending_suggests):
+                if (seq, s_cs) in current_flag_positions:
+                    continue
+                orig = text[s_cs : s_cs + s_cl]
+                if orig == rule.right_text:
+                    continue
+                key = _fkey(orig)
+                await db.execute(
+                    "INSERT INTO word_flags"
+                    " (id, kind, transcript_id, video_id, library_id, audio_track_id,"
+                    "  segment_seq, char_start, char_len, start_sec, end_sec,"
+                    "  original, context, language, reasons, scores, priority,"
+                    "  candidates, key, status)"
+                    " VALUES ($1, 'word', $2, $3, $4, $5, $6, $7, $8, $9, $10,"
+                    "  $11, $12, $13, $14, $15, 0.85, $16, $17, 'open')"
+                    " ON CONFLICT (transcript_id, segment_seq, char_start) DO NOTHING",
+                    uid(uuid4()),
+                    uid(transcript_id),
+                    uid(tr["video_id"]),
+                    uid(library_id),
+                    tr["audio_track_id"],
+                    seq,
+                    s_cs,
+                    s_cl,
+                    seg_start,
+                    float(seg["end_sec"]),
+                    orig,
+                    text,
+                    language,
+                    array_param(db, ["near_vocabulary"]),
+                    dumps({"correction_rule": rule.id, "time_estimated": True}),
+                    dumps([{"text": rule.right_text, "source": "correction_rule", "score": 1.0}]),
+                    key,
+                )
+                current_flag_positions.add((seq, s_cs))
+                res.suggested += 1
+                if not _already_suggested(rule.id, key, seg_start):
+                    rule_hits[rule.id] = rule_hits.get(rule.id, 0) + 1
 
     if res.auto_applied > 0:
         res.batch_id = batch_id

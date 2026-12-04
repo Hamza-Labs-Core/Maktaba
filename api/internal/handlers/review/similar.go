@@ -28,12 +28,17 @@ const (
 	// MaxApplySimilarItems bounds one bulk apply request so no single request can hold locks
 	// or run unbounded work.
 	MaxApplySimilarItems = 500
-	// applySimilarChunkSize bounds how many edits run in a single DB transaction; all chunks
-	// share one batch_id and monotonic batch_seq.
-	applySimilarChunkSize = 50
 	// similarSearchTimeout caps Postgres query runtime inside SearchSimilar (SET LOCAL).
 	similarSearchTimeout = "5000ms"
+	// maxSimilarVideos bounds how many candidate videos video_search_docs BM25 returns.
+	maxSimilarVideos = 500
+	// maxVideoSegmentScan bounds how many active segments of narrowed videos one page inspects.
+	maxVideoSegmentScan = 20000
 )
+
+// applySimilarChunkSize bounds how many edits run in a single DB transaction; all chunks
+// share one batch_id and monotonic batch_seq. (A var so tests can exercise multi-chunk errors.)
+var applySimilarChunkSize = 50
 
 // SpanMatch is one matched substring within a segment, with code-point offsets.
 type SpanMatch struct {
@@ -183,7 +188,8 @@ type SimilarSearchBody struct {
 }
 
 type similarCursor struct {
-	SegID int64 `json:"s"`
+	SegID   int64 `json:"s"`
+	SpanIdx int   `json:"i,omitempty"` // 0 = start after SegID (s.id > SegID); >0 = resume at SegID from span index SpanIdx
 }
 
 // SimilarMatch is one candidate match returned for bulk review with audio.
@@ -328,6 +334,99 @@ func lookupFuzzyTerms(ctx context.Context, tx *sql.Tx, qKey, libraryID string) (
 	return terms, showns, rows.Err()
 }
 
+// lookupSimilarVideoIDs narrows candidate videos through the existing per-video BM25 index
+// on video_search_docs (slots 0232/0234, story 49.7) instead of scanning all 53M segments.
+// It also reports whether any active transcripts lack a video_search_docs row yet.
+func lookupSimilarVideoIDs(ctx context.Context, tx *sql.Tx, bm25Query, libraryID, language string, maxVideos int) (videoIDs []string, hasMissingDocs bool, err error) {
+	missingWhere := []string{
+		"t.is_active",
+		"v.deleted_at IS NULL",
+		"NOT EXISTS (SELECT 1 FROM video_search_docs d WHERE d.video_id = t.video_id)",
+	}
+	var missingArgs []any
+	if language != "" {
+		missingArgs = append(missingArgs, language)
+		missingWhere = append(missingWhere, fmt.Sprintf("t.language = $%d", len(missingArgs)))
+	}
+	if libraryID != "" {
+		missingArgs = append(missingArgs, libraryID)
+		missingWhere = append(missingWhere, fmt.Sprintf("v.library_id = $%d", len(missingArgs)))
+	}
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS (
+		SELECT 1 FROM transcripts t JOIN videos v ON v.id = t.video_id
+		WHERE `+strings.Join(missingWhere, " AND ")+`)`, missingArgs...).Scan(&hasMissingDocs); err != nil {
+		return nil, false, err
+	}
+
+	if strings.TrimSpace(bm25Query) == "" {
+		return nil, hasMissingDocs, nil
+	}
+	docWhere := []string{"v.deleted_at IS NULL"}
+	docArgs := []any{bm25Query}
+	if libraryID != "" {
+		docArgs = append(docArgs, libraryID)
+		docWhere = append(docWhere, fmt.Sprintf("d.library_id = $%d", len(docArgs)))
+	}
+	if language != "" {
+		docArgs = append(docArgs, language)
+		docWhere = append(docWhere, fmt.Sprintf("(d.language = $%d OR d.language IS NULL)", len(docArgs)))
+	}
+	docArgs = append(docArgs, maxVideos)
+	scoreExpr := `d.search_text OPERATOR(textsearch.<@>) textsearch.to_bm25query(public.maktaba_normalize($1), 'video_search_docs_bm25_text')`
+	rows, err := tx.QueryContext(ctx, `SELECT d.video_id::text, `+scoreExpr+` AS score
+		FROM video_search_docs d
+		JOIN videos v ON v.id = d.video_id
+		WHERE `+strings.Join(docWhere, " AND ")+`
+		ORDER BY `+scoreExpr+`
+		LIMIT $`+strconv.Itoa(len(docArgs)), docArgs...)
+	if err != nil {
+		return nil, false, err
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var vid string
+		var score float64
+		if err := rows.Scan(&vid, &score); err != nil {
+			return nil, false, err
+		}
+		if score < 0 { // pg_textsearch <@> returns negated BM25 score; 0 means no query term matched
+			videoIDs = append(videoIDs, vid)
+		}
+	}
+	return videoIDs, hasMissingDocs, rows.Err()
+}
+
+// lookupShownTerms finds corpus spellings in search_terms for exact folded key matches when
+// falling back to the un-normalized search_tsv index.
+func lookupShownTerms(ctx context.Context, tx *sql.Tx, qKey, libraryID string) ([]string, error) {
+	if qKey == "" {
+		return nil, nil
+	}
+	where := []string{"term = $1"}
+	args := []any{qKey}
+	if libraryID != "" {
+		args = append(args, libraryID)
+		where = append(where, fmt.Sprintf("library_id = $%d", len(args)))
+	}
+	rows, err := tx.QueryContext(ctx,
+		`SELECT DISTINCT shown FROM search_terms WHERE `+strings.Join(where, " AND ")+` LIMIT 100`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	var showns []string
+	for rows.Next() {
+		var shown string
+		if err := rows.Scan(&shown); err != nil {
+			return nil, err
+		}
+		if shown != "" {
+			showns = append(showns, shown)
+		}
+	}
+	return showns, rows.Err()
+}
+
 // SearchSimilar implements POST /api/review/similar/search with indexed candidate narrowing,
 // keyset pagination, and SET LOCAL statement_timeout.
 func (h *Handler) SearchSimilar(w http.ResponseWriter, r *http.Request) {
@@ -354,7 +453,7 @@ func (h *Handler) SearchSimilar(w http.ResponseWriter, r *http.Request) {
 	var cur similarCursor
 	if b.Cursor != "" {
 		raw, err := base64.RawURLEncoding.DecodeString(b.Cursor)
-		if err != nil || json.Unmarshal(raw, &cur) != nil || cur.SegID < 0 {
+		if err != nil || json.Unmarshal(raw, &cur) != nil || cur.SegID < 0 || cur.SpanIdx < 0 || (cur.SpanIdx > 0 && cur.SegID == 0) {
 			httperror.Write(w, r, httperror.BadRequest("bad cursor").With("code", "invalid").With("field", "cursor"))
 			return
 		}
@@ -414,7 +513,7 @@ func (h *Handler) SearchSimilar(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// 1. Open word_flags matching the folded key (fast indexed lookup on first page).
-	if wantFlags && cur.SegID == 0 && qKey != "" && len(out) < limit {
+	if wantFlags && cur.SegID == 0 && cur.SpanIdx == 0 && qKey != "" && len(out) < limit {
 		where := []string{"f.status = 'open'", "f.kind = 'word'", "f.key = $1"}
 		args := []any{qKey}
 		if b.Language != "" {
@@ -480,10 +579,12 @@ func (h *Handler) SearchSimilar(w http.ResponseWriter, r *http.Request) {
 		_ = rows.Close()
 	}
 
-	// 2. Indexed active transcript_segments candidate narrowing with keyset pagination.
+	// 2. Indexed active transcript_segments candidate narrowing with (segment_id, span_index)
+	// keyset pagination. Narrow via existing per-video BM25 index (video_search_docs, slots
+	// 0232/0234) when ready, or fall back to existing transcript_segments.search_tsv GIN.
 	var nextCursor *string
 	if (wantExact || wantFolded || wantFuzzy) && len(out) < limit {
-		normReady, err := searchindex.SimilarReady(ctx, tx)
+		bm25Ready, err := searchindex.Ready(ctx, tx)
 		if err != nil {
 			httperror.Write(w, r, httperror.Internal("similar index check").Wrap(err))
 			return
@@ -496,9 +597,34 @@ func (h *Handler) SearchSimilar(w http.ResponseWriter, r *http.Request) {
 				httperror.Write(w, r, httperror.Internal("similar fuzzy terms").Wrap(err))
 				return
 			}
+		} else if !bm25Ready && wantFolded && len(normWords) == 1 && qKey != "" {
+			fuzzyShown, err = lookupShownTerms(ctx, tx, qKey, b.LibraryID)
+			if err != nil && !isStatementTimeout(err) {
+				httperror.Write(w, r, httperror.Internal("similar folded terms").Wrap(err))
+				return
+			}
 		}
 
-		where := []string{"t.is_active"}
+		// Build fallback tsquery for the existing search_tsv GIN index.
+		var fallbackTSQ string
+		if wantExact && !wantFolded && !wantFuzzy {
+			fallbackTSQ = buildSimilarTSQuery(strings.Fields(b.Query), nil, "")
+		} else if len(fuzzyShown) > 0 {
+			fallbackTSQ = buildSimilarTSQuery(strings.Fields(b.Query), fuzzyShown, "")
+		} else {
+			var hints []string
+			hints = append(hints, strings.Fields(b.Query)...)
+			hints = append(hints, normWords...)
+			prefixFallback := ""
+			if (wantFolded || wantFuzzy) && len(normWords) == 1 {
+				if rn := []rune(tsLexeme(normWords[0])); len(rn) >= 3 {
+					prefixFallback = string(rn[:min(3, len(rn))])
+				}
+			}
+			fallbackTSQ = buildSimilarTSQuery(nil, hints, prefixFallback)
+		}
+
+		where := []string{"t.is_active", "v.deleted_at IS NULL"}
 		args := []any{}
 		if b.Language != "" {
 			args = append(args, b.Language)
@@ -510,122 +636,138 @@ func (h *Handler) SearchSimilar(w http.ResponseWriter, r *http.Request) {
 		}
 		if cur.SegID > 0 {
 			args = append(args, cur.SegID)
-			where = append(where, fmt.Sprintf("s.id > $%d", len(args)))
-		}
-
-		if normReady {
-			// Primary indexed path: transcript_segments_norm_tsv_idx GIN on public.maktaba_tsv(s.text).
-			prefixFallback := ""
-			if wantFuzzy && len(fuzzyTerms) == 0 && len(normWords) == 1 {
-				if rn := []rune(tsLexeme(normWords[0])); len(rn) >= 4 {
-					prefixFallback = string(rn[:3])
-				}
-			}
-			if tsq := buildSimilarTSQuery(normWords, fuzzyTerms, prefixFallback); tsq != "" {
-				args = append(args, tsq)
-				where = append(where, fmt.Sprintf("public.maktaba_tsv(s.text) @@ to_tsquery('public.maktaba_search', $%d)", len(args)))
-			}
-		} else if wantExact && !wantFolded && !wantFuzzy {
-			// Exact-only fallback before norm index builds: use existing transcript_segments_search_tsv_idx GIN.
-			if tsq := buildSimilarTSQuery(strings.Fields(b.Query), nil, ""); tsq != "" {
-				args = append(args, tsq)
-				where = append(where, fmt.Sprintf("s.search_tsv @@ to_tsquery('maktaba_search', $%d)", len(args)))
-			}
-		} else if len(fuzzyShown) > 0 {
-			// Folded/fuzzy fallback via search_terms shown spellings against existing search_tsv GIN.
-			if tsq := buildSimilarTSQuery(strings.Fields(b.Query), fuzzyShown, ""); tsq != "" {
-				args = append(args, tsq)
-				where = append(where, fmt.Sprintf("s.search_tsv @@ to_tsquery('maktaba_search', $%d)", len(args)))
-			}
-		} else {
-			// Fallback when neither norm index nor search_terms is populated yet: narrow with
-			// existing search_tsv GIN using raw/normalized forms plus a 3-rune prefix when safe,
-			// or bounded keyset scan under statement_timeout.
-			var hints []string
-			hints = append(hints, strings.Fields(b.Query)...)
-			hints = append(hints, normWords...)
-			prefixFallback := ""
-			if (wantFolded || wantFuzzy) && len(normWords) == 1 {
-				if rn := []rune(tsLexeme(normWords[0])); len(rn) >= 3 {
-					prefixFallback = string(rn[:min(3, len(rn))])
-				}
-			}
-			if tsq := buildSimilarTSQuery(nil, hints, prefixFallback); tsq != "" {
-				args = append(args, tsq)
-				where = append(where, fmt.Sprintf("s.search_tsv @@ to_tsquery('maktaba_search', $%d)", len(args)))
+			if cur.SpanIdx > 0 {
+				where = append(where, fmt.Sprintf("s.id >= $%d", len(args)))
+			} else {
+				where = append(where, fmt.Sprintf("s.id > $%d", len(args)))
 			}
 		}
 
+		skipScan := false
 		candCap := max(limit*4, 200)
-		args = append(args, candCap+1)
-		rows, err := tx.QueryContext(ctx, `SELECT s.id, t.id::text, t.video_id::text,
-			COALESCE(`+videotitle.SQL("v.title", "v.filename")+`, ''), v.library_id::text,
-			s.seq, s.text, s.start_sec, s.end_sec, COALESCE(t.language, 'ar'), COALESCE(a.track_index, 0)
-			FROM transcript_segments s
-			JOIN transcripts t ON t.id = s.transcript_id
-			JOIN videos v ON v.id = t.video_id
-			LEFT JOIN audio_tracks a ON a.id = t.audio_track_id
-			WHERE `+strings.Join(where, " AND ")+fmt.Sprintf(` ORDER BY s.id ASC LIMIT $%d`, len(args)), args...)
-		if err != nil {
-			if isStatementTimeout(err) {
-				httperror.Write(w, r, httperror.Unavailable(5).With("code", "timeout"))
+		if bm25Ready {
+			bm25Terms := append([]string(nil), normWords...)
+			bm25Terms = append(bm25Terms, fuzzyTerms...)
+			videoIDs, hasMissingDocs, err := lookupSimilarVideoIDs(ctx, tx, strings.Join(bm25Terms, " "), b.LibraryID, b.Language, maxSimilarVideos)
+			if err != nil {
+				if isStatementTimeout(err) {
+					httperror.Write(w, r, httperror.Unavailable(5).With("code", "timeout"))
+					return
+				}
+				httperror.Write(w, r, httperror.Internal("similar video search").Wrap(err))
 				return
 			}
-			httperror.Write(w, r, httperror.Internal("similar search").Wrap(err))
-			return
+			candCap = maxVideoSegmentScan
+			switch {
+			case !hasMissingDocs && len(videoIDs) == 0:
+				skipScan = true
+			case !hasMissingDocs:
+				args = append(args, pq.Array(videoIDs))
+				where = append(where, fmt.Sprintf("t.video_id = ANY($%d::uuid[])", len(args)))
+			case len(videoIDs) > 0 && fallbackTSQ != "":
+				args = append(args, pq.Array(videoIDs), fallbackTSQ)
+				where = append(where, fmt.Sprintf("(t.video_id = ANY($%d::uuid[]) OR (NOT EXISTS (SELECT 1 FROM video_search_docs d WHERE d.video_id = t.video_id) AND s.search_tsv @@ to_tsquery('maktaba_search', $%d)))", len(args)-1, len(args)))
+			case len(videoIDs) > 0:
+				args = append(args, pq.Array(videoIDs))
+				where = append(where, fmt.Sprintf("t.video_id = ANY($%d::uuid[])", len(args)))
+			case fallbackTSQ != "":
+				args = append(args, fallbackTSQ)
+				where = append(where, fmt.Sprintf("NOT EXISTS (SELECT 1 FROM video_search_docs d WHERE d.video_id = t.video_id) AND s.search_tsv @@ to_tsquery('maktaba_search', $%d)", len(args)))
+			default:
+				skipScan = true
+			}
+		} else if fallbackTSQ != "" {
+			args = append(args, fallbackTSQ)
+			where = append(where, fmt.Sprintf("s.search_tsv @@ to_tsquery('maktaba_search', $%d)", len(args)))
 		}
-		var lastSegID int64
-		scanned := 0
-		moreRows := false
-		for rows.Next() {
-			var segID int64
-			var tid, vid, title, lib, text, lang string
-			var seq, track int
-			var st, en float64
-			if err := rows.Scan(&segID, &tid, &vid, &title, &lib, &seq, &text, &st, &en, &lang, &track); err != nil {
-				_ = rows.Close()
-				httperror.Write(w, r, httperror.Internal("scan similar segment").Wrap(err))
+
+		if !skipScan {
+			args = append(args, candCap+1)
+			rows, err := tx.QueryContext(ctx, `SELECT s.id, t.id::text, t.video_id::text,
+				COALESCE(`+videotitle.SQL("v.title", "v.filename")+`, ''), v.library_id::text,
+				s.seq, s.text, s.start_sec, s.end_sec, COALESCE(t.language, 'ar'), COALESCE(a.track_index, 0)
+				FROM transcript_segments s
+				JOIN transcripts t ON t.id = s.transcript_id
+				JOIN videos v ON v.id = t.video_id
+				LEFT JOIN audio_tracks a ON a.id = t.audio_track_id
+				WHERE `+strings.Join(where, " AND ")+fmt.Sprintf(` ORDER BY s.id ASC LIMIT $%d`, len(args)), args...)
+			if err != nil {
+				if isStatementTimeout(err) {
+					httperror.Write(w, r, httperror.Unavailable(5).With("code", "timeout"))
+					return
+				}
+				httperror.Write(w, r, httperror.Internal("similar search").Wrap(err))
 				return
 			}
-			scanned++
-			if scanned > candCap || len(out) >= limit {
-				moreRows = true
-				break
-			}
-			lastSegID = segID
-			for _, sp := range FindSpans(text, b.Query, wantExact, wantFolded, wantFuzzy) {
-				if len(out) >= limit {
+			var lastCompletedSegID int64
+			var nextCur similarCursor
+			scanned := 0
+			moreRows := false
+			for rows.Next() {
+				var segID int64
+				var tid, vid, title, lib, text, lang string
+				var seq, track int
+				var st, en float64
+				if err := rows.Scan(&segID, &tid, &vid, &title, &lib, &seq, &text, &st, &en, &lang, &track); err != nil {
+					_ = rows.Close()
+					httperror.Write(w, r, httperror.Internal("scan similar segment").Wrap(err))
+					return
+				}
+				scanned++
+				if scanned > candCap || len(out) >= limit {
 					moreRows = true
+					if lastCompletedSegID > 0 {
+						nextCur = similarCursor{SegID: lastCompletedSegID}
+					}
 					break
 				}
-				k := fmt.Sprintf("%s:%d:%d", tid, seq, sp.CharStart)
-				if _, dup := seen[k]; dup {
-					continue
+				spans := FindSpans(text, b.Query, wantExact, wantFolded, wantFuzzy)
+				startIdx := 0
+				if cur.SpanIdx > 0 && segID == cur.SegID {
+					startIdx = cur.SpanIdx
 				}
-				seen[k] = struct{}{}
-				out = append(out, SimilarMatch{
-					TranscriptID: tid, VideoID: vid, VideoTitle: title, LibraryID: lib,
-					SegmentSeq: seq, CharStart: sp.CharStart, CharLen: sp.CharLen,
-					MatchedText: sp.Matched, Context: text, MatchKind: sp.Kind,
-					StartSec: st, EndSec: en, Language: lang, Direction: Direction(lang),
-					ClipURL: signClip(vid, lib, track, st, en),
-				})
+				midStopped := false
+				for idx := startIdx; idx < len(spans); idx++ {
+					sp := spans[idx]
+					k := fmt.Sprintf("%s:%d:%d", tid, seq, sp.CharStart)
+					if _, dup := seen[k]; dup {
+						continue
+					}
+					if len(out) >= limit {
+						moreRows = true
+						nextCur = similarCursor{SegID: segID, SpanIdx: idx}
+						midStopped = true
+						break
+					}
+					seen[k] = struct{}{}
+					out = append(out, SimilarMatch{
+						TranscriptID: tid, VideoID: vid, VideoTitle: title, LibraryID: lib,
+						SegmentSeq: seq, CharStart: sp.CharStart, CharLen: sp.CharLen,
+						MatchedText: sp.Matched, Context: text, MatchKind: sp.Kind,
+						StartSec: st, EndSec: en, Language: lang, Direction: Direction(lang),
+						ClipURL: signClip(vid, lib, track, st, en),
+					})
+				}
+				if midStopped {
+					break
+				}
+				lastCompletedSegID = segID
 			}
-		}
-		if err := rows.Err(); err != nil {
-			_ = rows.Close()
-			if isStatementTimeout(err) {
-				httperror.Write(w, r, httperror.Unavailable(5).With("code", "timeout"))
+			if err := rows.Err(); err != nil {
+				_ = rows.Close()
+				if isStatementTimeout(err) {
+					httperror.Write(w, r, httperror.Unavailable(5).With("code", "timeout"))
+					return
+				}
+				httperror.Write(w, r, httperror.Internal("similar search").Wrap(err))
 				return
 			}
-			httperror.Write(w, r, httperror.Internal("similar search").Wrap(err))
-			return
-		}
-		_ = rows.Close()
-		if moreRows && lastSegID > 0 {
-			cb, _ := json.Marshal(similarCursor{SegID: lastSegID})
-			enc := base64.RawURLEncoding.EncodeToString(cb)
-			nextCursor = &enc
+			_ = rows.Close()
+			if moreRows && nextCur.SegID > 0 {
+				cb, _ := json.Marshal(nextCur)
+				enc := base64.RawURLEncoding.EncodeToString(cb)
+				nextCursor = &enc
+			}
 		}
 	}
 
@@ -727,49 +869,55 @@ func (h *Handler) ApplySimilar(w http.ResponseWriter, r *http.Request) {
 	applied, skipped := 0, 0
 	now := h.now()
 
-	for chunkIdx, chunk := range chunks {
+	runChunk := func(chunkIdx int, chunk []ApplySimilarItem) (chunkApplied, chunkSkipped, nextSeq int, op string, err error) {
 		tx, err := h.DB.BeginTx(ctx, nil)
 		if err != nil {
-			httperror.Write(w, r, httperror.Internal("begin").Wrap(err))
-			return
+			return 0, 0, batchSeq, "begin", err
 		}
+		defer func() { _ = tx.Rollback() }()
+		nextSeq = batchSeq
 		var prevSegKey string
 		lastStart := -1
 		for i, it := range chunk {
+			if ctx.Err() != nil {
+				return 0, 0, batchSeq, "cancelled", ctx.Err()
+			}
 			if _, err := uuid.Parse(it.TranscriptID); err != nil || it.CharStart < 0 || it.CharLen <= 0 {
-				skipped++
+				chunkSkipped++
 				continue
 			}
 			if it.FlagID != "" {
 				if _, err := uuid.Parse(it.FlagID); err != nil {
-					skipped++
+					chunkSkipped++
 					continue
 				}
 			}
 			segKey := fmt.Sprintf("%s:%d", it.TranscriptID, it.SegmentSeq)
 			if segKey == prevSegKey && lastStart >= 0 && it.CharStart+it.CharLen > lastStart {
 				// Overlapping or duplicate span within the same segment (iterating right-to-left).
-				skipped++
+				chunkSkipped++
 				continue
 			}
 			sp := fmt.Sprintf("sp_sim_%d_%d", chunkIdx, i)
 			if _, err := tx.ExecContext(ctx, "SAVEPOINT "+sp); err != nil {
-				_ = tx.Rollback()
-				httperror.Write(w, r, httperror.Internal("savepoint").Wrap(err))
-				return
+				return 0, 0, batchSeq, "savepoint", err
 			}
 			if it.FlagID != "" {
 				var belongs bool
-				if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM word_flags
+				err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM word_flags
 					WHERE id = $1 AND transcript_id = $2 AND segment_seq = $3 AND status IN ('open', 'skipped'))`,
-					it.FlagID, it.TranscriptID, it.SegmentSeq).Scan(&belongs); err != nil || !belongs {
+					it.FlagID, it.TranscriptID, it.SegmentSeq).Scan(&belongs)
+				if ctx.Err() != nil {
+					return 0, 0, batchSeq, "cancelled", ctx.Err()
+				}
+				if err != nil || !belongs {
 					_, _ = tx.ExecContext(ctx, "ROLLBACK TO SAVEPOINT "+sp)
 					_, _ = tx.ExecContext(ctx, "RELEASE SAVEPOINT "+sp)
-					skipped++
+					chunkSkipped++
 					continue
 				}
 			}
-			batchSeq++
+			nextSeq++
 			_, err := transcript.ApplyEdit(ctx, tx, transcript.Edit{
 				TranscriptID: it.TranscriptID,
 				SegmentSeq:   it.SegmentSeq,
@@ -780,13 +928,16 @@ func (h *Handler) ApplySimilar(w http.ResponseWriter, r *http.Request) {
 				FlagID:       it.FlagID,
 				UserID:       p.UserID,
 				BatchID:      batchID,
-				BatchSeq:     batchSeq,
+				BatchSeq:     nextSeq,
 			})
 			if err != nil {
+				if ctx.Err() != nil {
+					return 0, 0, batchSeq, "cancelled", ctx.Err()
+				}
 				_, _ = tx.ExecContext(ctx, "ROLLBACK TO SAVEPOINT "+sp)
 				_, _ = tx.ExecContext(ctx, "RELEASE SAVEPOINT "+sp)
-				batchSeq--
-				skipped++
+				nextSeq--
+				chunkSkipped++
 				continue
 			}
 			if it.FlagID != "" {
@@ -794,25 +945,48 @@ func (h *Handler) ApplySimilar(w http.ResponseWriter, r *http.Request) {
 					resolved_by = $3, resolved_at = $4, locked_by = NULL, locked_until = NULL
 					WHERE id = $1 AND transcript_id = $5 AND segment_seq = $6`,
 					it.FlagID, b.Replacement, nullable(p.UserID), now, it.TranscriptID, it.SegmentSeq)
-				n, _ := res.RowsAffected()
+				if ctx.Err() != nil {
+					return 0, 0, batchSeq, "cancelled", ctx.Err()
+				}
+				var n int64
+				if err == nil {
+					n, err = res.RowsAffected()
+				}
 				if err != nil || n != 1 {
 					_, _ = tx.ExecContext(ctx, "ROLLBACK TO SAVEPOINT "+sp)
 					_, _ = tx.ExecContext(ctx, "RELEASE SAVEPOINT "+sp)
-					batchSeq--
-					skipped++
+					nextSeq--
+					chunkSkipped++
 					continue
 				}
 			}
-			_, _ = tx.ExecContext(ctx, "RELEASE SAVEPOINT "+sp)
+			if _, err := tx.ExecContext(ctx, "RELEASE SAVEPOINT "+sp); err != nil {
+				return 0, 0, batchSeq, "savepoint", err
+			}
 			prevSegKey = segKey
 			lastStart = it.CharStart
-			applied++
+			chunkApplied++
 		}
 		if err := tx.Commit(); err != nil {
-			_ = tx.Rollback()
-			httperror.Write(w, r, httperror.Internal("commit").Wrap(err))
+			return 0, 0, batchSeq, "commit", err
+		}
+		return chunkApplied, chunkSkipped, nextSeq, "", nil
+	}
+
+	for chunkIdx, chunk := range chunks {
+		ca, cs, nextSeq, op, err := runChunk(chunkIdx, chunk)
+		if err != nil {
+			failed := len(items) - applied - skipped
+			httperror.Write(w, r, httperror.Internal(op).Wrap(err).
+				With("batch_id", batchID).
+				With("applied", applied).
+				With("skipped_stale", skipped).
+				With("failed", failed))
 			return
 		}
+		applied += ca
+		skipped += cs
+		batchSeq = nextSeq
 	}
 
 	var ruleID any
@@ -827,7 +1001,12 @@ func (h *Handler) ApplySimilar(w http.ResponseWriter, r *http.Request) {
 			uuid.NewString(), b.CreateRule.Scope, b.CreateRule.scopeIDParam(), b.CreateRule.Language,
 			b.CreateRule.Wrong, Key(b.CreateRule.Wrong), b.CreateRule.RightText,
 			b.CreateRule.MatchMode, b.CreateRule.Action, nullable(p.UserID)).Scan(&savedID); err != nil {
-			httperror.Write(w, r, httperror.Internal("save rule").Wrap(err))
+			httperror.Write(w, r, httperror.Internal("save rule").Wrap(err).
+				With("batch_id", batchID).
+				With("applied", applied).
+				With("skipped_stale", skipped).
+				With("failed", 0).
+				With("rule_failed", true))
 			return
 		}
 		ruleID = savedID
@@ -837,6 +1016,7 @@ func (h *Handler) ApplySimilar(w http.ResponseWriter, r *http.Request) {
 		"batch_id":      batchID,
 		"applied":       applied,
 		"skipped_stale": skipped,
+		"failed":        0,
 		"rule_id":       ruleID,
 	})
 }

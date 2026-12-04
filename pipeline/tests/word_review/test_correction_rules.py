@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
@@ -31,6 +32,8 @@ class _FakeDB:
         self.rules: list[dict[str, Any]] = []
         self.segments: list[dict[str, Any]] = []
         self.existing_edits: list[dict[str, Any]] = []
+        self.undone_edits: list[dict[str, Any]] = []
+        self.existing_flags: list[dict[str, Any]] = []
         self.edits: list[tuple[Any, ...]] = []
         self.flags: list[tuple[Any, ...]] = []
         self.hits: dict[str, int] = {}
@@ -42,8 +45,12 @@ class _FakeDB:
             return [r for r in self.rules if r["enabled"] and r["language"] == args[0]]
         if "FROM transcript_segments" in sql:
             return list(self.segments)
+        if "FROM transcript_edits" in sql and "undone_at IS NOT NULL" in sql:
+            return list(self.undone_edits)
         if "FROM transcript_edits" in sql:
             return list(self.existing_edits)
+        if "FROM word_flags" in sql:
+            return list(self.existing_flags)
         return []
 
     async def fetchrow(self, sql: str, *args: Any) -> dict[str, Any] | None:
@@ -277,4 +284,241 @@ async def test_commit_transcript_applies_rules_queues_followups_and_no_double_ap
     assert str(edits2[0]["carried_from"]) == str(edit1["id"])
     assert str(edits2[0]["batch_id"]) == str(edit1["batch_id"])
     assert int(edits2[0]["batch_seq"]) == 1
+    assert int(await db.fetchval("SELECT hits FROM correction_rules WHERE id = $1", rule_id)) == 1
+
+
+@pytest.mark.asyncio
+async def test_load_rules_propagates_db_errors() -> None:
+    class _BrokenDB:
+        async def fetch(self, sql: str, *args: Any) -> list[Any]:
+            raise RuntimeError("permission denied for table correction_rules")
+
+    with pytest.raises(RuntimeError, match="permission denied"):
+        await load_rules(_BrokenDB(), library_id=str(uuid4()), language="ar")
+
+
+@pytest.mark.asyncio
+async def test_suggest_flag_offsets_shifted_after_left_auto_apply() -> None:
+    db = _FakeDB()
+    tid, lib_id = str(uuid4()), str(uuid4())
+    r_sug_id, r_auto_id = str(uuid4()), str(uuid4())
+    # Suggest rule is listed FIRST (higher scope), auto_apply rule SECOND to the LEFT of the
+    # suggested span and changes length from 3 chars ("روى") to 9 chars ("حدثنا به").
+    db.segments = [
+        {
+            "seq": 0,
+            "start_sec": 1.0,
+            "end_sec": 5.0,
+            "text": "روى الامام الصلوة هنا",
+            "word_data": None,
+        }
+    ]
+    rules = [
+        CorrectionRule(
+            r_sug_id,
+            "speaker",
+            str(uuid4()),
+            "ar",
+            "الصلوة",
+            "الصلوه",
+            "الصلاة",
+            "folded",
+            "suggest",
+        ),
+        CorrectionRule(
+            r_auto_id, "global", None, "ar", "روى", "روي", "حدثنا به", "exact", "auto_apply"
+        ),
+    ]
+    res = await apply_rules(
+        db, tid, library_id=lib_id, language="ar", rules=rules, enqueue_followups=False
+    )
+    assert res.auto_applied == 1
+    assert res.suggested == 1
+    final_text = db.segments[0]["text"]
+    assert final_text == "حدثنا به الامام الصلوة هنا"
+    # word_flags args: (id, tid, vid, lib, track, seq, cs, cl, start, end, orig, context, ...)
+    flag_args = db.flags[0]
+    cs, cl = int(flag_args[6]), int(flag_args[7])
+    orig, ctx_text = str(flag_args[10]), str(flag_args[11])
+    assert ctx_text == final_text
+    assert orig == "الصلوة"
+    assert final_text[cs : cs + cl] == "الصلوة"
+
+
+@pytest.mark.integration
+@pytest.mark.asyncio
+async def test_retranscribe_skips_undone_auto_rule_and_does_not_recount_suggest_hits(
+    db: Database,
+) -> None:
+    w = await make_show(db, episodes=1, loose=0)
+    vid = w.episodes[0]
+    lib_id = await db.fetchval("SELECT library_id FROM videos WHERE id = $1", vid)
+
+    auto_id, sug_id = str(uuid4()), str(uuid4())
+    await db.execute(
+        "INSERT INTO correction_rules"
+        " (id, scope, scope_id, language, wrong, wrong_key,"
+        "  right_text, match_mode, action, enabled)"
+        " VALUES ($1, 'library', $2, 'ar', 'البخارى', 'البخاري',"
+        "  'البخاري', 'exact', 'auto_apply', true)",
+        auto_id,
+        lib_id,
+    )
+    await db.execute(
+        "INSERT INTO correction_rules"
+        " (id, scope, scope_id, language, wrong, wrong_key,"
+        "  right_text, match_mode, action, enabled)"
+        " VALUES ($1, 'library', $2, 'ar', 'الصلوة', 'الصلوه',"
+        "  'الصلاة', 'folded', 'suggest', true)",
+        sug_id,
+        lib_id,
+    )
+
+    def _result() -> Transcript:
+        return Transcript(
+            sentences=[Sentence(1.0, 4.0, "قال البخارى في الصلوة", -0.2, 0.01)],
+            audio_sec=5.0,
+            language="ar",
+            model="whisper-test",
+            gpu_sec=0.5,
+            detected_language="ar",
+            backend="mlx-batched",
+        )
+
+    settings = WhisperSettings(word_timestamps=False)
+    tid1 = await tr._store(db, vid, _result(), settings)
+    assert (
+        await db.fetchval(
+            "SELECT text FROM transcript_segments WHERE transcript_id = $1 AND seq = 0", tid1
+        )
+        == "قال البخاري في الصلوة"
+    )
+    assert int(await db.fetchval("SELECT hits FROM correction_rules WHERE id = $1", auto_id)) == 1
+    assert int(await db.fetchval("SELECT hits FROM correction_rules WHERE id = $1", sug_id)) == 1
+
+    # Reviewer undoes the auto-applied edit on tid1.
+    await db.execute(
+        "UPDATE transcript_edits SET undone_at = CURRENT_TIMESTAMP WHERE transcript_id = $1", tid1
+    )
+    await db.execute(
+        "UPDATE transcript_segments SET text = 'قال البخارى في الصلوة'"
+        " WHERE transcript_id = $1 AND seq = 0",
+        tid1,
+    )
+
+    # Re-transcribe: auto_apply must NOT re-apply the undone edit, and suggest hits stay 1.
+    tid2 = await tr._store(db, vid, _result(), settings)
+    assert (
+        await db.fetchval(
+            "SELECT text FROM transcript_segments WHERE transcript_id = $1 AND seq = 0", tid2
+        )
+        == "قال البخارى في الصلوة"
+    )
+    assert int(await db.fetchval("SELECT hits FROM correction_rules WHERE id = $1", auto_id)) == 1
+    assert int(await db.fetchval("SELECT hits FROM correction_rules WHERE id = $1", sug_id)) == 1
+
+
+@pytest.mark.integration
+@pytest.mark.asyncio
+async def test_rules_failure_isolated_by_savepoint_does_not_abort_commit(
+    db: Database, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    w = await make_show(db, episodes=1, loose=0)
+    vid = w.episodes[0]
+
+    async def boom(*_a: Any, **_kw: Any) -> Any:
+        # Execute invalid SQL inside the savepoint on Postgres so asyncpg aborts the
+        # subtransaction unless the savepoint catches and rolls it back cleanly.
+        await db.fetch("SELECT * FROM nonexistent_table_for_rules_savepoint_test")
+        return None
+
+    monkeypatch.setattr("maktaba_pipeline.transcript.rules.apply_rules", boom)
+
+    result = Transcript(
+        sentences=[Sentence(1.0, 3.0, "قال البخارى حديثا", -0.2, 0.01)],
+        audio_sec=4.0,
+        language="ar",
+        model="whisper-test",
+        gpu_sec=0.3,
+        detected_language="ar",
+        backend="mlx-batched",
+    )
+    tid = await tr._store(db, vid, result, WhisperSettings(word_timestamps=False))
+    active = await db.fetchval("SELECT is_active FROM transcripts WHERE id = $1", tid)
+    assert bool(active) is True
+
+
+@pytest.mark.integration
+@pytest.mark.asyncio
+async def test_apply_correction_rules_under_real_plugin_role(
+    db: Database, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    if db.dialect != "postgres" or not os.environ.get("MAKTABA_TEST_PG_URL"):
+        pytest.skip("Postgres role test requires MAKTABA_TEST_PG_URL")
+    has_role = await db.fetchval(
+        "SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'maktaba_fp_transcription')"
+    )
+    if not has_role:
+        pytest.skip("maktaba_fp_transcription role not present")
+
+    w = await make_show(db, episodes=1, loose=0)
+    vid = w.episodes[0]
+    lib_id = await db.fetchval("SELECT library_id FROM videos WHERE id = $1", vid)
+    rule_id = str(uuid4())
+    await db.execute(
+        "INSERT INTO correction_rules"
+        " (id, scope, scope_id, language, wrong, wrong_key,"
+        "  right_text, match_mode, action, enabled)"
+        " VALUES ($1, 'library', $2, 'ar', 'البخارى', 'البخاري',"
+        "  'البخاري', 'exact', 'auto_apply', true)",
+        rule_id,
+        lib_id,
+    )
+
+    result = Transcript(
+        sentences=[Sentence(1.0, 3.5, "قال البخارى حديثا", -0.2, 0.01)],
+        audio_sec=5.0,
+        language="ar",
+        model="whisper-test",
+        gpu_sec=0.5,
+        detected_language="ar",
+        backend="mlx-batched",
+    )
+    tid = str(uuid4())
+    seg_rows, _ = tr.segment_rows(result.sentences)
+    # In the plugin runner, downstream graph edges schedule follow-ups (engine_relay is set).
+    monkeypatch.setattr(db, "engine_relay", object(), raising=False)
+
+    async with db.transaction():
+        await db.execute("SET LOCAL ROLE maktaba_fp_transcription")
+        track_id = await tr._first_audio_track(db, vid)
+        await db.execute(
+            "INSERT INTO transcripts (id, video_id, audio_track_id, language, backend, model,"
+            " word_level, diarized, is_active)"
+            " VALUES ($1, $2, $3, 'ar', 'test', 'm', false, false, true)",
+            tid,
+            vid,
+            track_id,
+        )
+        await tr.insert_segments(db, tid, seg_rows)
+        await tr.apply_correction_rules(db, vid, tid, "ar")
+        # Verify least-privilege: INSERT and DELETE on correction_rules are refused.
+        with pytest.raises(Exception, match="permission denied"):
+            async with db.transaction():
+                await db.execute(
+                    "INSERT INTO correction_rules"
+                    " (id, scope, language, wrong, wrong_key, right_text, match_mode, action)"
+                    " VALUES ($1, 'global', 'ar', 'x', 'x', 'y', 'exact', 'suggest')",
+                    str(uuid4()),
+                )
+        with pytest.raises(Exception, match="permission denied"):
+            async with db.transaction():
+                await db.execute("DELETE FROM correction_rules WHERE id = $1", rule_id)
+
+    assert (
+        await db.fetchval(
+            "SELECT text FROM transcript_segments WHERE transcript_id = $1 AND seq = 0", tid
+        )
+        == "قال البخاري حديثا"
+    )
     assert int(await db.fetchval("SELECT hits FROM correction_rules WHERE id = $1", rule_id)) == 1

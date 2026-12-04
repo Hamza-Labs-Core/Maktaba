@@ -2,7 +2,7 @@
 -- +goose StatementBegin
 --
 -- SQLite parity sibling for slot 0243 (Epic 61, story 61.03): transcript_edits.batch_seq
--- and its batch order index. (The Postgres normalized GIN index helper has no SQLite twin.)
+-- and its batch order index.
 --
 ALTER TABLE transcript_edits ADD COLUMN IF NOT EXISTS batch_seq INTEGER NOT NULL DEFAULT 0;
 -- +goose StatementEnd
