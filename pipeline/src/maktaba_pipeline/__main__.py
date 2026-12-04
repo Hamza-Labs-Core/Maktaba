@@ -515,6 +515,9 @@ def _build_parser() -> argparse.ArgumentParser:
     from .models.fetch_cli import add_parser as add_models_parser
 
     add_models_parser(subparsers)
+    from .ml.cli import add_parser as add_ml_parser
+
+    add_ml_parser(subparsers)
     _add_copy_chroma_parser(subparsers)
     return parser
 
@@ -569,7 +572,7 @@ def main(argv: list[str] | None = None) -> int:
     # --database-url never attach to the namespace and _serve crashes
     # with AttributeError. Both the prod ENTRYPOINT (`python -m
     # maktaba_pipeline`) and the dev supervisor invoke us this way.
-    _subcommands = {"run", "doctor", "join", "cluster", "storage", "models", "copy-chroma"}
+    _subcommands = {"run", "doctor", "join", "cluster", "storage", "models", "ml", "copy-chroma"}
     _top_level_flags = {"--version", "-V", "--help", "-h"}
     if not any(a in _subcommands for a in argv) and not any(a in _top_level_flags for a in argv):
         argv = ["run", *argv]
@@ -601,6 +604,10 @@ def main(argv: list[str] | None = None) -> int:
         from .models.fetch_cli import main as models_main
 
         return models_main(args)
+    if command == "ml":
+        from .ml.cli import main as ml_main
+
+        return ml_main(args)
     if command == "copy-chroma":
         try:
             from .search.chroma_copy import main as copy_main
