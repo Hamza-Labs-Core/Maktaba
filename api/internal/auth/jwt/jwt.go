@@ -64,6 +64,9 @@ type Claims struct {
 	// video, or the play queue, a Cast receiver may play. Empty on every other token.
 	Cv string `json:"cv,omitempty"`
 	Cq string `json:"cq,omitempty"`
+	// ClipMode is the signed mode for a /stream/clip URL (e.g. "segment" for 30s
+	// studio clips); streaming requires it before widening the clip cap past 12s.
+	ClipMode string `json:"cm,omitempty"`
 }
 
 // Errors exported by Verify.

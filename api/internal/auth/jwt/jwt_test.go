@@ -54,7 +54,7 @@ func TestSignVerify_RoundTrip(t *testing.T) {
 	s := newSet(t)
 	in := Claims{
 		Iss: "maktaba", Aud: "api", Sub: "user-123", Usr: "user-123",
-		Lib: []string{"lib-a", "lib-b"}, IsAdmin: true,
+		Lib: []string{"lib-a", "lib-b"}, IsAdmin: true, ClipMode: "segment",
 	}
 	tok, err := Sign(s, in)
 	if err != nil {
@@ -67,7 +67,7 @@ func TestSignVerify_RoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Verify: %v", err)
 	}
-	if out.Sub != in.Sub || out.Aud != "api" || !out.IsAdmin {
+	if out.Sub != in.Sub || out.Aud != "api" || !out.IsAdmin || out.ClipMode != "segment" {
 		t.Errorf("decoded claims = %+v", out)
 	}
 	if len(out.Lib) != 2 || out.Lib[0] != "lib-a" {

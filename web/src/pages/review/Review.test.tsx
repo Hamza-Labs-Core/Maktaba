@@ -165,5 +165,9 @@ describe("Review", () => {
     m.flags.mockResolvedValue({ items: [], next_cursor: null });
     page();
     expect(await screen.findByText(/No words to review/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Listen & correct studio" })).toHaveAttribute(
+      "href",
+      "/review/studio"
+    );
   });
 });

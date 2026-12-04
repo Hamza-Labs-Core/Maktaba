@@ -36,6 +36,7 @@ const Transcription = /* @__PURE__ */ page(
 const Settings = /* @__PURE__ */ page(() => import("./pages/Settings"), "Settings");
 // Epic 52: word review (home admins only)
 const Review = /* @__PURE__ */ page(() => import("./pages/review/Review"), "Review");
+const ReviewStudio = /* @__PURE__ */ page(() => import("./pages/review/Studio"), "ReviewStudio");
 const ReviewHistory = /* @__PURE__ */ page(() => import("./pages/review/History"), "ReviewHistory");
 const Vocabulary = /* @__PURE__ */ page(() => import("./pages/review/Vocabulary"), "Vocabulary");
 const LanguagePacks = /* @__PURE__ */ page(
@@ -119,6 +120,9 @@ export function serverRoutes() {
       <Route path="/queue/:stage" element={<QueueDetail />} />
       <Route path="/transcription" element={<Transcription />} />
       <Route path="/review" element={<Review />} />
+      <Route path="/review/studio" element={<ReviewStudio />} />
+      <Route path="/review/studio/:videoId" element={<ReviewStudio />} />
+      <Route path="/review/eval/:setId" element={<ReviewStudio />} />
       <Route path="/review/history" element={<ReviewHistory />} />
       <Route path="/review/vocabulary" element={<Vocabulary />} />
       <Route path="/review/languages" element={<LanguagePacks />} />
