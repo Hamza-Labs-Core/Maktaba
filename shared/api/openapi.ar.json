@@ -6976,6 +6976,78 @@
     "/paths/~1review~1eval-sets~1{id}~1items~1{itemId}~1verify/post/responses/200/description": {
       "en": "Evaluation item updated",
       "ar": "تم تحديث عنصر التقييم"
+    },
+    "/paths/~1review~1similar~1search/post/summary": {
+      "en": "Find similar transcript spans across libraries (admin)",
+      "ar": "البحث عن مواضع متشابهة في النصوص عبر المكتبات (للمسؤول)"
+    },
+    "/paths/~1review~1similar~1search/post/description": {
+      "en": "Admin only. Searches exact, Arabic-normalized, and fuzzy occurrences of a phrase plus open word flags across active transcripts (Epic 61).",
+      "ar": "للمسؤول فقط. يبحث عن التطابقات الدقيقة والموحّدة عربيًا والتقريبية لعبارة مع علامات الكلمات المفتوحة عبر النصوص الفعّالة (الملحمة 61)."
+    },
+    "/paths/~1review~1similar~1search/post/responses/200/description": {
+      "en": "Matching spans list",
+      "ar": "قائمة المواضع المطابقة"
+    },
+    "/paths/~1review~1similar~1apply/post/summary": {
+      "en": "Bulk-apply a correction across similar occurrences (admin)",
+      "ar": "تطبيق تصحيح جماعي على المواضع المتشابهة (للمسؤول)"
+    },
+    "/paths/~1review~1similar~1apply/post/description": {
+      "en": "Admin only. Applies a correction across selected occurrences under one undoable batch_id and optionally saves a correction rule (Epic 61).",
+      "ar": "للمسؤول فقط. يطبّق التصحيح على المواضع المحددة ضمن دفعة واحدة قابلة للتراجع مع إمكانية حفظ قاعدة تصحيح (الملحمة 61)."
+    },
+    "/paths/~1review~1similar~1apply/post/responses/200/description": {
+      "en": "Batch apply summary",
+      "ar": "ملخص التطبيق الجماعي"
+    },
+    "/paths/~1review~1rules/get/summary": {
+      "en": "List learned correction rules (admin)",
+      "ar": "سرد قواعد التصحيح المتعلّمة (للمسؤول)"
+    },
+    "/paths/~1review~1rules/get/description": {
+      "en": "Admin only. Lists scoped wrong-to-right Arabic correction rules (Epic 61).",
+      "ar": "للمسؤول فقط. يسرد قواعد تصحيح العربية محددة النطاق من الخطأ إلى الصواب (الملحمة 61)."
+    },
+    "/paths/~1review~1rules/get/responses/200/description": {
+      "en": "Correction rules list",
+      "ar": "قائمة قواعد التصحيح"
+    },
+    "/paths/~1review~1rules/post/summary": {
+      "en": "Create a learned correction rule (admin)",
+      "ar": "إنشاء قاعدة تصحيح متعلّمة (للمسؤول)"
+    },
+    "/paths/~1review~1rules/post/description": {
+      "en": "Admin only. Creates a scoped wrong-to-right correction rule applied to future transcripts (Epic 61).",
+      "ar": "للمسؤول فقط. ينشئ قاعدة تصحيح محددة النطاق تُطبّق على النصوص المستقبلية (الملحمة 61)."
+    },
+    "/paths/~1review~1rules/post/responses/201/description": {
+      "en": "Correction rule created",
+      "ar": "تم إنشاء قاعدة التصحيح"
+    },
+    "/paths/~1review~1rules~1{id}/put/summary": {
+      "en": "Update a learned correction rule (admin)",
+      "ar": "تحديث قاعدة تصحيح متعلّمة (للمسؤول)"
+    },
+    "/paths/~1review~1rules~1{id}/put/description": {
+      "en": "Admin only. Updates a correction rule's mode, scope, replacement, or enabled state (Epic 61).",
+      "ar": "للمسؤول فقط. يحدّث نمط قاعدة التصحيح أو نطاقها أو نص الاستبدال أو حالة تفعيلها (الملحمة 61)."
+    },
+    "/paths/~1review~1rules~1{id}/put/responses/200/description": {
+      "en": "Correction rule updated",
+      "ar": "تم تحديث قاعدة التصحيح"
+    },
+    "/paths/~1review~1rules~1{id}/delete/summary": {
+      "en": "Delete a learned correction rule (admin)",
+      "ar": "حذف قاعدة تصحيح متعلّمة (للمسؤول)"
+    },
+    "/paths/~1review~1rules~1{id}/delete/description": {
+      "en": "Admin only. Removes a learned correction rule (Epic 61).",
+      "ar": "للمسؤول فقط. يحذف قاعدة تصحيح متعلّمة (الملحمة 61)."
+    },
+    "/paths/~1review~1rules~1{id}/delete/responses/200/description": {
+      "en": "Correction rule deleted",
+      "ar": "تم حذف قاعدة التصحيح"
     }
   }
 }
