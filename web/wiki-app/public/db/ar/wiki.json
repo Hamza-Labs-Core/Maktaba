@@ -13,7 +13,7 @@
   ],
   "counts": {
     "diagram": 14,
-    "endpoint": 289,
+    "endpoint": 295,
     "entity": 42,
     "epic": 61,
     "feature": 3,
@@ -14872,6 +14872,178 @@
         "lang": "ar",
         "source": {
           "content": "417e937d4d0e2463"
+        }
+      }
+    },
+    {
+      "id": "ep-get-videos-id-transcript-segments-seq-clip",
+      "type": "endpoint",
+      "title": "GET /videos/{id}/transcript/segments/{seq}/clip",
+      "content": "رابط مقطع صوتي موقّع لمقطع تفريغ نصي (للمسؤول)",
+      "tags": [
+        "api",
+        "Review",
+        "get"
+      ],
+      "related": [
+        "story-61.2"
+      ],
+      "files": {
+        "openapi": "shared/api/openapi.yaml"
+      },
+      "metadata": {
+        "method": "GET",
+        "path": "/videos/{id}/transcript/segments/{seq}/clip",
+        "tag": "Review",
+        "operationId": "getSegmentClip"
+      },
+      "i18n": {
+        "lang": "ar",
+        "source": {
+          "content": "162d5daec6baff00"
+        }
+      }
+    },
+    {
+      "id": "ep-get-review-eval-sets",
+      "type": "endpoint",
+      "title": "GET /review/eval-sets",
+      "content": "سرد مجموعات تقييم التعلم الآلي (للمسؤول)",
+      "tags": [
+        "api",
+        "Review",
+        "get"
+      ],
+      "related": [
+        "story-61.2"
+      ],
+      "files": {
+        "openapi": "shared/api/openapi.yaml"
+      },
+      "metadata": {
+        "method": "GET",
+        "path": "/review/eval-sets",
+        "tag": "Review",
+        "operationId": "listReviewEvalSets"
+      },
+      "i18n": {
+        "lang": "ar",
+        "source": {
+          "content": "11d9805431177e8e"
+        }
+      }
+    },
+    {
+      "id": "ep-post-review-eval-sets",
+      "type": "endpoint",
+      "title": "POST /review/eval-sets",
+      "content": "إنشاء مجموعة تقييم (للمسؤول)",
+      "tags": [
+        "api",
+        "Review",
+        "post"
+      ],
+      "related": [
+        "story-61.2"
+      ],
+      "files": {
+        "openapi": "shared/api/openapi.yaml"
+      },
+      "metadata": {
+        "method": "POST",
+        "path": "/review/eval-sets",
+        "tag": "Review",
+        "operationId": "createReviewEvalSet"
+      },
+      "i18n": {
+        "lang": "ar",
+        "source": {
+          "content": "3fe195f72a6cabf7"
+        }
+      }
+    },
+    {
+      "id": "ep-get-review-eval-sets-id-items",
+      "type": "endpoint",
+      "title": "GET /review/eval-sets/{id}/items",
+      "content": "سرد عناصر مجموعة التقييم (للمسؤول)",
+      "tags": [
+        "api",
+        "Review",
+        "get"
+      ],
+      "related": [
+        "story-61.2"
+      ],
+      "files": {
+        "openapi": "shared/api/openapi.yaml"
+      },
+      "metadata": {
+        "method": "GET",
+        "path": "/review/eval-sets/{id}/items",
+        "tag": "Review",
+        "operationId": "listReviewEvalItems"
+      },
+      "i18n": {
+        "lang": "ar",
+        "source": {
+          "content": "a49b49dce1f32df3"
+        }
+      }
+    },
+    {
+      "id": "ep-post-review-eval-sets-id-items-itemId-verify",
+      "type": "endpoint",
+      "title": "POST /review/eval-sets/{id}/items/{itemId}/verify",
+      "content": "التحقق من عنصر تقييم أو تصحيحه (للمسؤول)",
+      "tags": [
+        "api",
+        "Review",
+        "post"
+      ],
+      "related": [
+        "story-61.2"
+      ],
+      "files": {
+        "openapi": "shared/api/openapi.yaml"
+      },
+      "metadata": {
+        "method": "POST",
+        "path": "/review/eval-sets/{id}/items/{itemId}/verify",
+        "tag": "Review",
+        "operationId": "verifyReviewEvalItem"
+      },
+      "i18n": {
+        "lang": "ar",
+        "source": {
+          "content": "abafff59f248093a"
+        }
+      }
+    },
+    {
+      "id": "ep-post-review-eval-sets-id-items-itemId-undo",
+      "type": "endpoint",
+      "title": "POST /review/eval-sets/{id}/items/{itemId}/undo",
+      "content": "التراجع عن التحقق من عنصر تقييم (للمسؤول)",
+      "tags": [
+        "api",
+        "Review",
+        "post"
+      ],
+      "related": [],
+      "files": {
+        "openapi": "shared/api/openapi.yaml"
+      },
+      "metadata": {
+        "method": "POST",
+        "path": "/review/eval-sets/{id}/items/{itemId}/undo",
+        "tag": "Review",
+        "operationId": "undoReviewEvalItem"
+      },
+      "i18n": {
+        "lang": "ar",
+        "source": {
+          "content": "9c805cde0b2fd7e4"
         }
       }
     },

@@ -325,6 +325,15 @@ describe("help links from the app", () => {
     expect(pageHelp("/queue/transcribe")).toEqual({ topic: "processing", anchor: "queue-page" });
     expect(pageHelp("/settings/rules")).toEqual({ topic: "rules" });
     expect(pageHelp("/settings")).toEqual({ topic: "settings" });
+    expect(pageHelp("/review/studio")).toEqual({ topic: "word-review", anchor: "how-to-use" });
+    expect(pageHelp("/review/studio/vid-1")).toEqual({
+      topic: "word-review",
+      anchor: "how-to-use",
+    });
+    expect(pageHelp("/review/eval/set-1")).toEqual({
+      topic: "word-review",
+      anchor: "how-to-use",
+    });
     expect(pageHelp("/help/failures")).toBeNull();
   });
 });
