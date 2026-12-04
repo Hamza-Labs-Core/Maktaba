@@ -1,4 +1,9 @@
-"""``maktaba-pipeline ml`` command line (Epic 61, stories 61.04–61.08)."""
+"""``maktaba-pipeline ml`` command line (Epic 61, stories 61.04–61.08).
+
+All heavy submodules are imported lazily inside command handlers so ``_build_parser()``
+and ``maktaba-pipeline --version`` work in minimal wheel-only virtual environments without
+optional ML extras (such as ``numpy``).
+"""
 
 from __future__ import annotations
 
@@ -9,9 +14,6 @@ import os
 import sys
 from pathlib import Path
 from typing import Any
-
-from .eval_sample import CandidateSegment, SampleConfig, persist_eval_set, sample_stratified
-from .metrics import EvalSample, compare_hypotheses, evaluate_asr
 
 __all__ = ["add_parser", "main"]
 
@@ -33,11 +35,29 @@ def add_parser(subparsers: Any) -> None:
     es.add_argument("--language", default="ar", help="Transcript language filter.")
     es.add_argument("--min-sec", type=float, default=3.0)
     es.add_argument("--max-sec", type=float, default=25.0)
+    es.add_argument("--max-no-speech", type=float, default=0.5)
     es.add_argument("--max-per-stratum-share", type=float, default=0.15)
-    es.add_argument("--speaker-disjoint", action="store_true")
+    es.add_argument("--max-segments-per-video", type=int, default=12)
+    es.add_argument("--batch-size", type=int, default=50, help="Videos per DB segment batch.")
+    es.add_argument(
+        "--speaker-disjoint",
+        action="store_true",
+        help="Record cross-video holdout units (voiceprint speaker, else channel/library).",
+    )
     es.add_argument("--database-url", default=os.getenv("MAKTABA_DATABASE_URL", ""))
+    es.add_argument(
+        "--statement-timeout-ms",
+        type=int,
+        default=60_000,
+        help="PostgreSQL statement_timeout in milliseconds.",
+    )
     es.add_argument("--from-jsonl", type=Path, default=None, help="Offline candidate JSONL input.")
     es.add_argument("--out", type=Path, default=None, help="Write JSON snapshot of sampled items.")
+    es.add_argument(
+        "--persist",
+        action="store_true",
+        help="Persist sampled items into eval_sets/eval_items (default: read-only snapshot only).",
+    )
 
     ea = sub.add_parser(
         "eval-asr",
@@ -62,50 +82,38 @@ def _read_jsonl(path: Path) -> list[dict[str, Any]]:
     return rows
 
 
-async def _load_db_candidates(
-    database_url: str, language: str
-) -> tuple[Any, list[CandidateSegment]]:
-    from ..runtime import Database
-
-    db = await Database.connect(database_url)
-    rows = await db.fetch(
-        "SELECT t.video_id, t.id AS transcript_id, s.seq, s.start_sec, s.end_sec,"
-        " v.library_id, s.text, COALESCE(t.language, 'ar') AS language,"
-        " (SELECT ss.speaker_id FROM segment_speakers ss"
-        "   WHERE ss.segment_id = s.id LIMIT 1) AS speaker_id"
-        " FROM transcript_segments s"
-        " JOIN transcripts t ON t.id = s.transcript_id"
-        " JOIN videos v ON v.id = t.video_id"
-        " WHERE t.is_active AND COALESCE(t.language, 'ar') = $1",
-        language,
-    )
-    cands = [
-        CandidateSegment(
-            video_id=str(r["video_id"]),
-            transcript_id=str(r["transcript_id"]),
-            segment_seq=int(r["seq"]),
-            start_sec=float(r["start_sec"]),
-            end_sec=float(r["end_sec"]),
-            library_id=str(r["library_id"]),
-            text=str(r["text"] or ""),
-            speaker_id=str(r["speaker_id"]) if r["speaker_id"] else None,
-            language=str(r["language"]),
-        )
-        for r in rows
-    ]
-    return db, cands
+def _write_json(path: Path, payload: dict[str, Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
 def _cmd_eval_sample(args: argparse.Namespace) -> int:
+    from .db import connect_ml_db
+    from .eval_sample import (
+        CandidateSegment,
+        SampleConfig,
+        SampledEvalSet,
+        persist_eval_set,
+        sample_from_db,
+        sample_stratified,
+    )
+
     cfg = SampleConfig(
         target_hours=args.hours,
         min_sec=args.min_sec,
         max_sec=args.max_sec,
+        max_no_speech=args.max_no_speech,
         max_per_stratum_share=args.max_per_stratum_share,
+        max_segments_per_video=args.max_segments_per_video,
         seed=args.seed,
         speaker_disjoint=args.speaker_disjoint,
         language=args.language,
     )
+
+    if args.persist and not args.database_url:
+        sys.stderr.write("eval-sample --persist requires --database-url / MAKTABA_DATABASE_URL\n")
+        return 2
+
     if args.from_jsonl:
         raw = _read_jsonl(args.from_jsonl)
         cands = [
@@ -118,53 +126,75 @@ def _cmd_eval_sample(args: argparse.Namespace) -> int:
                 library_id=str(r["library_id"]),
                 text=str(r["text"]),
                 speaker_id=str(r["speaker_id"]) if r.get("speaker_id") else None,
+                voiceprint_speaker_id=(
+                    str(r["voiceprint_speaker_id"]) if r.get("voiceprint_speaker_id") else None
+                ),
+                channel_id=str(r["channel_id"]) if r.get("channel_id") else None,
                 no_speech_prob=float(r.get("no_speech_prob", 0.0)),
                 language=str(r.get("language", args.language)),
             )
             for r in raw
         ]
-        sampled = sample_stratified(cands, cfg)
-        payload = sampled.as_dict()
-        if args.out:
-            args.out.write_text(
-                json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+        sampled: SampledEvalSet = sample_stratified(cands, cfg)
+    else:
+        if not args.database_url:
+            sys.stderr.write(
+                "eval-sample needs --from-jsonl or --database-url / MAKTABA_DATABASE_URL\n"
             )
+            return 2
+
+        async def _sample_ro() -> SampledEvalSet:
+            db = await connect_ml_db(
+                args.database_url,
+                read_only=True,
+                statement_timeout_ms=args.statement_timeout_ms,
+            )
+            try:
+                return await sample_from_db(db, cfg, batch_size=args.batch_size)
+            finally:
+                await db.close()
+
+        sampled = asyncio.run(_sample_ro())
+
+    payload = sampled.as_dict()
+    payload["name"] = args.name
+    # Always write the JSON snapshot before any DB write so the operator never loses a sample.
+    if args.out:
+        _write_json(args.out, payload)
+
+    if args.persist:
+
+        async def _persist() -> str:
+            db = await connect_ml_db(
+                args.database_url,
+                read_only=False,
+                statement_timeout_ms=args.statement_timeout_ms,
+            )
+            try:
+                return await persist_eval_set(db, args.name, sampled)
+            finally:
+                await db.close()
+
+        set_id = asyncio.run(_persist())
+        payload["eval_set_id"] = set_id
+        if args.out:
+            _write_json(args.out, payload)
         sys.stdout.write(
-            f"sampled {len(sampled.items)} segments ({sampled.total_sec / 3600:.2f} h)"
-            f" across {len(sampled.per_stratum_sec)} strata ({len(sampled.video_ids)} videos)\n"
+            f"created eval_set {set_id}: {payload['total_items']} segments"
+            f" ({payload['total_hours']} h)\n"
         )
         return 0
 
-    if not args.database_url:
-        sys.stderr.write(
-            "eval-sample needs --from-jsonl or --database-url / MAKTABA_DATABASE_URL\n"
-        )
-        return 2
-
-    async def _run() -> dict[str, Any]:
-        db, cands = await _load_db_candidates(args.database_url, args.language)
-        try:
-            sampled = sample_stratified(cands, cfg)
-            set_id = await persist_eval_set(db, args.name, sampled)
-            out = sampled.as_dict()
-            out["eval_set_id"] = set_id
-            return out
-        finally:
-            await db.close()
-
-    payload = asyncio.run(_run())
-    if args.out:
-        args.out.write_text(
-            json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
-        )
     sys.stdout.write(
-        f"created eval_set {payload['eval_set_id']}: {payload['total_items']} segments"
-        f" ({payload['total_hours']} h)\n"
+        f"sampled {len(sampled.items)} segments ({sampled.total_sec / 3600:.2f} h)"
+        f" across {len(sampled.per_stratum_sec)} strata ({len(sampled.video_ids)} videos)\n"
     )
     return 0
 
 
 def _cmd_eval_asr(args: argparse.Namespace) -> int:
+    from .metrics import EvalSample, compare_hypotheses, evaluate_asr
+
     ref_rows = _read_jsonl(args.ref)
     hyp_rows = {str(r["id"]): str(r.get("text", "")) for r in _read_jsonl(args.hyp)}
 
@@ -202,9 +232,7 @@ def _cmd_eval_asr(args: argparse.Namespace) -> int:
         )
 
     if args.out:
-        args.out.write_text(
-            json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
-        )
+        _write_json(args.out, result)
     return 0
 
 

@@ -21,6 +21,11 @@ def test_arabic_normalization_handles_diacritics_hamza_ta_marbuta_and_persian() 
     assert normalize_arabic("کتاب یوسف") == normalize_arabic("كتاب يوسف")
 
 
+def test_normalize_strict_strips_ellipsis_and_symbols_keeping_orthography() -> None:
+    text = "قَالَ… *الإِمَامُ* #1 100% ٥٠٪!"
+    assert normalize_strict(text) == "قَالَ الإِمَامُ 1 100 ٥٠"
+
+
 def test_edit_distance_ops_exact_breakdown() -> None:
     ops = edit_distance_ops(["a", "b", "c", "d"], ["a", "x", "c", "d", "e"])
     assert ops.substitutions == 1
