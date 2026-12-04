@@ -71,7 +71,12 @@ export function ReviewStudio() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<"forbidden" | "load" | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const undoStack = useRef<Array<{ editId: string; label: string }>>([]);
+  const undoStack = useRef<
+    Array<
+      | { kind: "eval"; setId: string; itemId: string; label: string }
+      | { kind: "edit"; editId: string; label: string }
+    >
+  >([]);
   const field = useRef<HTMLTextAreaElement | null>(null);
   const player = useRef<ClipControls | null>(null);
 
@@ -145,7 +150,11 @@ export function ReviewStudio() {
     const last = undoStack.current.pop();
     if (!last) return;
     try {
-      await reviewApi.undoEdit(last.editId);
+      if (last.kind === "eval") {
+        await reviewApi.undoEvalItem(last.setId, last.itemId);
+      } else {
+        await reviewApi.undoEdit(last.editId);
+      }
       toast.show({ id: "studio-undo", tone: "info", message: t("review.undone") });
       await load();
     } catch {
@@ -183,9 +192,24 @@ export function ReviewStudio() {
           editId = res.edit_id;
           savedText = res.text;
         }
-        if (editId) {
+        if (setId && current.evalItemId) {
           const label = t("review.studio.saved");
-          undoStack.current.push({ editId, label });
+          undoStack.current.push({ kind: "eval", setId, itemId: current.evalItemId, label });
+          toast.show({
+            id: `studio-${current.key}`,
+            tone: "success",
+            message: (
+              <span className="mkt-review-toast">
+                <span>{label}</span>
+                <button type="button" onClick={() => void undo()}>
+                  {t("review.undo")}
+                </button>
+              </span>
+            ),
+          });
+        } else if (editId) {
+          const label = t("review.studio.saved");
+          undoStack.current.push({ kind: "edit", editId, label });
           toast.show({
             id: `studio-${current.key}`,
             tone: "success",

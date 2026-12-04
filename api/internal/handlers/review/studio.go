@@ -1,6 +1,7 @@
 package review
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -218,12 +219,26 @@ func (h *Handler) CreateEvalSet(w http.ResponseWriter, r *http.Request) {
 			httperror.Write(w, r, httperror.BadRequest("item video_id must be a UUID"))
 			return
 		}
-		if _, err := uuid.Parse(it.TranscriptID); err != nil {
-			httperror.Write(w, r, httperror.BadRequest("item transcript_id must be a UUID"))
-			return
+		if it.TranscriptID != "" {
+			if _, err := uuid.Parse(it.TranscriptID); err != nil {
+				httperror.Write(w, r, httperror.BadRequest("item transcript_id must be a UUID"))
+				return
+			}
 		}
-		if _, err := uuid.Parse(it.LibraryID); err != nil {
-			httperror.Write(w, r, httperror.BadRequest("item library_id must be a UUID"))
+		if it.LibraryID != "" {
+			if _, err := uuid.Parse(it.LibraryID); err != nil {
+				httperror.Write(w, r, httperror.BadRequest("item library_id must be a UUID"))
+				return
+			}
+		}
+		if it.SpeakerID != "" {
+			if _, err := uuid.Parse(it.SpeakerID); err != nil {
+				httperror.Write(w, r, httperror.BadRequest("item speaker_id must be a UUID"))
+				return
+			}
+		}
+		if it.SegmentSeq < 0 {
+			httperror.Write(w, r, httperror.BadRequest("item segment_seq must be non-negative"))
 			return
 		}
 		if _, seen := videoSet[it.VideoID]; !seen {
@@ -249,28 +264,62 @@ func (h *Handler) CreateEvalSet(w http.ResponseWriter, r *http.Request) {
 		httperror.Write(w, r, httperror.Internal("create eval set").Wrap(err))
 		return
 	}
+	inserted := 0
 	for _, it := range b.Items {
+		var dbLibID, dbTID, dbText string
+		var dbStart, dbEnd float64
+		err := tx.QueryRowContext(ctx, `SELECT v.library_id::text, t.id::text, s.start_sec, s.end_sec, s.text
+			FROM transcripts t
+			JOIN videos v ON v.id = t.video_id
+			JOIN transcript_segments s ON s.transcript_id = t.id AND s.seq = $3
+			WHERE t.video_id = $1
+			  AND (($2 = '' AND t.is_active) OR t.id::text = $2)
+			ORDER BY t.is_active DESC, t.created_at DESC
+			LIMIT 1`, it.VideoID, it.TranscriptID, it.SegmentSeq).
+			Scan(&dbLibID, &dbTID, &dbStart, &dbEnd, &dbText)
+		if errors.Is(err, sql.ErrNoRows) {
+			httperror.Write(w, r, httperror.BadRequest("transcript segment not found for video").With("code", "invalid").With("field", "items"))
+			return
+		}
+		if err != nil {
+			httperror.Write(w, r, httperror.Internal("validate eval item").Wrap(err))
+			return
+		}
+		if it.LibraryID != "" && it.LibraryID != dbLibID {
+			httperror.Write(w, r, httperror.BadRequest("item library_id does not match video").With("code", "invalid").With("field", "library_id"))
+			return
+		}
+		if it.OriginalText != "" && it.OriginalText != dbText {
+			httperror.Write(w, r, httperror.BadRequest("item original_text does not match transcript segment").With("code", "invalid").With("field", "original_text"))
+			return
+		}
+		if (it.StartSec != 0 || it.EndSec != 0) && (math.Abs(it.StartSec-dbStart) > 0.5 || math.Abs(it.EndSec-dbEnd) > 0.5) {
+			httperror.Write(w, r, httperror.BadRequest("item timing does not match transcript segment").With("code", "invalid").With("field", "start_sec"))
+			return
+		}
 		var spk any
 		if it.SpeakerID != "" {
-			if _, err := uuid.Parse(it.SpeakerID); err == nil {
-				spk = it.SpeakerID
-			}
+			spk = it.SpeakerID
 		}
-		if _, err := tx.ExecContext(ctx, `INSERT INTO eval_items
+		res, err := tx.ExecContext(ctx, `INSERT INTO eval_items
 			(id, eval_set_id, video_id, transcript_id, segment_seq, start_sec, end_sec, speaker_id, library_id, original_text)
 			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 			ON CONFLICT (eval_set_id, transcript_id, segment_seq) DO NOTHING`,
-			uuid.NewString(), setID, it.VideoID, it.TranscriptID, it.SegmentSeq,
-			it.StartSec, it.EndSec, spk, it.LibraryID, it.OriginalText); err != nil {
+			uuid.NewString(), setID, it.VideoID, dbTID, it.SegmentSeq,
+			dbStart, dbEnd, spk, dbLibID, dbText)
+		if err != nil {
 			httperror.Write(w, r, httperror.Internal("insert eval item").Wrap(err))
 			return
+		}
+		if n, _ := res.RowsAffected(); n > 0 {
+			inserted++
 		}
 	}
 	if err := tx.Commit(); err != nil {
 		httperror.Write(w, r, httperror.Internal("commit").Wrap(err))
 		return
 	}
-	common.WriteJSON(w, r, http.StatusCreated, map[string]any{"id": setID, "items": len(b.Items)})
+	common.WriteJSON(w, r, http.StatusCreated, map[string]any{"id": setID, "items": inserted})
 }
 
 // EvalItemRow is one segment in GET /api/review/eval-sets/{id}/items.
@@ -295,6 +344,45 @@ type EvalItemRow struct {
 	Status       string     `json:"status"`
 	EditCount    int        `json:"edit_count"`
 	VerifiedAt   *time.Time `json:"verified_at"`
+	Stale        bool       `json:"stale"`
+}
+
+type activeEvalSeg struct {
+	transcriptID string
+	seq          int
+	text         string
+	before       string
+	after        string
+}
+
+type rowQuerier interface {
+	QueryRowContext(context.Context, string, ...any) *sql.Row
+}
+
+// resolveActiveEvalSegment looks up an aligned segment on the video's current active
+// transcript when an eval item's pinned transcript_id has been superseded by
+// re-transcription.
+func resolveActiveEvalSegment(ctx context.Context, q rowQuerier, videoID string, startSec, endSec float64) (*activeEvalSeg, error) {
+	var seg activeEvalSeg
+	err := q.QueryRowContext(ctx, `SELECT t.id::text, s.seq, s.text,
+		COALESCE((SELECT text FROM transcript_segments WHERE transcript_id = t.id AND seq = s.seq - 1), ''),
+		COALESCE((SELECT text FROM transcript_segments WHERE transcript_id = t.id AND seq = s.seq + 1), '')
+		FROM transcripts t
+		JOIN transcript_segments s ON s.transcript_id = t.id
+		WHERE t.video_id = $1 AND t.is_active
+		  AND s.start_sec <= $3 AND s.end_sec >= $2
+		  AND ABS(s.start_sec - $2) <= 2.0 AND ABS(s.end_sec - $3) <= 2.0
+		  AND (LEAST(s.end_sec, $3) - GREATEST(s.start_sec, $2)) >= 0.5 * GREATEST($3 - $2, 0.1)
+		ORDER BY (LEAST(s.end_sec, $3) - GREATEST(s.start_sec, $2)) DESC, s.seq ASC
+		LIMIT 1`, videoID, startSec, endSec).
+		Scan(&seg.transcriptID, &seg.seq, &seg.text, &seg.before, &seg.after)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &seg, nil
 }
 
 // ListEvalItems implements GET /api/review/eval-sets/{id}/items.
@@ -331,7 +419,7 @@ func (h *Handler) ListEvalItems(w http.ResponseWriter, r *http.Request) {
 		i.original_text, COALESCE(s.text, i.original_text), i.ref_text,
 		COALESCE((SELECT text FROM transcript_segments WHERE transcript_id = i.transcript_id AND seq = i.segment_seq - 1), ''),
 		COALESCE((SELECT text FROM transcript_segments WHERE transcript_id = i.transcript_id AND seq = i.segment_seq + 1), ''),
-		i.status, i.edit_count, i.verified_at
+		i.status, i.edit_count, i.verified_at, COALESCE(t.is_active, false)
 		FROM eval_items i
 		JOIN eval_sets e ON e.id = i.eval_set_id
 		LEFT JOIN videos v ON v.id = i.video_id
@@ -346,15 +434,36 @@ func (h *Handler) ListEvalItems(w http.ResponseWriter, r *http.Request) {
 	out := []EvalItemRow{}
 	for rows.Next() {
 		var row EvalItemRow
+		var active bool
 		if err := rows.Scan(&row.ID, &row.EvalSetID, &row.VideoID, &row.VideoTitle,
 			&row.TranscriptID, &row.SegmentSeq, &row.StartSec, &row.EndSec, &row.SpeakerID, &row.LibraryID,
 			&row.Language, &row.OriginalText, &row.CurrentText, &row.RefText,
-			&row.Before, &row.After, &row.Status, &row.EditCount, &row.VerifiedAt); err != nil {
+			&row.Before, &row.After, &row.Status, &row.EditCount, &row.VerifiedAt, &active); err != nil {
 			httperror.Write(w, r, httperror.Internal("eval items").Wrap(err))
 			return
 		}
+		if !active {
+			seg, err := resolveActiveEvalSegment(r.Context(), h.DB, row.VideoID, row.StartSec, row.EndSec)
+			if err != nil {
+				httperror.Write(w, r, httperror.Internal("resolve active segment").Wrap(err))
+				return
+			}
+			if seg != nil {
+				row.TranscriptID = seg.transcriptID
+				row.SegmentSeq = seg.seq
+				row.CurrentText = seg.text
+				row.Before = seg.before
+				row.After = seg.after
+			} else {
+				row.Stale = true
+			}
+		}
 		row.Direction = Direction(row.Language)
 		out = append(out, row)
+	}
+	if err := rows.Err(); err != nil {
+		httperror.Write(w, r, httperror.Internal("eval items").Wrap(err))
+		return
 	}
 	common.WriteJSON(w, r, http.StatusOK, map[string]any{"items": out})
 }
@@ -402,13 +511,18 @@ func (h *Handler) VerifyEvalItem(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer func() { _ = tx.Rollback() }()
-	var tid, origText, curText string
+	var videoID, tid, origText, curText, setStatus string
 	var seq int
-	err = tx.QueryRowContext(ctx, `SELECT i.transcript_id::text, i.segment_seq, i.original_text, COALESCE(s.text, i.original_text)
+	var startSec, endSec float64
+	var active bool
+	err = tx.QueryRowContext(ctx, `SELECT i.video_id::text, i.transcript_id::text, i.segment_seq, i.start_sec, i.end_sec,
+		i.original_text, COALESCE(s.text, i.original_text), e.status, COALESCE(t.is_active, false)
 		FROM eval_items i
+		JOIN eval_sets e ON e.id = i.eval_set_id
+		LEFT JOIN transcripts t ON t.id = i.transcript_id
 		LEFT JOIN transcript_segments s ON s.transcript_id = i.transcript_id AND s.seq = i.segment_seq
 		WHERE i.id = $1 AND i.eval_set_id = $2 FOR UPDATE OF i`, itemID, setID).
-		Scan(&tid, &seq, &origText, &curText)
+		Scan(&videoID, &tid, &seq, &startSec, &endSec, &origText, &curText, &setStatus, &active)
 	if errors.Is(err, sql.ErrNoRows) {
 		httperror.Write(w, r, httperror.NotFound("eval item"))
 		return
@@ -417,9 +531,16 @@ func (h *Handler) VerifyEvalItem(w http.ResponseWriter, r *http.Request) {
 		httperror.Write(w, r, httperror.Internal("load eval item").Wrap(err))
 		return
 	}
+	if setStatus == "frozen" {
+		httperror.Write(w, r, httperror.Conflict("", "eval set is frozen").With("code", "frozen"))
+		return
+	}
 	now := h.now()
 	if b.Action == "skip" {
-		if _, err := tx.ExecContext(ctx, `UPDATE eval_items SET status = 'skipped', verified_by = $2, verified_at = $3 WHERE id = $1`,
+		if _, err := tx.ExecContext(ctx, `UPDATE eval_items
+			SET status = 'skipped', ref_text = NULL, verified_by = $2, verified_at = $3,
+				metadata = COALESCE(metadata, '{}'::jsonb) - 'last_edit_id'
+			WHERE id = $1`,
 			itemID, nullable(p.UserID), now); err != nil {
 			httperror.Write(w, r, httperror.Internal("skip eval item").Wrap(err))
 			return
@@ -428,8 +549,40 @@ func (h *Handler) VerifyEvalItem(w http.ResponseWriter, r *http.Request) {
 			httperror.Write(w, r, httperror.Internal("commit").Wrap(err))
 			return
 		}
-		common.WriteJSON(w, r, http.StatusOK, map[string]any{"status": "skipped", "edit_id": nil, "text": curText})
+		common.WriteJSON(w, r, http.StatusOK, map[string]any{"status": "skipped", "edit_id": nil, "text": curText, "stale": !active})
 		return
+	}
+	stale := false
+	canEdit := active
+	if !active {
+		seg, err := resolveActiveEvalSegment(ctx, tx, videoID, startSec, endSec)
+		if err != nil {
+			httperror.Write(w, r, httperror.Internal("resolve active segment").Wrap(err))
+			return
+		}
+		if seg != nil {
+			tid = seg.transcriptID
+			seq = seg.seq
+			curText = seg.text
+			canEdit = true
+			// Follow the video's active transcript unless another item in the set already claims that segment.
+			var taken bool
+			if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM eval_items
+				WHERE eval_set_id = $1 AND transcript_id = $2 AND segment_seq = $3 AND id <> $4)`,
+				setID, tid, seq, itemID).Scan(&taken); err != nil {
+				httperror.Write(w, r, httperror.Internal("check eval target").Wrap(err))
+				return
+			}
+			if !taken {
+				if _, err := tx.ExecContext(ctx, `UPDATE eval_items SET transcript_id = $2, segment_seq = $3 WHERE id = $1`,
+					itemID, tid, seq); err != nil {
+					httperror.Write(w, r, httperror.Internal("rebind eval item").Wrap(err))
+					return
+				}
+			}
+		} else {
+			stale = true
+		}
 	}
 	finalText := b.Text
 	if finalText == "" {
@@ -441,7 +594,7 @@ func (h *Handler) VerifyEvalItem(w http.ResponseWriter, r *http.Request) {
 	}
 	editID := ""
 	editDelta := 0
-	if finalText != curText {
+	if canEdit && finalText != curText {
 		res, err := transcript.ApplyEdit(ctx, tx, transcript.Edit{
 			TranscriptID: tid,
 			SegmentSeq:   seq,
@@ -459,11 +612,30 @@ func (h *Handler) VerifyEvalItem(w http.ResponseWriter, r *http.Request) {
 		finalText = res.Text
 		editDelta = 1
 	}
-	if _, err := tx.ExecContext(ctx, `UPDATE eval_items
-		SET status = 'verified', ref_text = $2, verified_by = $3, verified_at = $4, edit_count = edit_count + $5
-		WHERE id = $1`, itemID, finalText, nullable(p.UserID), now, editDelta); err != nil {
-		httperror.Write(w, r, httperror.Internal("verify eval item").Wrap(err))
-		return
+	if editID != "" {
+		if _, err := tx.ExecContext(ctx, `UPDATE eval_items
+			SET status = 'verified', ref_text = $2, verified_by = $3, verified_at = $4, edit_count = edit_count + $5,
+				metadata = (COALESCE(metadata, '{}'::jsonb) - 'stale') || jsonb_build_object('last_edit_id', $6::text)
+			WHERE id = $1`, itemID, finalText, nullable(p.UserID), now, editDelta, editID); err != nil {
+			httperror.Write(w, r, httperror.Internal("verify eval item").Wrap(err))
+			return
+		}
+	} else if stale {
+		if _, err := tx.ExecContext(ctx, `UPDATE eval_items
+			SET status = 'verified', ref_text = $2, verified_by = $3, verified_at = $4,
+				metadata = (COALESCE(metadata, '{}'::jsonb) - 'last_edit_id') || '{"stale": true}'::jsonb
+			WHERE id = $1`, itemID, finalText, nullable(p.UserID), now); err != nil {
+			httperror.Write(w, r, httperror.Internal("verify eval item").Wrap(err))
+			return
+		}
+	} else {
+		if _, err := tx.ExecContext(ctx, `UPDATE eval_items
+			SET status = 'verified', ref_text = $2, verified_by = $3, verified_at = $4,
+				metadata = COALESCE(metadata, '{}'::jsonb) - 'last_edit_id' - 'stale'
+			WHERE id = $1`, itemID, finalText, nullable(p.UserID), now); err != nil {
+			httperror.Write(w, r, httperror.Internal("verify eval item").Wrap(err))
+			return
+		}
 	}
 	if err := tx.Commit(); err != nil {
 		httperror.Write(w, r, httperror.Internal("commit").Wrap(err))
@@ -473,5 +645,83 @@ func (h *Handler) VerifyEvalItem(w http.ResponseWriter, r *http.Request) {
 		"status":  "verified",
 		"edit_id": nullable(editID),
 		"text":    finalText,
+		"stale":   stale,
+	})
+}
+
+// UndoEvalItem implements POST /api/review/eval-sets/{id}/items/{itemId}/undo:
+// reverses any linked transcript edit and resets the eval item to pending.
+func (h *Handler) UndoEvalItem(w http.ResponseWriter, r *http.Request) {
+	if _, ok := gate(w, r); !ok {
+		return
+	}
+	setID := chi.URLParam(r, "id")
+	itemID := chi.URLParam(r, "itemId")
+	if _, err := uuid.Parse(setID); err != nil {
+		httperror.Write(w, r, httperror.NotFound("eval set"))
+		return
+	}
+	if _, err := uuid.Parse(itemID); err != nil {
+		httperror.Write(w, r, httperror.NotFound("eval item"))
+		return
+	}
+	ctx := r.Context()
+	tx, err := h.DB.BeginTx(ctx, nil)
+	if err != nil {
+		httperror.Write(w, r, httperror.Internal("begin").Wrap(err))
+		return
+	}
+	defer func() { _ = tx.Rollback() }()
+	var setStatus, itemStatus string
+	var lastEditID sql.NullString
+	err = tx.QueryRowContext(ctx, `SELECT e.status, i.status, i.metadata->>'last_edit_id'
+		FROM eval_items i
+		JOIN eval_sets e ON e.id = i.eval_set_id
+		WHERE i.id = $1 AND i.eval_set_id = $2 FOR UPDATE OF i`, itemID, setID).
+		Scan(&setStatus, &itemStatus, &lastEditID)
+	if errors.Is(err, sql.ErrNoRows) {
+		httperror.Write(w, r, httperror.NotFound("eval item"))
+		return
+	}
+	if err != nil {
+		httperror.Write(w, r, httperror.Internal("load eval item").Wrap(err))
+		return
+	}
+	if setStatus == "frozen" {
+		httperror.Write(w, r, httperror.Conflict("", "eval set is frozen").With("code", "frozen"))
+		return
+	}
+	if itemStatus == "pending" {
+		httperror.Write(w, r, httperror.Conflict(httperror.TypeForCode("already_undone"), "eval item is already pending").With("code", "already_undone"))
+		return
+	}
+	editDelta := 0
+	undoneEditID := ""
+	if lastEditID.Valid && lastEditID.String != "" {
+		if err := transcript.Undo(ctx, tx, lastEditID.String); err != nil {
+			writeEditErr(w, r, err)
+			return
+		}
+		editDelta = 1
+		undoneEditID = lastEditID.String
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE eval_items
+		SET status = 'pending',
+			ref_text = NULL,
+			verified_by = NULL,
+			verified_at = NULL,
+			edit_count = GREATEST(edit_count - $2, 0),
+			metadata = COALESCE(metadata, '{}'::jsonb) - 'last_edit_id'
+		WHERE id = $1`, itemID, editDelta); err != nil {
+		httperror.Write(w, r, httperror.Internal("undo eval item").Wrap(err))
+		return
+	}
+	if err := tx.Commit(); err != nil {
+		httperror.Write(w, r, httperror.Internal("commit").Wrap(err))
+		return
+	}
+	common.WriteJSON(w, r, http.StatusOK, map[string]any{
+		"status":         "pending",
+		"undone_edit_id": nullable(undoneEditID),
 	})
 }

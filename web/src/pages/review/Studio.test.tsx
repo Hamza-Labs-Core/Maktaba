@@ -7,6 +7,7 @@ const m = vi.hoisted(() => ({
   evalSets: vi.fn(),
   evalItems: vi.fn(),
   verifyEvalItem: vi.fn(),
+  undoEvalItem: vi.fn(),
   segmentClip: vi.fn(),
   undoEdit: vi.fn(),
   fixWord: vi.fn(),
@@ -107,7 +108,7 @@ describe("ReviewStudio", () => {
       edit_id: "e1",
       text: "قال الإمام رحمه الله",
     });
-    m.undoEdit.mockResolvedValue({ undone: 1 });
+    m.undoEvalItem.mockResolvedValue({ status: "pending", undone_edit_id: "e1" });
 
     mount("/review/eval/es1");
     const box = (await screen.findByLabelText("Segment text")) as HTMLTextAreaElement;
@@ -133,6 +134,6 @@ describe("ReviewStudio", () => {
     await act(async () => {
       window.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyU", key: "ع" }));
     });
-    expect(m.undoEdit).toHaveBeenCalledWith("e1");
+    expect(m.undoEvalItem).toHaveBeenCalledWith("es1", "i1");
   });
 });

@@ -14375,6 +14375,32 @@ paths:
           description: Evaluation item updated
         '403':
           $ref: '#/components/responses/Restricted'
+  /review/eval-sets/{id}/items/{itemId}/undo:
+    post:
+      tags:
+        - Review
+      summary: Undo verification of an evaluation item (admin)
+      description: Admin only. Undoes any linked transcript edit and resets an evaluation item back to pending (Epic 61).
+      x-maktaba-role: admin
+      operationId: undoReviewEvalItem
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: itemId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Evaluation item reset to pending
+        '403':
+          $ref: '#/components/responses/Restricted'
 
 components:
   securitySchemes:

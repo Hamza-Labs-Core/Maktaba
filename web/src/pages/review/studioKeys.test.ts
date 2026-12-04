@@ -28,4 +28,25 @@ describe("studioKeyAction", () => {
     expect(studioKeyAction(ev({ code: "Space", altKey: true }), true)).toEqual({ kind: "replay" });
     expect(studioKeyAction(ev({ code: "Escape" }), true)).toEqual({ kind: "leave" });
   });
+
+  it("does not intercept Enter or Space when focus is on a button or link", () => {
+    const btn = document.createElement("button");
+    const enterOnBtn = ev({ code: "Enter" });
+    Object.defineProperty(enterOnBtn, "target", { value: btn });
+    expect(studioKeyAction(enterOnBtn, false)).toBeNull();
+
+    const spaceOnBtn = ev({ code: "Space" });
+    Object.defineProperty(spaceOnBtn, "target", { value: btn });
+    expect(studioKeyAction(spaceOnBtn, false)).toBeNull();
+
+    const link = document.createElement("a");
+    const enterOnLink = ev({ code: "Enter" });
+    Object.defineProperty(enterOnLink, "target", { value: link });
+    expect(studioKeyAction(enterOnLink, false)).toBeNull();
+
+    // Non-activation shortcuts (like J) still work when a button happens to be focused.
+    const nextOnBtn = ev({ code: "KeyJ" });
+    Object.defineProperty(nextOnBtn, "target", { value: btn });
+    expect(studioKeyAction(nextOnBtn, false)).toEqual({ kind: "next" });
+  });
 });

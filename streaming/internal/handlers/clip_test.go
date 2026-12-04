@@ -28,11 +28,15 @@ func (p clipProbe) Lookup(context.Context, uuid.UUID) (*probe.Row, error) {
 }
 
 func clipReq(vid uuid.UUID, q string, accept string) *http.Request {
+	return clipReqWithMode(vid, q, accept, "")
+}
+
+func clipReqWithMode(vid uuid.UUID, q string, accept string, signedMode string) *http.Request {
 	r := httptest.NewRequest(http.MethodGet, "/stream/clip/"+vid.String()+"?"+q, nil)
 	if accept != "" {
 		r.Header.Set("Accept", accept)
 	}
-	return r.WithContext(auth.ContextWithClaims(r.Context(), &auth.Claims{Sub: vid.String()}))
+	return r.WithContext(auth.ContextWithClaims(r.Context(), &auth.Claims{Sub: vid.String(), ClipMode: signedMode}))
 }
 
 // The clip is the word's track and window (capped at 12 s, clamped to the file), cut once:
@@ -92,7 +96,7 @@ func TestClipAllows30sSegmentMode(t *testing.T) {
 		},
 	}
 	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, clipReq(vid, "track=0&start=10&end=35&mode=segment", ""))
+	h.ServeHTTP(rec, clipReqWithMode(vid, "track=0&start=10&end=35&mode=segment", "", "segment"))
 	if rec.Code != 200 {
 		t.Fatalf("segment mode 25s: %d %s", rec.Code, rec.Body.String())
 	}
@@ -100,12 +104,27 @@ func TestClipAllows30sSegmentMode(t *testing.T) {
 		t.Fatalf("expected 25.00s duration, got %v", runs[0])
 	}
 	rec2 := httptest.NewRecorder()
-	h.ServeHTTP(rec2, clipReq(vid, "track=0&start=10&end=60&mode=segment", ""))
+	h.ServeHTTP(rec2, clipReqWithMode(vid, "track=0&start=10&end=60&mode=segment", "", "segment"))
 	if rec2.Code != 200 {
 		t.Fatalf("segment mode capped 30s: %d %s", rec2.Code, rec2.Body.String())
 	}
 	if !strings.Contains(strings.Join(runs[1], " "), "-t 30.00") {
 		t.Fatalf("expected 30.00s cap, got %v", runs[1])
+	}
+	// Tampering mode=segment onto a URL signed without cm="segment" must be refused.
+	rec3 := httptest.NewRecorder()
+	h.ServeHTTP(rec3, clipReq(vid, "track=0&start=10&end=35&mode=segment", ""))
+	if rec3.Code != http.StatusForbidden {
+		t.Fatalf("unsigned mode=segment: got %d, want 403 (%s)", rec3.Code, rec3.Body.String())
+	}
+	if len(runs) != 2 {
+		t.Fatalf("unsigned mode=segment should not invoke ffmpeg, runs=%d", len(runs))
+	}
+	// Unknown mode is rejected with 400.
+	rec4 := httptest.NewRecorder()
+	h.ServeHTTP(rec4, clipReqWithMode(vid, "track=0&start=10&end=20&mode=bogus", "", "segment"))
+	if rec4.Code != http.StatusBadRequest {
+		t.Fatalf("unknown mode: got %d, want 400", rec4.Code)
 	}
 }
 
