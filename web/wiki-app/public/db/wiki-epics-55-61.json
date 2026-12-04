@@ -3368,7 +3368,11 @@
       ],
       "related": [
         "epic-61-speech-search-training",
-        "ep-get-components"
+        "ep-get-components",
+        "ep-get-ml-models",
+        "ep-post-ml-models",
+        "ep-post-ml-models-id-activate",
+        "ep-get-ml-eval-runs"
       ],
       "files": {
         "story": "specs/epics/61-speech-search-training/story-61-08-model-import-ab.md",
@@ -3376,11 +3380,48 @@
         "mockups": []
       },
       "api_endpoints": [
-        "GET /components"
+        "GET /components",
+        "GET /ml/models",
+        "POST /ml/models",
+        "POST /ml/models/{id}/activate",
+        "GET /ml/eval-runs"
       ],
       "db_tables": [],
       "metadata": {
         "slug": "model-import-ab"
+      }
+    },
+    {
+      "id": "story-61.9",
+      "type": "story",
+      "title": "Safe zero-drop custom embedder rollout via side table",
+      "epic": "61-speech-search-training",
+      "phase": 5,
+      "content": "# Story 61.09 — Safe zero-drop custom embedder rollout via side table\n\n> Epic 61 · Phase 4 · Depends on: 61.01, 61.06, 61.08\n\n## Why\n\nStory 61.08 ships custom embedder import (`maktaba-pipeline ml import-model`) and offline A/B retrieval evaluation (`maktaba-pipeline ml compare --kind embedding`), while intentionally returning `409 Conflict` (`embedder_activation_unsupported`) from `POST /api/ml/models/{id}/activate` for `kind = \"embedding\"`.\n\nAttempting an in-place rollout on the live 34M-row `segment_embeddings` table (swapping its primary key to `(segment_id, model)`, mixing two models in o",
+      "tags": [
+        "story",
+        "61-speech-search-training",
+        "phase-5"
+      ],
+      "related": [
+        "epic-61-speech-search-training",
+        "ep-get-ml-models",
+        "ep-post-ml-models",
+        "ep-post-ml-models-id-activate"
+      ],
+      "files": {
+        "story": "specs/epics/61-speech-search-training/story-61-09-embedder-rollout.md",
+        "plan": null,
+        "mockups": []
+      },
+      "api_endpoints": [
+        "GET /ml/models",
+        "POST /ml/models",
+        "POST /ml/models/{id}/activate"
+      ],
+      "db_tables": [],
+      "metadata": {
+        "slug": "embedder-rollout"
       }
     }
   ]

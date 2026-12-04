@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING
 
 from ..binaries import ffmpeg_binary
 from ..engine.context import StageFailure
+from ..ml.model_import import ModelImportError
 from . import engine
 from .cohere import DEFAULT_MODEL as REFINE_MODEL
 from .settings import SAMPLE_RATE, WhisperSettings
@@ -20,17 +21,30 @@ from .settings import SAMPLE_RATE, WhisperSettings
 if TYPE_CHECKING:
     import numpy as np
 
-__all__ = ["DECODE_TIMEOUT_S", "decode_audio", "refine_model", "settings_from_env"]
+__all__ = [
+    "DECODE_TIMEOUT_S",
+    "ModelImportError",
+    "decode_audio",
+    "refine_model",
+    "settings_from_env",
+]
 
 #: how long ffmpeg may take to decode one file's audio
 DECODE_TIMEOUT_S = 900.0
 
 
-def settings_from_env(max_batch: int | None = None) -> WhisperSettings:
-    """This machine's settings, each engine reading its own knobs."""
+def settings_from_env(
+    max_batch: int | None = None, *, model_override: str | None = None
+) -> WhisperSettings:
+    """This machine's settings, each engine reading its own knobs.
+
+    When ``model_override`` is provided (e.g. from ``rules.transcription.custom_model``),
+    it takes precedence over ``MAKTABA_STT_MODEL``.
+    """
     env = os.environ
     name = engine.current()
-    model = engine.model_for(name, env.get("MAKTABA_STT_MODEL"))
+    chosen_model = (model_override or "").strip() or env.get("MAKTABA_STT_MODEL")
+    model = engine.model_for(name, chosen_model)
     language = env.get("MAKTABA_STT_LANGUAGE", "ar")
     words = env.get("MAKTABA_STT_WORDS", "1") != "0"
     batch = max_batch or int(env.get("MAKTABA_STT_BATCH") or engine.DEFAULT_BATCH[name])

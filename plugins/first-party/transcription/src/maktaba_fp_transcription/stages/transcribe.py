@@ -85,6 +85,9 @@ from maktaba_pipeline.stt.env import (
     DECODE_TIMEOUT_S as DECODE_TIMEOUT_S,
 )
 from maktaba_pipeline.stt.env import (
+    ModelImportError as ModelImportError,
+)
+from maktaba_pipeline.stt.env import (
     decode_audio as decode_audio,
 )
 from maktaba_pipeline.stt.env import (
@@ -129,18 +132,33 @@ def unavailable() -> str | None:
     return _engine_unavailable()
 
 
+#: how long a worker without the active custom STT model defers a claimed job so another
+#: machine that has the model installed can take it (no attempt consumed)
+CUSTOM_MODEL_DEFER_S = 300.0
+
+
 def _engine_unavailable() -> str | None:
     if engine.current() == engine.CT2:
         if importlib.util.find_spec("numpy") is None:
             return "numpy is not installed (the stt extra)"
+        if importlib.util.find_spec("faster_whisper") is None:
+            return "faster-whisper is not installed (the stt extra)"
         from maktaba_pipeline.stt.ct2 import unavailable as ct2_unavailable
 
-        return ct2_unavailable(settings_from_env())
+        try:
+            cfg = settings_from_env(model_override=_RULES.custom_model or None)
+        except ModelImportError as exc:
+            return f"custom speech model not installed on this machine ({exc})"
+        return ct2_unavailable(cfg)
     if platform.system() != "Darwin" or platform.machine() != "arm64":
         return "MLX-Whisper needs Apple Silicon"
     for mod in ("numpy", "mlx_whisper"):
         if importlib.util.find_spec(mod) is None:
             return f"{mod} is not installed (the stt extra)"
+    try:
+        settings_from_env(model_override=_RULES.custom_model or None)
+    except ModelImportError as exc:
+        return f"custom speech model not installed on this machine ({exc})"
     return None
 
 
@@ -955,11 +973,25 @@ async def wait_for_memory(ctx: StageContext) -> None:
 
 
 async def input_fingerprint(db: Any, subject: Subject) -> str | None:
-    """DB only: the file's identity and how it is transcribed."""
+    """DB only: the file's identity and how it is transcribed.
+
+    Includes the active ``rules.transcription.custom_model`` so activating a custom model
+    with ``reprocess_scope="none"`` enqueues no immediate sweep while new videos and any
+    later cascade/re-run use the newly activated model. If the active custom model is not
+    installed on this worker, defers the job (:class:`JobDeferred`) so a machine that has
+    it takes over instead of failing the job.
+    """
     v = await load_video(db, subject.id)
     if v is None:
         return None
-    s = settings_from_env()
+    await read_rules(db)
+    try:
+        s = settings_from_env(model_override=_RULES.custom_model or None)
+    except ModelImportError as exc:
+        raise JobDeferred(
+            f"custom speech model not installed on this machine: {exc}",
+            CUSTOM_MODEL_DEFER_S,
+        ) from exc
     row = await db.fetchrow("SELECT content_hash FROM videos WHERE id = $1", uid(v.id))
     prompt = await library_prompt(db, v.library_id)
     return canonical_hash(
@@ -1282,7 +1314,14 @@ async def _transcribe_file(
     if audio.size < SAMPLE_RATE // 2:
         raise StageFailure("no_audio", f"{found}: no audible audio", retryable=False)
 
-    settings = settings_from_env()
+    await read_rules(db)
+    try:
+        settings = settings_from_env(model_override=_RULES.custom_model or None)
+    except ModelImportError as exc:
+        raise JobDeferred(
+            f"custom speech model not installed on this machine: {exc}",
+            CUSTOM_MODEL_DEFER_S,
+        ) from exc
     await ctx.progress(
         "transcribe", 0, round(audio.size / SAMPLE_RATE), _where(settings),
         steps=["decode", "transcribe", "store"], force=True,

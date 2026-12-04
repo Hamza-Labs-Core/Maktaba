@@ -537,6 +537,121 @@ var (
 	embeddedErr    error
 )
 
+// PatchInTx validates and merges a rules section update inside an existing
+// transaction tx, enforcing the same invariants as PATCH /api/rules/{section}:
+// advisory locking on Postgres, refusing corrupted non-object stored JSON instead
+// of silently wiping existing overrides, schema version compatibility checks,
+// default-value pruning, and updating rules_version.<section>.
+func PatchInTx(
+	ctx context.Context,
+	tx *sql.Tx,
+	db *sql.DB,
+	section string,
+	set map[string]any,
+	reset []string,
+	now time.Time,
+	userID string,
+) error {
+	embeddedOnce.Do(func() { embeddedSchema, embeddedErr = ParseSchema(schemaJSON) })
+	if embeddedErr != nil {
+		return embeddedErr
+	}
+	sec := embeddedSchema.section(section)
+	if sec == nil {
+		return fmt.Errorf("rules: unknown section %q", section)
+	}
+	code := Of(sec)
+
+	encodedSet := make(map[string]json.RawMessage, len(set))
+	for name, val := range set {
+		f := sec.field(name)
+		if f == nil {
+			return fmt.Errorf("rules.%s: unknown setting %q", section, name)
+		}
+		raw, err := json.Marshal(val)
+		if err != nil {
+			return fmt.Errorf("rules.%s.%s: %w", section, name, err)
+		}
+		decoded, err := decodeValue(raw)
+		if err == nil {
+			err = f.Validate(decoded)
+		}
+		if err != nil {
+			return fmt.Errorf("rules.%s.%s: %w", section, name, err)
+		}
+		encodedSet[name] = raw
+	}
+
+	key := KeyPrefix + sec.Key
+	if db != nil && !isSQLite(db) {
+		if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtext($1))`, key); err != nil {
+			return fmt.Errorf("lock %s: %w", key, err)
+		}
+	}
+	current, err := loadOne(ctx, tx, key)
+	if err != nil {
+		return fmt.Errorf("read %s: %w", key, err)
+	}
+	if current.err != "" {
+		return fmt.Errorf("%s: %s", key, current.err)
+	}
+	ver, err := loadVersion(ctx, tx, sec.Key)
+	if err != nil {
+		return fmt.Errorf("read %s version: %w", key, err)
+	}
+	switch {
+	case ver.Failed != "":
+		return fmt.Errorf("%s: stored settings failed migration (%s)", key, ver.Failed)
+	case ver.Major > code.Major:
+		return fmt.Errorf("%s: stored settings are from a newer schema (%d.%d)", key, ver.Major, ver.Minor)
+	case ver.Major < code.Major && len(current.values) > 0:
+		return fmt.Errorf("%s: stored settings need migration from %d.%d", key, ver.Major, ver.Minor)
+	}
+
+	next := map[string]json.RawMessage{}
+	for name, raw := range current.values {
+		if sec.field(name) != nil {
+			next[name] = raw
+		}
+	}
+	for _, name := range reset {
+		delete(next, name)
+	}
+	for name, raw := range encodedSet {
+		next[name] = raw
+	}
+	for name, raw := range next {
+		f := sec.field(name)
+		v, derr := decodeValue(raw)
+		if derr == nil && equalValues(f, v, f.def) {
+			delete(next, name)
+		}
+	}
+
+	if len(next) == 0 {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM app_settings WHERE key = $1`, key); err != nil {
+			return err
+		}
+	} else {
+		body, err := marshalOverrides(next)
+		if err != nil {
+			return err
+		}
+		var by any
+		if userID != "" {
+			by = userID
+		}
+		if _, err := tx.ExecContext(ctx, `
+			INSERT INTO app_settings (key, value, updated_at, updated_by)
+			VALUES ($1, $2, $3, $4)
+			ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = EXCLUDED.updated_at, updated_by = EXCLUDED.updated_by
+		`, key, string(body), now, by); err != nil {
+			return err
+		}
+	}
+	return writeVersion(ctx, tx, sec.Key, code, ver, now)
+}
+
 // Effective is a section's effective values (the schema's defaults with
 // the stored overrides that are valid), for Go code that follows a rules
 // section (the extension relay reads rules.relay). Numbers are

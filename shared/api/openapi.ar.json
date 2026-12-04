@@ -7060,6 +7060,78 @@
     "/paths/~1review~1rules~1{id}/delete/responses/200/description": {
       "en": "Correction rule deleted",
       "ar": "تم حذف قاعدة التصحيح"
+    },
+    "/paths/~1ml~1models/get/summary": {
+      "en": "List custom ML models (admin)",
+      "ar": "سرد نماذج التعلم الآلي المخصصة (للمسؤول)"
+    },
+    "/paths/~1ml~1models/get/description": {
+      "en": "Admin only. Lists custom speech-to-text and embedding models imported into this home (Epic 61).",
+      "ar": "للمسؤول فقط. يسرد نماذج تحويل الكلام إلى نص ونماذج التضمين المخصصة المستوردة إلى هذا المنزل (الملحمة 61)."
+    },
+    "/paths/~1ml~1models/get/responses/200/description": {
+      "en": "Custom models list",
+      "ar": "قائمة النماذج المخصصة"
+    },
+    "/paths/~1ml~1models/post/summary": {
+      "en": "Register a verified custom ML model (admin)",
+      "ar": "تسجيل نموذج تعلم آلي مخصص متحقق منه (للمسؤول)"
+    },
+    "/paths/~1ml~1models/post/description": {
+      "en": "Admin only. Registers or updates a SHA-256-verified custom model manifest in custom_models (Epic 61).",
+      "ar": "للمسؤول فقط. يسجل أو يحدّث بيان نموذج مخصص متحقق منه عبر SHA-256 في custom_models (الملحمة 61)."
+    },
+    "/paths/~1ml~1models/post/responses/201/description": {
+      "en": "Custom model registered",
+      "ar": "تم تسجيل النموذج المخصص"
+    },
+    "/paths/~1ml~1models/post/responses/200/description": {
+      "en": "Existing custom model updated",
+      "ar": "تم تحديث النموذج المخصص الموجود"
+    },
+    "/paths/~1ml~1models~1{id}~1activate/post/summary": {
+      "en": "Activate a custom ML model (admin)",
+      "ar": "تفعيل نموذج تعلم آلي مخصص (للمسؤول)"
+    },
+    "/paths/~1ml~1models~1{id}~1activate/post/description": {
+      "en": "Admin only. Activates a custom STT model via the normal rules write path after passing the non-regression A/B gate (unless force=true). Defaults to reprocess_scope='none' (reprocess_mode='lazy': no immediate bulk sweep; newly ingested videos and any later cascade/re-run use the new model). Passing 'library' or 'videos' additionally enqueues those targets (reprocess_mode='scoped_and_lazy'). Returns 409 embedder_activation_unsupported for custom embedding models (deferred to story 61.09).",
+      "ar": "للمسؤول فقط. يفعّل نموذج تحويل كلام مخصص عبر مسار كتابة القواعد القياسي بعد اجتياز بوابة عدم التراجع (ما لم يُمرّر force=true). الافتراضي reprocess_scope='none' ‏(reprocess_mode='lazy': دون مسح فوري شامل، بينما تستخدم الفيديوهات الجديدة وأي إعادة تشغيل لاحقة النموذج الجديد). تمرير 'library' أو 'videos' يدرج تلك الأهداف فورًا (reprocess_mode='scoped_and_lazy'). يُعيد 409 ‏embedder_activation_unsupported لنماذج التضمين المخصصة (مؤجّل إلى القصة 61.09)."
+    },
+    "/paths/~1ml~1models~1{id}~1activate/post/responses/200/description": {
+      "en": "Custom model activated (includes reprocess_scope, reprocess_mode, and enqueued count)",
+      "ar": "تم تفعيل النموذج المخصص (يتضمن reprocess_scope وreprocess_mode وعدد المهام المدرجة)"
+    },
+    "/paths/~1ml~1models~1{id}~1activate/post/responses/409/description": {
+      "en": "A/B gate refused activation or embedder_activation_unsupported (story 61.09)",
+      "ar": "رفضت بوابة المقارنة التفعيل أو embedder_activation_unsupported (القصة 61.09)"
+    },
+    "/paths/~1ml~1models~1{id}~1deactivate/post/summary": {
+      "en": "Deactivate a custom ML model (admin)",
+      "ar": "إلغاء تفعيل نموذج تعلم آلي مخصص (للمسؤول)"
+    },
+    "/paths/~1ml~1models~1{id}~1deactivate/post/description": {
+      "en": "Admin only. Returns an active custom STT model to evaluated status and resets rules.transcription.custom_model back to the built-in default via the normal rules write path (Epic 61). Returns 409 embedder_activation_unsupported for custom embedding models (story 61.09).",
+      "ar": "للمسؤول فقط. يعيد نموذج تحويل كلام مخصصًا نشطًا إلى حالة evaluated ويعيد ضبط rules.transcription.custom_model إلى الإعداد الافتراضي عبر مسار كتابة القواعد القياسي (الملحمة 61). يُعيد 409 ‏embedder_activation_unsupported لنماذج التضمين المخصصة (القصة 61.09)."
+    },
+    "/paths/~1ml~1models~1{id}~1deactivate/post/responses/200/description": {
+      "en": "Custom model deactivated",
+      "ar": "تم إلغاء تفعيل النموذج المخصص"
+    },
+    "/paths/~1ml~1models~1{id}~1deactivate/post/responses/409/description": {
+      "en": "Custom embedding deactivation unsupported (embedder_activation_unsupported, story 61.09)",
+      "ar": "إلغاء تفعيل نموذج التضمين المخصص غير مدعوم (embedder_activation_unsupported، القصة 61.09)"
+    },
+    "/paths/~1ml~1eval-runs/get/summary": {
+      "en": "List ML evaluation runs (admin)",
+      "ar": "سرد جولات تقييم نماذج التعلم الآلي (للمسؤول)"
+    },
+    "/paths/~1ml~1eval-runs/get/description": {
+      "en": "Admin only. Lists stored baseline vs candidate A/B evaluation runs from eval_runs (Epic 61).",
+      "ar": "للمسؤول فقط. يسرد جولات المقارنة المحفوظة بين النموذج الأساسي والمرشح من eval_runs (الملحمة 61)."
+    },
+    "/paths/~1ml~1eval-runs/get/responses/200/description": {
+      "en": "Evaluation runs list",
+      "ar": "قائمة جولات التقييم"
     }
   }
 }

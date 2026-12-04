@@ -4041,7 +4041,11 @@
       ],
       "related": [
         "epic-61-speech-search-training",
-        "ep-get-components"
+        "ep-get-components",
+        "ep-get-ml-models",
+        "ep-post-ml-models",
+        "ep-post-ml-models-id-activate",
+        "ep-get-ml-eval-runs"
       ],
       "files": {
         "story": "specs/epics/61-speech-search-training/story-61-08-model-import-ab.md",
@@ -4049,7 +4053,11 @@
         "mockups": []
       },
       "api_endpoints": [
-        "GET /components"
+        "GET /components",
+        "GET /ml/models",
+        "POST /ml/models",
+        "POST /ml/models/{id}/activate",
+        "GET /ml/eval-runs"
       ],
       "db_tables": [],
       "metadata": {
@@ -4060,6 +4068,46 @@
         "source": {
           "title": "2a73a6c6cf742d23",
           "content": "4e513340083fa5d7"
+        }
+      }
+    },
+    {
+      "id": "story-61.9",
+      "type": "story",
+      "title": "ترحيل آمن دون فقدان لنماذج التضمين المخصصة عبر جدول جانبي",
+      "epic": "61-speech-search-training",
+      "phase": 5,
+      "content": "# القصة 61.09 — ترحيل آمن دون فقدان لنماذج التضمين المخصصة عبر جدول جانبي\n\n> الملحمة 61 · المرحلة 4 · تعتمد على: 61.01، 61.06، 61.08\n\n## لماذا\n\nتشحن القصة 61.08 استيراد نماذج التضمين المخصصة (`maktaba-pipeline ml import-model`) وتقييم الاسترجاع الثنائي دون اتصال (`maktaba-pipeline ml compare --kind embedding`)، بينما تُعيد عمدًا `409 Conflict` (`embedder_activation_unsupported`) من `POST /api/ml/models/{id}/activate` عندما يكون `kind = \"embedding\"`.\n\nوتؤدي محاولة الترحيل في المكان نفسه على جدول `segment_embeddings` المباشر الذي يضم 34 مليون صف (بتبديل مفتاحه الأساسي إلى `(segment_id, model)` وخلط نموذجين في جدول واحد) إلى مخاطر إنتاجية متعددة.",
+      "tags": [
+        "story",
+        "61-speech-search-training",
+        "phase-5"
+      ],
+      "related": [
+        "epic-61-speech-search-training",
+        "ep-get-ml-models",
+        "ep-post-ml-models",
+        "ep-post-ml-models-id-activate"
+      ],
+      "files": {
+        "story": "specs/epics/61-speech-search-training/story-61-09-embedder-rollout.md",
+        "plan": null,
+        "mockups": []
+      },
+      "api_endpoints": [
+        "GET /ml/models",
+        "POST /ml/models",
+        "POST /ml/models/{id}/activate"
+      ],
+      "db_tables": [],
+      "metadata": {
+        "slug": "embedder-rollout"
+      },
+      "i18n": {
+        "lang": "ar",
+        "source": {
+          "title": "8e943912d8bbd61a",
+          "content": "839d591415b960b3"
         }
       }
     }

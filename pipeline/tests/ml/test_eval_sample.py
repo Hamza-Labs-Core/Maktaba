@@ -329,3 +329,72 @@ async def test_sample_from_db_two_pass_filters_no_speech_and_is_deterministic(
         assert int(cnt) == len(first.items)
     finally:
         await rw_db.close()
+
+
+@pytest.mark.asyncio
+async def test_sample_from_db_bounds_voiceprint_query_to_pass2_batch(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Voiceprint speaker lookup must only query chosen pass-2 transcript batches,
+    never GROUP BY across the whole database."""
+    from maktaba_pipeline.ml import eval_sample
+
+    db_path = tmp_path / "bounded_vp.sqlite"
+    _init_sample_sqlite(db_path)
+
+    conn = sqlite3.connect(db_path)
+    lib1 = str(uuid4())
+    vp_spk = str(uuid4())
+    conn.execute("INSERT INTO libraries (id, name) VALUES (?, ?)", (lib1, "L1"))
+    conn.execute(
+        "INSERT INTO speakers (id, video_id, library_id, name, voiceprint)"
+        " VALUES (?, NULL, ?, ?, ?)",
+        (vp_spk, lib1, "Sheikh VP", b"\x00\x00\x80\x3f"),
+    )
+    for idx in range(10):
+        vid, tid = str(uuid4()), str(uuid4())
+        conn.execute(
+            "INSERT INTO videos (id, library_id, duration_sec, metadata)"
+            " VALUES (?, ?, 120.0, '{}')",
+            (vid, lib1),
+        )
+        conn.execute(
+            "INSERT INTO transcripts (id, video_id, language, is_active) VALUES (?, ?, 'ar', 1)",
+            (tid, vid),
+        )
+        for seq in range(4):
+            cur = conn.execute(
+                "INSERT INTO transcript_segments"
+                " (transcript_id, seq, start_sec, end_sec, text, metadata)"
+                " VALUES (?, ?, ?, ?, ?, '{}')",
+                (tid, seq, seq * 10.0, (seq + 1) * 10.0, f"نص {idx}-{seq}"),
+            )
+            conn.execute(
+                "INSERT INTO segment_speakers (segment_id, speaker_id, confidence)"
+                " VALUES (?, ?, 0.9)",
+                (cur.lastrowid, vp_spk),
+            )
+    conn.commit()
+    conn.close()
+
+    seen_batches: list[list[str]] = []
+    orig_loader = eval_sample._load_voiceprint_speakers_by_transcript
+
+    async def spy_loader(db: object, transcript_ids: list[str]) -> dict[str, str]:
+        seen_batches.append(list(transcript_ids))
+        return await orig_loader(db, transcript_ids)
+
+    monkeypatch.setattr(eval_sample, "_load_voiceprint_speakers_by_transcript", spy_loader)
+
+    ro_db = await connect_ml_db(f"sqlite:///{db_path}", read_only=True)
+    try:
+        cfg = SampleConfig(target_hours=0.01, seed=3, speaker_disjoint=True)
+        res = await sample_from_db(ro_db, cfg, batch_size=2)
+        assert len(res.items) > 0
+        assert vp_spk in res.speaker_ids
+        # Every voiceprint lookup was bounded by batch_size=2 and stopped far below all 10 videos
+        assert seen_batches
+        assert all(len(b) <= 2 for b in seen_batches)
+        assert sum(len(b) for b in seen_batches) < 10
+    finally:
+        await ro_db.close()

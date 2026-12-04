@@ -40,6 +40,9 @@ class TranscriptionConfig:
     #: raised by the operator: every transcript tried in an earlier round gets its tries
     #: again
     relisten_round: int = 0
+    #: active custom fine-tuned Whisper model ref (e.g. ``custom:whisper-ar-v1``); empty uses
+    #: the built-in default / ``MAKTABA_STT_MODEL``
+    custom_model: str = ""
 
 
 _T = "Transcription"
@@ -77,4 +80,8 @@ settings.register(TranscriptionConfig, {
         "when no such machine takes it within 15 minutes, another one passes it on with "
         "Whisper's words; a machine that runs the second listen gives it its own later, "
         "a few at a time, after the new files."),
+    "custom_model": settings.Help(
+        _T, "Custom speech model",
+        "Locally imported fine-tuned Whisper model ref (custom:<slug>). Empty uses the "
+        "built-in default model."),
 })  # fmt: skip

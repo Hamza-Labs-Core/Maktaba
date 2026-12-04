@@ -5793,6 +5793,14 @@
      "help": "Raise this by one to give every transcript the second listen stopped on its tries again, for example once its share or its model is reachable again. A second-listen model, or a machine's GPU, driver or packages, the home has not seen before does the same for them by itself.",
      "default": 0,
      "minimum": 0
+    },
+    {
+     "name": "custom_model",
+     "kind": "str",
+     "group": "Transcription",
+     "label": "Custom speech model",
+     "help": "Locally imported fine-tuned Whisper model ref (custom:<slug>). Empty uses the built-in default model.",
+     "default": ""
     }
    ]
   },

@@ -6,4 +6,13 @@ Submodules are intentionally not imported eagerly here so CLI parsing and
 
 from __future__ import annotations
 
-__all__ = ["asr_dataset", "db", "embedder_dataset", "eval_sample", "metrics", "retrieval_eval"]
+__all__ = [
+    "asr_dataset",
+    "compare",
+    "db",
+    "embedder_dataset",
+    "eval_sample",
+    "metrics",
+    "model_import",
+    "retrieval_eval",
+]

@@ -13,7 +13,7 @@
   ],
   "counts": {
     "diagram": 14,
-    "endpoint": 296,
+    "endpoint": 301,
     "entity": 42,
     "epic": 61,
     "feature": 3,
@@ -21,7 +21,7 @@
     "phase": 17,
     "plan": 373,
     "review": 15,
-    "story": 760
+    "story": 761
   },
   "parts": [
     "wiki-epics-01-09.json",
@@ -3553,13 +3553,14 @@
         "story-61.5",
         "story-61.6",
         "story-61.7",
-        "story-61.8"
+        "story-61.8",
+        "story-61.9"
       ],
       "files": {
         "readme": "specs/epics/61-speech-search-training/README.md"
       },
       "metadata": {
-        "story_count": 8,
+        "story_count": 9,
         "plan_count": 0,
         "mockup_count": 0
       },
@@ -15043,6 +15044,152 @@
         "lang": "ar",
         "source": {
           "content": "9c805cde0b2fd7e4"
+        }
+      }
+    },
+    {
+      "id": "ep-get-ml-models",
+      "type": "endpoint",
+      "title": "GET /ml/models",
+      "content": "سرد نماذج التعلم الآلي المخصصة (للمسؤول)",
+      "tags": [
+        "api",
+        "System",
+        "get"
+      ],
+      "related": [
+        "story-61.8",
+        "story-61.9"
+      ],
+      "files": {
+        "openapi": "shared/api/openapi.yaml"
+      },
+      "metadata": {
+        "method": "GET",
+        "path": "/ml/models",
+        "tag": "System",
+        "operationId": "listCustomMLModels"
+      },
+      "i18n": {
+        "lang": "ar",
+        "source": {
+          "content": "74adae4bf33c62da"
+        }
+      }
+    },
+    {
+      "id": "ep-post-ml-models",
+      "type": "endpoint",
+      "title": "POST /ml/models",
+      "content": "تسجيل نموذج تعلم آلي مخصص متحقق منه (للمسؤول)",
+      "tags": [
+        "api",
+        "System",
+        "post"
+      ],
+      "related": [
+        "story-61.8",
+        "story-61.9"
+      ],
+      "files": {
+        "openapi": "shared/api/openapi.yaml"
+      },
+      "metadata": {
+        "method": "POST",
+        "path": "/ml/models",
+        "tag": "System",
+        "operationId": "registerCustomMLModel"
+      },
+      "i18n": {
+        "lang": "ar",
+        "source": {
+          "content": "1598b55c05fd9151"
+        }
+      }
+    },
+    {
+      "id": "ep-post-ml-models-id-activate",
+      "type": "endpoint",
+      "title": "POST /ml/models/{id}/activate",
+      "content": "تفعيل نموذج تعلم آلي مخصص (للمسؤول)",
+      "tags": [
+        "api",
+        "System",
+        "post"
+      ],
+      "related": [
+        "story-61.8",
+        "story-61.9"
+      ],
+      "files": {
+        "openapi": "shared/api/openapi.yaml"
+      },
+      "metadata": {
+        "method": "POST",
+        "path": "/ml/models/{id}/activate",
+        "tag": "System",
+        "operationId": "activateCustomMLModel"
+      },
+      "i18n": {
+        "lang": "ar",
+        "source": {
+          "content": "33a071f6fc9b0321"
+        }
+      }
+    },
+    {
+      "id": "ep-post-ml-models-id-deactivate",
+      "type": "endpoint",
+      "title": "POST /ml/models/{id}/deactivate",
+      "content": "إلغاء تفعيل نموذج تعلم آلي مخصص (للمسؤول)",
+      "tags": [
+        "api",
+        "System",
+        "post"
+      ],
+      "related": [],
+      "files": {
+        "openapi": "shared/api/openapi.yaml"
+      },
+      "metadata": {
+        "method": "POST",
+        "path": "/ml/models/{id}/deactivate",
+        "tag": "System",
+        "operationId": "deactivateCustomMLModel"
+      },
+      "i18n": {
+        "lang": "ar",
+        "source": {
+          "content": "1513cec610151370"
+        }
+      }
+    },
+    {
+      "id": "ep-get-ml-eval-runs",
+      "type": "endpoint",
+      "title": "GET /ml/eval-runs",
+      "content": "سرد جولات تقييم نماذج التعلم الآلي (للمسؤول)",
+      "tags": [
+        "api",
+        "System",
+        "get"
+      ],
+      "related": [
+        "story-61.8"
+      ],
+      "files": {
+        "openapi": "shared/api/openapi.yaml"
+      },
+      "metadata": {
+        "method": "GET",
+        "path": "/ml/eval-runs",
+        "tag": "System",
+        "operationId": "listMLEvalRuns"
+      },
+      "i18n": {
+        "lang": "ar",
+        "source": {
+          "content": "7dd30758d3d72fc3"
         }
       }
     },

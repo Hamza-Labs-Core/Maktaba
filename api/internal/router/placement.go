@@ -183,6 +183,8 @@ func buildPlacement() placement.Table {
 		// Epic 52: word review, its vocabulary and the language packs' report (home
 		// admins only; the edits write the home's transcripts)
 		"/api/review/", "/api/vocabulary", "/api/language-packs",
+		// Epic 61: custom ML models and A/B eval runs (home admins only)
+		"/api/ml/",
 		// Epic 57: the parental controls (story 57.01: the ratings table)
 		"/api/parental/",
 	))
