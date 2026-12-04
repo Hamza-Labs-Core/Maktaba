@@ -1,6 +1,6 @@
 {
   "version": "2.0",
-  "part": "wiki-epics-55-60.json",
+  "part": "wiki-epics-55-61.json",
   "entries": [
     {
       "id": "story-55.1",
@@ -3129,6 +3129,240 @@
       "db_tables": [],
       "metadata": {
         "slug": "store-gallery"
+      }
+    },
+    {
+      "id": "story-61.1",
+      "type": "story",
+      "title": "Data model & migration slot 0242 for ML training and correction rules",
+      "epic": "61-speech-search-training",
+      "phase": 5,
+      "content": "# Story 61.01 — Data model & migration slot 0242 for ML training and correction rules\n\n> Epic 61 · Phase 1 · Depends on: Epic 52 (slots 0186–0188) · Gates: 61.02, 61.03, 61.04, 61.08\n\n## Why\n\nStories 61.02 through 61.08 need durable storage for scoped correction rules, stratified evaluation sets and verified segment references, registered custom local models, and side-by-side A/B evaluation runs. Shipping the schema in one additive migration first keeps every later story focused and ensures node-replica copy checks (`copy_tables_pg_test.go`), `SchemaRev`, and `maktaba_worker` privileges stay c",
+      "tags": [
+        "story",
+        "61-speech-search-training",
+        "phase-5"
+      ],
+      "related": [
+        "epic-61-speech-search-training"
+      ],
+      "files": {
+        "story": "specs/epics/61-speech-search-training/story-61-01-ml-training-schema.md",
+        "plan": null,
+        "mockups": []
+      },
+      "api_endpoints": [],
+      "db_tables": [],
+      "metadata": {
+        "slug": "ml-training-schema"
+      }
+    },
+    {
+      "id": "story-61.2",
+      "type": "story",
+      "title": "Listen-and-Correct Studio (30 s segment clips, eval verification API & RTL workbench)",
+      "epic": "61-speech-search-training",
+      "phase": 5,
+      "content": "# Story 61.02 — Listen-and-Correct Studio (30 s segment clips, eval verification API & RTL workbench)\n\n> Epic 61 · Phase 1 · Depends on: 61.01 · Gates: human verification of the initial 3–5 h eval set\n\n## Why\n\nEpic 52's `/review` page fixes isolated flagged words, and `WordPicker` on the video page edits word spans without synced audio. Building a high-quality human-verified Arabic evaluation set (3–5 hours) and correcting full lecture segments efficiently requires a continuous segment-by-segment Listen-and-Correct Studio where audio playback, RTL Arabic editing, saving, undo, and verification",
+      "tags": [
+        "story",
+        "61-speech-search-training",
+        "phase-5"
+      ],
+      "related": [
+        "epic-61-speech-search-training",
+        "ep-get-videos",
+        "ep-get-videos-id",
+        "ep-patch-videos-id",
+        "ep-delete-videos-id"
+      ],
+      "files": {
+        "story": "specs/epics/61-speech-search-training/story-61-02-listen-correct-studio.md",
+        "plan": null,
+        "mockups": []
+      },
+      "api_endpoints": [
+        "GET /videos",
+        "GET /videos/{id}",
+        "PATCH /videos/{id}",
+        "DELETE /videos/{id}"
+      ],
+      "db_tables": [],
+      "metadata": {
+        "slug": "listen-correct-studio"
+      }
+    },
+    {
+      "id": "story-61.3",
+      "type": "story",
+      "title": "Find Similar Everywhere & Learned Correction Rules",
+      "epic": "61-speech-search-training",
+      "phase": 5,
+      "content": "# Story 61.03 — Find Similar Everywhere & Learned Correction Rules\n\n> Epic 61 · Phase 1 · Depends on: 61.01 · Gates: rapid corpus-wide cleanup and recurring-error prevention\n\n## Why\n\nIslamic lecture libraries repeat the same scholars, book titles, chains of narration, and Arabic terms thousands of times. Today, `ApplyToSameKey` in Epic 52 only touches other *open `word_flags`* with the exact same folded single-word key; unflagged segments across the library are untouched, multi-word phrases cannot be bulk-fixed, and recurring mistakes reappear on every newly transcribed video.\n\n## Description\n",
+      "tags": [
+        "story",
+        "61-speech-search-training",
+        "phase-5"
+      ],
+      "related": [
+        "epic-61-speech-search-training",
+        "entity-transcript_segments",
+        "ep-get-search",
+        "ep-post-search"
+      ],
+      "files": {
+        "story": "specs/epics/61-speech-search-training/story-61-03-similar-correction-rules.md",
+        "plan": null,
+        "mockups": []
+      },
+      "api_endpoints": [
+        "GET /search",
+        "POST /search"
+      ],
+      "db_tables": [
+        "transcript_segments"
+      ],
+      "metadata": {
+        "slug": "similar-correction-rules"
+      }
+    },
+    {
+      "id": "story-61.4",
+      "type": "story",
+      "title": "Stratified held-out eval sampler & Arabic WER/CER scoring",
+      "epic": "61-speech-search-training",
+      "phase": 5,
+      "content": "# Story 61.04 — Stratified held-out eval sampler & Arabic WER/CER scoring\n\n> Epic 61 · Phase 2 · Depends on: 61.01 · Gates: 61.05, 61.06, 61.07, 61.08\n\n## Why\n\nWithout a balanced, held-out, human-verified Arabic evaluation set, model fine-tuning cannot distinguish real gains from overfitting to one speaker or library. Because top speakers can account for thousands of hours while smaller channels have only dozens, naive random sampling skews evaluation toward one voice.\n\n## Description\n\n### 1. Arabic-aware ASR Metrics (`pipeline/src/maktaba_pipeline/ml/metrics.py`)\n- Pure-Python, deterministic ",
+      "tags": [
+        "story",
+        "61-speech-search-training",
+        "phase-5"
+      ],
+      "related": [
+        "epic-61-speech-search-training"
+      ],
+      "files": {
+        "story": "specs/epics/61-speech-search-training/story-61-04-eval-sampler-metrics.md",
+        "plan": null,
+        "mockups": []
+      },
+      "api_endpoints": [],
+      "db_tables": [],
+      "metadata": {
+        "slug": "eval-sampler-metrics"
+      }
+    },
+    {
+      "id": "story-61.5",
+      "type": "story",
+      "title": "ASR training dataset export (human + pseudo-label agreement, leakage-proof)",
+      "epic": "61-speech-search-training",
+      "phase": 5,
+      "content": "# Story 61.05 — ASR training dataset export (human + pseudo-label agreement, leakage-proof)\n\n> Epic 61 · Phase 2 · Depends on: 61.04 · Gates: 61.07\n\n## Why\n\nHuman-verified segments provide gold supervision, while segments where Whisper large-v3 turbo and the Cohere Arabic second listen independently agree provide hundreds to thousands of hours of clean domain-specific Arabic audio without manual transcription cost. Both must be packaged cleanly at 16 kHz mono in a Hugging Face `datasets`-compatible format with mechanical guarantees against eval-set leakage.\n\n## Description\n\n### Pipeline Export",
+      "tags": [
+        "story",
+        "61-speech-search-training",
+        "phase-5"
+      ],
+      "related": [
+        "epic-61-speech-search-training",
+        "entity-audio_cache"
+      ],
+      "files": {
+        "story": "specs/epics/61-speech-search-training/story-61-05-asr-dataset-export.md",
+        "plan": null,
+        "mockups": []
+      },
+      "api_endpoints": [],
+      "db_tables": [
+        "audio_cache"
+      ],
+      "metadata": {
+        "slug": "asr-dataset-export"
+      }
+    },
+    {
+      "id": "story-61.6",
+      "type": "story",
+      "title": "Search-embedder dataset export (synthetic queries + hard negatives) & retrieval eval",
+      "epic": "61-speech-search-training",
+      "phase": 5,
+      "content": "# Story 61.06 — Search-embedder dataset export (synthetic queries + hard negatives) & retrieval eval\n\n> Epic 61 · Phase 2 · Depends on: 61.04 · Gates: 61.07\n\n## Why\n\nSemantic search currently runs generic `intfloat/multilingual-e5-small` (384 dimensions, `query: ` / `passage: ` prefixes). Fine-tuning it on Arabic Islamic lecture passages paired with natural user search queries and hard negatives (topically close passages from other lectures) dramatically improves top-10 retrieval quality on fiqh, tafsir, hadith, and scholar-specific questions.\n\n## Description\n\n### 1. Pluggable Synthetic Query ",
+      "tags": [
+        "story",
+        "61-speech-search-training",
+        "phase-5"
+      ],
+      "related": [
+        "epic-61-speech-search-training",
+        "ep-get-speakers"
+      ],
+      "files": {
+        "story": "specs/epics/61-speech-search-training/story-61-06-embedder-dataset-eval.md",
+        "plan": null,
+        "mockups": []
+      },
+      "api_endpoints": [
+        "GET /speakers"
+      ],
+      "db_tables": [],
+      "metadata": {
+        "slug": "embedder-dataset-eval"
+      }
+    },
+    {
+      "id": "story-61.7",
+      "type": "story",
+      "title": "Resumable Google Colab training notebooks (Whisper Turbo & E5 Embedder)",
+      "epic": "61-speech-search-training",
+      "phase": 5,
+      "content": "# Story 61.07 — Resumable Google Colab training notebooks (Whisper Turbo & E5 Embedder)\n\n> Epic 61 · Phase 3 · Depends on: 61.05, 61.06 · Gates: 61.08\n\n## Why\n\nTraining Whisper large-v3 turbo and `multilingual-e5-small` requires high-VRAM GPUs (such as Colab's A100/L4/G4 96 GB instances), and Colab runtimes can disconnect at any time. Checked-in, validated, resumable notebooks guarantee repeatable runs, automatic Drive checkpoint recovery, objective held-out evaluation at the end of every run, and exact export formats compatible with both Maktaba's Apple Silicon (MLX) and Windows/Linux (CTrans",
+      "tags": [
+        "story",
+        "61-speech-search-training",
+        "phase-5"
+      ],
+      "related": [
+        "epic-61-speech-search-training"
+      ],
+      "files": {
+        "story": "specs/epics/61-speech-search-training/story-61-07-colab-notebooks.md",
+        "plan": null,
+        "mockups": []
+      },
+      "api_endpoints": [],
+      "db_tables": [],
+      "metadata": {
+        "slug": "colab-notebooks"
+      }
+    },
+    {
+      "id": "story-61.8",
+      "type": "story",
+      "title": "Model import back, custom model resolver, A/B comparison & safe switchover",
+      "epic": "61-speech-search-training",
+      "phase": 5,
+      "content": "# Story 61.08 — Model import back, custom model resolver, A/B comparison & safe switchover\n\n> Epic 61 · Phase 3 · Depends on: 61.01, 61.04, 61.06, 61.07\n\n## Why\n\nOnce a fine-tuned Whisper or embedder artifact comes back from Google Colab, Maktaba needs a safe, verifiable way to install it locally, test it side by side against the current production model on the held-out eval set, select it cleanly across MLX/CTranslate2/SentenceTransformer workers without editing the signed `shared/components/catalog.toml`, and trigger scoped re-transcription or re-embedding only when ready.\n\n## Description\n\n#",
+      "tags": [
+        "story",
+        "61-speech-search-training",
+        "phase-5"
+      ],
+      "related": [
+        "epic-61-speech-search-training",
+        "ep-get-components"
+      ],
+      "files": {
+        "story": "specs/epics/61-speech-search-training/story-61-08-model-import-ab.md",
+        "plan": null,
+        "mockups": []
+      },
+      "api_endpoints": [
+        "GET /components"
+      ],
+      "db_tables": [],
+      "metadata": {
+        "slug": "model-import-ab"
       }
     }
   ]

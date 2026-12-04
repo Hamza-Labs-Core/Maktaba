@@ -3,7 +3,7 @@
   "project": "Maktaba",
   "description": "منصة ذكاء وسائط تستضيفها بنفسك: بديل كامل لـ Plex، ونصوص مفرّغة يمكن البحث في كل كلمة منها. انظر specs/architecture.md.",
   "generated_from": [
-    "specs/epics/** (60 epics, 01 to 60: READMEs, stories, plans)",
+    "specs/epics/** (61 epics, 01 to 61: READMEs, stories, plans)",
     "specs/architecture.md (DB tables)",
     "specs/*.md (15 reviews and audits)",
     "specs/diagrams/*.drawio (14 diagrams)",
@@ -15,13 +15,13 @@
     "diagram": 14,
     "endpoint": 284,
     "entity": 42,
-    "epic": 60,
+    "epic": 61,
     "feature": 3,
     "mockup": 63,
     "phase": 17,
     "plan": 373,
     "review": 15,
-    "story": 752
+    "story": 760
   },
   "parts": [
     "wiki-epics-01-09.json",
@@ -30,7 +30,7 @@
     "wiki-epics-28-36.json",
     "wiki-epics-37-45.json",
     "wiki-epics-46-54.json",
-    "wiki-epics-55-60.json"
+    "wiki-epics-55-61.json"
   ],
   "entries": [
     {
@@ -3533,6 +3533,45 @@
       }
     },
     {
+      "id": "epic-61-speech-search-training",
+      "type": "epic",
+      "title": "خط أنابيب تدريب نماذج تحويل الكلام والبحث",
+      "epic": "61-speech-search-training",
+      "phase": 5,
+      "engine": null,
+      "content": "خط أنابيب تدريب نماذج تحويل الكلام والبحث.\n\nيفرّغ Maktaba عشرات الآلاف من ساعات المحاضرات العربية ويفهرس عشرات الملايين من المقاطع للبحث الدلالي والبحث بالكلمات المفتاحية. وتُخطئ النماذج العامة (`whisper-large-v3-turbo` و`intfloat/multilingual-e5-small`) في أسماء المتحدثين المتكررة، والمصطلحات العلمية، وعبارات القرآن والحديث، والنطق باللهجات عبر القنوات التي يتكرر فيها المتحدث نفسه بكثرة.",
+      "tags": [
+        "epic",
+        "61-speech-search-training",
+        "phase-5"
+      ],
+      "related": [
+        "story-61.1",
+        "story-61.2",
+        "story-61.3",
+        "story-61.4",
+        "story-61.5",
+        "story-61.6",
+        "story-61.7",
+        "story-61.8"
+      ],
+      "files": {
+        "readme": "specs/epics/61-speech-search-training/README.md"
+      },
+      "metadata": {
+        "story_count": 8,
+        "plan_count": 0,
+        "mockup_count": 0
+      },
+      "i18n": {
+        "lang": "ar",
+        "source": {
+          "title": "55ccfb7c32d97fb7",
+          "content": "2c2a39e48ea5c705"
+        }
+      }
+    },
+    {
       "id": "diagram-api-streaming-stories",
       "type": "diagram",
       "title": "قصص الواجهة البرمجية والبث",
@@ -6398,7 +6437,8 @@
         "story-57.1",
         "story-57.3",
         "story-58.17",
-        "story-60.12"
+        "story-60.12",
+        "story-61.2"
       ],
       "files": {
         "openapi": "shared/api/openapi.yaml"
@@ -6448,7 +6488,8 @@
         "story-29.5",
         "story-52.9",
         "story-52.12",
-        "story-57.1"
+        "story-57.1",
+        "story-61.2"
       ],
       "files": {
         "openapi": "shared/api/openapi.yaml"
@@ -6498,7 +6539,8 @@
         "story-29.5",
         "story-52.9",
         "story-52.12",
-        "story-57.1"
+        "story-57.1",
+        "story-61.2"
       ],
       "files": {
         "openapi": "shared/api/openapi.yaml"
@@ -6548,7 +6590,8 @@
         "story-29.5",
         "story-52.9",
         "story-52.12",
-        "story-57.1"
+        "story-57.1",
+        "story-61.2"
       ],
       "files": {
         "openapi": "shared/api/openapi.yaml"
@@ -6910,7 +6953,8 @@
         "story-53.9",
         "story-55.4",
         "story-57.3",
-        "story-60.12"
+        "story-60.12",
+        "story-61.3"
       ],
       "files": {
         "openapi": "shared/api/openapi.yaml"
@@ -6957,7 +7001,8 @@
         "story-53.9",
         "story-55.4",
         "story-57.3",
-        "story-60.12"
+        "story-60.12",
+        "story-61.3"
       ],
       "files": {
         "openapi": "shared/api/openapi.yaml"
@@ -8354,7 +8399,8 @@
       ],
       "related": [
         "story-7.14",
-        "story-9.11"
+        "story-9.11",
+        "story-61.6"
       ],
       "files": {
         "openapi": "shared/api/openapi.yaml"
@@ -10084,7 +10130,8 @@
         "story-58.6",
         "story-58.13",
         "story-58.14",
-        "story-59.16"
+        "story-59.16",
+        "story-61.8"
       ],
       "files": {
         "openapi": "shared/api/openapi.yaml"
@@ -14836,7 +14883,9 @@
         "entity",
         "database"
       ],
-      "related": [],
+      "related": [
+        "story-61.5"
+      ],
       "files": {
         "schema": "specs/architecture.md#8-database-schema",
         "manifest": "shared/db/migrations/MANIFEST.md"
@@ -15638,7 +15687,8 @@
         "story-8.11",
         "story-9.15",
         "story-52.1",
-        "story-57.17"
+        "story-57.17",
+        "story-61.3"
       ],
       "files": {
         "schema": "specs/architecture.md#8-database-schema",

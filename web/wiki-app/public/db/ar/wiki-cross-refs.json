@@ -2,8 +2,8 @@
   "schema_version": 2,
   "generated_for": "Maktaba",
   "totals": {
-    "epics": 60,
-    "stories": 752,
+    "epics": 61,
+    "stories": 760,
     "plans": 373,
     "diagrams": 14,
     "mockups": 63
@@ -428,6 +428,13 @@
       "title": "maktaba.tv، الموقع الذي تجد فيه الأسر Maktaba",
       "description": "maktaba.tv، الموقع الذي تجد فيه الأسر Maktaba.\n\nالمتطلب: كل عنوان على maktaba.tv يطبعه المنتج يفتح صفحة حقيقية بالإنجليزية والعربية، والأسرة التي تسمع عن Maktaba تستطيع أن تعرف ما هو، وأن تراه، وأن تنزّله لكل أجهزتها، وأن تثبّته وتجد المساعدة، على موقع يبدو جميلًا كجمال التطبيقات.",
       "readme": "specs/epics/60-website/README.md"
+    },
+    {
+      "id": "61",
+      "slug": "speech-search-training",
+      "title": "خط أنابيب تدريب نماذج تحويل الكلام والبحث",
+      "description": "خط أنابيب تدريب نماذج تحويل الكلام والبحث.\n\nيفرّغ Maktaba عشرات الآلاف من ساعات المحاضرات العربية ويفهرس عشرات الملايين من المقاطع للبحث الدلالي والبحث بالكلمات المفتاحية. وتُخطئ النماذج العامة (`whisper-large-v3-turbo` و`intfloat/multilingual-e5-small`) في أسماء المتحدثين المتكررة، والمصطلحات العلمية، وعبارات القرآن والحديث، والنطق باللهجات عبر القنوات التي يتكرر فيها المتحدث نفسه بكثرة.",
+      "readme": "specs/epics/61-speech-search-training/README.md"
     }
   ],
   "stories": [
@@ -7937,6 +7944,78 @@
       "slug": "store-gallery",
       "title": "صور معرض المتاجر: صفحة كل تطبيق، في كل متجر يُنشر فيه، بالإنجليزية والعربية",
       "story_file": "specs/epics/60-website/story-60-14-store-gallery.md",
+      "plan_files": []
+    },
+    {
+      "id": "61.01",
+      "epic": 61,
+      "num": "01",
+      "slug": "ml-training-schema",
+      "title": "نموذج البيانات وترحيل الفتحة 0242 لتدريب التعلم الآلي وقواعد التصحيح",
+      "story_file": "specs/epics/61-speech-search-training/story-61-01-ml-training-schema.md",
+      "plan_files": []
+    },
+    {
+      "id": "61.02",
+      "epic": 61,
+      "num": "02",
+      "slug": "listen-correct-studio",
+      "title": "استوديو الاستماع والتصحيح (مقاطع صوتية حتى 30 ثانية، واجهة توثيق التقييم ومنصة عمل من اليمين إلى اليسار)",
+      "story_file": "specs/epics/61-speech-search-training/story-61-02-listen-correct-studio.md",
+      "plan_files": []
+    },
+    {
+      "id": "61.03",
+      "epic": 61,
+      "num": "03",
+      "slug": "similar-correction-rules",
+      "title": "العثور على الأخطاء المشابهة في كل مكان وقواعد التصحيح المتعلَّمة",
+      "story_file": "specs/epics/61-speech-search-training/story-61-03-similar-correction-rules.md",
+      "plan_files": []
+    },
+    {
+      "id": "61.04",
+      "epic": 61,
+      "num": "04",
+      "slug": "eval-sampler-metrics",
+      "title": "أخذ عينات تقييم طبقية محجوزة وحساب معدل خطأ الكلمات والأحرف للعربية",
+      "story_file": "specs/epics/61-speech-search-training/story-61-04-eval-sampler-metrics.md",
+      "plan_files": []
+    },
+    {
+      "id": "61.05",
+      "epic": 61,
+      "num": "05",
+      "slug": "asr-dataset-export",
+      "title": "تصدير مجموعة تدريب التعرف على الكلام (موثّقة بشريًا واتفاق التسميات الزائفة، مع منع التسرب)",
+      "story_file": "specs/epics/61-speech-search-training/story-61-05-asr-dataset-export.md",
+      "plan_files": []
+    },
+    {
+      "id": "61.06",
+      "epic": 61,
+      "num": "06",
+      "slug": "embedder-dataset-eval",
+      "title": "تصدير مجموعة بيانات نموذج التضمين للبحث (استعلامات مولَّدة وأمثلة سلبية صعبة) وتقييم الاسترجاع",
+      "story_file": "specs/epics/61-speech-search-training/story-61-06-embedder-dataset-eval.md",
+      "plan_files": []
+    },
+    {
+      "id": "61.07",
+      "epic": 61,
+      "num": "07",
+      "slug": "colab-notebooks",
+      "title": "دفاتر تدريب غوغل كولاب القابلة للاستئناف (ويسبر السريع ونموذج التضمين)",
+      "story_file": "specs/epics/61-speech-search-training/story-61-07-colab-notebooks.md",
+      "plan_files": []
+    },
+    {
+      "id": "61.08",
+      "epic": 61,
+      "num": "08",
+      "slug": "model-import-ab",
+      "title": "استيراد النماذج المدرَّبة ومحلّل النماذج المخصصة والمقارنة الثنائية والتبديل الآمن",
+      "story_file": "specs/epics/61-speech-search-training/story-61-08-model-import-ab.md",
       "plan_files": []
     }
   ],
