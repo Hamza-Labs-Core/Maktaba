@@ -1,5 +1,5 @@
-"""ML evaluation, dataset production, and custom model tooling (Epic 61)."""
+"""ML evaluation, dataset export, and custom model tooling (Epic 61)."""
 
-from __future__ import annotations
+from . import asr_dataset, embedder_dataset, eval_sample, metrics, retrieval_eval
 
-__all__ = ["eval_sample", "metrics"]
+__all__ = ["asr_dataset", "embedder_dataset", "eval_sample", "metrics", "retrieval_eval"]

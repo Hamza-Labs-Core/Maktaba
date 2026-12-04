@@ -10,8 +10,23 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from .asr_dataset import (
+    DEFAULT_SOURCES,
+    ASRExportConfig,
+    ASRSegmentRow,
+    export_asr_dataset,
+    load_excluded_holdouts,
+)
+from .embedder_dataset import (
+    DEFAULT_OLLAMA_MODEL,
+    EmbedderExportConfig,
+    Passage,
+    build_provider,
+    export_embedder_dataset,
+)
 from .eval_sample import CandidateSegment, SampleConfig, persist_eval_set, sample_stratified
 from .metrics import EvalSample, compare_hypotheses, evaluate_asr
+from .retrieval_eval import compare_retrieval, evaluate_retrieval, load_benchmark
 
 __all__ = ["add_parser", "main"]
 
@@ -51,6 +66,56 @@ def add_parser(subparsers: Any) -> None:
         "--baseline", type=Path, default=None, help="Optional baseline JSONL for diffs."
     )
     ea.add_argument("--out", type=Path, default=None, help="Write JSON report.")
+
+    xa = sub.add_parser(
+        "export-asr",
+        help="Export leakage-proof 16 kHz mono ASR training and eval shards.",
+    )
+    xa.add_argument("--out", type=Path, required=True, help="Output directory (e.g. Drive folder).")
+    xa.add_argument(
+        "--sources",
+        default=",".join(DEFAULT_SOURCES),
+        help="Comma-separated sources: human_verified,whisper_cohere_agree,cohere_relabel.",
+    )
+    xa.add_argument("--max-hours", type=float, default=None)
+    xa.add_argument("--max-agreement-wer", type=float, default=0.0)
+    xa.add_argument("--min-avg-logprob", type=float, default=-0.4)
+    xa.add_argument("--max-no-speech", type=float, default=0.3)
+    xa.add_argument("--audio-format", choices=("flac", "wav"), default="flac")
+    xa.add_argument("--format", choices=("auto", "parquet", "jsonl"), default="auto")
+    xa.add_argument("--embed-audio", action="store_true")
+    xa.add_argument("--no-cut-audio", action="store_true", help="Write metadata shards only.")
+    xa.add_argument("--exclude-eval-speakers", action="store_true")
+    xa.add_argument("--exclude-manifest", type=Path, default=None)
+    xa.add_argument("--train-jsonl", type=Path, required=True, help="Candidate train JSONL rows.")
+    xa.add_argument("--eval-jsonl", type=Path, default=None, help="Held-out eval JSONL rows.")
+
+    xe = sub.add_parser(
+        "export-embedder",
+        help="Generate synthetic Arabic queries + hard negatives for embedder fine-tuning.",
+    )
+    xe.add_argument("--out", type=Path, required=True, help="Output directory.")
+    xe.add_argument("--provider", choices=("ollama", "gemini", "openai-compat"), default="ollama")
+    xe.add_argument("--model", default=DEFAULT_OLLAMA_MODEL)
+    xe.add_argument("--base-url", default=None)
+    xe.add_argument("--accept-provider-terms", action="store_true")
+    xe.add_argument("--queries-per-passage", type=int, default=2)
+    xe.add_argument("--hard-negatives", type=int, default=4)
+    xe.add_argument("--max-neg-sim", type=float, default=0.88)
+    xe.add_argument("--max-passages", type=int, default=None)
+    xe.add_argument("--format", choices=("auto", "parquet", "jsonl"), default="auto")
+    xe.add_argument("--exclude-manifest", type=Path, default=None)
+    xe.add_argument("--train-jsonl", type=Path, required=True)
+    xe.add_argument("--eval-jsonl", type=Path, default=None)
+
+    ee = sub.add_parser(
+        "eval-embedder",
+        help="Compute MRR@10, NDCG@10, and Recall@K on an eval/{queries,corpus,qrels} folder.",
+    )
+    ee.add_argument("--eval-dir", type=Path, required=True)
+    ee.add_argument("--model", required=True, help="Candidate HF model id or local path.")
+    ee.add_argument("--baseline-model", default=None, help="Optional baseline model for diffs.")
+    ee.add_argument("--out", type=Path, default=None)
 
 
 def _read_jsonl(path: Path) -> list[dict[str, Any]]:
@@ -208,10 +273,161 @@ def _cmd_eval_asr(args: argparse.Namespace) -> int:
     return 0
 
 
+def _asr_row_from_dict(r: dict[str, Any], default_split: str) -> ASRSegmentRow:
+    return ASRSegmentRow(
+        id=str(r["id"]),
+        video_id=str(r["video_id"]),
+        transcript_id=str(r.get("transcript_id", r["video_id"])),
+        segment_seq=int(r.get("segment_seq", 0)),
+        start_sec=float(r["start_sec"]),
+        end_sec=float(r["end_sec"]),
+        text=str(r["text"]),
+        original_text=str(r.get("original_text", r["text"])),
+        library_id=str(r["library_id"]),
+        speaker_id=str(r["speaker_id"]) if r.get("speaker_id") else None,
+        language=str(r.get("language", "ar")),
+        label_source=str(r.get("label_source", "human_verified")),
+        split=str(r.get("split", default_split)),
+        source_audio_path=str(r["source_audio_path"]) if r.get("source_audio_path") else None,
+        whisper_text=str(r["whisper_text"]) if r.get("whisper_text") is not None else None,
+        cohere_text=str(r["cohere_text"]) if r.get("cohere_text") is not None else None,
+        avg_logprob=float(r["avg_logprob"]) if r.get("avg_logprob") is not None else None,
+        no_speech_prob=float(r["no_speech_prob"]) if r.get("no_speech_prob") is not None else None,
+        open_word_flags=int(r.get("open_word_flags", 0)),
+    )
+
+
+def _cmd_export_asr(args: argparse.Namespace) -> int:
+    sources = tuple(s.strip() for s in args.sources.split(",") if s.strip())
+    cfg = ASRExportConfig(
+        sources=sources,
+        max_agreement_wer=args.max_agreement_wer,
+        min_avg_logprob=args.min_avg_logprob,
+        max_no_speech=args.max_no_speech,
+        max_hours=args.max_hours,
+        exclude_eval_speakers=args.exclude_eval_speakers,
+        audio_format=args.audio_format,
+        embed_audio=args.embed_audio,
+        cut_audio=not args.no_cut_audio,
+        output_format=args.format,
+    )
+    train_cands = [_asr_row_from_dict(r, "train") for r in _read_jsonl(args.train_jsonl)]
+    eval_rows = (
+        [_asr_row_from_dict(r, "eval") for r in _read_jsonl(args.eval_jsonl)]
+        if args.eval_jsonl
+        else []
+    )
+    excl_vids: set[str] = set()
+    excl_spks: set[str] = set()
+    if args.exclude_manifest:
+        excl_vids, excl_spks = load_excluded_holdouts(args.exclude_manifest)
+
+    manifest = export_asr_dataset(
+        train_candidates=train_cands,
+        eval_rows=eval_rows,
+        out_dir=args.out,
+        config=cfg,
+        excluded_videos=excl_vids,
+        excluded_speakers=excl_spks,
+    )
+    sys.stdout.write(
+        f"exported ASR dataset ({manifest.format}) to {manifest.out_dir}: "
+        f"train={manifest.train_count} ({manifest.hours_by_split['train']:.2f} h), "
+        f"eval={manifest.eval_count} ({manifest.hours_by_split['eval']:.2f} h), "
+        f"leakage_check_passed={manifest.leakage_check_passed}\n"
+    )
+    return 0
+
+
+def _passage_from_dict(r: dict[str, Any], default_split: str) -> Passage:
+    return Passage(
+        id=str(r["id"]),
+        video_id=str(r["video_id"]),
+        library_id=str(r["library_id"]),
+        text=str(r["text"]),
+        speaker_id=str(r["speaker_id"]) if r.get("speaker_id") else None,
+        series_id=str(r["series_id"]) if r.get("series_id") else None,
+        language=str(r.get("language", "ar")),
+        split=str(r.get("split", default_split)),
+    )
+
+
+def _cmd_export_embedder(args: argparse.Namespace) -> int:
+    cfg = EmbedderExportConfig(
+        provider=args.provider,
+        model=args.model,
+        queries_per_passage=args.queries_per_passage,
+        hard_negatives=args.hard_negatives,
+        max_neg_sim=args.max_neg_sim,
+        max_passages=args.max_passages,
+        output_format=args.format,
+        accept_provider_terms=args.accept_provider_terms,
+        base_url=args.base_url,
+    )
+    provider = build_provider(cfg)
+    train_p = [_passage_from_dict(r, "train") for r in _read_jsonl(args.train_jsonl)]
+    eval_p = (
+        [_passage_from_dict(r, "eval") for r in _read_jsonl(args.eval_jsonl)]
+        if args.eval_jsonl
+        else []
+    )
+    excl_vids: set[str] = set()
+    if args.exclude_manifest:
+        excl_vids, _ = load_excluded_holdouts(args.exclude_manifest)
+    manifest = export_embedder_dataset(
+        train_passages=train_p,
+        eval_passages=eval_p,
+        out_dir=args.out,
+        provider=provider,
+        config=cfg,
+        excluded_videos=excl_vids,
+    )
+    sys.stdout.write(
+        f"exported embedder dataset ({manifest.format}) to {manifest.out_dir}: "
+        f"train_triplets={manifest.train_triplets}, eval_queries={manifest.eval_queries}, "
+        f"leakage_check_passed={manifest.leakage_check_passed}\n"
+    )
+    return 0
+
+
+def _cmd_eval_embedder(args: argparse.Namespace) -> int:
+    bench = load_benchmark(args.eval_dir)
+    cand = evaluate_retrieval(bench, args.model)
+    if args.baseline_model:
+        base = evaluate_retrieval(bench, args.baseline_model)
+        comp = compare_retrieval(base, cand)
+        payload: dict[str, Any] = comp.as_dict()
+        sys.stdout.write(
+            f"baseline  MRR@10={base.mrr_at_10:.4f} NDCG@10={base.ndcg_at_10:.4f} "
+            f"Recall@10={base.recall_at_10:.4f}\n"
+            f"candidate MRR@10={cand.mrr_at_10:.4f} NDCG@10={cand.ndcg_at_10:.4f} "
+            f"Recall@10={cand.recall_at_10:.4f}\n"
+            f"delta     MRR@10={comp.delta_mrr_at_10:+.4f} "
+            f"NDCG@10={comp.delta_ndcg_at_10:+.4f} Recall@10={comp.delta_recall_at_10:+.4f}\n"
+        )
+    else:
+        payload = cand.as_dict()
+        sys.stdout.write(
+            f"queries={cand.query_count} MRR@10={cand.mrr_at_10:.4f} "
+            f"NDCG@10={cand.ndcg_at_10:.4f} Recall@10={cand.recall_at_10:.4f}\n"
+        )
+    if args.out:
+        args.out.write_text(
+            json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+        )
+    return 0
+
+
 def main(args: argparse.Namespace) -> int:
     if args.ml_command == "eval-sample":
         return _cmd_eval_sample(args)
     if args.ml_command == "eval-asr":
         return _cmd_eval_asr(args)
+    if args.ml_command == "export-asr":
+        return _cmd_export_asr(args)
+    if args.ml_command == "export-embedder":
+        return _cmd_export_embedder(args)
+    if args.ml_command == "eval-embedder":
+        return _cmd_eval_embedder(args)
     sys.stderr.write(f"unknown ml command: {args.ml_command}\n")
     return 2
