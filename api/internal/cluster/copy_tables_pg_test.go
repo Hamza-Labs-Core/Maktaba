@@ -112,6 +112,9 @@ var copyReviewed = []string{
 	// slot 0241 (story 5.8): search queries' translations (words and a model id, no user,
 	// no secret); a promoted copy translates a repeated query without the model
 	"search_translations",
+	// slot 0242 (Epic 61, story 61.01): learned correction rules, stratified eval sets/items,
+	// locally registered custom models, and A/B eval runs (no secrets)
+	"correction_rules", "custom_models", "eval_items", "eval_runs", "eval_sets",
 }
 
 // Every table of a migrated database is either reviewed as copied or left out.
