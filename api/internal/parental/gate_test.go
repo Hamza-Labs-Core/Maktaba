@@ -415,3 +415,10 @@ func TestGateReadsNoPolicyForAnOpenRoute(t *testing.T) {
 		}
 	}
 }
+
+func TestStudioSegmentClipRefusedForRestricted(t *testing.T) {
+	s, ok := Surfaces.Lookup("GET", "/api/videos/{id}/transcript/segments/{seq}/clip")
+	if !ok || s.Class != Refuse {
+		t.Errorf("Lookup segment clip = (%+v, %v), want Refuse", s, ok)
+	}
+}

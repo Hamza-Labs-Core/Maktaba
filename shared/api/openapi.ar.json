@@ -6916,6 +6916,66 @@
     "/components/schemas/CopyHealth/properties/actions/description": {
       "en": "What a repair did (the repair's answer only).",
       "ar": "ما نفّذه الإصلاح (في إجابة الإصلاح فقط)."
+    },
+    "/paths/~1videos~1{id}~1transcript~1segments~1{seq}~1clip/get/summary": {
+      "en": "Signed audio clip URL for a transcript segment (admin)",
+      "ar": "رابط مقطع صوتي موقّع لمقطع تفريغ نصي (للمسؤول)"
+    },
+    "/paths/~1videos~1{id}~1transcript~1segments~1{seq}~1clip/get/description": {
+      "en": "Admin only. Returns a signed streaming clip URL centered on a transcript segment for Listen-and-Correct Studio (Epic 61).",
+      "ar": "للمسؤول فقط. يعيد رابط مقطع صوتي موقّع لمقطع تفريغ نصي لاستوديو الاستماع والتصحيح (الملحمة 61)."
+    },
+    "/paths/~1videos~1{id}~1transcript~1segments~1{seq}~1clip/get/responses/200/description": {
+      "en": "Signed clip URL",
+      "ar": "رابط المقطع الموقّع"
+    },
+    "/paths/~1review~1eval-sets/get/summary": {
+      "en": "List ML evaluation sets (admin)",
+      "ar": "سرد مجموعات تقييم التعلم الآلي (للمسؤول)"
+    },
+    "/paths/~1review~1eval-sets/get/description": {
+      "en": "Admin only. Lists held-out and training evaluation sets with verification progress counts (Epic 61).",
+      "ar": "للمسؤول فقط. يسرد مجموعات التقييم والتدريب مع نسب التقدّم في التحقق (الملحمة 61)."
+    },
+    "/paths/~1review~1eval-sets/get/responses/200/description": {
+      "en": "Evaluation sets list",
+      "ar": "قائمة مجموعات التقييم"
+    },
+    "/paths/~1review~1eval-sets/post/summary": {
+      "en": "Create an evaluation set (admin)",
+      "ar": "إنشاء مجموعة تقييم (للمسؤول)"
+    },
+    "/paths/~1review~1eval-sets/post/description": {
+      "en": "Admin only. Creates a new evaluation set for human verification in Listen-and-Correct Studio (Epic 61).",
+      "ar": "للمسؤول فقط. ينشئ مجموعة تقييم جديدة للتحقق البشري في استوديو الاستماع والتصحيح (الملحمة 61)."
+    },
+    "/paths/~1review~1eval-sets/post/responses/201/description": {
+      "en": "Evaluation set created",
+      "ar": "تم إنشاء مجموعة التقييم"
+    },
+    "/paths/~1review~1eval-sets~1{id}~1items/get/summary": {
+      "en": "List evaluation set items (admin)",
+      "ar": "سرد عناصر مجموعة التقييم (للمسؤول)"
+    },
+    "/paths/~1review~1eval-sets~1{id}~1items/get/description": {
+      "en": "Admin only. Lists segments in an evaluation set for Listen-and-Correct review (Epic 61).",
+      "ar": "للمسؤول فقط. يسرد مقاطع مجموعة التقييم لمراجعتها في استوديو الاستماع والتصحيح (الملحمة 61)."
+    },
+    "/paths/~1review~1eval-sets~1{id}~1items/get/responses/200/description": {
+      "en": "Evaluation items list",
+      "ar": "قائمة عناصر التقييم"
+    },
+    "/paths/~1review~1eval-sets~1{id}~1items~1{itemId}~1verify/post/summary": {
+      "en": "Verify or correct an evaluation item (admin)",
+      "ar": "التحقق من عنصر تقييم أو تصحيحه (للمسؤول)"
+    },
+    "/paths/~1review~1eval-sets~1{id}~1items~1{itemId}~1verify/post/description": {
+      "en": "Admin only. Marks an evaluation segment verified or skipped and persists any text correction via transcript_edits (Epic 61).",
+      "ar": "للمسؤول فقط. يعلّم مقطع التقييم بأنه متحقق منه أو متخطّى ويحفظ أي تصحيح نصي عبر transcript_edits (الملحمة 61)."
+    },
+    "/paths/~1review~1eval-sets~1{id}~1items~1{itemId}~1verify/post/responses/200/description": {
+      "en": "Evaluation item updated",
+      "ar": "تم تحديث عنصر التقييم"
     }
   }
 }

@@ -14279,6 +14279,103 @@ paths:
         default:
           "$ref": "#/components/responses/InternalError"
       operationId: "revokeBroadcastInviteDevice"
+  /videos/{id}/transcript/segments/{seq}/clip:
+    get:
+      tags:
+        - Review
+      summary: Signed audio clip URL for a transcript segment (admin)
+      description: Admin only. Returns a signed streaming clip URL centered on a transcript segment for Listen-and-Correct Studio (Epic 61).
+      x-maktaba-role: admin
+      operationId: getSegmentClip
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: seq
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Signed clip URL
+        '403':
+          $ref: '#/components/responses/Restricted'
+  /review/eval-sets:
+    get:
+      tags:
+        - Review
+      summary: List ML evaluation sets (admin)
+      description: Admin only. Lists held-out and training evaluation sets with verification progress counts (Epic 61).
+      x-maktaba-role: admin
+      operationId: listReviewEvalSets
+      responses:
+        '200':
+          description: Evaluation sets list
+        '403':
+          $ref: '#/components/responses/Restricted'
+    post:
+      tags:
+        - Review
+      summary: Create an evaluation set (admin)
+      description: Admin only. Creates a new evaluation set for human verification in Listen-and-Correct Studio (Epic 61).
+      x-maktaba-role: admin
+      operationId: createReviewEvalSet
+      responses:
+        '201':
+          description: Evaluation set created
+        '403':
+          $ref: '#/components/responses/Restricted'
+  /review/eval-sets/{id}/items:
+    get:
+      tags:
+        - Review
+      summary: List evaluation set items (admin)
+      description: Admin only. Lists segments in an evaluation set for Listen-and-Correct review (Epic 61).
+      x-maktaba-role: admin
+      operationId: listReviewEvalItems
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Evaluation items list
+        '403':
+          $ref: '#/components/responses/Restricted'
+  /review/eval-sets/{id}/items/{itemId}/verify:
+    post:
+      tags:
+        - Review
+      summary: Verify or correct an evaluation item (admin)
+      description: Admin only. Marks an evaluation segment verified or skipped and persists any text correction via transcript_edits (Epic 61).
+      x-maktaba-role: admin
+      operationId: verifyReviewEvalItem
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: itemId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Evaluation item updated
+        '403':
+          $ref: '#/components/responses/Restricted'
+
 components:
   securitySchemes:
     bearerAuth:

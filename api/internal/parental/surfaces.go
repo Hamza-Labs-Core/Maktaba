@@ -478,6 +478,7 @@ func buildSurfaces() SurfaceTable {
 		"/api/queue/",
 		"/api/queues",
 		"/api/review/",
+		"/api/videos/{id}/transcript/segments/{seq}/clip",
 		"/api/rules",
 		"/api/server/",
 		"/api/settings",
