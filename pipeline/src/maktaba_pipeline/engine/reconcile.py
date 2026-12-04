@@ -37,6 +37,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import os
+import weakref
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -136,6 +137,7 @@ async def _pass(
     scans = await _library_sweeps(db, graph, t)
     periodic = await _periodic_stages(db, graph, t)
     missing = await _semantic_sweep(db, graph) + await _partial_copy_sweep(db, graph)
+    await _prune_superseded_embeddings(db, graph)
     purges = await _trash_purges(db, graph, t)
     thumbs = await _thumbs_dir_sweep(db, graph)
     derived = await _youtube_derive(db, t)
@@ -749,6 +751,65 @@ async def _partial_copy_sweep(db: Any, graph: Mapping[str, StageDef]) -> int:
         )
         n += 1 if res.job_id is not None else 0
     return n
+
+
+#: bounded rows deleted per reconciler pass when reclaiming superseded embedder vectors
+EMBEDDING_PRUNE_BATCH = 10_000
+#: last active embedder id confirmed clean (zero rows of other models left) per db
+_pruned_clean_model: weakref.WeakKeyDictionary[Any, str] = weakref.WeakKeyDictionary()
+
+
+async def _prune_superseded_embeddings(db: Any, graph: Mapping[str, StageDef]) -> int:
+    """Reclaim superseded-model rows from ``segment_embeddings`` in bounded batches once
+    a rollout cutover is complete (never while ``resolve_search_model`` still serves the
+    fallback model). Once a pass deletes 0 rows for the active model, skips subsequent
+    scans until the active model changes."""
+    if not is_pg(db) or "index" not in graph:
+        return 0
+    from ..search.pgstore import (
+        copy_lock_held,
+        prune_superseded_models,
+        resolve_search_model,
+        store_state,
+    )
+    from ..search.semantic import (
+        DEFAULT_EMBED_MODEL,
+        MODEL_ENV,
+        active_embed_model_ref,
+        embed_model_fingerprint,
+    )
+
+    state = await store_state(db)
+    if not state.ready or state.copying or await copy_lock_held(db):
+        return 0
+    try:
+        preferred_ref = await active_embed_model_ref(db)
+    except Exception:  # noqa: BLE001 - settings unavailable: never prune blindly
+        return 0
+    fallback_ref = os.getenv(MODEL_ENV, "").strip() or DEFAULT_EMBED_MODEL
+    preferred_id = embed_model_fingerprint(preferred_ref)
+    fallback_id = embed_model_fingerprint(fallback_ref)
+    try:
+        if _pruned_clean_model.get(db) == preferred_id:
+            return 0
+    except TypeError:
+        pass
+    chosen = await resolve_search_model(db, preferred_id, fallback_id)
+    if chosen != preferred_id:
+        return 0
+    deleted = await prune_superseded_models(
+        db, preferred_id, fallback_id, batch_size=EMBEDDING_PRUNE_BATCH
+    )
+    try:
+        if deleted == 0:
+            _pruned_clean_model[db] = preferred_id
+        else:
+            _pruned_clean_model.pop(db, None)
+    except TypeError:
+        pass
+    if deleted > 0:
+        _log.info("segment_embeddings_pruned", model=preferred_id, deleted=deleted)
+    return deleted
 
 
 async def run_reconciler(

@@ -1,6 +1,6 @@
 -- +goose Up
 --
--- Slot 0243 - the Postgres roles of Maktaba's first-party plugins (Epic 54 / Story 61.08),
+-- Slot 0244 - the Postgres roles of Maktaba's first-party plugins (Epic 54 / Story 61.08),
 -- written by tools/plugins/roles.py from the manifests (CI checks they agree: roles.py check).
 --
 -- Adds SELECT on app_settings for maktaba_fp_semantic_search so index and chapter_infer read

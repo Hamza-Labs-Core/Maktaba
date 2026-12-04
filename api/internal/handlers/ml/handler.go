@@ -24,6 +24,7 @@ import (
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/auth/principal"
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/handlers/common"
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/handlers/queues"
+	"github.com/Hamza-Labs-Core/Maktaba/api/internal/handlers/rules"
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/httperror"
 )
 
@@ -86,6 +87,7 @@ func (h *Handler) Mount(r chi.Router) {
 	r.Get("/api/ml/models", h.ListModels)
 	r.Post("/api/ml/models", h.RegisterModel)
 	r.Post("/api/ml/models/{id}/activate", h.ActivateModel)
+	r.Post("/api/ml/models/{id}/deactivate", h.DeactivateModel)
 	r.Get("/api/ml/eval-runs", h.ListEvalRuns)
 }
 
@@ -94,6 +96,7 @@ var Routes = []struct{ Method, Path string }{
 	{"GET", "/api/ml/models"},
 	{"POST", "/api/ml/models"},
 	{"POST", "/api/ml/models/{id}/activate"},
+	{"POST", "/api/ml/models/{id}/deactivate"},
 	{"GET", "/api/ml/eval-runs"},
 }
 
@@ -518,6 +521,12 @@ func (h *Handler) RegisterModel(w http.ResponseWriter, r *http.Request) {
 }
 
 // ActivateModelBody is POST /api/ml/models/{id}/activate's payload.
+//
+// ReprocessScope defaults to "none", which enqueues no immediate re-processing jobs while
+// still updating the stage input fingerprint so newly ingested videos and any later
+// cascade/re-run use the newly activated model (reported as reprocess_mode="lazy").
+// Passing "library" or "videos" additionally enqueues those targets immediately
+// (reported as reprocess_mode="scoped_and_lazy").
 type ActivateModelBody struct {
 	ReprocessScope string   `json:"reprocess_scope"`
 	LibraryID      string   `json:"library_id"`
@@ -599,34 +608,18 @@ func extractFloat(m map[string]any, key string) (float64, bool) {
 	return f, ok
 }
 
-func mergeRuleSetting(ctx context.Context, tx *sql.Tx, rulesKey, field, val, nowStr, userID string) error {
-	var raw string
-	obj := map[string]any{}
-	err := tx.QueryRowContext(ctx, `SELECT value FROM app_settings WHERE key = $1`, rulesKey).Scan(&raw)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return err
+func ruleTargetForKind(kind string) (section, field, settingKey, stage string) {
+	if kind == "embedding" {
+		return "search", RulesFieldCustomEmbedModel, SettingKeyCustomEmbedModel, "index"
 	}
-	if err == nil && strings.TrimSpace(raw) != "" {
-		_ = json.Unmarshal([]byte(raw), &obj)
-	}
-	obj[field] = val
-	encoded, err := json.Marshal(obj)
-	if err != nil {
-		return err
-	}
-	_, err = tx.ExecContext(ctx,
-		`INSERT INTO app_settings (key, value, updated_at, updated_by)
-		 VALUES ($1, $2, $3, $4)
-		 ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = EXCLUDED.updated_at, updated_by = EXCLUDED.updated_by`,
-		rulesKey, string(encoded), nowStr, userID,
-	)
-	return err
+	return "transcription", RulesFieldCustomSTTModel, SettingKeyCustomSTTModel, "transcribe"
 }
 
 // ActivateModel handles POST /api/ml/models/{id}/activate.
 // Requires a linked non-regressing A/B eval_run against a baseline unless force=true,
-// merges the active model ref into rules.transcription / rules.search in app_settings,
-// and defaults to reprocess_scope="none" so activating never triggers an unintended full sweep.
+// merges the active model ref into rules.transcription / rules.search via the normal
+// rules write path (version key, lock, validation), and defaults to reprocess_scope="none"
+// (lazy: no immediate sweep; new videos and any later cascade use the new model).
 func (h *Handler) ActivateModel(w http.ResponseWriter, r *http.Request) {
 	p, ok := requireAdmin(w, r)
 	if !ok {
@@ -715,17 +708,8 @@ func (h *Handler) ActivateModel(w http.ResponseWriter, r *http.Request) {
 	}
 
 	ref := "custom:" + slug
-	rulesKey := RulesKeyTranscription
-	rulesField := RulesFieldCustomSTTModel
-	settingKey := SettingKeyCustomSTTModel
-	stage := "transcribe"
-	if kind == "embedding" {
-		rulesKey = RulesKeySearch
-		rulesField = RulesFieldCustomEmbedModel
-		settingKey = SettingKeyCustomEmbedModel
-		stage = "index"
-	}
-	if err := mergeRuleSetting(ctx, tx, rulesKey, rulesField, ref, nowStr, p.UserID); err != nil {
+	rulesSection, rulesField, settingKey, stage := ruleTargetForKind(kind)
+	if err := rules.PatchInTx(ctx, tx, h.DB, rulesSection, map[string]any{rulesField: ref}, nil, h.now(), p.UserID); err != nil {
 		httperror.Write(w, r, httperror.Internal("save active model setting").Wrap(err))
 		return
 	}
@@ -767,6 +751,11 @@ func (h *Handler) ActivateModel(w http.ResponseWriter, r *http.Request) {
 		enqueued++
 	}
 
+	reprocessMode := "lazy"
+	if scope != "none" {
+		reprocessMode = "scoped_and_lazy"
+	}
+
 	common.WriteJSON(w, r, http.StatusOK, map[string]any{
 		"id":              id,
 		"slug":            slug,
@@ -775,7 +764,75 @@ func (h *Handler) ActivateModel(w http.ResponseWriter, r *http.Request) {
 		"setting_key":     settingKey,
 		"forced":          body.Force,
 		"reprocess_scope": scope,
+		"reprocess_mode":  reprocessMode,
 		"enqueued":        enqueued,
+	})
+}
+
+// DeactivateModel handles POST /api/ml/models/{id}/deactivate: returns the model from
+// "active" to "evaluated" and resets rules.transcription.custom_model or
+// rules.search.custom_embed_model back to the built-in default via the normal rules path.
+func (h *Handler) DeactivateModel(w http.ResponseWriter, r *http.Request) {
+	p, ok := requireAdmin(w, r)
+	if !ok {
+		return
+	}
+	id := strings.TrimSpace(chi.URLParam(r, "id"))
+	if _, err := uuid.Parse(id); err != nil {
+		httperror.Write(w, r, httperror.BadRequest("invalid model id"))
+		return
+	}
+
+	ctx := r.Context()
+	tx, err := h.DB.BeginTx(ctx, nil)
+	if err != nil {
+		httperror.Write(w, r, httperror.Internal("begin tx").Wrap(err))
+		return
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	var slug, kind, status string
+	if err := tx.QueryRowContext(ctx, `SELECT slug, kind, status FROM custom_models WHERE id = $1`, id).
+		Scan(&slug, &kind, &status); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			httperror.Write(w, r, httperror.NotFound("custom model not found"))
+			return
+		}
+		httperror.Write(w, r, httperror.Internal("load custom model").Wrap(err))
+		return
+	}
+
+	ref := "custom:" + slug
+	rulesSection, rulesField, settingKey, _ := ruleTargetForKind(kind)
+	wasActive := status == "active"
+	newStatus := status
+	if wasActive {
+		newStatus = "evaluated"
+		if _, err := tx.ExecContext(ctx,
+			`UPDATE custom_models SET status = 'evaluated', activated_at = NULL WHERE id = $1`, id,
+		); err != nil {
+			httperror.Write(w, r, httperror.Internal("deactivate model").Wrap(err))
+			return
+		}
+		if err := rules.PatchInTx(ctx, tx, h.DB, rulesSection, nil, []string{rulesField}, h.now(), p.UserID); err != nil {
+			httperror.Write(w, r, httperror.Internal("reset active model setting").Wrap(err))
+			return
+		}
+	}
+
+	if err := tx.Commit(); err != nil {
+		httperror.Write(w, r, httperror.Internal("commit deactivation").Wrap(err))
+		return
+	}
+
+	common.WriteJSON(w, r, http.StatusOK, map[string]any{
+		"id":          id,
+		"slug":        slug,
+		"ref":         ref,
+		"kind":        kind,
+		"setting_key": settingKey,
+		"status":      newStatus,
+		"deactivated": wasActive,
 	})
 }
 

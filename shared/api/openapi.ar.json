@@ -6950,12 +6950,24 @@
       "ar": "تفعيل نموذج تعلم آلي مخصص (للمسؤول)"
     },
     "/paths/~1ml~1models~1{id}~1activate/post/description": {
-      "en": "Admin only. Marks a custom model active in app_settings and optionally enqueues scoped reprocessing (defaults to reprocess_scope='none', Epic 61).",
-      "ar": "للمسؤول فقط. يفعّل نموذجًا مخصصًا في app_settings ويدرج اختياريًا إعادة معالجة محددة النطاق (الافتراضي reprocess_scope='none'، الملحمة 61)."
+      "en": "Admin only. Activates a custom model via the normal rules write path after passing the non-regression A/B gate (unless force=true). Defaults to reprocess_scope='none' (reprocess_mode='lazy': no immediate bulk sweep; newly ingested videos and any later cascade/re-run use the new model). Passing 'library' or 'videos' additionally enqueues those targets (reprocess_mode='scoped_and_lazy').",
+      "ar": "للمسؤول فقط. يفعّل نموذجًا مخصصًا عبر مسار كتابة القواعد القياسي بعد اجتياز بوابة عدم التراجع (ما لم يُمرّر force=true). الافتراضي reprocess_scope='none' ‏(reprocess_mode='lazy': دون مسح فوري شامل، بينما تستخدم الفيديوهات الجديدة وأي إعادة تشغيل لاحقة النموذج الجديد). تمرير 'library' أو 'videos' يدرج تلك الأهداف فورًا (reprocess_mode='scoped_and_lazy')."
     },
     "/paths/~1ml~1models~1{id}~1activate/post/responses/200/description": {
-      "en": "Custom model activated",
-      "ar": "تم تفعيل النموذج المخصص"
+      "en": "Custom model activated (includes reprocess_scope, reprocess_mode, and enqueued count)",
+      "ar": "تم تفعيل النموذج المخصص (يتضمن reprocess_scope وreprocess_mode وعدد المهام المدرجة)"
+    },
+    "/paths/~1ml~1models~1{id}~1deactivate/post/summary": {
+      "en": "Deactivate a custom ML model (admin)",
+      "ar": "إلغاء تفعيل نموذج تعلم آلي مخصص (للمسؤول)"
+    },
+    "/paths/~1ml~1models~1{id}~1deactivate/post/description": {
+      "en": "Admin only. Returns an active custom model to evaluated status and resets rules.transcription.custom_model or rules.search.custom_embed_model back to the built-in default via the normal rules write path (Epic 61).",
+      "ar": "للمسؤول فقط. يعيد نموذجًا مخصصًا نشطًا إلى حالة evaluated ويعيد ضبط rules.transcription.custom_model أو rules.search.custom_embed_model إلى الإعداد الافتراضي عبر مسار كتابة القواعد القياسي (الملحمة 61)."
+    },
+    "/paths/~1ml~1models~1{id}~1deactivate/post/responses/200/description": {
+      "en": "Custom model deactivated",
+      "ar": "تم إلغاء تفعيل النموذج المخصص"
     },
     "/paths/~1ml~1eval-runs/get/summary": {
       "en": "List ML evaluation runs (admin)",

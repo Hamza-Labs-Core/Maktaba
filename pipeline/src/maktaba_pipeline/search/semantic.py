@@ -99,17 +99,35 @@ def embed_model_fingerprint(model_ref_or_path: str | None = None) -> str:
     return raw
 
 
-async def active_embed_model_ref(db: Any | None) -> str:
+async def active_embed_model_ref(db: Any | None, *, fallback_on_error: bool = False) -> str:
     """Active embedding model ref from ``rules.search.custom_embed_model`` (falling back to
-    ``MAKTABA_EMBED_MODEL`` and :data:`DEFAULT_EMBED_MODEL`)."""
-    if db is not None:
+    ``MAKTABA_EMBED_MODEL`` and :data:`DEFAULT_EMBED_MODEL`).
+
+    When ``fallback_on_error=True`` (used on the live search/embed query path), any error
+    reading ``rules.search`` falls back to the env/default model rather than breaking
+    semantic search.
+    """
+    default_ref = os.getenv(MODEL_ENV, "").strip() or DEFAULT_EMBED_MODEL
+    if db is not None and hasattr(db, "fetchrow"):
         from ..rules import read as read_rules
 
-        cfg, _, _ = await read_rules(db, "search")
+        try:
+            cfg, _, _ = await read_rules(db, "search")
+        except Exception as exc:  # noqa: BLE001 — query path must stay resilient to settings errors
+            if not fallback_on_error:
+                raise
+            from ..log import get_logger
+
+            get_logger().warning(
+                "active_embed_model_ref_fallback",
+                error=f"{type(exc).__name__}: {exc}",
+                fallback=default_ref,
+            )
+            return default_ref
         custom = str(getattr(cfg, "custom_embed_model", "") or "").strip()
         if custom:
             return custom
-    return os.getenv(MODEL_ENV, "").strip() or DEFAULT_EMBED_MODEL
+    return default_ref
 
 
 def batch_size() -> int:

@@ -36,7 +36,7 @@ from typing import Any
 from uuid import UUID
 
 from maktaba_pipeline.db.jobs import Job
-from maktaba_pipeline.engine.context import StageContext, StageFailure
+from maktaba_pipeline.engine.context import JobDeferred, StageContext, StageFailure
 from maktaba_pipeline.engine.graph import StageResult, Subject
 from maktaba_pipeline.engine.hashing import canonical_hash
 from maktaba_pipeline.engine.sql import uid
@@ -161,7 +161,12 @@ async def _missing_vectors(
 
 async def input_fingerprint(db: Any, subject: Subject) -> str | None:
     """DB only: the active transcript, its size, the language, the model and the format;
-    and whether the video has vectors."""
+    and whether the video has vectors.
+
+    Includes ``rules.search.custom_embed_model`` so activating a custom embedder with
+    ``reprocess_scope="none"`` enqueues no immediate sweep while new videos and any later
+    cascade/re-run index with the new model alongside the old model's vectors.
+    """
     if await load_video(db, subject.id) is None:
         return None
     active = await active_transcript(db, subject.id)
@@ -203,7 +208,16 @@ async def run(db: Any, job: Job, ctx: StageContext) -> StageResult:
             summary={"segments": 0, "reason": SEMANTIC_OFF},
         )
     model_ref = await active_embed_model_ref(db)
-    embedder = get_embedder(model_ref) if _embedder_factory is get_embedder else _embedder_factory()
+    try:
+        embedder = (
+            get_embedder(model_ref) if _embedder_factory is get_embedder else _embedder_factory()
+        )
+    except RuntimeError as exc:
+        if type(exc).__name__ == "ModelImportError":
+            raise JobDeferred(
+                f"custom embedding model not installed on this machine: {exc}", 300.0
+            ) from exc
+        raise
     model = embedder.model_name
     pg = PgVectorStore(db, model)
     active = await active_transcript(db, v.id)

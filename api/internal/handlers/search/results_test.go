@@ -837,7 +837,10 @@ func TestRules_DefaultsMatchSchema(t *testing.T) {
 	})
 	got.AIMode, _ = m["ai_mode"].(bool)
 	got.AIModel, _ = m["ai_model"].(string)
-	got.CustomEmbedModel, _ = m["custom_embed_model"].(string)
+	// custom_embed_model lives in rules.search for the Python pipeline/gRPC server, not Go search.
+	if v, ok := m["custom_embed_model"].(string); !ok || v != "" {
+		t.Fatalf("schema custom_embed_model = %#v, want empty string default", m["custom_embed_model"])
+	}
 	if got != DefaultRules() || len(m) != 13 {
 		t.Fatalf("schema %v, Go %+v", m, DefaultRules())
 	}

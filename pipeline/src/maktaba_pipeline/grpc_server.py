@@ -626,14 +626,22 @@ def default_search_backends(
     async def _query_embedder_for_search() -> Any:
         if database is None:
             return embedder
-        preferred_ref = await active_embed_model_ref(database)
         fallback_ref = os.getenv(MODEL_ENV, "").strip() or DEFAULT_EMBED_MODEL
-        preferred_id = embed_model_fingerprint(preferred_ref)
-        fallback_id = embed_model_fingerprint(fallback_ref)
-        chosen_id = await resolve_search_model(database, preferred_id, fallback_id)
-        if chosen_id == preferred_id:
-            return get_query_embedder(preferred_ref)
-        return get_query_embedder(fallback_ref)
+        try:
+            preferred_ref = await active_embed_model_ref(database, fallback_on_error=True)
+            preferred_id = embed_model_fingerprint(preferred_ref)
+            fallback_id = embed_model_fingerprint(fallback_ref)
+            chosen_id = await resolve_search_model(database, preferred_id, fallback_id)
+            if chosen_id == preferred_id:
+                return get_query_embedder(preferred_ref)
+            return get_query_embedder(fallback_ref)
+        except Exception as exc:  # noqa: BLE001 — settings/model errors must not break search
+            _log.warning(
+                "semantic_search_model_fallback",
+                error=f"{type(exc).__name__}: {exc}",
+                fallback=fallback_ref,
+            )
+            return embedder
 
     async def embed(text: str) -> list[float]:
         emb = await _query_embedder_for_search()

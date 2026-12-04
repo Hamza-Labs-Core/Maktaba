@@ -417,10 +417,15 @@ func TestGateReadsNoPolicyForAnOpenRoute(t *testing.T) {
 }
 
 func TestMLRoutesRefusedForRestricted(t *testing.T) {
-	for _, p := range []string{"/api/ml/models", "/api/ml/eval-runs"} {
-		s, ok := Surfaces.Lookup("GET", p)
+	for _, tc := range []struct{ method, path string }{
+		{"GET", "/api/ml/models"},
+		{"POST", "/api/ml/models/00000000-0000-0000-0000-000000000001/activate"},
+		{"POST", "/api/ml/models/00000000-0000-0000-0000-000000000001/deactivate"},
+		{"GET", "/api/ml/eval-runs"},
+	} {
+		s, ok := Surfaces.Lookup(tc.method, tc.path)
 		if !ok || s.Class != Refuse {
-			t.Errorf("Classify(GET %s) = (%+v, %v), want Refuse", p, s, ok)
+			t.Errorf("Classify(%s %s) = (%+v, %v), want Refuse", tc.method, tc.path, s, ok)
 		}
 	}
 }

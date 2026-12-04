@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING
 
 from ..binaries import ffmpeg_binary
 from ..engine.context import StageFailure
+from ..ml.model_import import ModelImportError
 from . import engine
 from .cohere import DEFAULT_MODEL as REFINE_MODEL
 from .settings import SAMPLE_RATE, WhisperSettings
@@ -20,7 +21,13 @@ from .settings import SAMPLE_RATE, WhisperSettings
 if TYPE_CHECKING:
     import numpy as np
 
-__all__ = ["DECODE_TIMEOUT_S", "decode_audio", "refine_model", "settings_from_env"]
+__all__ = [
+    "DECODE_TIMEOUT_S",
+    "ModelImportError",
+    "decode_audio",
+    "refine_model",
+    "settings_from_env",
+]
 
 #: how long ffmpeg may take to decode one file's audio
 DECODE_TIMEOUT_S = 900.0

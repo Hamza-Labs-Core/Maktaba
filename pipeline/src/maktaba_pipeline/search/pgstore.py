@@ -33,11 +33,13 @@ from .semantic import IndexedSegment, SegmentHit, StoredVector
 
 __all__ = [
     "DIMENSIONS",
+    "MODEL_RESOLVE_TTL_SEC",
     "STATE_TTL_SEC",
     "PgVectorStore",
     "StoreState",
     "forget_state",
     "prepare",
+    "prune_superseded_models",
     "resolve_search_model",
     "store_state",
 ]
@@ -47,6 +49,11 @@ DIMENSIONS = 384
 
 #: how long a read of ``semantic_store_state`` is kept
 STATE_TTL_SEC = 30.0
+
+#: how long :func:`resolve_search_model` caches its rollout model choice (avoids full
+#: scans of ``segment_embeddings`` on every search/embed request while a custom embedder
+#: is active)
+MODEL_RESOLVE_TTL_SEC = 60.0
 
 #: HNSW candidates per query (pgvector's default is 40, its most 1000)
 EF_SEARCH = 100
@@ -91,11 +98,15 @@ class StoreState:
 
 
 _STATE: weakref.WeakKeyDictionary[Any, tuple[float, StoreState]] = weakref.WeakKeyDictionary()
+_MODEL_CHOICE: weakref.WeakKeyDictionary[Any, dict[tuple[str, str, float], tuple[float, str]]] = (
+    weakref.WeakKeyDictionary()
+)
 
 
 def forget_state() -> None:
     """Drop the cached reads (tests, and after :func:`prepare` changed the row)."""
     _STATE.clear()
+    _MODEL_CHOICE.clear()
 
 
 async def store_state(db: Any, *, fresh: bool = False) -> StoreState:
@@ -215,9 +226,9 @@ class PgVectorStore:
             " SELECT u.segment_id, $1::uuid, $2::uuid, $3, $4, u.embedding::halfvec"
             " FROM unnest($5::bigint[], $6::text[]) AS u(segment_id, embedding)"
             " JOIN transcript_segments s ON s.id = u.segment_id"
-            " ON CONFLICT (segment_id) DO UPDATE SET video_id = EXCLUDED.video_id,"
+            " ON CONFLICT (segment_id, model) DO UPDATE SET video_id = EXCLUDED.video_id,"
             " library_id = EXCLUDED.library_id, language = EXCLUDED.language,"
-            " model = EXCLUDED.model, embedding = EXCLUDED.embedding",
+            " embedding = EXCLUDED.embedding",
             str(video_id),
             str(library_id),
             language or None,
@@ -243,13 +254,34 @@ class PgVectorStore:
         )
 
     async def keep_only(self, video_id: UUID | str, segment_ids: Sequence[int]) -> int:
-        """Delete the video's vectors but those of ``segment_ids`` (its other
-        transcripts', its blank segments'); the number deleted."""
+        """Delete the video's vectors for ``self.model`` except those of ``segment_ids``
+        (its other transcripts', its blank segments'); leaves other models' vectors intact
+        during an embedder rollout. Returns the number deleted."""
         status = await self.db.execute(
             "DELETE FROM segment_embeddings WHERE video_id = $1::uuid"
-            " AND segment_id <> ALL($2::bigint[])",
+            " AND model = $2 AND segment_id <> ALL($3::bigint[])",
             str(video_id),
+            self.model,
             [int(i) for i in segment_ids],
+        )
+        try:
+            return int(str(status).rsplit(" ", 1)[-1])
+        except ValueError:
+            return 0
+
+    async def prune_other_models(self, *, batch_size: int = 10_000) -> int:
+        """Delete up to ``batch_size`` rows belonging to models other than ``self.model``.
+
+        Only called after a rollout switch to ``self.model`` is complete so superseded
+        models are reclaimed in bounded batches without ever removing vectors still
+        needed by live search queries.
+        """
+        limit = max(1, int(batch_size))
+        status = await self.db.execute(
+            "DELETE FROM segment_embeddings WHERE ctid IN ("
+            " SELECT ctid FROM segment_embeddings WHERE model <> $1 LIMIT $2)",
+            self.model,
+            limit,
         )
         try:
             return int(str(status).rsplit(" ", 1)[-1])
@@ -299,9 +331,10 @@ class PgVectorStore:
         ]
 
     async def model_coverage(self) -> tuple[int, int]:
-        """Return ``(rows_for_self_model, total_rows)`` in ``segment_embeddings``."""
+        """Return ``(rows_for_self_model, total_distinct_segments)`` in ``segment_embeddings``."""
         row = await self.db.fetchrow(
-            "SELECT count(*) FILTER (WHERE model = $1) AS matched, count(*) AS total"
+            "SELECT count(*) FILTER (WHERE model = $1) AS matched,"
+            " count(DISTINCT segment_id) AS total"
             " FROM segment_embeddings",
             self.model,
         )
@@ -360,25 +393,89 @@ class PgVectorStore:
         ]
 
 
+def _cached_model_choice(db: Any, cache_key: tuple[str, str, float], now: float) -> str | None:
+    try:
+        bucket = _MODEL_CHOICE.get(db)
+    except TypeError:
+        return None
+    if bucket is None:
+        return None
+    hit = bucket.get(cache_key)
+    if hit is not None and now - hit[0] < MODEL_RESOLVE_TTL_SEC:
+        return hit[1]
+    return None
+
+
+def _store_model_choice(
+    db: Any, cache_key: tuple[str, str, float], now: float, chosen: str
+) -> None:
+    try:
+        bucket = _MODEL_CHOICE.get(db)
+        if bucket is None:
+            bucket = {}
+            _MODEL_CHOICE[db] = bucket
+        bucket[cache_key] = (now, chosen)
+    except TypeError:
+        pass
+
+
 async def resolve_search_model(
     db: Any,
     preferred_model: str,
     fallback_model: str,
     *,
     min_coverage: float = 0.95,
+    fresh: bool = False,
 ) -> str:
     """Choose which model's vector space to search during an embedder rollout.
 
     Keeps serving ``fallback_model`` (filtered to its own vectors) while ``preferred_model``
-    is still backfilling, switching queries to ``preferred_model`` once its coverage meets
-    ``min_coverage`` or no ``fallback_model`` vectors remain. Never mixes two vector spaces.
+    is still backfilling alongside it under the ``(segment_id, model)`` key, switching
+    queries to ``preferred_model`` once its row count meets ``min_coverage`` of
+    ``fallback_model`` or no ``fallback_model`` vectors remain. Never mixes two vector
+    spaces, and caches the decision for :data:`MODEL_RESOLVE_TTL_SEC` so search requests
+    do not repeatedly scan ``segment_embeddings``.
     """
     if preferred_model == fallback_model:
         return preferred_model
-    matched, total = await PgVectorStore(db, preferred_model).model_coverage()
-    if total == 0 or (matched / total) >= min_coverage:
-        return preferred_model
-    fb_matched, _ = await PgVectorStore(db, fallback_model).model_coverage()
-    if fb_matched == 0 and matched > 0:
-        return preferred_model
-    return fallback_model
+    now = _clock()
+    cache_key = (preferred_model, fallback_model, float(min_coverage))
+    if not fresh:
+        cached = _cached_model_choice(db, cache_key, now)
+        if cached is not None:
+            return cached
+    row = await db.fetchrow(
+        "SELECT count(*) FILTER (WHERE model = $1) AS preferred,"
+        " count(*) FILTER (WHERE model = $2) AS fallback"
+        " FROM segment_embeddings",
+        preferred_model,
+        fallback_model,
+    )
+    preferred = int(row["preferred"] or 0) if row is not None else 0
+    fallback = int(row["fallback"] or 0) if row is not None else 0
+    if fallback == 0 or (preferred / fallback) >= min_coverage:
+        chosen = preferred_model
+    else:
+        chosen = fallback_model
+    _store_model_choice(db, cache_key, now, chosen)
+    return chosen
+
+
+async def prune_superseded_models(
+    db: Any,
+    preferred_model: str,
+    fallback_model: str,
+    *,
+    min_coverage: float = 0.95,
+    batch_size: int = 10_000,
+) -> int:
+    """Reclaim up to ``batch_size`` old-model rows once ``preferred_model`` is active.
+
+    Does nothing while ``resolve_search_model`` still serves ``fallback_model``.
+    """
+    chosen = await resolve_search_model(
+        db, preferred_model, fallback_model, min_coverage=min_coverage
+    )
+    if chosen != preferred_model:
+        return 0
+    return await PgVectorStore(db, preferred_model).prune_other_models(batch_size=batch_size)

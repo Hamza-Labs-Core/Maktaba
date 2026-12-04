@@ -29,11 +29,13 @@ Against a large home database (53M+ ``transcript_segments``, 148k+ ``videos``), 
 active segments into memory would exhaust RAM and hold a long snapshot. :func:`sample_from_db`
 runs in two passes:
 
-1. Pass 1 reads per-video metadata from ``transcripts JOIN videos`` (~148k rows, plus an
-   indexed lookup of voiceprint speakers only when voiceprint rows exist), computes
-   per-stratum quotas, and orders videos within each stratum by ``md5(f"{seed}:{video_id}")``.
-2. Pass 2 fetches eligible ``transcript_segments`` only for the chosen videos in small
-   batches (default 50 videos per query), stopping each stratum as soon as its quota is met.
+1. Pass 1 reads per-video metadata from ``transcripts JOIN videos`` (~148k rows) without
+   touching ``transcript_segments`` or ``segment_speakers``, computes per-stratum quotas
+   over channel/library strata, and orders videos within each stratum by
+   ``md5(f"{seed}:{video_id}")``.
+2. Pass 2 fetches eligible ``transcript_segments`` and cross-video voiceprint speakers
+   only for the chosen videos in small batches (default 50 videos per query), stopping
+   each stratum as soon as its quota is met.
 """
 
 from __future__ import annotations
@@ -369,33 +371,49 @@ def sample_stratified(
     return _build_sampled_result(chosen, per_stratum_sec, cfg)
 
 
-async def _load_voiceprint_speakers_by_transcript(db: Any, language: str) -> dict[str, str]:
-    """Return deterministic primary cross-video voiceprint speaker per active transcript.
-
-    Fast-paths to ``{}`` when no cross-video voiceprint/library speakers exist, avoiding
-    any scan of ``segment_speakers`` or ``transcript_segments``.
-    """
-    has_vp = await db.fetchrow(
+async def _has_voiceprint_speakers(db: Any) -> bool:
+    """Fast O(1) check whether any cross-video voiceprint/library speakers exist."""
+    row = await db.fetchrow(
         "SELECT 1 FROM speakers"
         " WHERE voiceprint IS NOT NULL"
         "    OR (library_id IS NOT NULL AND video_id IS NULL)"
         " LIMIT 1"
     )
-    if has_vp is None:
+    return row is not None
+
+
+async def _load_voiceprint_speakers_by_transcript(
+    db: Any,
+    transcript_ids: Sequence[str],
+) -> dict[str, str]:
+    """Return deterministic primary cross-video voiceprint speaker for a bounded batch
+    of chosen pass-2 transcripts.
+
+    Always restricted to ``transcript_ids`` so the query stays O(batch_size) and never
+    scans or GROUP BYs all ``segment_speakers × transcript_segments`` in the database.
+    """
+    if not transcript_ids:
         return {}
+    is_sqlite = getattr(db, "dialect", "postgres") == "sqlite"
+    if is_sqlite:
+        placeholders = ", ".join(f"${i + 1}" for i in range(len(transcript_ids)))
+        params: list[Any] = [uid(tid) for tid in transcript_ids]
+        in_clause = f"s.transcript_id IN ({placeholders})"
+    else:
+        params = [array_param(db, [str(tid) for tid in transcript_ids])]
+        in_clause = "s.transcript_id = ANY($1::uuid[])"
 
     rows = await db.fetch(
         "SELECT s.transcript_id, ss.speaker_id, COUNT(*) AS seg_count"
-        " FROM speakers sp"
-        " JOIN segment_speakers ss ON ss.speaker_id = sp.id"
-        " JOIN transcript_segments s ON s.id = ss.segment_id"
-        " JOIN transcripts t ON t.id = s.transcript_id"
-        " WHERE t.is_active AND COALESCE(t.language, 'ar') = $1"
+        " FROM transcript_segments s"
+        " JOIN segment_speakers ss ON ss.segment_id = s.id"
+        " JOIN speakers sp ON sp.id = ss.speaker_id"
+        f" WHERE {in_clause}"
         "   AND (sp.voiceprint IS NOT NULL"
         "        OR (sp.library_id IS NOT NULL AND sp.video_id IS NULL))"
         " GROUP BY s.transcript_id, ss.speaker_id"
         " ORDER BY s.transcript_id ASC, seg_count DESC, ss.speaker_id ASC",
-        language,
+        *params,
     )
     primary: dict[str, str] = {}
     for r in rows:
@@ -517,7 +535,7 @@ async def sample_from_db(
             config=cfg,
         )
 
-    vp_by_tid = await _load_voiceprint_speakers_by_transcript(db, cfg.language)
+    has_vp = await _has_voiceprint_speakers(db)
     max_video_cap = cfg.max_segments_per_video * cfg.max_sec
     fallback_video_est = cfg.max_segments_per_video * ((cfg.min_sec + cfg.max_sec) / 2.0)
 
@@ -536,7 +554,6 @@ async def sample_from_db(
             transcript_id=tid,
             library_id=str(r["library_id"]),
             estimated_sec=max(est, 1.0),
-            voiceprint_speaker_id=vp_by_tid.get(tid),
             channel_id=_extract_channel_id(r["video_metadata"]),
         )
         by_stratum[vc.stratum].append(vc)
@@ -545,7 +562,7 @@ async def sample_from_db(
     quotas = compute_stratum_quotas(avail, cfg)
 
     chosen: list[CandidateSegment] = []
-    per_stratum_sec: dict[str, float] = {}
+    per_stratum_sec: dict[str, float] = defaultdict(float)
 
     for st in sorted(by_stratum.keys()):
         ordered_videos = sorted(by_stratum[st], key=lambda v: video_sort_key(cfg.seed, v.video_id))
@@ -555,8 +572,10 @@ async def sample_from_db(
             if acc >= quota:
                 break
             chunk = ordered_videos[start : start + eff_batch]
-            segs_by_video = await _fetch_segments_for_batch(
-                db, [v.transcript_id for v in chunk], cfg
+            batch_tids = [v.transcript_id for v in chunk]
+            segs_by_video = await _fetch_segments_for_batch(db, batch_tids, cfg)
+            vp_by_tid = (
+                await _load_voiceprint_speakers_by_transcript(db, batch_tids) if has_vp else {}
             )
             for vc in chunk:
                 if acc >= quota:
@@ -564,6 +583,27 @@ async def sample_from_db(
                 segs = segs_by_video.get(vc.video_id)
                 if not segs:
                     continue
+                primary_vp = vp_by_tid.get(vc.transcript_id)
+                if primary_vp:
+                    segs = [
+                        seg
+                        if seg.voiceprint_speaker_id
+                        else CandidateSegment(
+                            video_id=seg.video_id,
+                            transcript_id=seg.transcript_id,
+                            segment_seq=seg.segment_seq,
+                            start_sec=seg.start_sec,
+                            end_sec=seg.end_sec,
+                            library_id=seg.library_id,
+                            text=seg.text,
+                            speaker_id=seg.speaker_id,
+                            voiceprint_speaker_id=primary_vp,
+                            channel_id=seg.channel_id,
+                            no_speech_prob=seg.no_speech_prob,
+                            language=seg.language,
+                        )
+                        for seg in segs
+                    ]
                 segs = sorted(segs, key=lambda x: x.segment_seq)
                 _segment_rng(cfg.seed, st, vc.video_id).shuffle(segs)
                 for seg in segs[: cfg.max_segments_per_video]:
@@ -571,10 +611,9 @@ async def sample_from_db(
                         break
                     chosen.append(seg)
                     acc += seg.duration_sec
-        if acc > 0:
-            per_stratum_sec[st] = acc
+                    per_stratum_sec[seg.stratum] += seg.duration_sec
 
-    return _build_sampled_result(chosen, per_stratum_sec, cfg)
+    return _build_sampled_result(chosen, dict(per_stratum_sec), cfg)
 
 
 async def persist_eval_set(

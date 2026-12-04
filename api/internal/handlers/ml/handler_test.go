@@ -293,6 +293,13 @@ func TestMLModelsAuthRegisterABGateActivateAndEvalRuns(t *testing.T) {
 	if rulesObj["relisten_tries"] != float64(8) {
 		t.Fatalf("existing rules.transcription field lost: %v", rulesObj)
 	}
+	var savedVer string
+	if err := db.QueryRow(`SELECT value FROM app_settings WHERE key = 'rules_version.transcription'`).Scan(&savedVer); err != nil {
+		t.Fatalf("rules_version.transcription missing after activation: %v", err)
+	}
+	if !strings.Contains(savedVer, `"major"`) {
+		t.Fatalf("unexpected rules_version.transcription: %s", savedVer)
+	}
 
 	// 6. Overwriting an active slug via POST /api/ml/models is refused with 409
 	rec = httptest.NewRecorder()
@@ -312,6 +319,11 @@ func TestMLModelsAuthRegisterABGateActivateAndEvalRuns(t *testing.T) {
 	r.ServeHTTP(rec, withPrincipal(httptest.NewRequest(http.MethodPost, "/api/ml/models/"+regResp.ID+"/activate", strings.NewReader(actLibBody)), admin))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("activate library = %d (%s), want 200", rec.Code, rec.Body.String())
+	}
+	var actLibResp map[string]any
+	_ = json.Unmarshal(rec.Body.Bytes(), &actLibResp)
+	if actLibResp["reprocess_mode"] != "scoped_and_lazy" {
+		t.Fatalf("activate library reprocess_mode = %v, want scoped_and_lazy", actLibResp["reprocess_mode"])
 	}
 	if len(enqueued) != 1 || !strings.HasPrefix(enqueued[0], "transcribe:"+vid1+":") {
 		t.Fatalf("unexpected enqueued list: %v", enqueued)
@@ -334,10 +346,18 @@ func TestMLModelsAuthRegisterABGateActivateAndEvalRuns(t *testing.T) {
 	}
 	_ = json.Unmarshal(rec.Body.Bytes(), &embResp)
 
+	// Pre-populate another rules.search override to confirm activation merges and deactivation preserves it.
+	_, _ = db.Exec(`INSERT INTO app_settings (key, value) VALUES (?, '{"page_size_list":12}')`, RulesKeySearch)
+
 	rec = httptest.NewRecorder()
 	r.ServeHTTP(rec, withPrincipal(httptest.NewRequest(http.MethodPost, "/api/ml/models/"+embResp.ID+"/activate", strings.NewReader(`{"force":true}`)), admin))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("force activate embedder = %d (%s), want 200", rec.Code, rec.Body.String())
+	}
+	var actEmbResp map[string]any
+	_ = json.Unmarshal(rec.Body.Bytes(), &actEmbResp)
+	if actEmbResp["reprocess_mode"] != "lazy" || actEmbResp["reprocess_scope"] != "none" {
+		t.Fatalf("activate default reprocess_mode/scope = %v/%v, want lazy/none", actEmbResp["reprocess_mode"], actEmbResp["reprocess_scope"])
 	}
 	var savedSearch string
 	if err := db.QueryRow(`SELECT value FROM app_settings WHERE key = ?`, RulesKeySearch).Scan(&savedSearch); err != nil {
@@ -345,8 +365,58 @@ func TestMLModelsAuthRegisterABGateActivateAndEvalRuns(t *testing.T) {
 	}
 	var searchObj map[string]any
 	_ = json.Unmarshal([]byte(savedSearch), &searchObj)
-	if searchObj[RulesFieldCustomEmbedModel] != "custom:e5-ar-v1" {
-		t.Fatalf("rules.search.custom_embed_model = %v, want custom:e5-ar-v1", searchObj[RulesFieldCustomEmbedModel])
+	if searchObj[RulesFieldCustomEmbedModel] != "custom:e5-ar-v1" || searchObj["page_size_list"] != float64(12) {
+		t.Fatalf("rules.search = %v, want custom_embed_model=custom:e5-ar-v1 and page_size_list=12", searchObj)
+	}
+	var savedSearchVer string
+	if err := db.QueryRow(`SELECT value FROM app_settings WHERE key = 'rules_version.search'`).Scan(&savedSearchVer); err != nil {
+		t.Fatalf("rules_version.search missing after activation: %v", err)
+	}
+
+	// 8b. Deactivate embedding model -> resets custom_embed_model while preserving page_size_list
+	rec = httptest.NewRecorder()
+	r.ServeHTTP(rec, withPrincipal(httptest.NewRequest(http.MethodPost, "/api/ml/models/"+embResp.ID+"/deactivate", nil), admin))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("deactivate embedder = %d (%s), want 200", rec.Code, rec.Body.String())
+	}
+	var deactResp map[string]any
+	_ = json.Unmarshal(rec.Body.Bytes(), &deactResp)
+	if deactResp["deactivated"] != true || deactResp["status"] != "evaluated" {
+		t.Fatalf("deactivate response = %v, want deactivated=true status=evaluated", deactResp)
+	}
+	if err := db.QueryRow(`SELECT value FROM app_settings WHERE key = ?`, RulesKeySearch).Scan(&savedSearch); err != nil {
+		t.Fatalf("rules.search missing after deactivate: %v", err)
+	}
+	searchObj = map[string]any{}
+	_ = json.Unmarshal([]byte(savedSearch), &searchObj)
+	if _, stillSet := searchObj[RulesFieldCustomEmbedModel]; stillSet {
+		t.Fatalf("rules.search.custom_embed_model still present after deactivate: %v", searchObj)
+	}
+	if searchObj["page_size_list"] != float64(12) {
+		t.Fatalf("rules.search.page_size_list lost after deactivate: %v", searchObj)
+	}
+	// Second deactivate is idempotent
+	rec = httptest.NewRecorder()
+	r.ServeHTTP(rec, withPrincipal(httptest.NewRequest(http.MethodPost, "/api/ml/models/"+embResp.ID+"/deactivate", nil), admin))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("repeat deactivate = %d, want 200", rec.Code)
+	}
+	_ = json.Unmarshal(rec.Body.Bytes(), &deactResp)
+	if deactResp["deactivated"] != false {
+		t.Fatalf("repeat deactivate should report deactivated=false, got %v", deactResp)
+	}
+
+	// 8c. Corrupted rules.search JSON must fail activation rather than silently wiping rules.search
+	_, _ = db.Exec(`UPDATE app_settings SET value = '{not-valid-json' WHERE key = ?`, RulesKeySearch)
+	rec = httptest.NewRecorder()
+	r.ServeHTTP(rec, withPrincipal(httptest.NewRequest(http.MethodPost, "/api/ml/models/"+embResp.ID+"/activate", strings.NewReader(`{"force":true}`)), admin))
+	if rec.Code != http.StatusInternalServerError {
+		t.Fatalf("activate over corrupted rules.search = %d (%s), want 500", rec.Code, rec.Body.String())
+	}
+	var rawAfter string
+	_ = db.QueryRow(`SELECT value FROM app_settings WHERE key = ?`, RulesKeySearch).Scan(&rawAfter)
+	if rawAfter != "{not-valid-json" {
+		t.Fatalf("corrupted rules.search was overwritten: %q", rawAfter)
 	}
 
 	// 9. List models & eval runs against real 0242 columns

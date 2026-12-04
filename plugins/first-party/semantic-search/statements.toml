@@ -7,6 +7,6 @@ modules = [
 ]
 
 # Scope checks set by hand where the parse tree cannot bind a write (README §15.12)
-[scope."pgstore.write_vectors"]
+[scope."pgstore.write_vectors.2"]
 checks = "subject $1, library $2, segment $5"
-reason = "each row's segment_id comes from unnest($5), the conflict target: every segment id in $5 is checked, with the video and library the rows take"
+reason = "each row's segment_id comes from unnest($5), part of the (segment_id, model) conflict target: every segment id in $5 is checked, with the video and library the rows take"

@@ -88,6 +88,18 @@ class _FakePg:
         return sorted(hits, key=lambda h: -h.score)[:k]
 
 
+class _FakeDb:
+    """Minimal DB fake for ``rules.search`` reads during gRPC backend tests."""
+
+    def __init__(self, *, error: Exception | None = None) -> None:
+        self.error = error
+
+    async def fetchrow(self, sql: str, *args: Any) -> dict[str, Any] | None:
+        if self.error is not None:
+            raise self.error
+        return None
+
+
 def test_default_backends_read_postgres(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(semantic, "search_available", lambda: False)
     assert grpc_server.default_search_backends() == (None, None, None)
@@ -103,7 +115,7 @@ def test_default_backends_read_postgres(monkeypatch: pytest.MonkeyPatch) -> None
     monkeypatch.setattr(semantic, "get_query_embedder", lambda model=None: emb)
     monkeypatch.setattr(pgstore, "store_state", ready)
     monkeypatch.setattr(pgstore, "PgVectorStore", _FakePg)
-    embed, search, warm = grpc_server.default_search_backends(object())
+    embed, search, warm = grpc_server.default_search_backends(_FakeDb())
     assert embed is not None and search is not None and warm is emb
     svc = PipelineService(embedder=embed, semantic=search)
     out = _call(svc, svc.semantic_search, {"q": "صوم رمضان", "k": 3, "library_ids": [str(lib)]})
@@ -120,6 +132,29 @@ def test_default_backends_read_postgres(monkeypatch: pytest.MonkeyPatch) -> None
     assert nodb is not None
     svc = PipelineService(embedder=embed, semantic=nodb)
     assert "not configured" in _call(svc, svc.semantic_search, {"q": "x"})["error"]
+
+
+def test_default_backends_fall_back_on_settings_error(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Any error reading ``rules.search`` must fall back to env/default, never break search."""
+    emb = FakeEmbedder()
+    vid, lib = uuid.uuid4(), uuid.uuid4()
+    _FakePg.rows = [(str(vid), str(lib), "ar", s) for s in _segments(uuid.uuid4(), ["صوم رمضان"])]
+
+    async def ready(db: Any, *, fresh: bool = False) -> StoreState:
+        return StoreState(ready=True)
+
+    monkeypatch.setattr(semantic, "search_available", lambda: True)
+    monkeypatch.setattr(semantic, "get_query_embedder", lambda model=None: emb)
+    monkeypatch.setattr(pgstore, "store_state", ready)
+    monkeypatch.setattr(pgstore, "PgVectorStore", _FakePg)
+
+    embed, search, _ = grpc_server.default_search_backends(_FakeDb(error=RuntimeError("db down")))
+    assert embed is not None and search is not None
+    svc = PipelineService(embedder=embed, semantic=search)
+    out = _call(svc, svc.semantic_search, {"q": "صوم رمضان", "k": 3, "library_ids": [str(lib)]})
+    assert [h["video_id"] for h in out["hits"]] == [str(vid)]
+    vec = _call(svc, svc.embed, {"text": "صوم"})["vector"]
+    assert len(vec) > 0
 
 
 def test_a_worker_without_the_index_answers_no_semantic_search(

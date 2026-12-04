@@ -123,6 +123,7 @@ func TestPlacementExamples(t *testing.T) {
 		{"POST", "/api/components/apply", placement.Home},
 		{"GET", "/api/ml/models", placement.Home},
 		{"POST", "/api/ml/models/{id}/activate", placement.Home},
+		{"POST", "/api/ml/models/{id}/deactivate", placement.Home},
 		{"GET", "/api/ml/eval-runs", placement.Home},
 		// the library dashboard's reads: the jobs table, through the node's role
 		{"GET", "/api/queues/libraries", placement.Any},

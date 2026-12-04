@@ -403,32 +403,88 @@ async def test_activation_settings_wire_transcribe_and_index_end_to_end(
             == f"custom:e5-e2e@{imp_emb.manifest.sha256_tree}"
         )
     finally:
+        from maktaba_pipeline.stt.placement import TranscriptionConfig
+
+        transcribe_stage._RULES = TranscriptionConfig()
         await db.close()
 
 
 @pytest.mark.asyncio
-async def test_resolve_search_model_keeps_old_vectors_until_coverage() -> None:
+async def test_resolve_search_model_keeps_old_vectors_until_coverage_and_caches(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from maktaba_pipeline.search import pgstore
+
+    pgstore.forget_state()
+    clock = [100.0]
+    monkeypatch.setattr(pgstore, "_clock", lambda: clock[0])
+
     class _CoverageDB:
         def __init__(self, counts: dict[str, int]) -> None:
             self.counts = counts
+            self.queries = 0
+            self.deleted_batches: list[tuple[str, int]] = []
 
         async def fetchrow(self, sql: str, *args: Any) -> dict[str, int]:
-            model = str(args[0])
-            return {"matched": self.counts.get(model, 0), "total": sum(self.counts.values())}
+            self.queries += 1
+            preferred, fallback = str(args[0]), str(args[1])
+            return {
+                "preferred": self.counts.get(preferred, 0),
+                "fallback": self.counts.get(fallback, 0),
+            }
 
-    # During rollout (10% new, 90% old): keep searching old model's vector space!
-    partial_db = _CoverageDB({"custom:e5@sha": 10, "intfloat/multilingual-e5-small": 90})
+        async def execute(self, sql: str, *args: Any) -> str:
+            if "DELETE FROM segment_embeddings" in sql:
+                keep_model, limit = str(args[0]), int(args[1])
+                self.deleted_batches.append((keep_model, limit))
+                removed = 0
+                for m in list(self.counts):
+                    if m != keep_model:
+                        removed += self.counts.pop(m)
+                return f"DELETE {removed}"
+            return "OK"
+
+    # During rollout with (segment_id, model) coexistence: 10 new alongside all 100 old ->
+    # keep serving old model so 0 videos disappear!
+    db = _CoverageDB({"custom:e5@sha": 10, "intfloat/multilingual-e5-small": 100})
     chosen = await resolve_search_model(
-        partial_db, "custom:e5@sha", "intfloat/multilingual-e5-small", min_coverage=0.95
+        db, "custom:e5@sha", "intfloat/multilingual-e5-small", min_coverage=0.95
     )
     assert chosen == "intfloat/multilingual-e5-small"
+    assert db.queries == 1
 
-    # Once coverage >= 95%: switch queries to new model's vector space!
-    ready_db = _CoverageDB({"custom:e5@sha": 96, "intfloat/multilingual-e5-small": 4})
+    # Second call within MODEL_RESOLVE_TTL_SEC uses cache (0 extra DB scans)
+    clock[0] += 10.0
+    chosen_cached = await resolve_search_model(
+        db, "custom:e5@sha", "intfloat/multilingual-e5-small", min_coverage=0.95
+    )
+    assert chosen_cached == "intfloat/multilingual-e5-small"
+    assert db.queries == 1
+
+    # Pruning before cutover deletes NOTHING
+    assert (
+        await pgstore.prune_superseded_models(
+            db, "custom:e5@sha", "intfloat/multilingual-e5-small", min_coverage=0.95
+        )
+        == 0
+    )
+    assert db.deleted_batches == []
+
+    # Backfill reaches 96/100 alongside old rows; once cache TTL expires, switch completes
+    db.counts["custom:e5@sha"] = 96
+    clock[0] += pgstore.MODEL_RESOLVE_TTL_SEC + 1.0
     chosen2 = await resolve_search_model(
-        ready_db, "custom:e5@sha", "intfloat/multilingual-e5-small", min_coverage=0.95
+        db, "custom:e5@sha", "intfloat/multilingual-e5-small", min_coverage=0.95
     )
     assert chosen2 == "custom:e5@sha"
+    assert db.queries == 2
+
+    # After cutover, pruning reclaims old-model rows
+    pruned = await pgstore.prune_superseded_models(
+        db, "custom:e5@sha", "intfloat/multilingual-e5-small", min_coverage=0.95
+    )
+    assert pruned == 100
+    assert db.deleted_batches == [("custom:e5@sha", 10_000)]
 
     # Verify PgVectorStore.search SQL explicitly filters by model
     seen_sql: list[tuple[str, tuple[Any, ...]]] = []
@@ -455,3 +511,54 @@ async def test_resolve_search_model_keeps_old_vectors_until_coverage() -> None:
     assert len(seen_sql) == 1
     assert "model = $3" in seen_sql[0][0]
     assert seen_sql[0][1][2] == "custom:e5@sha"
+    pgstore.forget_state()
+
+
+@pytest.mark.asyncio
+async def test_transcribe_worker_without_custom_stt_model_defers_and_declines_placement(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A worker lacking the active custom STT model declines placement via unavailable()
+    and defers any already-claimed job via JobDeferred instead of failing."""
+    from maktaba_fp_transcription.stages import transcribe as transcribe_stage
+
+    from maktaba_pipeline.engine.context import JobDeferred
+    from maktaba_pipeline.engine.graph import Subject
+    from maktaba_pipeline.stt import engine as stt_engine
+    from maktaba_pipeline.stt.placement import TranscriptionConfig
+
+    monkeypatch.setenv(MODEL_CACHE_ENV, str(tmp_path / "empty-cache"))
+    monkeypatch.setattr(stt_engine, "current", lambda: stt_engine.CT2)
+    monkeypatch.setattr(transcribe_stage.importlib.util, "find_spec", lambda name: object())
+    monkeypatch.setattr(
+        transcribe_stage,
+        "_RULES",
+        TranscriptionConfig(custom_model="custom:not-installed-here"),
+    )
+
+    why = transcribe_stage.unavailable()
+    assert why is not None and "not installed" in why
+
+    # Claimed job hitting input_fingerprint raises JobDeferred (no failure)
+    db_path = tmp_path / "missing_stt.sqlite"
+    _init_real_0242_sqlite(db_path)
+    db = await connect_ml_db(f"sqlite:///{db_path}", read_only=False)
+    try:
+        lib_id, vid = str(uuid4()), str(uuid4())
+        await db.execute("INSERT INTO libraries (id, name) VALUES ($1, 'L')", lib_id)
+        await db.execute(
+            "INSERT INTO videos (id, library_id, content_hash, size_bytes)"
+            " VALUES ($1, $2, 'abc', 100)",
+            vid,
+            lib_id,
+        )
+        await db.execute(
+            "INSERT INTO app_settings (key, value) VALUES ($1, $2)",
+            "rules.transcription",
+            json.dumps({"custom_model": "custom:not-installed-here"}),
+        )
+        with pytest.raises(JobDeferred, match="custom speech model not installed"):
+            await transcribe_stage.input_fingerprint(db, Subject("video", UUID(vid)))
+    finally:
+        transcribe_stage._RULES = TranscriptionConfig()
+        await db.close()

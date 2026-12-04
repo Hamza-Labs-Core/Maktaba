@@ -1,4 +1,4 @@
--- name: pgstore.has_vectors
+-- name: pgstore.has_vectors.3
 -- mode: read
 -- scope: subject $1, transcript $2
 -- tables: segment_embeddings, transcript_segments

@@ -14311,7 +14311,7 @@ paths:
       tags:
         - System
       summary: Activate a custom ML model (admin)
-      description: Admin only. Marks a custom model active in app_settings and optionally enqueues scoped reprocessing (defaults to reprocess_scope='none', Epic 61).
+      description: "Admin only. Activates a custom model via the normal rules write path after passing the non-regression A/B gate (unless force=true). Defaults to reprocess_scope='none' (reprocess_mode='lazy': no immediate bulk sweep; newly ingested videos and any later cascade/re-run use the new model). Passing 'library' or 'videos' additionally enqueues those targets (reprocess_mode='scoped_and_lazy')."
       x-maktaba-role: admin
       operationId: activateCustomMLModel
       parameters:
@@ -14323,7 +14323,27 @@ paths:
             format: uuid
       responses:
         '200':
-          description: Custom model activated
+          description: Custom model activated (includes reprocess_scope, reprocess_mode, and enqueued count)
+        '403':
+          $ref: '#/components/responses/Restricted'
+  /ml/models/{id}/deactivate:
+    post:
+      tags:
+        - System
+      summary: Deactivate a custom ML model (admin)
+      description: Admin only. Returns an active custom model to evaluated status and resets rules.transcription.custom_model or rules.search.custom_embed_model back to the built-in default via the normal rules write path (Epic 61).
+      x-maktaba-role: admin
+      operationId: deactivateCustomMLModel
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Custom model deactivated
         '403':
           $ref: '#/components/responses/Restricted'
   /ml/eval-runs:
