@@ -22128,6 +22128,94 @@
         },
         "operationId": "repairNodeCopy"
       }
+    },
+    "/ml/models": {
+      "get": {
+        "tags": [
+          "System"
+        ],
+        "summary": "List custom ML models (admin)",
+        "description": "Admin only. Lists custom speech-to-text and embedding models imported into this home (Epic 61).",
+        "x-maktaba-role": "admin",
+        "operationId": "listCustomMLModels",
+        "responses": {
+          "200": {
+            "description": "Custom models list"
+          },
+          "403": {
+            "$ref": "#/components/responses/Restricted"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "System"
+        ],
+        "summary": "Register a verified custom ML model (admin)",
+        "description": "Admin only. Registers or updates a SHA-256-verified custom model manifest in custom_models (Epic 61).",
+        "x-maktaba-role": "admin",
+        "operationId": "registerCustomMLModel",
+        "responses": {
+          "201": {
+            "description": "Custom model registered"
+          },
+          "200": {
+            "description": "Existing custom model updated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Restricted"
+          }
+        }
+      }
+    },
+    "/ml/models/{id}/activate": {
+      "post": {
+        "tags": [
+          "System"
+        ],
+        "summary": "Activate a custom ML model (admin)",
+        "description": "Admin only. Marks a custom model active in app_settings and optionally enqueues scoped reprocessing (defaults to reprocess_scope='none', Epic 61).",
+        "x-maktaba-role": "admin",
+        "operationId": "activateCustomMLModel",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Custom model activated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Restricted"
+          }
+        }
+      }
+    },
+    "/ml/eval-runs": {
+      "get": {
+        "tags": [
+          "System"
+        ],
+        "summary": "List ML evaluation runs (admin)",
+        "description": "Admin only. Lists stored baseline vs candidate A/B evaluation runs from eval_runs (Epic 61).",
+        "x-maktaba-role": "admin",
+        "operationId": "listMLEvalRuns",
+        "responses": {
+          "200": {
+            "description": "Evaluation runs list"
+          },
+          "403": {
+            "$ref": "#/components/responses/Restricted"
+          }
+        }
+      }
     }
   },
   "components": {

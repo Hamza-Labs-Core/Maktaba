@@ -473,6 +473,7 @@ func buildSurfaces() SurfaceTable {
 		"/api/extensions",
 		"/api/filler/",
 		"/api/jobs",
+		"/api/ml/",
 		"/api/models",
 		"/api/pools",
 		"/api/queue/",

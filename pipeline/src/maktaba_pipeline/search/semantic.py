@@ -68,8 +68,14 @@ class SemanticUnavailable(RuntimeError):
 
 
 def embed_model() -> str:
-    """The embedding model: ``MAKTABA_EMBED_MODEL`` or the multilingual e5-small default."""
-    return os.getenv(MODEL_ENV, "").strip() or DEFAULT_EMBED_MODEL
+    """The embedding model: ``MAKTABA_EMBED_MODEL`` (resolving ``custom:<slug>`` to its
+    verified local cache directory) or the multilingual e5-small default."""
+    raw = os.getenv(MODEL_ENV, "").strip() or DEFAULT_EMBED_MODEL
+    if raw.startswith("custom:"):
+        from ..ml.model_import import resolve_custom_model_dir
+
+        return str(resolve_custom_model_dir(raw, kind="embedding", runtime="sentence_transformers"))
+    return raw
 
 
 def batch_size() -> int:
@@ -144,7 +150,14 @@ class E5Embedder:
         batch: int | None = None,
         loader: Callable[[str, str], Any] | None = None,
     ) -> None:
-        self.model_name = model_name or embed_model()
+        chosen = model_name or embed_model()
+        if chosen.startswith("custom:"):
+            from ..ml.model_import import resolve_custom_model_dir
+
+            chosen = str(
+                resolve_custom_model_dir(chosen, kind="embedding", runtime="sentence_transformers")
+            )
+        self.model_name = chosen
         self._device = device
         self._batch = batch or batch_size()
         self._loader = loader

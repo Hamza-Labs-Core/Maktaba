@@ -415,3 +415,12 @@ func TestGateReadsNoPolicyForAnOpenRoute(t *testing.T) {
 		}
 	}
 }
+
+func TestMLRoutesRefusedForRestricted(t *testing.T) {
+	for _, p := range []string{"/api/ml/models", "/api/ml/eval-runs"} {
+		s, ok := Surfaces.Lookup("GET", p)
+		if !ok || s.Class != Refuse {
+			t.Errorf("Classify(GET %s) = (%+v, %v), want Refuse", p, s, ok)
+		}
+	}
+}

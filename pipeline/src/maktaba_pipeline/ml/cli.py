@@ -17,6 +17,7 @@ from .asr_dataset import (
     export_asr_dataset,
     load_excluded_holdouts,
 )
+from .compare import compare_asr_hypotheses_ab, compare_embedders_ab, persist_ab_runs
 from .embedder_dataset import (
     DEFAULT_OLLAMA_MODEL,
     EmbedderExportConfig,
@@ -26,6 +27,7 @@ from .embedder_dataset import (
 )
 from .eval_sample import CandidateSegment, SampleConfig, persist_eval_set, sample_stratified
 from .metrics import EvalSample, compare_hypotheses, evaluate_asr
+from .model_import import import_custom_model, persist_custom_model
 from .retrieval_eval import compare_retrieval, evaluate_retrieval, load_benchmark
 
 __all__ = ["add_parser", "main"]
@@ -116,6 +118,48 @@ def add_parser(subparsers: Any) -> None:
     ee.add_argument("--model", required=True, help="Candidate HF model id or local path.")
     ee.add_argument("--baseline-model", default=None, help="Optional baseline model for diffs.")
     ee.add_argument("--out", type=Path, default=None)
+
+    im = sub.add_parser(
+        "import-model",
+        help="Verify maktaba-model.json SHA-256s and install a custom model into the local cache.",
+    )
+    im.add_argument(
+        "source_dir", type=Path, help="Downloaded model directory with maktaba-model.json."
+    )
+    im.add_argument(
+        "--cache-dir", type=Path, default=None, help="Override MAKTABA_MODEL_CACHE_DIR."
+    )
+    im.add_argument("--overwrite", action="store_true", help="Replace an existing slug install.")
+    im.add_argument("--database-url", default=os.getenv("MAKTABA_DATABASE_URL", ""))
+    im.add_argument(
+        "--no-db", action="store_true", help="Install locally without writing custom_models."
+    )
+
+    cmp = sub.add_parser(
+        "compare",
+        help="Run A/B comparison (ASR or embedder) and optionally store eval_runs.",
+    )
+    cmp.add_argument("--kind", choices=("asr", "embedding"), required=True)
+    cmp.add_argument("--baseline", required=True, help="Baseline model ref or path.")
+    cmp.add_argument("--candidate", required=True, help="Candidate model ref (e.g. custom:slug).")
+    cmp.add_argument("--ref", type=Path, default=None, help="ASR reference JSONL.")
+    cmp.add_argument(
+        "--baseline-hyp", type=Path, default=None, help="ASR baseline hypothesis JSONL."
+    )
+    cmp.add_argument(
+        "--candidate-hyp", type=Path, default=None, help="ASR candidate hypothesis JSONL."
+    )
+    cmp.add_argument(
+        "--eval-dir", type=Path, default=None, help="Embedding eval/{queries,corpus,qrels} dir."
+    )
+    cmp.add_argument(
+        "--eval-set-id", default=None, help="Optional eval_sets.id for DB persistence."
+    )
+    cmp.add_argument(
+        "--candidate-model-id", default=None, help="Optional custom_models.id for DB persistence."
+    )
+    cmp.add_argument("--database-url", default=os.getenv("MAKTABA_DATABASE_URL", ""))
+    cmp.add_argument("--out", type=Path, default=None)
 
 
 def _read_jsonl(path: Path) -> list[dict[str, Any]]:
@@ -418,6 +462,91 @@ def _cmd_eval_embedder(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_import_model(args: argparse.Namespace) -> int:
+    imported = import_custom_model(
+        args.source_dir, cache_dir=args.cache_dir, overwrite=args.overwrite
+    )
+    model_id: str | None = None
+    if not args.no_db and args.database_url:
+        from ..runtime import Database
+
+        async def _save() -> str:
+            db = await Database.connect(args.database_url)
+            try:
+                return await persist_custom_model(db, imported)
+            finally:
+                await db.close()
+
+        model_id = asyncio.run(_save())
+
+    payload = imported.as_dict()
+    if model_id is not None:
+        payload["id"] = model_id
+    sys.stdout.write(json.dumps(payload, ensure_ascii=False, indent=2) + "\n")
+    return 0
+
+
+def _cmd_compare(args: argparse.Namespace) -> int:
+    if args.kind == "asr":
+        if not (args.ref and args.baseline_hyp and args.candidate_hyp):
+            sys.stderr.write(
+                "compare --kind asr requires --ref, --baseline-hyp, and --candidate-hyp\n"
+            )
+            return 2
+        refs = {
+            str(r["id"]): (str(r.get("text", "")), str(r.get("stratum", "default")))
+            for r in _read_jsonl(args.ref)
+        }
+        base_h = {str(r["id"]): str(r.get("text", "")) for r in _read_jsonl(args.baseline_hyp)}
+        cand_h = {str(r["id"]): str(r.get("text", "")) for r in _read_jsonl(args.candidate_hyp)}
+        rec = compare_asr_hypotheses_ab(
+            baseline_ref=args.baseline,
+            candidate_ref=args.candidate,
+            references=refs,
+            baseline_hyps=base_h,
+            candidate_hyps=cand_h,
+        )
+    else:
+        if not args.eval_dir:
+            sys.stderr.write("compare --kind embedding requires --eval-dir\n")
+            return 2
+        bench = load_benchmark(args.eval_dir)
+        rec = compare_embedders_ab(
+            benchmark=bench,
+            baseline_ref=args.baseline,
+            candidate_ref=args.candidate,
+            baseline_embedder=args.baseline,
+            candidate_embedder=args.candidate,
+        )
+
+    out_dict = rec.as_dict()
+    if args.eval_set_id and args.database_url:
+        from ..runtime import Database
+
+        async def _persist() -> tuple[str, str]:
+            db = await Database.connect(args.database_url)
+            try:
+                return await persist_ab_runs(
+                    db,
+                    eval_set_id=args.eval_set_id,
+                    record=rec,
+                    candidate_model_id=args.candidate_model_id,
+                )
+            finally:
+                await db.close()
+
+        base_id, cand_id = asyncio.run(_persist())
+        out_dict["baseline_run_id"] = base_id
+        out_dict["candidate_run_id"] = cand_id
+
+    if args.out:
+        args.out.write_text(
+            json.dumps(out_dict, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+        )
+    sys.stdout.write(json.dumps(out_dict, ensure_ascii=False, indent=2) + "\n")
+    return 0
+
+
 def main(args: argparse.Namespace) -> int:
     if args.ml_command == "eval-sample":
         return _cmd_eval_sample(args)
@@ -429,5 +558,9 @@ def main(args: argparse.Namespace) -> int:
         return _cmd_export_embedder(args)
     if args.ml_command == "eval-embedder":
         return _cmd_eval_embedder(args)
+    if args.ml_command == "import-model":
+        return _cmd_import_model(args)
+    if args.ml_command == "compare":
+        return _cmd_compare(args)
     sys.stderr.write(f"unknown ml command: {args.ml_command}\n")
     return 2

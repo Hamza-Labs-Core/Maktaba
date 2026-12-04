@@ -305,6 +305,10 @@ def model_for(engine: str, model: str | None) -> str:
     model = (model or "").strip()
     if not model:
         return DEFAULT_MODEL[engine]
+    if model.startswith("custom:"):
+        from ..ml.model_import import resolve_custom_model_dir
+
+        return str(resolve_custom_model_dir(model, kind="stt", runtime=engine))
     if engine == CT2 and _is_mlx(model) and not Path(model).expanduser().is_dir():
         to = _CT2_OF_MLX.get(model, DEFAULT_MODEL[CT2])
         if model not in _MAPPED:
@@ -330,6 +334,13 @@ def fingerprint_model(model: str) -> str:
     """The model as the transcribe fingerprint names it: the same weights count as the same
     model on either engine, so a machine on the other engine does not transcribe the
     library again (the transcript still records the model and engine that made it)."""
+    if model.startswith("custom:"):
+        return model
+    from ..ml.model_import import read_installed_slug
+
+    slug = read_installed_slug(model)
+    if slug is not None:
+        return f"custom:{slug}"
     return _SAME_WHISPER.get(model, model)
 
 

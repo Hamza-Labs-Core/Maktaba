@@ -6916,6 +6916,58 @@
     "/components/schemas/CopyHealth/properties/actions/description": {
       "en": "What a repair did (the repair's answer only).",
       "ar": "ما نفّذه الإصلاح (في إجابة الإصلاح فقط)."
+    },
+    "/paths/~1ml~1models/get/summary": {
+      "en": "List custom ML models (admin)",
+      "ar": "سرد نماذج التعلم الآلي المخصصة (للمسؤول)"
+    },
+    "/paths/~1ml~1models/get/description": {
+      "en": "Admin only. Lists custom speech-to-text and embedding models imported into this home (Epic 61).",
+      "ar": "للمسؤول فقط. يسرد نماذج تحويل الكلام إلى نص ونماذج التضمين المخصصة المستوردة إلى هذا المنزل (الملحمة 61)."
+    },
+    "/paths/~1ml~1models/get/responses/200/description": {
+      "en": "Custom models list",
+      "ar": "قائمة النماذج المخصصة"
+    },
+    "/paths/~1ml~1models/post/summary": {
+      "en": "Register a verified custom ML model (admin)",
+      "ar": "تسجيل نموذج تعلم آلي مخصص متحقق منه (للمسؤول)"
+    },
+    "/paths/~1ml~1models/post/description": {
+      "en": "Admin only. Registers or updates a SHA-256-verified custom model manifest in custom_models (Epic 61).",
+      "ar": "للمسؤول فقط. يسجل أو يحدّث بيان نموذج مخصص متحقق منه عبر SHA-256 في custom_models (الملحمة 61)."
+    },
+    "/paths/~1ml~1models/post/responses/201/description": {
+      "en": "Custom model registered",
+      "ar": "تم تسجيل النموذج المخصص"
+    },
+    "/paths/~1ml~1models/post/responses/200/description": {
+      "en": "Existing custom model updated",
+      "ar": "تم تحديث النموذج المخصص الموجود"
+    },
+    "/paths/~1ml~1models~1{id}~1activate/post/summary": {
+      "en": "Activate a custom ML model (admin)",
+      "ar": "تفعيل نموذج تعلم آلي مخصص (للمسؤول)"
+    },
+    "/paths/~1ml~1models~1{id}~1activate/post/description": {
+      "en": "Admin only. Marks a custom model active in app_settings and optionally enqueues scoped reprocessing (defaults to reprocess_scope='none', Epic 61).",
+      "ar": "للمسؤول فقط. يفعّل نموذجًا مخصصًا في app_settings ويدرج اختياريًا إعادة معالجة محددة النطاق (الافتراضي reprocess_scope='none'، الملحمة 61)."
+    },
+    "/paths/~1ml~1models~1{id}~1activate/post/responses/200/description": {
+      "en": "Custom model activated",
+      "ar": "تم تفعيل النموذج المخصص"
+    },
+    "/paths/~1ml~1eval-runs/get/summary": {
+      "en": "List ML evaluation runs (admin)",
+      "ar": "سرد جولات تقييم نماذج التعلم الآلي (للمسؤول)"
+    },
+    "/paths/~1ml~1eval-runs/get/description": {
+      "en": "Admin only. Lists stored baseline vs candidate A/B evaluation runs from eval_runs (Epic 61).",
+      "ar": "للمسؤول فقط. يسرد جولات المقارنة المحفوظة بين النموذج الأساسي والمرشح من eval_runs (الملحمة 61)."
+    },
+    "/paths/~1ml~1eval-runs/get/responses/200/description": {
+      "en": "Evaluation runs list",
+      "ar": "قائمة جولات التقييم"
     }
   }
 }

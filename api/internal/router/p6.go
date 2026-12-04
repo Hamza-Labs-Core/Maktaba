@@ -39,6 +39,7 @@ import (
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/handlers/queues"
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/handlers/recommendations"
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/handlers/reports"
+	"github.com/Hamza-Labs-Core/Maktaba/api/internal/handlers/ml"
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/handlers/review"
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/handlers/rules"
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/handlers/search"
@@ -468,6 +469,8 @@ func MountP6(r chi.Router, d P6Deps) {
 		return out, json.Unmarshal(raw, &out)
 	}
 	reviewHandler.Mount(r)
+	// Epic 61: custom ML models & A/B eval runs (home admins only)
+	(&ml.Handler{DB: d.DB}).Mount(r)
 	queuesHandler := &queues.Handler{DB: d.DB, Hub: hub, StageETA: map[string]func(context.Context, time.Time) (*float64, error){
 		"transcribe": transcriptionHandler.ETASeconds,
 	}}
