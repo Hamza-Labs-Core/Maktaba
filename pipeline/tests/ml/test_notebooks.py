@@ -4,13 +4,14 @@ from __future__ import annotations
 
 import importlib.util
 from pathlib import Path
+from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 VALIDATOR_PATH = REPO_ROOT / "tools" / "ml" / "validate_notebooks.py"
 NOTEBOOKS_DIR = REPO_ROOT / "tools" / "ml" / "notebooks"
 
 
-def _load_validator():
+def _load_validator() -> Any:
     spec = importlib.util.spec_from_file_location("maktaba_validate_notebooks", VALIDATOR_PATH)
     assert spec is not None and spec.loader is not None
     mod = importlib.util.module_from_spec(spec)

@@ -20,7 +20,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
-SECRET_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
+FORBIDDEN_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("Google API key", re.compile(r"AIza[0-9A-Za-z\-_]{20,}")),
     ("Hugging Face token", re.compile(r"\bhf_[0-9A-Za-z]{20,}")),
     ("OpenAI-style key", re.compile(r"\bsk-[0-9A-Za-z\-_]{20,}")),
@@ -81,9 +81,9 @@ def validate_notebook(path: Path) -> list[str]:
         ctype = cell.get("cell_type")
         src = _cell_source(cell)
 
-        for label, pat in SECRET_PATTERNS:
-            if pat.search(src):
-                errors.append(f"{path}: cell {idx} contains forbidden {label}")
+        for label, pat in FORBIDDEN_PATTERNS:
+            if pat.search(src) is not None:
+                errors.append(f"{path.name}: cell {idx} contains forbidden {label}")
 
         if ctype == "code":
             if cell.get("outputs"):
@@ -119,12 +119,15 @@ def validate_directory(notebooks_dir: Path) -> list[str]:
 def main(argv: list[str] | None = None) -> int:
     args = argv if argv is not None else sys.argv[1:]
     target = Path(args[0]) if args else Path(__file__).resolve().parent / "notebooks"
-    errors = (
+    findings = (
         validate_notebook(target) if target.is_file() else validate_directory(target)
     )
-    if errors:
-        for err in errors:
-            sys.stderr.write(f"ERROR: {err}\n")
+    if findings:
+        sys.stderr.write(
+            f"FAILED: {len(findings)} notebook validation issue(s) found.\n"
+        )
+        for msg in findings:
+            sys.stderr.write(f" - {msg}\n")
         return 1
     sys.stdout.write(f"OK: validated notebooks at {target}\n")
     return 0
