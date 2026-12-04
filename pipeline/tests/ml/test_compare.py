@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import json
+import sqlite3
 from collections.abc import Sequence
 from pathlib import Path
-from typing import Any
+from uuid import uuid4
 
 import pytest
 
@@ -14,7 +15,24 @@ from maktaba_pipeline.ml.compare import (
     compare_embedders_ab,
     persist_ab_runs,
 )
+from maktaba_pipeline.ml.db import connect_ml_db
 from maktaba_pipeline.ml.retrieval_eval import RetrievalBenchmark
+
+_REPO_ROOT = Path(__file__).resolve().parents[3]
+_MIGRATION_0242_SQLITE = _REPO_ROOT / "shared/db/migrations/0242_ml_training.sqlite.sql"
+
+
+def _init_0242_sqlite(db_path: Path) -> None:
+    conn = sqlite3.connect(db_path)
+    conn.execute("PRAGMA foreign_keys = ON")
+    text = _MIGRATION_0242_SQLITE.read_text(encoding="utf-8")
+    up_section = text.split("-- +goose Down", 1)[0]
+    for block in up_section.split("-- +goose StatementBegin")[1:]:
+        stmt = block.split("-- +goose StatementEnd", 1)[0].strip()
+        if stmt:
+            conn.executescript(stmt)
+    conn.commit()
+    conn.close()
 
 
 def test_compare_asr_and_embedders_ab_computes_deltas() -> None:
@@ -59,33 +77,55 @@ def test_compare_asr_and_embedders_ab_computes_deltas() -> None:
 
 
 @pytest.mark.asyncio
-async def test_persist_ab_runs_writes_linked_eval_runs_and_updates_model(tmp_path: Path) -> None:
-    asr_rec = compare_asr_hypotheses_ab(
-        baseline_ref="base",
-        candidate_ref="custom:v1",
-        references={"1": ("الحمد لله", "s1")},
-        baseline_hyps={"1": "الحمد لله"},
-        candidate_hyps={"1": "الحمد لله"},
-    )
+async def test_persist_ab_runs_against_real_0242_schema(tmp_path: Path) -> None:
+    db_path = tmp_path / "compare.sqlite"
+    _init_0242_sqlite(db_path)
 
-    executed: list[tuple[str, tuple[Any, ...]]] = []
+    eval_set_id = str(uuid4())
+    model_id = str(uuid4())
+    db = await connect_ml_db(f"sqlite:///{db_path}", read_only=False)
+    try:
+        await db.execute(
+            "INSERT INTO eval_sets (id, name, kind) VALUES ($1, 'ar-eval-v1', 'asr')",
+            eval_set_id,
+        )
+        await db.execute(
+            "INSERT INTO custom_models"
+            " (id, slug, kind, runtime, name, base_model, local_path, sha256_tree, status)"
+            " VALUES ($1, 'whisper-v1', 'stt', 'ct2', 'Whisper v1', 'base', '/m', $2, 'imported')",
+            model_id,
+            "a" * 64,
+        )
 
-    class FakeDB:
-        async def execute(self, sql: str, *args: Any) -> None:
-            executed.append((sql, args))
+        asr_rec = compare_asr_hypotheses_ab(
+            baseline_ref="base",
+            candidate_ref="custom:whisper-v1",
+            references={"1": ("الحمد لله رب العالمين", "s1")},
+            baseline_hyps={"1": "الحمد لله العالمين"},
+            candidate_hyps={"1": "الحمد لله رب العالمين"},
+        )
+        base_id, cand_id = await persist_ab_runs(
+            db,
+            eval_set_id=eval_set_id,
+            record=asr_rec,
+            candidate_model_id=model_id,
+        )
+        assert base_id != cand_id
 
-    base_id, cand_id = await persist_ab_runs(
-        FakeDB(),
-        eval_set_id="11111111-1111-1111-1111-111111111111",
-        record=asr_rec,
-        candidate_model_id="22222222-2222-2222-2222-222222222222",
-    )
-    assert base_id != cand_id
-    assert len(executed) == 3
-    assert "INSERT INTO eval_runs" in executed[0][0]
-    assert "INSERT INTO eval_runs" in executed[1][0]
-    assert "UPDATE custom_models" in executed[2][0]
-    # Candidate run links baseline_run_id
-    assert str(executed[1][1][4]) == base_id
-    saved_metrics = json.loads(executed[1][1][5])
-    assert "delta" in saved_metrics
+        cand_row = await db.fetchrow(
+            "SELECT eval_set_id, model_ref, custom_model_id, baseline_run_id, metrics, sample_diffs"
+            " FROM eval_runs WHERE id = $1",
+            cand_id,
+        )
+        assert cand_row is not None
+        assert str(cand_row["custom_model_id"]) == model_id
+        assert str(cand_row["baseline_run_id"]) == base_id
+        saved_metrics = json.loads(cand_row["metrics"])
+        assert saved_metrics["delta"]["wer_norm"] < 0
+        diffs = json.loads(cand_row["sample_diffs"])
+        assert len(diffs) == 1 and diffs[0]["kind"] == "improvement"
+
+        model_status = await db.fetchval("SELECT status FROM custom_models WHERE id = $1", model_id)
+        assert model_status == "evaluated"
+    finally:
+        await db.close()

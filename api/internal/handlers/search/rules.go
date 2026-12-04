@@ -21,10 +21,11 @@ type Rules struct {
 	ResultMinutes    int
 	RecentLimit      int
 	// AI mode (story 49.12)
-	AIMode     bool
-	AIPassages int
-	AIModel    string
-	AITimeoutS int
+	AIMode           bool
+	AIPassages       int
+	AIModel          string
+	AITimeoutS       int
+	CustomEmbedModel string
 }
 
 // DefaultRules are the built-in rules.
@@ -84,6 +85,9 @@ func (h *Handler) rules(ctx context.Context) Rules {
 	}
 	if v, ok := m["ai_model"].(string); ok {
 		cfg.AIModel = strings.TrimSpace(v)
+	}
+	if v, ok := m["custom_embed_model"].(string); ok {
+		cfg.CustomEmbedModel = strings.TrimSpace(v)
 	}
 	return cfg
 }

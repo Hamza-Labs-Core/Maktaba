@@ -118,46 +118,51 @@ async def persist_ab_runs(
     record: ABRunRecord,
     candidate_model_id: str | None = None,
 ) -> tuple[str, str]:
-    """Persist baseline + candidate ``eval_runs`` rows and mark ``custom_models`` as evaluated."""
+    """Persist baseline + candidate ``eval_runs`` rows (migration 0242) in one transaction."""
     baseline_run_id = str(uuid4())
     candidate_run_id = str(uuid4())
-
-    await db.execute(
-        "INSERT INTO eval_runs"
-        " (id, eval_set_id, model_ref, metrics, per_stratum)"
-        " VALUES ($1, $2, $3, $4, $5)",
-        uid(baseline_run_id),
-        uid(eval_set_id),
-        record.baseline_ref,
-        json.dumps(dict(record.baseline_metrics), ensure_ascii=False),
-        json.dumps(record.per_stratum.get("baseline", {}), ensure_ascii=False),
-    )
 
     cand_metrics = {
         **dict(record.candidate_metrics),
         "delta": dict(record.delta),
-        "top_improvements": [dict(x) for x in record.top_improvements[:10]],
-        "top_regressions": [dict(x) for x in record.top_regressions[:10]],
     }
-    await db.execute(
-        "INSERT INTO eval_runs"
-        " (id, eval_set_id, model_id, model_ref, baseline_run_id, metrics, per_stratum)"
-        " VALUES ($1, $2, $3, $4, $5, $6, $7)",
-        uid(candidate_run_id),
-        uid(eval_set_id),
-        uid(candidate_model_id) if candidate_model_id else None,
-        record.candidate_ref,
-        uid(baseline_run_id),
-        json.dumps(cand_metrics, ensure_ascii=False),
-        json.dumps(record.per_stratum.get("candidate", {}), ensure_ascii=False),
-    )
+    sample_diffs = [{"kind": "improvement", **dict(x)} for x in record.top_improvements[:10]] + [
+        {"kind": "regression", **dict(x)} for x in record.top_regressions[:10]
+    ]
 
-    if candidate_model_id:
+    async with db.transaction():
         await db.execute(
-            "UPDATE custom_models"
-            " SET status = CASE WHEN status = 'active' THEN 'active' ELSE 'evaluated' END,"
-            " eval_metrics = $1, updated_at = CURRENT_TIMESTAMP WHERE id = $2",
-            json.dumps(cand_metrics, ensure_ascii=False),
-            uid(candidate_model_id),
+            "INSERT INTO eval_runs"
+            " (id, eval_set_id, model_ref, metrics, per_stratum, sample_diffs)"
+            " VALUES ($1, $2, $3, $4, $5, $6)",
+            uid(baseline_run_id),
+            uid(eval_set_id),
+            record.baseline_ref,
+            json.dumps(dict(record.baseline_metrics), ensure_ascii=False),
+            json.dumps(record.per_stratum.get("baseline", {}), ensure_ascii=False),
+            "[]",
         )
+
+        await db.execute(
+            "INSERT INTO eval_runs"
+            " (id, eval_set_id, model_ref, custom_model_id, baseline_run_id,"
+            "  metrics, per_stratum, sample_diffs)"
+            " VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
+            uid(candidate_run_id),
+            uid(eval_set_id),
+            record.candidate_ref,
+            uid(candidate_model_id) if candidate_model_id else None,
+            uid(baseline_run_id),
+            json.dumps(cand_metrics, ensure_ascii=False),
+            json.dumps(record.per_stratum.get("candidate", {}), ensure_ascii=False),
+            json.dumps(sample_diffs, ensure_ascii=False),
+        )
+
+        if candidate_model_id:
+            await db.execute(
+                "UPDATE custom_models"
+                " SET status = CASE WHEN status = 'active' THEN 'active' ELSE 'evaluated' END"
+                " WHERE id = $1",
+                uid(candidate_model_id),
+            )
     return baseline_run_id, candidate_run_id

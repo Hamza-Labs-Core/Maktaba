@@ -3,9 +3,166 @@
 from __future__ import annotations
 
 import json
+import sqlite3
+import subprocess
+import sys
 from pathlib import Path
+from uuid import uuid4
 
 from maktaba_pipeline.__main__ import main as pipeline_main
+
+_REPO_ROOT = Path(__file__).resolve().parents[3]
+_MIGRATION_0242_SQLITE = _REPO_ROOT / "shared/db/migrations/0242_ml_training.sqlite.sql"
+
+
+def _setup_cli_sqlite(db_path: Path) -> None:
+    conn = sqlite3.connect(db_path)
+    conn.executescript(
+        """
+        CREATE TABLE libraries (id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE);
+        CREATE TABLE videos (
+            id TEXT PRIMARY KEY,
+            library_id TEXT NOT NULL,
+            duration_sec REAL,
+            metadata TEXT NOT NULL DEFAULT '{}',
+            deleted_at TEXT
+        );
+        CREATE TABLE transcripts (
+            id TEXT PRIMARY KEY,
+            video_id TEXT NOT NULL,
+            language TEXT NOT NULL DEFAULT 'ar',
+            is_active INTEGER NOT NULL DEFAULT 1
+        );
+        CREATE TABLE transcript_segments (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            transcript_id TEXT NOT NULL,
+            seq INTEGER NOT NULL,
+            start_sec REAL NOT NULL,
+            end_sec REAL NOT NULL,
+            text TEXT NOT NULL,
+            metadata TEXT NOT NULL DEFAULT '{}'
+        );
+        CREATE TABLE speakers (
+            id TEXT PRIMARY KEY,
+            video_id TEXT,
+            library_id TEXT,
+            name TEXT NOT NULL,
+            voiceprint BLOB
+        );
+        CREATE TABLE segment_speakers (
+            segment_id INTEGER NOT NULL,
+            speaker_id TEXT NOT NULL,
+            confidence REAL,
+            PRIMARY KEY (segment_id, speaker_id)
+        );
+        """
+    )
+    text = _MIGRATION_0242_SQLITE.read_text(encoding="utf-8")
+    up_section = text.split("-- +goose Down", 1)[0]
+    for block in up_section.split("-- +goose StatementBegin")[1:]:
+        stmt = block.split("-- +goose StatementEnd", 1)[0].strip()
+        if stmt:
+            conn.executescript(stmt)
+    lib_id, vid, tid = str(uuid4()), str(uuid4()), str(uuid4())
+    conn.execute("INSERT INTO libraries (id, name) VALUES (?, ?)", (lib_id, "Default"))
+    conn.execute(
+        "INSERT INTO videos (id, library_id, duration_sec) VALUES (?, ?, ?)", (vid, lib_id, 60.0)
+    )
+    conn.execute(
+        "INSERT INTO transcripts (id, video_id, language, is_active) VALUES (?, ?, 'ar', 1)",
+        (tid, vid),
+    )
+    conn.execute(
+        "INSERT INTO transcript_segments"
+        " (transcript_id, seq, start_sec, end_sec, text, metadata)"
+        " VALUES (?, 0, 0.0, 10.0, 'الحمد لله رب العالمين', '{\"no_speech\": 0.01}')",
+        (tid,),
+    )
+    conn.commit()
+    conn.close()
+
+
+def test_cli_parser_and_version_import_without_numpy() -> None:
+    """``maktaba-pipeline --version`` and ``_build_parser`` must not import numpy."""
+    probe = (
+        "import sys\n"
+        "class _BlockNumpy:\n"
+        "    def find_spec(self, name, path, target=None):\n"
+        "        if name == 'numpy' or name.startswith('numpy.'):\n"
+        "            raise ModuleNotFoundError('numpy blocked for wheel-only check')\n"
+        "        return None\n"
+        "sys.meta_path.insert(0, _BlockNumpy())\n"
+        "from maktaba_pipeline.__main__ import _build_parser, main\n"
+        "parser = _build_parser()\n"
+        "assert parser is not None\n"
+        "assert main(['--version']) == 0\n"
+        "assert 'numpy' not in sys.modules\n"
+    )
+    proc = subprocess.run(
+        [sys.executable, "-c", probe],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc.returncode == 0, f"stdout={proc.stdout}\nstderr={proc.stderr}"
+
+
+def test_cli_eval_sample_db_read_only_by_default_and_opt_in_persist(tmp_path: Path) -> None:
+    db_path = tmp_path / "cli.sqlite"
+    _setup_cli_sqlite(db_path)
+
+    snap_ro = tmp_path / "snap_ro.json"
+    rc = pipeline_main(
+        [
+            "ml",
+            "eval-sample",
+            "--name",
+            "ro-test-v1",
+            "--hours",
+            "0.01",
+            "--database-url",
+            f"sqlite:///{db_path}",
+            "--out",
+            str(snap_ro),
+        ]
+    )
+    assert rc == 0
+    assert snap_ro.exists()
+    data_ro = json.loads(snap_ro.read_text(encoding="utf-8"))
+    assert data_ro["total_items"] == 1
+    assert "eval_set_id" not in data_ro
+
+    # Default run must NOT write any eval_sets or eval_items rows
+    conn = sqlite3.connect(db_path)
+    assert conn.execute("SELECT COUNT(*) FROM eval_sets").fetchone()[0] == 0
+    assert conn.execute("SELECT COUNT(*) FROM eval_items").fetchone()[0] == 0
+    conn.close()
+
+    # Explicit --persist writes snapshot AND persists rows
+    snap_rw = tmp_path / "snap_rw.json"
+    rc2 = pipeline_main(
+        [
+            "ml",
+            "eval-sample",
+            "--name",
+            "rw-test-v1",
+            "--hours",
+            "0.01",
+            "--database-url",
+            f"sqlite:///{db_path}",
+            "--out",
+            str(snap_rw),
+            "--persist",
+        ]
+    )
+    assert rc2 == 0
+    data_rw = json.loads(snap_rw.read_text(encoding="utf-8"))
+    assert data_rw["eval_set_id"]
+
+    conn = sqlite3.connect(db_path)
+    assert conn.execute("SELECT COUNT(*) FROM eval_sets").fetchone()[0] == 1
+    assert conn.execute("SELECT COUNT(*) FROM eval_items").fetchone()[0] == 1
+    conn.close()
 
 
 def test_cli_eval_sample_and_eval_asr_offline(tmp_path: Path) -> None:
@@ -93,6 +250,7 @@ def test_cli_export_asr_offline(tmp_path: Path) -> None:
             {
                 "id": "t1",
                 "video_id": "v1",
+                "speaker_id": "spk-train",
                 "start_sec": 0.0,
                 "end_sec": 4.0,
                 "library_id": "l1",
@@ -109,6 +267,7 @@ def test_cli_export_asr_offline(tmp_path: Path) -> None:
             {
                 "id": "e1",
                 "video_id": "v2",
+                "speaker_id": "spk-eval",
                 "start_sec": 0.0,
                 "end_sec": 5.0,
                 "library_id": "l1",
@@ -131,6 +290,8 @@ def test_cli_export_asr_offline(tmp_path: Path) -> None:
             str(train_p),
             "--eval-jsonl",
             str(eval_p),
+            "--eval-set-id",
+            "es-cli-1",
             "--no-cut-audio",
             "--format",
             "jsonl",
@@ -139,4 +300,5 @@ def test_cli_export_asr_offline(tmp_path: Path) -> None:
     assert rc == 0
     manifest = json.loads((out_dir / "manifest.json").read_text(encoding="utf-8"))
     assert manifest["leakage_check_passed"] is True
+    assert manifest["eval_set_ids_excluded"] == ["es-cli-1"]
     assert manifest["counts"] == {"train": 1, "eval": 1}

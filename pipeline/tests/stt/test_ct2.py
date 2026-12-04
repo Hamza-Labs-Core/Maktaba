@@ -879,4 +879,4 @@ def test_custom_slug_resolves_to_local_ct2_directory(
     monkeypatch.setenv("MAKTABA_MODEL_CACHE_DIR", str(tmp_path))
     resolved = engine.model_for(engine.CT2, "custom:whisper-test")
     assert resolved == str(model_dir)
-    assert engine.fingerprint_model(resolved) == "custom:whisper-test-ct2"
+    assert engine.fingerprint_model(resolved) == "custom:whisper-test"

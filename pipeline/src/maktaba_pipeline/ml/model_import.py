@@ -1,8 +1,9 @@
 """Local custom model verification, installation, and resolver (Epic 61, Story 61.08).
 
 Verifies ``maktaba-model.json`` manifests exported from Google Colab (Story 61.07),
-checks SHA-256 and byte size of every declared file (rejecting path traversal, missing
-files, or corrupt weights before copying anything), installs into
+checks SHA-256 and byte size of every declared file (rejecting path traversal, pickle
+weights such as ``pytorch_model.bin``, wrong embedding dimensions, missing files, or
+corrupt weights before touching the cache), installs atomically into
 ``<MAKTABA_MODEL_CACHE_DIR>/custom/<slug>/``, and resolves ``custom:<slug>`` references
 for :mod:`maktaba_pipeline.stt.engine` and :mod:`maktaba_pipeline.search.semantic`
 without touching signed ``shared/components/catalog.toml``.
@@ -25,17 +26,21 @@ from ..engine.sql import uid
 
 __all__ = [
     "CUSTOM_PREFIX",
+    "EXPECTED_EMBEDDING_DIM",
     "MANIFEST_FILENAME",
     "MODEL_CACHE_ENV",
     "SLUG_RE",
     "CustomModelManifest",
     "ImportedModel",
     "ModelImportError",
+    "canonical_stt_slug",
+    "compute_sha256_tree",
     "custom_models_root",
     "import_custom_model",
     "is_custom_ref",
     "load_and_verify_manifest",
     "persist_custom_model",
+    "read_installed_model_identity",
     "read_installed_slug",
     "resolve_custom_model_dir",
 ]
@@ -43,6 +48,7 @@ __all__ = [
 MODEL_CACHE_ENV = "MAKTABA_MODEL_CACHE_DIR"
 CUSTOM_PREFIX = "custom:"
 MANIFEST_FILENAME = "maktaba-model.json"
+EXPECTED_EMBEDDING_DIM = 384
 
 SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{1,62}[a-z0-9]$")
 
@@ -50,6 +56,8 @@ _KIND_RUNTIMES: dict[str, tuple[str, ...]] = {
     "stt": ("ct2", "mlx"),
     "embedding": ("sentence_transformers",),
 }
+
+_PICKLE_EXTS = (".pkl", ".pickle", ".pt", ".pth")
 
 
 class ModelImportError(RuntimeError):
@@ -60,6 +68,7 @@ class ModelImportError(RuntimeError):
 class CustomModelManifest:
     schema_version: int
     slug: str
+    name: str
     kind: str
     runtime: str
     base_model: str
@@ -67,6 +76,7 @@ class CustomModelManifest:
     eval_metrics: Mapping[str, Any]
     files: Mapping[str, Mapping[str, Any]]
     sha256_tree: str
+    embedding_dim: int | None
     raw: Mapping[str, Any]
 
 
@@ -80,9 +90,10 @@ class ImportedModel:
         return f"{CUSTOM_PREFIX}{self.manifest.slug}"
 
     def as_dict(self) -> dict[str, Any]:
-        return {
+        out: dict[str, Any] = {
             "ref": self.ref,
             "slug": self.manifest.slug,
+            "name": self.manifest.name,
             "kind": self.manifest.kind,
             "runtime": self.manifest.runtime,
             "base_model": self.manifest.base_model,
@@ -91,10 +102,22 @@ class ImportedModel:
             "file_count": len(self.manifest.files),
             "eval_metrics": dict(self.manifest.eval_metrics),
         }
+        if self.manifest.embedding_dim is not None:
+            out["embedding_dim"] = self.manifest.embedding_dim
+        return out
 
 
 def is_custom_ref(model: str | None) -> bool:
     return bool(model and model.strip().startswith(CUSTOM_PREFIX))
+
+
+def canonical_stt_slug(slug: str) -> str:
+    """Shared base STT slug across engines: strips trailing ``-ct2`` / ``-mlx`` runtime tag."""
+    s = slug.strip()
+    for suffix in ("-ct2", "-mlx"):
+        if s.endswith(suffix) and len(s) > len(suffix) + 2:
+            return s[: -len(suffix)]
+    return s
 
 
 def custom_models_root(cache_dir: Path | None = None) -> Path:
@@ -113,6 +136,14 @@ def _sha256_file(path: Path) -> str:
     return h.hexdigest()
 
 
+def compute_sha256_tree(files: Mapping[str, Mapping[str, Any]]) -> str:
+    canonical_lines = [
+        f"{rel}:{str(files[rel]['sha256']).strip().lower()}:{int(files[rel]['size_bytes'])}"
+        for rel in sorted(files.keys())
+    ]
+    return hashlib.sha256("\n".join(canonical_lines).encode("utf-8")).hexdigest()
+
+
 def _safe_rel_path(root: Path, rel: str) -> Path:
     if not rel or rel.startswith(("/", "\\")) or "\x00" in rel:
         raise ModelImportError(f"invalid relative path in manifest: {rel!r}")
@@ -129,6 +160,17 @@ def _safe_rel_path(root: Path, rel: str) -> Path:
 
 
 def _check_runtime_layout(runtime: str, file_keys: set[str]) -> None:
+    for rel in sorted(file_keys):
+        low = rel.lower()
+        if low.endswith(_PICKLE_EXTS):
+            raise ModelImportError(
+                f"unsafe pickle weight file rejected: {rel!r} (export safetensors instead)"
+            )
+        if runtime != "ct2" and (low.endswith(".bin") or Path(low).name == "pytorch_model.bin"):
+            raise ModelImportError(
+                f"pytorch/pickle binary weight file rejected: {rel!r} (safetensors required)"
+            )
+
     if runtime == "ct2":
         missing = [f for f in ("config.json", "model.bin") if f not in file_keys]
         if missing:
@@ -136,15 +178,56 @@ def _check_runtime_layout(runtime: str, file_keys: set[str]) -> None:
     elif runtime == "mlx":
         if "config.json" not in file_keys:
             raise ModelImportError("mlx model missing required file: config.json")
-        if not ({"weights.safetensors", "weights.npz"} & file_keys):
-            raise ModelImportError("mlx model must include weights.safetensors or weights.npz")
+        if "weights.safetensors" not in file_keys:
+            raise ModelImportError("mlx model must include weights.safetensors")
     elif runtime == "sentence_transformers":
         if "config.json" not in file_keys:
             raise ModelImportError("sentence_transformers model missing required file: config.json")
-        if not ({"model.safetensors", "pytorch_model.bin"} & file_keys):
+        if "model.safetensors" not in file_keys:
             raise ModelImportError(
-                "sentence_transformers model must include model.safetensors or pytorch_model.bin"
+                "sentence_transformers model must include model.safetensors (safetensors only)"
             )
+
+
+def _check_embedding_dim(source_dir: Path, raw: Mapping[str, Any]) -> int:
+    """Enforce ``embedding_dim == 384`` (matching ``segment_embeddings.embedding halfvec(384)``)."""
+    manifest_dim: int | None = None
+    if "embedding_dim" in raw and raw["embedding_dim"] is not None:
+        val = raw["embedding_dim"]
+        if isinstance(val, bool) or not isinstance(val, int):
+            raise ModelImportError(f"invalid embedding_dim in manifest: {val!r}")
+        manifest_dim = val
+
+    config_dim: int | None = None
+    cfg_path = source_dir / "config.json"
+    if cfg_path.is_file():
+        try:
+            cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            raise ModelImportError(f"invalid config.json: {exc}") from exc
+        if isinstance(cfg, dict):
+            hs = cfg.get("hidden_size")
+            if isinstance(hs, int) and not isinstance(hs, bool):
+                config_dim = hs
+
+    if manifest_dim is not None and config_dim is not None and manifest_dim != config_dim:
+        raise ModelImportError(
+            f"embedding_dim mismatch: manifest={manifest_dim} "
+            f"vs config.json hidden_size={config_dim}"
+        )
+
+    dim = manifest_dim if manifest_dim is not None else config_dim
+    if dim is None:
+        raise ModelImportError(
+            f"embedding model must declare embedding_dim={EXPECTED_EMBEDDING_DIM} "
+            f"(in {MANIFEST_FILENAME} or config.json hidden_size)"
+        )
+    if dim != EXPECTED_EMBEDDING_DIM:
+        raise ModelImportError(
+            f"unsupported embedding_dim={dim}: segment_embeddings requires "
+            f"halfvec({EXPECTED_EMBEDDING_DIM})"
+        )
+    return dim
 
 
 def load_and_verify_manifest(source_dir: Path) -> CustomModelManifest:
@@ -171,6 +254,8 @@ def load_and_verify_manifest(source_dir: Path) -> CustomModelManifest:
             f"invalid slug {slug!r}: must match {SLUG_RE.pattern} (lowercase alnum/._-)"
         )
 
+    name = str(raw.get("name", "")).strip() or slug
+
     kind = str(raw.get("kind", "")).strip()
     runtime = str(raw.get("runtime", "")).strip()
     if kind not in _KIND_RUNTIMES:
@@ -187,7 +272,6 @@ def load_and_verify_manifest(source_dir: Path) -> CustomModelManifest:
     if not isinstance(files, dict) or not files:
         raise ModelImportError("manifest must declare a non-empty 'files' map")
 
-    canonical_lines: list[str] = []
     verified_files: dict[str, dict[str, Any]] = {}
     for rel in sorted(files.keys()):
         meta = files[rel]
@@ -197,7 +281,7 @@ def load_and_verify_manifest(source_dir: Path) -> CustomModelManifest:
         if len(want_sha) != 64 or any(c not in "0123456789abcdef" for c in want_sha):
             raise ModelImportError(f"invalid sha256 for {rel!r}: {want_sha!r}")
         want_size = meta.get("size_bytes")
-        if not isinstance(want_size, int) or want_size < 0:
+        if not isinstance(want_size, int) or isinstance(want_size, bool) or want_size < 0:
             raise ModelImportError(f"invalid size_bytes for {rel!r}: {want_size!r}")
 
         fp = _safe_rel_path(source_dir, str(rel))
@@ -216,14 +300,23 @@ def load_and_verify_manifest(source_dir: Path) -> CustomModelManifest:
             )
 
         verified_files[str(rel)] = {"sha256": want_sha, "size_bytes": want_size}
-        canonical_lines.append(f"{rel}:{want_sha}:{want_size}")
 
     _check_runtime_layout(runtime, set(verified_files.keys()))
 
-    sha256_tree = hashlib.sha256("\n".join(canonical_lines).encode("utf-8")).hexdigest()
+    embedding_dim: int | None = None
+    if kind == "embedding":
+        embedding_dim = _check_embedding_dim(source_dir, raw)
+
+    sha256_tree = compute_sha256_tree(verified_files)
+    enriched_raw = dict(raw)
+    enriched_raw.setdefault("name", name)
+    if embedding_dim is not None:
+        enriched_raw["embedding_dim"] = embedding_dim
+
     return CustomModelManifest(
         schema_version=1,
         slug=slug,
+        name=name,
         kind=kind,
         runtime=runtime,
         base_model=str(raw.get("base_model", "")).strip(),
@@ -231,7 +324,8 @@ def load_and_verify_manifest(source_dir: Path) -> CustomModelManifest:
         eval_metrics=dict(raw.get("eval_metrics") or {}),
         files=verified_files,
         sha256_tree=sha256_tree,
-        raw=raw,
+        embedding_dim=embedding_dim,
+        raw=enriched_raw,
     )
 
 
@@ -241,20 +335,19 @@ def import_custom_model(
     cache_dir: Path | None = None,
     overwrite: bool = False,
 ) -> ImportedModel:
-    """Verify ``source_dir`` and copy it atomically into ``<cache_dir>/custom/<slug>/``."""
+    """Verify ``source_dir`` and swap it atomically into ``<cache_dir>/custom/<slug>/``."""
     manifest = load_and_verify_manifest(source_dir)
     root = custom_models_root(cache_dir)
     dest = root / manifest.slug
 
-    if dest.exists():
-        if not overwrite:
-            raise ModelImportError(
-                f"custom model {manifest.slug!r} already installed at {dest}; pass overwrite=True"
-            )
-        shutil.rmtree(dest)
+    if dest.exists() and not overwrite:
+        raise ModelImportError(
+            f"custom model {manifest.slug!r} already installed at {dest}; pass overwrite=True"
+        )
 
     root.mkdir(parents=True, exist_ok=True)
     staging = root / f".{manifest.slug}.staging-{uuid4().hex[:8]}"
+    backup: Path | None = None
     try:
         staging.mkdir(parents=True, exist_ok=False)
         for rel in manifest.files:
@@ -263,60 +356,99 @@ def import_custom_model(
             dst_file.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(src_file, dst_file)
         shutil.copy2(source_dir / MANIFEST_FILENAME, staging / MANIFEST_FILENAME)
-        staging.rename(dest)
+
+        if dest.exists():
+            backup = root / f".{manifest.slug}.old-{uuid4().hex[:8]}"
+            dest.rename(backup)
+        try:
+            staging.rename(dest)
+        except Exception:
+            if backup is not None and backup.exists() and not dest.exists():
+                backup.rename(dest)
+            raise
     except Exception:
         shutil.rmtree(staging, ignore_errors=True)
         raise
+    else:
+        if backup is not None and backup.exists():
+            shutil.rmtree(backup, ignore_errors=True)
 
     return ImportedModel(manifest=manifest, install_dir=dest)
 
 
-async def persist_custom_model(db: Any, imported: ImportedModel) -> str:
-    """Insert or update ``custom_models`` for an imported model."""
+async def ensure_slug_not_active(db: Any, slug: str) -> None:
+    """Raise :class:`ModelImportError` if ``slug`` is currently active in ``custom_models``."""
+    row = await db.fetchrow("SELECT status FROM custom_models WHERE slug = $1", slug)
+    if row is not None and str(row["status"]) == "active":
+        raise ModelImportError(
+            f"cannot overwrite active custom model {slug!r}; activate another model first"
+        )
+
+
+async def persist_custom_model(
+    db: Any,
+    imported: ImportedModel,
+    *,
+    overwrite: bool = False,
+) -> str:
+    """Insert or update ``custom_models`` matching migration 0242 columns.
+
+    Refuses to overwrite an ``active`` slug; when overwriting a non-active slug, resets
+    ``status`` to ``'imported'`` and clears ``activated_at`` so stale evaluation/activation
+    state is never carried over to new weights.
+    """
     m = imported.manifest
     model_id = str(uuid4())
-    metrics_json = json.dumps(dict(m.eval_metrics), ensure_ascii=False)
     manifest_json = json.dumps(dict(m.raw), ensure_ascii=False)
-    row = await db.fetchrow(
-        "SELECT id FROM custom_models WHERE slug = $1",
-        m.slug,
-    )
-    if row is not None:
-        existing_id = str(row["id"])
+
+    async with db.transaction():
+        row = await db.fetchrow(
+            "SELECT id, status FROM custom_models WHERE slug = $1",
+            m.slug,
+        )
+        if row is not None:
+            if str(row["status"]) == "active":
+                raise ModelImportError(
+                    f"cannot overwrite active custom model {m.slug!r}; activate another model first"
+                )
+            if not overwrite:
+                raise ModelImportError(
+                    f"custom model {m.slug!r} already exists in database; pass overwrite=True"
+                )
+            existing_id = str(row["id"])
+            await db.execute(
+                "UPDATE custom_models"
+                " SET kind = $1, runtime = $2, name = $3, base_model = $4,"
+                "     local_path = $5, manifest = $6, sha256_tree = $7,"
+                "     status = 'imported', activated_at = NULL"
+                " WHERE id = $8",
+                m.kind,
+                m.runtime,
+                m.name,
+                m.base_model,
+                str(imported.install_dir),
+                manifest_json,
+                m.sha256_tree,
+                uid(existing_id),
+            )
+            return existing_id
+
         await db.execute(
-            "UPDATE custom_models SET kind = $1, runtime = $2, base_model = $3,"
-            " local_path = $4, sha256_tree = $5, dataset_manifest_sha256 = $6,"
-            " eval_metrics = $7, manifest = $8, updated_at = CURRENT_TIMESTAMP"
-            " WHERE id = $9",
+            "INSERT INTO custom_models"
+            " (id, slug, kind, runtime, name, base_model, local_path, manifest, sha256_tree,"
+            "  status)"
+            " VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'imported')",
+            uid(model_id),
+            m.slug,
             m.kind,
             m.runtime,
+            m.name,
             m.base_model,
             str(imported.install_dir),
-            m.sha256_tree,
-            m.dataset_manifest_sha256 or None,
-            metrics_json,
             manifest_json,
-            uid(existing_id),
+            m.sha256_tree,
         )
-        return existing_id
-
-    await db.execute(
-        "INSERT INTO custom_models"
-        " (id, slug, kind, runtime, base_model, local_path, sha256_tree,"
-        "  dataset_manifest_sha256, status, eval_metrics, manifest)"
-        " VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'imported', $9, $10)",
-        uid(model_id),
-        m.slug,
-        m.kind,
-        m.runtime,
-        m.base_model,
-        str(imported.install_dir),
-        m.sha256_tree,
-        m.dataset_manifest_sha256 or None,
-        metrics_json,
-        manifest_json,
-    )
-    return model_id
+        return model_id
 
 
 def resolve_custom_model_dir(
@@ -373,3 +505,39 @@ def read_installed_slug(model_path: str) -> str | None:
         return None
     slug = str(data.get("slug", "")).strip()
     return slug if SLUG_RE.match(slug) else None
+
+
+def read_installed_model_identity(
+    ref_or_path: str,
+    *,
+    kind: str | None = None,
+    runtime: str | None = None,
+    cache_dir: Path | None = None,
+) -> tuple[str, str] | None:
+    """Return ``(slug, sha256_tree)`` for a ``custom:<slug>`` ref or local model directory."""
+    raw = (ref_or_path or "").strip()
+    if not raw:
+        return None
+    if raw.startswith(CUSTOM_PREFIX):
+        try:
+            folder = resolve_custom_model_dir(raw, kind=kind, runtime=runtime, cache_dir=cache_dir)
+        except ModelImportError:
+            return None
+    else:
+        folder = Path(raw).expanduser()
+    manifest_file = folder / MANIFEST_FILENAME
+    if not manifest_file.is_file():
+        return None
+    try:
+        data = json.loads(manifest_file.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None
+    slug = str(data.get("slug", "")).strip()
+    files = data.get("files")
+    if not SLUG_RE.match(slug) or not isinstance(files, dict) or not files:
+        return None
+    try:
+        tree = compute_sha256_tree(files)
+    except (KeyError, TypeError, ValueError):
+        return None
+    return slug, tree

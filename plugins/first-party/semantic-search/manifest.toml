@@ -15,8 +15,9 @@ summary = "fp.semantic-search.summary"
 [trusted]
 runner    = "index"
 component = "search.semantic"
-db.read   = ["libraries", "semantic_store_state", "transcript_segments", "transcripts", "videos"]
+db.read   = ["app_settings", "libraries", "semantic_store_state", "transcript_segments", "transcripts", "videos"]
 db.write  = ["chapters", "library_topics", "segment_embeddings", "video_embeddings", "video_topics"]
+settings  = ["search"]
 files.read  = ["models"]
 
 [[stage]]

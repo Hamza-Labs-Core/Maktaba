@@ -609,15 +609,35 @@ def default_search_backends(
     searches the words only. The model loads on the first call; the third value is the
     embedder, for warming it up.
     """
-    from .search.pgstore import PgVectorStore, store_state  # noqa: PLC0415
-    from .search.semantic import get_query_embedder, search_available  # noqa: PLC0415
+    from .search.pgstore import PgVectorStore, resolve_search_model, store_state  # noqa: PLC0415
+    from .search.semantic import (  # noqa: PLC0415
+        DEFAULT_EMBED_MODEL,
+        MODEL_ENV,
+        active_embed_model_ref,
+        embed_model_fingerprint,
+        get_query_embedder,
+        search_available,
+    )
 
     if not search_available():
         return None, None, None
     embedder = get_query_embedder()  # the CPU by default: queries never wait for indexing
 
+    async def _query_embedder_for_search() -> Any:
+        if database is None:
+            return embedder
+        preferred_ref = await active_embed_model_ref(database)
+        fallback_ref = os.getenv(MODEL_ENV, "").strip() or DEFAULT_EMBED_MODEL
+        preferred_id = embed_model_fingerprint(preferred_ref)
+        fallback_id = embed_model_fingerprint(fallback_ref)
+        chosen_id = await resolve_search_model(database, preferred_id, fallback_id)
+        if chosen_id == preferred_id:
+            return get_query_embedder(preferred_ref)
+        return get_query_embedder(fallback_ref)
+
     async def embed(text: str) -> list[float]:
-        return await asyncio.to_thread(embedder.embed_query, text)
+        emb = await _query_embedder_for_search()
+        return await asyncio.to_thread(emb.embed_query, text)
 
     async def semantic(
         q: str, k: int, library_ids: list[str], languages: list[str]
@@ -626,8 +646,9 @@ def default_search_backends(
             raise RuntimeError("semantic search backend not configured (no pgvector)")
         if not q.strip() or k <= 0:
             return []
-        vec = await asyncio.to_thread(embedder.embed_query, q)
-        pg = PgVectorStore(database, embedder.model_name)
+        emb = await _query_embedder_for_search()
+        vec = await asyncio.to_thread(emb.embed_query, q)
+        pg = PgVectorStore(database, emb.model_name)
         hits = await pg.search(vec, k=k, library_ids=library_ids, languages=languages)
         return [h.to_json() for h in hits]
 

@@ -837,7 +837,8 @@ func TestRules_DefaultsMatchSchema(t *testing.T) {
 	})
 	got.AIMode, _ = m["ai_mode"].(bool)
 	got.AIModel, _ = m["ai_model"].(string)
-	if got != DefaultRules() || len(m) != 12 {
+	got.CustomEmbedModel, _ = m["custom_embed_model"].(string)
+	if got != DefaultRules() || len(m) != 13 {
 		t.Fatalf("schema %v, Go %+v", m, DefaultRules())
 	}
 }

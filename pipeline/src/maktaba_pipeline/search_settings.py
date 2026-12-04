@@ -47,6 +47,9 @@ class SearchConfig:
     ai_model: str = ""
     #: most seconds one AI mode answer may take
     ai_timeout_s: int = 120
+    #: active custom fine-tuned search embedder ref (e.g. ``custom:e5-ar-v1``); empty uses
+    #: the built-in default / ``MAKTABA_EMBED_MODEL``
+    custom_embed_model: str = ""
 
 
 register(
@@ -142,6 +145,12 @@ register(
             "An answer still being written after this long stops where it is.",
             minimum=10,
             maximum=600,
+        ),
+        "custom_embed_model": Help(
+            _G,
+            "Custom search embedder",
+            "Locally imported fine-tuned embedding model ref (custom:<slug>). Empty uses the "
+            "built-in default model.",
         ),
     },
 )

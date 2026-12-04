@@ -103,10 +103,20 @@ def test_e5_embedder_resolves_custom_model_slug(
 
     model_dir = tmp_path / "custom" / "e5-custom-v1"
     model_dir.mkdir(parents=True)
-    cfg = b'{"arch":"bert"}'
+    cfg = b'{"arch":"bert","hidden_size":384}'
     weights = b"E5"
     (model_dir / "config.json").write_bytes(cfg)
     (model_dir / "model.safetensors").write_bytes(weights)
+    files_map = {
+        "config.json": {
+            "sha256": hashlib.sha256(cfg).hexdigest(),
+            "size_bytes": len(cfg),
+        },
+        "model.safetensors": {
+            "sha256": hashlib.sha256(weights).hexdigest(),
+            "size_bytes": len(weights),
+        },
+    }
     (model_dir / "maktaba-model.json").write_text(
         json.dumps(
             {
@@ -114,21 +124,18 @@ def test_e5_embedder_resolves_custom_model_slug(
                 "slug": "e5-custom-v1",
                 "kind": "embedding",
                 "runtime": "sentence_transformers",
-                "files": {
-                    "config.json": {
-                        "sha256": hashlib.sha256(cfg).hexdigest(),
-                        "size_bytes": len(cfg),
-                    },
-                    "model.safetensors": {
-                        "sha256": hashlib.sha256(weights).hexdigest(),
-                        "size_bytes": len(weights),
-                    },
-                },
+                "embedding_dim": 384,
+                "files": files_map,
             }
         ),
         encoding="utf-8",
     )
     monkeypatch.setenv("MAKTABA_MODEL_CACHE_DIR", str(tmp_path))
     monkeypatch.setenv("MAKTABA_EMBED_MODEL", "custom:e5-custom-v1")
+    from maktaba_pipeline.ml.model_import import compute_sha256_tree
+
+    expected_id = f"custom:e5-custom-v1@{compute_sha256_tree(files_map)}"
     assert embed_model() == str(model_dir)
-    assert E5Embedder("custom:e5-custom-v1").model_name == str(model_dir)
+    emb = E5Embedder("custom:e5-custom-v1")
+    assert emb.model_path == str(model_dir)
+    assert emb.model_name == expected_id

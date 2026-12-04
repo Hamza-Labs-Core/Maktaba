@@ -38,6 +38,7 @@ __all__ = [
     "StoreState",
     "forget_state",
     "prepare",
+    "resolve_search_model",
     "store_state",
 ]
 
@@ -256,32 +257,32 @@ class PgVectorStore:
             return 0
 
     async def has_vectors(self, video_id: UUID | str, transcript_id: UUID | str) -> bool:
-        """Every non-blank segment of ``transcript_id`` has its vector: not only some (a
-        video the Chroma copy of a release before 43.5 moved in part, page by page)."""
+        """Every non-blank segment of ``transcript_id`` has its vector for ``self.model``."""
         got = await self.db.fetchval(
             "SELECT (SELECT count(*) FROM segment_embeddings e"
             " JOIN transcript_segments s ON s.id = e.segment_id"
-            " WHERE e.video_id = $1::uuid AND s.transcript_id = $2::uuid)"
+            " WHERE e.video_id = $1::uuid AND s.transcript_id = $2::uuid AND e.model = $3)"
             " >= (SELECT count(*) FROM transcript_segments s"
             " WHERE s.transcript_id = $2::uuid AND btrim(s.text) <> '')",
             str(video_id),
             str(transcript_id),
+            self.model,
         )
         return bool(got)
 
     async def video_vectors(
         self, video_id: UUID | str, transcript_id: UUID | str | None = None
     ) -> list[StoredVector]:
-        """The video's vectors (only ``transcript_id``'s when given) in segment order."""
+        """The video's vectors for ``self.model`` (only ``transcript_id``'s when given)."""
         sql = (
             "SELECT e.segment_id, s.transcript_id, s.seq, s.start_sec, s.end_sec, s.text,"
             " e.embedding::text AS embedding"
             " FROM segment_embeddings e JOIN transcript_segments s ON s.id = e.segment_id"
-            " WHERE e.video_id = $1::uuid"
+            " WHERE e.video_id = $1::uuid AND e.model = $2"
         )
-        args: list[Any] = [str(video_id)]
+        args: list[Any] = [str(video_id), self.model]
         if transcript_id is not None:
-            sql += " AND s.transcript_id = $2::uuid"
+            sql += " AND s.transcript_id = $3::uuid"
             args.append(str(transcript_id))
         rows = await self.db.fetch(sql + " ORDER BY s.seq", *args)
         return [
@@ -297,6 +298,17 @@ class PgVectorStore:
             for r in rows
         ]
 
+    async def model_coverage(self) -> tuple[int, int]:
+        """Return ``(rows_for_self_model, total_rows)`` in ``segment_embeddings``."""
+        row = await self.db.fetchrow(
+            "SELECT count(*) FILTER (WHERE model = $1) AS matched, count(*) AS total"
+            " FROM segment_embeddings",
+            self.model,
+        )
+        if row is None:
+            return 0, 0
+        return int(row["matched"] or 0), int(row["total"] or 0)
+
     async def search(
         self,
         query_vec: Sequence[float],
@@ -305,17 +317,16 @@ class PgVectorStore:
         library_ids: Sequence[str] | None = None,
         languages: Sequence[str] | None = None,
     ) -> list[SegmentHit]:
-        """The ``k`` segments nearest to ``query_vec`` (score = cosine similarity), only
-        from ``library_ids`` and of ``languages`` when given. The filters apply inside
-        the index scan (iterative scans), so a small library still gets its top k."""
+        """The ``k`` segments nearest to ``query_vec`` (score = cosine similarity), strictly
+        filtered to ``self.model`` so rollout never mixes incompatible vector spaces."""
         if k <= 0 or not query_vec:
             return []
         libs = _uuids(library_ids)
         langs = [str(x) for x in (languages or []) if str(x)] or None
         if libs is not None and not libs:
             return []
-        where: list[str] = []
-        args: list[Any] = [_literal(query_vec), int(k)]
+        where: list[str] = ["model = $3"]
+        args: list[Any] = [_literal(query_vec), int(k), self.model]
         if libs is not None:
             args.append(libs)
             where.append(f"library_id = ANY(${len(args)}::uuid[])")
@@ -325,8 +336,7 @@ class PgVectorStore:
         sql = (
             "WITH nn AS (SELECT segment_id, video_id,"
             " embedding <=> $1::text::halfvec AS dist FROM segment_embeddings"
-            + (" WHERE " + " AND ".join(where) if where else "")
-            + " ORDER BY embedding <=> $1::text::halfvec LIMIT $2)"
+            " WHERE " + " AND ".join(where) + " ORDER BY embedding <=> $1::text::halfvec LIMIT $2)"
             " SELECT nn.segment_id, nn.video_id, nn.dist, s.start_sec, s.end_sec, s.text"
             " FROM nn JOIN transcript_segments s ON s.id = nn.segment_id ORDER BY nn.dist"
         )
@@ -348,3 +358,27 @@ class PgVectorStore:
             )
             for r in rows
         ]
+
+
+async def resolve_search_model(
+    db: Any,
+    preferred_model: str,
+    fallback_model: str,
+    *,
+    min_coverage: float = 0.95,
+) -> str:
+    """Choose which model's vector space to search during an embedder rollout.
+
+    Keeps serving ``fallback_model`` (filtered to its own vectors) while ``preferred_model``
+    is still backfilling, switching queries to ``preferred_model`` once its coverage meets
+    ``min_coverage`` or no ``fallback_model`` vectors remain. Never mixes two vector spaces.
+    """
+    if preferred_model == fallback_model:
+        return preferred_model
+    matched, total = await PgVectorStore(db, preferred_model).model_coverage()
+    if total == 0 or (matched / total) >= min_coverage:
+        return preferred_model
+    fb_matched, _ = await PgVectorStore(db, fallback_model).model_coverage()
+    if fb_matched == 0 and matched > 0:
+        return preferred_model
+    return fallback_model

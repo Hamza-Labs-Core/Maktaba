@@ -959,7 +959,8 @@ async def input_fingerprint(db: Any, subject: Subject) -> str | None:
     v = await load_video(db, subject.id)
     if v is None:
         return None
-    s = settings_from_env()
+    await read_rules(db)
+    s = settings_from_env(model_override=_RULES.custom_model or None)
     row = await db.fetchrow("SELECT content_hash FROM videos WHERE id = $1", uid(v.id))
     prompt = await library_prompt(db, v.library_id)
     return canonical_hash(
@@ -1282,7 +1283,8 @@ async def _transcribe_file(
     if audio.size < SAMPLE_RATE // 2:
         raise StageFailure("no_audio", f"{found}: no audible audio", retryable=False)
 
-    settings = settings_from_env()
+    await read_rules(db)
+    settings = settings_from_env(model_override=_RULES.custom_model or None)
     await ctx.progress(
         "transcribe", 0, round(audio.size / SAMPLE_RATE), _where(settings),
         steps=["decode", "transcribe", "store"], force=True,

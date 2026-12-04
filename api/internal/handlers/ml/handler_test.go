@@ -2,10 +2,16 @@ package ml
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -16,6 +22,32 @@ import (
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/auth/principal"
 )
 
+func applyReal0242SQLite(t *testing.T, db *sql.DB) {
+	t.Helper()
+	migPath := filepath.Join("..", "..", "..", "..", "shared", "db", "migrations", "0242_ml_training.sqlite.sql")
+	raw, err := os.ReadFile(migPath)
+	if err != nil {
+		t.Fatalf("read 0242 migration: %v", err)
+	}
+	upPart, _, ok := strings.Cut(string(raw), "-- +goose Down")
+	if !ok {
+		t.Fatal("0242 migration missing -- +goose Down")
+	}
+	for _, chunk := range strings.Split(upPart, "-- +goose StatementBegin") {
+		body, _, hasEnd := strings.Cut(chunk, "-- +goose StatementEnd")
+		if !hasEnd {
+			continue
+		}
+		stmt := strings.TrimSpace(body)
+		if stmt == "" {
+			continue
+		}
+		if _, err := db.Exec(stmt); err != nil {
+			t.Fatalf("apply 0242 stmt failed: %v\n%s", err, stmt)
+		}
+	}
+}
+
 func openTestDB(t *testing.T) *sql.DB {
 	t.Helper()
 	db, err := sql.Open("sqlite", ":memory:")
@@ -23,33 +55,11 @@ func openTestDB(t *testing.T) *sql.DB {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = db.Close() })
-	stmts := []string{
-		`CREATE TABLE custom_models (
-			id TEXT PRIMARY KEY,
-			slug TEXT NOT NULL UNIQUE,
-			kind TEXT NOT NULL,
-			runtime TEXT NOT NULL,
-			base_model TEXT NOT NULL DEFAULT '',
-			local_path TEXT NOT NULL,
-			sha256_tree TEXT NOT NULL,
-			dataset_manifest_sha256 TEXT,
-			status TEXT NOT NULL DEFAULT 'imported',
-			eval_metrics TEXT NOT NULL DEFAULT '{}',
-			manifest TEXT NOT NULL DEFAULT '{}',
-			activated_at TEXT,
-			created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-			updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-		)`,
-		`CREATE TABLE eval_runs (
-			id TEXT PRIMARY KEY,
-			eval_set_id TEXT NOT NULL,
-			model_id TEXT,
-			model_ref TEXT NOT NULL,
-			baseline_run_id TEXT,
-			metrics TEXT NOT NULL DEFAULT '{}',
-			per_stratum TEXT NOT NULL DEFAULT '{}',
-			created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-		)`,
+	if _, err := db.Exec(`PRAGMA foreign_keys = ON`); err != nil {
+		t.Fatal(err)
+	}
+	applyReal0242SQLite(t, db)
+	for _, s := range []string{
 		`CREATE TABLE app_settings (
 			key TEXT PRIMARY KEY,
 			value TEXT NOT NULL,
@@ -60,13 +70,63 @@ func openTestDB(t *testing.T) *sql.DB {
 			id TEXT PRIMARY KEY,
 			library_id TEXT NOT NULL
 		)`,
-	}
-	for _, s := range stmts {
+	} {
 		if _, err := db.Exec(s); err != nil {
-			t.Fatalf("schema stmt failed: %v", err)
+			t.Fatalf("aux table stmt failed: %v", err)
 		}
 	}
 	return db
+}
+
+func makeModelBundleOnDisk(t *testing.T, root, slug, kind, runtime string, files map[string][]byte, extra map[string]any) (string, string) {
+	t.Helper()
+	dir := filepath.Join(root, slug)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	fileMeta := map[string]map[string]any{}
+	keys := make([]string, 0, len(files))
+	for k := range files {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	lines := make([]string, 0, len(keys))
+	for _, rel := range keys {
+		raw := files[rel]
+		fp := filepath.Join(dir, rel)
+		if err := os.MkdirAll(filepath.Dir(fp), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(fp, raw, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		sum := sha256.Sum256(raw)
+		hexSum := hex.EncodeToString(sum[:])
+		fileMeta[rel] = map[string]any{"sha256": hexSum, "size_bytes": len(raw)}
+		lines = append(lines, fmt.Sprintf("%s:%s:%d", rel, hexSum, len(raw)))
+	}
+	treeSum := sha256.Sum256([]byte(strings.Join(lines, "\n")))
+	treeHex := hex.EncodeToString(treeSum[:])
+	man := map[string]any{
+		"schema_version": 1,
+		"slug":           slug,
+		"name":           "Model " + slug,
+		"kind":           kind,
+		"runtime":        runtime,
+		"base_model":     "openai/whisper-large-v3-turbo",
+		"files":          fileMeta,
+	}
+	for k, v := range extra {
+		man[k] = v
+	}
+	rawMan, err := json.MarshalIndent(man, "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, manifestFilename), rawMan, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return dir, treeHex
 }
 
 func withPrincipal(req *http.Request, p *principal.Principal) *http.Request {
@@ -76,11 +136,17 @@ func withPrincipal(req *http.Request, p *principal.Principal) *http.Request {
 	return req.WithContext(principal.WithPrincipal(req.Context(), p))
 }
 
-func TestMLModelsAuthRegisterActivateAndEvalRuns(t *testing.T) {
+func TestMLModelsAuthRegisterABGateActivateAndEvalRuns(t *testing.T) {
 	db := openTestDB(t)
+	modelsRoot := filepath.Join(t.TempDir(), "custom")
+	if err := os.MkdirAll(modelsRoot, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
 	var enqueued []string
 	h := &Handler{
-		DB: db,
+		DB:         db,
+		ModelsRoot: modelsRoot,
 		Enqueue: func(_ context.Context, stage, videoID, reason string) error {
 			enqueued = append(enqueued, stage+":"+videoID+":"+reason)
 			return nil
@@ -105,23 +171,54 @@ func TestMLModelsAuthRegisterActivateAndEvalRuns(t *testing.T) {
 		t.Fatalf("member GET = %d, want 403", rec.Code)
 	}
 
-	// 2. Register a custom STT model (invalid slug rejected, valid accepted)
-	badReq := httptest.NewRequest(http.MethodPost, "/api/ml/models", strings.NewReader(`{"slug":"BAD!","kind":"stt","runtime":"ct2","local_path":"/m","sha256_tree":"`+strings.Repeat("a", 64)+`"}`))
+	// 2. RegisterModel rejects unverified/arbitrary paths and wrong embedding_dim / pickle weights
+	arbitraryReq := httptest.NewRequest(http.MethodPost, "/api/ml/models", strings.NewReader(`{
+		"slug":"arbitrary-model","kind":"stt","runtime":"ct2","local_path":"/etc/passwd","sha256_tree":"`+strings.Repeat("a", 64)+`"
+	}`))
 	rec = httptest.NewRecorder()
-	r.ServeHTTP(rec, withPrincipal(badReq, admin))
+	r.ServeHTTP(rec, withPrincipal(arbitraryReq, admin))
 	if rec.Code != http.StatusBadRequest {
-		t.Fatalf("bad slug POST = %d, want 400", rec.Code)
+		t.Fatalf("arbitrary local_path POST = %d (%s), want 400", rec.Code, rec.Body.String())
 	}
 
-	validBody := `{
+	badPickleDir, badPickleTree := makeModelBundleOnDisk(t, modelsRoot, "e5-pickle-bad", "embedding", "sentence_transformers", map[string][]byte{
+		"config.json":       []byte(`{"hidden_size":384}`),
+		"pytorch_model.bin": []byte("PICKLE"),
+	}, map[string]any{"embedding_dim": 384})
+	rec = httptest.NewRecorder()
+	r.ServeHTTP(rec, withPrincipal(httptest.NewRequest(http.MethodPost, "/api/ml/models", strings.NewReader(
+		fmt.Sprintf(`{"slug":"e5-pickle-bad","kind":"embedding","runtime":"sentence_transformers","local_path":%q,"sha256_tree":%q}`, badPickleDir, badPickleTree),
+	)), admin))
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("pickle weights POST = %d (%s), want 400", rec.Code, rec.Body.String())
+	}
+
+	badDimDir, badDimTree := makeModelBundleOnDisk(t, modelsRoot, "e5-dim-768", "embedding", "sentence_transformers", map[string][]byte{
+		"config.json":       []byte(`{"hidden_size":768}`),
+		"model.safetensors": []byte("SAFE"),
+	}, map[string]any{"embedding_dim": 768})
+	rec = httptest.NewRecorder()
+	r.ServeHTTP(rec, withPrincipal(httptest.NewRequest(http.MethodPost, "/api/ml/models", strings.NewReader(
+		fmt.Sprintf(`{"slug":"e5-dim-768","kind":"embedding","runtime":"sentence_transformers","local_path":%q,"sha256_tree":%q}`, badDimDir, badDimTree),
+	)), admin))
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("wrong dim POST = %d (%s), want 400", rec.Code, rec.Body.String())
+	}
+
+	// 3. Valid on-disk STT bundle registers cleanly into real 0242 schema
+	sttDir, sttTree := makeModelBundleOnDisk(t, modelsRoot, "whisper-ar-v1-ct2", "stt", "ct2", map[string][]byte{
+		"config.json": []byte(`{"arch":"whisper"}`),
+		"model.bin":   []byte("CT2WEIGHTS"),
+	}, nil)
+	validBody := fmt.Sprintf(`{
 		"slug": "whisper-ar-v1-ct2",
+		"name": "Whisper Arabic v1",
 		"kind": "stt",
 		"runtime": "ct2",
 		"base_model": "openai/whisper-large-v3-turbo",
-		"local_path": "/cache/custom/whisper-ar-v1-ct2",
-		"sha256_tree": "` + strings.Repeat("a", 64) + `",
-		"eval_metrics": {"wer_norm": 0.07}
-	}`
+		"local_path": %q,
+		"sha256_tree": %q
+	}`, sttDir, sttTree)
 	rec = httptest.NewRecorder()
 	r.ServeHTTP(rec, withPrincipal(httptest.NewRequest(http.MethodPost, "/api/ml/models", strings.NewReader(validBody)), admin))
 	if rec.Code != http.StatusCreated {
@@ -138,24 +235,73 @@ func TestMLModelsAuthRegisterActivateAndEvalRuns(t *testing.T) {
 		t.Fatalf("ref = %q, want custom:whisper-ar-v1-ct2", regResp.Ref)
 	}
 
-	// 3. Activate with default reprocess_scope="none" -> zero enqueued jobs, app_settings updated
+	// 4. A/B gate: activation WITHOUT eval_runs fails 409 Conflict
+	rec = httptest.NewRecorder()
+	r.ServeHTTP(rec, withPrincipal(httptest.NewRequest(http.MethodPost, "/api/ml/models/"+regResp.ID+"/activate", strings.NewReader(`{}`)), admin))
+	if rec.Code != http.StatusConflict {
+		t.Fatalf("activate without eval_run = %d (%s), want 409", rec.Code, rec.Body.String())
+	}
+
+	// Seed eval_set + baseline + regressing candidate run -> still fails 409
+	evalSetID := "44444444-4444-4444-4444-444444444444"
+	baseRunID := "55555555-5555-5555-5555-555555555551"
+	badCandRunID := "55555555-5555-5555-5555-555555555552"
+	if _, err := db.Exec(`INSERT INTO eval_sets (id, name, kind) VALUES (?, 'ar-eval-v1', 'asr')`, evalSetID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO eval_runs (id, eval_set_id, model_ref, metrics, created_at) VALUES (?, ?, 'openai/whisper-large-v3-turbo', '{"wer_norm":0.10}', '2026-12-01T10:00:00Z')`, baseRunID, evalSetID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO eval_runs (id, eval_set_id, model_ref, custom_model_id, baseline_run_id, metrics, created_at) VALUES (?, ?, 'custom:whisper-ar-v1-ct2', ?, ?, '{"wer_norm":0.14,"delta":{"wer_norm":0.04}}', '2026-12-01T11:00:00Z')`, badCandRunID, evalSetID, regResp.ID, baseRunID); err != nil {
+		t.Fatal(err)
+	}
+	rec = httptest.NewRecorder()
+	r.ServeHTTP(rec, withPrincipal(httptest.NewRequest(http.MethodPost, "/api/ml/models/"+regResp.ID+"/activate", strings.NewReader(`{}`)), admin))
+	if rec.Code != http.StatusConflict {
+		t.Fatalf("activate with regressing eval_run = %d (%s), want 409", rec.Code, rec.Body.String())
+	}
+
+	// 5. Seed non-regressing candidate run -> activation succeeds, writes rules.transcription JSON object
+	goodCandRunID := "55555555-5555-5555-5555-555555555553"
+	if _, err := db.Exec(`INSERT INTO eval_runs (id, eval_set_id, model_ref, custom_model_id, baseline_run_id, metrics, created_at) VALUES (?, ?, 'custom:whisper-ar-v1-ct2', ?, ?, '{"wer_norm":0.07,"delta":{"wer_norm":-0.03}}', '2026-12-01T12:00:00Z')`, goodCandRunID, evalSetID, regResp.ID, baseRunID); err != nil {
+		t.Fatal(err)
+	}
+	// Pre-populate rules.transcription with another field to confirm merge preserves existing rules.
+	if _, err := db.Exec(`INSERT INTO app_settings (key, value) VALUES (?, '{"relisten_tries":8}')`, RulesKeyTranscription); err != nil {
+		t.Fatal(err)
+	}
+
 	rec = httptest.NewRecorder()
 	r.ServeHTTP(rec, withPrincipal(httptest.NewRequest(http.MethodPost, "/api/ml/models/"+regResp.ID+"/activate", strings.NewReader(`{}`)), admin))
 	if rec.Code != http.StatusOK {
-		t.Fatalf("activate default = %d (%s), want 200", rec.Code, rec.Body.String())
+		t.Fatalf("activate with passing eval_run = %d (%s), want 200", rec.Code, rec.Body.String())
 	}
 	if len(enqueued) != 0 {
 		t.Fatalf("expected 0 enqueued jobs for default scope=none, got %v", enqueued)
 	}
 	var savedSetting string
-	if err := db.QueryRow(`SELECT value FROM app_settings WHERE key = ?`, SettingKeyCustomSTTModel).Scan(&savedSetting); err != nil {
+	if err := db.QueryRow(`SELECT value FROM app_settings WHERE key = ?`, RulesKeyTranscription).Scan(&savedSetting); err != nil {
 		t.Fatalf("app_settings missing: %v", err)
 	}
-	if savedSetting != `"custom:whisper-ar-v1-ct2"` {
-		t.Fatalf("saved setting = %q, want %q", savedSetting, `"custom:whisper-ar-v1-ct2"`)
+	var rulesObj map[string]any
+	if err := json.Unmarshal([]byte(savedSetting), &rulesObj); err != nil {
+		t.Fatal(err)
+	}
+	if rulesObj[RulesFieldCustomSTTModel] != "custom:whisper-ar-v1-ct2" {
+		t.Fatalf("rules.transcription.custom_model = %v, want custom:whisper-ar-v1-ct2", rulesObj[RulesFieldCustomSTTModel])
+	}
+	if rulesObj["relisten_tries"] != float64(8) {
+		t.Fatalf("existing rules.transcription field lost: %v", rulesObj)
 	}
 
-	// 4. Activate with reprocess_scope="library" -> enqueues only that library's videos
+	// 6. Overwriting an active slug via POST /api/ml/models is refused with 409
+	rec = httptest.NewRecorder()
+	r.ServeHTTP(rec, withPrincipal(httptest.NewRequest(http.MethodPost, "/api/ml/models", strings.NewReader(validBody)), admin))
+	if rec.Code != http.StatusConflict {
+		t.Fatalf("overwrite active slug = %d (%s), want 409", rec.Code, rec.Body.String())
+	}
+
+	// 7. Activate with reprocess_scope="library" -> enqueues only that library's videos
 	libID := "11111111-1111-1111-1111-111111111111"
 	vid1 := "22222222-2222-2222-2222-222222222222"
 	vid2 := "33333333-3333-3333-3333-333333333333"
@@ -171,7 +317,39 @@ func TestMLModelsAuthRegisterActivateAndEvalRuns(t *testing.T) {
 		t.Fatalf("unexpected enqueued list: %v", enqueued)
 	}
 
-	// 5. List models & eval runs
+	// 8. Embedding model with force=true bypasses A/B gate and writes rules.search.custom_embed_model
+	embDir, embTree := makeModelBundleOnDisk(t, modelsRoot, "e5-ar-v1", "embedding", "sentence_transformers", map[string][]byte{
+		"config.json":       []byte(`{"hidden_size":384}`),
+		"model.safetensors": []byte("E5SAFE"),
+	}, map[string]any{"embedding_dim": 384, "base_model": "intfloat/multilingual-e5-small"})
+	rec = httptest.NewRecorder()
+	r.ServeHTTP(rec, withPrincipal(httptest.NewRequest(http.MethodPost, "/api/ml/models", strings.NewReader(
+		fmt.Sprintf(`{"slug":"e5-ar-v1","kind":"embedding","runtime":"sentence_transformers","local_path":%q,"sha256_tree":%q}`, embDir, embTree),
+	)), admin))
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("register embedder = %d (%s), want 201", rec.Code, rec.Body.String())
+	}
+	var embResp struct {
+		ID string `json:"id"`
+	}
+	_ = json.Unmarshal(rec.Body.Bytes(), &embResp)
+
+	rec = httptest.NewRecorder()
+	r.ServeHTTP(rec, withPrincipal(httptest.NewRequest(http.MethodPost, "/api/ml/models/"+embResp.ID+"/activate", strings.NewReader(`{"force":true}`)), admin))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("force activate embedder = %d (%s), want 200", rec.Code, rec.Body.String())
+	}
+	var savedSearch string
+	if err := db.QueryRow(`SELECT value FROM app_settings WHERE key = ?`, RulesKeySearch).Scan(&savedSearch); err != nil {
+		t.Fatalf("rules.search missing: %v", err)
+	}
+	var searchObj map[string]any
+	_ = json.Unmarshal([]byte(savedSearch), &searchObj)
+	if searchObj[RulesFieldCustomEmbedModel] != "custom:e5-ar-v1" {
+		t.Fatalf("rules.search.custom_embed_model = %v, want custom:e5-ar-v1", searchObj[RulesFieldCustomEmbedModel])
+	}
+
+	// 9. List models & eval runs against real 0242 columns
 	rec = httptest.NewRecorder()
 	r.ServeHTTP(rec, withPrincipal(httptest.NewRequest(http.MethodGet, "/api/ml/models?kind=stt", nil), admin))
 	if rec.Code != http.StatusOK {
@@ -183,15 +361,10 @@ func TestMLModelsAuthRegisterActivateAndEvalRuns(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &listResp); err != nil {
 		t.Fatal(err)
 	}
-	if len(listResp.Items) != 1 || listResp.Items[0].Status != "active" {
+	if len(listResp.Items) != 1 || listResp.Items[0].Status != "active" || listResp.Items[0].Name != "Whisper Arabic v1" {
 		t.Fatalf("unexpected models: %+v", listResp.Items)
 	}
 
-	evalSetID := "44444444-4444-4444-4444-444444444444"
-	_, _ = db.Exec(
-		`INSERT INTO eval_runs (id, eval_set_id, model_id, model_ref, metrics) VALUES (?, ?, ?, ?, ?)`,
-		"55555555-5555-5555-5555-555555555555", evalSetID, regResp.ID, "custom:whisper-ar-v1-ct2", `{"wer_norm":0.07}`,
-	)
 	rec = httptest.NewRecorder()
 	r.ServeHTTP(rec, withPrincipal(httptest.NewRequest(http.MethodGet, "/api/ml/eval-runs?eval_set_id="+evalSetID, nil), admin))
 	if rec.Code != http.StatusOK {
@@ -203,7 +376,7 @@ func TestMLModelsAuthRegisterActivateAndEvalRuns(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &runsResp); err != nil {
 		t.Fatal(err)
 	}
-	if len(runsResp.Items) != 1 || runsResp.Items[0].ModelRef != "custom:whisper-ar-v1-ct2" {
+	if len(runsResp.Items) != 3 || runsResp.Items[0].CustomModelID == nil {
 		t.Fatalf("unexpected eval runs: %+v", runsResp.Items)
 	}
 }

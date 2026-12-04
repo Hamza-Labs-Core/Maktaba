@@ -333,14 +333,18 @@ _SAME_WHISPER = {ct2: mlx for mlx, ct2 in _CT2_OF_MLX.items()}
 def fingerprint_model(model: str) -> str:
     """The model as the transcribe fingerprint names it: the same weights count as the same
     model on either engine, so a machine on the other engine does not transcribe the
-    library again (the transcript still records the model and engine that made it)."""
-    if model.startswith("custom:"):
-        return model
-    from ..ml.model_import import read_installed_slug
+    library again (the transcript still records the model and engine that made it).
 
+    Custom models normalize ``-ct2`` / ``-mlx`` suffixes to a single shared base slug so
+    MLX Macs and CTranslate2 Linux/Windows workers compute identical fingerprints."""
+    from ..ml.model_import import canonical_stt_slug, read_installed_slug
+
+    if model.startswith("custom:"):
+        base = canonical_stt_slug(model[len("custom:") :])
+        return f"custom:{base}"
     slug = read_installed_slug(model)
     if slug is not None:
-        return f"custom:{slug}"
+        return f"custom:{canonical_stt_slug(slug)}"
     return _SAME_WHISPER.get(model, model)
 
 
