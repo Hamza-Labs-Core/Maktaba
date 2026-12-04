@@ -802,3 +802,38 @@ func TestApplySimilarPartialFailureReturnsBatchIDAndIsUndoable(t *testing.T) {
 		t.Fatalf("undo chunk 1 batch = %d, want 1", undone2.Undone)
 	}
 }
+
+// A timed-out widening lookup is rolled back to its savepoint: the transaction stays usable
+// and the search's next query runs, instead of failing with 25P02 (a 500).
+func TestOptionalLookupTimeoutKeepsTheTransactionUsable(t *testing.T) {
+	f := newPG(t, tt.Sentence{Start: 1.0, Text: "روى البخاري الحديث"})
+	ctx := context.Background()
+	tx, err := f.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.ExecContext(ctx, "SET LOCAL statement_timeout = '50ms'"); err != nil {
+		t.Fatal(err)
+	}
+	err = optionalLookup(ctx, tx, "similar_fuzzy", func() error {
+		_, lerr := tx.ExecContext(ctx, "SELECT pg_sleep(1)")
+		return lerr
+	})
+	if err != nil {
+		t.Fatalf("a timed-out lookup is skipped, got %v", err)
+	}
+	var n int
+	if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM transcript_segments").Scan(&n); err != nil {
+		t.Fatalf("the transaction is still usable after the timeout: %v", err)
+	}
+	if n == 0 {
+		t.Fatal("no segments seen")
+	}
+	if err := optionalLookup(ctx, tx, "similar_folded", func() error {
+		_, lerr := tx.ExecContext(ctx, "SELECT 1/0")
+		return lerr
+	}); err == nil {
+		t.Fatal("an error other than a timeout is returned")
+	}
+}

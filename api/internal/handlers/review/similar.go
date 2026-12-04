@@ -367,6 +367,28 @@ func buildSimilarTSQuery(rawWords []string, wordVariants map[string][]string, ex
 	return strings.Join(groups, " <-> ")
 }
 
+// optionalLookup runs a lookup that only widens a search (fuzzy or folded spellings) inside
+// its own savepoint. A statement timeout aborts the whole transaction in Postgres, so without
+// the savepoint every later query of the search would fail with 25P02 (a 500): a timed-out
+// lookup is rolled back to the savepoint and the search goes on without it (nil error).
+// Any other error is returned.
+func optionalLookup(ctx context.Context, tx *sql.Tx, name string, lookup func() error) error {
+	if _, err := tx.ExecContext(ctx, "SAVEPOINT "+name); err != nil {
+		return err
+	}
+	if err := lookup(); err != nil {
+		if _, rbErr := tx.ExecContext(ctx, "ROLLBACK TO SAVEPOINT "+name); rbErr != nil {
+			return rbErr
+		}
+		if isStatementTimeout(err) {
+			return nil
+		}
+		return err
+	}
+	_, err := tx.ExecContext(ctx, "RELEASE SAVEPOINT "+name)
+	return err
+}
+
 func isStatementTimeout(err error) bool {
 	var pqErr *pq.Error
 	return errors.As(err, &pqErr) && pqErr.Code == "57014"
@@ -917,8 +939,12 @@ func (h *Handler) SearchSimilar(w http.ResponseWriter, r *http.Request) {
 		normWords := strings.Fields(textnorm.Normalize(b.Query))
 		var fuzzyTerms, fuzzyShown []string
 		if wantFuzzy && len(normWords) == 1 && len([]rune(qKey)) >= 4 {
-			fuzzyTerms, fuzzyShown, err = lookupFuzzyTerms(ctx, tx, qKey, b.LibraryID)
-			if err != nil && !isStatementTimeout(err) {
+			err = optionalLookup(ctx, tx, "similar_fuzzy", func() error {
+				var lerr error
+				fuzzyTerms, fuzzyShown, lerr = lookupFuzzyTerms(ctx, tx, qKey, b.LibraryID)
+				return lerr
+			})
+			if err != nil {
 				httperror.Write(w, r, httperror.Internal("similar fuzzy terms").Wrap(err))
 				return
 			}
@@ -953,8 +979,12 @@ func (h *Handler) SearchSimilar(w http.ResponseWriter, r *http.Request) {
 						wordKeys = append(wordKeys, fk)
 					}
 				}
-				wordVariants, err = lookupShownTermsByKeys(ctx, tx, wordKeys, b.LibraryID)
-				if err != nil && !isStatementTimeout(err) {
+				err = optionalLookup(ctx, tx, "similar_folded", func() error {
+					var lerr error
+					wordVariants, lerr = lookupShownTermsByKeys(ctx, tx, wordKeys, b.LibraryID)
+					return lerr
+				})
+				if err != nil {
 					httperror.Write(w, r, httperror.Internal("similar folded terms").Wrap(err))
 					return
 				}
