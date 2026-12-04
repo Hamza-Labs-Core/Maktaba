@@ -3218,7 +3218,11 @@
         "epic-61-speech-search-training",
         "entity-transcript_segments",
         "ep-get-search",
-        "ep-post-search"
+        "ep-post-search",
+        "ep-post-review-similar-search",
+        "ep-post-review-similar-apply",
+        "ep-get-review-rules",
+        "ep-post-review-rules"
       ],
       "files": {
         "story": "specs/epics/61-speech-search-training/story-61-03-similar-correction-rules.md",
@@ -3227,7 +3231,11 @@
       },
       "api_endpoints": [
         "GET /search",
-        "POST /search"
+        "POST /search",
+        "POST /review/similar/search",
+        "POST /review/similar/apply",
+        "GET /review/rules",
+        "POST /review/rules"
       ],
       "db_tables": [
         "transcript_segments"

@@ -334,6 +334,8 @@ describe("help links from the app", () => {
       topic: "word-review",
       anchor: "how-to-use",
     });
+    expect(pageHelp("/review/similar")).toEqual({ topic: "word-review", anchor: "how-to-use" });
+    expect(pageHelp("/review/rules")).toEqual({ topic: "word-review", anchor: "how-to-use" });
     expect(pageHelp("/help/failures")).toBeNull();
   });
 });

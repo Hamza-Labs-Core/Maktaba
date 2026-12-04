@@ -64,6 +64,8 @@ export const PAGE_HELP: ReadonlyArray<readonly [path: string, ref: HelpRef]> = [
   ["/review/studio", { topic: "word-review", anchor: "how-to-use" }],
   ["/review/studio/:videoId", { topic: "word-review", anchor: "how-to-use" }],
   ["/review/eval/:setId", { topic: "word-review", anchor: "how-to-use" }],
+  ["/review/similar", { topic: "word-review", anchor: "how-to-use" }],
+  ["/review/rules", { topic: "word-review", anchor: "how-to-use" }],
   ["/review/history", { topic: "word-review", anchor: "how-to-use" }],
   ["/review/vocabulary", { topic: "word-review", anchor: "what-it-is" }],
   ["/review/languages", { topic: "word-review", anchor: "troubleshooting" }],

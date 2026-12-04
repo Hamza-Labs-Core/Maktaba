@@ -13,7 +13,7 @@
   ],
   "counts": {
     "diagram": 14,
-    "endpoint": 290,
+    "endpoint": 296,
     "entity": 42,
     "epic": 61,
     "feature": 3,
@@ -12222,6 +12222,140 @@
         "path": "/review/eval-sets/{id}/items/{itemId}/undo",
         "tag": "Review",
         "operationId": "undoReviewEvalItem"
+      }
+    },
+    {
+      "id": "ep-post-review-similar-search",
+      "type": "endpoint",
+      "title": "POST /review/similar/search",
+      "content": "Find similar transcript spans across libraries (admin)",
+      "tags": [
+        "api",
+        "Review",
+        "post"
+      ],
+      "related": [
+        "story-61.3"
+      ],
+      "files": {
+        "openapi": "shared/api/openapi.yaml"
+      },
+      "metadata": {
+        "method": "POST",
+        "path": "/review/similar/search",
+        "tag": "Review",
+        "operationId": "searchSimilarTranscriptSpans"
+      }
+    },
+    {
+      "id": "ep-post-review-similar-apply",
+      "type": "endpoint",
+      "title": "POST /review/similar/apply",
+      "content": "Bulk-apply a correction across similar occurrences (admin)",
+      "tags": [
+        "api",
+        "Review",
+        "post"
+      ],
+      "related": [
+        "story-61.3"
+      ],
+      "files": {
+        "openapi": "shared/api/openapi.yaml"
+      },
+      "metadata": {
+        "method": "POST",
+        "path": "/review/similar/apply",
+        "tag": "Review",
+        "operationId": "applySimilarTranscriptSpans"
+      }
+    },
+    {
+      "id": "ep-get-review-rules",
+      "type": "endpoint",
+      "title": "GET /review/rules",
+      "content": "List learned correction rules (admin)",
+      "tags": [
+        "api",
+        "Review",
+        "get"
+      ],
+      "related": [
+        "story-61.3"
+      ],
+      "files": {
+        "openapi": "shared/api/openapi.yaml"
+      },
+      "metadata": {
+        "method": "GET",
+        "path": "/review/rules",
+        "tag": "Review",
+        "operationId": "listCorrectionRules"
+      }
+    },
+    {
+      "id": "ep-post-review-rules",
+      "type": "endpoint",
+      "title": "POST /review/rules",
+      "content": "Create a learned correction rule (admin)",
+      "tags": [
+        "api",
+        "Review",
+        "post"
+      ],
+      "related": [
+        "story-61.3"
+      ],
+      "files": {
+        "openapi": "shared/api/openapi.yaml"
+      },
+      "metadata": {
+        "method": "POST",
+        "path": "/review/rules",
+        "tag": "Review",
+        "operationId": "createCorrectionRule"
+      }
+    },
+    {
+      "id": "ep-put-review-rules-id",
+      "type": "endpoint",
+      "title": "PUT /review/rules/{id}",
+      "content": "Update a learned correction rule (admin)",
+      "tags": [
+        "api",
+        "Review",
+        "put"
+      ],
+      "related": [],
+      "files": {
+        "openapi": "shared/api/openapi.yaml"
+      },
+      "metadata": {
+        "method": "PUT",
+        "path": "/review/rules/{id}",
+        "tag": "Review",
+        "operationId": "updateCorrectionRule"
+      }
+    },
+    {
+      "id": "ep-delete-review-rules-id",
+      "type": "endpoint",
+      "title": "DELETE /review/rules/{id}",
+      "content": "Delete a learned correction rule (admin)",
+      "tags": [
+        "api",
+        "Review",
+        "delete"
+      ],
+      "related": [],
+      "files": {
+        "openapi": "shared/api/openapi.yaml"
+      },
+      "metadata": {
+        "method": "DELETE",
+        "path": "/review/rules/{id}",
+        "tag": "Review",
+        "operationId": "deleteCorrectionRule"
       }
     },
     {
