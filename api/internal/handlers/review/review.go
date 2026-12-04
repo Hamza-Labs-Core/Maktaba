@@ -75,6 +75,12 @@ func (h *Handler) Mount(r chi.Router) {
 	r.Post("/api/review/eval-sets", h.CreateEvalSet)
 	r.Get("/api/review/eval-sets/{id}/items", h.ListEvalItems)
 	r.Post("/api/review/eval-sets/{id}/items/{itemId}/verify", h.VerifyEvalItem)
+	r.Post("/api/review/similar/search", h.SearchSimilar)
+	r.Post("/api/review/similar/apply", h.ApplySimilar)
+	r.Get("/api/review/rules", h.ListRules)
+	r.Post("/api/review/rules", h.CreateRule)
+	r.Put("/api/review/rules/{id}", h.UpdateRule)
+	r.Delete("/api/review/rules/{id}", h.DeleteRule)
 	r.Get("/api/libraries/{id}/word-review", h.GetSettings)
 	r.Put("/api/libraries/{id}/word-review", h.PutSettings)
 	r.Get("/api/language-packs", h.LanguagePacks)
@@ -97,6 +103,9 @@ var Routes = []struct{ Method, Path string }{
 	{"GET", "/api/videos/{id}/transcript/segments/{seq}/clip"},
 	{"GET", "/api/review/eval-sets"}, {"POST", "/api/review/eval-sets"},
 	{"GET", "/api/review/eval-sets/{id}/items"}, {"POST", "/api/review/eval-sets/{id}/items/{itemId}/verify"},
+	{"POST", "/api/review/similar/search"}, {"POST", "/api/review/similar/apply"},
+	{"GET", "/api/review/rules"}, {"POST", "/api/review/rules"},
+	{"PUT", "/api/review/rules/{id}"}, {"DELETE", "/api/review/rules/{id}"},
 	{"GET", "/api/libraries/{id}/word-review"}, {"PUT", "/api/libraries/{id}/word-review"},
 	{"GET", "/api/language-packs"},
 	{"GET", "/api/vocabulary"}, {"POST", "/api/vocabulary"}, {"PUT", "/api/vocabulary/{id}"},
