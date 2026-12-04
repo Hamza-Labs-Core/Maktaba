@@ -278,6 +278,13 @@ class GeminiQueryProvider:
         timeout_sec: float = 60.0,
         http_post: HttpPost | None = None,
     ) -> None:
+        from .. import offline
+
+        if offline.offline():
+            raise offline.Offline(
+                "Gemini provider refused: MAKTABA_OFFLINE is on (no outbound call); "
+                "use --provider ollama"
+            )
         if not accept_provider_terms:
             raise ValueError(
                 "Gemini provider requires --accept-provider-terms acknowledging Google's "

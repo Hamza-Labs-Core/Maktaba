@@ -81,6 +81,15 @@ def test_gemini_provider_requires_terms_and_key_and_never_puts_key_in_url(
     assert captured["headers"]["x-goog-api-key"] == secret
 
 
+def test_gemini_provider_is_refused_offline(monkeypatch: pytest.MonkeyPatch) -> None:
+    from maktaba_pipeline import offline
+
+    monkeypatch.setenv("GEMINI_API_KEY", "k")
+    monkeypatch.setenv("MAKTABA_OFFLINE", "1")
+    with pytest.raises(offline.Offline):
+        GeminiQueryProvider(accept_provider_terms=True)
+
+
 def test_ollama_and_openai_compat_providers_parse_replies(monkeypatch: pytest.MonkeyPatch) -> None:
     def fake_ollama(
         url: str, headers: Mapping[str, str], payload: Mapping[str, Any], timeout: float
