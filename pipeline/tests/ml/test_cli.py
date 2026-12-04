@@ -240,3 +240,65 @@ def test_cli_eval_sample_and_eval_asr_offline(tmp_path: Path) -> None:
     rep = json.loads(rep_p.read_text(encoding="utf-8"))
     assert rep["candidate"]["overall"]["wer_norm"] == 0.0
     assert rep["delta"]["wer_norm"] < 0
+
+
+def test_cli_export_asr_offline(tmp_path: Path) -> None:
+    train_p = tmp_path / "train.jsonl"
+    eval_p = tmp_path / "eval.jsonl"
+    train_p.write_text(
+        json.dumps(
+            {
+                "id": "t1",
+                "video_id": "v1",
+                "speaker_id": "spk-train",
+                "start_sec": 0.0,
+                "end_sec": 4.0,
+                "library_id": "l1",
+                "text": "الحمد لله",
+                "label_source": "human_verified",
+            },
+            ensure_ascii=False,
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    eval_p.write_text(
+        json.dumps(
+            {
+                "id": "e1",
+                "video_id": "v2",
+                "speaker_id": "spk-eval",
+                "start_sec": 0.0,
+                "end_sec": 5.0,
+                "library_id": "l1",
+                "text": "بسم الله",
+                "label_source": "eval",
+            },
+            ensure_ascii=False,
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    out_dir = tmp_path / "out-asr"
+    rc = pipeline_main(
+        [
+            "ml",
+            "export-asr",
+            "--out",
+            str(out_dir),
+            "--train-jsonl",
+            str(train_p),
+            "--eval-jsonl",
+            str(eval_p),
+            "--eval-set-id",
+            "es-cli-1",
+            "--no-cut-audio",
+            "--format",
+            "jsonl",
+        ]
+    )
+    assert rc == 0
+    manifest = json.loads((out_dir / "manifest.json").read_text(encoding="utf-8"))
+    assert manifest["leakage_check_passed"] is True
+    assert manifest["eval_set_ids_excluded"] == ["es-cli-1"]
+    assert manifest["counts"] == {"train": 1, "eval": 1}
