@@ -181,6 +181,17 @@ func TestMLModelsAuthRegisterABGateActivateAndEvalRuns(t *testing.T) {
 		t.Fatalf("arbitrary local_path POST = %d (%s), want 400", rec.Code, rec.Body.String())
 	}
 
+	// A path written inside the root that climbs out of it ("<root>/../x") is refused before
+	// the file system is touched.
+	escapeReq := httptest.NewRequest(http.MethodPost, "/api/ml/models", strings.NewReader(fmt.Sprintf(
+		`{"slug":"escape-model","kind":"stt","runtime":"ct2","local_path":%q,"sha256_tree":%q}`,
+		filepath.Join(modelsRoot, "..", "escape-model"), strings.Repeat("a", 64))))
+	rec = httptest.NewRecorder()
+	r.ServeHTTP(rec, withPrincipal(escapeReq, admin))
+	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "inside the custom models cache directory") {
+		t.Fatalf("escaping local_path POST = %d (%s), want 400 naming the models directory", rec.Code, rec.Body.String())
+	}
+
 	badPickleDir, badPickleTree := makeModelBundleOnDisk(t, modelsRoot, "e5-pickle-bad", "embedding", "sentence_transformers", map[string][]byte{
 		"config.json":       []byte(`{"hidden_size":384}`),
 		"pytorch_model.bin": []byte("PICKLE"),

@@ -4310,6 +4310,8 @@
   "rules.transcription.relisten_wait_max_hours.help": "يتضاعف الانتظار بين محاولتين حتى هذا الحد.",
   "rules.transcription.relisten_round.label": "إعادة المحاولة على التفريغات المتوقفة (الجولة)",
   "rules.transcription.relisten_round.help": "ارفع هذا الرقم واحدًا لتعود المحاولات لكل تفريغ توقف عنه الاستماع الثاني، مثلًا بعد أن صار مجلده المشترك أو نموذجه متاحًا من جديد. ويفعل ذلك لها من تلقاء نفسه نموذجٌ للاستماع الثاني، أو بطاقة رسوميات أو تعريف أو حزم لجهاز، لم يرها الجهاز الرئيسي من قبل.",
+  "rules.transcription.custom_model.label": "نموذج كلام مخصص",
+  "rules.transcription.custom_model.help": "مرجع نموذج Whisper مُدرَّب ومستورد محليًا (custom:<slug>). اتركه فارغًا لاستعمال النموذج المدمج الافتراضي.",
   "rules.broadcast.title": "البثّ",
   "rules.broadcast.what": "نشر قنوات التلفزيون المباشر لمشاهدين خارج المنزل: كم يستخدم من سرعة الرفع، وكيف تُحتسب الجودات الأدنى على الجهاز، والترميز البرمجي",
   "rules.group.Broadcasting": "البثّ",

@@ -232,7 +232,17 @@ func (h *Handler) verifyModelOnDisk(body RegisterModelBody) (*verifiedDiskModel,
 	if err != nil {
 		return nil, fmt.Errorf("custom models root unavailable: %w", err)
 	}
-	targetReal, err := filepath.EvalSymlinks(body.LocalPath)
+	// Refuse a path outside the models root before touching the file system at all: the
+	// symlink-resolved check below then catches a link inside the root pointing out of it.
+	absRoot, err := filepath.Abs(root)
+	if err != nil {
+		return nil, fmt.Errorf("resolve custom models root: %w", err)
+	}
+	absPath, err := filepath.Abs(body.LocalPath)
+	if err != nil || !strings.HasPrefix(absPath, absRoot+string(filepath.Separator)) {
+		return nil, errors.New("local_path must reside inside the custom models cache directory")
+	}
+	targetReal, err := filepath.EvalSymlinks(absPath)
 	if err != nil {
 		return nil, fmt.Errorf("local_path not found: %w", err)
 	}

@@ -302,3 +302,38 @@ def test_cli_export_asr_offline(tmp_path: Path) -> None:
     assert manifest["leakage_check_passed"] is True
     assert manifest["eval_set_ids_excluded"] == ["es-cli-1"]
     assert manifest["counts"] == {"train": 1, "eval": 1}
+
+
+def test_cli_import_model_and_compare_parse_without_numpy() -> None:
+    """Story 61.08: ``ml import-model`` and ``ml compare`` are wired into the parser, which
+    still loads without numpy, and ``compare`` takes only the two kinds it can score."""
+    probe = (
+        "import sys\n"
+        "class _BlockNumpy:\n"
+        "    def find_spec(self, name, path, target=None):\n"
+        "        if name == 'numpy' or name.startswith('numpy.'):\n"
+        "            raise ModuleNotFoundError('numpy blocked')\n"
+        "        return None\n"
+        "sys.meta_path.insert(0, _BlockNumpy())\n"
+        "from maktaba_pipeline.__main__ import _build_parser\n"
+        "p = _build_parser()\n"
+        "a = p.parse_args(['ml', 'compare', '--kind', 'asr', '--baseline', 'b',"
+        " '--candidate', 'custom:whisper-ar-v1'])\n"
+        "assert (a.kind, a.candidate) == ('asr', 'custom:whisper-ar-v1')\n"
+        "try:\n"
+        "    p.parse_args(['ml', 'compare', '--kind', 'tts',"
+        " '--baseline', 'b', '--candidate', 'c'])\n"
+        "except SystemExit as e:\n"
+        "    assert e.code == 2\n"
+        "else:\n"
+        "    raise AssertionError('an unknown --kind is refused')\n"
+        "try:\n"
+        "    p.parse_args(['ml', 'import-model', '--help'])\n"
+        "except SystemExit as e:\n"
+        "    assert e.code == 0\n"
+        "assert 'numpy' not in sys.modules\n"
+    )
+    proc = subprocess.run(
+        [sys.executable, "-c", probe], capture_output=True, text=True, check=False
+    )
+    assert proc.returncode == 0, f"stdout={proc.stdout}\nstderr={proc.stderr}"
