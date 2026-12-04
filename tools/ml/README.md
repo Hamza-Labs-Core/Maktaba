@@ -14,6 +14,7 @@ python -m maktaba_pipeline ml eval-sample \
   --name ar-eval-v1 \
   --hours 4.0 \
   --seed 42 \
+  --out ar-eval-v1.json \
   --speaker-disjoint
 ```
 
@@ -29,8 +30,8 @@ python -m maktaba_pipeline ml export-asr \
   --out /path/to/GoogleDrive/maktaba-ml/datasets/asr-v1 \
   --train-jsonl train_candidates.jsonl \
   --eval-jsonl eval_verified.jsonl \
-  --sources human_verified,whisper_cohere_agree \
-  --exclude-eval-speakers
+  --exclude-manifest ar-eval-v1.json \
+  --sources human_verified,whisper_cohere_agree
 ```
 
 **Search Embedder (synthetic Arabic queries + hard negatives):**
@@ -40,6 +41,7 @@ python -m maktaba_pipeline ml export-embedder \
   --out /path/to/GoogleDrive/maktaba-ml/datasets/embedder-v1 \
   --provider ollama \
   --model qwen2.5:7b \
+  --exclude-manifest ar-eval-v1.json \
   --train-jsonl train_passages.jsonl \
   --eval-jsonl eval_passages.jsonl
 
@@ -49,6 +51,7 @@ GEMINI_API_KEY=... python -m maktaba_pipeline ml export-embedder \
   --provider gemini \
   --model gemini-2.5-flash \
   --accept-provider-terms \
+  --exclude-manifest ar-eval-v1.json \
   --train-jsonl train_passages.jsonl \
   --eval-jsonl eval_passages.jsonl
 ```
