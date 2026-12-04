@@ -6,13 +6,22 @@ import { useI18n } from "../../lib/i18n";
 import { reviewApi, type CorrectionRule } from "../../lib/reviewApi";
 import "../../styles/review.css";
 
+const RULE_SCOPES: ReadonlyArray<CorrectionRule["scope"]> = [
+  "global",
+  "library",
+  "channel",
+  "speaker",
+];
+
 export function ReviewRules() {
   const { t } = useI18n();
   const isAdmin = useIsAdmin();
   const [rules, setRules] = useState<CorrectionRule[] | null>(null);
   const [wrong, setWrong] = useState("");
   const [rightText, setRightText] = useState("");
-  const [matchMode, setMatchMode] = useState<CorrectionRule["match_mode"]>("folded");
+  const [scope, setScope] = useState<CorrectionRule["scope"]>("global");
+  const [scopeId, setScopeId] = useState("");
+  const [matchMode, setMatchMode] = useState<CorrectionRule["match_mode"]>("exact");
   const [action, setAction] = useState<CorrectionRule["action"]>("suggest");
   const [error, setError] = useState<string | null>(null);
 
@@ -38,15 +47,22 @@ export function ReviewRules() {
       </main>
     );
 
+  const onActionChange = (next: CorrectionRule["action"]) => {
+    setAction(next);
+    if (next === "auto_apply") setMatchMode("exact");
+  };
+
   const add = async () => {
     if (!wrong.trim() || !rightText.trim()) return;
+    if (scope !== "global" && !scopeId.trim()) return;
     try {
       await reviewApi.createRule({
-        scope: "global",
+        scope,
+        scope_id: scope === "global" ? undefined : scopeId.trim(),
         language: "ar",
         wrong: wrong.trim(),
         right_text: rightText.trim(),
-        match_mode: matchMode,
+        match_mode: action === "auto_apply" ? "exact" : matchMode,
         action,
       });
       setWrong("");
@@ -76,22 +92,45 @@ export function ReviewRules() {
           <input dir="auto" value={rightText} onChange={(e) => setRightText(e.target.value)} />
         </label>
         <select
+          aria-label={t("review.rules.scope")}
+          value={scope}
+          onChange={(e) => setScope(e.target.value as CorrectionRule["scope"])}
+        >
+          {RULE_SCOPES.map((s) => (
+            <option key={s} value={s}>
+              {t(`review.rules.scope.${s}`)}
+            </option>
+          ))}
+        </select>
+        {scope !== "global" && (
+          <input
+            aria-label={t("review.rules.scopeId")}
+            placeholder={t("review.rules.scopeId")}
+            value={scopeId}
+            onChange={(e) => setScopeId(e.target.value)}
+          />
+        )}
+        <select
+          aria-label={t("review.similar.modes")}
           value={matchMode}
           onChange={(e) => setMatchMode(e.target.value as CorrectionRule["match_mode"])}
         >
-          <option value="folded">{t("review.similar.mode.folded")}</option>
           <option value="exact">{t("review.similar.mode.exact")}</option>
+          <option value="folded" disabled={action === "auto_apply"}>
+            {t("review.similar.mode.folded")}
+          </option>
         </select>
         <select
+          aria-label={t("review.rules.actionLabel")}
           value={action}
-          onChange={(e) => setAction(e.target.value as CorrectionRule["action"])}
+          onChange={(e) => onActionChange(e.target.value as CorrectionRule["action"])}
         >
           <option value="suggest">{t("review.rules.action.suggest")}</option>
           <option value="auto_apply">{t("review.rules.action.auto_apply")}</option>
         </select>
         <button
           type="button"
-          disabled={!wrong.trim() || !rightText.trim()}
+          disabled={!wrong.trim() || !rightText.trim() || (scope !== "global" && !scopeId.trim())}
           onClick={() => void add()}
         >
           {t("review.rules.add")}
@@ -116,7 +155,7 @@ export function ReviewRules() {
               <tr key={r.id}>
                 <td dir="auto">{r.wrong}</td>
                 <td dir="auto">{r.right_text}</td>
-                <td>{r.scope}</td>
+                <td>{t(`review.rules.scope.${r.scope}`)}</td>
                 <td>{t(`review.rules.action.${r.action}`)}</td>
                 <td>{r.hits}</td>
                 <td>

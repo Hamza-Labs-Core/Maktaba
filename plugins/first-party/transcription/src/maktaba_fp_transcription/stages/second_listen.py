@@ -367,6 +367,7 @@ async def _store(
         )
         await tr.insert_segments(db, tid, seg_rows)
         await tr.carry_over_edits(db, video_id, tid)
+        await tr.apply_correction_rules(db, video_id, tid, str(row["language"] or "ar"))
         await db.execute(
             "UPDATE transcripts SET is_active = false, superseded_at = $3"
             " WHERE video_id = $1 AND is_active AND id <> $2",

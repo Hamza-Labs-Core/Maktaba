@@ -1,5 +1,5 @@
 {
- "digest": "9df297979f10cdac6ddb8ee71f45783d7f72ae995edfdf77bd9e008de130e8c5",
+ "digest": "b1bda6010bd766a4934498e880aedcdbf3761b1d39c239b41ae06d364331c807",
  "plugins": [
   {
    "digest": "90cee3b8a50fbfef9b0b1d9f12fbf0516ee5098ee7913c1d5133714f73b1b1b3",
@@ -7035,10 +7035,10 @@
    }
   },
   {
-   "digest": "f057327c4d3a8070494550bc98ccdeaca8adda08f5cd2bf5173c9680b2e9a1bc",
+   "digest": "6d0f784a854525b163a05676ffd3ba287a4873cc5165fa24d42bd2da8a52c81a",
    "folder": "transcription",
    "id": "tv.maktaba.transcription",
-   "manifest": "# tv.maktaba.transcription: a first-party plugin of Maktaba (Epic 54, README §15.2), wave 3\n# (story 54.30): Whisper and the second listen, on the GPU, in the ml runner of each\n# transcription worker. Wave 9 (story 54.36 §1): extract, the WAV a speech backend that reads\n# a file needs (the audio cache, data.cache), once it ran on the engine (54.36 §2).\nschema     = 1\nid         = \"tv.maktaba.transcription\"\nversion    = \"0.0.0-dev\"\nplugin_api = \"1.0\"\nmaktaba    = \">=0.0.0\"\nlicence    = \"AGPL-3.0-only\"\nruntime    = \"native-python\"\n\n[strings]\nname    = \"fp.transcription.name\"\nsummary = \"fp.transcription.summary\"\n\n[trusted]\nrunner    = \"ml\"\ncomponent = \"transcription\"\ndb.read   = [\"app_settings\", \"libraries\", \"library_roots\", \"media_info\", \"processing_jobs\", \"vocab_pairs\", \"vocabulary\"]\ndb.write  = [\"audio_cache\", \"audio_tracks\", \"relisten_attempts\", \"transcribe_checkpoints\", \"transcript_edits\", \"transcript_segments\", \"transcripts\", \"videos\", \"word_flags\"]\nsettings  = [\"transcription\"]\nfiles.read  = [\"library\", \"models\", \"data.cache\"]\nfiles.write = [\"models\", \"data.cache\"]\nexec      = [\"ffmpeg\"]\ngpu       = \"preferred\"\n\n[[stage]]\nname         = \"extract\"\nsubject      = \"video\"\nexport       = \"extract\"\nversion      = 1\nlabel        = \"Extract audio\"\nsubject_kinds = [\"video\"]\npool         = \"nas_read\"\nlane         = \"media\"\nlane_order   = 1\nmay_request  = [\"transcribe\"]\nentry        = \"maktaba_fp_transcription.stages.extract:IMPL\"\n\n[[stage]]\nname         = \"transcribe\"\nsubject      = \"video\"\nexport       = \"transcribe\"\nversion      = 1\nlabel        = \"Transcribe\"\nsubject_kinds = [\"video\"]\npool         = \"gpu\"\nlane         = \"speech\"\nlane_order   = 2\nmay_request  = [\"extract\"]\nstorage      = \"read\"\nedges        = [{ to = \"second_listen\", map = \"same\" }]\nentry        = \"maktaba_fp_transcription.stages.transcribe:IMPL\"\nfingerprint  = { input = true, output = false }\n\n[[stage]]\nname         = \"second_listen\"\nsubject      = \"video\"\nexport       = \"second-listen\"\nversion      = 1\nlabel        = \"Second listen\"\nsubject_kinds = [\"video\"]\npool         = \"listen\"\nlane         = \"speech\"\nlane_order   = 3\nstorage      = \"read\"\nedges        = [{ to = \"subtitle_gen\", map = \"same\" }, { to = \"index\", map = \"same\" }, { to = \"tag\", map = \"season_of\" }, { to = \"tag\", map = \"loose_library_of\" }, { to = \"word_check\", map = \"same\" }, { to = \"content_screen\", map = \"same\" }, { to = \"keyword_index\", map = \"same\" }]\nentry        = \"maktaba_fp_transcription.stages.second_listen:IMPL\"\nfingerprint  = { input = true, output = false }\n",
+   "manifest": "# tv.maktaba.transcription: a first-party plugin of Maktaba (Epic 54, README §15.2), wave 3\n# (story 54.30): Whisper and the second listen, on the GPU, in the ml runner of each\n# transcription worker. Wave 9 (story 54.36 §1): extract, the WAV a speech backend that reads\n# a file needs (the audio cache, data.cache), once it ran on the engine (54.36 §2).\nschema     = 1\nid         = \"tv.maktaba.transcription\"\nversion    = \"0.0.0-dev\"\nplugin_api = \"1.0\"\nmaktaba    = \">=0.0.0\"\nlicence    = \"AGPL-3.0-only\"\nruntime    = \"native-python\"\n\n[strings]\nname    = \"fp.transcription.name\"\nsummary = \"fp.transcription.summary\"\n\n[trusted]\nrunner    = \"ml\"\ncomponent = \"transcription\"\ndb.read   = [\"app_settings\", \"correction_rules\", \"libraries\", \"library_roots\", \"media_info\", \"processing_jobs\", \"speakers\", \"vocab_pairs\", \"vocabulary\"]\ndb.write  = [\"audio_cache\", \"audio_tracks\", \"correction_rules\", \"relisten_attempts\", \"transcribe_checkpoints\", \"transcript_edits\", \"transcript_segments\", \"transcripts\", \"videos\", \"word_flags\"]\nsettings  = [\"transcription\"]\nfiles.read  = [\"library\", \"models\", \"data.cache\"]\nfiles.write = [\"models\", \"data.cache\"]\nexec      = [\"ffmpeg\"]\ngpu       = \"preferred\"\n\n[[stage]]\nname         = \"extract\"\nsubject      = \"video\"\nexport       = \"extract\"\nversion      = 1\nlabel        = \"Extract audio\"\nsubject_kinds = [\"video\"]\npool         = \"nas_read\"\nlane         = \"media\"\nlane_order   = 1\nmay_request  = [\"transcribe\"]\nentry        = \"maktaba_fp_transcription.stages.extract:IMPL\"\n\n[[stage]]\nname         = \"transcribe\"\nsubject      = \"video\"\nexport       = \"transcribe\"\nversion      = 1\nlabel        = \"Transcribe\"\nsubject_kinds = [\"video\"]\npool         = \"gpu\"\nlane         = \"speech\"\nlane_order   = 2\nmay_request  = [\"extract\"]\nstorage      = \"read\"\nedges        = [{ to = \"second_listen\", map = \"same\" }]\nentry        = \"maktaba_fp_transcription.stages.transcribe:IMPL\"\nfingerprint  = { input = true, output = false }\n\n[[stage]]\nname         = \"second_listen\"\nsubject      = \"video\"\nexport       = \"second-listen\"\nversion      = 1\nlabel        = \"Second listen\"\nsubject_kinds = [\"video\"]\npool         = \"listen\"\nlane         = \"speech\"\nlane_order   = 3\nstorage      = \"read\"\nedges        = [{ to = \"subtitle_gen\", map = \"same\" }, { to = \"index\", map = \"same\" }, { to = \"tag\", map = \"season_of\" }, { to = \"tag\", map = \"loose_library_of\" }, { to = \"word_check\", map = \"same\" }, { to = \"content_screen\", map = \"same\" }, { to = \"keyword_index\", map = \"same\" }]\nentry        = \"maktaba_fp_transcription.stages.second_listen:IMPL\"\nfingerprint  = { input = true, output = false }\n",
    "statements": [
     {
      "mode": "read",
@@ -7062,19 +7062,6 @@
      "scope_arg": 1,
      "sha256": "ecbe04f6971ee07d657685b11f7a6682a04e4c12497dad189e2c224fa9e3ab87",
      "text": "SELECT id, library_id, path, filename, title, size_bytes, mtime, duration_sec, poster_path, metadata FROM videos WHERE id = $1",
-     "writes": []
-    },
-    {
-     "mode": "read",
-     "name": "edits.carry_over",
-     "reads": [
-      "transcript_edits",
-      "transcript_segments"
-     ],
-     "scope": "transcript",
-     "scope_arg": 1,
-     "sha256": "213a0f367f8b90be842d6ef1a2644c1fd4631225c9696b3875ce9933ea9c8a70",
-     "text": "SELECT e.id, e.segment_seq, e.before, e.after, e.user_id, s.start_sec FROM transcript_edits e JOIN transcript_segments s   ON s.transcript_id = e.transcript_id AND s.seq = e.segment_seq WHERE e.transcript_id = $1 AND e.undone_at IS NULL ORDER BY e.created_at, e.id",
      "writes": []
     },
     {
@@ -7116,18 +7103,6 @@
     },
     {
      "mode": "write",
-     "name": "edits.carry_over.5",
-     "reads": [],
-     "scope": "transcript",
-     "scope_arg": 2,
-     "sha256": "6c56669ef10cce5580f1e72bf5401ed027f089311a635d659bca0fccd28d7436",
-     "text": "INSERT INTO transcript_edits (id, transcript_id, segment_seq, char_start, char_len, before, after, user_id, carried_from) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
-     "writes": [
-      "transcript_edits"
-     ]
-    },
-    {
-     "mode": "write",
      "name": "edits.carry_over.6",
      "reads": [],
      "scope": "transcript",
@@ -7162,6 +7137,31 @@
      "text": "INSERT INTO word_flags (id, kind, transcript_id, video_id, library_id, audio_track_id, segment_seq, char_start, char_len, start_sec, end_sec, original, context, reasons, scores, priority, candidates, key, status) VALUES ($1, 'word', $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, 'open') ON CONFLICT (transcript_id, segment_seq, char_start) DO NOTHING",
      "writes": [
       "word_flags"
+     ]
+    },
+    {
+     "mode": "read",
+     "name": "edits.carry_over.8",
+     "reads": [
+      "transcript_edits",
+      "transcript_segments"
+     ],
+     "scope": "transcript",
+     "scope_arg": 1,
+     "sha256": "f21561a3ab294026dfaa6c7d174bf4bfd5a3b092e4a9e2874a4aa2e36f36b172",
+     "text": "SELECT e.id, e.segment_seq, e.before, e.after, e.user_id, e.batch_id, e.batch_seq, s.start_sec FROM transcript_edits e JOIN transcript_segments s   ON s.transcript_id = e.transcript_id AND s.seq = e.segment_seq WHERE e.transcript_id = $1 AND e.undone_at IS NULL ORDER BY e.created_at, e.batch_seq, e.id",
+     "writes": []
+    },
+    {
+     "mode": "write",
+     "name": "edits.carry_over.9",
+     "reads": [],
+     "scope": "transcript",
+     "scope_arg": 2,
+     "sha256": "acba6f04e3729f42fd1b8f8896bf671e6eef5c29b33f5d7c7ef82b4bbc5bf4f9",
+     "text": "INSERT INTO transcript_edits (id, transcript_id, segment_seq, char_start, char_len, before, after, user_id, batch_id, batch_seq, carried_from) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)",
+     "writes": [
+      "transcript_edits"
      ]
     },
     {
@@ -7275,6 +7275,104 @@
      "scope_arg": 1,
      "sha256": "24130e514956382b25d56fc42f73573ca949a79d8edec0b13263f40fce5c6aa5",
      "text": "SELECT 1 WHERE EXISTS (SELECT 1 FROM transcripts WHERE video_id = $1 AND is_active) OR EXISTS (SELECT 1 FROM processing_jobs WHERE subject_kind = 'video' AND subject_id = $1 AND stage = 'transcribe' AND state IN ('pending', 'claimed', 'running', 'resuming', 'paused'))",
+     "writes": []
+    },
+    {
+     "mode": "read",
+     "name": "rules.apply_rules",
+     "reads": [
+      "transcripts"
+     ],
+     "scope": "transcript",
+     "scope_arg": 1,
+     "sha256": "494c4c48fd9dde8ee3f8bb6a7670d86b30c3f60efb85df4fb3033afdc7012b8b",
+     "text": "SELECT video_id, audio_track_id FROM transcripts WHERE id = $1",
+     "writes": []
+    },
+    {
+     "mode": "read",
+     "name": "rules.apply_rules.2",
+     "reads": [
+      "transcript_segments"
+     ],
+     "scope": "transcript",
+     "scope_arg": 1,
+     "sha256": "7d8fd68788e837a9e6d51169afdd4e3ebce67b472e50ae2cbcf0f0f476aeb8ea",
+     "text": "SELECT seq, start_sec, end_sec, text, word_data FROM transcript_segments WHERE transcript_id = $1 ORDER BY seq",
+     "writes": []
+    },
+    {
+     "mode": "read",
+     "name": "rules.apply_rules.3",
+     "reads": [
+      "transcript_edits"
+     ],
+     "scope": "transcript",
+     "scope_arg": 1,
+     "sha256": "7af57bb825ed44d019363846f877f247aad2b41cafe8938889dede994797fbde",
+     "text": "SELECT segment_seq, char_start, after FROM transcript_edits WHERE transcript_id = $1 AND undone_at IS NULL",
+     "writes": []
+    },
+    {
+     "mode": "write",
+     "name": "rules.apply_rules.4",
+     "reads": [],
+     "scope": "transcript",
+     "scope_arg": 2,
+     "sha256": "e42cd31cd2b281d58c4eb4e58d549041392699249320c1ea0b33b1ace62636fa",
+     "text": "INSERT INTO transcript_edits (id, transcript_id, segment_seq, char_start, char_len,  before, after, batch_id, batch_seq) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
+     "writes": [
+      "transcript_edits"
+     ]
+    },
+    {
+     "also": [
+      {
+       "arg": 3,
+       "scope": "subject"
+      },
+      {
+       "arg": 4,
+       "scope": "library"
+      },
+      {
+       "arg": 5,
+       "scope": "audio_track"
+      }
+     ],
+     "mode": "write",
+     "name": "rules.apply_rules.5",
+     "reads": [],
+     "scope": "transcript",
+     "scope_arg": 2,
+     "sha256": "ccbd11c408f4ab0422a8dcb2bec51f9b65bf1f66a21b1bfedfd0fb56d4448092",
+     "text": "INSERT INTO word_flags (id, kind, transcript_id, video_id, library_id, audio_track_id,  segment_seq, char_start, char_len, start_sec, end_sec,  original, context, language, reasons, scores, priority,  candidates, key, status) VALUES ($1, 'word', $2, $3, $4, $5, $6, $7, $8, $9, $10,  $11, $12, $13, $14, $15, 0.85, $16, $17, 'open') ON CONFLICT (transcript_id, segment_seq, char_start) DO NOTHING",
+     "writes": [
+      "word_flags"
+     ]
+    },
+    {
+     "mode": "write",
+     "name": "rules.apply_rules.6",
+     "reads": [],
+     "scope": "catalog",
+     "scope_arg": 0,
+     "sha256": "b1d6d5f5b0c5f2e6bc9a76cc47d05139ba6fd70817f599205c1689d87bd4aec3",
+     "text": "UPDATE correction_rules SET hits = hits + $2, updated_at = $3 WHERE id = $1",
+     "writes": [
+      "correction_rules"
+     ]
+    },
+    {
+     "mode": "read",
+     "name": "rules.load_rules",
+     "reads": [
+      "correction_rules"
+     ],
+     "scope": "catalog",
+     "scope_arg": 0,
+     "sha256": "c61634df79ca3d17e7e5a5eb63ecc6b7a743fe83274fc63701afb303042ffd94",
+     "text": "SELECT id, scope, scope_id, language, wrong, wrong_key, right_text, match_mode, action, enabled FROM correction_rules WHERE enabled = true AND language = $1",
      "writes": []
     },
     {
@@ -7431,6 +7529,30 @@
      "scope_arg": 0,
      "sha256": "03582a32c5392e481a6ac8fbb2d0e17903145c1d12c6a3215073ca36e4d79b1a",
      "text": "SELECT l.id AS library_id, lr.path AS path, (SELECT count(*) FROM videos v WHERE v.library_id = l.id AND v.deleted_at IS NULL) AS videos FROM library_roots lr JOIN libraries l ON l.id = lr.library_id WHERE l.deleted_at IS NULL ORDER BY l.id, lr.path",
+     "writes": []
+    },
+    {
+     "mode": "read",
+     "name": "transcribe.apply_correction_rules",
+     "reads": [
+      "videos"
+     ],
+     "scope": "subject",
+     "scope_arg": 1,
+     "sha256": "4b1580878d65b62dac904467434387b4903b48a185127f2d2fc496e59b61b124",
+     "text": "SELECT library_id FROM videos WHERE id = $1",
+     "writes": []
+    },
+    {
+     "mode": "read",
+     "name": "transcribe.apply_correction_rules.2",
+     "reads": [
+      "speakers"
+     ],
+     "scope": "subject",
+     "scope_arg": 1,
+     "sha256": "36e15fecc00ed31c7d109c28ef6a7e4d0976a4a4bbd368482738e4a92ae506c8",
+     "text": "SELECT id FROM speakers WHERE video_id = $1",
      "writes": []
     },
     {

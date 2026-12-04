@@ -1394,6 +1394,7 @@ async def _store(
         tid = row["id"]
         await insert_segments(db, tid, rows)
         await carry_over_edits(db, video_id, tid)
+        await apply_correction_rules(db, video_id, tid, result.language)
         await db.execute(
             "UPDATE transcripts SET is_active = false, superseded_at = $3"
             " WHERE video_id = $1 AND is_active AND id <> $2",
@@ -1467,6 +1468,24 @@ async def carry_over_edits(db: Any, video_id: Any, new_tid: Any) -> None:
     )
     if old is not None:
         await carry_over(db, old["id"], new_tid)
+
+
+async def apply_correction_rules(db: Any, video_id: Any, new_tid: Any, language: str) -> None:
+    """Apply learned correction rules to ``new_tid`` after :func:`carry_over_edits` inside
+    the transcript commit transaction (Epic 61, story 61.03)."""
+    from maktaba_pipeline.transcript.rules import apply_rules
+
+    vid = await db.fetchrow("SELECT library_id FROM videos WHERE id = $1", uid(video_id))
+    if vid is None:
+        return
+    spks = await db.fetch("SELECT id FROM speakers WHERE video_id = $1", uid(video_id))
+    await apply_rules(
+        db,
+        new_tid,
+        library_id=vid["library_id"],
+        speaker_ids=[r["id"] for r in spks],
+        language=language or "ar",
+    )
 
 
 async def _first_audio_track(db: Any, video_id: Any) -> int:

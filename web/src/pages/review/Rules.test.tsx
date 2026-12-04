@@ -21,7 +21,7 @@ beforeEach(() => {
 });
 
 describe("ReviewRules", () => {
-  it("lists, adds, toggles, and deletes correction rules", async () => {
+  it("lists, adds scoped exact auto_apply rule, toggles, and deletes correction rules", async () => {
     m.rules.mockResolvedValue({
       items: [
         {
@@ -32,7 +32,7 @@ describe("ReviewRules", () => {
           wrong: "البخارى",
           wrong_key: "البخاري",
           right_text: "البخاري",
-          match_mode: "folded",
+          match_mode: "exact",
           action: "auto_apply",
           enabled: true,
           hits: 4,
@@ -41,18 +41,41 @@ describe("ReviewRules", () => {
         },
       ],
     });
+    m.createRule.mockResolvedValue({ id: "r2", wrong_key: "الصلوه" });
     m.updateRule.mockResolvedValue({ id: "r1" });
     m.deleteRule.mockResolvedValue({ deleted: "r1" });
 
     render(
       <I18nProvider>
-        <MemoryRouter initialEntries={["/review/rules"]}>
+        <MemoryRouter>
           <ReviewRules />
         </MemoryRouter>
       </I18nProvider>
     );
 
     expect(await screen.findByText("البخارى")).toBeInTheDocument();
+
+    // Selecting folded then auto_apply forces exact match_mode and supports scoped rules.
+    fireEvent.change(screen.getByLabelText("Heard (wrong)"), { target: { value: "الصلوة" } });
+    fireEvent.change(screen.getByLabelText("Correction (right)"), { target: { value: "الصلاة" } });
+    fireEvent.change(screen.getByLabelText("Scope"), { target: { value: "speaker" } });
+    fireEvent.change(screen.getByLabelText("Scope ID"), {
+      target: { value: "22222222-2222-4222-8222-222222222222" },
+    });
+    fireEvent.change(screen.getByLabelText("Match modes"), { target: { value: "folded" } });
+    fireEvent.change(screen.getByLabelText("Behavior"), { target: { value: "auto_apply" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add rule" }));
+
+    expect(m.createRule).toHaveBeenCalledWith({
+      scope: "speaker",
+      scope_id: "22222222-2222-4222-8222-222222222222",
+      language: "ar",
+      wrong: "الصلوة",
+      right_text: "الصلاة",
+      match_mode: "exact",
+      action: "auto_apply",
+    });
+
     fireEvent.click(screen.getByRole("button", { name: "Disable" }));
     expect(m.updateRule).toHaveBeenCalledWith("r1", { enabled: false });
     fireEvent.click(screen.getByRole("button", { name: "Delete" }));

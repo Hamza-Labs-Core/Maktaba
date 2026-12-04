@@ -17,8 +17,8 @@ summary = "fp.transcription.summary"
 [trusted]
 runner    = "ml"
 component = "transcription"
-db.read   = ["app_settings", "libraries", "library_roots", "media_info", "processing_jobs", "vocab_pairs", "vocabulary"]
-db.write  = ["audio_cache", "audio_tracks", "relisten_attempts", "transcribe_checkpoints", "transcript_edits", "transcript_segments", "transcripts", "videos", "word_flags"]
+db.read   = ["app_settings", "correction_rules", "libraries", "library_roots", "media_info", "processing_jobs", "speakers", "vocab_pairs", "vocabulary"]
+db.write  = ["audio_cache", "audio_tracks", "correction_rules", "relisten_attempts", "transcribe_checkpoints", "transcript_edits", "transcript_segments", "transcripts", "videos", "word_flags"]
 settings  = ["transcription"]
 files.read  = ["library", "models", "data.cache"]
 files.write = ["models", "data.cache"]

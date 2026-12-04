@@ -1,18 +1,27 @@
-"""Unit tests for scoped learned correction rules (Epic 61, story 61.03)."""
+"""Unit and integration tests for scoped learned correction rules (Epic 61, story 61.03)."""
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
 import pytest
+from maktaba_fp_transcription.stages import transcribe as tr
 
+from maktaba_pipeline.runtime import Database
+from maktaba_pipeline.stt.settings import Sentence, Transcript, WhisperSettings, Word
+from maktaba_pipeline.text.arabic import fold
 from maktaba_pipeline.transcript.rules import (
     CorrectionRule,
     apply_rules,
     find_rule_spans,
     load_rules,
 )
+from tests.stages.world import make_show
+
+_ROOT = Path(__file__).resolve().parents[3]
 
 
 class _FakeDB:
@@ -21,6 +30,7 @@ class _FakeDB:
     def __init__(self) -> None:
         self.rules: list[dict[str, Any]] = []
         self.segments: list[dict[str, Any]] = []
+        self.existing_edits: list[dict[str, Any]] = []
         self.edits: list[tuple[Any, ...]] = []
         self.flags: list[tuple[Any, ...]] = []
         self.hits: dict[str, int] = {}
@@ -32,6 +42,8 @@ class _FakeDB:
             return [r for r in self.rules if r["enabled"] and r["language"] == args[0]]
         if "FROM transcript_segments" in sql:
             return list(self.segments)
+        if "FROM transcript_edits" in sql:
+            return list(self.existing_edits)
         return []
 
     async def fetchrow(self, sql: str, *args: Any) -> dict[str, Any] | None:
@@ -56,12 +68,41 @@ class _FakeDB:
             self.hits[rid] = self.hits.get(rid, 0) + int(args[1])
 
 
+def test_shared_fold_and_punctuation_fixture() -> None:
+    fixture = json.loads((_ROOT / "shared" / "testdata" / "review_fold.json").read_text("utf-8"))
+    for case in fixture["fold_cases"]:
+        assert fold(case["input"]).replace(" ", "") == case["key"], case
+    for sc in fixture["span_cases"]:
+        rule = CorrectionRule(
+            "r",
+            "global",
+            None,
+            "ar",
+            sc["query"],
+            fold(sc["query"]).replace(" ", ""),
+            sc["replacement"],
+            sc["mode"],
+            "auto_apply",
+        )
+        got = find_rule_spans(sc["text"], rule)
+        want = [(s["char_start"], s["char_len"]) for s in sc["expected_spans"]]
+        assert got == want, sc
+        out = sc["text"]
+        for cs, cl in reversed(got):
+            out = out[:cs] + sc["replacement"] + out[cs + cl :]
+        assert out == sc["expected_after"], sc
+
+
 def test_find_rule_spans_exact_and_folded() -> None:
-    text = "روى الامام البُخاري عن البخارى"
+    text = "روى الامام «البُخاري»، عن البخارى!"
     exact = CorrectionRule("r1", "global", None, "ar", "البُخاري", "البخاري", "البخاري", "exact")
     folded = CorrectionRule("r2", "global", None, "ar", "البخاري", "البخاري", "البخاري", "folded")
-    assert len(find_rule_spans(text, exact)) == 1
-    assert len(find_rule_spans(text, folded)) == 2
+    ex = find_rule_spans(text, exact)
+    assert len(ex) == 1
+    assert text[ex[0][0] : ex[0][0] + ex[0][1]] == "البُخاري"
+    fl = find_rule_spans(text, folded)
+    assert len(fl) == 2
+    assert text[fl[1][0] : fl[1][0] + fl[1][1]] == "البخارى"
 
 
 @pytest.mark.asyncio
@@ -77,7 +118,7 @@ async def test_scope_precedence_speaker_beats_library_and_global() -> None:
             "wrong": "الصلوة",
             "wrong_key": "الصلوه",
             "right_text": "الصلاة-عام",
-            "match_mode": "folded",
+            "match_mode": "exact",
             "action": "auto_apply",
             "enabled": True,
         },
@@ -89,7 +130,7 @@ async def test_scope_precedence_speaker_beats_library_and_global() -> None:
             "wrong": "الصلوة",
             "wrong_key": "الصلوه",
             "right_text": "الصلاة-مكتبة",
-            "match_mode": "folded",
+            "match_mode": "exact",
             "action": "auto_apply",
             "enabled": True,
         },
@@ -101,7 +142,7 @@ async def test_scope_precedence_speaker_beats_library_and_global() -> None:
             "wrong": "الصلوة",
             "wrong_key": "الصلوه",
             "right_text": "الصلاة",
-            "match_mode": "folded",
+            "match_mode": "exact",
             "action": "auto_apply",
             "enabled": True,
         },
@@ -113,34 +154,127 @@ async def test_scope_precedence_speaker_beats_library_and_global() -> None:
 
 
 @pytest.mark.asyncio
-async def test_apply_rules_auto_apply_and_suggest() -> None:
+async def test_apply_rules_exact_auto_apply_downgrades_folded_and_preserves_punctuation() -> None:
     db = _FakeDB()
     tid, lib_id = str(uuid4()), str(uuid4())
-    r_auto_id, r_sug_id = str(uuid4()), str(uuid4())
+    r_exact_id, r_folded_auto_id, r_sug_id = str(uuid4()), str(uuid4()), str(uuid4())
     db.segments = [
         {
             "seq": 0,
             "start_sec": 1.0,
             "end_sec": 5.0,
-            "text": "قال البخارى في الصلوة",
+            "text": "قال «البخارى»، عن علي في الصلوة",
             "word_data": None,
         }
     ]
     rules = [
         CorrectionRule(
-            r_auto_id, "global", None, "ar", "البخارى", "البخاري", "البخاري", "folded", "auto_apply"
+            r_exact_id, "global", None, "ar", "البخارى", "البخاري", "البخاري", "exact", "auto_apply"
+        ),
+        # Folded auto_apply must be downgraded to suggest (never rewrite علي -> على).
+        CorrectionRule(
+            r_folded_auto_id, "global", None, "ar", "على", "علي", "على", "folded", "auto_apply"
         ),
         CorrectionRule(
             r_sug_id, "library", lib_id, "ar", "الصلوة", "الصلوه", "الصلاة", "folded", "suggest"
         ),
     ]
-    res = await apply_rules(db, tid, library_id=lib_id, language="ar", rules=rules)
+    res = await apply_rules(
+        db, tid, library_id=lib_id, language="ar", rules=rules, enqueue_followups=False
+    )
     assert res.auto_applied == 1
-    assert res.suggested == 1
+    assert res.suggested == 2
     assert res.batch_id is not None
-    assert db.segments[0]["text"] == "قال البخاري في الصلوة"
+    # Leading « and trailing »، preserved; علي NOT rewritten by folded auto_apply!
+    assert db.segments[0]["text"] == "قال «البخاري»، عن علي في الصلوة"
     assert len(db.edits) == 1
-    assert len(db.flags) == 1
+    assert db.edits[0][-1] == 1  # monotonic batch_seq
+    assert len(db.flags) == 2
     assert db.revisions == 1
-    assert db.hits[r_auto_id] == 1
-    assert db.hits[r_sug_id] == 1
+    assert db.hits[r_exact_id] == 1
+
+
+@pytest.mark.integration
+@pytest.mark.asyncio
+async def test_commit_transcript_applies_rules_queues_followups_and_no_double_apply_on_retranscribe(
+    db: Database,
+) -> None:
+    w = await make_show(db, episodes=1, loose=0)
+    vid = w.episodes[0]
+    lib_id = await db.fetchval("SELECT library_id FROM videos WHERE id = $1", vid)
+
+    rule_id = str(uuid4())
+    await db.execute(
+        "INSERT INTO correction_rules"
+        " (id, scope, scope_id, language, wrong, wrong_key,"
+        "  right_text, match_mode, action, enabled)"
+        " VALUES ($1, 'library', $2, 'ar', 'البخارى', 'البخاري',"
+        "  'البخاري', 'exact', 'auto_apply', true)",
+        rule_id,
+        lib_id,
+    )
+
+    def _result() -> Transcript:
+        text = "قال «البخارى»، حديثا"
+        words = [
+            Word(1.0, 1.5, "قال", 0.9),
+            Word(1.5, 2.5, "«البخارى»،", 0.8),
+            Word(2.5, 3.2, "حديثا", 0.9),
+        ]
+        return Transcript(
+            sentences=[Sentence(1.0, 3.5, text, -0.2, 0.01, words=words)],
+            audio_sec=5.0,
+            language="ar",
+            model="whisper-test",
+            gpu_sec=0.5,
+            detected_language="ar",
+            backend="mlx-batched",
+        )
+
+    settings = WhisperSettings(word_timestamps=True)
+    tid1 = await tr._store(db, vid, _result(), settings)
+
+    seg1 = await db.fetchval(
+        "SELECT text FROM transcript_segments WHERE transcript_id = $1 AND seq = 0", tid1
+    )
+    assert seg1 == "قال «البخاري»، حديثا"
+    edit1 = await db.fetchrow(
+        "SELECT id, batch_id, batch_seq, before, after"
+        " FROM transcript_edits WHERE transcript_id = $1",
+        tid1,
+    )
+    assert edit1 is not None
+    assert edit1["batch_id"] is not None and int(edit1["batch_seq"]) == 1
+    assert edit1["before"] == "البخارى" and edit1["after"] == "البخاري"
+    assert int(await db.fetchval("SELECT hits FROM correction_rules WHERE id = $1", rule_id)) == 1
+
+    # Follow-up jobs (subtitle_gen + index with seqs=[0]) were queued just like Go's followUps.
+    jobs = await db.fetch(
+        "SELECT stage, payload FROM processing_jobs"
+        " WHERE subject_id = $1 AND stage IN ('subtitle_gen', 'index')",
+        str(vid),
+    )
+    stages = {r["stage"] for r in jobs}
+    assert stages == {"subtitle_gen", "index"}
+    idx_job = next(r for r in jobs if r["stage"] == "index")
+    assert '"seqs"' in str(idx_job["payload"]) and "0" in str(idx_job["payload"])
+
+    # Re-transcribe the same video: carry_over re-applies the edit (carrying batch_id + batch_seq)
+    # and apply_rules skips the already-edited span so hits stays 1 with no duplicate edit.
+    tid2 = await tr._store(db, vid, _result(), settings)
+    seg2 = await db.fetchval(
+        "SELECT text FROM transcript_segments WHERE transcript_id = $1 AND seq = 0", tid2
+    )
+    assert seg2 == "قال «البخاري»، حديثا"
+    edits2 = list(
+        await db.fetch(
+            "SELECT batch_id, batch_seq, carried_from"
+            " FROM transcript_edits WHERE transcript_id = $1",
+            tid2,
+        )
+    )
+    assert len(edits2) == 1
+    assert str(edits2[0]["carried_from"]) == str(edit1["id"])
+    assert str(edits2[0]["batch_id"]) == str(edit1["batch_id"])
+    assert int(edits2[0]["batch_seq"]) == 1
+    assert int(await db.fetchval("SELECT hits FROM correction_rules WHERE id = $1", rule_id)) == 1

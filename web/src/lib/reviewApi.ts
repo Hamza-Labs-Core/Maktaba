@@ -344,7 +344,10 @@ export const reviewApi = {
     }
   ) => api.post<ResolveResult>(`/api/review/flags/${id}/resolve`, body),
   undoEdit: (id: string) => api.post<{ undone: number }>(`/api/review/edits/${id}/undo`),
-  undoBatch: (id: string) => api.post<{ undone: number }>(`/api/review/batches/${id}/undo`),
+  undoBatch: (id: string) =>
+    api.post<{ undone: number; skipped?: Array<{ edit_id: string; reason: string }> }>(
+      `/api/review/batches/${id}/undo`
+    ),
   summary: () => api.get<Summary>("/api/review/summary"),
   history: (videoId: string) =>
     api.get<{ items: EditRow[] }>(`/api/videos/${videoId}/transcript/edits`),
@@ -414,7 +417,12 @@ export const reviewApi = {
     match_modes?: string[];
     library_id?: string;
     limit?: number;
-  }) => api.post<{ items: SimilarMatch[]; total: number }>("/api/review/similar/search", body),
+    cursor?: string;
+  }) =>
+    api.post<{ items: SimilarMatch[]; total: number; next_cursor?: string | null }>(
+      "/api/review/similar/search",
+      body
+    ),
   applySimilar: (body: {
     replacement: string;
     items: Array<{

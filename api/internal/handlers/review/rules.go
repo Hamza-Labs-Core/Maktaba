@@ -1,7 +1,9 @@
 package review
 
 import (
+	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -9,6 +11,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
+	"github.com/lib/pq"
 
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/handlers/common"
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/httperror"
@@ -52,11 +55,15 @@ func (b *RuleBody) validate() (string, string) {
 	if b.Language == "" {
 		b.Language = "ar"
 	}
-	if b.MatchMode == "" {
-		b.MatchMode = "folded"
-	}
 	if b.Action == "" {
 		b.Action = "suggest"
+	}
+	if b.MatchMode == "" {
+		if b.Action == "auto_apply" {
+			b.MatchMode = "exact"
+		} else {
+			b.MatchMode = "folded"
+		}
 	}
 	switch {
 	case b.Wrong == "":
@@ -77,6 +84,9 @@ func (b *RuleBody) validate() (string, string) {
 	}
 	if b.Action != "suggest" && b.Action != "auto_apply" {
 		return "action", "suggest or auto_apply"
+	}
+	if b.Action == "auto_apply" && b.MatchMode != "exact" {
+		return "match_mode", "auto_apply rules require exact match_mode to avoid Arabic homograph collisions"
 	}
 	return "", ""
 }
@@ -108,8 +118,9 @@ func (h *Handler) ListRules(w http.ResponseWriter, r *http.Request) {
 		add("enabled = $%d", v == "true")
 	}
 	if v := strings.TrimSpace(q.Get("q")); v != "" {
-		add("(wrong ILIKE '%%' || $%[1]d || '%%' OR right_text ILIKE '%%' || $%[1]d || '%%' OR wrong_key = $%[2]d)", v)
-		args = append(args, Key(v))
+		args = append(args, v, Key(v))
+		where = append(where, fmt.Sprintf("(wrong ILIKE '%%' || $%d || '%%' OR right_text ILIKE '%%' || $%d || '%%' OR wrong_key = $%d)",
+			len(args)-1, len(args)-1, len(args)))
 	}
 	rows, err := h.DB.QueryContext(r.Context(), `SELECT id::text, scope, scope_id::text, language, wrong, wrong_key,
 		right_text, match_mode, action, enabled, hits, created_at, updated_at
@@ -129,7 +140,19 @@ func (h *Handler) ListRules(w http.ResponseWriter, r *http.Request) {
 		}
 		out = append(out, row)
 	}
+	if err := rows.Err(); err != nil {
+		httperror.Write(w, r, httperror.Internal("rules").Wrap(err))
+		return
+	}
 	common.WriteJSON(w, r, http.StatusOK, map[string]any{"items": out})
+}
+
+func isUniqueViolation(err error) bool {
+	var pqErr *pq.Error
+	if errors.As(err, &pqErr) && pqErr.Code == "23505" {
+		return true
+	}
+	return strings.Contains(err.Error(), "duplicate key") || strings.Contains(err.Error(), "UNIQUE constraint")
 }
 
 // CreateRule implements POST /api/review/rules.
@@ -157,7 +180,7 @@ func (h *Handler) CreateRule(w http.ResponseWriter, r *http.Request) {
 		(id, scope, scope_id, language, wrong, wrong_key, right_text, match_mode, action, enabled, created_by)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
 		id, b.Scope, b.scopeIDParam(), b.Language, b.Wrong, key, b.RightText, b.MatchMode, b.Action, enabled, nullable(p.UserID)); err != nil {
-		if strings.Contains(err.Error(), "duplicate key") {
+		if isUniqueViolation(err) {
 			httperror.Write(w, r, httperror.Conflict("", "rule already exists"))
 			return
 		}
@@ -204,6 +227,28 @@ func (h *Handler) UpdateRule(w http.ResponseWriter, r *http.Request) {
 		}
 		rt = trimmed
 	}
+	var curMode, curAction string
+	if err := h.DB.QueryRowContext(r.Context(),
+		`SELECT match_mode, action FROM correction_rules WHERE id = $1`, id).
+		Scan(&curMode, &curAction); errors.Is(err, sql.ErrNoRows) {
+		httperror.Write(w, r, httperror.NotFound("rule"))
+		return
+	} else if err != nil {
+		httperror.Write(w, r, httperror.Internal("load rule").Wrap(err))
+		return
+	}
+	effMode, effAction := curMode, curAction
+	if b.MatchMode != nil {
+		effMode = *b.MatchMode
+	}
+	if b.Action != nil {
+		effAction = *b.Action
+	}
+	if effAction == "auto_apply" && effMode != "exact" {
+		httperror.Write(w, r, httperror.BadRequest("match_mode: auto_apply rules require exact match_mode to avoid Arabic homograph collisions").
+			With("code", "invalid").With("field", "match_mode"))
+		return
+	}
 	res, err := h.DB.ExecContext(r.Context(), `UPDATE correction_rules SET
 		right_text = COALESCE($2, right_text),
 		match_mode = COALESCE($3, match_mode),
@@ -212,6 +257,10 @@ func (h *Handler) UpdateRule(w http.ResponseWriter, r *http.Request) {
 		updated_at = now()
 		WHERE id = $1`, id, rt, b.MatchMode, b.Action, b.Enabled)
 	if err != nil {
+		if isUniqueViolation(err) {
+			httperror.Write(w, r, httperror.Conflict("", "rule already exists"))
+			return
+		}
 		httperror.Write(w, r, httperror.Internal("update rule").Wrap(err))
 		return
 	}

@@ -72,6 +72,62 @@ func Ensure(ctx context.Context, db Querier) ([]string, error) {
 	return stmts, nil
 }
 
+// SimilarIndexName is the normalized GIN index on transcript_segments built by slot 0243's
+// maktaba_similar_index_statements() for Find Similar candidate narrowing.
+const SimilarIndexName = "transcript_segments_norm_tsv_idx"
+
+// EnsureSimilar makes the normalized transcript_segments GIN index if missing or invalid
+// (slot 0243's maktaba_similar_index_statements()), outside a transaction.
+func EnsureSimilar(ctx context.Context, db Querier) ([]string, error) {
+	return runIndexStatements(ctx, db, "public.maktaba_similar_index_statements()")
+}
+
+// SimilarReady reports whether transcript_segments_norm_tsv_idx exists, is valid, and ready.
+func SimilarReady(ctx context.Context, db Querier) (bool, error) {
+	var ok bool
+	err := db.QueryRowContext(ctx, `SELECT COALESCE((SELECT x.indisvalid AND x.indisready
+		FROM pg_index x WHERE x.indexrelid = to_regclass('public.`+SimilarIndexName+`')), false)`).Scan(&ok)
+	if err != nil {
+		return false, fmt.Errorf("similar index: %w", err)
+	}
+	return ok, nil
+}
+
+func runIndexStatements(ctx context.Context, db Querier, fn string) ([]string, error) {
+	var have bool
+	if err := db.QueryRowContext(ctx, `SELECT to_regprocedure($1) IS NOT NULL`, fn).Scan(&have); err != nil {
+		return nil, fmt.Errorf("search indexes: %w", err)
+	}
+	if !have {
+		return nil, nil
+	}
+	rows, err := db.QueryContext(ctx, `SELECT s FROM `+fn+` AS s`)
+	if err != nil {
+		return nil, fmt.Errorf("search indexes: %w", err)
+	}
+	var stmts []string
+	for rows.Next() {
+		var s string
+		if err := rows.Scan(&s); err != nil {
+			_ = rows.Close()
+			return nil, fmt.Errorf("search indexes: %w", err)
+		}
+		stmts = append(stmts, s)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, fmt.Errorf("search indexes: %w", err)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("search indexes: %w", err)
+	}
+	for i, s := range stmts {
+		if _, err := db.ExecContext(ctx, s); err != nil {
+			return stmts[:i], fmt.Errorf("search indexes: %s: %w", s, err)
+		}
+	}
+	return stmts, nil
+}
+
 // Ready reports whether both BM25 indexes are there and valid: keyword search ranks by them
 // only then (story 49.7), and by its lines before.
 func Ready(ctx context.Context, db Querier) (bool, error) {
@@ -113,6 +169,11 @@ func BuildOnce(ctx context.Context, db *sql.DB) (ran []string, locked bool, err 
 		return nil, true, fmt.Errorf("search indexes: %w", err)
 	}
 	ran, err = Ensure(ctx, conn)
+	if err != nil {
+		return ran, true, err
+	}
+	simRan, err := EnsureSimilar(ctx, conn)
+	ran = append(ran, simRan...)
 	return ran, true, err
 }
 

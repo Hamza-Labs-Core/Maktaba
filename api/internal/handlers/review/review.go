@@ -673,7 +673,8 @@ func (h *Handler) UndoEdit(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// UndoBatch implements POST /api/review/batches/{id}/undo: all or nothing.
+// UndoBatch implements POST /api/review/batches/{id}/undo: reverses live batch edits in
+// reverse batch_seq order and reports per-edit skips instead of failing the whole batch.
 func (h *Handler) UndoBatch(w http.ResponseWriter, r *http.Request) {
 	if _, ok := gate(w, r); !ok {
 		return
@@ -684,11 +685,11 @@ func (h *Handler) UndoBatch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.inTx(w, r, func(tx *sql.Tx) (any, error) {
-		n, err := transcript.UndoBatch(r.Context(), tx, id)
+		res, err := transcript.UndoBatch(r.Context(), tx, id)
 		if err != nil {
 			return nil, err
 		}
-		return map[string]any{"undone": n}, nil
+		return map[string]any{"undone": res.Undone, "skipped": res.Skipped}, nil
 	})
 }
 

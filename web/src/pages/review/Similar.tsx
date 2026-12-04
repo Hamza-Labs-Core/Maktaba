@@ -8,6 +8,12 @@ import { reviewApi, type CorrectionRule, type SimilarMatch } from "../../lib/rev
 import "../../styles/review.css";
 
 const ALL_MODES = ["exact", "folded", "fuzzy", "word_flags"] as const;
+const RULE_SCOPES: ReadonlyArray<CorrectionRule["scope"]> = [
+  "library",
+  "speaker",
+  "channel",
+  "global",
+];
 
 export function ReviewSimilar() {
   const { t } = useI18n();
@@ -18,8 +24,12 @@ export function ReviewSimilar() {
   const [replacement, setReplacement] = useState(params.get("to") ?? "");
   const [modes, setModes] = useState<string[]>([...ALL_MODES]);
   const [items, setItems] = useState<SimilarMatch[] | null>(null);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [selected, setSelected] = useState<Record<string, boolean>>({});
   const [saveRule, setSaveRule] = useState(false);
+  const [ruleScope, setRuleScope] = useState<CorrectionRule["scope"]>("library");
+  const [ruleScopeId, setRuleScopeId] = useState("");
+  const [ruleMatchMode, setRuleMatchMode] = useState<CorrectionRule["match_mode"]>("exact");
   const [ruleAction, setRuleAction] = useState<CorrectionRule["action"]>("suggest");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -34,7 +44,7 @@ export function ReviewSimilar() {
 
   const keyOf = (m: SimilarMatch) => `${m.transcript_id}:${m.segment_seq}:${m.char_start}`;
 
-  const search = async () => {
+  const search = async (cursor?: string) => {
     if (!query.trim()) return;
     setBusy(true);
     setError(null);
@@ -43,11 +53,20 @@ export function ReviewSimilar() {
         query: query.trim(),
         language: "ar",
         match_modes: modes,
+        cursor,
       });
-      setItems(res.items);
-      const next: Record<string, boolean> = {};
-      for (const it of res.items) next[keyOf(it)] = true;
-      setSelected(next);
+      setItems((prev) => (cursor && prev ? [...prev, ...res.items] : res.items));
+      setNextCursor(res.next_cursor ?? null);
+      setSelected((prev) => {
+        const next: Record<string, boolean> = cursor ? { ...prev } : {};
+        // Leave fuzzy (edit-distance 1) matches unchecked by default so different Arabic words
+        // (e.g. علمه / عمله) are never rewritten without explicit reviewer confirmation.
+        for (const it of res.items) next[keyOf(it)] = it.match_kind !== "fuzzy";
+        return next;
+      });
+      if (!cursor && res.items.length > 0 && !ruleScopeId) {
+        setRuleScopeId(res.items[0].library_id);
+      }
     } catch {
       setError(t("review.loadFailed"));
     } finally {
@@ -62,6 +81,10 @@ export function ReviewSimilar() {
     setBusy(true);
     setError(null);
     try {
+      const effectiveScopeId =
+        ruleScope === "global" ? undefined : ruleScopeId.trim() || chosen[0]?.library_id;
+      const effectiveMatchMode: CorrectionRule["match_mode"] =
+        ruleAction === "auto_apply" ? "exact" : ruleMatchMode;
       const res = await reviewApi.applySimilar({
         replacement: replacement.trim(),
         items: chosen.map((it) => ({
@@ -74,11 +97,12 @@ export function ReviewSimilar() {
         })),
         create_rule: saveRule
           ? {
-              scope: "global",
+              scope: ruleScope,
+              scope_id: effectiveScopeId,
               language: "ar",
               wrong: query.trim(),
               right_text: replacement.trim(),
-              match_mode: "folded",
+              match_mode: effectiveMatchMode,
               action: ruleAction,
             }
           : undefined,
@@ -114,6 +138,11 @@ export function ReviewSimilar() {
 
   const toggleMode = (m: string) =>
     setModes((prev) => (prev.includes(m) ? prev.filter((x) => x !== m) : [...prev, m]));
+
+  const onActionChange = (next: CorrectionRule["action"]) => {
+    setRuleAction(next);
+    if (next === "auto_apply") setRuleMatchMode("exact");
+  };
 
   return (
     <main className="mkt-review" aria-labelledby="similar-title">
@@ -164,13 +193,51 @@ export function ReviewSimilar() {
               {t("review.similar.saveRule")}
             </label>
             {saveRule && (
-              <select
-                value={ruleAction}
-                onChange={(e) => setRuleAction(e.target.value as CorrectionRule["action"])}
-              >
-                <option value="suggest">{t("review.rules.action.suggest")}</option>
-                <option value="auto_apply">{t("review.rules.action.auto_apply")}</option>
-              </select>
+              <>
+                <select
+                  aria-label={t("review.rules.scope")}
+                  value={ruleScope}
+                  onChange={(e) => {
+                    const next = e.target.value as CorrectionRule["scope"];
+                    setRuleScope(next);
+                    if (next === "library" && items.length > 0 && !ruleScopeId) {
+                      setRuleScopeId(items[0].library_id);
+                    }
+                  }}
+                >
+                  {RULE_SCOPES.map((s) => (
+                    <option key={s} value={s}>
+                      {t(`review.rules.scope.${s}`)}
+                    </option>
+                  ))}
+                </select>
+                {ruleScope !== "global" && (
+                  <input
+                    aria-label={t("review.rules.scopeId")}
+                    placeholder={t("review.rules.scopeId")}
+                    value={ruleScopeId}
+                    onChange={(e) => setRuleScopeId(e.target.value)}
+                  />
+                )}
+                <select
+                  aria-label={t("review.similar.modes")}
+                  value={ruleMatchMode}
+                  onChange={(e) => setRuleMatchMode(e.target.value as CorrectionRule["match_mode"])}
+                >
+                  <option value="exact">{t("review.similar.mode.exact")}</option>
+                  <option value="folded" disabled={ruleAction === "auto_apply"}>
+                    {t("review.similar.mode.folded")}
+                  </option>
+                </select>
+                <select
+                  aria-label={t("review.rules.actionLabel")}
+                  value={ruleAction}
+                  onChange={(e) => onActionChange(e.target.value as CorrectionRule["action"])}
+                >
+                  <option value="suggest">{t("review.rules.action.suggest")}</option>
+                  <option value="auto_apply">{t("review.rules.action.auto_apply")}</option>
+                </select>
+              </>
             )}
             <button
               type="button"
@@ -200,6 +267,11 @@ export function ReviewSimilar() {
               );
             })}
           </ul>
+          {nextCursor && (
+            <button type="button" disabled={busy} onClick={() => void search(nextCursor)}>
+              {t("review.similar.loadMore")}
+            </button>
+          )}
         </>
       )}
     </main>
