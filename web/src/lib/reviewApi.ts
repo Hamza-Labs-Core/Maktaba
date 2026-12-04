@@ -273,6 +273,42 @@ export interface VerifyEvalResult {
 export interface UndoEvalResult {
   status: "pending";
   undone_edit_id: string | null;
+  skipped_edit_undo?: string;
+}
+
+export interface SimilarMatch {
+  transcript_id: string;
+  video_id: string;
+  video_title: string;
+  library_id: string;
+  segment_seq: number;
+  char_start: number;
+  char_len: number;
+  matched_text: string;
+  context: string;
+  match_kind: "exact" | "folded" | "fuzzy" | "word_flag";
+  flag_id: string | null;
+  start_sec: number;
+  end_sec: number;
+  language: string;
+  direction: "rtl" | "ltr";
+  clip_url: string;
+}
+
+export interface CorrectionRule {
+  id: string;
+  scope: "global" | "library" | "channel" | "speaker";
+  scope_id: string | null;
+  language: string;
+  wrong: string;
+  wrong_key: string;
+  right_text: string;
+  match_mode: "exact" | "folded";
+  action: "suggest" | "auto_apply";
+  enabled: boolean;
+  hits: number;
+  created_at: string;
+  updated_at: string;
 }
 
 function qs(params: Record<string, string | number | boolean | undefined | null>): string {
@@ -309,7 +345,10 @@ export const reviewApi = {
     }
   ) => api.post<ResolveResult>(`/api/review/flags/${id}/resolve`, body),
   undoEdit: (id: string) => api.post<{ undone: number }>(`/api/review/edits/${id}/undo`),
-  undoBatch: (id: string) => api.post<{ undone: number }>(`/api/review/batches/${id}/undo`),
+  undoBatch: (id: string) =>
+    api.post<{ undone: number; skipped?: Array<{ edit_id: string; reason: string }> }>(
+      `/api/review/batches/${id}/undo`
+    ),
   summary: () => api.get<Summary>("/api/review/summary"),
   history: (videoId: string) =>
     api.get<{ items: EditRow[] }>(`/api/videos/${videoId}/transcript/edits`),
@@ -373,6 +412,67 @@ export const reviewApi = {
     api.post<UndoEvalResult>(
       `/api/review/eval-sets/${encodeURIComponent(setId)}/items/${encodeURIComponent(itemId)}/undo`
     ),
+  searchSimilar: (body: {
+    query: string;
+    language?: string;
+    match_modes?: string[];
+    library_id?: string;
+    limit?: number;
+    cursor?: string;
+  }) =>
+    api.post<{ items: SimilarMatch[]; total: number; next_cursor?: string | null }>(
+      "/api/review/similar/search",
+      body
+    ),
+  applySimilar: (body: {
+    replacement: string;
+    items: Array<{
+      transcript_id: string;
+      segment_seq: number;
+      char_start: number;
+      char_len: number;
+      before: string;
+      flag_id?: string | null;
+    }>;
+    create_rule?: {
+      scope: CorrectionRule["scope"];
+      scope_id?: string;
+      language?: string;
+      wrong: string;
+      right_text: string;
+      match_mode?: CorrectionRule["match_mode"];
+      action?: CorrectionRule["action"];
+    };
+  }) =>
+    api.post<{
+      batch_id: string;
+      applied: number;
+      skipped_stale: number;
+      failed?: number;
+      rule_id: string | null;
+    }>("/api/review/similar/apply", body),
+  rules: (f: { scope?: string; language?: string; q?: string; enabled?: string } = {}) =>
+    api.get<{ items: CorrectionRule[] }>(`/api/review/rules${qs(f)}`),
+  createRule: (body: {
+    scope: CorrectionRule["scope"];
+    scope_id?: string;
+    language: string;
+    wrong: string;
+    right_text: string;
+    match_mode?: CorrectionRule["match_mode"];
+    action?: CorrectionRule["action"];
+  }) => api.post<{ id: string; wrong_key: string }>("/api/review/rules", body),
+  updateRule: (
+    id: string,
+    body: {
+      right_text?: string;
+      match_mode?: CorrectionRule["match_mode"];
+      action?: CorrectionRule["action"];
+      enabled?: boolean;
+    }
+  ) => api.put<{ id: string }>(`/api/review/rules/${encodeURIComponent(id)}`, body),
+  deleteRule: (id: string) =>
+    api.delete<{ deleted: string }>(`/api/review/rules/${encodeURIComponent(id)}`),
 };
 
 /** A code the server sent that this build does not know reads as unknown, never a crash. */

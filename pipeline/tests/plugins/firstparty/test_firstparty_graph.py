@@ -142,6 +142,13 @@ def test_the_roles_of_a_plugin_grant_only_its_tables() -> None:
     assert "ARRAY['fp_toy_out']" in sql and "ARRAY['app_settings', 'videos']" in sql
     assert "REVOKE ALL ON ALL TABLES IN SCHEMA public FROM maktaba_fp_toy" in sql
 
+    tr_sql = roles.role_sql(
+        tomllib.loads((ROOT / "plugins/first-party/transcription/manifest.toml").read_text())
+    )
+    assert "'speakers'" in tr_sql
+    assert "GRANT SELECT, UPDATE ON correction_rules TO maktaba_fp_transcription" in tr_sql
+    assert "'correction_rules'" not in tr_sql.split("GRANT SELECT, INSERT, UPDATE, DELETE")[0]
+
 
 def test_parity_toml_refuses_unknown_keys() -> None:
     from maktaba_plugin_sdk.parity import ParityConfig, ParityError

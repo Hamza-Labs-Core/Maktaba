@@ -225,3 +225,66 @@ func TestEvalSetValidationFrozenAndRetranscription(t *testing.T) {
 		}
 	}
 }
+
+func TestUndoEvalItemResetsPendingOnNotActiveAndChangedSince(t *testing.T) {
+	f := newPG(t,
+		tt.Sentence{Start: 1.0, Text: "قال الشيخ رحمه الله", WithWords: true},
+		tt.Sentence{Start: 6.0, Text: "الحمد لله رب العالمين", WithWords: true},
+	)
+	admin := f.w.AdminID
+
+	var created struct {
+		ID string `json:"id"`
+	}
+	f.json(f.do(http.MethodPost, "/api/review/eval-sets",
+		fmt.Sprintf(`{"name":"ar-undo-skip","items":[{"video_id":%q,"transcript_id":%q,"segment_seq":0},{"video_id":%q,"transcript_id":%q,"segment_seq":1}]}`,
+			f.w.VideoID, f.w.TranscriptID, f.w.VideoID, f.w.TranscriptID), admin), http.StatusCreated, &created)
+
+	var list struct {
+		Items []EvalItemRow `json:"items"`
+	}
+	f.json(f.do(http.MethodGet, "/api/review/eval-sets/"+created.ID+"/items", "", admin), http.StatusOK, &list)
+	item0, item1 := list.Items[0].ID, list.Items[1].ID
+
+	// Verify both items with transcript edits.
+	f.json(f.do(http.MethodPost, "/api/review/eval-sets/"+created.ID+"/items/"+item0+"/verify",
+		`{"action":"verify","text":"قال الإمام رحمه الله","before":"قال الشيخ رحمه الله"}`, admin), http.StatusOK, nil)
+	f.json(f.do(http.MethodPost, "/api/review/eval-sets/"+created.ID+"/items/"+item1+"/verify",
+		`{"action":"verify","text":"الحمد لله رب السماوات","before":"الحمد لله رب العالمين"}`, admin), http.StatusOK, nil)
+
+	// 1. Apply a later edit to segment 1 so Undo returns ErrChangedSince -> item 1 still resets to pending.
+	f.json(f.do(http.MethodPost, "/api/review/similar/apply", fmt.Sprintf(`{"replacement":"الأرض","items":[
+		{"transcript_id":%q,"segment_seq":1,"char_start":13,"char_len":8,"before":"السماوات"}
+	]}`, f.w.TranscriptID), admin), http.StatusOK, nil)
+
+	var undo1 struct {
+		Status          string  `json:"status"`
+		UndoneEditID    *string `json:"undone_edit_id"`
+		SkippedEditUndo string  `json:"skipped_edit_undo"`
+	}
+	f.json(f.do(http.MethodPost, "/api/review/eval-sets/"+created.ID+"/items/"+item1+"/undo", "", admin), http.StatusOK, &undo1)
+	if undo1.Status != "pending" || undo1.UndoneEditID != nil || undo1.SkippedEditUndo != "changed_since" {
+		t.Fatalf("undo after changed_since = %+v, want pending + skipped_edit_undo=changed_since", undo1)
+	}
+
+	// 2. Re-transcribe (supersede the old transcript so Undo returns ErrNotActive) -> item 0 resets to pending.
+	if _, err := f.db.Exec(`UPDATE transcripts SET is_active = false WHERE id = $1`, f.w.TranscriptID); err != nil {
+		t.Fatal(err)
+	}
+	var undo0 struct {
+		Status          string  `json:"status"`
+		UndoneEditID    *string `json:"undone_edit_id"`
+		SkippedEditUndo string  `json:"skipped_edit_undo"`
+	}
+	f.json(f.do(http.MethodPost, "/api/review/eval-sets/"+created.ID+"/items/"+item0+"/undo", "", admin), http.StatusOK, &undo0)
+	if undo0.Status != "pending" || undo0.UndoneEditID != nil || undo0.SkippedEditUndo != "not_active" {
+		t.Fatalf("undo after re-transcription = %+v, want pending + skipped_edit_undo=not_active", undo0)
+	}
+
+	f.json(f.do(http.MethodGet, "/api/review/eval-sets/"+created.ID+"/items", "", admin), http.StatusOK, &list)
+	for _, it := range list.Items {
+		if it.Status != "pending" || it.RefText != nil {
+			t.Fatalf("eval item %s not reset to pending: %+v", it.ID, it)
+		}
+	}
+}

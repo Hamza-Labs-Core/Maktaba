@@ -13,7 +13,7 @@
   ],
   "counts": {
     "diagram": 14,
-    "endpoint": 295,
+    "endpoint": 301,
     "entity": 42,
     "epic": 61,
     "feature": 3,
@@ -15190,6 +15190,176 @@
         "lang": "ar",
         "source": {
           "content": "7dd30758d3d72fc3"
+        }
+      }
+    },
+    {
+      "id": "ep-post-review-similar-search",
+      "type": "endpoint",
+      "title": "POST /review/similar/search",
+      "content": "البحث عن مواضع متشابهة في النصوص عبر المكتبات (للمسؤول)",
+      "tags": [
+        "api",
+        "Review",
+        "post"
+      ],
+      "related": [
+        "story-61.3"
+      ],
+      "files": {
+        "openapi": "shared/api/openapi.yaml"
+      },
+      "metadata": {
+        "method": "POST",
+        "path": "/review/similar/search",
+        "tag": "Review",
+        "operationId": "searchSimilarTranscriptSpans"
+      },
+      "i18n": {
+        "lang": "ar",
+        "source": {
+          "content": "e4500626ec0ec157"
+        }
+      }
+    },
+    {
+      "id": "ep-post-review-similar-apply",
+      "type": "endpoint",
+      "title": "POST /review/similar/apply",
+      "content": "تطبيق تصحيح جماعي على المواضع المتشابهة (للمسؤول)",
+      "tags": [
+        "api",
+        "Review",
+        "post"
+      ],
+      "related": [
+        "story-61.3"
+      ],
+      "files": {
+        "openapi": "shared/api/openapi.yaml"
+      },
+      "metadata": {
+        "method": "POST",
+        "path": "/review/similar/apply",
+        "tag": "Review",
+        "operationId": "applySimilarTranscriptSpans"
+      },
+      "i18n": {
+        "lang": "ar",
+        "source": {
+          "content": "4bd505ad2bd433cf"
+        }
+      }
+    },
+    {
+      "id": "ep-get-review-rules",
+      "type": "endpoint",
+      "title": "GET /review/rules",
+      "content": "سرد قواعد التصحيح المتعلّمة (للمسؤول)",
+      "tags": [
+        "api",
+        "Review",
+        "get"
+      ],
+      "related": [
+        "story-61.3"
+      ],
+      "files": {
+        "openapi": "shared/api/openapi.yaml"
+      },
+      "metadata": {
+        "method": "GET",
+        "path": "/review/rules",
+        "tag": "Review",
+        "operationId": "listCorrectionRules"
+      },
+      "i18n": {
+        "lang": "ar",
+        "source": {
+          "content": "a5fb0a6758f71ce6"
+        }
+      }
+    },
+    {
+      "id": "ep-post-review-rules",
+      "type": "endpoint",
+      "title": "POST /review/rules",
+      "content": "إنشاء قاعدة تصحيح متعلّمة (للمسؤول)",
+      "tags": [
+        "api",
+        "Review",
+        "post"
+      ],
+      "related": [
+        "story-61.3"
+      ],
+      "files": {
+        "openapi": "shared/api/openapi.yaml"
+      },
+      "metadata": {
+        "method": "POST",
+        "path": "/review/rules",
+        "tag": "Review",
+        "operationId": "createCorrectionRule"
+      },
+      "i18n": {
+        "lang": "ar",
+        "source": {
+          "content": "df21365db34d9c9e"
+        }
+      }
+    },
+    {
+      "id": "ep-put-review-rules-id",
+      "type": "endpoint",
+      "title": "PUT /review/rules/{id}",
+      "content": "تحديث قاعدة تصحيح متعلّمة (للمسؤول)",
+      "tags": [
+        "api",
+        "Review",
+        "put"
+      ],
+      "related": [],
+      "files": {
+        "openapi": "shared/api/openapi.yaml"
+      },
+      "metadata": {
+        "method": "PUT",
+        "path": "/review/rules/{id}",
+        "tag": "Review",
+        "operationId": "updateCorrectionRule"
+      },
+      "i18n": {
+        "lang": "ar",
+        "source": {
+          "content": "9d3efc17cbe2d657"
+        }
+      }
+    },
+    {
+      "id": "ep-delete-review-rules-id",
+      "type": "endpoint",
+      "title": "DELETE /review/rules/{id}",
+      "content": "حذف قاعدة تصحيح متعلّمة (للمسؤول)",
+      "tags": [
+        "api",
+        "Review",
+        "delete"
+      ],
+      "related": [],
+      "files": {
+        "openapi": "shared/api/openapi.yaml"
+      },
+      "metadata": {
+        "method": "DELETE",
+        "path": "/review/rules/{id}",
+        "tag": "Review",
+        "operationId": "deleteCorrectionRule"
+      },
+      "i18n": {
+        "lang": "ar",
+        "source": {
+          "content": "aa2b7f855cf5243f"
         }
       }
     },

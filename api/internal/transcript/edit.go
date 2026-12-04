@@ -42,6 +42,7 @@ type Edit struct {
 	FlagID       string // the flag it resolves ("" for none)
 	UserID       string
 	BatchID      string // a bulk fix's batch ("" for none)
+	BatchSeq     int    // monotonic sequence within BatchID (auto-assigned when 0 and BatchID != "")
 }
 
 // Result is what an edit wrote.
@@ -208,12 +209,20 @@ func ApplyEdit(ctx context.Context, tx *sql.Tx, e Edit) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
+	batchSeq := e.BatchSeq
+	if e.BatchID != "" && batchSeq == 0 {
+		if err := tx.QueryRowContext(ctx,
+			`SELECT COALESCE(MAX(batch_seq), 0) + 1 FROM transcript_edits WHERE batch_id = $1`,
+			e.BatchID).Scan(&batchSeq); err != nil {
+			return Result{}, err
+		}
+	}
 	id := uuid.NewString()
 	if _, err := tx.ExecContext(ctx, `INSERT INTO transcript_edits
-		(id, transcript_id, segment_seq, char_start, char_len, before, after, flag_id, user_id, batch_id)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+		(id, transcript_id, segment_seq, char_start, char_len, before, after, flag_id, user_id, batch_id, batch_seq)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
 		id, e.TranscriptID, e.SegmentSeq, e.CharStart, e.CharLen, e.Before, e.After,
-		nullable(e.FlagID), nullable(e.UserID), nullable(e.BatchID)); err != nil {
+		nullable(e.FlagID), nullable(e.UserID), nullable(e.BatchID), batchSeq); err != nil {
 		return Result{}, err
 	}
 	return Result{EditID: id, VideoID: s.videoID, Text: text}, nil
@@ -251,7 +260,8 @@ func Undo(ctx context.Context, tx *sql.Tx, editID string) error {
 	var later bool
 	if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM transcript_edits l, transcript_edits e
 		WHERE e.id = $1 AND l.transcript_id = e.transcript_id AND l.segment_seq = e.segment_seq
-		  AND l.undone_at IS NULL AND l.id <> e.id AND (l.created_at, l.id::text) > (e.created_at, e.id::text)
+		  AND l.undone_at IS NULL AND l.id <> e.id
+		  AND (l.created_at, l.batch_seq, l.id::text) > (e.created_at, e.batch_seq, e.id::text)
 		  AND l.char_start < e.char_start + GREATEST($2, 1) AND l.char_start + GREATEST(l.char_len, 1) > e.char_start)`,
 		editID, n).Scan(&later); err != nil {
 		return err
@@ -283,38 +293,75 @@ type BatchError struct {
 func (e *BatchError) Error() string { return fmt.Sprintf("edit %s: %v", e.EditID, e.Err) }
 func (e *BatchError) Unwrap() error { return e.Err }
 
-// UndoBatch reverses every live edit of a bulk fix, newest first; all or nothing (the
-// caller rolls tx back on an error, which names the edit). Flags the batch resolved
-// without an edit (accept, name, dictionary) are opened again too.
-func UndoBatch(ctx context.Context, tx *sql.Tx, batchID string) (int, error) {
+// SkippedEdit names one edit of a batch that could not be undone (e.g. a later edit
+// touched the span or the transcript was superseded) while the rest of the batch proceeded.
+type SkippedEdit struct {
+	EditID string `json:"edit_id"`
+	Reason string `json:"reason"`
+}
+
+// BatchUndoResult summarizes UndoBatch: how many edits/flags were undone and any edits
+// skipped with their reason.
+type BatchUndoResult struct {
+	Undone  int
+	Skipped []SkippedEdit
+}
+
+// UndoBatch reverses every live edit of a bulk fix in reverse application order
+// (batch_seq DESC, created_at DESC, id DESC). An edit that can no longer be undone
+// (ErrChangedSince, ErrNotActive, ErrStale, ErrUndone, ErrNotFound) is rolled back to its
+// own savepoint and reported in Skipped rather than failing the entire batch. Flags the
+// batch resolved without an edit (accept, name, dictionary) are opened again too.
+func UndoBatch(ctx context.Context, tx *sql.Tx, batchID string) (BatchUndoResult, error) {
 	rows, err := tx.QueryContext(ctx, `SELECT id::text FROM transcript_edits
-		WHERE batch_id = $1 AND undone_at IS NULL ORDER BY created_at DESC, id DESC`, batchID)
+		WHERE batch_id = $1 AND undone_at IS NULL
+		ORDER BY batch_seq DESC, created_at DESC, id DESC`, batchID)
 	if err != nil {
-		return 0, err
+		return BatchUndoResult{}, err
 	}
 	var ids []string
 	for rows.Next() {
 		var id string
 		if err := rows.Scan(&id); err != nil {
 			_ = rows.Close()
-			return 0, err
+			return BatchUndoResult{}, err
 		}
 		ids = append(ids, id)
 	}
 	if err := rows.Close(); err != nil {
-		return 0, err
+		return BatchUndoResult{}, err
 	}
-	for _, id := range ids {
-		if err := Undo(ctx, tx, id); err != nil {
-			return 0, &BatchError{EditID: id, Err: err}
+	out := BatchUndoResult{Skipped: []SkippedEdit{}}
+	for i, id := range ids {
+		sp := fmt.Sprintf("sp_undo_batch_%d", i)
+		if _, err := tx.ExecContext(ctx, "SAVEPOINT "+sp); err != nil {
+			return BatchUndoResult{}, err
 		}
+		err := Undo(ctx, tx, id)
+		if err != nil {
+			if errors.Is(err, ErrChangedSince) || errors.Is(err, ErrNotActive) ||
+				errors.Is(err, ErrStale) || errors.Is(err, ErrUndone) || errors.Is(err, ErrNotFound) {
+				if _, rbErr := tx.ExecContext(ctx, "ROLLBACK TO SAVEPOINT "+sp); rbErr != nil {
+					return BatchUndoResult{}, rbErr
+				}
+				_, _ = tx.ExecContext(ctx, "RELEASE SAVEPOINT "+sp)
+				out.Skipped = append(out.Skipped, SkippedEdit{EditID: id, Reason: err.Error()})
+				continue
+			}
+			return BatchUndoResult{}, &BatchError{EditID: id, Err: err}
+		}
+		if _, err := tx.ExecContext(ctx, "RELEASE SAVEPOINT "+sp); err != nil {
+			return BatchUndoResult{}, err
+		}
+		out.Undone++
 	}
 	res, err := tx.ExecContext(ctx, `UPDATE word_flags SET status = 'open', resolution = NULL,
 		resolved_by = NULL, resolved_at = NULL, scores = scores - 'batch'
 		WHERE scores ->> 'batch' = $1 AND status IN ('accepted', 'name', 'dictionary', 'skipped')`, batchID)
 	if err != nil {
-		return 0, err
+		return BatchUndoResult{}, err
 	}
 	reopened, _ := res.RowsAffected()
-	return len(ids) + int(reopened), nil
+	out.Undone += int(reopened)
+	return out, nil
 }

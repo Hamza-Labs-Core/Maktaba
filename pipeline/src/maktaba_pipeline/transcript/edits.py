@@ -17,6 +17,7 @@ stores it:
 
 from __future__ import annotations
 
+import unicodedata
 from dataclasses import dataclass
 from typing import Any
 from uuid import uuid4
@@ -58,9 +59,23 @@ def _word_runs(text: str) -> list[tuple[int, int]]:
     return out
 
 
+def _is_edge_punct(ch: str) -> bool:
+    return unicodedata.category(ch)[0] in ("P", "S")
+
+
+def trim_punct(text: str, a: int, b: int) -> tuple[int, int]:
+    """Trim leading and trailing punctuation/symbols from ``text[a:b]``, preserving
+    letters, digits, internal spaces, and combining marks (Arabic harakat)."""
+    while a < b and _is_edge_punct(text[a]):
+        a += 1
+    while b > a and _is_edge_punct(text[b - 1]):
+        b -= 1
+    return a, b
+
+
 def find_spans(text: str, wanted: str) -> list[tuple[int, int]]:
     """Every run of whole words of ``text`` whose folded spelling equals ``wanted``'s,
-    as (char_start, char_len) code points."""
+    as (char_start, char_len) code points, excluding surrounding punctuation."""
     key = _fkey(wanted)
     n = max(1, len(wanted.split()))
     if not key:
@@ -69,8 +84,9 @@ def find_spans(text: str, wanted: str) -> list[tuple[int, int]]:
     out: list[tuple[int, int]] = []
     for i in range(len(runs) - n + 1):
         a, b = runs[i][0], runs[i + n - 1][1]
-        if _fkey(text[a:b]) == key:
-            out.append((a, b - a))
+        ca, cb = trim_punct(text, a, b)
+        if ca < cb and _fkey(text[ca:cb]) == key:
+            out.append((ca, cb - ca))
     return out
 
 
@@ -115,11 +131,12 @@ async def carry_over(db: Any, old_tid: Any, new_tid: Any) -> Carried:
     done = Carried()
     edits = list(
         await db.fetch(
-            "SELECT e.id, e.segment_seq, e.before, e.after, e.user_id, s.start_sec"
+            "SELECT e.id, e.segment_seq, e.before, e.after, e.user_id, e.batch_id,"
+            " e.batch_seq, s.start_sec"
             " FROM transcript_edits e JOIN transcript_segments s"
             "   ON s.transcript_id = e.transcript_id AND s.seq = e.segment_seq"
             " WHERE e.transcript_id = $1 AND e.undone_at IS NULL"
-            " ORDER BY e.created_at, e.id",
+            " ORDER BY e.created_at, e.batch_seq, e.id",
             uid(old_tid),
         )
     )
@@ -158,8 +175,8 @@ async def carry_over(db: Any, old_tid: Any, new_tid: Any) -> Carried:
             )
             await db.execute(
                 "INSERT INTO transcript_edits (id, transcript_id, segment_seq, char_start,"
-                " char_len, before, after, user_id, carried_from)"
-                " VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
+                " char_len, before, after, user_id, batch_id, batch_seq, carried_from)"
+                " VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)",
                 uid(uuid4()),
                 uid(new_tid),
                 r["seq"],
@@ -168,6 +185,8 @@ async def carry_over(db: Any, old_tid: Any, new_tid: Any) -> Carried:
                 str(r["text"])[cs : cs + cl],
                 after,
                 uid(e["user_id"]) if e["user_id"] else None,
+                uid(e["batch_id"]) if e["batch_id"] else None,
+                int(e["batch_seq"] or 0),
                 uid(e["id"]),
             )
             await db.execute(

@@ -76,6 +76,12 @@ func (h *Handler) Mount(r chi.Router) {
 	r.Get("/api/review/eval-sets/{id}/items", h.ListEvalItems)
 	r.Post("/api/review/eval-sets/{id}/items/{itemId}/verify", h.VerifyEvalItem)
 	r.Post("/api/review/eval-sets/{id}/items/{itemId}/undo", h.UndoEvalItem)
+	r.Post("/api/review/similar/search", h.SearchSimilar)
+	r.Post("/api/review/similar/apply", h.ApplySimilar)
+	r.Get("/api/review/rules", h.ListRules)
+	r.Post("/api/review/rules", h.CreateRule)
+	r.Put("/api/review/rules/{id}", h.UpdateRule)
+	r.Delete("/api/review/rules/{id}", h.DeleteRule)
 	r.Get("/api/libraries/{id}/word-review", h.GetSettings)
 	r.Put("/api/libraries/{id}/word-review", h.PutSettings)
 	r.Get("/api/language-packs", h.LanguagePacks)
@@ -99,6 +105,9 @@ var Routes = []struct{ Method, Path string }{
 	{"GET", "/api/review/eval-sets"}, {"POST", "/api/review/eval-sets"},
 	{"GET", "/api/review/eval-sets/{id}/items"}, {"POST", "/api/review/eval-sets/{id}/items/{itemId}/verify"},
 	{"POST", "/api/review/eval-sets/{id}/items/{itemId}/undo"},
+	{"POST", "/api/review/similar/search"}, {"POST", "/api/review/similar/apply"},
+	{"GET", "/api/review/rules"}, {"POST", "/api/review/rules"},
+	{"PUT", "/api/review/rules/{id}"}, {"DELETE", "/api/review/rules/{id}"},
 	{"GET", "/api/libraries/{id}/word-review"}, {"PUT", "/api/libraries/{id}/word-review"},
 	{"GET", "/api/language-packs"},
 	{"GET", "/api/vocabulary"}, {"POST", "/api/vocabulary"}, {"PUT", "/api/vocabulary/{id}"},
@@ -664,7 +673,8 @@ func (h *Handler) UndoEdit(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// UndoBatch implements POST /api/review/batches/{id}/undo: all or nothing.
+// UndoBatch implements POST /api/review/batches/{id}/undo: reverses live batch edits in
+// reverse batch_seq order and reports per-edit skips instead of failing the whole batch.
 func (h *Handler) UndoBatch(w http.ResponseWriter, r *http.Request) {
 	if _, ok := gate(w, r); !ok {
 		return
@@ -675,11 +685,11 @@ func (h *Handler) UndoBatch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.inTx(w, r, func(tx *sql.Tx) (any, error) {
-		n, err := transcript.UndoBatch(r.Context(), tx, id)
+		res, err := transcript.UndoBatch(r.Context(), tx, id)
 		if err != nil {
 			return nil, err
 		}
-		return map[string]any{"undone": n}, nil
+		return map[string]any{"undone": res.Undone, "skipped": res.Skipped}, nil
 	})
 }
 

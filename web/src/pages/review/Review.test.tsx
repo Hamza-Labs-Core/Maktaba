@@ -169,5 +169,13 @@ describe("Review", () => {
       "href",
       "/review/studio"
     );
+    expect(screen.getByRole("link", { name: "Find similar" })).toHaveAttribute(
+      "href",
+      "/review/similar"
+    );
+    expect(screen.getByRole("link", { name: "Correction rules" })).toHaveAttribute(
+      "href",
+      "/review/rules"
+    );
   });
 });

@@ -19,7 +19,9 @@ const PairsToWord = 3
 // Key folds a word the way the packs' keys do for the languages the API can tell apart
 // (the pipeline's packs hold the exact rules; a flag carries its pack's own key, and this
 // is only for words a person typed): NFC, harakat, tatweel and bidi marks removed, the
-// Arabic letter variants unified, lower case.
+// Arabic letter variants unified, lower case. Preserves internal punctuation (such as
+// hyphens and apostrophes in English terms) so existing vocabulary and vocab_pairs keys
+// remain backward-compatible.
 func Key(s string) string {
 	s = norm.NFC.String(s)
 	var b strings.Builder
@@ -45,6 +47,46 @@ func Key(s string) string {
 		}
 		if r >= '٠' && r <= '٩' {
 			r = '0' + (r - '٠')
+		}
+		b.WriteRune(unicode.ToLower(r))
+	}
+	return b.String()
+}
+
+// FoldKey folds a word or phrase identically to Python's maktaba_pipeline.text.arabic.fold
+// (without spaces): NFKC, harakat/tatweel/bidi marks removed, Arabic-Indic and Persian
+// digits mapped to ASCII, punctuation/non-word characters stripped, Arabic letter variants
+// unified, and lowercased. Used by Find Similar and correction_rules, and held in lock-step
+// with Python by shared/testdata/review_fold.json.
+func FoldKey(s string) string {
+	s = norm.NFKC.String(s)
+	var b strings.Builder
+	for _, r := range s {
+		switch {
+		case r >= 0x064B && r <= 0x065F, r == 0x0670, r >= 0x06D6 && r <= 0x06ED, r == 0x0640,
+			r >= 0x200C && r <= 0x200F, r >= 0x202A && r <= 0x202E, r >= 0x2066 && r <= 0x2069:
+			continue
+		}
+		switch {
+		case r >= '٠' && r <= '٩':
+			r = '0' + (r - '٠')
+		case r >= '۰' && r <= '۹':
+			r = '0' + (r - '۰')
+		}
+		if !unicode.IsLetter(r) && !unicode.IsNumber(r) {
+			continue
+		}
+		switch r {
+		case 'أ', 'إ', 'آ', 'ٱ':
+			r = 'ا'
+		case 'ة':
+			r = 'ه'
+		case 'ى', 'ئ', 'ی':
+			r = 'ي'
+		case 'ؤ':
+			r = 'و'
+		case 'ک':
+			r = 'ك'
 		}
 		b.WriteRune(unicode.ToLower(r))
 	}
