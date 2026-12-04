@@ -75,6 +75,40 @@ func TestClipCutsTheTrackAndWindowOnce(t *testing.T) {
 	}
 }
 
+func TestClipAllows30sSegmentMode(t *testing.T) {
+	dir := t.TempDir()
+	media := filepath.Join(dir, "v.mp4")
+	if err := os.WriteFile(media, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	vid := uuid.New()
+	var runs [][]string
+	h := &ClipHandler{
+		Probe:    clipProbe{&probe.Row{VideoID: vid, Path: media, DurationSec: 120}},
+		CacheDir: filepath.Join(dir, "clips"),
+		Run: func(_ context.Context, args []string, out string) error {
+			runs = append(runs, args)
+			return os.WriteFile(out, []byte("audio"), 0o644)
+		},
+	}
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, clipReq(vid, "track=0&start=10&end=35&mode=segment", ""))
+	if rec.Code != 200 {
+		t.Fatalf("segment mode 25s: %d %s", rec.Code, rec.Body.String())
+	}
+	if !strings.Contains(strings.Join(runs[0], " "), "-t 25.00") {
+		t.Fatalf("expected 25.00s duration, got %v", runs[0])
+	}
+	rec2 := httptest.NewRecorder()
+	h.ServeHTTP(rec2, clipReq(vid, "track=0&start=10&end=60&mode=segment", ""))
+	if rec2.Code != 200 {
+		t.Fatalf("segment mode capped 30s: %d %s", rec2.Code, rec2.Body.String())
+	}
+	if !strings.Contains(strings.Join(runs[1], " "), "-t 30.00") {
+		t.Fatalf("expected 30.00s cap, got %v", runs[1])
+	}
+}
+
 func TestClipOfAMissingVideoIsMediaMissing(t *testing.T) {
 	vid := uuid.New()
 	for _, h := range []*ClipHandler{

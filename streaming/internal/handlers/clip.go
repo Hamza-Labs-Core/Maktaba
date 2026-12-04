@@ -36,8 +36,11 @@ import (
 	"github.com/Hamza-Labs-Core/Maktaba/streaming/internal/probe"
 )
 
-// MaxClipSec is the longest clip a review asks for.
+// MaxClipSec is the longest clip a word review asks for.
 const MaxClipSec = 12.0
+
+// MaxSegmentClipSec is the longest clip a segment studio asks for (Epic 61, story 61.02).
+const MaxSegmentClipSec = 30.0
 
 // DefaultClipCacheBytes is the clip cache's size (500 MB).
 const DefaultClipCacheBytes = 500 << 20
@@ -121,8 +124,12 @@ func (h *ClipHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if end <= start {
 		end = start + 1
 	}
-	if end-start > MaxClipSec {
-		end = start + MaxClipSec
+	maxSec := MaxClipSec
+	if r.URL.Query().Get("mode") == "segment" {
+		maxSec = MaxSegmentClipSec
+	}
+	if end-start > maxSec {
+		end = start + maxSec
 	}
 	webm := strings.Contains(r.Header.Get("Accept"), "audio/webm")
 	ext, ctype := "m4a", "audio/mp4"

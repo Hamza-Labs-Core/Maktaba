@@ -223,6 +223,51 @@ export interface Vocab {
   created_at: string;
 }
 
+export interface EvalSet {
+  id: string;
+  name: string;
+  kind: "asr" | "retrieval";
+  language: string;
+  status: "draft" | "active" | "frozen";
+  total_items: number;
+  verified_items: number;
+  skipped_items: number;
+  pending_items: number;
+  total_sec: number;
+  verified_sec: number;
+  created_at: string;
+  frozen_at: string | null;
+}
+
+export interface EvalItem {
+  id: string;
+  eval_set_id: string;
+  video_id: string;
+  video_title: string;
+  transcript_id: string;
+  segment_seq: number;
+  start_sec: number;
+  end_sec: number;
+  speaker_id: string | null;
+  library_id: string;
+  language: string;
+  direction: "rtl" | "ltr";
+  original_text: string;
+  current_text: string;
+  ref_text: string | null;
+  before: string;
+  after: string;
+  status: "pending" | "verified" | "skipped";
+  edit_count: number;
+  verified_at: string | null;
+}
+
+export interface VerifyEvalResult {
+  status: "verified" | "skipped";
+  edit_id: string | null;
+  text: string;
+}
+
 function qs(params: Record<string, string | number | boolean | undefined | null>): string {
   const q = new URLSearchParams();
   for (const [k, v] of Object.entries(params))
@@ -299,6 +344,24 @@ export const reviewApi = {
   vocabExportUrl: () => apiUrl("/api/vocabulary/export"),
   correctionsExportUrl: (library?: string) =>
     apiUrl(`/api/review/corrections/export${qs({ library })}`),
+  segmentClip: (videoId: string, seq: number, range?: { start?: number; end?: number }) =>
+    api.get<Clip>(
+      `/api/videos/${encodeURIComponent(videoId)}/transcript/segments/${seq}/clip${qs(range ?? {})}`
+    ),
+  evalSets: () => api.get<{ items: EvalSet[] }>("/api/review/eval-sets"),
+  evalItems: (setId: string, f: { status?: string; limit?: number } = {}) =>
+    api.get<{ items: EvalItem[] }>(
+      `/api/review/eval-sets/${encodeURIComponent(setId)}/items${qs(f)}`
+    ),
+  verifyEvalItem: (
+    setId: string,
+    itemId: string,
+    body: { action: "verify" | "skip"; text?: string; before?: string }
+  ) =>
+    api.post<VerifyEvalResult>(
+      `/api/review/eval-sets/${encodeURIComponent(setId)}/items/${encodeURIComponent(itemId)}/verify`,
+      body
+    ),
 };
 
 /** A code the server sent that this build does not know reads as unknown, never a crash. */

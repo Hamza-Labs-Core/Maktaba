@@ -70,6 +70,11 @@ func (h *Handler) Mount(r chi.Router) {
 	r.Get("/api/review/corrections/export", h.ExportCorrections)
 	r.Get("/api/videos/{id}/transcript/edits", h.History)
 	r.Post("/api/videos/{id}/transcript/words", h.FixWord)
+	r.Get("/api/videos/{id}/transcript/segments/{seq}/clip", h.SegmentClip)
+	r.Get("/api/review/eval-sets", h.ListEvalSets)
+	r.Post("/api/review/eval-sets", h.CreateEvalSet)
+	r.Get("/api/review/eval-sets/{id}/items", h.ListEvalItems)
+	r.Post("/api/review/eval-sets/{id}/items/{itemId}/verify", h.VerifyEvalItem)
 	r.Get("/api/libraries/{id}/word-review", h.GetSettings)
 	r.Put("/api/libraries/{id}/word-review", h.PutSettings)
 	r.Get("/api/language-packs", h.LanguagePacks)
@@ -89,6 +94,9 @@ var Routes = []struct{ Method, Path string }{
 	{"POST", "/api/review/edits/{id}/undo"}, {"POST", "/api/review/batches/{id}/undo"},
 	{"GET", "/api/review/summary"}, {"GET", "/api/review/corrections/export"},
 	{"GET", "/api/videos/{id}/transcript/edits"}, {"POST", "/api/videos/{id}/transcript/words"},
+	{"GET", "/api/videos/{id}/transcript/segments/{seq}/clip"},
+	{"GET", "/api/review/eval-sets"}, {"POST", "/api/review/eval-sets"},
+	{"GET", "/api/review/eval-sets/{id}/items"}, {"POST", "/api/review/eval-sets/{id}/items/{itemId}/verify"},
 	{"GET", "/api/libraries/{id}/word-review"}, {"PUT", "/api/libraries/{id}/word-review"},
 	{"GET", "/api/language-packs"},
 	{"GET", "/api/vocabulary"}, {"POST", "/api/vocabulary"}, {"PUT", "/api/vocabulary/{id}"},

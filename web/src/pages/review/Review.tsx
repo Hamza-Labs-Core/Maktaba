@@ -287,6 +287,7 @@ export function Review() {
       <header className="mkt-review-head">
         <h1 id="review-title">{t("review.title")}</h1>
         <nav className="mkt-review-links">
+          <Link to="/review/studio">{t("review.studio.title")}</Link>
           <Link to="/review/history">{t("review.history.title")}</Link>
           <Link to="/review/vocabulary">{t("vocabulary.title")}</Link>
           <Link to="/review/languages">{t("wordReview.packs.title")}</Link>
