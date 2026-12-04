@@ -3,9 +3,18 @@ import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useToast } from "@ds/components/Toast/Toast";
 import { useIsAdmin } from "../../components/queue/useIsAdmin";
+import { ApiError, type Problem } from "../../lib/api";
 import { useI18n } from "../../lib/i18n";
 import { reviewApi, type CorrectionRule, type SimilarMatch } from "../../lib/reviewApi";
 import "../../styles/review.css";
+
+interface ApplySimilarProblem extends Problem {
+  batch_id?: string;
+  applied?: number;
+  skipped_stale?: number;
+  failed?: number;
+  rule_failed?: boolean;
+}
 
 const ALL_MODES = ["exact", "folded", "fuzzy", "word_flags"] as const;
 const RULE_SCOPES: ReadonlyArray<CorrectionRule["scope"]> = [
@@ -74,6 +83,42 @@ export function ReviewSimilar() {
     }
   };
 
+  const undoBatch = async (batchId: string) => {
+    try {
+      const res = await reviewApi.undoBatch(batchId);
+      const skippedCount = res.skipped?.length ?? 0;
+      if (skippedCount > 0) {
+        toast.show({
+          id: "similar-undo",
+          tone: "warn",
+          message: t("review.similar.undonePartial", {
+            undone: res.undone,
+            skipped: skippedCount,
+          }),
+        });
+      } else {
+        toast.show({ id: "similar-undo", tone: "info", message: t("review.undone") });
+      }
+    } catch {
+      toast.show({ id: "similar-undo", tone: "warn", message: t("review.undoFailed") });
+    }
+  };
+
+  const showBatchToast = (batchId: string, tone: "success" | "warn", text: string) => {
+    toast.show({
+      id: `similar-${batchId}`,
+      tone,
+      message: (
+        <span className="mkt-review-toast">
+          <span>{text}</span>
+          <button type="button" onClick={() => void undoBatch(batchId)}>
+            {t("review.undo")}
+          </button>
+        </span>
+      ),
+    });
+  };
+
   const apply = async () => {
     if (!items || !replacement.trim()) return;
     const chosen = items.filter((it) => selected[keyOf(it)]);
@@ -107,30 +152,27 @@ export function ReviewSimilar() {
             }
           : undefined,
       });
-      toast.show({
-        id: `similar-${res.batch_id}`,
-        tone: "success",
-        message: (
-          <span className="mkt-review-toast">
-            <span>{t("review.similar.applied", { count: res.applied })}</span>
-            <button
-              type="button"
-              onClick={() =>
-                void reviewApi
-                  .undoBatch(res.batch_id)
-                  .then(() =>
-                    toast.show({ id: "similar-undo", tone: "info", message: t("review.undone") })
-                  )
-              }
-            >
-              {t("review.undo")}
-            </button>
-          </span>
-        ),
-      });
+      showBatchToast(res.batch_id, "success", t("review.similar.applied", { count: res.applied }));
       setItems((prev) => (prev ? prev.filter((it) => !selected[keyOf(it)]) : prev));
-    } catch {
-      setError(t("review.actionFailed"));
+    } catch (err) {
+      const problem = err instanceof ApiError ? (err.problem as ApplySimilarProblem) : undefined;
+      if (problem?.batch_id && typeof problem.applied === "number" && problem.applied > 0) {
+        const failedCount = typeof problem.failed === "number" ? problem.failed : 0;
+        const msg =
+          problem.rule_failed && failedCount === 0
+            ? t("review.similar.ruleFailed", { applied: problem.applied })
+            : t("review.similar.partialFailed", {
+                applied: problem.applied,
+                failed: failedCount,
+              });
+        setError(msg);
+        showBatchToast(problem.batch_id, "warn", msg);
+        if (problem.rule_failed && failedCount === 0) {
+          setItems((prev) => (prev ? prev.filter((it) => !selected[keyOf(it)]) : prev));
+        }
+      } else {
+        setError(t("review.actionFailed"));
+      }
     } finally {
       setBusy(false);
     }

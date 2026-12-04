@@ -50,9 +50,21 @@ func TestSharedFoldAndPunctuationFixture(t *testing.T) {
 		t.Fatal("empty review_fold.json fixture")
 	}
 	for _, tc := range f.FoldCases {
-		if got := Key(tc.Input); got != tc.Key {
-			t.Errorf("Key(%q) = %q, want %q", tc.Input, got, tc.Key)
+		if got := FoldKey(tc.Input); got != tc.Key {
+			t.Errorf("FoldKey(%q) = %q, want %q", tc.Input, got, tc.Key)
 		}
+	}
+	// Vocabulary Key() preserves internal punctuation (e.g. English hyphens/apostrophes)
+	// for backward compatibility with existing vocabulary/vocab_pairs rows, while FoldKey()
+	// strips punctuation to match Python's maktaba_pipeline.text.arabic.fold.
+	if got := Key("al-Bukhari"); got != "al-bukhari" {
+		t.Errorf("Key(al-Bukhari) = %q, want al-bukhari", got)
+	}
+	if got := Key("don't"); got != "don't" {
+		t.Errorf("Key(don't) = %q, want don't", got)
+	}
+	if got := FoldKey("al-Bukhari"); got != "albukhari" {
+		t.Errorf("FoldKey(al-Bukhari) = %q, want albukhari", got)
 	}
 	for _, sc := range f.SpanCases {
 		got := FindSpans(sc.Text, sc.Query, sc.Mode == "exact", sc.Mode == "folded", sc.Mode == "fuzzy")
@@ -128,5 +140,26 @@ func TestRuleBodyValidate(t *testing.T) {
 	defAuto := RuleBody{Scope: "global", Wrong: "البخارى", RightText: "البخاري", Action: "auto_apply"}
 	if f, why := defAuto.validate(); f != "" || defAuto.MatchMode != "exact" {
 		t.Fatalf("default auto_apply = (%q, %q) mode=%q", f, why, defAuto.MatchMode)
+	}
+}
+
+func TestBuildSimilarTSQueryMultiWordAndExactHarakat(t *testing.T) {
+	// Punctuation-only query yields empty tsquery (rejected with 400 by SearchSimilar).
+	if q := buildSimilarTSQuery([]string{"!!!", "،،،"}, nil, nil, true, true); q != "" {
+		t.Fatalf("punctuation-only tsquery = %q, want empty", q)
+	}
+	// Exact-only preserves combining harakat so search_tsv matches raw tokens.
+	if q := buildSimilarTSQuery([]string{"البُخاري"}, nil, nil, false, false); q != "البُخاري" {
+		t.Fatalf("exact harakat tsquery = %q, want البُخاري", q)
+	}
+	// Multi-word folded expands EACH word with corpus spellings and final-letter variants.
+	variants := map[string][]string{
+		"الامام":  {"الإمام", "الامام"},
+		"البخاري": {"البخاري", "البخارى"},
+	}
+	got := buildSimilarTSQuery([]string{"الإمام", "البخاري"}, variants, nil, true, true)
+	want := "(الإمام | الامام) <-> (البخاري | البخارى)"
+	if got != want {
+		t.Fatalf("multi-word folded tsquery = %q, want %q", got, want)
 	}
 }

@@ -2,6 +2,7 @@ package review
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -383,6 +384,322 @@ func TestSearchSimilarUsesVideoSearchDocsBM25(t *testing.T) {
 		http.StatusOK, &found)
 	if found.Total != 2 {
 		t.Fatalf("BM25 video_search_docs search found %d, want 2: %+v", found.Total, found.Items)
+	}
+
+	// Add a video with an active transcript and NO video_search_docs row (hasMissingDocs=true)
+	// and verify the UNION ALL path returns matches from BOTH the BM25-indexed video and the
+	// unindexed video without duplicates.
+	missingVID := uuid.NewString()
+	missingTID := uuid.NewString()
+	if _, err := f.db.ExecContext(ctx, `INSERT INTO videos (id, library_id, path, filename, size_bytes, mtime, content_hash)
+		VALUES ($1, $2, '/missing/doc.mp4', 'doc.mp4', 1, now(), md5('missingdoc') || md5('missingdoc'))`,
+		missingVID, f.w.LibraryID); err != nil {
+		t.Fatal(err)
+	}
+	var missingTrackID int64
+	if err := f.db.QueryRowContext(ctx, `INSERT INTO audio_tracks (video_id, track_index, is_default)
+		VALUES ($1, 0, true) RETURNING id`, missingVID).Scan(&missingTrackID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.db.ExecContext(ctx, `INSERT INTO transcripts (id, video_id, audio_track_id, language, backend, model, is_active)
+		VALUES ($1, $2, $3, 'ar', 'test', 'm', true)`, missingTID, missingVID, missingTrackID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.db.ExecContext(ctx, `INSERT INTO transcript_segments (transcript_id, seq, start_sec, end_sec, text)
+		VALUES ($1, 0, 1.0, 5.0, 'وفي صحيح بخارى حديث مهم')`, missingTID); err != nil {
+		t.Fatal(err)
+	}
+	var foundBoth struct {
+		Items []SimilarMatch `json:"items"`
+		Total int            `json:"total"`
+	}
+	f.json(f.do(http.MethodPost, "/api/review/similar/search",
+		`{"query":"بخاري","language":"ar","match_modes":["folded"]}`, f.w.AdminID),
+		http.StatusOK, &foundBoth)
+	if foundBoth.Total != 3 {
+		t.Fatalf("BM25 + missing-doc search found %d, want 3: %+v", foundBoth.Total, foundBoth.Items)
+	}
+}
+
+// collectSegmentScans walks an EXPLAIN (FORMAT JSON) plan tree and records every scan node
+// touching transcript_segments as "<Node Type>:<Index Name>".
+func collectSegmentScans(plan any, out *[]string) {
+	switch v := plan.(type) {
+	case []any:
+		for _, item := range v {
+			collectSegmentScans(item, out)
+		}
+	case map[string]any:
+		if rel, _ := v["Relation Name"].(string); rel == "transcript_segments" {
+			nt, _ := v["Node Type"].(string)
+			idx, _ := v["Index Name"].(string)
+			*out = append(*out, nt+":"+idx)
+		}
+		if sub, ok := v["Plan"]; ok {
+			collectSegmentScans(sub, out)
+		}
+		if subs, ok := v["Plans"]; ok {
+			collectSegmentScans(subs, out)
+		}
+	}
+}
+
+func TestSearchSimilarExplainPlansNeverSeqOrIDWalk(t *testing.T) {
+	// Seed 40 videos (20 with video_search_docs, 20 without) with 10 segments each (400+ rows)
+	// so the planner has realistic stats across both BM25-indexed and unindexed (hasMissingDocs)
+	// videos. Run EXPLAIN (FORMAT JSON) on the EXACT SQL produced by buildSimilarSegmentsSQL
+	// for all three production shapes: BM25-only, BM25 + hasMissingDocs (UNION ALL), and pure
+	// GIN fallback. Neither branch may Seq Scan transcript_segments or walk transcript_segments_pkey.
+	f := newPG(t, tt.Sentence{Start: 1.0, Text: "قال الإمام البخارى الحديث الأول"})
+	ctx := context.Background()
+	var indexedVideoIDs []string
+	indexedVideoIDs = append(indexedVideoIDs, f.w.VideoID)
+	if _, err := f.db.ExecContext(ctx, `INSERT INTO video_search_docs (video_id, library_id, language, title, body, transcript_id, doc_version)
+		VALUES ($1, $2, 'ar', 'v0', 'قال الإمام البخارى الحديث الأول', $3, 1)`,
+		f.w.VideoID, f.w.LibraryID, f.w.TranscriptID); err != nil {
+		t.Fatal(err)
+	}
+	for i := range 40 {
+		vid := uuid.NewString()
+		tid := uuid.NewString()
+		path := fmt.Sprintf("/plan/v%d.mp4", i)
+		if _, err := f.db.ExecContext(ctx, `INSERT INTO videos (id, library_id, path, filename, size_bytes, mtime, content_hash)
+			VALUES ($1, $2, $3, $3, 1, now(), md5($3) || md5($3))`, vid, f.w.LibraryID, path); err != nil {
+			t.Fatal(err)
+		}
+		var trackID int64
+		if err := f.db.QueryRowContext(ctx, `INSERT INTO audio_tracks (video_id, track_index, is_default)
+			VALUES ($1, 0, true) RETURNING id`, vid).Scan(&trackID); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := f.db.ExecContext(ctx, `INSERT INTO transcripts (id, video_id, audio_track_id, language, backend, model, is_active)
+			VALUES ($1, $2, $3, 'ar', 'test', 'm', true)`, tid, vid, trackID); err != nil {
+			t.Fatal(err)
+		}
+		for seq := range 10 {
+			txt := fmt.Sprintf("هذا كلام عادي رقم %d في الدرس %d عن الفقه والأصول", seq, i)
+			if i == 5 && seq == 3 || i == 30 && seq == 7 {
+				txt = "روى الامام البخارى حديثا في الصحيح"
+			}
+			if _, err := f.db.ExecContext(ctx, `INSERT INTO transcript_segments (transcript_id, seq, start_sec, end_sec, text)
+				VALUES ($1, $2, $3, $4, $5)`, tid, seq, float64(seq*5), float64(seq*5+4), txt); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if i < 20 {
+			if _, err := f.db.ExecContext(ctx, `INSERT INTO video_search_docs (video_id, library_id, language, title, body, transcript_id, doc_version)
+				VALUES ($1, $2, 'ar', 'درس', 'محتوى عادي', $3, 1)`, vid, f.w.LibraryID, tid); err != nil {
+				t.Fatal(err)
+			}
+			if i == 5 {
+				indexedVideoIDs = append(indexedVideoIDs, vid)
+			}
+		}
+	}
+	if _, err := f.db.ExecContext(ctx, `ANALYZE transcript_segments; ANALYZE transcripts; ANALYZE videos; ANALYZE video_search_docs`); err != nil {
+		t.Fatal(err)
+	}
+
+	tsq := buildSimilarTSQuery([]string{"البخاري"}, nil, nil, true, true)
+	cases := []struct {
+		name           string
+		opts           similarSegQueryOpts
+		wantGIN        bool
+		wantAppend     bool
+		wantTranscript bool
+	}{
+		{
+			name: "bm25_only",
+			opts: similarSegQueryOpts{
+				Language: "ar", BM25Ready: true, HasMissingDocs: false,
+				VideoIDs: indexedVideoIDs, Limit: maxVideoSegmentScan + 1,
+			},
+			wantTranscript: true,
+		},
+		{
+			name: "bm25_plus_missing_docs_union_all",
+			opts: similarSegQueryOpts{
+				Language: "ar", BM25Ready: true, HasMissingDocs: true,
+				VideoIDs: indexedVideoIDs, FallbackTSQ: tsq, Limit: maxVideoSegmentScan + 1,
+			},
+			wantGIN:        true,
+			wantAppend:     true,
+			wantTranscript: true,
+		},
+		{
+			name: "gin_fallback_only",
+			opts: similarSegQueryOpts{
+				Language: "ar", BM25Ready: false, HasMissingDocs: false,
+				FallbackTSQ: tsq, Limit: 201,
+			},
+			wantGIN: true,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			q, args := buildSimilarSegmentsSQL(tc.opts)
+			if q == "" {
+				t.Fatalf("empty SQL for %s", tc.name)
+			}
+			exTx, err := f.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = exTx.Rollback() }()
+			if _, err := exTx.ExecContext(ctx, `SET LOCAL enable_seqscan = off`); err != nil {
+				t.Fatal(err)
+			}
+			var planJSON string
+			if err := exTx.QueryRowContext(ctx, `EXPLAIN (FORMAT JSON) `+q, args...).Scan(&planJSON); err != nil {
+				t.Fatalf("EXPLAIN %s: %v\nSQL: %s", tc.name, err, q)
+			}
+			var parsed any
+			if err := json.Unmarshal([]byte(planJSON), &parsed); err != nil {
+				t.Fatalf("unmarshal EXPLAIN JSON: %v", err)
+			}
+			var scans []string
+			collectSegmentScans(parsed, &scans)
+			if len(scans) == 0 {
+				t.Fatalf("no transcript_segments scans found in plan:\n%s", planJSON)
+			}
+			for _, sc := range scans {
+				if strings.HasPrefix(sc, "Seq Scan:") {
+					t.Fatalf("%s used Seq Scan on transcript_segments (%v):\n%s", tc.name, scans, planJSON)
+				}
+				if strings.Contains(sc, "transcript_segments_pkey") {
+					t.Fatalf("%s walked transcript_segments_pkey in id order (%v):\n%s", tc.name, scans, planJSON)
+				}
+			}
+			if tc.wantGIN && !strings.Contains(planJSON, "transcript_segments_search_tsv_idx") {
+				t.Fatalf("%s missing GIN index transcript_segments_search_tsv_idx (scans=%v):\n%s", tc.name, scans, planJSON)
+			}
+			if tc.wantTranscript && !strings.Contains(planJSON, "transcript_segments_time_idx") && !strings.Contains(planJSON, "transcript_segments_transcript_id") {
+				t.Fatalf("%s missing transcript_id index on transcript_segments (scans=%v):\n%s", tc.name, scans, planJSON)
+			}
+			if tc.wantAppend && !strings.Contains(planJSON, `"Node Type": "Append"`) {
+				t.Fatalf("%s expected UNION ALL Append plan:\n%s", tc.name, planJSON)
+			}
+		})
+	}
+}
+
+func TestSearchSimilarFlagToSegmentPagingAndCrossPageDedupe(t *testing.T) {
+	// 3 segments containing 5 occurrences of البخارى:
+	//   seg 0: 2 occurrences (first flagged at prio 0.9, second unflagged)
+	//   seg 1: 1 occurrence  (flagged at prio 0.8)
+	//   seg 2: 2 occurrences (first flagged at prio 0.8, second unflagged)
+	// Total unique spans = 5 (3 word_flags + 2 unflagged segment matches).
+	// Test limit=1, limit=2, and limit=3 (limit=3 fills page 1 completely with open word_flags!).
+	f := newPG(t,
+		tt.Sentence{Start: 1.0, Text: "قال البخارى ثم البخارى هنا", WithWords: true},
+		tt.Sentence{Start: 6.0, Text: "وفي صحيح البخارى حديث", WithWords: true},
+		tt.Sentence{Start: 12.0, Text: "رواه البخارى وقال البخارى", WithWords: true},
+	)
+	admin := f.w.AdminID
+	tt.Flag(t, f.db, f.w, 0, 4, 7, "البخارى", "البخاري", "ar", 0.9)
+	tt.Flag(t, f.db, f.w, 1, 9, 7, "البخارى", "البخاري", "ar", 0.8)
+	tt.Flag(t, f.db, f.w, 2, 5, 7, "البخارى", "البخاري", "ar", 0.8)
+
+	for _, pageSize := range []int{1, 2, 3} {
+		var collected []SimilarMatch
+		var cur *string
+		for page := range 10 {
+			req := map[string]any{
+				"query":       "البخاري",
+				"language":    "ar",
+				"match_modes": []string{"exact", "folded", "word_flags"},
+				"limit":       pageSize,
+			}
+			if cur != nil {
+				req["cursor"] = *cur
+			}
+			body, _ := json.Marshal(req)
+			var resp struct {
+				Items      []SimilarMatch `json:"items"`
+				NextCursor *string        `json:"next_cursor"`
+			}
+			f.json(f.do(http.MethodPost, "/api/review/similar/search", string(body), admin), http.StatusOK, &resp)
+			collected = append(collected, resp.Items...)
+			if resp.NextCursor == nil {
+				break
+			}
+			cur = resp.NextCursor
+			if page == 9 {
+				t.Fatalf("limit=%d did not terminate: %+v", pageSize, collected)
+			}
+		}
+		if len(collected) != 5 {
+			t.Fatalf("limit=%d got %d items, want 5 (3 flags + 2 segment matches): %+v", pageSize, len(collected), collected)
+		}
+		flagCount := 0
+		segCount := 0
+		seen := map[string]bool{}
+		for i, it := range collected {
+			k := fmt.Sprintf("%s:%d:%d", it.TranscriptID, it.SegmentSeq, it.CharStart)
+			if seen[k] {
+				t.Fatalf("limit=%d duplicate span %s across pages: %+v", pageSize, k, collected)
+			}
+			seen[k] = true
+			if it.MatchKind == "word_flag" {
+				if segCount > 0 {
+					t.Fatalf("limit=%d word_flag appeared after segment match at idx %d", pageSize, i)
+				}
+				flagCount++
+			} else {
+				segCount++
+			}
+		}
+		if flagCount != 3 || segCount != 2 {
+			t.Fatalf("limit=%d got %d flags + %d segments, want 3 + 2", pageSize, flagCount, segCount)
+		}
+	}
+}
+
+func TestSearchSimilarMultiWordFoldedFallbackAndRejectsNoAlnum(t *testing.T) {
+	f := newPG(t,
+		tt.Sentence{Start: 1.0, Text: "روى الامام البخارى هذا الحديث"},
+		tt.Sentence{Start: 6.0, Text: "وقال الإمام البُخاري في الصحيح"},
+	)
+	admin := f.w.AdminID
+
+	// Query with no letters or digits -> 400 Bad Request (never walks transcript_segments).
+	for _, badQ := range []string{"!!!", "،،، ---", "   "} {
+		body, _ := json.Marshal(map[string]any{"query": badQ, "language": "ar"})
+		rec := f.do(http.MethodPost, "/api/review/similar/search", string(body), admin)
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("query %q status = %d %s, want 400", badQ, rec.Code, rec.Body.String())
+		}
+	}
+
+	// Multi-word folded query on the search_tsv fallback matches both الامام البخارى and
+	// الإمام البُخاري once search_terms carries the harakat spelling.
+	if _, err := f.db.Exec(`INSERT INTO search_terms (library_id, term, shown, df)
+		VALUES ($1, 'الامام', 'الإمام', 5), ($1, 'البخاري', 'البُخاري', 5)
+		ON CONFLICT (library_id, term) DO UPDATE SET shown = excluded.shown`, f.w.LibraryID); err != nil {
+		t.Fatal(err)
+	}
+	var multi struct {
+		Items []SimilarMatch `json:"items"`
+		Total int            `json:"total"`
+	}
+	f.json(f.do(http.MethodPost, "/api/review/similar/search",
+		`{"query":"الإمام البخاري","language":"ar","match_modes":["folded"]}`, admin),
+		http.StatusOK, &multi)
+	if multi.Total != 2 {
+		t.Fatalf("multi-word folded fallback found %d, want 2: %+v", multi.Total, multi.Items)
+	}
+
+	// Exact-only query with harakat finds البُخاري without stripping diacritics in tsquery.
+	var exact struct {
+		Items []SimilarMatch `json:"items"`
+		Total int            `json:"total"`
+	}
+	f.json(f.do(http.MethodPost, "/api/review/similar/search",
+		`{"query":"البُخاري","language":"ar","match_modes":["exact"]}`, admin),
+		http.StatusOK, &exact)
+	if exact.Total != 1 || exact.Items[0].MatchedText != "البُخاري" {
+		t.Fatalf("exact harakat search = %+v, want 1 match for البُخاري", exact.Items)
 	}
 }
 

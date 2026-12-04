@@ -706,6 +706,7 @@ func (h *Handler) UndoEvalItem(w http.ResponseWriter, r *http.Request) {
 		if err := transcript.Undo(ctx, tx, lastEditID.String); err != nil {
 			if errors.Is(err, transcript.ErrNotActive) ||
 				errors.Is(err, transcript.ErrChangedSince) ||
+				errors.Is(err, transcript.ErrStale) ||
 				errors.Is(err, transcript.ErrUndone) ||
 				errors.Is(err, transcript.ErrNotFound) {
 				if _, rbErr := tx.ExecContext(ctx, "ROLLBACK TO SAVEPOINT sp_eval_undo"); rbErr != nil {

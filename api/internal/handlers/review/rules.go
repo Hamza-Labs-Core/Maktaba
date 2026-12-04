@@ -118,7 +118,7 @@ func (h *Handler) ListRules(w http.ResponseWriter, r *http.Request) {
 		add("enabled = $%d", v == "true")
 	}
 	if v := strings.TrimSpace(q.Get("q")); v != "" {
-		args = append(args, v, Key(v))
+		args = append(args, v, FoldKey(v))
 		where = append(where, fmt.Sprintf("(wrong ILIKE '%%' || $%d || '%%' OR right_text ILIKE '%%' || $%d || '%%' OR wrong_key = $%d)",
 			len(args)-1, len(args)-1, len(args)))
 	}
@@ -175,7 +175,7 @@ func (h *Handler) CreateRule(w http.ResponseWriter, r *http.Request) {
 		enabled = *b.Enabled
 	}
 	id := uuid.NewString()
-	key := Key(b.Wrong)
+	key := FoldKey(b.Wrong)
 	if _, err := h.DB.ExecContext(r.Context(), `INSERT INTO correction_rules
 		(id, scope, scope_id, language, wrong, wrong_key, right_text, match_mode, action, enabled, created_by)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,

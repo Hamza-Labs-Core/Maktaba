@@ -450,6 +450,98 @@ async def test_rules_failure_isolated_by_savepoint_does_not_abort_commit(
 
 @pytest.mark.integration
 @pytest.mark.asyncio
+async def test_rules_midway_failure_rolls_back_partial_writes(
+    db: Database, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A rules failure after partial writes must roll back edits, flags, segment text,
+    and rule hit counts via SAVEPOINT on both SQLite and Postgres without aborting the
+    surrounding transcript commit."""
+    w = await make_show(db, episodes=1, loose=0)
+    vid = w.episodes[0]
+    lib_id = await db.fetchval("SELECT library_id FROM videos WHERE id = $1", vid)
+
+    auto_id, sug_id = str(uuid4()), str(uuid4())
+    await db.execute(
+        "INSERT INTO correction_rules"
+        " (id, scope, scope_id, language, wrong, wrong_key,"
+        "  right_text, match_mode, action, enabled)"
+        " VALUES ($1, 'library', $2, 'ar', 'البخارى', 'البخاري',"
+        "  'البخاري', 'exact', 'auto_apply', true)",
+        auto_id,
+        lib_id,
+    )
+    await db.execute(
+        "INSERT INTO correction_rules"
+        " (id, scope, scope_id, language, wrong, wrong_key,"
+        "  right_text, match_mode, action, enabled)"
+        " VALUES ($1, 'library', $2, 'ar', 'الصلوة', 'الصلوه',"
+        "  'الصلاة', 'folded', 'suggest', true)",
+        sug_id,
+        lib_id,
+    )
+
+    real_apply = apply_rules
+
+    async def partial_then_fail(*args: Any, **kwargs: Any) -> Any:
+        res = await real_apply(*args, **kwargs)
+        assert res.auto_applied == 1 and res.suggested == 1
+        raise RuntimeError("simulated rules failure after partial writes")
+
+    monkeypatch.setattr("maktaba_pipeline.transcript.rules.apply_rules", partial_then_fail)
+
+    result = Transcript(
+        sentences=[Sentence(1.0, 4.0, "قال البخارى في الصلوة", -0.2, 0.01)],
+        audio_sec=5.0,
+        language="ar",
+        model="whisper-test",
+        gpu_sec=0.5,
+        detected_language="ar",
+        backend="mlx-batched",
+    )
+    tid = await tr._store(db, vid, result, WhisperSettings(word_timestamps=False))
+    assert bool(await db.fetchval("SELECT is_active FROM transcripts WHERE id = $1", tid)) is True
+    assert (
+        await db.fetchval(
+            "SELECT text FROM transcript_segments WHERE transcript_id = $1 AND seq = 0", tid
+        )
+        == "قال البخارى في الصلوة"
+    )
+    assert (
+        int(
+            await db.fetchval("SELECT COUNT(*) FROM transcript_edits WHERE transcript_id = $1", tid)
+        )
+        == 0
+    )
+    assert (
+        int(await db.fetchval("SELECT COUNT(*) FROM word_flags WHERE transcript_id = $1", tid)) == 0
+    )
+    assert int(await db.fetchval("SELECT hits FROM correction_rules WHERE id = $1", auto_id)) == 0
+    assert int(await db.fetchval("SELECT hits FROM correction_rules WHERE id = $1", sug_id)) == 0
+
+
+@pytest.mark.asyncio
+async def test_sqlite_nested_transaction_uses_real_savepoint() -> None:
+    db = await Database.connect("sqlite:///:memory:")
+    try:
+        await db.execute("CREATE TABLE t (id INTEGER PRIMARY KEY, val TEXT)")
+        async with db.transaction():
+            await db.execute("INSERT INTO t (id, val) VALUES ($1, $2)", 1, "outer")
+            with pytest.raises(RuntimeError, match="inner boom"):
+                async with db.transaction():
+                    await db.execute("INSERT INTO t (id, val) VALUES ($1, $2)", 2, "inner")
+                    async with db.transaction():
+                        await db.execute("INSERT INTO t (id, val) VALUES ($1, $2)", 3, "deep")
+                    raise RuntimeError("inner boom")
+            async with db.transaction():
+                await db.execute("INSERT INTO t (id, val) VALUES ($1, $2)", 4, "kept")
+        rows = await db.fetch("SELECT id, val FROM t ORDER BY id")
+        assert [(int(r["id"]), str(r["val"])) for r in rows] == [(1, "outer"), (4, "kept")]
+    finally:
+        await db.close()
+
+
+@pytest.mark.integration
+@pytest.mark.asyncio
 async def test_apply_correction_rules_under_real_plugin_role(
     db: Database, monkeypatch: pytest.MonkeyPatch
 ) -> None:
