@@ -66,3 +66,4 @@ older epics, a story file and a plan file per story. The number is the order the
 | 59 | [Maktaba on a NAS: Synology, TrueNAS and the rest](59-nas/README.md) |
 | 60 | [maktaba.tv, the website households find Maktaba on](60-website/README.md) |
 | 61 | [Speech & Search Model Training Pipeline](61-speech-search-training/README.md) |
+| 62 | [Review & correct, Maktaba's own review plugin, with interactive screens and a data inventory](62-review-plugin/README.md) |

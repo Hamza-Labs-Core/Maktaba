@@ -2,8 +2,8 @@
   "schema_version": 2,
   "generated_for": "Maktaba",
   "totals": {
-    "epics": 61,
-    "stories": 761,
+    "epics": 62,
+    "stories": 772,
     "plans": 373,
     "diagrams": 14,
     "mockups": 63
@@ -435,6 +435,13 @@
       "title": "Speech & Search Model Training Pipeline",
       "description": "Speech & Search Model Training Pipeline.\n\nMaktaba transcribes tens of thousands of hours of Arabic lectures and indexes tens of millions of segments for semantic and keyword search. General-purpose models (`whisper-large-v3-turbo` and `intfloat/multilingual-e5-small`) miss recurring speaker names, scholarly terminology, Quranic and hadith phrasing, and dialectal pronunciations across channels with heavy per-speaker repetition.",
       "readme": "specs/epics/61-speech-search-training/README.md"
+    },
+    {
+      "id": "62",
+      "slug": "review-plugin",
+      "title": "Review & correct, Maktaba's own review plugin, with interactive screens and a data inventory",
+      "description": "Review & correct, Maktaba's own review plugin, with interactive screens and a data inventory.\n\nUsers correct what transcription got wrong, and one correction should fix the same mistake everywhere: in the line they are looking at, across every similar line in the library, and in transcripts not yet made. Today the parts exist but do not join up. A fix in the queue or the Studio is one edit; Find Similar is a separate page whose apply takes at most 500 items a request (`api/internal/handlers/review/similar.go:30`) from at most 500 candidate videos (`similar.go:33-35`); a rule for future transcripts is a third page.",
+      "readme": "specs/epics/62-review-plugin/README.md"
     }
   ],
   "stories": [
@@ -8025,6 +8032,105 @@
       "slug": "embedder-rollout",
       "title": "Safe zero-drop custom embedder rollout via side table",
       "story_file": "specs/epics/61-speech-search-training/story-61-09-embedder-rollout.md",
+      "plan_files": []
+    },
+    {
+      "id": "62.01",
+      "epic": 62,
+      "num": "01",
+      "slug": "trusted-screens-manifest",
+      "title": "Trusted manifest keys for screens, actions and data, and the screen@1 schema",
+      "story_file": "specs/epics/62-review-plugin/story-62-01-trusted-screens-manifest.md",
+      "plan_files": []
+    },
+    {
+      "id": "62.02",
+      "epic": 62,
+      "num": "02",
+      "slug": "screens-actions-api",
+      "title": "Screens and actions API: host operations, scopes, uploads, downloads and audit",
+      "story_file": "specs/epics/62-review-plugin/story-62-02-screens-actions-api.md",
+      "plan_files": []
+    },
+    {
+      "id": "62.03",
+      "epic": 62,
+      "num": "03",
+      "slug": "reviewer-right",
+      "title": "The review right: correcting transcripts without being an admin",
+      "story_file": "specs/epics/62-review-plugin/story-62-03-reviewer-right.md",
+      "plan_files": []
+    },
+    {
+      "id": "62.04",
+      "epic": 62,
+      "num": "04",
+      "slug": "web-screen-renderer",
+      "title": "The web app draws screens: blocks, routes, navigation, language, keys and accessibility",
+      "story_file": "specs/epics/62-review-plugin/story-62-04-web-screen-renderer.md",
+      "plan_files": []
+    },
+    {
+      "id": "62.05",
+      "epic": 62,
+      "num": "05",
+      "slug": "data-inventory",
+      "title": "The declared data inventory: estimates, exact previews, ordered paged deletes, action records",
+      "story_file": "specs/epics/62-review-plugin/story-62-05-data-inventory.md",
+      "plan_files": []
+    },
+    {
+      "id": "62.06",
+      "epic": 62,
+      "num": "06",
+      "slug": "itemised-third-party",
+      "title": "The itemised view for every plugin; no route deletes on removal",
+      "story_file": "specs/epics/62-review-plugin/story-62-06-itemised-third-party.md",
+      "plan_files": []
+    },
+    {
+      "id": "62.07",
+      "epic": 62,
+      "num": "07",
+      "slug": "review-plugin-package",
+      "title": "The tv.maktaba.review package, and word_check moves into it",
+      "story_file": "specs/epics/62-review-plugin/story-62-07-review-plugin-package.md",
+      "plan_files": []
+    },
+    {
+      "id": "62.08",
+      "epic": 62,
+      "num": "08",
+      "slug": "review-screens",
+      "title": "Review host ops and screens at the same URLs; the core keeps its own routes",
+      "story_file": "specs/epics/62-review-plugin/story-62-08-review-screens.md",
+      "plan_files": []
+    },
+    {
+      "id": "62.09",
+      "epic": 62,
+      "num": "09",
+      "slug": "fix-runs",
+      "title": "Fix everywhere: from one corrected line to a library-wide, undoable run, and future transcripts",
+      "story_file": "specs/epics/62-review-plugin/story-62-09-fix-runs.md",
+      "plan_files": []
+    },
+    {
+      "id": "62.10",
+      "epic": 62,
+      "num": "10",
+      "slug": "rules-gated",
+      "title": "Rules stay in the transcript commit, gated on review",
+      "story_file": "specs/epics/62-review-plugin/story-62-10-rules-gated.md",
+      "plan_files": []
+    },
+    {
+      "id": "62.11",
+      "epic": 62,
+      "num": "11",
+      "slug": "lifecycle-rollout",
+      "title": "Off, removed, installed again; retiring the old pages",
+      "story_file": "specs/epics/62-review-plugin/story-62-11-lifecycle-rollout.md",
       "plan_files": []
     }
   ],
