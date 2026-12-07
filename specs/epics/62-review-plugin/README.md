@@ -1,6 +1,6 @@
 # Epic 62: Review & correct, Maktaba's own review plugin, with interactive screens and a data inventory
 
-> **Status:** spec (2026-12-06). **Where:** `plugins/first-party/review/` (new), `shared/plugins/manifest.schema.json`, `shared/plugins/screen.schema.json` (new), `shared/plugins/pluginmanifest/`, `api/internal/plugins/` (screens, actions, inventory), `api/internal/handlers/plugins/admin.go`, `api/internal/handlers/review/`, `pipeline/src/maktaba_pipeline/engine/stages/word_check.py`, `pipeline/src/maktaba_pipeline/transcript/rules.py`, `pipeline/src/maktaba_pipeline/ml/eval_sample.py`, `web/src/pages/review/`, `web/src/pages/Settings/PluginPage.tsx`, `web/src/components/PluginScreen/` (new), `shared/db/migrations/` (one additive slot).
+> **Status:** spec (2026-12-07, revised after review). **Where:** `plugins/first-party/review/` (new), `shared/plugins/manifest.schema.json`, `shared/plugins/screen.schema.json` (new), `shared/plugins/screen-routes.json` (new), `shared/plugins/pluginmanifest/`, `api/internal/plugins/` (screens, actions, hostops, inventory, statements), `api/internal/handlers/plugins/admin.go`, `api/internal/handlers/components/components.go`, `api/internal/handlers/review/`, `api/internal/router/components_routes.go`, `pipeline/src/maktaba_pipeline/engine/stages/word_check.py`, `plugins/first-party/transcription/`, `tools/plugins/scope_tables.toml`, `web/src/pages/review/`, `web/src/pages/Settings/PluginPage.tsx`, `web/src/components/PluginScreen/` (new), `shared/db/migrations/` (four additive slots, one per story that needs one).
 >
 > **Builds on:**
 > - [Epic 54](../54-plugins/README.md): the trusted manifest (54.22), named statements (54.24), panels (54.20), lifecycle and purge (54.07), grants (54.08), Maktaba-published plugins (54.46, 54.48);
@@ -12,166 +12,160 @@
 
 ## 1. Why
 
-Reviewing and correcting transcripts is a large feature that today lives in Maktaba's core:
-seven web pages under `/review`, more than 30 API routes in `api/internal/handlers/review/`, a core
-stage (`word_check`), and a correction-rule pass hard-wired into the transcription plugin's
-commit. It cannot be turned off as a whole (the `review.words` component stops only the
-stage; the routes are exempt from `component_off`), and its data cannot be seen or removed
-as a whole.
+Users correct what transcription got wrong, and one correction should fix the same mistake
+everywhere: in the line they are looking at, across every similar line in the library, and
+in transcripts not yet made. Today the parts exist but do not join up. A fix in the queue or
+the Studio is one edit; Find Similar is a separate page whose apply takes at most 500 items
+a request (`api/internal/handlers/review/similar.go:30`) from at most 500 candidate videos
+(`similar.go:33-35`); a rule for future transcripts is a third page.
 
-This epic moves the feature into a first-party plugin, `tv.maktaba.review` ("Review &
-correct"), and adds the two rights a first-party plugin needs for it and no third-party plugin
-gets:
+The feature also lives in Maktaba's core: seven web pages under `/review`, more than 30 API
+routes in `api/internal/handlers/review/`, a core stage (`word_check`) and a rule pass inside
+the transcription plugin's commit. It cannot be turned off as a whole, and its data cannot be
+seen or removed as a whole.
 
-- **Right A, interactive screens as data.** A plugin declares screens (a clip player, an
-  editable transcript line with flagged words, a word picker, queues, forms and action
-  buttons) as JSON. Maktaba's own app code draws them, exactly as it draws panels today. The
-  buttons call actions the plugin declares; the server authorises and audits each one.
-- **Right B, a declared data inventory.** A plugin lists every kind of data it owns, with a
-  named count statement and a named delete statement for each, so the app can show exactly
-  what exists (counts, sizes, examples) and let the user delete any part of it.
+This epic moves review into a first-party plugin, `tv.maktaba.review` ("Review & correct"),
+whose centre is one end-to-end flow:
+
+> **correct a line → Fix everywhere → preview the count → start a fix run (queued job) →
+> watch it on the Runs screen → see the corrected lines → undo the run**, with a switch that
+> also fixes future transcripts.
+
+It adds the two rights a first-party plugin needs for it and no third-party plugin gets:
+
+- **Right A, interactive screens as data.** A plugin declares screens (queues, a clip player,
+  an editable transcript line, a word picker, tables, forms, buttons, progress) as JSON;
+  Maktaba's own app code draws them. Buttons call declared actions that the server
+  authorises and audits.
+- **Right B, a declared data inventory.** A plugin lists every kind of data it owns with
+  statements to count and delete it, so the app can show what exists and let the user
+  delete any part of it.
 
 Two rules hold across the epic:
 
 1. **A user may delete any data, but the app first says exactly what it is.** Deleting is
-   itemised, previewed with exact counts, run as a batched job with progress, and audited.
-2. **Removing a plugin never deletes data.** Turning a plugin off or removing it hides its
-   screens and parks its jobs; it never deletes rows or files and never runs a migration
-   that removes data or schema. Deleting data is a separate, optional, itemised choice,
-   available while the plugin is on, off or removed. Installing the plugin again resumes
-   where it stopped.
-
-The same itemised view is defined for third-party plugins, whose removal dialog today offers
-"delete everything" in one line.
+   itemised, previewed with exact counts, run in batches with progress, and recorded.
+2. **Removing a plugin never deletes data.** Off or removed hides its screens and parks its
+   jobs; it never deletes rows or files and never runs a migration that removes data or
+   schema. Deleting is a separate, optional, itemised choice, available whether the plugin
+   is on, off or removed. Installing it again resumes where it stopped.
 
 ## 2. What exists on `main`, and the gaps
 
-Verified on `origin/main` at `8eaf26e3e` (2026-12-06).
+Verified on `origin/main` at `8eaf26e3e`.
 
 | Area | What exists | Gap |
 |---|---|---|
-| Review pages | `web/src/serverRoutes.tsx:124-132` mounts `/review`, `/review/studio[/:videoId]`, `/review/eval/:setId`, `/review/similar`, `/review/rules`, `/review/history`, `/review/vocabulary`, `/review/languages`; the nav entry is in the admin list (`web/src/components/AppShell.tsx:143`) | Hand-written React pages in the core bundle; nothing turns them off. |
-| Review API | `api/internal/handlers/review/review.go:62-94` (`Mount`), routes listed at `review.go:98-116`, mounted from `api/internal/router/p6.go:454-471`; every handler calls `gate()` (`access.go:17`), which allows only `IsAdmin` (`access.go:13`) | Exempt from `component_off` (`api/internal/router/components_routes.go:99-101`); no audit log of review actions (edits are only in `transcript_edits` with `user_id` and `batch_id`). |
-| Roles | `users.is_admin` only (`shared/db/migrations/0029_users.sql`); library roles `read`/`write`/`admin` in `library_acl` (`0072_library_acl_role.sql`, `api/internal/auth/authz/acl.go`) | No reviewer role: a household member who should only correct transcripts must be a full admin. |
-| Word check | Core stage `word_check` (`pipeline/src/maktaba_pipeline/engine/stages/registry.py:45`, `word_check.py`), reached by the edge in `plugins/first-party/transcription/manifest.toml:68`; component `review.words` has no `plugin` (`shared/components/catalog.toml:315-326`) | Not in any plugin. |
-| Correction rules | `apply_correction_rules` runs inside the transcript commit, in `plugins/first-party/transcription/src/maktaba_fp_transcription/stages/transcribe.py:1436` and `second_listen.py:370` (`maktaba_pipeline/transcript/rules.py:291`) | Review logic inside the transcription plugin; cannot pause with review. |
-| Find Similar apply | `POST /api/review/similar/apply` applies at most 500 items in one request (`api/internal/handlers/review/similar.go:30`, `MaxApplySimilarItems`), one `batch_id` | A mistake found 20,000 times needs 40 requests; no progress, no record of the run. |
-| Eval set | `maktaba-pipeline ml eval-sample --persist` (`pipeline/src/maktaba_pipeline/ml/cli.py:28-60`, `persist_eval_set` at `ml/eval_sample.py:619`) | CLI only. An existing home already holds the set `ar-eval-v1` with 2,909 pending clips. |
-| Panels | Read-only blocks `kv`, `badges`, `chips`, `table`, `markers`, `image`, `text` (`shared/plugins/panel.schema.json:21`), drawn natively by every app (`web/src/components/PluginPanel/PluginPanel.tsx`, `apps/apple/MaktabaKit/Sources/MaktabaKit/PluginPanels.swift`, `apps/android/core/.../ui/PluginPanel.kt`) | Nothing interactive; a plugin has no way to declare an action a person can press. |
-| Trusted manifest | `[trusted]` table (`shared/plugins/manifest.schema.json:595-733`, `x-trusted-only` at :732), enforced in `shared/plugins/pluginmanifest/schema.go:272-273` (`plugin_trusted_field`); read only from the release bundle (`api/internal/plugins/firstparty/firstparty.go`, `ValidateTrusted` at `pluginmanifest/manifest.go:236`) | No key for screens, actions or data. |
-| Removal and purge | `DELETE /api/plugins/{id}?purge=true` (`api/internal/handlers/plugins/admin.go:635-668`) reverts writes and deletes `plugin_data`, open `plugin_suggestions`, `plugin_health` and the artifacts folder in one step (`api/internal/plugins/purge.go:25-59`); Maktaba's own plugins refuse purge with `plugin_data_kept` (`admin.go:550-582`) | One sentence describes the deletion (`plugins.remove.purge_body`, `web/src/i18n/en.json:8176`; `PluginPage.tsx:529`). Its `{n}` counts every unreverted write (`api/internal/plugins/views.go:298`), not the ones still revertible. Grants, invocations, lineage, compute usage and decided suggestions are left behind silently. |
+| Review pages | `web/src/serverRoutes.tsx:124-132` mounts `/review`, `/review/studio[/:videoId]`, `/review/eval/:setId`, `/review/similar`, `/review/rules`, `/review/history`, `/review/vocabulary`, `/review/languages`; nav in the admin list (`web/src/components/AppShell.tsx:143`) | Hand-written pages; nothing turns them off. |
+| Review API | `api/internal/handlers/review/review.go:62-94` (`Mount`), mounted from `api/internal/router/p6.go:454-471`; every handler calls `gate()` (`access.go:17`), admins only (`access.go:13`) | Exempt from `component_off` (`api/internal/router/components_routes.go:99-101`); no audit log of review actions. |
+| Core uses of review routes | The video page's word fix and its undo (`web/src/pages/VideoDetail.tsx:507`, `POST /api/review/edits/{id}/undo`), `POST /api/videos/{id}/transcript/words` (`FixWord`), `GET /api/videos/{id}/transcript/edits`, the segment clip, `/api/language-packs`, and the transcription page's summary link (`WordFlags.tsx:14`) | These must keep working with review off. |
+| Roles | `users.is_admin` only (`shared/db/migrations/0029_users.sql`); library roles in `library_acl` (`0072_library_acl_role.sql`) | No reviewer role. |
+| Word check | Core stage `word_check` (`pipeline/src/maktaba_pipeline/engine/stages/registry.py:45`), reached by the edge from `second_listen` (`plugins/first-party/transcription/manifest.toml:68`); `review.words` names no plugin (`shared/components/catalog.toml:315-326`) | Not in a plugin. |
+| Find Similar | Go only: `FindSpans` and the Arabic variants, BM25 narrowing over `video_search_docs` and `search_terms` (`similar.go:131-302`, :411, :442-480); `SearchSimilar` (:669) and `ApplySimilar` (:1116); undo by `UndoBatch` (`api/internal/transcript/edit.go:315`) | Capped at 500 videos a search and 500 items an apply; no record of a run; no progress. The Python apply that exists (`pipeline/src/maktaba_pipeline/transcript/rules.py:406-473`) handles rules only. |
+| Correction rules | CRUD in `review/rules.go` (validation :48-94, `FoldKey` at :177); `auto_apply` requires `exact` (`rules.go:91`); applied in the transcript commit (`transcribe.py:1435-1445`, `second_listen.py:369-378`) | Rules apply even with review off. |
+| Eval sets | `POST /api/review/eval-sets` (`CreateEvalSet`, `studio.go:190`) and `maktaba-pipeline ml eval-sample --persist` (`ml/cli.py:28-60`); a home already holds `ar-eval-v1` with 2,909 pending clips | Building a set from a sampled form is not in the web (deferred, §13). |
+| Panels | Read-only blocks (`shared/plugins/panel.schema.json:21`) drawn natively by every app | Nothing interactive. |
+| Trusted manifest | `[trusted]` (`shared/plugins/manifest.schema.json:595-733`, `x-trusted-only` at :732), enforced in `shared/plugins/pluginmanifest/schema.go:272-273`; read only from the release bundle (`api/internal/plugins/firstparty/firstparty.go`) | No key for screens, actions or data. |
+| Statement scope | `statements.Scope` holds one `LibraryID` (`api/internal/plugins/statements/statements.go:91-101`); `tools/plugins/scope_tables.toml` has no entry for `eval_sets`, `eval_items` | A screen's caller spans a set of libraries, not one. |
+| Queue | One live job per `(subject_kind, subject_id, stage)` (`shared/db/migrations/0088_processing_jobs_subjects.sql:230-232`); a second enqueue coalesces into the live job and keeps its payload (`api/internal/handlers/queues/enqueue.go:166-167`) | A job cannot carry one run's arguments when several runs are queued. |
+| Job events | `/ws/jobs` drops, for a caller without every library, any job event whose job has no visible `library_id` (`api/internal/handlers/queues/stream.go:54-57`, :96-100) | A `catalog` job's progress never reaches a reviewer. |
+| Removal and purge | `DELETE /api/plugins/{id}?purge=true` (`admin.go:635-668`) and `DELETE /api/components/{id}?purge=true` (`api/internal/handlers/components/components.go:313-330`, `PurgePlugin` at `api/internal/components/settings.go:177-182`) both run `Lifecycle.Purge` (`api/internal/plugins/purge.go:25-59`) | Deletes in one step; the dialog's `{n}` (`views.go:298`) counts writes that will not be undone. |
+| Audit log | `audit_log` is append-only by trigger (`0059_audit_log_append_only.sql`) | A plugin's action records could not be deleted. |
 
 ## 3. Goals and non-goals
 
 ### Goals
 
-1. **One switch for review.** `tv.maktaba.review` owns the review screens, actions, stages
-   and data. Off or removed: screens hidden, routes answer `plugin_off`, jobs parked, data
-   kept. On again: everything resumes, including the parked jobs.
-2. **Screens are data, drawn by Maktaba.** No plugin code runs in any app. A screen is a JSON
-   document of blocks from a fixed set; each block is a Maktaba component.
-3. **Every action is authorised and audited on the server.** The app never decides who may
-   do what. Each action names its role; each write is written to `audit_log`.
-4. **A reviewer role.** A home admin can give a user the review right without making them an
-   admin; that user may review only the libraries they may write to.
-5. **Exactly what data exists, and delete any part of it.** Counts, sizes and examples per
-   category; a preview with exact numbers before any delete; batched delete jobs with
-   progress and an audit record.
-6. **Removal never deletes.** For every plugin, first-party and third-party.
-7. **Nothing is lost in the move.** Every existing table and row stays where it is,
-   `ar-eval-v1` included; URLs keep working; migrations are additive only.
-8. **English and Arabic, right-to-left, keyboard-first and accessible**, as the current pages
-   are (physical `KeyboardEvent.code` shortcuts, `<bdi>` isolation, `review.*` strings in both
-   languages).
+1. **The flow end to end:** correct a line, fix the same mistake across the library as an
+   undoable queued run, optionally for future transcripts too, and see the result.
+2. **One switch for review.** Off or removed: the plugin's screens hidden, its routes answer
+   `plugin_off`, its jobs parked, its data kept; the core's own transcript fixes keep
+   working. On again: everything resumes.
+3. **Screens are data, drawn by Maktaba;** no plugin code runs in an app.
+4. **Every action authorised and audited on the server.**
+5. **A reviewer right** limited to the libraries the user may write to.
+6. **Exactly what data exists, and delete any part of it,** the plugin's audit rows included.
+7. **Removal never deletes,** for every plugin, from every route.
+8. **Nothing lost in the move:** no table moved or rewritten, `ar-eval-v1` untouched, URLs
+   kept, migrations additive.
+9. **English and Arabic, right to left, keyboard-first and accessible.**
 
 ### Non-goals
 
-- **No third-party screens or actions.** Third-party panels stay read-only; every new
-  manifest key here is `x-trusted-only`.
-- **No plugin code in the apps,** ever: no scripts, no HTML, no expressions beyond the fixed
-  binding paths of §5.3.
-- **The ML training CLI stays outside the plugin:** `eval-asr`, `export-asr`,
-  `export-embedder`, `eval-embedder`, `import-model`, `compare`, and `/api/ml/*`
-  (`api/internal/handlers/ml/handler.go:85-89`) are unchanged. Only building an eval set gets
-  a button; the `ml eval-sample` command stays and calls the same function.
-- **No rewrite of review logic.** The Go handlers become host operations (§5.4) behind the
-  plugin's actions; the pipeline functions move into the plugin's package unchanged.
-- **The video page's own word fix** (`WordPicker` in `VideoDetail.tsx`,
-  `POST /api/videos/{id}/transcript/words`, Epic 52 story 52.12) and the edit ledger
-  `transcript_edits` with `carry_over` stay with the transcript (see open question Q4).
-- **Language packs** (`/review/languages`, Epic 51 components `lang.*`) move to Settings →
-  Components, not into the plugin: they are components, not review data.
-- **TV and Player apps draw no screens.** Screens are a workstation feature.
+- **No third-party screens or actions;** every new key is `x-trusted-only`.
+- **No plugin code or expressions in the apps** beyond the fixed binding paths of §5.2.
+- **The ML training CLI and `/api/ml/*` are unchanged** (`api/internal/handlers/ml/handler.go:85-89`).
+- **Core transcript editing stays core:** the video page's word fix, its undo, a video's edit
+  history, the segment clip and language packs keep their routes and their `component_off`
+  exemption (story 62.08).
+- **TV and Player apps draw no screens.**
+- **Deferred** (decided, §13): building an eval set from a form, the Remote apps drawing
+  screens, the transcription plugin's inventory, and moving rules into their own stage.
 
 ## 4. Design overview
 
 ```
- manifest.toml [trusted]            ui/screens/*.json            queries/*.sql
-   screen / action / data  ───────►  screen@1 documents  ◄──────  named statements
-          │                                │                         (count, delete,
-          ▼                                ▼                          list, write)
-  api/internal/plugins/screens   GET /api/plugin-screens             │
-  api/internal/plugins/actions   POST /api/plugins/{id}/actions/{a} ─┤── host ops (Go)
-  api/internal/plugins/inventory GET /api/plugins/{id}/data          │── queue jobs
-                                 POST /api/plugins/{id}/data/delete ─┘
+ manifest.toml [trusted]           ui/screens/*.json           queries/*.sql
+   screen / action / data / ─────►  screen@1 documents  ◄─────  named statements
+   owns / host_ops                       │                       (count, delete, list)
+          │                              ▼                              │
+  api/internal/plugins/screens   GET /api/plugin-screens                │
+  api/internal/plugins/actions   POST /api/plugins/{id}/actions/{a} ────┤── host ops (Go)
+  api/internal/plugins/inventory GET /api/plugins/{id}/data             │── queue jobs
+                                 POST /api/plugins/{id}/data/deletions ─┘
+  plugin runner ── trusted/hostop ──► host ops marked runner (one page of a fix run)
           │
           ▼
-  web/src/components/PluginScreen (blocks: queue, clip_player, transcript_line,
-  word_picker, actions, form, table, progress, …), Remote apps later (62.13)
+  web/src/components/PluginScreen (blocks)
 ```
 
 ## 5. Right A: interactive screens as data
 
-### 5.1 Manifest keys (all inside `[trusted]`, so all `x-trusted-only`)
+### 5.1 Manifest keys (inside `[trusted]`, so all `x-trusted-only`)
+
+The schema keys are defined in story 62.01; the review plugin's own values in 62.07 to
+62.09.
 
 ```toml
 [trusted]
-# … the keys of 54.22 …
-owns     = ["word_flags", "correction_rules", "eval_sets", "eval_items",
-            "vocabulary", "vocab_pairs", "review_fix_runs"]      # Right B, §6
-host_ops = ["review.resolve_flag", "transcript.apply_edit", "transcript.undo",
-            "transcript.undo_batch", "clip.sign_flag", "clip.sign_segment",
-            "review.similar_search", "review.corrections_export",
-            "review.library_settings"]
+owns     = ["word_flags", "correction_rules", "eval_sets", "eval_items", "eval_runs",
+            "vocabulary", "vocab_pairs", "review_fix_runs"]          # Right B, §6
+host_ops = ["review.flags", "review.resolve_flag", "review.similar_search",
+            "review.fix_preview", "review.fix_page", "review.undo_page", "…"]   # 62.08
 
 [[trusted.screen]]
-id    = "queue"                          # ^[a-z][a-z0-9_-]{0,31}$, unique in the plugin
-path  = "/review"                        # route in the apps; see §5.5
+id    = "queue"                          # ^[a-z][a-z0-9_-]{0,31}$
+path  = "/review"                        # §5.5
 file  = "ui/screens/queue.json"          # a screen@1 document
 role  = "reviewer"                       # "admin" | "reviewer"
-apps  = ["web"]                          # "web" | "remote-apple" | "remote-android"
+apps  = ["web"]                          # "web" now; "remote-apple", "remote-android" reserved
 nav   = { section = "manage", label = "screen.queue.nav", icon = "check", order = 10,
-          badge = "summary.open" }       # nav is optional; badge names a read action's field
+          badge = "summary.open" }
 
 [[trusted.action]]
-name    = "flags.resolve"                # ^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*$, up to 64
-kind    = "host"                         # "statement" | "host" | "job"
-op      = "review.resolve_flag"          # kind host: one of host_ops
+name    = "fix.start"                    # ^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*$, up to 64
+kind    = "host"                         # "statement" | "host"
+op      = "review.fix_start"             # kind host: one of host_ops
 role    = "reviewer"
-input   = "actions/flags.resolve.json"   # JSON Schema (draft 2020-12) of the arguments
-undo    = "edits.undo"                   # optional: the action that undoes this one
-confirm = "confirm.apply_all"            # optional i18n key: ask before running
+input   = "actions/fix.start.json"       # JSON Schema (2020-12) of the arguments
+undo    = "fix.undo_run"                 # optional: the action that undoes this one
+confirm = "confirm.fix_run"              # optional i18n key: ask before running
 
 [[trusted.action]]
-name      = "rules.list"
+name      = "runs.list"
 kind      = "statement"
-statement = "review/rules_list"          # a read statement of queries/*.sql (54.24)
+statement = "review/runs_list"           # a read statement of queries/*.sql (54.24)
 role      = "reviewer"
-input     = "actions/rules.list.json"
-
-[[trusted.action]]
-name    = "similar.fix"
-kind    = "job"
-stage   = "review_fix"                   # one of this plugin's [[stage]] names
-subject = "catalog"                      # the job's subject kind; "catalog" is home-wide
-role    = "reviewer"
-input   = "actions/similar.fix.json"
-confirm = "confirm.fix_run"
+input     = "actions/runs.list.json"
 ```
 
-JSON Schema additions to `shared/plugins/manifest.schema.json`, under `[trusted]`
-(`additionalProperties: false` throughout, error code `manifest_bad_screen`,
-`manifest_bad_action` or `manifest_bad_data`):
+An action never enqueues a job with its arguments: the queue keeps one live job per subject
+and stage (§2), so work an action starts is a **row** (a fix run, a deletion) that a stage
+drains (§7). Host ops that start such work insert the row and enqueue the stage for the
+row's library.
+
+JSON Schema additions under `[trusted]` (`additionalProperties: false`; codes
+`manifest_bad_screen`, `manifest_bad_action`, `manifest_bad_data`):
 
 ```json
 "owns":     {"type": "array", "maxItems": 100, "uniqueItems": true,
@@ -182,7 +176,8 @@ JSON Schema additions to `shared/plugins/manifest.schema.json`, under `[trusted]
   "type": "object", "required": ["id", "path", "file", "role", "apps"],
   "properties": {
     "id":   {"type": "string", "pattern": "^[a-z][a-z0-9_-]{0,31}$"},
-    "path": {"type": "string", "pattern": "^/[a-z][a-z0-9-]*(/([a-z][a-z0-9-]*|:[a-zA-Z]+))*$", "maxLength": 128},
+    "path": {"type": "string", "maxLength": 128,
+             "pattern": "^/[a-z][a-z0-9-]*(/([a-z][a-z0-9-]*|:[a-zA-Z]+))*$"},
     "file": {"type": "string", "pattern": "^ui/screens/[a-z0-9_-]+\\.json$"},
     "role": {"enum": ["admin", "reviewer"]},
     "apps": {"type": "array", "minItems": 1, "uniqueItems": true,
@@ -190,191 +185,196 @@ JSON Schema additions to `shared/plugins/manifest.schema.json`, under `[trusted]
     "nav":  {"type": "object", "required": ["section", "label"], "properties": {
       "section": {"enum": ["manage", "settings"]},
       "label":   {"type": "string", "pattern": "^[A-Za-z0-9_.-]{1,100}$"},
-      "icon":    {"enum": ["check", "edit", "list", "rule", "chart", "book", "settings"]},
+      "icon":    {"enum": ["check", "edit", "list", "rule", "chart", "book", "settings", "run"]},
       "order":   {"type": "integer", "minimum": 0, "maximum": 1000},
       "badge":   {"type": "string", "pattern": "^[a-z][a-z0-9_.]{0,63}$"}}}}}},
 "action": {"type": "array", "maxItems": 100, "items": {
   "type": "object", "required": ["name", "kind", "role", "input"],
   "properties": {
     "name":      {"type": "string", "maxLength": 64, "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*$"},
-    "kind":      {"enum": ["statement", "host", "job"]},
+    "kind":      {"enum": ["statement", "host"]},
     "statement": {"type": "string", "pattern": "^[a-z][a-z0-9_/-]{0,127}$"},
     "op":        {"type": "string"},
-    "stage":     {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,39}$"},
-    "subject":   {"enum": ["video", "library", "catalog"]},
     "role":      {"enum": ["admin", "reviewer"]},
     "input":     {"type": "string", "pattern": "^actions/[a-z0-9_.-]+\\.json$"},
     "undo":      {"type": "string"},
     "confirm":   {"type": "string", "pattern": "^[A-Za-z0-9_.-]{1,100}$"}},
   "allOf": [
     {"if": {"properties": {"kind": {"const": "statement"}}}, "then": {"required": ["statement"]}},
-    {"if": {"properties": {"kind": {"const": "host"}}},      "then": {"required": ["op"]}},
-    {"if": {"properties": {"kind": {"const": "job"}}},       "then": {"required": ["stage", "subject"]}}]}}
+    {"if": {"properties": {"kind": {"const": "host"}}},      "then": {"required": ["op"]}}]}}
 ```
 
-Load-time checks beyond the schema (Go `pluginmanifest`, mirrored in Rust, Python and TS as
-54.01 requires): every `op` is in `host_ops` and in the Go host-op registry; every `stage` is
-the plugin's own; every `statement` exists with the right mode; every `undo` names an action
-of the plugin; every `input` and screen file parses against its schema; every i18n key a
-screen, action or data category names exists in both `i18n/en.json` and `i18n/ar.json`
-(`manifest_missing_string`); a screen's `path` is in the route allowlist of §5.5.
+Load-time checks (Go `pluginmanifest`, mirrored in Rust, Python and TS): every `op` is in
+`host_ops` and in the Go registry (exported to `shared/plugins/hostops.json`); every
+`statement` exists with the right mode; a reviewer-role read statement takes the `libraries`
+scope (§5.4); every `undo` names an action of the plugin; inputs and screens parse; every
+i18n key exists in `i18n/en.json` and `i18n/ar.json` (`manifest_missing_string`); every path
+is allowed by `screen-routes.json` (§5.5).
 
 ### 5.2 The screen document (`screen@1`, `shared/plugins/screen.schema.json`)
+
+The queue screen, abridged, with the core flow's button:
 
 ```json
 {
   "screen": 1,
-  "title": "screen.studio.title",
+  "title": "screen.queue.title",
   "layout": "workbench",
-  "params":  {"videoId": "uuid", "setId": "uuid"},
   "sources": {
-    "items":   {"action": "eval.items", "args": {"set": "$param.setId", "status": "$filter.status"}, "page": "cursor"},
-    "summary": {"action": "eval.summary", "args": {"set": "$param.setId"}}
+    "items":   {"action": "flags.list", "args": {"status": "$filter.status", "library": "$filter.library"}, "page": "cursor"},
+    "summary": {"action": "flags.summary", "args": {"library": "$filter.library"}}
   },
   "blocks": [
-    {"type": "header",  "id": "h", "source": "summary", "fields": ["verified", "pending", "hours"]},
+    {"type": "header",  "id": "h", "source": "summary", "fields": ["open", "today"]},
     {"type": "filters", "id": "f", "fields": [
-      {"key": "status", "kind": "select", "label": "filter.status",
-       "options": [["pending", "status.pending"], ["verified", "status.verified"], ["skipped", "status.skipped"]]}]},
-    {"type": "queue", "id": "q", "source": "items", "primary": "$row.video_title", "secondary": "$row.original_text",
-     "dir": "$row.direction"},
-    {"type": "clip_player", "id": "clip", "clip": {"action": "clip.segment", "args": {"item": "$sel.q.id"}},
+      {"key": "library", "kind": "library-picker", "label": "filter.library"},
+      {"key": "status",  "kind": "select", "label": "filter.status",
+       "options": [["open", "status.open"], ["skipped", "status.skipped"]]}]},
+    {"type": "queue", "id": "q", "source": "items", "primary": "$row.original",
+     "secondary": "$row.video_title", "dir": "$row.direction"},
+    {"type": "clip_player", "id": "clip", "clip": {"action": "flags.clip", "args": {"flag": "$sel.q.id"}},
      "rates": [0.75, 1, 1.25], "loop": true, "nudge_ms": 500, "autoplay": true},
-    {"type": "transcript_line", "id": "line", "text": "$sel.q.text", "dir": "$sel.q.direction",
-     "flags": "$sel.q.flags", "editable": true},
+    {"type": "transcript_line", "id": "line", "text": "$sel.q.context", "dir": "$sel.q.direction",
+     "flags": "$sel.q.span", "editable": true},
     {"type": "word_picker", "id": "pick", "for": "line", "candidates": "$sel.q.candidates"},
     {"type": "actions", "id": "a", "buttons": [
-      {"label": "action.verify", "action": "eval.verify", "key": "Enter",
-       "args": {"item": "$sel.q.id", "text": "$value.line"}, "then": "next", "tone": "primary"},
-      {"label": "action.skip", "action": "eval.skip", "key": "KeyS", "args": {"item": "$sel.q.id"}, "then": "next"},
-      {"label": "action.find_similar", "navigate": "similar", "args": {"q": "$sel.line.changed"}, "key": "KeyF"}]}
+      {"label": "action.accept", "action": "flags.resolve", "key": "Enter",
+       "args": {"flag": "$sel.q.id", "text": "$value.line"}, "then": "next", "tone": "primary"},
+      {"label": "action.fix_everywhere", "fix": {"line": "line", "library": "$sel.q.library_id"},
+       "key": "KeyF"},
+      {"label": "action.skip", "action": "flags.skip", "key": "KeyS", "args": {"flag": "$sel.q.id"}, "then": "next"}]}
   ]
 }
 ```
 
-**Layouts:** `workbench` (list on the side, the selected item's player, line and actions in
-the main area; one column under 900 px), `list` (filters over a table), `form` (one form),
-`dashboard` (header and tables). The app owns spacing, colour and type.
+**Layouts:** `workbench` (list beside the selected item's player, line and actions; one
+column under 900 px), `list` (filters over a table or lines), `form`, `dashboard`.
 
 **Blocks** (at most 20 per screen):
 
 | Block | What it is | Bound to | Built-in keys |
 |---|---|---|---|
-| `header` | title, counts from a source | a source's fields | none |
-| `filters` | `select`, `library-picker`, `language-picker`, `search` fields; values become `$filter.<key>` | none | `/` focuses search |
-| `queue` | a list worked one item at a time; selection is `$sel.<id>` | a paged source | `J`/`↓` next, `K`/`↑` previous |
-| `table` | rows with up to 8 columns, checkbox selection (`$checked.<id>`), row buttons | a paged source | `X` toggles a row |
-| `clip_player` | Maktaba's clip player (from `ClipPlayer.tsx`) for a signed `/stream/clip` URL | an action returning `{url, start, end, expires_at}` | `Space` play, `Shift+Space` 0.75×, `R` replay, `L` loop, `[` `]` nudge |
-| `transcript_line` | one editable line; flagged words marked with their reasons; value is `$value.<id>` | text, direction, flags | `E` edit, `Esc` leave, `Alt+Space` replay from the field |
-| `word_picker` | candidates for the selected flagged word (from `WordPanel.tsx`) | candidates | `1`–`5` pick |
-| `actions` | up to 8 buttons; each runs an action or navigates to a screen | args | per button `key` |
-| `form` | up to 20 fields: `text`, `textarea`, `number`, `select`, `switch`, `library-picker`, `language-picker`, `scope-picker` | a read action for initial values; a submit button | `Mod+Enter` submits |
-| `progress` | a job's progress from the `jobs` channel (`job.progress`) | `$result.job_id` or a source's `job_id` | none |
+| `header` | title, counts | a source's fields | none |
+| `filters` | `select`, `library-picker`, `language-picker`, `search`; values are `$filter.<key>` | none | `/` focuses search |
+| `queue` | a list worked one item at a time; selection `$sel.<id>` | a paged source | `J`/`↓`, `K`/`↑` |
+| `table` | up to 8 columns, of kinds `text`, `number`, `time`, `badge` and `clip` (a play button calling an action with the row's args); checkbox selection (`$checked.<id>`); row buttons | a paged source | `X` toggles a row, `P` plays the focused row's clip |
+| `lines` | a paged list of `transcript_line` rows, each with its clip, checkbox and video title (Find Similar's matches) | a paged source | `J`/`K`, `X`, `P` |
+| `clip_player` | Maktaba's clip player (`ClipPlayer.tsx`) for a signed `/stream/clip` URL | an action answering `{url, start, end, expires_at}` | `Space`, `Shift+Space` 0.75×, `R`, `L`, `[` `]` |
+| `transcript_line` | one editable line with flagged words; value `$value.<id>`; changes `$sel.<id>.changed` | text, direction, flags | `E`, `Esc`, `Alt+Space` |
+| `word_picker` | candidates for the flagged word (`WordPanel.tsx`) | candidates | `1`–`5` |
+| `actions` | up to 8 buttons: run an action, navigate, or `fix` (§5.3) | args | per button `key` |
+| `form` | up to 20 fields: `text`, `textarea`, `number`, `select`, `switch`, `library-picker`, `language-picker`, `scope-picker`, `file` (§5.3) | a read action; a submit button | `Mod+Enter` |
+| `progress` | a run's or deletion's progress (§7.3) | a source's row | none |
 | `kv`, `badges`, `text` | the panel blocks of 54.20, read-only | a source's fields | none |
-| `notice` | a fixed i18n sentence, tone `info` or `warning` | none | none |
+| `notice` | an i18n sentence, `info` or `warning` | none | none |
 
 **Binding paths** are the only dynamic part, a fixed grammar with no operators:
-`$param.<name>`, `$filter.<key>`, `$sel.<block>.<field>`, `$checked.<block>`,
-`$value.<block>`, `$row.<field>`, `$result.<field>`, and `$sel.<line block>.changed` (the
-words the user changed). A field path is at most three dotted names. Any other string is a
-literal.
+`$param.<name>`, `$filter.<key>`, `$sel.<queue|table|lines>.<field>`,
+`$sel.<transcript_line>.changed`, `$checked.<table|lines>`, `$value.<transcript_line|form>`,
+`$row.<field>`, `$result.<field>`. `$sel.<transcript_line>.changed` is the list of changed
+spans of that line, `[{"before", "after", "char_start", "char_len"}]`, computed by the app by
+diffing the line's text with its source text on word boundaries. A field path is at most
+three dotted names; any other string is a literal.
 
-**Button `then`:** `next` (select the next queue item), `refresh` (reload the sources),
-`stay`, `download` (the result's `url`), `navigate:<screen>`. When the action declares
-`undo`, a successful result carries `undo_args`; the app shows an undo toast and keeps a
-per-tab undo stack (`U`, `Mod+Z`), as `Studio.tsx:73` does today.
+**Button `then`:** `next`, `refresh`, `stay`, `download` (the result's `url`),
+`navigate:<screen>`. An action with `undo` answers `undo_args`; the app shows an undo toast
+and keeps a per-tab undo stack (`U`, `Mod+Z`), as `Studio.tsx:73` does today.
 
-**Limits:** document 64 KiB; strings 200 characters; `options` 50; text values are plain
-text with the panel rules (`pluginpanel.Forbidden`, `api/internal/plugins/panels.go:361`) at
-load. Values from sources are user data and are always rendered as text, never markup.
+**Limits:** 64 KiB a document; strings 200 characters; 50 options; plain text only. Values
+from sources render as text, never markup.
 
-### 5.3 Actions
+### 5.3 Actions, the `fix` button, uploads and downloads
 
-`POST /api/plugins/{id}/actions/{name}` with a JSON body checked against the action's
-`input` schema (at most 64 KiB). The answer is `{"result": …, "undo_args": …?}` or an RFC
-9457 problem.
+`POST /api/plugins/{id}/actions/{name}`, body checked against `input` (at most 64 KiB),
+answers `{"result", "undo_args"?}` or an RFC 9457 problem.
 
-- **`statement`:** the API runs the named statement through the 54.24 executor
-  (`api/internal/plugins/statements/`) under `SET LOCAL ROLE maktaba_fp_review`, with a 5 s
-  `statement_timeout`, at most 200 rows a page (`cursor` paging) and 1 MiB of answer. A
-  write statement is allowed only for tables in `db.write`.
-- **`host`:** a Maktaba operation written in Go, from a closed registry
-  (`api/internal/plugins/hostops/`). Each op has typed input, resolves the libraries it
-  touches **from the ids on the server** (never from an argument), and keeps the logic it has
-  today. The ops of this epic are the current review handlers, moved: §8.
-- **`job`:** enqueues one job of the plugin's own stage with the validated arguments as its
-  payload and answers `{job_id}` at once. The `progress` block follows the job.
+- **`statement`:** the 54.24 executor under `SET LOCAL ROLE maktaba_fp_review`, 5 s
+  `statement_timeout`, 200 rows a page, 1 MiB.
+- **`host`:** a Go operation from a closed registry (`api/internal/plugins/hostops/`) with
+  typed input; it resolves every library it touches from ids on the server, never from an
+  argument it was given, except where an op names a target library that it then checks
+  (a fix run's `library_id`).
+- **The `fix` button** (Fix everywhere) is a built-in dialog, not an action: it takes the
+  line's `$sel.<line>.changed` (one span; with several, the dialog asks which), calls
+  `fix.preview` (§8.2), shows the counts and three example lines with their clips, offers the
+  switch **Also fix future transcripts**, and on confirm calls `fix.start`. The dialog says
+  plainly that a future fix from an `exact` run is applied automatically, and from a `folded`
+  run is only suggested in review, because automatic rules require exact matching
+  (`api/internal/handlers/review/rules.go:91`).
+- **Uploads:** a form `file` field sends the file first to
+  `POST /api/plugins/{id}/uploads` (multipart, at most 8 MiB, `text/csv` only, the size
+  `routes.go:666` accepts today), which answers `{upload_id}` valid 10 minutes for that user;
+  the action receives the `upload_id`.
+- **Downloads:** an op answering a file (corrections export) answers
+  `{url: "/api/plugins/{id}/downloads/{token}"}`, a token signed with the API's URL signer for
+  that user, valid 5 minutes, which streams the file once.
 
-### 5.4 Authorisation and audit
+### 5.4 Authorisation, scope and audit
 
-Every action runs the same checks, in order, in `api/internal/plugins/actions/`:
+Every action runs, in order (`api/internal/plugins/actions/`):
 
-1. **Signed in** (401 otherwise).
-2. **The plugin is on:** its component is enabled and not held; otherwise
-   `409 plugin_off` with the component's reason (`component_off:review.words`).
-3. **Role:** `admin` needs `principal.IsAdmin`
-   (`api/internal/auth/principal/principal.go:57`); `reviewer` needs `IsAdmin` or the
-   `review` right (§7, story 62.03). A cloud-linked sign-in whose principal has `IsAdmin`
-   cleared stays refused, as `access.go:10-13` says today. `403 plugin_action_forbidden`.
-4. **Library scope:** for a reviewer who is not an admin, every library the action touches
-   (resolved by the host op, the statement's `-- scope:` header, or the job's subject) must
-   be one where the user's `library_acl.role` is `write` or `admin`;
-   `403 plugin_action_library`. A list statement receives the user's libraries as the new
-   scope kind `viewer_libraries` (`tools/plugins/scope_tables.toml`), so a reviewer never
-   reads another library's rows.
-5. **Parental and placement:** the screens are a surface in
-   `api/internal/parental/surfaces.go` (a child profile never sees them), and the routes are
-   home-only in `api/internal/router/placement.go`, like `/api/review/*` today
-   (`placement.go:183-185`).
-6. **Audit:** every `host` op that writes, every write `statement` and every `job` action
-   writes one `audit_log` row (category `data`, action `plugin.action`, `target_kind`
-   `plugin`, `target_id` the plugin id, actor, IP and source; payload
-   `{action, ids, counts, undo_of?, job_id?}`, never transcript text). Reads are not
-   audited. Edits keep their `transcript_edits.user_id` and `batch_id` as today.
+1. **Signed in.**
+2. **Plugin on:** component enabled and not held, else `409 plugin_off` with the component's
+   reason (`component_off:review.words`).
+3. **Role:** `admin` needs `principal.IsAdmin`; `reviewer` needs `IsAdmin` or the `review`
+   right (62.03). A cloud-linked sign-in with `IsAdmin` cleared stays refused, as
+   `access.go:10-13` says today. `403 plugin_action_forbidden`.
+4. **Input** against the schema: `422 plugin_action_invalid`.
+5. **Library scope:** a reviewer who is not an admin may touch only libraries where their
+   `library_acl.role` is `write` or `admin`; `403 plugin_action_library`.
+6. **Session scope for statements:** screen actions run statements with a **session scope**,
+   a new form of `statements.Scope` (`statements.go:91-101`) with `Invocation =
+   "session:<user id>"`, no subject, and `Libraries []string` (the user's writable libraries;
+   nil for an admin, meaning all). A statement header names it as `-- scope: libraries $n`,
+   and the statement compares with `library_id = ANY($n)` (a nil set binds every library).
+   The executor refuses a session-scope call to a statement without that header.
+7. **Delete scope:** a new scope kind `inventory`, `catalog_only`, accepted only from the core
+   stage `plugin_data_delete` (§6); a delete statement must use it, and no other caller may
+   run it.
+8. **Parental and placement:** screens are a surface in `api/internal/parental/surfaces.go`;
+   the routes are home-only in `api/internal/router/placement.go`.
+9. **Audit:** every write (a host op that writes, a write statement) writes one `audit_log`
+   row: category `data`, action `plugin.action`, `target_kind = 'plugin'`, `target_id` the
+   plugin id, actor, IP, source, payload `{action, ids, counts, undo_of?, run_id?}`, never
+   transcript text.
 
 ### 5.5 Routes, navigation and the apps
 
-- `GET /api/plugin-screens` answers, for the signed-in user, every screen they may open:
-  `{plugin, id, path, role, nav, apps, version}` plus, for admins only, the screens of
-  plugins that are off (`state: "off"`), so a bookmark to `/review` shows "Review & correct
-  is off" with a button to its plugin page instead of a 404.
-- `GET /api/plugins/{id}/screens/{screen}?lang=` answers the document with its strings in
-  the user's language (`?lang=`, then `Accept-Language`, then `en`, as panels do:
-  `api/internal/plugins/panels.go:208-210`).
-- **Route allowlist:** `shared/plugins/screen-routes.json` maps each first-party plugin to
-  the path prefixes it may use (`tv.maktaba.review`: `/review`). A path outside it, or one
-  a core route already uses (`web/src/serverRoutes.tsx`), is refused at load
-  (`manifest_bad_screen`). The existing URLs therefore keep working.
-- **Web** (all blocks): one `PluginScreenRoute` per path from `/api/plugin-screens`, inside
-  the same `SERVER_PAGES` guard as today (`web/src/App.tsx:217`); nav entries join the
-  Manage list (`AppShell.tsx:143`) for anyone with the screen's role, not only admins.
-- **Remote apps** (Apple `apps/apple/Remote/ReviewView.swift`, Android
-  `apps/android/remote/.../ReviewScreens.kt`): keep their native word queue on the
-  `/api/review/*` aliases until story 62.13 draws the `queue` screen from data with the
-  subset `queue`, `clip_player`, `transcript_line`, `word_picker`, `actions`, `header`.
-- **TV apps, Players and the desktop shell:** no screens.
-- `GET /api/capabilities` gains `plugin_screens: "on"`; an app reads a missing key as off.
+- `GET /api/plugin-screens`: the screens the user may open, with `nav`, `path`, `apps`,
+  `version`; for admins also the screens of plugins that are off (`state: "off"`).
+- `GET /api/plugins/{id}/screens/{screen}?lang=`: the document with its strings in the user's
+  language (`lang()` of `api/internal/plugins/panels.go:208-210`).
+- **Route allowlist** `shared/plugins/screen-routes.json`:
+  ```json
+  {"tv.maktaba.review": {"prefixes": ["/review"],
+    "replaces_core": ["/review", "/review/studio", "/review/studio/:videoId",
+                      "/review/eval/:setId", "/review/similar", "/review/rules",
+                      "/review/history", "/review/vocabulary"]}}
+  ```
+  A path outside `prefixes` is refused at load. A path that a core route also uses is refused
+  unless it is listed in `replaces_core`. During the overlap release the web picks, per path,
+  the screen when `/api/capabilities` answers `plugin_screens: "on"` and the screen is in
+  `/api/plugin-screens`, and the core page otherwise.
+- **Web** draws every block. Nav entries join the Manage list for anyone with the role.
+- **Remote apps** keep their native queue screens (deferred, §13); they use the core undo
+  route and the plugin's `/api/review/*` aliases, and hide their entry when the summary
+  answers `plugin_off` (they already hide it on any failure).
+- **TV, Players and the desktop shell:** no screens.
 
 ### 5.6 Language, direction, keyboard and accessibility
 
-- Every label is an i18n key of the plugin, required in English and Arabic at load; Arabic
-  plurals use all six forms (as `web/src/pages/review/strings.test.ts` checks today).
-- The page follows the app's direction. Data text takes its own direction from the server
-  (`direction`, computed by `Direction()` in `api/internal/handlers/review/review.go:118-128`)
-  inside `<bdi>`; free text inputs use `dir="auto"`; key caps are `<kbd dir="ltr">`.
-  Time controls (nudge back and forward, the scrub bar) keep time running left to right in
-  both directions.
-- Keys are physical `KeyboardEvent.code` values, so they work with an Arabic layout. A
-  button's `key` must be from the allowlist (`KeyA`–`KeyZ`, `Digit1`–`Digit9`, `Enter`,
-  `Space`, `BracketLeft`, `BracketRight`, `Slash`, optional `Shift` or `Mod`), and may not
-  reuse a built-in key of a block on the same screen (`manifest_bad_screen`). `?` opens the
-  shortcut sheet the app builds from the screen.
-- Accessibility: `queue` is a `listbox` with `aria-activedescendant`; `transcript_line` is a
-  labelled `textbox` with each flagged word a `mark` described by its reason; `word_picker`
-  is a `radiogroup`; `progress` is a `progressbar` with polite live updates; toasts are
-  live regions; after `then: next` focus returns to the next item's line; every control is
-  reachable by Tab with a visible focus ring; targets are at least 44 px; motion follows
-  `prefers-reduced-motion`. Each block has an axe test in both languages.
+- Every label is an i18n key required in English and Arabic; Arabic plurals use all six
+  forms (`web/src/pages/review/strings.test.ts` checks this today).
+- The page follows the app's direction; data text takes the server's `direction`
+  (`Direction()`, `review.go:118-128`) inside `<bdi>`; inputs use `dir="auto"`; key caps are
+  `<kbd dir="ltr">`; time controls keep time running left to right.
+- Keys are physical `KeyboardEvent.code`; a button key comes from an allowlist and may not
+  clash with a block's keys on the same screen; `?` opens the generated shortcut sheet.
+- `queue` and `lines` are `listbox`es with `aria-activedescendant`; `transcript_line` is a
+  labelled `textbox` whose flagged words are `mark`s described by their reasons;
+  `word_picker` is a `radiogroup`; `progress` a `progressbar` with polite updates; focus
+  returns to the next item after `then: next`; visible focus; 44 px targets;
+  `prefers-reduced-motion`. Axe tests per block in both languages.
 
 ## 6. Right B: the declared data inventory
 
@@ -382,162 +382,268 @@ Every action runs the same checks, in order, in `api/internal/plugins/actions/`:
 
 ```toml
 [[trusted.data]]
-id        = "word_flags"                         # ^[a-z][a-z0-9_]{0,31}$
-label     = "data.word_flags.title"              # i18n: the category's name
-what      = "data.word_flags.what"               # i18n: what this data is
-on_delete = "data.word_flags.on_delete"          # i18n: what deleting does and does not do
-tables    = ["word_flags"]                       # ⊆ owns
-count     = "review/data_word_flags_count"       # read: rows, bytes [, group]
-examples  = "review/data_word_flags_examples"    # read: up to 5 {title, detail, at}
-groups    = ""                                   # optional read: one row per deletable group
-delete    = "review/data_word_flags_delete"      # write: deletes up to $1 rows; returns the count
-batch     = 5000                                 # rows per delete transaction, 100..20000
-files     = ""                                   # optional: a files.write area it also clears
-also      = []                                   # other categories deleted with this one
+id        = "eval_sets"                          # ^[a-z][a-z0-9_]{0,31}$
+label     = "data.eval_sets.title"
+what      = "data.eval_sets.what"
+on_delete = "data.eval_sets.on_delete"
+tables    = ["eval_items", "eval_runs", "eval_sets"]    # ⊆ owns
+estimate  = ["eval_sets", "eval_items", "eval_runs"]    # tables whose size is estimated
+groups    = "review/data_eval_sets_groups"       # optional read: {group, label} per group
+group_key = "eval_sets.id"                       # the indexed column a group is selected by
+count     = "review/data_eval_sets_count"        # read: exact rows per table [for group $2]
+examples  = "review/data_eval_sets_examples"     # read: up to 5 {title, detail, at}
+delete    = ["review/data_eval_items_delete",    # ordered, leaf tables first
+             "review/data_eval_runs_delete",
+             "review/data_eval_sets_delete"]
+batch     = 5000                                 # rows per transaction, 100..20000
 ```
 
-Schema (inside `[trusted]`, `manifest_bad_data`):
+Schema (inside `[trusted]`, `manifest_bad_data`): `id`, `label`, `what`, `on_delete`,
+`tables` (1 to 10), `count` and `delete` (1 to 10 statement names) required; `estimate`,
+`groups`, `group_key`, `examples`, `batch` optional. A `builtin` category kind for audit rows
+is declared by the core (§6.4), not the manifest.
 
-```json
-"data": {"type": "array", "maxItems": 30, "items": {
-  "type": "object", "required": ["id", "label", "what", "on_delete", "tables", "count", "delete"],
-  "properties": {
-    "id":        {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,31}$"},
-    "label":     {"type": "string", "pattern": "^[A-Za-z0-9_.-]{1,100}$"},
-    "what":      {"type": "string", "pattern": "^[A-Za-z0-9_.-]{1,100}$"},
-    "on_delete": {"type": "string", "pattern": "^[A-Za-z0-9_.-]{1,100}$"},
-    "tables":    {"type": "array", "minItems": 1, "maxItems": 10, "items": {"type": "string"}},
-    "count":     {"type": "string", "pattern": "^[a-z][a-z0-9_/-]{0,127}$"},
-    "examples":  {"type": "string", "pattern": "^([a-z][a-z0-9_/-]{0,127})?$"},
-    "groups":    {"type": "string", "pattern": "^([a-z][a-z0-9_/-]{0,127})?$"},
-    "delete":    {"type": "string", "pattern": "^[a-z][a-z0-9_/-]{0,127}$"},
-    "batch":     {"type": "integer", "minimum": 100, "maximum": 20000, "default": 5000},
-    "files":     {"type": "string"},
-    "also":      {"type": "array", "maxItems": 10, "items": {"type": "string"}}}}}
+**Each delete statement** deletes at most `$1` rows of one table, paged by its primary key,
+optionally of group `$2`, under the `inventory` scope:
+
+```sql
+-- name: review/data_eval_items_delete
+-- mode: write
+-- scope: inventory
+-- tables: eval_items
+DELETE FROM eval_items WHERE id IN (
+  SELECT id FROM eval_items WHERE ($2::uuid IS NULL OR eval_set_id = $2) ORDER BY id LIMIT $1)
 ```
 
-Load-time checks: **every table in `owns` is in exactly one category** (nothing a plugin owns
-can hide from the inventory); `owns` ⊆ `db.write`; `count`, `examples` and `groups` are read
-statements and `delete` is a write statement whose `-- tables:` header lists only the
-category's tables; a delete statement must have the form "delete at most `$1` rows [of
-group `$2`]" (checked by `tools/plugins/statements_build.py check` against a template), so
-it can be run in batches until it returns 0. `also` may name the plugin's own categories
-only.
+The job runs each statement in order until it returns 0, so leaf rows go before the rows
+they reference, and no single transaction cascades into more than one page.
+
+**Load checks**, run by `tools/plugins/statements_build.py check` against the migrated test
+database (Postgres and SQLite) in CI:
+
+1. every table in `owns` is in exactly one category, and `owns` ⊆ `db.write`;
+2. every delete statement matches the paged template and its `-- tables:` names one of the
+   category's tables; together they cover all of `tables`;
+3. **cascade walk:** from `pg_constraint`, every foreign key with `ON DELETE CASCADE` or
+   `SET NULL` whose referenced table is in the category must come from a table also in the
+   category (so `eval_runs`, which cascades from `eval_sets` at
+   `shared/db/migrations/0242_ml_training.sql:134`, must be in the eval-sets category, as
+   `eval_items` at :74); otherwise the category is refused naming the outside table;
+4. `group_key` and each delete's paging key are indexed (`pg_index`);
+5. the order of `delete` deletes referencing tables before referenced ones.
 
 ### 6.2 What the app shows
 
-`GET /api/plugins/{id}/data` (admin) answers, for any plugin, installed or not:
+`GET /api/plugins/{id}/data` (admin), for any plugin, installed or not:
 
 ```json
 {"plugin": "tv.maktaba.review", "state": "enabled|off|absent",
  "categories": [
    {"id": "eval_sets", "label": "Eval sets", "what": "…", "on_delete": "…",
-    "rows": 2912, "bytes": 1468006, "bytes_approx": true,
-    "examples": [{"title": "ar-eval-v1", "detail": "2,909 pending, 0 verified", "at": "…"}],
-    "groups": [{"group": "<eval_sets.id>", "label": "ar-eval-v1", "rows": 2910, "bytes": 1460000}],
-    "also": [], "counted_at": "…", "complete": true}],
- "builtin": [ … the categories of §6.4 … ]}
+    "rows_about": 2912, "bytes_about": 1468006,
+    "tables": [{"table": "eval_sets", "rows_about": 1}, {"table": "eval_items", "rows_about": 2909},
+               {"table": "eval_runs", "rows_about": 2}],
+    "examples": [{"title": "ar-eval-v1", "detail": "2,909 pending", "at": "…"}],
+    "groups": [{"group": "<id>", "label": "ar-eval-v1"}]}],
+ "builtin": [ … §6.4 … ]}
 ```
 
-Counts run with a 5 s timeout each; one that times out answers `complete: false` and the
-app says "counting" and asks again. `bytes` is exact where the statement sums
-`octet_length`/`pg_column_size`, and otherwise an estimate from the table's size per row
-(`bytes_approx: true`, shown as "about").
+The page never counts large tables on demand: `rows_about` and `bytes_about` come from
+`pg_class.reltuples` and `pg_total_relation_size` (on SQLite, `count(*)` over tables under
+100,000 rows, else the `sqlite_stat1` estimate), shown as "about". Exact numbers come only
+from a preview (§6.3).
 
-### 6.3 Deleting
+### 6.3 Deleting: preview, confirm, run, record
 
-1. **Preview.** `POST /api/plugins/{id}/data/delete` with
-   `{"items": [{"category": "eval_sets", "group": "<id>"}], "dry_run": true}` answers the
-   exact rows and bytes of each item (and of each `also` category it pulls in) and a
-   `confirm` token bound to the plugin, the items and those counts, valid 10 minutes.
-2. **Confirm.** The dialog lists each item with its count, size, examples and its
-   `on_delete` sentence; the user ticks each item. For an item over 10,000 rows, or any eval
-   set whose status is `frozen`, the user types the item's name.
-3. **Run.** The same request with `"confirm": "<token>"` (no `dry_run`) inserts a
-   `plugin_data_deletions` row and enqueues one job of the core stage `plugin_data_delete`
-   (subject `catalog`), so deleting works when the plugin is off or removed. The job runs the
-   delete statement in transactions of `batch` rows until it returns 0, reports
-   `job.progress` (`done_units`/`total_units`), and can be cancelled between batches
-   (already deleted rows stay deleted; the record says how many).
+1. **Preview.** `POST /api/plugins/{id}/data/deletions` with
+   `{"items": [{"category": "eval_sets", "group": "<id>"}]}` inserts a
+   `plugin_data_deletions` row in state `counting` and answers `{deletion_id}`. The core stage
+   `plugin_data_delete` counts exactly, per item and per table (every table a cascade touches,
+   `eval_runs` included), and moves the row to `previewed` with the counts and a confirm
+   token (stored as a hash; the requester reads it once from
+   `GET /api/plugins/{id}/data/deletions/{deletion_id}`).
+2. **Confirm.** The dialog lists each item with its exact count per table, its size, its
+   examples and its `on_delete` sentence. Items over 10,000 rows, and frozen eval sets, ask
+   for their name to be typed. `POST …/deletions/{deletion_id}/confirm` with the token (valid
+   10 minutes) moves the row to `queued`.
+3. **Run.** The same stage deletes in order, `batch` rows per transaction, updates the row's
+   running totals after each, and checks for cancel (`POST …/deletions/{id}/cancel`)
+   between batches. Already deleted rows stay deleted; the record says how many.
 4. **Record.** `audit_log` rows `plugin.data_delete.requested` and
-   `plugin.data_delete.finished` (category `data`) with the items, the previewed and the
-   deleted counts. `GET /api/plugins/{id}/data/deletions` lists past and running deletions.
+   `plugin.data_delete.finished` (category `data`), and the `plugin_data_deletions` row.
 
-If counts changed between preview and run by more than the rows the plugin's own stages
-could add (the plugin is on), the job still deletes what the statement selects; the record
-holds both numbers.
+Deletion works with the plugin on, off or removed: the stage is core, and it reads the
+release-embedded manifest.
 
-### 6.4 The itemised view for every plugin (built-in categories)
-
-The core declares these categories for any plugin, third-party or first-party, computed
-from its own tables (story 62.06):
+### 6.4 Built-in categories, for every plugin
 
 | Category | Shows | Delete does |
 |---|---|---|
-| Stored data (`plugin_data`) | rows and bytes by subject kind and key, examples with subject titles | deletes the chosen keys or subject kinds |
-| Files (`<data>/plugins/artifacts/<id>`) | files and bytes by kind (subtitles, artwork) | deletes files no live row references; the others are listed with the change that uses them |
-| Suggestions (`plugin_suggestions`) | open, accepted, declined | deletes open ones, or decided ones, separately |
-| Changes it made (`plugin_writes`) | still revertible (the target holds the plugin's value), changed since (someone changed it after), already undone; by target (title, poster, tags, chapters, subtitles) | **undo** the revertible ones; the record rows can be deleted only after |
+| Stored data (`plugin_data`) | rows and bytes by subject kind and key | deletes chosen keys or kinds |
+| Files (`<data>/plugins/artifacts/<id>`) | files and bytes by kind | deletes files no live row uses; others are listed with the change that uses them |
+| Suggestions (`plugin_suggestions`) | open, accepted, declined | deletes open or decided ones, separately |
+| Changes it made (`plugin_writes`) | still revertible, changed since, already undone, by target | **undo** the revertible ones; record rows deletable after |
 | Health and activity (`plugin_health`, `plugin_invocations`, `plugin_compute_usage`, `plugin_write_lineage`) | rows, last activity | deletes them |
-| Settings (`rules.plugins.<id>`) | which sections are set | resets them to defaults (`Components.ResetSettings`, `api/internal/components/settings.go:111`) |
-| Grants (`plugin_grants`) | capabilities and libraries | deleted only once the plugin is removed |
+| **Action records** (`audit_log` rows with `target_kind = 'plugin'`, the plugin's id, action `plugin.action`) | rows by action, oldest and newest | deletes them; each deletion writes one new `audit_log` row (`plugin.data_delete.finished`: category, counts, who, when), which is not itself deletable |
+| Settings (the plugin's declared sections, `rules.word_review` for review; `rules.plugins.<id>` for third-party) | which keys are set | resets to defaults |
+| Grants (`plugin_grants`) | capabilities and libraries | only once the plugin is removed |
 
-Removal and deletion are split everywhere: `DELETE /api/plugins/{id}?purge=true` answers
-`409 plugin_delete_itemised` with a link to the data page; the removal dialog says that the
-data stays and links to it; `POST /api/plugins/{id}/rollback?clear_data=true` goes through
-the same preview and token. A removed plugin that left data is listed under **Removed, data
-kept** on Settings → Plugins until its data is deleted.
+`audit_log` is append-only by trigger (`0059_audit_log_append_only.sql`). Story 62.05's slot
+replaces the trigger function so that a `DELETE` passes only for rows with
+`target_kind = 'plugin'`, `action = 'plugin.action'` and a `target_id` named in a row of the
+new table `audit_log_delete_grants (txid, plugin_id)` for the current transaction, which only
+the `plugin_data_delete` stage writes; every other mutation is still refused. The SQLite
+trigger gains the matching `WHEN NOT EXISTS (…)` clause.
 
-## 7. Data model changes (one additive migration)
+**Removal never deletes:** `DELETE /api/plugins/{id}?purge=true` and
+`DELETE /api/components/{id}?purge=true` (for any plugin component) answer
+`409 plugin_delete_itemised` with the data page's path; rollback with `clear_data=true` goes
+through a preview; a removed plugin that left data is listed under **Removed, data kept**.
 
-One slot, the next free at implementation (0245 at the time of writing), Postgres and
-`.sqlite.sql` twin, `SchemaRev` raised in the API, streaming and pipeline, `MANIFEST.md` and
-the copy-table test updated.
+## 7. Data model changes (additive, one slot per story)
 
-1. **`user_rights`**: `user_id UUID REFERENCES users(id) ON DELETE CASCADE`,
-   `right TEXT NOT NULL CHECK (right IN ('review'))`, `granted_by UUID`,
-   `granted_at TIMESTAMPTZ NOT NULL DEFAULT now()`, `PRIMARY KEY (user_id, right)`.
-2. **`review_fix_runs`**: `id UUID PK`, `query TEXT`, `match_modes TEXT[]`,
-   `replacement TEXT`, `filters JSONB`, `selection TEXT CHECK (selection IN ('all','ids'))`,
-   `item_ids JSONB`, `excluded JSONB`, `language TEXT`, `batch_id UUID`, `job_id UUID`,
-   `undo_job_id UUID`, `rule_id UUID`,
-   `state TEXT CHECK (state IN ('queued','running','done','failed','cancelled','undoing','undone'))`,
-   `matched INT`, `applied INT`, `skipped_stale INT`, `created_by UUID`,
-   `created_at`, `finished_at`.
-3. **`plugin_data_deletions`**: `id UUID PK`, `plugin_id TEXT`, `items JSONB`,
-   `previewed JSONB`, `deleted JSONB`, `job_id UUID`,
-   `state TEXT CHECK (state IN ('queued','running','done','failed','cancelled'))`,
-   `requested_by UUID`, `requested_at`, `finished_at`, `error TEXT`.
-4. **Role `maktaba_fp_review`** with the grants of the plugin's `db.read`/`db.write`, as the
-   `02xx_fp_roles.sql` slots do (`0244_fp_roles.sql`).
-5. **`job_stages` rows** for `review_fix`, `review_fix_undo`, `review_rules`,
-   `review_eval_sample` and `plugin_data_delete`.
+Slots are taken in landing order; the numbers are those free at the time of writing.
 
-No table is renamed, moved or rewritten: `word_flags`, `transcript_edits`, `vocabulary`,
-`vocab_pairs`, `correction_rules`, `eval_sets` and `eval_items` keep their rows, so
-`ar-eval-v1` is untouched. Not a migration: `review.words` gains
-`plugin = "tv.maktaba.review"` in `shared/components/catalog.toml` (and its pipeline
-mirror), and `pipeline/src/maktaba_pipeline/plugins/data/events.toml` gains the event
-`transcript.revised` (subject `video`, stage `second_listen`).
+| Slot | Story | Change |
+|---|---|---|
+| 0245 | 62.03 | `user_rights (user_id UUID REFERENCES users(id) ON DELETE CASCADE, name TEXT NOT NULL CHECK (name IN ('review')), granted_by UUID, granted_at TIMESTAMPTZ NOT NULL DEFAULT now(), PRIMARY KEY (user_id, name))` |
+| 0246 | 62.05 | `plugin_data_deletions` (below); `audit_log_delete_grants (txid BIGINT, plugin_id TEXT)`; the replaced `audit_log_no_mutate()`; `job_stages` row `plugin_data_delete` |
+| 0247 | 62.07 | role `maktaba_fp_review` with the grants of its `db.read`/`db.write`; `job_stages` owner of `word_check` unchanged (same name) |
+| 0248 | 62.09 | `review_fix_runs` (below); `job_stages` rows `review_fix`; grants on it to `maktaba_fp_review` |
+
+```sql
+CREATE TABLE plugin_data_deletions (
+  id            UUID PRIMARY KEY,
+  plugin_id     TEXT NOT NULL,
+  items         JSONB NOT NULL,
+  counted       JSONB,                 -- exact rows per item and table
+  deleted       JSONB NOT NULL DEFAULT '{}',
+  token_hash    TEXT,
+  state         TEXT NOT NULL CHECK (state IN ('counting','previewed','queued','running',
+                                               'done','failed','cancelled','expired')),
+  requested_by  UUID NOT NULL,
+  requested_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+  confirmed_at  TIMESTAMPTZ, finished_at TIMESTAMPTZ, error TEXT);
+CREATE INDEX plugin_data_deletions_plugin ON plugin_data_deletions (plugin_id, requested_at DESC);
+CREATE INDEX plugin_data_deletions_waiting ON plugin_data_deletions (requested_at)
+  WHERE state IN ('counting','queued','running');
+
+CREATE TABLE review_fix_runs (
+  id            UUID PRIMARY KEY,
+  group_id      UUID NOT NULL,         -- the runs one Fix everywhere started (one per library)
+  library_id    UUID NOT NULL REFERENCES libraries(id) ON DELETE CASCADE,
+  language      TEXT NOT NULL,
+  before_text   TEXT NOT NULL,
+  after_text    TEXT NOT NULL,
+  match_mode    TEXT NOT NULL CHECK (match_mode IN ('exact','folded')),
+  source_edit   UUID,                  -- the transcript_edits row the user made first
+  rule_id       UUID,                  -- the rule "also fix future transcripts" made
+  batch_id      UUID NOT NULL,
+  cursor        UUID,                  -- the last video done (keyset)
+  state         TEXT NOT NULL CHECK (state IN ('queued','running','done','failed','cancelled',
+                                               'undo_queued','undoing','undone')),
+  videos_done   INT NOT NULL DEFAULT 0, videos_total INT,
+  applied       INT NOT NULL DEFAULT 0, skipped_stale INT NOT NULL DEFAULT 0,
+  undone        INT NOT NULL DEFAULT 0, undo_skipped INT NOT NULL DEFAULT 0,
+  created_by    UUID NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  finished_at   TIMESTAMPTZ, error TEXT);
+CREATE INDEX review_fix_runs_library ON review_fix_runs (library_id, created_at DESC);
+CREATE INDEX review_fix_runs_group ON review_fix_runs (group_id);
+CREATE INDEX review_fix_runs_waiting ON review_fix_runs (library_id, created_at)
+  WHERE state IN ('queued','running','undo_queued','undoing');
+```
+
+Each with a `.sqlite.sql` twin, `SchemaRev` raised, `MANIFEST.md` and the copy-table test
+updated. `tools/plugins/scope_tables.toml` gains `eval_sets` and `eval_runs` (under `[home]`:
+a set spans libraries; reads are admin- or session-scoped), `eval_items`
+(`library_id = "library"`, `video_id = "subject"`), `review_fix_runs`
+(`library_id = "library"`) and `plugin_data_deletions` (`[home]`, `catalog_only`).
+
+No existing table is renamed, moved or rewritten; `ar-eval-v1` is untouched. Not a
+migration: `review.words` gains `plugin = "tv.maktaba.review"` in
+`shared/components/catalog.toml` and its pipeline mirror. No event is added (the canonical
+event list is `shared/plugins/events.toml`).
 
 ## 8. The plugin `tv.maktaba.review`
 
-| Today | In the plugin |
-|---|---|
-| `/review` (`Review.tsx`) | screen `queue`, path `/review` |
-| `/review/studio`, `/review/studio/:videoId`, `/review/eval/:setId` (`Studio.tsx`) | screens `studio` and `eval`, same paths |
-| `/review/similar` (`Similar.tsx`) | screen `similar`, fix runs as jobs (62.09) |
-| `/review/rules` (`Rules.tsx`) | screen `rules` |
-| `/review/history` (`History.tsx`) | screen `history` |
-| `/review/vocabulary` (`Vocabulary.tsx`) | screen `vocabulary` |
-| `WordReviewSettings.tsx` in `LibraryAdmin.tsx:338` | screen `settings`, path `/review/settings` |
-| `/review/languages` (`LanguagePacks.tsx`) | Settings → Components (non-goal above) |
-| core stage `word_check` | the plugin's stage `word_check` (same name, same queue rows) |
-| rules in `transcribe.py:1436`, `second_listen.py:370` | the plugin's stage `review_rules` on `transcript.ready` and `transcript.revised` |
-| `ml eval-sample --persist` | screen `eval-sets` with a Build button: stage `review_eval_sample` |
-| `/api/review/*` | host ops behind the plugin's actions; the old paths stay as aliases until 62.13 ships |
+### 8.1 What moves where
 
-Manifest summary:
+| Today | In the plugin | Core keeps |
+|---|---|---|
+| `/review` (`Review.tsx`) | screen `queue` | |
+| `/review/studio[/:videoId]`, `/review/eval/:setId` (`Studio.tsx`) | screens `studio`, `eval` | |
+| `/review/similar` (`Similar.tsx`) | screen `similar` (a `lines` block) | |
+| (none) | screen `runs` (`/review/runs`): state, counts, progress, undo | |
+| `/review/rules` (`Rules.tsx`) | screen `rules` | |
+| `/review/history` (`History.tsx`) | screen `history` | `GET /api/videos/{id}/transcript/edits` |
+| `/review/vocabulary` (`Vocabulary.tsx`) | screen `vocabulary` | |
+| `WordReviewSettings.tsx` (`LibraryAdmin.tsx:338`) | screen `settings` (`/review/settings`) | |
+| `/review/languages` | | Settings → Components, `/api/language-packs` |
+| video page fix and undo | | `FixWord`, `POST /api/review/edits/{id}/undo`, segment clip |
+| core stage `word_check` | the plugin's `word_check` (same name) | |
+| rules in the transcript commit | | the call stays, gated on review (62.10) |
+
+### 8.2 The core flow, end to end
+
+1. **Correct a line** in `queue` or `studio`: the edit is applied at once through
+   `review.resolve_flag` or `transcript.apply_edit` (`ApplyEdit`, `edit.go:197`), undoable
+   from the toast.
+2. **Fix everywhere** (`F`): the dialog takes the changed span (`before`, `after`) and calls
+   `fix.preview` (`review.fix_preview`): for the line's library (a reviewer's only choice) or,
+   for an admin, any or all of the home's libraries, it counts matches with the same
+   `FindSpans` and BM25 narrowing as `SearchSimilar`, without the 500-video cap, for at most
+   3 s; it answers `{matches, videos, complete, examples[3]}` per library ("at least 1,240
+   in 380 videos" when not complete). Modes: `exact` or `folded`; `fuzzy` is not offered for
+   a run (it needs a person to check each match, on the `similar` screen).
+3. **Start:** `fix.start` (`review.fix_start`) inserts one `review_fix_runs` row per library
+   (one `group_id`), state `queued`, and enqueues `review_fix` for each library. With **Also
+   fix future transcripts**, it also creates a `correction_rules` row scoped to that library:
+   `auto_apply` when the mode is `exact`, `suggest` when `folded` (`rules.go:91`); an admin
+   may choose `global` scope instead.
+4. **Run:** the stage drains the library's queued runs one at a time (§8.3). Rows waiting
+   behind another show as **Waiting** on the `runs` screen.
+5. **See:** the `runs` screen shows state, videos done of total, applied, skipped, with a
+   `progress` block; each run links to `similar` filtered to its after-text, so the user sees
+   the corrected lines with their clips.
+6. **Undo:** `fix.undo_run` (`review.fix_undo`) sets the run (or the whole group) to
+   `undo_queued` and enqueues the stage; the rule a run made is disabled in the same step.
+
+### 8.3 The fix-run stage: Go work in pages, driven by the queue
+
+The search and apply logic is Go only (`similar.go:131-302`, `edit.go:197`, `UndoBatch` at
+`edit.go:315`), and the API has no queue worker. So:
+
+- `review_fix` is a stage of the plugin (subject `library`, runner `light`), so it parks with
+  the component and shows in the queue like any job. One live job per library (§2).
+- Its Python body is a short loop. It claims the oldest `queued` or `undo_queued` run of its
+  library (`FOR UPDATE SKIP LOCKED`), then calls the new plugin-API route `trusted/hostop`
+  with `review.fix_page {run_id}` or `review.undo_page {run_id}` until the op answers `done`.
+  It writes `job.progress` from the op's counts, checks for park or cancel between pages, and
+  moves on to the next run. Before it returns it checks once more for queued runs.
+- `review.fix_page` (Go) does one page. It reads the next 50 videos of the run's library
+  with an active transcript, keyset by `video_id > cursor`, narrowed by the same
+  `video_search_docs` BM25 query as `lookupSimilarVideoIDs` (`similar.go:442`) but with no
+  `maxSimilarVideos` cap. Videos without a search doc are scanned too, as `SearchSimilar`
+  does when docs are missing. It finds spans with `FindSpans` and applies them with
+  `ApplyEdit` under the run's `batch_id` and the next `batch_seq`, with per-item savepoints
+  so a stale span is counted in `skipped_stale`. It enqueues `subtitle_gen` and `index` for
+  the touched segments (`followUps`, `edit.go:179`). It then updates `cursor` and the
+  counts, all in one transaction.
+- `review.undo_page` undoes the run's `batch_id` in reverse `batch_seq`, 200 edits a page
+  (`UndoBatch`'s logic), counting edits someone changed since in `undo_skipped`.
+- `trusted/hostop` accepts only ops the registry marks `runner` and the plugin lists in
+  `host_ops`, from a job token of that plugin. The op checks that the run's `library_id` is
+  the job's subject.
+- **No lost wake-ups:** a run inserted while the library's job is finishing coalesces into
+  that job and could wait. A trusted schedule (`every_minutes_rule`, every 2 minutes)
+  re-enqueues `review_fix` for any library with a run queued more than 2 minutes, so a
+  run waits at most about 4 minutes.
+- **Progress for reviewers:** the job's subject is the library, so its `job.progress`
+  events carry that `library_id` and pass the `/ws/jobs` filter for anyone who may see the
+  library. The `progress` block also reads the run's row (`runs.get`, session-scoped)
+  every 5 s when no event has arrived.
+
+### 8.4 Manifest summary
 
 ```toml
 id      = "tv.maktaba.review"
@@ -546,128 +652,139 @@ runtime = "native-python"
 [trusted]
 runner    = "light"
 component = "review.words"
-db.read   = ["app_settings", "libraries", "speakers", "transcripts", "transcript_segments",
-             "videos", "language_packs", "processing_jobs"]
+db.read   = ["app_settings", "libraries", "speakers", "transcripts",
+             "transcript_segments", "videos", "language_packs", "processing_jobs",
+             "processing_done_subjects", "search_terms", "video_search_docs"]
 db.write  = ["word_flags", "transcript_edits", "transcript_segments", "transcripts",
-             "correction_rules", "eval_sets", "eval_items", "vocabulary", "vocab_pairs",
-             "review_fix_runs"]
-owns      = ["word_flags", "correction_rules", "eval_sets", "eval_items", "vocabulary",
+             "correction_rules", "eval_sets", "eval_items", "eval_runs", "vocabulary",
              "vocab_pairs", "review_fix_runs"]
+owns      = ["word_flags", "correction_rules", "eval_sets", "eval_items", "eval_runs",
+             "vocabulary", "vocab_pairs", "review_fix_runs"]
 settings  = ["word_review"]
-host_ops  = [ … §5.1 … ]
-
-[[stage]]  # word_check, review_fix, review_fix_undo, review_rules, review_eval_sample
+host_ops  = [ … 62.08 and 62.09 … ]
 ```
 
-Its data categories: **suspect words** (`word_flags`), **correction rules**
-(`correction_rules`), **vocabulary** (`vocabulary`, `vocab_pairs`; deleting it also changes
-the words transcription is primed with), **eval sets** (`eval_sets` with `eval_items`, one
-group per set), **fix runs** (`review_fix_runs`; deleting the record does not undo the
-fixes). `transcript_edits` and the transcripts themselves belong to
-`tv.maktaba.transcription`, whose inventory is story 62.14.
+`processing_done_subjects` is read by `word_check`'s backfill (`word_check.py:277`),
+`search_terms` and `video_search_docs` by Find Similar (`similar.go:224-302`, :442-480).
+
+Data categories: **suspect words** (`word_flags`); **correction rules**
+(`correction_rules`); **vocabulary** (`vocab_pairs`, then `vocabulary`; deleting it changes
+the words transcription is primed with); **eval sets** (`eval_items`, `eval_runs`, then
+`eval_sets`; one group per set; deleting a set also deletes the model comparisons run on
+it, which the preview counts); **fix runs** (`review_fix_runs`; deleting the record does not
+undo the fixes); and the built-in **action records**. `transcript_edits` and transcripts
+belong to the transcription plugin (its inventory is deferred).
 
 ## 9. API surface
 
 | Method and path | Story | Purpose |
 |---|---|---|
-| `GET /api/plugin-screens` | 62.02 | the screens and nav the user may open |
+| `GET /api/plugin-screens` | 62.02 | screens and nav the user may open |
 | `GET /api/plugins/{id}/screens/{screen}` | 62.02 | one screen document with its strings |
 | `POST /api/plugins/{id}/actions/{name}` | 62.02 | run an action |
-| `GET /api/users/{id}/rights`, `PUT /api/users/{id}/rights/{right}`, `DELETE …` | 62.03 | the review right (admin) |
-| `GET /api/plugins/{id}/data` | 62.05, 62.06 | the inventory |
-| `POST /api/plugins/{id}/data/delete` | 62.05, 62.06 | preview (`dry_run`) and run a delete |
-| `GET /api/plugins/{id}/data/deletions` | 62.05 | past and running deletions |
+| `POST /api/plugins/{id}/uploads` | 62.02 | a file for an action (8 MiB, CSV) |
+| `GET /api/plugins/{id}/downloads/{token}` | 62.02 | a file an action made |
+| plugin API `trusted/hostop` | 62.09 | a runner calls a runner-marked host op |
+| `GET /api/users/{id}/rights`, `PUT`/`DELETE /api/users/{id}/rights/review` | 62.03 | the review right |
+| `GET /api/plugins/{id}/data` | 62.05, 62.06 | the inventory, estimated |
+| `POST /api/plugins/{id}/data/deletions` | 62.05 | start a preview |
+| `GET /api/plugins/{id}/data/deletions[/{did}]` | 62.05 | records, counts, token |
+| `POST /api/plugins/{id}/data/deletions/{did}/confirm`, `/cancel` | 62.05 | run or stop |
 | `GET /api/plugins/{id}/writes?state=revertible\|changed\|undone` | 62.06 | the changes, by state |
-| `DELETE /api/plugins/{id}?purge=true` | 62.06 | now `409 plugin_delete_itemised` |
+| `DELETE /api/plugins/{id}?purge=true`, `DELETE /api/components/{id}?purge=true` | 62.06 | `409 plugin_delete_itemised` |
 
-New problem codes in `shared/api/problems.json`, English and Arabic: `plugin_off`,
-`plugin_action_forbidden`, `plugin_action_library`, `plugin_action_invalid`,
-`plugin_action_unknown`, `plugin_delete_itemised`, `plugin_delete_token`,
+New problem codes (English and Arabic): `plugin_off`, `plugin_action_forbidden`,
+`plugin_action_library`, `plugin_action_invalid`, `plugin_action_unknown`,
+`plugin_delete_itemised`, `plugin_delete_token`, `plugin_upload_invalid`,
 `manifest_bad_screen`, `manifest_bad_action`, `manifest_bad_data`, `manifest_missing_string`.
 
-## 10. Stories and phases
+## 10. Stories, in build order
 
-| Story | Phase | Summary |
-|---|---|---|
-| [62.01](story-62-01-trusted-screens-manifest.md) | 1 | Trusted manifest keys for screens and actions, `screen@1` schema, validators |
-| [62.02](story-62-02-screens-actions-api.md) | 1 | Screens and actions API, host-op registry, authorisation, audit |
-| [62.03](story-62-03-reviewer-right.md) | 1 | The `review` right for users who are not admins |
-| [62.04](story-62-04-web-screen-renderer.md) | 1 | The web app draws screens: blocks, routes, nav, i18n, RTL, keys, accessibility |
-| [62.05](story-62-05-data-inventory.md) | 2 | Declared data inventory, preview, batched delete jobs, record |
-| [62.06](story-62-06-itemised-third-party.md) | 2 | The itemised view for every plugin; removal never deletes |
-| [62.07](story-62-07-review-plugin-package.md) | 3 | The `tv.maktaba.review` package and the move of `word_check` |
-| [62.08](story-62-08-review-screens.md) | 3 | Today's review pages as screens, same URLs |
-| [62.09](story-62-09-fix-runs.md) | 3 | Find Similar fixes as batched, undoable jobs |
-| [62.10](story-62-10-rules-stage.md) | 3 | Correction rules as a stage on `transcript.ready` |
-| [62.11](story-62-11-eval-set-button.md) | 3 | Build an eval set from a button; `ar-eval-v1` carries over |
-| [62.12](story-62-12-lifecycle-rollout.md) | 3 | Off, removed, installed again; rollout from the old pages |
-| [62.13](story-62-13-remote-apps.md) | 4 | The Apple and Android Remote apps draw the queue screen |
-| [62.14](story-62-14-transcription-inventory.md) | 4 | `tv.maktaba.transcription` declares its inventory |
+| Story | Phase | Summary | Slot |
+|---|---|---|---|
+| [62.01](story-62-01-trusted-screens-manifest.md) | 1 | Trusted keys (`screen`, `action`, `owns`, `data`, `host_ops`), `screen@1`, route allowlist, validators | |
+| [62.02](story-62-02-screens-actions-api.md) | 1 | Screens and actions API, host-op registry, session and inventory scopes, uploads, downloads, audit | |
+| [62.03](story-62-03-reviewer-right.md) | 1 | The `review` right | 0245 |
+| [62.04](story-62-04-web-screen-renderer.md) | 1 | The web app draws screens | |
+| [62.05](story-62-05-data-inventory.md) | 2 | Inventory: estimates, ordered paged deletes, cascade check, preview job, action records | 0246 |
+| [62.06](story-62-06-itemised-third-party.md) | 2 | Built-in categories for every plugin; no route deletes on removal | |
+| [62.07](story-62-07-review-plugin-package.md) | 3 | The `tv.maktaba.review` package; `word_check` moves | 0247 |
+| [62.08](story-62-08-review-screens.md) | 3 | Review host ops and screens at the same URLs; core routes kept | |
+| [62.09](story-62-09-fix-runs.md) | 3 | Fix everywhere: preview, runs, the `runs` screen, undo, future rule | 0248 |
+| [62.10](story-62-10-rules-gated.md) | 3 | Rules stay in the transcript commit, gated on review | |
+| [62.11](story-62-11-lifecycle-rollout.md) | 3 | Off, removed, installed again; retiring the old pages | |
 
 ## 11. Rollout
 
-1. Phase 1 and 2 ship the rights with no screen using them, behind `plugin_screens` in
-   `/api/capabilities`; the old pages run unchanged.
-2. 62.07 ships the plugin with `word_check` moved and preinstalled per 54.48: a home where
-   `review.words` is on gets the plugin on; off stays off. The parity proof (54.26) covers
-   `word_check`.
-3. 62.08 to 62.11 ship the screens. For one release, the web draws the screen when
-   `plugin_screens` is on and the old page otherwise; `/review/*` URLs never change.
-4. 62.12 removes the hand-written pages and the `component_off` exemption once the screens
-   have passed their end-to-end tests in English and Arabic.
-5. The `/api/review/*` aliases are removed one release after 62.13 ships on both Remote
-   apps.
+1. Phases 1 and 2 ship the rights with no screen using them, behind `plugin_screens`; the
+   old pages run unchanged.
+2. 62.07 ships the plugin with `word_check` moved and preinstalled per 54.48: on where
+   `review.words` is on, off where it is off. Parity (54.26) covers `word_check`.
+3. 62.08 to 62.10 ship the screens and the flow; for one release the web picks screen or
+   page per path (§5.5).
+4. 62.11 removes the old pages and narrows the `component_off` exemption to the core routes
+   once the end-to-end tests pass in both languages.
+5. The `/api/review/*` aliases stay while the Remote apps use them.
 
 ## 12. Risks
 
-- **Screen grammar creep.** Each new need tempts a new block or binding. Mitigation: blocks
-  and bindings are versioned (`screen@1`); new ones need a story; no conditionals or
-  expressions.
-- **Rules no longer inside the transcript commit.** Subtitles and the index may first be
-  built without a rule's fix, then rebuilt for the touched segments (62.10). Accepted cost,
-  measured in 62.10.
-- **Python and Go apply edits.** Fix runs apply edits in the runner, the host ops in Go.
-  A shared golden set of edit cases must pass on both (62.09).
-- **Delete statements are powerful.** Mitigated by the template check, the preview token,
-  batching, cancel, and the audit record.
-- **Large counts are slow.** Counts time out to "counting", never block the page.
-- **Reviewer scope leaks.** Every read statement used by a reviewer screen must take
-  `viewer_libraries`; a load check refuses a reviewer-role statement action without it.
+- **Screen grammar creep:** versioned (`screen@1`); new blocks need a story; no expressions.
+- **Long runs on big libraries:** pages of 50 videos keep transactions short; a crash resumes
+  at `cursor`; a run can be cancelled between pages.
+- **The wake-up window** of §8.3 bounds a waiting run to about 4 minutes, not zero.
+- **Delete statements are powerful:** template check, cascade walk, inventory scope only for
+  the core stage, preview token, batches, cancel, record.
+- **Audit rows deletable:** only the plugin's `plugin.action` rows, only by the core stage,
+  and each deletion is itself recorded and not deletable.
+- **Reviewer scope leaks:** every reviewer read is session-scoped (`= ANY($n)`), and the
+  check refuses a reviewer statement without it.
+- **Rules with review off:** while review is off, new transcripts get no rules; turning it
+  on does not apply them to those transcripts. The rules screen's **Apply to existing
+  transcripts** starts a fix run per rule (62.10).
 
-## 13. Open questions
+## 13. Decisions and deferrals
 
-- **Q1. Reviewer scope.** Should the `review` right be limited to libraries where the user
-  has `write` (recommended), or cover every library they can see?
-- **Q2. Audit log and deletion.** `audit_log` is append-only (slot 0059). Should the audit
-  rows a plugin's actions wrote be listed in its inventory as kept by design (recommended),
-  or be deletable too?
-- **Q3. Remote apps.** Keep the native queue screens on the aliases until 62.13
-  (recommended), or hide review on the Remote apps when the plugin ships?
-- **Q4. Video page word fix.** Keep `WordPicker` on the video page and
-  `POST /api/videos/{id}/transcript/words` in the core (recommended), or move them into the
-  plugin so turning it off also hides fixing a word from the video page?
-- **Q5. Deleting suspect words while word check is on.** Deleting `word_flags` while the
-  plugin is on lets the next recheck flag the same words again. Offer "delete and stop
-  checking" (turns the plugin off in the same step) as a choice (recommended), or delete
-  only?
+Decided (recorded here; the inbox requests are withdrawn):
+
+- **Reviewer scope:** libraries where the user has `write` or `admin`.
+- **Audit rows:** the plugin's action records are listed in its inventory and deletable; each
+  deletion writes one new audit row with what was deleted (category, counts, who, when).
+- **Remote apps:** keep their native queue screens on the existing routes.
+- **Video page fix:** stays in the core, with its undo and history routes.
+- **Deleting suspect words while word check is on:** the dialog offers **Delete and stop
+  checking** (turns the plugin off in the same step) next to plain **Delete**, and says
+  that plain delete lets a recheck flag them again.
+
+Deferred, with the reason:
+
+- **Build an eval set from a form:** `POST /api/review/eval-sets` already creates a set; the
+  sampled build stays on the CLI for now.
+- **Remote apps drawing screens:** their native screens keep working.
+- **The transcription plugin's inventory:** deleting transcripts cascades into
+  `word_flags`, `transcript_edits` and `eval_items` (`0186`:45, `0187`:24, `0242`); it waits
+  until the cascade-safe delete of 62.05 has run on review's own data.
+- **Rules as their own stage:** the in-commit call stays (62.10); a stage would rebuild
+  subtitles and the index after the fact.
 
 ## 14. Acceptance criteria
 
 1. A first-party manifest with `[[trusted.screen]]`, `[[trusted.action]]` and
-   `[[trusted.data]]` loads; the same keys in any other manifest fail with
-   `plugin_trusted_field`.
-2. With the plugin on, an admin and a user with the `review` right on a library they may
-   write to can verify, correct, find similar, fix across the library, undo, manage rules
-   and build an eval set from the web, in English and Arabic, with the keyboard alone; each
-   write has an `audit_log` row.
-3. With the plugin off or removed, the review screens and nav are gone, actions answer
-   `409 plugin_off`, `word_check`, `review_rules` and fix jobs wait parked, and every review
-   row is unchanged; installing it again runs the parked jobs and shows the same data.
-4. The data page of `tv.maktaba.review` shows every category with counts, sizes and
-   examples; any category or eval set can be deleted after a preview, by a batched job with
-   progress, recorded in `audit_log` and `plugin_data_deletions`.
-5. Removing any plugin deletes nothing; a third-party plugin's data page itemises its
-   stored data, files, suggestions, changes (revertible, changed since, undone), health,
-   settings and grants, and each can be deleted or undone on its own.
-6. `ar-eval-v1` and its 2,909 pending clips are byte-identical before and after the
-   migration, the plugin's install and a removal and reinstall.
+   `[[trusted.data]]` loads; the same keys elsewhere fail with `plugin_trusted_field`.
+2. **The flow:** a reviewer with `write` on library A corrects a word in the queue, presses
+   **Fix everywhere**, sees the preview count, starts the run with **Also fix future
+   transcripts**, watches it on **Runs** to `done` with progress, opens the corrected lines,
+   and undoes the run; a new transcript in A has the word fixed (exact) or suggested
+   (folded). Every write has an `audit_log` row. In English and Arabic, by keyboard alone.
+3. A run over 12,000 matches in 900 videos completes with no cap, resumes after a runner
+   crash without editing a match twice, and undoes fully except edits changed since.
+4. With the plugin off or removed: its screens and nav are gone, its actions and aliases
+   answer `409 plugin_off`, `word_check` and `review_fix` jobs park, rules stop applying,
+   every review row is unchanged, and the video page's fix, undo and history still work.
+   Installing it again resumes all of it.
+5. The data page shows every category with estimated sizes; a preview gives exact counts
+   per table (`eval_runs` included); a confirmed delete runs in batches with progress, can be
+   cancelled, and is recorded; deleting action records leaves one new audit row.
+6. No route deletes on removal; a third-party plugin's data page itemises and deletes each
+   built-in category on its own.
+7. `ar-eval-v1` and its 2,909 pending clips are byte-identical after every migration, the
+   plugin's install, and a removal and reinstall.

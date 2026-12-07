@@ -3427,10 +3427,10 @@
     {
       "id": "story-62.1",
       "type": "story",
-      "title": "Trusted manifest keys for screens and actions, and the screen@1 schema",
+      "title": "Trusted manifest keys for screens, actions and data, and the screen@1 schema",
       "epic": "62-review-plugin",
       "phase": 5,
-      "content": "# Story 62.01 — Trusted manifest keys for screens and actions, and the screen@1 schema\n\n> Epic 62 · Phase 1 · Depends on: 54.22, 54.24 · Needed by: 62.02, 62.04, 62.05, 62.07\n\n## Why\n\nA first-party plugin needs to declare screens a person works in and the actions their\nbuttons call. Panels (54.20) are read-only and open to every plugin; screens and actions\nmust be declared, checked at load, and unlockable only by Maktaba's release signature, like\nthe rest of `[trusted]` (`shared/plugins/manifest.schema.json:595-733`).\n\n## Description\n\n### 1. Manifest schema\n\nAdd to the `[trusted]` table of `sh",
+      "content": "# Story 62.01 — Trusted manifest keys for screens, actions and data, and the screen@1 schema\n\n> Epic 62 · Phase 1 · Depends on: 54.22, 54.24 · Needed by: 62.02, 62.04, 62.05, 62.07\n\n## Why\n\nA first-party plugin needs to declare screens a person works in, the actions their buttons\ncall, and the data it owns. Panels (54.20) are read-only and open to every plugin; screens,\nactions and data must be declared, checked at load, and unlockable only by Maktaba's release\nsignature, like the rest of `[trusted]` (`shared/plugins/manifest.schema.json:595-733`).\n\n## Description\n\n### 1. Manifest schema\n\nAdd ",
       "tags": [
         "story",
         "62-review-plugin",
@@ -3456,10 +3456,10 @@
     {
       "id": "story-62.2",
       "type": "story",
-      "title": "Screens and actions API: host operations, authorisation and audit",
+      "title": "Screens and actions API: host operations, scopes, uploads, downloads and audit",
       "epic": "62-review-plugin",
       "phase": 5,
-      "content": "# Story 62.02 — Screens and actions API: host operations, authorisation and audit\n\n> Epic 62 · Phase 1 · Depends on: 62.01, 62.03 · Needed by: 62.04, 62.08, 62.13\n\n## Why\n\nA screen is only useful if its buttons do something, and the server alone must decide who\nmay do it. Today each review handler checks `IsAdmin` itself (`gate()`,\n`api/internal/handlers/review/access.go:17`) and nothing is audited. This story gives every\nfirst-party action one door with one set of checks.\n\n## Description\n\n### 1. Endpoints (`api/internal/plugins/screens/`, `api/internal/plugins/actions/`)\n\n- `GET /api/plugin-s",
+      "content": "# Story 62.02 — Screens and actions API: host operations, scopes, uploads, downloads and audit\n\n> Epic 62 · Phase 1 · Depends on: 62.01, 62.03 · Needed by: 62.04, 62.05, 62.08\n\n## Why\n\nA screen is only useful if its buttons do something, and the server alone must decide who may\ndo it. Today each review handler checks `IsAdmin` itself (`gate()`,\n`api/internal/handlers/review/access.go:17`) and nothing is audited. The statement executor\nknows one library per call (`statements.Scope`,\n`api/internal/plugins/statements/statements.go:91-101`), but a person's screen spans every\nlibrary they may write",
       "tags": [
         "story",
         "62-review-plugin",
@@ -3468,6 +3468,7 @@
       "related": [
         "epic-62-review-plugin",
         "entity-audit_log",
+        "entity-libraries",
         "ep-get-capabilities",
         "ep-get-plugins"
       ],
@@ -3481,7 +3482,8 @@
         "GET /plugins"
       ],
       "db_tables": [
-        "audit_log"
+        "audit_log",
+        "libraries"
       ],
       "metadata": {
         "slug": "screens-actions-api"
@@ -3493,7 +3495,7 @@
       "title": "The review right: correcting transcripts without being an admin",
       "epic": "62-review-plugin",
       "phase": 5,
-      "content": "# Story 62.03 — The review right: correcting transcripts without being an admin\n\n> Epic 62 · Phase 1 · Depends on: Epic 10 (users), slot 0072 (`library_acl.role`) · Needed by: 62.02, 62.04\n\n## Why\n\nOnly home admins can review today: `CanReview(p) = p.IsAdmin`\n(`api/internal/handlers/review/access.go:13`), and users have no right but `is_admin`\n(`shared/db/migrations/0029_users.sql`). A household that wants someone to correct\ntranscripts must give them the whole server. The plugin's actions name a `reviewer` role;\nthis story gives it meaning.\n\n## Description\n\n### 1. Data\n\n`user_rights` (README ",
+      "content": "# Story 62.03 — The review right: correcting transcripts without being an admin\n\n> Epic 62 · Phase 1 · Slot 0245 · Depends on: Epic 10 (users), slot 0072 (`library_acl.role`) · Needed by: 62.02, 62.04\n\n## Why\n\nOnly home admins can review today: `CanReview(p) = p.IsAdmin`\n(`api/internal/handlers/review/access.go:13`), and users have no right but `is_admin`\n(`shared/db/migrations/0029_users.sql`). A household that wants someone to correct\ntranscripts must give them the whole server.\n\n## Description\n\n### 1. Data (slot 0245)\n\n`user_rights (user_id UUID REFERENCES users(id) ON DELETE CASCADE, name ",
       "tags": [
         "story",
         "62-review-plugin",
@@ -3525,7 +3527,7 @@
       "title": "The web app draws screens: blocks, routes, navigation, language, keys and accessibility",
       "epic": "62-review-plugin",
       "phase": 5,
-      "content": "# Story 62.04 — The web app draws screens: blocks, routes, navigation, language, keys and accessibility\n\n> Epic 62 · Phase 1 · Depends on: 62.01, 62.02 · Needed by: 62.08\n\n## Why\n\nThe review pages are fast, keyboard-first and right-to-left correct today\n(`web/src/pages/review/keys.ts`, `studioKeys.ts`, `ClipPlayer.tsx`, `WordPanel.tsx`). Drawing\nthem from data must keep all of that. The blocks are those components, made generic, so the\nquality moves with them.\n\n## Description\n\n### 1. Components (`web/src/components/PluginScreen/`)\n\n- `PluginScreen.tsx`: loads the document, resolves `sources` t",
+      "content": "# Story 62.04 — The web app draws screens: blocks, routes, navigation, language, keys and accessibility\n\n> Epic 62 · Phase 1 · Depends on: 62.01, 62.02, 62.03 · Needed by: 62.08, 62.09\n\n## Why\n\nThe review pages are fast, keyboard-first and right-to-left correct today\n(`web/src/pages/review/keys.ts`, `studioKeys.ts`, `ClipPlayer.tsx`, `WordPanel.tsx`). Drawing\nthem from data must keep all of that: the blocks are those components made generic.\n\n## Description\n\n### 1. Components (`web/src/components/PluginScreen/`)\n\n- `PluginScreen.tsx`: loads the document, resolves `sources` through actions, kee",
       "tags": [
         "story",
         "62-review-plugin",
@@ -3533,8 +3535,6 @@
       ],
       "related": [
         "epic-62-review-plugin",
-        "ep-get-settings",
-        "ep-put-settings",
         "ep-get-components",
         "ep-get-plugins"
       ],
@@ -3544,8 +3544,6 @@
         "mockups": []
       },
       "api_endpoints": [
-        "GET /settings",
-        "PUT /settings",
         "GET /components",
         "GET /plugins"
       ],
@@ -3557,10 +3555,10 @@
     {
       "id": "story-62.5",
       "type": "story",
-      "title": "The declared data inventory: what exists, and deleting any part of it",
+      "title": "The declared data inventory: estimates, exact previews, ordered paged deletes, action records",
       "epic": "62-review-plugin",
       "phase": 5,
-      "content": "# Story 62.05 — The declared data inventory: what exists, and deleting any part of it\n\n> Epic 62 · Phase 2 · Depends on: 54.24, 62.01 · Needed by: 62.06, 62.07, 62.14\n\n## Why\n\nA user may delete any data, but the app must tell them exactly what it is first. Maktaba's\nown plugins refuse purge outright today (`plugin_data_kept`,\n`api/internal/handlers/plugins/admin.go:550-582`), and no page says what a plugin's data is.\nA first-party plugin owns real tables; it must list them, count them and delete them on\nrequest, item by item.\n\n## Description\n\n### 1. Manifest and checks\n\n`[trusted] owns` and `[",
+      "content": "# Story 62.05 — The declared data inventory: estimates, exact previews, ordered paged deletes, action records\n\n> Epic 62 · Phase 2 · Slot 0246 · Depends on: 54.24, 62.01, 62.02 · Needed by: 62.06, 62.07\n\n## Why\n\nA user may delete any data once told exactly what it is. Maktaba's own plugins refuse purge\noutright (`plugin_data_kept`, `api/internal/handlers/plugins/admin.go:550-582`), and no page\nsays what a plugin's data is. A first-party plugin owns real tables, some linked by foreign\nkeys that cascade (`eval_items` and `eval_runs` from `eval_sets`,\n`shared/db/migrations/0242_ml_training.sql:74",
       "tags": [
         "story",
         "62-review-plugin",
@@ -3568,7 +3566,6 @@
       ],
       "related": [
         "epic-62-review-plugin",
-        "entity-audit_log",
         "ep-get-settings",
         "ep-put-settings",
         "ep-get-plugins"
@@ -3583,9 +3580,7 @@
         "PUT /settings",
         "GET /plugins"
       ],
-      "db_tables": [
-        "audit_log"
-      ],
+      "db_tables": [],
       "metadata": {
         "slug": "data-inventory"
       }
@@ -3593,10 +3588,10 @@
     {
       "id": "story-62.6",
       "type": "story",
-      "title": "The itemised view for every plugin; removing a plugin never deletes",
+      "title": "The itemised view for every plugin; no route deletes on removal",
       "epic": "62-review-plugin",
       "phase": 5,
-      "content": "# Story 62.06 — The itemised view for every plugin; removing a plugin never deletes\n\n> Epic 62 · Phase 2 · Depends on: 62.05, 54.07 · Needed by: 62.12\n\n## Why\n\nRemoving a third-party plugin with \"delete its data\" runs `Lifecycle.Purge`\n(`api/internal/plugins/purge.go:25-59`): it reverts writes, deletes `plugin_data`, open\n`plugin_suggestions` and `plugin_health`, and removes the artifacts folder, all in one step.\nThe dialog says only \"Its data and settings are deleted, and {n} changes it made are undone\nwhere no one changed them since.\" (`plugins.remove.purge_body`, `web/src/i18n/en.json:8176`",
+      "content": "# Story 62.06 — The itemised view for every plugin; no route deletes on removal\n\n> Epic 62 · Phase 2 · Depends on: 62.05, 54.07 · Needed by: 62.11\n\n## Why\n\nTwo routes delete a plugin's data as part of removing it:\n`DELETE /api/plugins/{id}?purge=true` (`api/internal/handlers/plugins/admin.go:635-668`) and\n`DELETE /api/components/{id}?purge=true`\n(`api/internal/handlers/components/components.go:313-330`, which calls `PurgePlugin`,\n`api/internal/components/settings.go:177-182`). Both reach `Lifecycle.Purge`\n(`api/internal/plugins/purge.go:25-59`), which reverts writes and deletes `plugin_data`,\n",
       "tags": [
         "story",
         "62-review-plugin",
@@ -3604,7 +3599,12 @@
       ],
       "related": [
         "epic-62-review-plugin",
-        "entity-subtitle_files",
+        "ep-get-settings",
+        "ep-put-settings",
+        "ep-get-components",
+        "ep-get-components-id",
+        "ep-put-components-id",
+        "ep-delete-components-id",
         "ep-get-plugins"
       ],
       "files": {
@@ -3613,11 +3613,15 @@
         "mockups": []
       },
       "api_endpoints": [
+        "GET /settings",
+        "PUT /settings",
+        "GET /components",
+        "GET /components/{id}",
+        "PUT /components/{id}",
+        "DELETE /components/{id}",
         "GET /plugins"
       ],
-      "db_tables": [
-        "subtitle_files"
-      ],
+      "db_tables": [],
       "metadata": {
         "slug": "itemised-third-party"
       }
@@ -3628,7 +3632,7 @@
       "title": "The tv.maktaba.review package, and word_check moves into it",
       "epic": "62-review-plugin",
       "phase": 5,
-      "content": "# Story 62.07 — The tv.maktaba.review package, and word_check moves into it\n\n> Epic 62 · Phase 3 · Depends on: 62.01, 62.05, 54.26, 54.48 · Needed by: 62.08 to 62.12\n\n## Why\n\nReview needs one owner that the Components and Plugins pages can switch on and off. The\n`review.words` component exists (`shared/components/catalog.toml:315-326`) but names no\nplugin, and its stage `word_check` is a core stage\n(`pipeline/src/maktaba_pipeline/engine/stages/registry.py:45`).\n\n## Description\n\n### 1. The folder `plugins/first-party/review/`\n\n`manifest.toml` (README §8), `statements.toml`, `queries/*.sql`, `pa",
+      "content": "# Story 62.07 — The tv.maktaba.review package, and word_check moves into it\n\n> Epic 62 · Phase 3 · Slot 0247 · Depends on: 62.01, 62.05, 54.26, 54.48 · Needed by: 62.08, 62.09, 62.10, 62.11\n\n## Why\n\nReview needs one owner that the Components and Plugins pages switch on and off. The\n`review.words` component exists (`shared/components/catalog.toml:315-326`) but names no\nplugin, and its stage `word_check` is a core stage\n(`pipeline/src/maktaba_pipeline/engine/stages/registry.py:45`).\n\n## Description\n\n### 1. The folder `plugins/first-party/review/`\n\n`manifest.toml` (README §8.4), `statements.toml`",
       "tags": [
         "story",
         "62-review-plugin",
@@ -3656,10 +3660,10 @@
     {
       "id": "story-62.8",
       "type": "story",
-      "title": "Today's review pages as screens, at the same URLs",
+      "title": "Review host ops and screens at the same URLs; the core keeps its own routes",
       "epic": "62-review-plugin",
       "phase": 5,
-      "content": "# Story 62.08 — Today's review pages as screens, at the same URLs\n\n> Epic 62 · Phase 3 · Depends on: 62.02, 62.04, 62.07 · Needed by: 62.09, 62.11, 62.12, 62.13\n\n## Why\n\nEvery review feature a user has today must work from the plugin's screens, at the same\nURLs, with the same keys, before the hand-written pages go.\n\n## Description\n\n### 1. Host operations (the review handlers, moved)\n\nThe handlers of `api/internal/handlers/review/` become ops in\n`api/internal/plugins/hostops/review/`, keeping their logic and tests:\n\n| Op | From |\n|---|---|\n| `review.flags`, `review.flag` (with its soft lock), `",
+      "content": "# Story 62.08 — Review host ops and screens at the same URLs; the core keeps its own routes\n\n> Epic 62 · Phase 3 · Depends on: 62.02, 62.04, 62.07 · Needed by: 62.09, 62.11\n\n## Why\n\nEvery review feature a user has today must work from the plugin's screens at the same URLs,\nwith the same keys, before the hand-written pages go. And the parts of review the rest of\nMaktaba uses (the video page's word fix and its undo, a video's edit history, the segment\nclip, language packs) must keep working with the plugin off.\n\n## Description\n\n### 1. Host ops (declared in the plugin's `host_ops` in this story)\n",
       "tags": [
         "story",
         "62-review-plugin",
@@ -3667,9 +3671,14 @@
       ],
       "related": [
         "epic-62-review-plugin",
+        "ep-get-videos",
+        "ep-get-videos-id",
+        "ep-patch-videos-id",
+        "ep-delete-videos-id",
         "ep-get-settings",
         "ep-put-settings",
         "ep-get-plugins",
+        "ep-get-videos-id-transcript-segments-seq-clip",
         "ep-get-review-rules",
         "ep-post-review-rules"
       ],
@@ -3679,9 +3688,14 @@
         "mockups": []
       },
       "api_endpoints": [
+        "GET /videos",
+        "GET /videos/{id}",
+        "PATCH /videos/{id}",
+        "DELETE /videos/{id}",
         "GET /settings",
         "PUT /settings",
         "GET /plugins",
+        "GET /videos/{id}/transcript/segments/{seq}/clip",
         "GET /review/rules",
         "POST /review/rules"
       ],
@@ -3693,10 +3707,10 @@
     {
       "id": "story-62.9",
       "type": "story",
-      "title": "Fix the same mistake across the library: batched, undoable fix runs",
+      "title": "Fix everywhere: from one corrected line to a library-wide, undoable run, and future transcripts",
       "epic": "62-review-plugin",
       "phase": 5,
-      "content": "# Story 62.09 — Fix the same mistake across the library: batched, undoable fix runs\n\n> Epic 62 · Phase 3 · Depends on: 62.07, 62.08 · Needed by: 62.10\n\n## Why\n\n`POST /api/review/similar/apply` applies at most 500 items per request\n(`MaxApplySimilarItems`, `api/internal/handlers/review/similar.go:30`). A name misheard\nthroughout a library can occur tens of thousands of times. The fix must run as a queue job,\nshow its progress, survive a restart, and be undoable as one run.\n\n## Description\n\n### 1. A fix run\n\nThe `similar` screen's search stays synchronous (`review.similar_search`). Two actions s",
+      "content": "# Story 62.09 — Fix everywhere: from one corrected line to a library-wide, undoable run, and future transcripts\n\n> Epic 62 · Phase 3 · Slot 0248 · Depends on: 62.02, 62.04, 62.07, 62.08 · Needed by: 62.10, 62.11\n\n## Why\n\nThis is the plugin's purpose: a user corrects a mistake once, and Maktaba fixes it in every\nsimilar line in the library and in transcripts not yet made. Today a fix is one edit. Find\nSimilar searches at most 500 candidate videos (`maxSimilarVideos`,\n`api/internal/handlers/review/similar.go:33-35`) and applies at most 500 items a request\n(`similar.go:30`). A rule is created on ",
       "tags": [
         "story",
         "62-review-plugin",
@@ -3704,7 +3718,11 @@
       ],
       "related": [
         "epic-62-review-plugin",
-        "ep-post-review-similar-apply"
+        "entity-libraries",
+        "ep-get-jobs",
+        "ep-get-ws",
+        "ep-get-queues",
+        "ep-get-plugins"
       ],
       "files": {
         "story": "specs/epics/62-review-plugin/story-62-09-fix-runs.md",
@@ -3712,9 +3730,14 @@
         "mockups": []
       },
       "api_endpoints": [
-        "POST /review/similar/apply"
+        "GET /jobs",
+        "GET /ws",
+        "GET /queues",
+        "GET /plugins"
       ],
-      "db_tables": [],
+      "db_tables": [
+        "libraries"
+      ],
       "metadata": {
         "slug": "fix-runs"
       }
@@ -3722,10 +3745,10 @@
     {
       "id": "story-62.10",
       "type": "story",
-      "title": "Correction rules as a stage on transcript.ready",
+      "title": "Rules stay in the transcript commit, gated on review",
       "epic": "62-review-plugin",
       "phase": 5,
-      "content": "# Story 62.10 — Correction rules as a stage on transcript.ready\n\n> Epic 62 · Phase 3 · Depends on: 62.07 · Needed by: 62.12\n\n## Why\n\nCorrection rules are applied inside the transcription plugin's commit:\n`apply_correction_rules` in\n`plugins/first-party/transcription/src/maktaba_fp_transcription/stages/transcribe.py:1436`\nand `second_listen.py:370`, calling\n`pipeline/src/maktaba_pipeline/transcript/rules.py:291`. That makes review logic part of\ntranscription, and turning review off would not stop it.\n\n## Description\n\n### 1. The stage `review_rules`\n\nA stage of `tv.maktaba.review` (subject `vide",
+      "content": "# Story 62.10 — Rules stay in the transcript commit, gated on review\n\n> Epic 62 · Phase 3 · Depends on: 62.07, 62.09 · Needed by: 62.11\n\n## Why\n\nCorrection rules are applied in the transcription plugin's commit, so a new transcript is\nsaved already fixed, before its subtitles and index are built\n(`plugins/first-party/transcription/src/maktaba_fp_transcription/stages/transcribe.py:1435-1445`,\n`second_listen.py:369-378`, calling `pipeline/src/maktaba_pipeline/transcript/rules.py:291`).\nMoving them into a separate stage would rebuild subtitles and the index after the fact, so\nthat move is deferre",
       "tags": [
         "story",
         "62-review-plugin",
@@ -3733,54 +3756,31 @@
       ],
       "related": [
         "epic-62-review-plugin",
+        "entity-audit_log",
         "ep-get-plugins"
       ],
       "files": {
-        "story": "specs/epics/62-review-plugin/story-62-10-rules-stage.md",
+        "story": "specs/epics/62-review-plugin/story-62-10-rules-gated.md",
         "plan": null,
         "mockups": []
       },
       "api_endpoints": [
         "GET /plugins"
       ],
-      "db_tables": [],
+      "db_tables": [
+        "audit_log"
+      ],
       "metadata": {
-        "slug": "rules-stage"
+        "slug": "rules-gated"
       }
     },
     {
       "id": "story-62.11",
       "type": "story",
-      "title": "Build an eval set from a button; existing sets carry over",
-      "epic": "62-review-plugin",
-      "phase": 5,
-      "content": "# Story 62.11 — Build an eval set from a button; existing sets carry over\n\n> Epic 62 · Phase 3 · Depends on: 62.07, 62.08\n\n## Why\n\nAn eval set is built today only from the command line:\n`maktaba-pipeline ml eval-sample --persist` (`pipeline/src/maktaba_pipeline/ml/cli.py:28-60`,\n`persist_eval_set` at `pipeline/src/maktaba_pipeline/ml/eval_sample.py:619`). An existing\nhome already holds `ar-eval-v1` with 2,909 pending clips, which must stay exactly as it is.\n\n## Description\n\n### 1. The screen `eval-sets` (`/review/eval`)\n\nA table of sets (name, kind, language, status, pending, verified, skipped",
-      "tags": [
-        "story",
-        "62-review-plugin",
-        "phase-5"
-      ],
-      "related": [
-        "epic-62-review-plugin"
-      ],
-      "files": {
-        "story": "specs/epics/62-review-plugin/story-62-11-eval-set-button.md",
-        "plan": null,
-        "mockups": []
-      },
-      "api_endpoints": [],
-      "db_tables": [],
-      "metadata": {
-        "slug": "eval-set-button"
-      }
-    },
-    {
-      "id": "story-62.12",
-      "type": "story",
       "title": "Off, removed, installed again; retiring the old pages",
       "epic": "62-review-plugin",
       "phase": 5,
-      "content": "# Story 62.12 — Off, removed, installed again; retiring the old pages\n\n> Epic 62 · Phase 3 · Depends on: 62.06, 62.08 to 62.11\n\n## Why\n\nTurning the plugin off or removing it must hide its screens and park its jobs while every\nreview row stays; installing it again resumes. Today the routes ignore the component\n(`api/internal/router/components_routes.go:99-101`) and only `word_check` stops.\n\n## Description\n\n### 1. Off and removed\n\n- Off (`POST /api/plugins/tv.maktaba.review/disable`) or removed (`DELETE …`, which for\n  Maktaba's plugins already parks: `removePublished`,\n  `api/internal/handlers/",
+      "content": "# Story 62.11 — Off, removed, installed again; retiring the old pages\n\n> Epic 62 · Phase 3 · Depends on: 62.06, 62.08, 62.09, 62.10\n\n## Why\n\nTurning the plugin off or removing it must hide its screens and park its jobs while every\nreview row stays, and the core's own transcript fixes must keep working; installing it again\nresumes. Today the whole `/api/review/` prefix ignores the component\n(`api/internal/router/components_routes.go:99-101`) and only `word_check` stops.\n\n## Description\n\n### 1. Off and removed\n\n- Off (`POST /api/plugins/tv.maktaba.review/disable`) or removed (`DELETE …`, which a",
       "tags": [
         "story",
         "62-review-plugin",
@@ -3792,7 +3792,7 @@
         "ep-get-plugins"
       ],
       "files": {
-        "story": "specs/epics/62-review-plugin/story-62-12-lifecycle-rollout.md",
+        "story": "specs/epics/62-review-plugin/story-62-11-lifecycle-rollout.md",
         "plan": null,
         "mockups": []
       },
@@ -3803,69 +3803,6 @@
       "db_tables": [],
       "metadata": {
         "slug": "lifecycle-rollout"
-      }
-    },
-    {
-      "id": "story-62.13",
-      "type": "story",
-      "title": "The Apple and Android Remote apps draw the queue screen",
-      "epic": "62-review-plugin",
-      "phase": 5,
-      "content": "# Story 62.13 — The Apple and Android Remote apps draw the queue screen\n\n> Epic 62 · Phase 4 · Depends on: 62.08 · Needed by: removing the `/api/review/*` aliases\n\n## Why\n\nThe Remote apps have hand-built word-review screens on the `/api/review/*` routes\n(`apps/apple/Remote/ReviewView.swift` with `apps/apple/MaktabaKit/Sources/MaktabaKit/Review.swift:164-201`;\n`apps/android/remote/.../ReviewScreens.kt` with\n`apps/android/client/.../core/api/Review.kt:132-173`). Drawing the plugin's `queue` screen\nfrom data lets them follow the plugin and lets the aliases go.\n\n## Description\n\n- A screen renderer",
-      "tags": [
-        "story",
-        "62-review-plugin",
-        "phase-5"
-      ],
-      "related": [
-        "epic-62-review-plugin"
-      ],
-      "files": {
-        "story": "specs/epics/62-review-plugin/story-62-13-remote-apps.md",
-        "plan": null,
-        "mockups": []
-      },
-      "api_endpoints": [],
-      "db_tables": [],
-      "metadata": {
-        "slug": "remote-apps"
-      }
-    },
-    {
-      "id": "story-62.14",
-      "type": "story",
-      "title": "tv.maktaba.transcription declares its data inventory",
-      "epic": "62-review-plugin",
-      "phase": 5,
-      "content": "# Story 62.14 — tv.maktaba.transcription declares its data inventory\n\n> Epic 62 · Phase 4 · Depends on: 62.05\n\n## Why\n\nTranscripts, their segments and their edit history belong to the transcription plugin, not\nto review. A user who wants to see or delete them needs the same itemised view. Today the\nplugin's removal says only that what it wrote stays\n(`plugins.remove.maktaba_keep`, `web/src/i18n/en.json:8086`).\n\n## Description\n\n`plugins/first-party/transcription/manifest.toml` (its `db.write` is at line 21) gains\n`owns` and `[[trusted.data]]` for the tables only it writes; `videos` and `audio_t",
-      "tags": [
-        "story",
-        "62-review-plugin",
-        "phase-5"
-      ],
-      "related": [
-        "epic-62-review-plugin",
-        "entity-audio_cache",
-        "entity-audio_tracks",
-        "entity-transcript_segments",
-        "entity-transcripts",
-        "entity-videos"
-      ],
-      "files": {
-        "story": "specs/epics/62-review-plugin/story-62-14-transcription-inventory.md",
-        "plan": null,
-        "mockups": []
-      },
-      "api_endpoints": [],
-      "db_tables": [
-        "audio_cache",
-        "audio_tracks",
-        "transcript_segments",
-        "transcripts",
-        "videos"
-      ],
-      "metadata": {
-        "slug": "transcription-inventory"
       }
     }
   ]

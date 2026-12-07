@@ -21,7 +21,7 @@
     "phase": 17,
     "plan": 373,
     "review": 15,
-    "story": 775
+    "story": 772
   },
   "parts": [
     "wiki-epics-01-09.json",
@@ -3128,7 +3128,7 @@
       "epic": "62-review-plugin",
       "phase": 5,
       "engine": null,
-      "content": "Review & correct, Maktaba's own review plugin, with interactive screens and a data inventory.\n\nReviewing and correcting transcripts is a large feature that today lives in Maktaba's core: seven web pages under `/review`, more than 30 API routes in `api/internal/handlers/review/`, a core stage (`word_check`), and a correction-rule pass hard-wired into the transcription plugin's commit. It cannot be turned off as a whole (the `review.words` component stops only the stage; the routes are exempt from `component_off`), and its data cannot be seen or removed as a whole.",
+      "content": "Review & correct, Maktaba's own review plugin, with interactive screens and a data inventory.\n\nUsers correct what transcription got wrong, and one correction should fix the same mistake everywhere: in the line they are looking at, across every similar line in the library, and in transcripts not yet made. Today the parts exist but do not join up. A fix in the queue or the Studio is one edit; Find Similar is a separate page whose apply takes at most 500 items a request (`api/internal/handlers/review/similar.go:30`) from at most 500 candidate videos (`similar.go:33-35`); a rule for future transcripts is a third page.",
       "tags": [
         "epic",
         "62-review-plugin",
@@ -3145,16 +3145,13 @@
         "story-62.8",
         "story-62.9",
         "story-62.10",
-        "story-62.11",
-        "story-62.12",
-        "story-62.13",
-        "story-62.14"
+        "story-62.11"
       ],
       "files": {
         "readme": "specs/epics/62-review-plugin/README.md"
       },
       "metadata": {
-        "story_count": 14,
+        "story_count": 11,
         "plan_count": 0,
         "mockup_count": 0
       }
@@ -5323,7 +5320,8 @@
         "story-57.3",
         "story-58.17",
         "story-60.12",
-        "story-61.2"
+        "story-61.2",
+        "story-62.8"
       ],
       "files": {
         "openapi": "shared/api/openapi.yaml"
@@ -5368,7 +5366,8 @@
         "story-52.9",
         "story-52.12",
         "story-57.1",
-        "story-61.2"
+        "story-61.2",
+        "story-62.8"
       ],
       "files": {
         "openapi": "shared/api/openapi.yaml"
@@ -5413,7 +5412,8 @@
         "story-52.9",
         "story-52.12",
         "story-57.1",
-        "story-61.2"
+        "story-61.2",
+        "story-62.8"
       ],
       "files": {
         "openapi": "shared/api/openapi.yaml"
@@ -5458,7 +5458,8 @@
         "story-52.9",
         "story-52.12",
         "story-57.1",
-        "story-61.2"
+        "story-61.2",
+        "story-62.8"
       ],
       "files": {
         "openapi": "shared/api/openapi.yaml"
@@ -5945,7 +5946,8 @@
         "story-25.16",
         "story-25.21",
         "story-59.2",
-        "story-59.16"
+        "story-59.16",
+        "story-62.9"
       ],
       "files": {
         "openapi": "shared/api/openapi.yaml"
@@ -6590,8 +6592,8 @@
         "story-57.12",
         "story-59.16",
         "story-60.12",
-        "story-62.4",
         "story-62.5",
+        "story-62.6",
         "story-62.8"
       ],
       "files": {
@@ -6645,8 +6647,8 @@
         "story-57.12",
         "story-59.16",
         "story-60.12",
-        "story-62.4",
         "story-62.5",
+        "story-62.6",
         "story-62.8"
       ],
       "files": {
@@ -6846,7 +6848,8 @@
         "story-52.17",
         "story-53.6",
         "story-54.20",
-        "story-59.8"
+        "story-59.8",
+        "story-62.9"
       ],
       "files": {
         "openapi": "shared/api/openapi.yaml"
@@ -7031,7 +7034,8 @@
         "story-54.40",
         "story-54.43",
         "story-59.2",
-        "story-59.16"
+        "story-59.16",
+        "story-62.9"
       ],
       "files": {
         "openapi": "shared/api/openapi.yaml"
@@ -8335,8 +8339,9 @@
         "story-59.16",
         "story-61.8",
         "story-62.4",
+        "story-62.6",
         "story-62.7",
-        "story-62.12"
+        "story-62.11"
       ],
       "files": {
         "openapi": "shared/api/openapi.yaml"
@@ -8547,7 +8552,8 @@
         "story-54.7",
         "story-54.8",
         "story-54.37",
-        "story-54.38"
+        "story-54.38",
+        "story-62.6"
       ],
       "files": {
         "openapi": "shared/api/openapi.yaml"
@@ -8582,7 +8588,8 @@
         "story-54.7",
         "story-54.8",
         "story-54.37",
-        "story-54.38"
+        "story-54.38",
+        "story-62.6"
       ],
       "files": {
         "openapi": "shared/api/openapi.yaml"
@@ -8617,7 +8624,8 @@
         "story-54.7",
         "story-54.8",
         "story-54.37",
-        "story-54.38"
+        "story-54.38",
+        "story-62.6"
       ],
       "files": {
         "openapi": "shared/api/openapi.yaml"
@@ -10262,8 +10270,9 @@
         "story-62.6",
         "story-62.7",
         "story-62.8",
+        "story-62.9",
         "story-62.10",
-        "story-62.12"
+        "story-62.11"
       ],
       "files": {
         "openapi": "shared/api/openapi.yaml"
@@ -12158,7 +12167,8 @@
         "get"
       ],
       "related": [
-        "story-61.2"
+        "story-61.2",
+        "story-62.8"
       ],
       "files": {
         "openapi": "shared/api/openapi.yaml"
@@ -12433,8 +12443,7 @@
         "post"
       ],
       "related": [
-        "story-61.3",
-        "story-62.9"
+        "story-61.3"
       ],
       "files": {
         "openapi": "shared/api/openapi.yaml"
@@ -12546,8 +12555,7 @@
         "database"
       ],
       "related": [
-        "story-61.5",
-        "story-62.14"
+        "story-61.5"
       ],
       "files": {
         "schema": "specs/architecture.md#8-database-schema",
@@ -12576,8 +12584,7 @@
         "story-7.4",
         "story-7.17",
         "story-9.15",
-        "story-58.10",
-        "story-62.14"
+        "story-58.10"
       ],
       "files": {
         "schema": "specs/architecture.md#8-database-schema",
@@ -12631,7 +12638,7 @@
         "story-57.2",
         "story-62.2",
         "story-62.3",
-        "story-62.5"
+        "story-62.10"
       ],
       "files": {
         "schema": "specs/architecture.md#8-database-schema",
@@ -12801,7 +12808,9 @@
         "story-51.17",
         "story-54.8",
         "story-56.10",
-        "story-59.16"
+        "story-59.16",
+        "story-62.2",
+        "story-62.9"
       ],
       "files": {
         "schema": "specs/architecture.md#8-database-schema",
@@ -13131,8 +13140,7 @@
         "story-4.3",
         "story-4.4",
         "story-9.15",
-        "story-59.3",
-        "story-62.6"
+        "story-59.3"
       ],
       "files": {
         "schema": "specs/architecture.md#8-database-schema",
@@ -13212,8 +13220,7 @@
         "story-9.15",
         "story-52.1",
         "story-57.17",
-        "story-61.3",
-        "story-62.14"
+        "story-61.3"
       ],
       "files": {
         "schema": "specs/architecture.md#8-database-schema",
@@ -13302,8 +13309,7 @@
         "story-52.8",
         "story-53.3",
         "story-53.6",
-        "story-55.4",
-        "story-62.14"
+        "story-55.4"
       ],
       "files": {
         "schema": "specs/architecture.md#8-database-schema",
@@ -13428,8 +13434,7 @@
         "story-29.3",
         "story-29.5",
         "story-54.36",
-        "story-57.3",
-        "story-62.14"
+        "story-57.3"
       ],
       "files": {
         "schema": "specs/architecture.md#8-database-schema",

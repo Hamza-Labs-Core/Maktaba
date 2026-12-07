@@ -3,7 +3,7 @@
   "generated_for": "Maktaba",
   "totals": {
     "epics": 62,
-    "stories": 775,
+    "stories": 772,
     "plans": 373,
     "diagrams": 14,
     "mockups": 63
@@ -440,7 +440,7 @@
       "id": "62",
       "slug": "review-plugin",
       "title": "المراجعة والتصحيح: إضافة المراجعة الخاصة بـ Maktaba، مع شاشات تفاعلية وجرد للبيانات",
-      "description": "المراجعة والتصحيح: إضافة المراجعة الخاصة بـ Maktaba، مع شاشات تفاعلية وجرد للبيانات.\n\nمراجعة النصوص المفرّغة وتصحيحها ميزة كبيرة تعيش اليوم في نواة Maktaba: سبع صفحات ويب تحت `/review`، وأكثر من 30 مسارًا في الواجهة البرمجية داخل `api/internal/handlers/review/`، ومرحلة أساسية (`word_check`)، وتمريرة لقواعد التصحيح مثبّتة داخل حفظ إضافة التفريغ. ولا يمكن إيقافها كلها مرة واحدة (فالمكوّن `review.words` يوقف المرحلة وحدها، والمسارات مستثناة من `component_off`)، ولا يمكن رؤية بياناتها أو إزالتها كلها مرة واحدة.",
+      "description": "المراجعة والتصحيح: إضافة المراجعة الخاصة بـ Maktaba، مع شاشات تفاعلية وجرد للبيانات.\n\nيصحّح المستخدمون ما أخطأ فيه التفريغ، وينبغي أن يصلح التصحيح الواحد الخطأ نفسه في كل مكان: في السطر الذي ينظرون إليه، وفي كل سطر مشابه في المكتبة، وفي النصوص التي لم تُفرَّغ بعد. الأجزاء موجودة اليوم لكنها لا تتصل. فالإصلاح في الطابور أو في الاستوديو تعديل واحد؛ و«البحث عن المشابه» صفحة منفصلة يطبّق فيها الطلب الواحد 500 عنصر على الأكثر (`api/internal/handlers/review/similar.go:30`) من 500 فيديو مرشّح على الأكثر (`similar.go:33-35`)؛ وقاعدة النصوص القادمة صفحة ثالثة.",
       "readme": "specs/epics/62-review-plugin/README.md"
     }
   ],
@@ -8039,7 +8039,7 @@
       "epic": 62,
       "num": "01",
       "slug": "trusted-screens-manifest",
-      "title": "مفاتيح البيان الموثوق للشاشات والإجراءات، ومخطط screen@1",
+      "title": "مفاتيح البيان الموثوق للشاشات والإجراءات والبيانات، ومخطط screen@1",
       "story_file": "specs/epics/62-review-plugin/story-62-01-trusted-screens-manifest.md",
       "plan_files": []
     },
@@ -8048,7 +8048,7 @@
       "epic": 62,
       "num": "02",
       "slug": "screens-actions-api",
-      "title": "واجهة الشاشات والإجراءات: عمليات المضيف والتفويض والتدقيق",
+      "title": "واجهة الشاشات والإجراءات: عمليات المضيف والنطاقات والرفع والتنزيل والتدقيق",
       "story_file": "specs/epics/62-review-plugin/story-62-02-screens-actions-api.md",
       "plan_files": []
     },
@@ -8075,7 +8075,7 @@
       "epic": 62,
       "num": "05",
       "slug": "data-inventory",
-      "title": "جرد البيانات المُعلَن: ما الموجود، وحذف أي جزء منه",
+      "title": "جرد البيانات المُعلَن: تقديرات، ومعاينات دقيقة، وحذف مرتّب على صفحات، وسجلات الإجراءات",
       "story_file": "specs/epics/62-review-plugin/story-62-05-data-inventory.md",
       "plan_files": []
     },
@@ -8084,7 +8084,7 @@
       "epic": 62,
       "num": "06",
       "slug": "itemised-third-party",
-      "title": "العرض المفصّل لكل إضافة؛ إزالة الإضافة لا تحذف شيئًا أبدًا",
+      "title": "العرض المفصّل لكل إضافة؛ لا مسار يحذف شيئًا عند الإزالة",
       "story_file": "specs/epics/62-review-plugin/story-62-06-itemised-third-party.md",
       "plan_files": []
     },
@@ -8102,7 +8102,7 @@
       "epic": 62,
       "num": "08",
       "slug": "review-screens",
-      "title": "صفحات المراجعة الحالية شاشاتٍ، على العناوين نفسها",
+      "title": "عمليات المضيف للمراجعة وشاشاتها على العناوين نفسها؛ والنواة تحتفظ بمساراتها",
       "story_file": "specs/epics/62-review-plugin/story-62-08-review-screens.md",
       "plan_files": []
     },
@@ -8111,7 +8111,7 @@
       "epic": 62,
       "num": "09",
       "slug": "fix-runs",
-      "title": "إصلاح الخطأ نفسه في المكتبة كلها: جولات إصلاح على دفعات قابلة للتراجع",
+      "title": "أصلِح في كل مكان: من سطر مصحَّح واحد إلى جولة على المكتبة كلها قابلة للتراجع، وإلى النصوص القادمة",
       "story_file": "specs/epics/62-review-plugin/story-62-09-fix-runs.md",
       "plan_files": []
     },
@@ -8119,45 +8119,18 @@
       "id": "62.10",
       "epic": 62,
       "num": "10",
-      "slug": "rules-stage",
-      "title": "قواعد التصحيح مرحلةً على transcript.ready",
-      "story_file": "specs/epics/62-review-plugin/story-62-10-rules-stage.md",
+      "slug": "rules-gated",
+      "title": "القواعد تبقى في حفظ النص المفرّغ، مشروطةً بتشغيل المراجعة",
+      "story_file": "specs/epics/62-review-plugin/story-62-10-rules-gated.md",
       "plan_files": []
     },
     {
       "id": "62.11",
       "epic": 62,
       "num": "11",
-      "slug": "eval-set-button",
-      "title": "بناء مجموعة تقييم من زر؛ والمجموعات الموجودة تنتقل كما هي",
-      "story_file": "specs/epics/62-review-plugin/story-62-11-eval-set-button.md",
-      "plan_files": []
-    },
-    {
-      "id": "62.12",
-      "epic": 62,
-      "num": "12",
       "slug": "lifecycle-rollout",
       "title": "إيقاف، وإزالة، وتثبيت من جديد؛ وإحالة الصفحات القديمة إلى التقاعد",
-      "story_file": "specs/epics/62-review-plugin/story-62-12-lifecycle-rollout.md",
-      "plan_files": []
-    },
-    {
-      "id": "62.13",
-      "epic": 62,
-      "num": "13",
-      "slug": "remote-apps",
-      "title": "تطبيقا Remote على Apple وAndroid يرسمان شاشة الطابور",
-      "story_file": "specs/epics/62-review-plugin/story-62-13-remote-apps.md",
-      "plan_files": []
-    },
-    {
-      "id": "62.14",
-      "epic": 62,
-      "num": "14",
-      "slug": "transcription-inventory",
-      "title": "إضافة tv.maktaba.transcription تعلن جرد بياناتها",
-      "story_file": "specs/epics/62-review-plugin/story-62-14-transcription-inventory.md",
+      "story_file": "specs/epics/62-review-plugin/story-62-11-lifecycle-rollout.md",
       "plan_files": []
     }
   ],

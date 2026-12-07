@@ -1,83 +1,84 @@
-# Story 62.02 — Screens and actions API: host operations, authorisation and audit
+# Story 62.02 — Screens and actions API: host operations, scopes, uploads, downloads and audit
 
-> Epic 62 · Phase 1 · Depends on: 62.01, 62.03 · Needed by: 62.04, 62.08, 62.13
+> Epic 62 · Phase 1 · Depends on: 62.01, 62.03 · Needed by: 62.04, 62.05, 62.08
 
 ## Why
 
-A screen is only useful if its buttons do something, and the server alone must decide who
-may do it. Today each review handler checks `IsAdmin` itself (`gate()`,
-`api/internal/handlers/review/access.go:17`) and nothing is audited. This story gives every
-first-party action one door with one set of checks.
+A screen is only useful if its buttons do something, and the server alone must decide who may
+do it. Today each review handler checks `IsAdmin` itself (`gate()`,
+`api/internal/handlers/review/access.go:17`) and nothing is audited. The statement executor
+knows one library per call (`statements.Scope`,
+`api/internal/plugins/statements/statements.go:91-101`), but a person's screen spans every
+library they may write to.
 
 ## Description
 
-### 1. Endpoints (`api/internal/plugins/screens/`, `api/internal/plugins/actions/`)
+### 1. Endpoints
 
-- `GET /api/plugin-screens`: the screens the signed-in user may open (role checked, plugin
-  on), with `nav`, `path`, `apps` and the document's `version` (its digest); admins also
-  get the screens of plugins that are off, with `state: "off"`.
-- `GET /api/plugins/{id}/screens/{screen}?lang=`: the document with every label resolved
-  in the user's language (the `lang()` rule of `api/internal/plugins/panels.go:208-210`),
-  `ETag` from the digest.
-- `POST /api/plugins/{id}/actions/{name}`: run the action (README §5.3).
-- `GET /api/capabilities` gains `plugin_screens: "on"` while the plugin host runs.
+- `GET /api/plugin-screens`, `GET /api/plugins/{id}/screens/{screen}?lang=`,
+  `POST /api/plugins/{id}/actions/{name}` (README §5.3, §5.5).
+- `POST /api/plugins/{id}/uploads`: multipart, one file, at most 8 MiB, `text/csv`; stored
+  under `<data>/plugins/uploads/<id>/<upload_id>` for 10 minutes, readable only by the
+  uploader's next action; `plugin_upload_invalid` otherwise.
+- `GET /api/plugins/{id}/downloads/{token}`: a token from an op, signed with the API's URL
+  signer, bound to the user, valid 5 minutes, used once; it streams what the op registered.
+- `GET /api/capabilities` gains `plugin_screens: "on"`.
 
-All are home-only in `api/internal/router/placement.go` and listed as a surface in
-`api/internal/parental/surfaces.go`.
+All home-only (`api/internal/router/placement.go`) and a parental surface
+(`api/internal/parental/surfaces.go`).
 
 ### 2. Host-op registry (`api/internal/plugins/hostops/`)
 
-A closed Go map from name to `Op{Input any, Writes bool, Libraries func(ctx, input) ([]uuid,
-error), Run func(ctx, principal, input) (result, undoArgs, error)}`. `Libraries` resolves
-every library the call touches from ids on the server (a flag's `library_id`, a video's
-library, an eval item's `library_id`); an op whose `Libraries` returns none is admin-only.
-`tools/plugins/hostops_export.go` writes the names to `shared/plugins/hostops.json` (CI
-checks it is current).
+A closed Go map of `Op{Input, Writes bool, Runner bool, Libraries func(ctx, in) ([]uuid,
+error), Run func(ctx, caller, in) (result, undoArgs, error)}`. `Libraries` resolves the
+libraries an op touches from ids on the server; an op with none is admin-only. `Runner`
+marks the ops a plugin's runner may call through `trusted/hostop` (62.09). This story ships
+the registry with test ops only; the review ops come in 62.08 and 62.09.
+`tools/plugins/hostops_export.go` writes `shared/plugins/hostops.json` (CI checks it).
 
-### 3. The order of checks
+### 3. Scopes
 
-As README §5.4: signed in, plugin on (`409 plugin_off` with the component reason), role
-(`403 plugin_action_forbidden`), input schema (`422 plugin_action_invalid` with the JSON
-path), libraries (`403 plugin_action_library`), then run. A reviewer's read statements get
-the bind `viewer_libraries` (new scope kind in `tools/plugins/scope_tables.toml`, checked by
-the 54.24 executor). Statement actions run with a 5 s `statement_timeout`; host ops keep the
-timeouts they have (Find Similar's 5 s, `similar.go:31`).
+- **Session scope:** `statements.Scope` gains `Libraries []string` and an `Invocation` of
+  `session:<user id>`. A statement header `-- scope: libraries $n` binds the set as a uuid
+  array compared with `= ANY($n)`; nil (an admin) binds every library. The executor refuses a
+  session call to a statement without that header, and refuses `subject` and `library`
+  scope kinds in a session call.
+- **Inventory scope:** the kind `inventory` (`catalog_only` in
+  `tools/plugins/scope_tables.toml`), accepted only from a job token of the core stage
+  `plugin_data_delete` (62.05).
+- `tools/plugins/scope_tables.toml` gains `eval_sets` and `eval_runs` under `[home]`,
+  `eval_items` (`library_id = "library"`, `video_id = "subject"`) and `review_fix_runs`
+  (`library_id = "library"`), `plugin_data_deletions` under `[home]` `catalog_only`.
 
-### 4. Audit
+### 4. The order of checks and the audit
 
-Every write (host op with `Writes`, write statement, job action) writes one `audit_log` row
-in the same transaction as the write where the op has one, otherwise right after: category
-`data`, action `plugin.action`, `target_kind = 'plugin'`, `target_id = <plugin id>`, actor,
-IP, source; payload `{"action", "ids", "counts", "undo_of", "job_id"}`. No transcript text,
-no free-text arguments. Helper: `actions.audit`, beside `audit` in
-`api/internal/plugins/lifecycle.go:256`.
+README §5.4: signed in, plugin on (`409 plugin_off`), role (`403 plugin_action_forbidden`),
+input (`422 plugin_action_invalid`), libraries (`403 plugin_action_library`), then run. Each
+write writes one `audit_log` row (category `data`, action `plugin.action`, `target_kind =
+'plugin'`), in the op's transaction where it has one, with ids and counts only.
 
 ### 5. Limits
 
-Body 64 KiB; answer 1 MiB; 200 rows a page; 20 actions a second per user (a burst of 40),
-`429` beyond, so a held key cannot flood the server.
+Body 64 KiB; answer 1 MiB; 200 rows a page; 20 actions a second per user (burst 40), `429`
+beyond.
 
 ## Acceptance criteria
 
-- **Given** the plugin off, **when** any of its actions is called, **then**
-  `409 plugin_off` with `component_off:review.words`, and nothing is written.
-- **Given** a user with the `review` right and `write` on library A only, **when** they
-  resolve a flag in library B, **then** `403 plugin_action_library` and no `audit_log` row.
-- **Given** the same user listing flags, **then** only library A's flags come back.
-- **Given** an admin verifying an eval item, **then** one `audit_log` row with
-  `action = 'plugin.action'` and `payload.action = 'eval.verify'`, and the `transcript_edits`
-  row carries the admin's `user_id`.
-- **Given** a body that fails the action's input schema, **then** `422` naming the field.
-- **Given** a cloud-linked sign-in with `IsAdmin` cleared and no `review` right, **then**
-  `403`.
+- **Given** the plugin off, **then** every action answers `409 plugin_off` with
+  `component_off:review.words`, and nothing is written.
+- **Given** a reviewer with `write` on A only listing through a session-scoped statement,
+  **then** only A's rows come back; calling an op on B's id answers `403
+  plugin_action_library` with no audit row.
+- **Given** a session call to a statement without a `libraries` header, **then** the executor
+  refuses it.
+- **Given** an inventory-scope statement called from a screen action, **then** it is refused.
+- **Given** a 9 MiB upload, **then** `plugin_upload_invalid`; an `upload_id` of another user
+  is refused.
+- **Given** a download token used twice or after 5 minutes, **then** `404`.
 
 ## Test plan
 
-- Go: `actions_test.go` table over every check and every error; a role matrix test like
-  `review_roles_test.go` that walks every action of every embedded first-party plugin with
-  an admin, a reviewer in scope, a reviewer out of scope, a viewer and no session.
-- Go: `hostops_test.go`, each op's `Libraries` against fixtures.
-- Postgres and SQLite: audit rows written and never holding text (a test scans payloads for
-  the fixture's Arabic words).
-- Load: 50 actions a second for a minute against a home fixture; p95 under 150 ms for
-  statement and host reads.
+- Go: `actions_test.go` over every check; a role matrix over every action of every embedded
+  first-party plugin (admin, reviewer in and out of scope, viewer, no session); executor tests
+  for the session and inventory scopes on Postgres and SQLite; upload and download tests.
+- Audit payloads scanned for the fixture's Arabic words (none may appear).
