@@ -2,8 +2,8 @@
   "schema_version": 2,
   "generated_for": "Maktaba",
   "totals": {
-    "epics": 61,
-    "stories": 761,
+    "epics": 62,
+    "stories": 775,
     "plans": 373,
     "diagrams": 14,
     "mockups": 63
@@ -435,6 +435,13 @@
       "title": "Speech & Search Model Training Pipeline",
       "description": "Speech & Search Model Training Pipeline.\n\nMaktaba transcribes tens of thousands of hours of Arabic lectures and indexes tens of millions of segments for semantic and keyword search. General-purpose models (`whisper-large-v3-turbo` and `intfloat/multilingual-e5-small`) miss recurring speaker names, scholarly terminology, Quranic and hadith phrasing, and dialectal pronunciations across channels with heavy per-speaker repetition.",
       "readme": "specs/epics/61-speech-search-training/README.md"
+    },
+    {
+      "id": "62",
+      "slug": "review-plugin",
+      "title": "Review & correct, Maktaba's own review plugin, with interactive screens and a data inventory",
+      "description": "Review & correct, Maktaba's own review plugin, with interactive screens and a data inventory.\n\nReviewing and correcting transcripts is a large feature that today lives in Maktaba's core: seven web pages under `/review`, more than 30 API routes in `api/internal/handlers/review/`, a core stage (`word_check`), and a correction-rule pass hard-wired into the transcription plugin's commit. It cannot be turned off as a whole (the `review.words` component stops only the stage; the routes are exempt from `component_off`), and its data cannot be seen or removed as a whole.",
+      "readme": "specs/epics/62-review-plugin/README.md"
     }
   ],
   "stories": [
@@ -8025,6 +8032,132 @@
       "slug": "embedder-rollout",
       "title": "Safe zero-drop custom embedder rollout via side table",
       "story_file": "specs/epics/61-speech-search-training/story-61-09-embedder-rollout.md",
+      "plan_files": []
+    },
+    {
+      "id": "62.01",
+      "epic": 62,
+      "num": "01",
+      "slug": "trusted-screens-manifest",
+      "title": "Trusted manifest keys for screens and actions, and the screen@1 schema",
+      "story_file": "specs/epics/62-review-plugin/story-62-01-trusted-screens-manifest.md",
+      "plan_files": []
+    },
+    {
+      "id": "62.02",
+      "epic": 62,
+      "num": "02",
+      "slug": "screens-actions-api",
+      "title": "Screens and actions API: host operations, authorisation and audit",
+      "story_file": "specs/epics/62-review-plugin/story-62-02-screens-actions-api.md",
+      "plan_files": []
+    },
+    {
+      "id": "62.03",
+      "epic": 62,
+      "num": "03",
+      "slug": "reviewer-right",
+      "title": "The review right: correcting transcripts without being an admin",
+      "story_file": "specs/epics/62-review-plugin/story-62-03-reviewer-right.md",
+      "plan_files": []
+    },
+    {
+      "id": "62.04",
+      "epic": 62,
+      "num": "04",
+      "slug": "web-screen-renderer",
+      "title": "The web app draws screens: blocks, routes, navigation, language, keys and accessibility",
+      "story_file": "specs/epics/62-review-plugin/story-62-04-web-screen-renderer.md",
+      "plan_files": []
+    },
+    {
+      "id": "62.05",
+      "epic": 62,
+      "num": "05",
+      "slug": "data-inventory",
+      "title": "The declared data inventory: what exists, and deleting any part of it",
+      "story_file": "specs/epics/62-review-plugin/story-62-05-data-inventory.md",
+      "plan_files": []
+    },
+    {
+      "id": "62.06",
+      "epic": 62,
+      "num": "06",
+      "slug": "itemised-third-party",
+      "title": "The itemised view for every plugin; removing a plugin never deletes",
+      "story_file": "specs/epics/62-review-plugin/story-62-06-itemised-third-party.md",
+      "plan_files": []
+    },
+    {
+      "id": "62.07",
+      "epic": 62,
+      "num": "07",
+      "slug": "review-plugin-package",
+      "title": "The tv.maktaba.review package, and word_check moves into it",
+      "story_file": "specs/epics/62-review-plugin/story-62-07-review-plugin-package.md",
+      "plan_files": []
+    },
+    {
+      "id": "62.08",
+      "epic": 62,
+      "num": "08",
+      "slug": "review-screens",
+      "title": "Today's review pages as screens, at the same URLs",
+      "story_file": "specs/epics/62-review-plugin/story-62-08-review-screens.md",
+      "plan_files": []
+    },
+    {
+      "id": "62.09",
+      "epic": 62,
+      "num": "09",
+      "slug": "fix-runs",
+      "title": "Fix the same mistake across the library: batched, undoable fix runs",
+      "story_file": "specs/epics/62-review-plugin/story-62-09-fix-runs.md",
+      "plan_files": []
+    },
+    {
+      "id": "62.10",
+      "epic": 62,
+      "num": "10",
+      "slug": "rules-stage",
+      "title": "Correction rules as a stage on transcript.ready",
+      "story_file": "specs/epics/62-review-plugin/story-62-10-rules-stage.md",
+      "plan_files": []
+    },
+    {
+      "id": "62.11",
+      "epic": 62,
+      "num": "11",
+      "slug": "eval-set-button",
+      "title": "Build an eval set from a button; existing sets carry over",
+      "story_file": "specs/epics/62-review-plugin/story-62-11-eval-set-button.md",
+      "plan_files": []
+    },
+    {
+      "id": "62.12",
+      "epic": 62,
+      "num": "12",
+      "slug": "lifecycle-rollout",
+      "title": "Off, removed, installed again; retiring the old pages",
+      "story_file": "specs/epics/62-review-plugin/story-62-12-lifecycle-rollout.md",
+      "plan_files": []
+    },
+    {
+      "id": "62.13",
+      "epic": 62,
+      "num": "13",
+      "slug": "remote-apps",
+      "title": "The Apple and Android Remote apps draw the queue screen",
+      "story_file": "specs/epics/62-review-plugin/story-62-13-remote-apps.md",
+      "plan_files": []
+    },
+    {
+      "id": "62.14",
+      "epic": 62,
+      "num": "14",
+      "slug": "transcription-inventory",
+      "title": "tv.maktaba.transcription declares its data inventory",
+      "story_file": "specs/epics/62-review-plugin/story-62-14-transcription-inventory.md",
       "plan_files": []
     }
   ],

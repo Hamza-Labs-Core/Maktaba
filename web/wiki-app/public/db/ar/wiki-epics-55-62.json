@@ -1,6 +1,6 @@
 {
   "version": "2.0",
-  "part": "wiki-epics-55-61.json",
+  "part": "wiki-epics-55-62.json",
   "lang": "ar",
   "entries": [
     {
@@ -4108,6 +4108,548 @@
         "source": {
           "title": "8e943912d8bbd61a",
           "content": "839d591415b960b3"
+        }
+      }
+    },
+    {
+      "id": "story-62.1",
+      "type": "story",
+      "title": "مفاتيح البيان الموثوق للشاشات والإجراءات، ومخطط screen@1",
+      "epic": "62-review-plugin",
+      "phase": 5,
+      "content": "# القصة 62.01 — مفاتيح البيان الموثوق للشاشات والإجراءات، ومخطط screen@1\n\n> الملحمة 62 · المرحلة 1 · تعتمد على: 54.22، 54.24 · تحتاجها: 62.02، 62.04، 62.05، 62.07\n\n## لماذا\n\nتحتاج إضافة من Maktaba نفسها إلى أن تعلن شاشات يعمل فيها الشخص والإجراءات التي تستدعيها\nأزرارها. اللوحات (54.20) للقراءة فقط ومتاحة لكل إضافة؛ أما الشاشات والإجراءات فيجب أن\nتُعلَن، وتُفحص عند التحميل، ولا يفتحها إلا توقيع إصدار Maktaba، مثل بقية `[trusted]`\n(`shared/plugins/manifest.schema.json:595-733`).\n\n## الوصف\n\n### 1. مخطط البيان\n\nأضف إلى جدول `[trusted]` في `sh",
+      "tags": [
+        "story",
+        "62-review-plugin",
+        "phase-5"
+      ],
+      "related": [
+        "epic-62-review-plugin",
+        "ep-get-plugins"
+      ],
+      "files": {
+        "story": "specs/epics/62-review-plugin/story-62-01-trusted-screens-manifest.md",
+        "plan": null,
+        "mockups": []
+      },
+      "api_endpoints": [
+        "GET /plugins"
+      ],
+      "db_tables": [],
+      "metadata": {
+        "slug": "trusted-screens-manifest"
+      },
+      "i18n": {
+        "lang": "ar",
+        "source": {
+          "title": "fdac36c4f3e1e2b0",
+          "content": "46fe771c7e17564f"
+        }
+      }
+    },
+    {
+      "id": "story-62.2",
+      "type": "story",
+      "title": "واجهة الشاشات والإجراءات: عمليات المضيف والتفويض والتدقيق",
+      "epic": "62-review-plugin",
+      "phase": 5,
+      "content": "# القصة 62.02 — واجهة الشاشات والإجراءات: عمليات المضيف والتفويض والتدقيق\n\n> الملحمة 62 · المرحلة 1 · تعتمد على: 62.01، 62.03 · تحتاجها: 62.04، 62.08، 62.13\n\n## لماذا\n\nلا فائدة من شاشة إن لم تفعل أزرارها شيئًا، والخادم وحده يقرر من يحق له ذلك. اليوم يفحص كل\nمعالج مراجعة `IsAdmin` بنفسه (`gate()`،\n`api/internal/handlers/review/access.go:17`) ولا يُدقَّق شيء. تمنح هذه القصة كل إجراء\nلإضافات Maktaba بابًا واحدًا بمجموعة فحوص واحدة.\n\n## الوصف\n\n### 1. نقاط النهاية (`api/internal/plugins/screens/`، `api/internal/plugins/actions/`)\n\n- `GET /api/plugin-s",
+      "tags": [
+        "story",
+        "62-review-plugin",
+        "phase-5"
+      ],
+      "related": [
+        "epic-62-review-plugin",
+        "entity-audit_log",
+        "ep-get-capabilities",
+        "ep-get-plugins"
+      ],
+      "files": {
+        "story": "specs/epics/62-review-plugin/story-62-02-screens-actions-api.md",
+        "plan": null,
+        "mockups": []
+      },
+      "api_endpoints": [
+        "GET /capabilities",
+        "GET /plugins"
+      ],
+      "db_tables": [
+        "audit_log"
+      ],
+      "metadata": {
+        "slug": "screens-actions-api"
+      },
+      "i18n": {
+        "lang": "ar",
+        "source": {
+          "title": "d5b2eb9bbaec5159",
+          "content": "66b16989570f51b7"
+        }
+      }
+    },
+    {
+      "id": "story-62.3",
+      "type": "story",
+      "title": "حق المراجعة: تصحيح النصوص المفرّغة دون أن تكون مسؤولًا",
+      "epic": "62-review-plugin",
+      "phase": 5,
+      "content": "# القصة 62.03 — حق المراجعة: تصحيح النصوص المفرّغة دون أن تكون مسؤولًا\n\n> الملحمة 62 · المرحلة 1 · تعتمد على: الملحمة 10 (المستخدمون)، الفتحة 0072 (`library_acl.role`) · تحتاجها: 62.02، 62.04\n\n## لماذا\n\nلا يراجع اليوم إلا مسؤولو المنزل: `CanReview(p) = p.IsAdmin`\n(`api/internal/handlers/review/access.go:13`)، وليس للمستخدمين حق غير `is_admin`\n(`shared/db/migrations/0029_users.sql`). فالأسرة التي تريد أن يصحح أحدٌ النصوص المفرّغة\nعليها أن تعطيه الخادم كله. تسمّي إجراءات الإضافة دورًا اسمه `reviewer`؛\nوهذه القصة تعطيه معناه.\n\n## الوصف\n\n### 1. البيانات\n\n`user_rights` (الملف README ",
+      "tags": [
+        "story",
+        "62-review-plugin",
+        "phase-5"
+      ],
+      "related": [
+        "epic-62-review-plugin",
+        "entity-audit_log",
+        "ep-post-users"
+      ],
+      "files": {
+        "story": "specs/epics/62-review-plugin/story-62-03-reviewer-right.md",
+        "plan": null,
+        "mockups": []
+      },
+      "api_endpoints": [
+        "POST /users"
+      ],
+      "db_tables": [
+        "audit_log"
+      ],
+      "metadata": {
+        "slug": "reviewer-right"
+      },
+      "i18n": {
+        "lang": "ar",
+        "source": {
+          "title": "f9171ec383f2be05",
+          "content": "dace24866f338daf"
+        }
+      }
+    },
+    {
+      "id": "story-62.4",
+      "type": "story",
+      "title": "تطبيق الويب يرسم الشاشات: الكتل والمسارات والتنقل واللغة والمفاتيح وإمكانية الوصول",
+      "epic": "62-review-plugin",
+      "phase": 5,
+      "content": "# القصة 62.04 — تطبيق الويب يرسم الشاشات: الكتل والمسارات والتنقل واللغة والمفاتيح وإمكانية الوصول\n\n> الملحمة 62 · المرحلة 1 · تعتمد على: 62.01، 62.02 · تحتاجها: 62.08\n\n## لماذا\n\nصفحات المراجعة اليوم سريعة، وتُدار من لوحة المفاتيح أولًا، وصحيحة من اليمين إلى اليسار\n(`web/src/pages/review/keys.ts`، `studioKeys.ts`، `ClipPlayer.tsx`، `WordPanel.tsx`). ورسمها\nمن البيانات يجب أن يحفظ ذلك كله. الكتل هي تلك المكوّنات نفسها بعد تعميمها، فتنتقل الجودة\nمعها.\n\n## الوصف\n\n### 1. المكوّنات (`web/src/components/PluginScreen/`)\n\n- `PluginScreen.tsx`: يحمّل المستند، ويحلّ `sources` t",
+      "tags": [
+        "story",
+        "62-review-plugin",
+        "phase-5"
+      ],
+      "related": [
+        "epic-62-review-plugin",
+        "ep-get-settings",
+        "ep-put-settings",
+        "ep-get-components",
+        "ep-get-plugins"
+      ],
+      "files": {
+        "story": "specs/epics/62-review-plugin/story-62-04-web-screen-renderer.md",
+        "plan": null,
+        "mockups": []
+      },
+      "api_endpoints": [
+        "GET /settings",
+        "PUT /settings",
+        "GET /components",
+        "GET /plugins"
+      ],
+      "db_tables": [],
+      "metadata": {
+        "slug": "web-screen-renderer"
+      },
+      "i18n": {
+        "lang": "ar",
+        "source": {
+          "title": "fe1ed06e04e35699",
+          "content": "117c9028c163fe0b"
+        }
+      }
+    },
+    {
+      "id": "story-62.5",
+      "type": "story",
+      "title": "جرد البيانات المُعلَن: ما الموجود، وحذف أي جزء منه",
+      "epic": "62-review-plugin",
+      "phase": 5,
+      "content": "# القصة 62.05 — جرد البيانات المُعلَن: ما الموجود، وحذف أي جزء منه\n\n> الملحمة 62 · المرحلة 2 · تعتمد على: 54.24، 62.01 · تحتاجها: 62.06، 62.07، 62.14\n\n## لماذا\n\nللمستخدم أن يحذف أي بيانات، لكن على التطبيق أن يخبره أولًا بما هي بالضبط. إضافات Maktaba\nنفسها ترفض المسح الشامل كليًا اليوم (`plugin_data_kept`،\n`api/internal/handlers/plugins/admin.go:550-582`)، ولا توجد صفحة تقول ما بيانات الإضافة.\nإضافة Maktaba تملك جداول حقيقية؛ فعليها أن تسردها وتعدّها وتحذفها عند الطلب، بندًا بندًا.\n\n## الوصف\n\n### 1. البيان والفحوص\n\n`[trusted] owns` و`[\"",
+      "tags": [
+        "story",
+        "62-review-plugin",
+        "phase-5"
+      ],
+      "related": [
+        "epic-62-review-plugin",
+        "entity-audit_log",
+        "ep-get-settings",
+        "ep-put-settings",
+        "ep-get-plugins"
+      ],
+      "files": {
+        "story": "specs/epics/62-review-plugin/story-62-05-data-inventory.md",
+        "plan": null,
+        "mockups": []
+      },
+      "api_endpoints": [
+        "GET /settings",
+        "PUT /settings",
+        "GET /plugins"
+      ],
+      "db_tables": [
+        "audit_log"
+      ],
+      "metadata": {
+        "slug": "data-inventory"
+      },
+      "i18n": {
+        "lang": "ar",
+        "source": {
+          "title": "3847bf058ac7fad6",
+          "content": "1e6171f6a9840b72"
+        }
+      }
+    },
+    {
+      "id": "story-62.6",
+      "type": "story",
+      "title": "العرض المفصّل لكل إضافة؛ إزالة الإضافة لا تحذف شيئًا أبدًا",
+      "epic": "62-review-plugin",
+      "phase": 5,
+      "content": "# القصة 62.06 — العرض المفصّل لكل إضافة؛ إزالة الإضافة لا تحذف شيئًا أبدًا\n\n> الملحمة 62 · المرحلة 2 · تعتمد على: 62.05، 54.07 · تحتاجها: 62.12\n\n## لماذا\n\nإزالة إضافة من طرف ثالث مع «احذف بياناتها» تشغّل `Lifecycle.Purge`\n(`api/internal/plugins/purge.go:25-59`): فهي تتراجع عن الكتابات، وتحذف `plugin_data` و\n`plugin_suggestions` المفتوحة و`plugin_health`، وتزيل مجلد الملفات الناتجة، كل ذلك في خطوة واحدة.\nولا يقول مربع الحوار إلا جملة واحدة: تُحذف بياناتها وإعداداتها، ويُتراجع عن {n} من تغييراتها\nحيث لم يغيّرها أحد بعدها. (`plugins.remove.purge_body`، `web/src/i18n/en.json:8176`",
+      "tags": [
+        "story",
+        "62-review-plugin",
+        "phase-5"
+      ],
+      "related": [
+        "epic-62-review-plugin",
+        "entity-subtitle_files",
+        "ep-get-plugins"
+      ],
+      "files": {
+        "story": "specs/epics/62-review-plugin/story-62-06-itemised-third-party.md",
+        "plan": null,
+        "mockups": []
+      },
+      "api_endpoints": [
+        "GET /plugins"
+      ],
+      "db_tables": [
+        "subtitle_files"
+      ],
+      "metadata": {
+        "slug": "itemised-third-party"
+      },
+      "i18n": {
+        "lang": "ar",
+        "source": {
+          "title": "6616e06a55bfc909",
+          "content": "f353faff9879e0a8"
+        }
+      }
+    },
+    {
+      "id": "story-62.7",
+      "type": "story",
+      "title": "حزمة tv.maktaba.review، وانتقال word_check إليها",
+      "epic": "62-review-plugin",
+      "phase": 5,
+      "content": "# القصة 62.07 — حزمة tv.maktaba.review، وانتقال word_check إليها\n\n> الملحمة 62 · المرحلة 3 · تعتمد على: 62.01، 62.05، 54.26، 54.48 · تحتاجها: من 62.08 إلى 62.12\n\n## لماذا\n\nتحتاج المراجعة إلى مالك واحد تستطيع صفحتا المكوّنات والإضافات تشغيله وإيقافه. المكوّن\n`review.words` موجود (`shared/components/catalog.toml:315-326`) لكنه لا يسمّي\nإضافة، ومرحلته `word_check` مرحلة أساسية\n(`pipeline/src/maktaba_pipeline/engine/stages/registry.py:45`).\n\n## الوصف\n\n### 1. المجلد `plugins/first-party/review/`\n\n`manifest.toml` (الملف README، القسم 8)، `statements.toml`، `queries/*.sql`، `pa",
+      "tags": [
+        "story",
+        "62-review-plugin",
+        "phase-5"
+      ],
+      "related": [
+        "epic-62-review-plugin",
+        "ep-get-components",
+        "ep-get-plugins"
+      ],
+      "files": {
+        "story": "specs/epics/62-review-plugin/story-62-07-review-plugin-package.md",
+        "plan": null,
+        "mockups": []
+      },
+      "api_endpoints": [
+        "GET /components",
+        "GET /plugins"
+      ],
+      "db_tables": [],
+      "metadata": {
+        "slug": "review-plugin-package"
+      },
+      "i18n": {
+        "lang": "ar",
+        "source": {
+          "title": "137f69ed091ac220",
+          "content": "3fee222dd3419ab1"
+        }
+      }
+    },
+    {
+      "id": "story-62.8",
+      "type": "story",
+      "title": "صفحات المراجعة الحالية شاشاتٍ، على العناوين نفسها",
+      "epic": "62-review-plugin",
+      "phase": 5,
+      "content": "# القصة 62.08 — صفحات المراجعة الحالية شاشاتٍ، على العناوين نفسها\n\n> الملحمة 62 · المرحلة 3 · تعتمد على: 62.02، 62.04، 62.07 · تحتاجها: 62.09، 62.11، 62.12، 62.13\n\n## لماذا\n\nكل ميزة مراجعة لدى المستخدم اليوم يجب أن تعمل من شاشات الإضافة، على العناوين نفسها،\nبالمفاتيح نفسها، قبل أن تُزال الصفحات المكتوبة يدويًا.\n\n## الوصف\n\n### 1. عمليات المضيف (معالجات المراجعة بعد نقلها)\n\nتصبح معالجات `api/internal/handlers/review/` عمليات في\n`api/internal/plugins/hostops/review/`، وتحتفظ بمنطقها واختباراتها:\n\n| العملية | مصدرها |\n|---|---|\n| `review.flags`، `review.flag` (مع قفله المؤقت)، `",
+      "tags": [
+        "story",
+        "62-review-plugin",
+        "phase-5"
+      ],
+      "related": [
+        "epic-62-review-plugin",
+        "ep-get-settings",
+        "ep-put-settings",
+        "ep-get-plugins",
+        "ep-get-review-rules",
+        "ep-post-review-rules"
+      ],
+      "files": {
+        "story": "specs/epics/62-review-plugin/story-62-08-review-screens.md",
+        "plan": null,
+        "mockups": []
+      },
+      "api_endpoints": [
+        "GET /settings",
+        "PUT /settings",
+        "GET /plugins",
+        "GET /review/rules",
+        "POST /review/rules"
+      ],
+      "db_tables": [],
+      "metadata": {
+        "slug": "review-screens"
+      },
+      "i18n": {
+        "lang": "ar",
+        "source": {
+          "title": "a3991b619e337b6d",
+          "content": "2675f3c97b48685e"
+        }
+      }
+    },
+    {
+      "id": "story-62.9",
+      "type": "story",
+      "title": "إصلاح الخطأ نفسه في المكتبة كلها: جولات إصلاح على دفعات قابلة للتراجع",
+      "epic": "62-review-plugin",
+      "phase": 5,
+      "content": "# القصة 62.09 — إصلاح الخطأ نفسه في المكتبة كلها: جولات إصلاح على دفعات قابلة للتراجع\n\n> الملحمة 62 · المرحلة 3 · تعتمد على: 62.07، 62.08 · تحتاجها: 62.10\n\n## لماذا\n\nيطبّق `POST /api/review/similar/apply` في الطلب الواحد 500 عنصر على الأكثر\n(`MaxApplySimilarItems`، `api/internal/handlers/review/similar.go:30`). والاسم الذي يُسمع خطأً\nفي مكتبة كاملة قد يتكرر عشرات آلاف المرات. فيجب أن يعمل الإصلاح مهمةً في الطابور، ويُظهر\nتقدّمه، ويصمد بعد إعادة التشغيل، ويُتراجع عنه جولةً واحدة.\n\n## الوصف\n\n### 1. جولة الإصلاح\n\nيبقى بحث شاشة `similar` متزامنًا (`review.similar_search`). وإجراءان ي",
+      "tags": [
+        "story",
+        "62-review-plugin",
+        "phase-5"
+      ],
+      "related": [
+        "epic-62-review-plugin",
+        "ep-post-review-similar-apply"
+      ],
+      "files": {
+        "story": "specs/epics/62-review-plugin/story-62-09-fix-runs.md",
+        "plan": null,
+        "mockups": []
+      },
+      "api_endpoints": [
+        "POST /review/similar/apply"
+      ],
+      "db_tables": [],
+      "metadata": {
+        "slug": "fix-runs"
+      },
+      "i18n": {
+        "lang": "ar",
+        "source": {
+          "title": "8c68f24648c491b9",
+          "content": "bb3fb67824dd928b"
+        }
+      }
+    },
+    {
+      "id": "story-62.10",
+      "type": "story",
+      "title": "قواعد التصحيح مرحلةً على transcript.ready",
+      "epic": "62-review-plugin",
+      "phase": 5,
+      "content": "# القصة 62.10 — قواعد التصحيح مرحلةً على transcript.ready\n\n> الملحمة 62 · المرحلة 3 · تعتمد على: 62.07 · تحتاجها: 62.12\n\n## لماذا\n\nتُطبَّق قواعد التصحيح داخل حفظ إضافة التفريغ:\n`apply_correction_rules` في\n`plugins/first-party/transcription/src/maktaba_fp_transcription/stages/transcribe.py:1436`\nو`second_listen.py:370`، وهي تستدعي\n`pipeline/src/maktaba_pipeline/transcript/rules.py:291`. وهذا يجعل منطق المراجعة جزءًا من\nالتفريغ، فلا يوقفه إيقاف المراجعة.\n\n## الوصف\n\n### 1. المرحلة `review_rules`\n\nمرحلة من `tv.maktaba.review` (موضوعها `vide",
+      "tags": [
+        "story",
+        "62-review-plugin",
+        "phase-5"
+      ],
+      "related": [
+        "epic-62-review-plugin",
+        "ep-get-plugins"
+      ],
+      "files": {
+        "story": "specs/epics/62-review-plugin/story-62-10-rules-stage.md",
+        "plan": null,
+        "mockups": []
+      },
+      "api_endpoints": [
+        "GET /plugins"
+      ],
+      "db_tables": [],
+      "metadata": {
+        "slug": "rules-stage"
+      },
+      "i18n": {
+        "lang": "ar",
+        "source": {
+          "title": "2b873de702be95f8",
+          "content": "a6d395a5160af4bb"
+        }
+      }
+    },
+    {
+      "id": "story-62.11",
+      "type": "story",
+      "title": "بناء مجموعة تقييم من زر؛ والمجموعات الموجودة تنتقل كما هي",
+      "epic": "62-review-plugin",
+      "phase": 5,
+      "content": "# القصة 62.11 — بناء مجموعة تقييم من زر؛ والمجموعات الموجودة تنتقل كما هي\n\n> الملحمة 62 · المرحلة 3 · تعتمد على: 62.07، 62.08\n\n## لماذا\n\nلا تُبنى مجموعة التقييم اليوم إلا من سطر الأوامر:\n`maktaba-pipeline ml eval-sample --persist` (`pipeline/src/maktaba_pipeline/ml/cli.py:28-60`،\n`persist_eval_set` في `pipeline/src/maktaba_pipeline/ml/eval_sample.py:619`). وفي منزل قائم\nمجموعة `ar-eval-v1` فيها 2,909 مقطعًا معلّقًا، ويجب أن تبقى كما هي تمامًا.\n\n## الوصف\n\n### 1. الشاشة `eval-sets` (`/review/eval`)\n\nجدول بالمجموعات (الاسم، النوع، اللغة، الحالة، المعلّق، الموثّق، المتجاوَز",
+      "tags": [
+        "story",
+        "62-review-plugin",
+        "phase-5"
+      ],
+      "related": [
+        "epic-62-review-plugin"
+      ],
+      "files": {
+        "story": "specs/epics/62-review-plugin/story-62-11-eval-set-button.md",
+        "plan": null,
+        "mockups": []
+      },
+      "api_endpoints": [],
+      "db_tables": [],
+      "metadata": {
+        "slug": "eval-set-button"
+      },
+      "i18n": {
+        "lang": "ar",
+        "source": {
+          "title": "dad1cddc3c5f9c8b",
+          "content": "d0e8587476e9b101"
+        }
+      }
+    },
+    {
+      "id": "story-62.12",
+      "type": "story",
+      "title": "إيقاف، وإزالة، وتثبيت من جديد؛ وإحالة الصفحات القديمة إلى التقاعد",
+      "epic": "62-review-plugin",
+      "phase": 5,
+      "content": "# القصة 62.12 — إيقاف، وإزالة، وتثبيت من جديد؛ وإحالة الصفحات القديمة إلى التقاعد\n\n> الملحمة 62 · المرحلة 3 · تعتمد على: 62.06، ومن 62.08 إلى 62.11\n\n## لماذا\n\nإيقاف الإضافة أو إزالتها يجب أن يخفي شاشاتها ويركن مهامها مع بقاء كل صف من صفوف المراجعة؛\nوتثبيتها من جديد يستأنف العمل. اليوم تتجاهل المسارات المكوّن\n(`api/internal/router/components_routes.go:99-101`) ولا يتوقف إلا `word_check`.\n\n## الوصف\n\n### 1. الإيقاف والإزالة\n\n- الإيقاف (`POST /api/plugins/tv.maktaba.review/disable`) أو الإزالة (`DELETE …`، التي تركن\n  المهام أصلًا في إضافات Maktaba: `removePublished`،\n  `api/internal/handlers/",
+      "tags": [
+        "story",
+        "62-review-plugin",
+        "phase-5"
+      ],
+      "related": [
+        "epic-62-review-plugin",
+        "ep-get-components",
+        "ep-get-plugins"
+      ],
+      "files": {
+        "story": "specs/epics/62-review-plugin/story-62-12-lifecycle-rollout.md",
+        "plan": null,
+        "mockups": []
+      },
+      "api_endpoints": [
+        "GET /components",
+        "GET /plugins"
+      ],
+      "db_tables": [],
+      "metadata": {
+        "slug": "lifecycle-rollout"
+      },
+      "i18n": {
+        "lang": "ar",
+        "source": {
+          "title": "a9386a0235dc03d2",
+          "content": "a7d54b6e5f53b295"
+        }
+      }
+    },
+    {
+      "id": "story-62.13",
+      "type": "story",
+      "title": "تطبيقا Remote على Apple وAndroid يرسمان شاشة الطابور",
+      "epic": "62-review-plugin",
+      "phase": 5,
+      "content": "# القصة 62.13 — تطبيقا Remote على Apple وAndroid يرسمان شاشة الطابور\n\n> الملحمة 62 · المرحلة 4 · تعتمد على: 62.08 · تحتاجها: إزالة الأسماء البديلة `/api/review/*`\n\n## لماذا\n\nلتطبيقي Remote شاشات مراجعة كلمات مبنية يدويًا على مسارات `/api/review/*`\n(`apps/apple/Remote/ReviewView.swift` مع `apps/apple/MaktabaKit/Sources/MaktabaKit/Review.swift:164-201`؛\n`apps/android/remote/.../ReviewScreens.kt` مع\n`apps/android/client/.../core/api/Review.kt:132-173`). ورسم شاشة `queue` للإضافة من\nالبيانات يجعلهما يتبعان الإضافة ويسمح بإزالة الأسماء البديلة.\n\n## الوصف\n\n- راسم شاشات",
+      "tags": [
+        "story",
+        "62-review-plugin",
+        "phase-5"
+      ],
+      "related": [
+        "epic-62-review-plugin"
+      ],
+      "files": {
+        "story": "specs/epics/62-review-plugin/story-62-13-remote-apps.md",
+        "plan": null,
+        "mockups": []
+      },
+      "api_endpoints": [],
+      "db_tables": [],
+      "metadata": {
+        "slug": "remote-apps"
+      },
+      "i18n": {
+        "lang": "ar",
+        "source": {
+          "title": "0e90d52a7c1353b0",
+          "content": "147c26d6aa9b9c43"
+        }
+      }
+    },
+    {
+      "id": "story-62.14",
+      "type": "story",
+      "title": "إضافة tv.maktaba.transcription تعلن جرد بياناتها",
+      "epic": "62-review-plugin",
+      "phase": 5,
+      "content": "# القصة 62.14 — إضافة tv.maktaba.transcription تعلن جرد بياناتها\n\n> الملحمة 62 · المرحلة 4 · تعتمد على: 62.05\n\n## لماذا\n\nالنصوص المفرّغة ومقاطعها وسجل تعديلاتها ملك لإضافة التفريغ، لا للمراجعة. والمستخدم الذي\nيريد أن يراها أو يحذفها يحتاج العرض المفصّل نفسه. اليوم لا تقول إزالة الإضافة إلا إن ما\nكتبته يبقى\n(`plugins.remove.maktaba_keep`، `web/src/i18n/en.json:8086`).\n\n## الوصف\n\nيكتسب `plugins/first-party/transcription/manifest.toml` (وفيه `db.write` في السطر 21)\n`owns` و`[[trusted.data]]` للجداول التي يكتبها وحده؛ أما `videos` و`audio_t",
+      "tags": [
+        "story",
+        "62-review-plugin",
+        "phase-5"
+      ],
+      "related": [
+        "epic-62-review-plugin",
+        "entity-audio_cache",
+        "entity-audio_tracks",
+        "entity-transcript_segments",
+        "entity-transcripts",
+        "entity-videos"
+      ],
+      "files": {
+        "story": "specs/epics/62-review-plugin/story-62-14-transcription-inventory.md",
+        "plan": null,
+        "mockups": []
+      },
+      "api_endpoints": [],
+      "db_tables": [
+        "audio_cache",
+        "audio_tracks",
+        "transcript_segments",
+        "transcripts",
+        "videos"
+      ],
+      "metadata": {
+        "slug": "transcription-inventory"
+      },
+      "i18n": {
+        "lang": "ar",
+        "source": {
+          "title": "2afcd229599c9d4f",
+          "content": "93ff46ddba5269b2"
         }
       }
     }
