@@ -13,8 +13,10 @@ signature, like the rest of `[trusted]` (`shared/plugins/manifest.schema.json:59
 
 ### 1. Manifest schema
 
-Add to the `[trusted]` table the keys `owns`, `host_ops`, `screen`, `action` (README §5.1)
-and `data` (README §6.1). They inherit the table's `x-trusted-only` (line 732), so any other
+Add to the `[trusted]` table the keys `owns`, `host_ops`, `screen`, `action` (README §5.1),
+`data` (README §6.1) and `catchup` (62.11: a map from one of the plugin's own stages to a
+read statement returning `subject_id`), and the optional key `db` (`"any"` or `"postgres"`,
+README §8.5) on each screen and action. They inherit the table's `x-trusted-only` (line 732), so any other
 manifest using them fails with `plugin_trusted_field`
 (`shared/plugins/pluginmanifest/schema.go:272-273`). Copy the schema to
 `pipeline/src/maktaba_pipeline/plugins/data/manifest.schema.json` as today. This story

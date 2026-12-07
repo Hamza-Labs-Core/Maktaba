@@ -48,8 +48,12 @@ CLI keeps writing it and is not part of the plugin.
 
 ### 4. Slot 0247 and scope
 
-Role `maktaba_fp_review` with exactly `db.read` and `db.write` (as `0244_fp_roles.sql`).
-The `scope_tables.toml` entries of 62.02 cover its tables.
+`0247_fp_roles.sql` is the whole output of `python3 tools/plugins/roles.py sql` with the
+review manifest in `plugins/first-party/`: every first-party role, `maktaba_fp_review` among
+them with exactly its `db.read` and `db.write`. `roles.py check` reads only the newest
+`NNNN_fp_roles*.sql` and requires the full body in it (`tools/plugins/roles.py:198-247`), so
+a file with only the new role would fail CI. Its `.sqlite.sql` twin is `SELECT 1`, as
+`0244_fp_roles.sqlite.sql`. The `scope_tables.toml` entries of 62.02 cover its tables.
 
 ### 5. Existing homes
 

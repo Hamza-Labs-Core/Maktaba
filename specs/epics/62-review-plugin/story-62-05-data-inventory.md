@@ -95,10 +95,17 @@ The built-in category of README §6.4 for the plugin's `plugin.action` audit row
   `WHEN NOT (OLD.target_kind = 'plugin' AND OLD.action = 'plugin.action' AND EXISTS (…grant
   for OLD.target_id…))`, because 0059 created it with `IF NOT EXISTS`. The update trigger
   stays.
-- **Grants:** only `maktaba_worker` may insert into or delete from
-  `audit_log_delete_grants`. The stage inserts the grant, deletes one batch and deletes the
-  grant in one transaction, so no other session ever sees a grant: SQLite has a single
-  writer, and on Postgres the grant is keyed by the transaction id.
+- **Grants:** `INSERT` and `DELETE` on `audit_log_delete_grants` go to `maktaba_worker`
+  and to no plugin role. That is not the protection: the home's processes log in as the
+  database owner (`tools/plugins/roles.py:8-10`), who bypasses grants. The protection is
+  the binding to `txid_current()`. A grant opens deletes only in the transaction that wrote
+  it. The stage inserts the grant, deletes one batch and deletes the grant in that one
+  transaction, so no other transaction can use a grant. On SQLite the same holds because it
+  has a single writer and the grant never outlives the transaction.
+- **Paging:** batches are keyset by `(occurred_at, id)` (README §6.4), with the cursor
+  `{item, table, last_id, last_at}`. The existing `audit_log_target` index
+  (`0054_audit_log.sql:61-63`, `target_kind, target_id, occurred_at DESC`, also on SQLite)
+  serves the range, so no index is added to the largest append-only table.
 
 On finish the stage writes one `plugin.data_delete.finished` row (category, counts, who,
 when), which is not deletable.
@@ -133,6 +140,8 @@ history. All of it is in English and Arabic, with Arabic plural forms.
   cancelling after the tenth leaves 70,000 rows and a record saying 50,000.
 - **Given** two deletions requested together, **then** the second is **Waiting** until the
   first finishes.
+- **Given** 30,000 action records, **then** they are deleted in batches whose `EXPLAIN`
+  shows a range scan of `audit_log_target`, and a crash mid-way resumes with no row missed.
 - **Given** the plugin's action records deleted, **then** they are gone, one new
   `plugin.data_delete.finished` row exists, and a direct `DELETE FROM audit_log` of any other
   row still fails, and every `UPDATE` of `audit_log` still fails.

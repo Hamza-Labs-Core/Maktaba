@@ -526,15 +526,35 @@ changes that only for a plugin's action records:
   `DELETE` it `RETURN OLD` only when the row has `target_kind = 'plugin'` and
   `action = 'plugin.action'`, and `audit_log_delete_grants` holds a row with that
   `plugin_id` and `txid = txid_current()`. Otherwise it raises as before.
-  `audit_log_delete_grants` is written only by the worker role (`INSERT`, `DELETE` granted to
-  `maktaba_worker` alone). The stage inserts the grant, deletes a batch and deletes the grant
-  in one transaction, so a grant never outlives it.
+  `INSERT` and `DELETE` on `audit_log_delete_grants` are granted to `maktaba_worker` and to
+  no plugin role. That does not keep the home's own processes out: they log in as the
+  database owner (`tools/plugins/roles.py:8-10`), and the owner bypasses grants. The real
+  protection is the `txid_current()` binding. A grant opens deletes only inside the
+  transaction that wrote it. The stage inserts the grant, deletes a batch and deletes the
+  grant in that one transaction, so a grant never outlives it and no other transaction can
+  use it.
 - **SQLite:** the 0059 triggers were created with `IF NOT EXISTS`, so the slot drops
   `audit_log_no_delete_trg` and creates it again with
   `WHEN NOT (OLD.target_kind = 'plugin' AND OLD.action = 'plugin.action' AND EXISTS (SELECT 1
   FROM audit_log_delete_grants g WHERE g.plugin_id = OLD.target_id))`. The update trigger is
   left as it is. SQLite has one writer at a time, and the stage inserts and deletes the grant
   inside the same transaction, so no other connection ever sees a grant.
+- **Paging:** action records are deleted in batches keyset by `(occurred_at, id)`:
+  ```sql
+  DELETE FROM audit_log WHERE id IN (
+    SELECT id FROM audit_log
+    WHERE target_kind = 'plugin' AND target_id = $3 AND action = 'plugin.action'
+      AND occurred_at >= $4 AND (occurred_at > $4 OR id > $2)
+    ORDER BY occurred_at, id LIMIT $1)
+  RETURNING id, occurred_at
+  ```
+  The cursor stores both values (`{item, table, last_id, last_at}`). This order is chosen
+  over a new `(target_kind, target_id, id)` index because `audit_log_target`
+  (`target_kind, target_id, occurred_at DESC`, `shared/db/migrations/0054_audit_log.sql:61-63`,
+  and its SQLite twin) already gives a range scan on both databases. `audit_log` is the
+  largest append-only table, and a second index on it would cost every write for one rare
+  delete. Ties on `occurred_at` (rows of one transaction) are re-read only within that
+  timestamp.
 
 **Removal never deletes:** `DELETE /api/plugins/{id}?purge=true` and
 `DELETE /api/components/{id}?purge=true` (for any plugin component) answer
@@ -549,8 +569,8 @@ Slots are taken in landing order; the numbers are those free at the time of writ
 |---|---|---|
 | 0245 | 62.03 | `user_rights (user_id UUID REFERENCES users(id) ON DELETE CASCADE, name TEXT NOT NULL CHECK (name IN ('review')), granted_by UUID, granted_at TIMESTAMPTZ NOT NULL DEFAULT now(), PRIMARY KEY (user_id, name))` |
 | 0246 | 62.05 | `plugin_data_deletions` (below); `audit_log_delete_grants (txid BIGINT, plugin_id TEXT)` (worker role only); the replaced `audit_log_no_mutate()` and the recreated SQLite delete trigger (§6.4); `eval_items (eval_set_id, id)` and the other composite indexes the review categories need; `job_stages` row `plugin_data_delete` |
-| 0247 | 62.07 | role `maktaba_fp_review` with the grants of its `db.read`/`db.write`; `job_stages` owner of `word_check` unchanged (same name) |
-| 0248 | 62.09 | `review_fix_runs` and `review_fix_run_videos` (below); a partial index `transcripts (video_id) WHERE metadata->>'rules_skipped' = 'true'` (an expression index on SQLite) for catch-up runs (62.10); `job_stages` row `review_fix`; grants on both tables to `maktaba_fp_review` |
+| 0247 | 62.07 | `0247_fp_roles.sql`: the whole output of `python3 tools/plugins/roles.py sql` once the review manifest is in `plugins/first-party/` (every first-party role, `maktaba_fp_review` among them), because `roles.py check` requires the newest `NNNN_fp_roles*.sql` to hold the full body (`tools/plugins/roles.py:198-247`); a `.sqlite.sql` twin that is `SELECT 1`, as `0244_fp_roles.sqlite.sql`; `job_stages` owner of `word_check` unchanged (same name) |
+| 0248 | 62.09 | `0248_fp_roles_review_fix.sql`. First the tables: `review_fix_runs` and `review_fix_run_videos` (below), a partial index `transcripts (video_id) WHERE metadata->>'rules_skipped' = 'true'` for catch-up runs (62.10), and the `job_stages` row `review_fix`. Then the whole `roles.py sql` body again, which now grants `maktaba_fp_review` the two tables; the grants come after the tables they name. Its `.sqlite.sql` twin makes the tables and the row only (SQLite has no roles) |
 
 ```sql
 CREATE TABLE plugin_data_deletions (
@@ -644,8 +664,8 @@ event list is `shared/plugins/events.toml`).
 2. **Fix everywhere** (`F`): the dialog takes the changed span (`before`, `after`) and calls
    `fix.preview` (`review.fix_preview`): for the line's library (a reviewer's only choice) or,
    for an admin, any or all of the home's libraries, it counts matches with the same
-   `FindSpans` and BM25 narrowing as `SearchSimilar` over the best-scoring 2,000 videos (on
-   SQLite, the `search_tsv` route), for at most 3 s (the run itself has no cap); it answers `{matches, videos, complete, examples[3]}` per library ("at least 1,240
+   `FindSpans` and BM25 narrowing as `SearchSimilar` over the best-scoring 2,000 videos,
+   for at most 3 s (the run itself has no cap); it answers `{matches, videos, complete, examples[3]}` per library ("at least 1,240
    in 380 videos" when not complete). Modes: `exact` or `folded`; `fuzzy` is not offered for
    a run (it needs a person to check each match, on the `similar` screen).
 3. **Start:** `fix.start` (`review.fix_start`) inserts one `review_fix_runs` row per library
@@ -678,16 +698,25 @@ The search and apply logic is Go only (`similar.go:131-302`, `edit.go:197`, `Und
   op answers `done`. It writes `job.progress` from the op's counts, checks for park or
   cancel between pages, and moves on to the next run. Before it returns it checks once more
   for queued runs.
-- **Listing the videos, once.** BM25's `<@>` operator only serves `ORDER BY score LIMIT n`
-  (`similar.go:476-482`), so a keyset over it would score the whole library on every page.
-  The first `review.fix_page` calls of a run (while `listed` is false) therefore fill
-  `review_fix_run_videos`:
-  - on Postgres, the BM25 query over `video_search_docs` for the library and language, in
-    batches of 5,000 by score with an increasing offset, until a batch is empty;
-  - then the videos with an active transcript and no search doc, keyset by video id, in
-    batches of 5,000;
-  - on SQLite, which has no `pg_textsearch`, the `search_tsv` route `SearchSimilar` already
-    falls back to (`similar.go:294`), keyset by video id.
+- **Listing the videos, once.** The first `review.fix_page` calls of a run (while `listed`
+  is false) fill `review_fix_run_videos`, one batch of up to 5,000 video ids per call, both
+  passes keyset by video id:
+  - the videos whose search doc matches, with BM25 as a filter, not an order:
+    ```sql
+    SELECT d.video_id FROM video_search_docs d JOIN videos v ON v.id = d.video_id
+    WHERE d.library_id = $1 AND (d.language = $2 OR d.language IS NULL)
+      AND v.deleted_at IS NULL AND d.video_id > $3
+      AND d.search_text OPERATOR(textsearch.<@>) textsearch.to_bm25query(
+            public.maktaba_normalize($4), 'video_search_docs_bm25_text') < 0
+    ORDER BY d.video_id LIMIT 5000
+    ```
+    The score expression and the `< 0` test are `lookupSimilarVideoIDs`'s (`similar.go:477`,
+    :494). Each batch walks the library's docs forward from `$3` on the primary key
+    (`0232_video_search_docs.sql:30`), so every doc is scored once over the whole listing
+    and no batch rescans the ones before it, as an `OFFSET` over a score order would;
+  - then the videos with an active transcript and no search doc (the test of
+    `similar.go:443-447`), keyset by video id in batches of 5,000, since BM25 cannot see
+    them.
 
   Then it sets `listed` and `videos_total`. Each batch is its own transaction and its own
   call, so listing a large library is resumable and parks like any page.
@@ -710,10 +739,11 @@ The search and apply logic is Go only (`similar.go:131-302`, `edit.go:197`, `Und
   `shared/db/migrations/0088_processing_jobs_subjects.sql:423-432`). A run inserted while
   the drainer is finishing is therefore picked up by the follow-up job. The drainer's final
   check covers the case of a run inserted before it returns.
-- **After the plugin was off:** an enqueue for a stage switched off by its component makes
-  no job (`skipped_component_off`, `engine/enqueue.py`). So when the plugin is turned on
-  again, its enable hook enqueues `review_fix` for every library with a run that is
-  `queued`, `running`, `undo_queued` or `undoing` (62.11).
+- **After the plugin was off:** pending and paused `review_fix` jobs survive, but an
+  enqueue while the stage was off makes no job (`skipped_component_off`). When
+  `review.words` opens again, `component_catchup` runs the stage's `catchup` statement and
+  enqueues `review_fix` for every library with a run that is `queued`, `running`,
+  `undo_queued` or `undoing` (62.11 has the details).
 - **Progress for reviewers:** the job's subject is the library, so its `job.progress`
   events carry that `library_id` and pass the `/ws/jobs` filter for anyone who may see the
   library. The `progress` block also reads the run's row (`runs.get`, session-scoped)
@@ -752,6 +782,32 @@ it, which the preview counts); **fix runs** (added by 62.09 with its tables:
 fixes, and a run that is not finished or undone cannot be deleted); and the built-in
 **action records**. `transcript_edits` and transcripts
 belong to the transcription plugin (its inventory is deferred).
+
+The plugin's `[trusted]` also has `catchup = {review_fix = "review/fix_catchup_libraries"}`
+(62.11), and `db = "postgres"` on the screens and actions of §8.5.
+
+### 8.5 Postgres only: Find Similar, Fix everywhere and fix runs
+
+Find Similar is Postgres-only today. Its SQL uses `pg_textsearch`'s `<@>`, `to_tsquery` over
+`search_tsv` and `SET LOCAL` (`api/internal/handlers/review/similar.go:31`, :293, :477), and
+it is tested only in `similar_pg_test.go`. Fix everywhere and fix runs reuse that search, so
+they are Postgres-only too. On a SQLite home (`store.IsSQLite`,
+`shared/components/store/store.go:167`):
+
+- `GET /api/plugin-screens` leaves out every screen marked `db = "postgres"` (`similar`,
+  `runs`), and each screen document leaves out the blocks and buttons bound to an action
+  marked `db = "postgres"`: the `fix` button on `transcript_line`, **Apply to existing
+  transcripts** on `rules`, and the catch-up offer;
+- such an action answers `409 plugin_action_needs_postgres`, and `trusted/hostop` refuses
+  the ops behind them in the same way;
+- `GET /api/capabilities` answers `plugin_db: "sqlite"`, so a client can say why;
+- the tables of slot 0248 exist through its `.sqlite.sql` twin and stay empty, and the
+  fix-runs category counts 0;
+- the transcript commit does not mark `rules_skipped` (62.10), because no catch-up could
+  use the mark.
+
+`db` is an optional key of `[[trusted.screen]]` and `[[trusted.action]]` (62.01), `"any"` by
+default.
 
 ## 9. API surface
 
@@ -816,8 +872,9 @@ New problem codes (English and Arabic): `plugin_off`, `plugin_action_forbidden`,
 - **Reviewer scope leaks:** every reviewer read is session-scoped (`= ANY($n)`), and the
   check refuses a reviewer statement without it.
 - **Rules with review off:** while review is off on the home, new transcripts get no rules.
-  The commit marks each one (`transcripts.metadata.rules_skipped = true`), and turning
-  review on again offers catch-up runs over exactly the marked transcripts (62.10).
+  The commit marks each one (`transcripts.metadata.rules_skipped = true`). Turning
+  review on again offers catch-up runs over exactly the marked transcripts, and clears in
+  batches the marks that no enabled `auto_apply` rule applies to (62.10).
 
 ## 13. Decisions and deferrals
 
@@ -865,3 +922,8 @@ Deferred, with the reason:
    built-in category on its own.
 7. `ar-eval-v1` and its 2,909 pending clips are byte-identical after every migration, the
    plugin's install, and a removal and reinstall.
+8. On a SQLite home, `similar` and `runs` are not listed, the `fix` button is absent, and
+   `fix.start` answers `409 plugin_action_needs_postgres`; the queue, studio, rules, eval and
+   vocabulary screens work.
+9. On a home that never touched the `review.words` switch (no `components` row), rules
+   apply in the transcript commit and no transcript is marked.

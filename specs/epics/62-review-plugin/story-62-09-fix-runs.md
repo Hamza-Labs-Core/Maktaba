@@ -25,8 +25,8 @@ Correct a line → **Fix everywhere** (`F`, on `transcript_line` in `queue`, `st
 ### 2. Actions and ops
 
 - `fix.preview` → `review.fix_preview {before, after, match_mode, libraries?}`: counts
-  matches per library with `FindSpans` over the best-scoring 2,000 BM25 videos (on SQLite,
-  the `search_tsv` route), for up to 3 s. `complete` is false when there may be more, and
+  matches per library with `FindSpans` over the best-scoring 2,000 BM25 videos, for up to
+  3 s. `complete` is false when there may be more, and
   the run itself has no cap; answers `{per_library: [{library_id, matches, videos, complete}],
   examples[3]}`. A reviewer's `libraries` must be within their scope; an admin may pass
   several, or none for all.
@@ -51,17 +51,19 @@ As README §8.3. The Python body drains the library's runs one at a time and cal
 op answers `done`. It writes `job.progress` (`done_units = videos_done`,
 `total_units = videos_total`) and checks for park and cancel between pages.
 
-**Listing first.** BM25's `<@>` serves only `ORDER BY score LIMIT n` (`similar.go:476-482`),
-so a keyset by video id over it would score the whole library on every page. While the run
-is not `listed`, each `review.fix_page` call adds one batch of up to 5,000 video ids to
-`review_fix_run_videos` (primary key `(run_id, video_id)`, so a repeated batch inserts
-nothing new):
+**Listing first.** While the run is not `listed`, each `review.fix_page` call adds one
+batch of up to 5,000 video ids to `review_fix_run_videos` (primary key
+`(run_id, video_id)`, so a repeated batch inserts nothing new). Both passes are keyset by
+video id, and the cursor is the last id listed:
 
-1. the BM25 query over `video_search_docs` for the library and language, by score, with an
-   offset that grows by 5,000 each call, until a batch is empty;
-2. the videos with an active transcript and no search doc, keyset by video id;
-3. on SQLite, which has no `pg_textsearch`, the `search_tsv` route of `SearchSimilar`
-   (`similar.go:294`), keyset by video id, instead of 1 and 2.
+1. the docs that match, with BM25 as a filter and the video id as the order:
+   `WHERE d.library_id = $1 AND (d.language = $2 OR d.language IS NULL) AND
+   v.deleted_at IS NULL AND d.video_id > $3 AND <score> < 0 ORDER BY d.video_id LIMIT 5000`,
+   where `<score>` is `lookupSimilarVideoIDs`'s expression and test (`similar.go:477`,
+   :494). Each doc is scored once over the whole listing, and no batch rescans the ones
+   before it;
+2. then the videos with an active transcript and no search doc (`similar.go:443-447`),
+   keyset by video id, since BM25 cannot see them.
 
 Then it sets `listed` and `videos_total`. A catch-up run (62.10) lists only videos whose
 active transcript is marked `rules_skipped`, inside the rule's scope.
@@ -92,9 +94,15 @@ sets `rerun_requested` and the engine inserts one follow-up job when the run end
 (`pipeline/src/maktaba_pipeline/engine/enqueue.py:19`,
 `shared/db/migrations/0088_processing_jobs_subjects.sql:423-432`). The drainer still checks
 once more before it returns. There is no schedule: `every_minutes_rule` serves only
-`catalog` stages (`engine/reconcile.py:363`). When the plugin is turned on again, its enable
-hook enqueues the stage for every library with a waiting run (62.11), because an enqueue
-while it was off made no job.
+`catalog` stages (`engine/reconcile.py:363`). When `review.words` opens again,
+`component_catchup` runs the stage's `catchup` statement `review/fix_catchup_libraries`
+(added here: the libraries with a run in `queued`, `running`, `undo_queued` or `undoing`)
+and enqueues the stage for each (62.11), because an enqueue while it was off made no job.
+
+**Postgres only.** The search is Postgres-only (README §8.5), so `similar`, `runs` and the
+actions `fix.preview`, `fix.start`, `fix.undo_run`, `fix.cancel` carry `db = "postgres"`.
+On SQLite they are not listed or drawn, and the actions answer
+`409 plugin_action_needs_postgres`.
 
 ### 4. The `runs` screen (`/review/runs`, role reviewer)
 
@@ -109,9 +117,13 @@ may see it. While no event arrives, the screen reads the run row every 5 s.
 
 ### 5. Slot 0248
 
-`review_fix_runs` and `review_fix_run_videos` with their indexes (README §7); the partial
-index on `transcripts` for `rules_skipped`; the `job_stages` row; grants to
-`maktaba_fp_review`; `.sqlite.sql` twin.
+`0248_fp_roles_review_fix.sql`, because `roles.py check` reads the newest
+`NNNN_fp_roles*.sql` (`tools/plugins/roles.py:198-247`). It makes, in this order:
+`review_fix_runs` and `review_fix_run_videos` with their indexes (README §7), the partial
+index on `transcripts` for `rules_skipped`, and the `job_stages` row; then the whole
+`python3 tools/plugins/roles.py sql` body, which now grants `maktaba_fp_review` the two
+tables. The grants come after the tables they name. The `.sqlite.sql` twin makes the tables
+and the row only.
 
 The plugin's manifest gains both tables in `db.write` and `owns`, and the data category
 **fix runs** (`review_fix_run_videos`, then `review_fix_runs`). Deleting it does not undo
@@ -132,6 +144,9 @@ the fixes, and a run that is neither finished nor undone is not deletable.
   twice.
 - **Given** a run started while the library's drainer is finishing, **then** the follow-up
   job runs it, with no schedule involved.
+- **Given** a SQLite home, **then** `/api/plugin-screens` lists neither `similar` nor
+  `runs`, the queue's lines have no **Fix everywhere** button, and `fix.start` answers
+  `409 plugin_action_needs_postgres`.
 - **Given** a joined machine serving the `light` runner group, **then** `review_fix` jobs
   still run on the home.
 - **Given** **Undo run**, **then** every edit is undone except those changed since (counted),
@@ -143,8 +158,9 @@ the fixes, and a run that is neither finished nor undone is not deletable.
 ## Test plan
 
 - Go: `review.fix_preview`, `fix_start`, `fix_page`, `undo_page` on Postgres (with a 1,000
-  video fixture, listing batches of 300 and pages of 7 to exercise both) and SQLite (the
-  `search_tsv` listing); a listing interrupted mid-way resumes without duplicates;
+  video fixture, listing batches of 300 and pages of 7 to exercise both, with docs and
+  without); a listing interrupted mid-way resumes without duplicates; on SQLite, the
+  screens and actions hidden and refused;
   `EXPLAIN` of a page shows a primary-key range scan of `review_fix_run_videos`; the
   `trusted/hostop` route's refusals, including a call from a joined machine.
 - Python: the drain loop, park and resume, cancel, crash and resume, and the follow-up job

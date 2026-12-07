@@ -3761,6 +3761,7 @@
       ],
       "related": [
         "epic-62-review-plugin",
+        "entity-transcripts",
         "ep-get-components",
         "ep-get-plugins"
       ],
@@ -3773,7 +3774,9 @@
         "GET /components",
         "GET /plugins"
       ],
-      "db_tables": [],
+      "db_tables": [
+        "transcripts"
+      ],
       "metadata": {
         "slug": "rules-gated"
       }

@@ -17,9 +17,11 @@ that move is deferred. The calls stay where they are, and they must stop when re
 
 - The worker adds `review_on` to the job frame of `transcribe` and `second_listen`; only the
   job frame reaches the plugin runner, not process-global state.
-- `review_on` is the **home's** state of `review.words`: its `components` row
-  (`shared/db/migrations/0178_components.sql:40`) has `want = 'enabled'` and `hold_by IS
-  NULL`. It is not this machine's gate (`machine_reasons`,
+- `review_on` is the **home's** own state of `review.words`: `_own` over the home's
+  `desired()` rows (`pipeline/src/maktaba_pipeline/components/stages.py:109-112`) answers
+  ON. That is: no `components` row (`shared/db/migrations/0178_components.sql:40`) at all,
+  which is every home that never touched the switch, or a row with `want = 'enabled'` and no
+  hold. It is not this machine's gate (`machine_reasons`,
   `pipeline/src/maktaba_pipeline/components/stages.py:218`). `review.words` is limited to
   some platforms and bundles (`shared/components/catalog.toml:322-324`), so a machine that
   cannot run `word_check` would otherwise read review as off and skip rules the home wants
@@ -29,6 +31,8 @@ that move is deferred. The calls stay where they are, and they must stop when re
   When `review_on` is true it applies the rules as today, and the transcript carries no mark.
   `carry_over_edits` always runs, because it keeps human edits and is the transcript's own
   concern.
+- On a SQLite home there is no catch-up (fix runs are Postgres-only, README §8.5), so the
+  commit skips the rules without marking.
 - Nothing else changes in the transcription plugin. Its `db.write` keeps `correction_rules`
   and `word_flags` for these calls.
 
@@ -48,6 +52,14 @@ that move is deferred. The calls stay where they are, and they must stop when re
   or the speaker (62.09). When every run of the group has finished, the op clears the mark
   on the transcripts the group listed. `suggest` rules are not caught up, because they only
   propose flags and `word_check` still checks those transcripts.
+- **Nothing to apply.** A marked transcript that no enabled `auto_apply` rule covers (none
+  for its library, its channel, its speakers, or globally) would keep its mark for ever. So
+  when review turns on, and again before the catch-up is offered, the op clears those marks
+  without a run. When no enabled `auto_apply` rule exists at all, it clears every mark, and
+  nothing is offered. The clearing is an `UPDATE` in batches of 5,000 by `video_id`, keyset
+  on the partial `rules_skipped` index of slot 0248, each batch its own transaction, so it
+  never holds a long lock on `transcripts`. The group's own clearing after its runs uses
+  the same batches.
 - The mark comes from the commit itself, not from the component's history: the components
   service audits only switch changes (`shared/components/store/store.go:410-430`), so it
   misses dependency-off, held and per-machine states.
@@ -67,13 +79,18 @@ No event is added or changed. The canonical list is `shared/plugins/events.toml`
 - **Given** review on at the home and a joined machine on a platform `review.words` does not
   support, **when** that machine transcribes, **then** the rules apply.
 - **Given** a second listen with review on, **then** rules apply to the new transcript.
+- **Given** a home that never touched the `review.words` switch (no `components` row),
+  **when** a video is transcribed, **then** the rules apply and the transcript is not marked.
+- **Given** 30 marked transcripts and no enabled `auto_apply` rule, **when** review is
+  turned on, **then** the marks are cleared in batches and no catch-up is offered.
 
 ## Test plan
 
 - Python: `apply_correction_rules` with `review_on` true and false, through `transcribe` and
   `second_listen`, and the mark written only when false.
-- Python: `review_on` from the components row (enabled, held, installed, absent), on a
-  machine whose own gate is closed.
-- Go: catch-up listing by library, channel and speaker scope; the marks cleared only after
-  the whole group.
+- Python: `review_on` through `_own` (no row, enabled, held, installed, off), on a machine
+  whose own gate is closed.
+- Go: catch-up listing by library, channel and speaker scope; the marks cleared after the
+  whole group; marks with no applicable rule cleared without a run, in batches (a 12,000
+  mark fixture with batches of 5,000).
 - The transcription plugin's parity proof with rules on and off.
