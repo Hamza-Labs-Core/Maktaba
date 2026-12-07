@@ -45,6 +45,10 @@ CODE_BAD_EMIT = "manifest_bad_emit"
 CODE_BAD_TRIGGER = "manifest_bad_trigger"
 CODE_BAD_EVENT = "manifest_bad_event"
 CODE_BAD_DEPENDS = "manifest_bad_depends"
+#: Epic 62 story 62.01: a trusted screen, action or data category that fails its checks
+CODE_BAD_SCREEN = "manifest_bad_screen"
+CODE_BAD_ACTION = "manifest_bad_action"
+CODE_BAD_DATA = "manifest_bad_data"
 #: a key, a stage name or a subject only Maktaba's own release-signed plugins may use
 #: (story 54.22 §1)
 CODE_TRUSTED_FIELD = "plugin_trusted_field"
@@ -237,7 +241,15 @@ def _check(
                     errs.append(ManifestError(CODE_UNKNOWN_KEY, _join(path, k)))
                 continue
             if props[k].get("x-trusted-only") and not trusted:
-                errs.append(ManifestError(CODE_TRUSTED_FIELD, _join(path, k)))
+                # a table is refused key by key (trusted/screen), naming what was used
+                inner = v[k]
+                if isinstance(inner, dict) and inner:
+                    errs.extend(
+                        ManifestError(CODE_TRUSTED_FIELD, _join(_join(path, k), kk))
+                        for kk in sorted(inner)
+                    )
+                else:
+                    errs.append(ManifestError(CODE_TRUSTED_FIELD, _join(path, k)))
                 continue
             _check(props[k], v[k], _join(path, k), code, errs, trusted)
 
@@ -424,9 +436,11 @@ def _rules(m: dict[str, Any], files: Files | None, trusted: bool = False) -> lis
     for i, s in enumerate(m["schedule"]):
         if subjects.get(s["stage"]) != "catalog":
             errs.append(ManifestError(CODE_BAD_SCHEDULE, f"schedule/{i}/stage", s["stage"]))
+    # T1-T5: the trusted keys of Epic 62 (below, as Go's trusted.go)
+    errs += _trusted_rules(m, subjects)
     if files is None or errs:
         return errs
-    return errs + _package_rules(m, files)
+    return errs + _package_rules(m, files) + _trusted_package_rules(m, files)
 
 
 def _package_rules(m: dict[str, Any], files: Files) -> list[ManifestError]:
@@ -490,4 +504,531 @@ def _package_rules(m: dict[str, Any], files: Files) -> list[ManifestError]:
         low = p.get("minimum")
         if p.get("type") != "integer" or not isinstance(low, int | float) or low < 15:
             errs.append(ManifestError(CODE_BAD_SCHEDULE, path, field))
+    return errs
+
+
+# --- Epic 62 story 62.01: screens, actions, data (Go's screen.go and trusted.go) ---------
+
+#: the size limit of one screen document, and its longest string in characters
+MAX_SCREEN_BYTES = 64 << 10
+MAX_SCREEN_TEXT = 200
+#: the size limit of an action's input schema
+MAX_ACTION_INPUT = 16 << 10
+
+_SOURCE_NAME = r"^[a-z][a-z0-9_]{0,31}$"
+_FIELD_NAME = r"^[A-Za-z_][A-Za-z0-9_]{0,63}$"
+_STATEMENT_NAME = r"^[a-z][a-z0-9_]*(\.[a-z0-9_]+)*$"
+_LIBRARIES_SCOPE = r"^libraries \$[1-9][0-9]*$"
+_DELETE = re.compile(
+    r"^DELETE FROM ([a-z][a-z0-9_]*) WHERE ([a-z][a-z0-9_]*) IN \( ?SELECT ([a-z][a-z0-9_]*) "
+    r"FROM ([a-z][a-z0-9_]*) WHERE ([a-z][a-z0-9_]*) > \$2 ORDER BY ([a-z][a-z0-9_]*) "
+    r"LIMIT \$1 ?\) RETURNING ([a-z][a-z0-9_]*)$"
+)
+_DELETE_GROUPED = re.compile(
+    r"^DELETE FROM ([a-z][a-z0-9_]*) WHERE ([a-z][a-z0-9_]*) IN \( ?SELECT ([a-z][a-z0-9_]*) "
+    r"FROM ([a-z][a-z0-9_]*) WHERE [a-z][a-z0-9_]* = \$3 AND ([a-z][a-z0-9_]*) > \$2 "
+    r"ORDER BY ([a-z][a-z0-9_]*) LIMIT \$1 ?\) RETURNING ([a-z][a-z0-9_]*)$"
+)
+
+
+@dataclass(frozen=True, slots=True)
+class ScreenContext:
+    """What a screen may name outside itself: its plugin's actions and screens, and its own
+    path's parameters (``/review/studio/:videoId`` has ``videoId``)."""
+
+    actions: frozenset[str] = frozenset()
+    screens: frozenset[str] = frozenset()
+    params: frozenset[str] = frozenset()
+
+
+@cache
+def _screen_schema() -> dict[str, Any]:
+    doc: dict[str, Any] = json.loads(_data("screen.schema.json"))
+
+    def check(n: dict[str, Any]) -> None:
+        unknown = set(n) - _KEYWORDS
+        if unknown:
+            raise RuntimeError(
+                f"screen schema keywords not read by the validators: {sorted(unknown)}"
+            )
+        for c in n.get("properties", {}).values():
+            check(c)
+        if "items" in n:
+            check(n["items"])
+
+    doc["root"] = {k: v for k, v in doc.items() if not k.startswith("x-")}
+    for n in (doc["root"], doc["x-source"], *doc["x-blocks"].values()):
+        check(n)
+    return doc
+
+
+@cache
+def _screen_routes() -> dict[str, Any]:
+    out: dict[str, Any] = json.loads(_data("screen-routes.json"))
+    return out
+
+
+@cache
+def host_ops() -> frozenset[str]:
+    """hostops.json: the host operations a trusted action may name (story 62.02)."""
+    return frozenset(o["name"] for o in json.loads(_data("hostops.json"))["ops"])
+
+
+@cache
+def _core_routes() -> tuple[str, ...]:
+    return tuple(json.loads(_data("core-routes.json"))["routes"])
+
+
+def _walk_strings(v: Any, path: str, fn: Callable[[str, str], None]) -> None:
+    if isinstance(v, str):
+        fn(path, v)
+    elif isinstance(v, dict):
+        for k in sorted(v):
+            _walk_strings(v[k], _join(path, k), fn)
+    elif isinstance(v, list):
+        for i, x in enumerate(v):
+            _walk_strings(x, _join(path, str(i)), fn)
+
+
+def _valid_binding(
+    s: str, kinds: dict[str, str], filters: set[str], params: frozenset[str]
+) -> bool:
+    parts = s[1:].split(".")
+
+    def field(ps: list[str]) -> bool:
+        return 1 <= len(ps) <= 3 and all(_matches(_FIELD_NAME, p) for p in ps)
+
+    kind = parts[0]
+    if kind == "param":
+        return len(parts) == 2 and parts[1] in params
+    if kind == "filter":
+        return len(parts) == 2 and parts[1] in filters
+    if kind == "sel":
+        if len(parts) < 3:
+            return False
+        k = kinds.get(parts[1])
+        if len(parts) == 3 and parts[2] == "changed":
+            return k == "transcript_line"
+        return k in ("queue", "table", "lines") and field(parts[2:])
+    if kind == "checked":
+        return len(parts) == 2 and kinds.get(parts[1]) in ("table", "lines")
+    if kind == "value":
+        return len(parts) == 2 and kinds.get(parts[1]) in ("transcript_line", "form")
+    if kind in ("row", "result"):
+        return field(parts[1:])
+    return False
+
+
+def check_screen(raw: bytes, ctx: ScreenContext) -> tuple[list[str], list[ManifestError]]:
+    """Check one screen@1 document against its plugin (Go's CheckScreen, check for check):
+    the i18n keys it names (sorted, once each) and every refusal, each manifest_bad_screen
+    with the path inside the document and a detail."""
+    schema = _screen_schema()
+
+    def bad(path: str, detail: str) -> ManifestError:
+        return ManifestError(CODE_BAD_SCREEN, path, detail)
+
+    if len(raw) > MAX_SCREEN_BYTES:
+        return [], [bad("", "size")]
+    try:
+        doc = json.loads(raw)
+    except ValueError:
+        return [], [bad("", "not JSON")]
+    errs: list[ManifestError] = []
+    _check(schema["root"], doc, "", CODE_BAD_SCREEN, errs, True)
+    if errs:
+        return [], _as_screen_errors(errs)
+    sources: dict[str, Any] = doc.get("sources") or {}
+    for name in sorted(sources):
+        if not _matches(_SOURCE_NAME, name):
+            errs.append(bad(_join("sources", name), "name"))
+            continue
+        _check(
+            schema["x-source"], sources[name], _join("sources", name), CODE_BAD_SCREEN, errs, True
+        )
+    blocks: list[dict[str, Any]] = doc["blocks"]
+    kinds: dict[str, str] = {}
+    for i, b in enumerate(blocks):
+        path = f"blocks/{i}"
+        _check(schema["x-blocks"][b["type"]], b, path, CODE_BAD_SCREEN, errs, True)
+        if b["id"] in kinds:
+            errs.append(bad(f"{path}/id", "duplicate " + b["id"]))
+        kinds[b["id"]] = b["type"]
+    if errs:
+        return [], _as_screen_errors(errs)
+
+    def text(path: str, s: str) -> None:
+        if len(s) > MAX_SCREEN_TEXT:
+            errs.append(bad(path, "length"))
+        elif any(ord(c) < 0x20 or ord(c) == 0x7F for c in s):
+            errs.append(bad(path, "control character"))
+
+    _walk_strings(doc, "", text)
+    keys: set[str] = set()
+    filters: set[str] = set()
+
+    def action(path: str, a: Any) -> None:
+        if isinstance(a, str) and a not in ctx.actions:
+            errs.append(bad(path, "action " + a))
+
+    for name in sorted(sources):
+        action(_join("sources", name) + "/action", sources[name].get("action"))
+    reserved: set[str] = set(schema["x-keys"]["*"])
+    buttons: list[tuple[str, dict[str, Any]]] = []
+
+    def options(path: str, f: dict[str, Any]) -> None:
+        if isinstance(f.get("label"), str):
+            keys.add(f["label"])
+        opts = f.get("options")
+        if (f["kind"] == "select") != (opts is not None):
+            errs.append(bad(path, "options only on a select"))
+        for o in opts or []:
+            keys.add(o[1])
+
+    for i, b in enumerate(blocks):
+        path = f"blocks/{i}"
+        typ = b["type"]
+        reserved.update(schema["x-keys"].get(typ, []))
+        if isinstance(b.get("source"), str) and b["source"] not in sources:
+            errs.append(bad(f"{path}/source", "source " + b["source"]))
+        if isinstance(b.get("clip"), dict):
+            action(f"{path}/clip/action", b["clip"].get("action"))
+        if typ == "filters":
+            for j, f in enumerate(b["fields"]):
+                filters.add(f["key"])
+                options(f"{path}/fields/{j}", f)
+        elif typ == "form":
+            for j, f in enumerate(b["fields"]):
+                options(f"{path}/fields/{j}", f)
+            buttons.append((f"{path}/submit", b["submit"]))
+        elif typ == "table":
+            for j, c in enumerate(b["columns"]):
+                cpath = f"{path}/columns/{j}"
+                keys.add(c["label"])
+                has_clip = isinstance(c.get("clip"), dict)
+                if (c["kind"] == "clip") != has_clip or (c["kind"] != "clip" and "value" not in c):
+                    errs.append(bad(cpath, "a clip column has a clip, any other a value"))
+                if has_clip:
+                    action(f"{cpath}/clip/action", c["clip"].get("action"))
+            buttons += [(f"{path}/buttons/{j}", x) for j, x in enumerate(b.get("buttons") or [])]
+        elif typ == "actions":
+            buttons += [(f"{path}/buttons/{j}", x) for j, x in enumerate(b["buttons"])]
+        elif typ == "word_picker":
+            if kinds.get(b["for"]) != "transcript_line":
+                errs.append(bad(f"{path}/for", "not a transcript_line: " + b["for"]))
+        elif typ == "notice":
+            keys.add(b["text"])
+    keys.add(doc["title"])
+    taken: set[str] = set()
+    for path, btn in buttons:
+        keys.add(btn["label"])
+        if isinstance(btn.get("confirm"), str):
+            keys.add(btn["confirm"])
+        n = sum(1 for k in ("action", "fix", "navigate") if k in btn)
+        if n != 1 or ("action" not in btn and ("then" in btn or "args" in btn)):
+            errs.append(bad(path, "one of action, fix or navigate"))
+        action(f"{path}/action", btn.get("action"))
+        fix = btn.get("fix")
+        if isinstance(fix, dict) and kinds.get(fix["line"]) != "transcript_line":
+            errs.append(bad(f"{path}/fix/line", "not a transcript_line: " + fix["line"]))
+        nav = btn.get("navigate")
+        if isinstance(nav, str) and nav not in ctx.screens:
+            errs.append(bad(f"{path}/navigate", "screen " + nav))
+        then = btn.get("then")
+        if isinstance(then, str) and then.startswith("navigate:"):
+            target = then.removeprefix("navigate:")
+            if target not in ctx.screens:
+                errs.append(bad(f"{path}/then", "screen " + target))
+        key = btn.get("key")
+        if isinstance(key, str):
+            if key in reserved or key in taken:
+                errs.append(bad(f"{path}/key", "key clash " + key))
+            taken.add(key)
+
+    def binding(path: str, s: str) -> None:
+        if re.match(r"\$[a-z]", s) and not _valid_binding(s, kinds, filters, ctx.params):
+            errs.append(bad(path, "binding " + s))
+
+    _walk_strings(doc, "", binding)
+    if errs:
+        return [], errs
+    return sorted(keys), []
+
+
+def _as_screen_errors(errs: list[ManifestError]) -> list[ManifestError]:
+    out = []
+    for e in errs:
+        d = e.detail if e.code == CODE_BAD_SCREEN else f"{e.code} {e.detail}".strip()
+        out.append(ManifestError(CODE_BAD_SCREEN, e.path, d))
+    return out
+
+
+def _route_key(p: str) -> str:
+    """A route with its parameters unnamed (``/review/studio/:videoId`` is ``…/:``)."""
+    return "/".join(":" if s.startswith(":") else s for s in p.split("/"))
+
+
+def _core_route_of(path: str) -> str:
+    key = _route_key(path)
+    for r in _core_routes():
+        if r.endswith("/*"):
+            base = _route_key(r[:-2])
+            if key == base or key.startswith(base + "/"):
+                return r
+            continue
+        if _route_key(r) == key:
+            return r
+    return ""
+
+
+def _trusted_rules(m: dict[str, Any], subjects: dict[str, str]) -> list[ManifestError]:
+    """T1-T5 (Go's trustedRules)."""
+    t = m.get("trusted")
+    if not t:
+        return []
+    errs: list[ManifestError] = []
+    declared = t.get("host_ops", [])
+    for i, op in enumerate(declared):
+        if op not in host_ops():
+            errs.append(ManifestError(CODE_BAD_ACTION, f"trusted/host_ops/{i}", op))
+    actions: set[str] = set()
+    for i, a in enumerate(t.get("action", [])):
+        base = f"trusted/action/{i}"
+        if a["name"] in actions:
+            errs.append(ManifestError(CODE_BAD_ACTION, f"{base}/name", a["name"]))
+        actions.add(a["name"])
+        if a["kind"] == "statement":
+            if "statement" not in a or "op" in a:
+                errs.append(ManifestError(CODE_BAD_ACTION, f"{base}/statement", "kind statement"))
+        elif a["kind"] == "host":
+            if "op" not in a or "statement" in a:
+                errs.append(ManifestError(CODE_BAD_ACTION, f"{base}/op", "kind host"))
+            elif a["op"] not in declared:
+                errs.append(ManifestError(CODE_BAD_ACTION, f"{base}/op", a["op"]))
+    for i, a in enumerate(t.get("action", [])):
+        u = a.get("undo")
+        if u is not None and (u not in actions or u == a["name"]):
+            errs.append(ManifestError(CODE_BAD_ACTION, f"trusted/action/{i}/undo", u))
+    route = _screen_routes().get(m["id"])
+    replaces = {_route_key(r) for r in (route or {}).get("replaces_core", [])}
+    ids: set[str] = set()
+    paths: set[str] = set()
+    for i, s in enumerate(t.get("screen", [])):
+        base = f"trusted/screen/{i}"
+        if s["id"] in ids:
+            errs.append(ManifestError(CODE_BAD_SCREEN, f"{base}/id", s["id"]))
+        ids.add(s["id"])
+        path = s["path"]
+        if _route_key(path) in paths:
+            errs.append(ManifestError(CODE_BAD_SCREEN, f"{base}/path", path))
+        paths.add(_route_key(path))
+        under = any(
+            path == p or path.startswith(p + "/") for p in (route or {}).get("prefixes", [])
+        )
+        if route is None or not under:
+            errs.append(ManifestError(CODE_BAD_SCREEN, f"{base}/path", path))
+            continue
+        core = _core_route_of(path)
+        if core and _route_key(path) not in replaces:
+            errs.append(ManifestError(CODE_BAD_SCREEN, f"{base}/path", core))
+    catchup = t.get("catchup")
+    if isinstance(catchup, dict):
+        for stage in sorted(catchup):
+            path = f"trusted/catchup/{stage}"
+            if stage not in subjects:
+                errs.append(ManifestError(CODE_INVALID, path, stage))
+                continue
+            v = catchup[stage]
+            if not isinstance(v, str) or len(v) > 128 or not _matches(_STATEMENT_NAME, v):
+                errs.append(ManifestError(CODE_INVALID, path, "statement"))
+    writes = set((t.get("db") or {}).get("write", []))
+    owns = t.get("owns", [])
+    for i, o in enumerate(owns):
+        if o not in writes:
+            errs.append(ManifestError(CODE_BAD_DATA, f"trusted/owns/{i}", o))
+    count: dict[str, int] = {}
+    cats: set[str] = set()
+    for i, d in enumerate(t.get("data", [])):
+        base = f"trusted/data/{i}"
+        if d["id"] in cats:
+            errs.append(ManifestError(CODE_BAD_DATA, f"{base}/id", d["id"]))
+        cats.add(d["id"])
+        for j, tb in enumerate(d["tables"]):
+            if tb not in owns:
+                errs.append(ManifestError(CODE_BAD_DATA, f"{base}/tables/{j}", tb))
+            count[tb] = count.get(tb, 0) + 1
+        for j, e in enumerate(d.get("estimate", [])):
+            if e not in d["tables"]:
+                errs.append(ManifestError(CODE_BAD_DATA, f"{base}/estimate/{j}", e))
+        if ("groups" in d) != ("group_key" in d):
+            errs.append(ManifestError(CODE_BAD_DATA, f"{base}/group_key", "groups and group_key"))
+        elif "group_key" in d and d["group_key"].split(".", 1)[0] not in d["tables"]:
+            errs.append(ManifestError(CODE_BAD_DATA, f"{base}/group_key", d["group_key"]))
+    for i, o in enumerate(owns):
+        if count.get(o, 0) != 1:
+            errs.append(ManifestError(CODE_BAD_DATA, f"trusted/owns/{i}", o))
+    return errs
+
+
+@dataclass(frozen=True, slots=True)
+class _StatementFile:
+    """One ``queries/<name>.sql`` as the package rules read it: its header, and its text
+    with every run of white space one space."""
+
+    mode: str
+    scope: str
+    tables: tuple[str, ...]
+    text: str
+
+    def has_scope(self, pattern: str = "", exact: str = "") -> bool:
+        for s in self.scope.split(","):
+            s = s.strip()
+            if (pattern and _matches(pattern, s)) or (exact and s == exact):
+                return True
+        return False
+
+
+def _read_statement(files: Files, name: str) -> _StatementFile | None:
+    raw = files(f"queries/{name}.sql")
+    if raw is None:
+        return None
+    lines = raw.decode("utf-8", "replace").split("\n")
+    mode = scope = ""
+    tables: list[str] = []
+    i = 0
+    while i < len(lines):
+        line = lines[i].strip()
+        if not line.startswith("--"):
+            break
+        i += 1
+        k, sep, v = line[2:].partition(":")
+        if not sep:
+            continue
+        k, v = k.strip(), v.strip()
+        if k == "mode":
+            mode = v
+        elif k == "scope":
+            scope = v
+        elif k == "tables":
+            tables = [x for x in (y.strip().removesuffix("*") for y in v.split(",")) if x]
+    text = " ".join("\n".join(lines[i:]).split()).removesuffix(";")
+    return _StatementFile(mode, scope, tuple(tables), text)
+
+
+def _paged_delete(text: str, grouped: bool) -> str:
+    """The table a delete statement pages through, "" when it is not the template."""
+    g = (_DELETE_GROUPED if grouped else _DELETE).match(text)
+    if g is None or g[1] != g[4] or not (g[2] == g[3] == g[5] == g[6] == g[7]):
+        return ""
+    return str(g[1])
+
+
+def _trusted_package_rules(m: dict[str, Any], files: Files) -> list[ManifestError]:
+    """T6-T10 (Go's trustedPackageRules)."""
+    t = m.get("trusted")
+    if not t:
+        return []
+    errs: list[ManifestError] = []
+    words: dict[str, dict[str, Any]] = {}
+    for lang in ("en", "ar"):
+        raw = files(f"i18n/{lang}.json")
+        if raw is None:
+            continue
+        try:
+            w = json.loads(raw)
+        except ValueError:
+            continue
+        if isinstance(w, dict):
+            words[lang] = w
+
+    def need(key: str, path: str) -> None:
+        for lang in ("en", "ar"):
+            w = words.get(lang, {}).get(key)
+            if not isinstance(w, str) or not w.strip():
+                errs.append(ManifestError(CODE_MISSING_STRING, path, lang))
+
+    actions: set[str] = set()
+    for i, a in enumerate(t.get("action", [])):
+        base = f"trusted/action/{i}"
+        actions.add(a["name"])
+        raw = files(a["input"])
+        if raw is None:
+            errs.append(ManifestError(CODE_MISSING_FILE, f"{base}/input", a["input"]))
+        elif len(raw) > MAX_ACTION_INPUT:
+            errs.append(ManifestError(CODE_BAD_ACTION, f"{base}/input", "size"))
+        else:
+            try:
+                doc = json.loads(raw)
+            except ValueError:
+                doc = None
+            if not isinstance(doc, dict):
+                errs.append(ManifestError(CODE_BAD_ACTION, f"{base}/input", a["input"]))
+        if "confirm" in a:
+            need(a["confirm"], f"{base}/confirm")
+        name = a.get("statement")
+        if name is None:
+            continue
+        st = _read_statement(files, name)
+        # a reviewer's read is scoped to the libraries they may see
+        unscoped = (
+            st is not None
+            and a["role"] == "reviewer"
+            and st.mode == "read"
+            and not st.has_scope(_LIBRARIES_SCOPE)
+        )
+        if st is None or st.mode not in ("read", "write") or unscoped:
+            errs.append(ManifestError(CODE_BAD_ACTION, f"{base}/statement", name))
+    screens = frozenset(s["id"] for s in t.get("screen", []))
+    for i, s in enumerate(t.get("screen", [])):
+        base = f"trusted/screen/{i}"
+        if "nav" in s:
+            need(s["nav"]["label"], f"{base}/nav/label")
+        raw = files(s["file"])
+        if raw is None:
+            errs.append(ManifestError(CODE_MISSING_FILE, f"{base}/file", s["file"]))
+            continue
+        params = frozenset(seg[1:] for seg in s["path"].split("/") if seg.startswith(":"))
+        keys, serrs = check_screen(raw, ScreenContext(frozenset(actions), screens, params))
+        errs += [
+            ManifestError(CODE_BAD_SCREEN, f"{base}/file", f"{e.path} {e.detail}".strip())
+            for e in serrs
+        ]
+        for k in keys:
+            need(k, f"{base}/file")
+    for i, d in enumerate(t.get("data", [])):
+        base = f"trusted/data/{i}"
+        for k in ("label", "what", "on_delete"):
+            need(d[k], f"{base}/{k}")
+        for k in ("count", "examples", "groups"):
+            if k not in d:
+                continue
+            st = _read_statement(files, d[k])
+            if st is None or st.mode != "read":
+                errs.append(ManifestError(CODE_BAD_DATA, f"{base}/{k}", d[k]))
+        covered: set[str] = set()
+        for j, name in enumerate(d["delete"]):
+            path = f"{base}/delete/{j}"
+            names = [name, name + "_group"] if "groups" in d else [name]
+            for n, sn in enumerate(names):
+                st = _read_statement(files, sn)
+                if (
+                    st is None
+                    or st.mode != "write"
+                    or not st.has_scope(exact="inventory")
+                    or len(st.tables) != 1
+                    or st.tables[0] not in d["tables"]
+                    or _paged_delete(st.text, n == 1) != st.tables[0]
+                ):
+                    errs.append(ManifestError(CODE_BAD_DATA, path, sn))
+                    continue
+                covered.add(st.tables[0])
+        for tb in d["tables"]:
+            if tb not in covered:
+                errs.append(ManifestError(CODE_BAD_DATA, f"{base}/tables", tb))
+    catchup = t.get("catchup")
+    if isinstance(catchup, dict):
+        for stage in sorted(catchup):
+            st = _read_statement(files, catchup[stage])
+            if st is None or st.mode != "read":
+                errs.append(ManifestError(CODE_INVALID, f"trusted/catchup/{stage}", catchup[stage]))
     return errs

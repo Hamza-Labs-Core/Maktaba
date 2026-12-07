@@ -270,12 +270,31 @@ func (n *node) check(v any, path string, parentCode string, trusted bool, errs *
 				continue
 			}
 			if c.TrustedOnly && !trusted {
-				*errs = append(*errs, Error{Code: CodeTrustedField, Path: join(path, k)})
+				*errs = append(*errs, trustedFieldErrors(join(path, k), o[k])...)
 				continue
 			}
 			c.check(o[k], join(path, k), code, trusted, errs)
 		}
 	}
+}
+
+// trustedFieldErrors refuses a key only Maktaba's own plugins may use. A table is refused
+// key by key (trusted/screen, trusted/db), so the refusal names what was used.
+func trustedFieldErrors(path string, v any) []Error {
+	o, ok := v.(map[string]any)
+	if !ok || len(o) == 0 {
+		return []Error{{Code: CodeTrustedField, Path: path}}
+	}
+	keys := make([]string, 0, len(o))
+	for k := range o {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	out := make([]Error, 0, len(keys))
+	for _, k := range keys {
+		out = append(out, Error{Code: CodeTrustedField, Path: join(path, k)})
+	}
+	return out
 }
 
 // fill sets every missing property that has a default, depth first, on a value that

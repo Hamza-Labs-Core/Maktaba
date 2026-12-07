@@ -1,0 +1,12 @@
+{
+  "screen": 1,
+  "title": "screen.queue.title",
+  "layout": "list",
+  "blocks": [
+    {
+      "type": "notice",
+      "id": "n",
+      "text": "notice.keys"
+    }
+  ]
+}

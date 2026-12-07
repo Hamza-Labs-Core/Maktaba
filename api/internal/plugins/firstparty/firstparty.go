@@ -77,6 +77,65 @@ type Trusted struct {
 	Net        []string `json:"net"`
 	Service    []string `json:"service"`
 	Compute    []string `json:"compute"`
+	// Epic 62 story 62.01: the tables it owns, the host operations its actions call, and
+	// its screens, actions, data categories and catch-up statements.
+	Owns    []string          `json:"owns"`
+	HostOps []string          `json:"host_ops"`
+	Screens []Screen          `json:"screen"`
+	Actions []Action          `json:"action"`
+	Data    []DataCategory    `json:"data"`
+	Catchup map[string]string `json:"catchup"`
+}
+
+// Screen is one [[trusted.screen]] (Epic 62 story 62.01): a page the web app renders from
+// its screen@1 file at a path no core route takes.
+type Screen struct {
+	ID   string   `json:"id"`
+	Path string   `json:"path"`
+	File string   `json:"file"`
+	Role string   `json:"role"`
+	Apps []string `json:"apps"`
+	Nav  *Nav     `json:"nav,omitempty"`
+	DB   string   `json:"db"`
+}
+
+// Nav is a screen's place in the web app's navigation.
+type Nav struct {
+	Section string `json:"section"`
+	Label   string `json:"label"`
+	Icon    string `json:"icon"`
+	Order   int    `json:"order"`
+	Badge   string `json:"badge"`
+}
+
+// Action is one [[trusted.action]]: a statement or a host operation a screen calls.
+type Action struct {
+	Name      string `json:"name"`
+	Kind      string `json:"kind"`
+	Statement string `json:"statement"`
+	Op        string `json:"op"`
+	Role      string `json:"role"`
+	Input     string `json:"input"`
+	Undo      string `json:"undo"`
+	Confirm   string `json:"confirm"`
+	DB        string `json:"db"`
+}
+
+// DataCategory is one [[trusted.data]]: rows the plugin keeps that Settings can count and
+// delete.
+type DataCategory struct {
+	ID       string   `json:"id"`
+	Label    string   `json:"label"`
+	What     string   `json:"what"`
+	OnDelete string   `json:"on_delete"`
+	Tables   []string `json:"tables"`
+	Estimate []string `json:"estimate"`
+	Groups   string   `json:"groups"`
+	GroupKey string   `json:"group_key"`
+	Count    string   `json:"count"`
+	Examples string   `json:"examples"`
+	Delete   []string `json:"delete"`
+	Batch    int      `json:"batch"`
 }
 
 // Capabilities answers what the Plugins page's "What it can do" sheet lists, as
@@ -134,6 +193,7 @@ type bundleDoc struct {
 		Strings    map[string]map[string]string `json:"strings"`
 		Statements []statements.Statement       `json:"statements"`
 		Digest     string                       `json:"digest"`
+		Files      map[string]string            `json:"files"`
 	} `json:"plugins"`
 }
 
@@ -167,19 +227,7 @@ func parseBundle(raw []byte) ([]*FirstParty, string, error) {
 	var out []*FirstParty
 	seen := map[string]bool{}
 	for _, p := range doc.Plugins {
-		files := func(path string) ([]byte, bool) {
-			lang, ok := strings.CutPrefix(path, "i18n/")
-			if !ok {
-				return nil, false
-			}
-			words, ok := p.Strings[strings.TrimSuffix(lang, ".json")]
-			if !ok {
-				return nil, false
-			}
-			b, _ := json.Marshal(words)
-			return b, true
-		}
-		m, errs := pluginmanifest.ValidateTrusted([]byte(p.Manifest), files)
+		m, errs := pluginmanifest.ValidateTrusted([]byte(p.Manifest), fppackage.BundleFiles(p.Strings, p.Files))
 		if len(errs) > 0 {
 			return nil, "", fmt.Errorf("plugins: first-party %s: %w", p.Folder, errs)
 		}
@@ -190,7 +238,11 @@ func parseBundle(raw []byte) ([]*FirstParty, string, error) {
 		seen[id] = true
 		fp := &FirstParty{ID: id, Folder: p.Folder, Digest: p.Digest, Manifest: m, Strings: p.Strings, Statements: p.Statements}
 		fp.Version, _ = m["version"].(string)
-		fp.Trusted = trustedOf(m)
+		trusted, err := trustedOf(m)
+		if err != nil {
+			return nil, "", fmt.Errorf("plugins: first-party %s: %w", p.Folder, err)
+		}
+		fp.Trusted = trusted
 		for _, s := range m["stage"].([]any) {
 			st := s.(map[string]any)
 			name := st["name"].(string)
@@ -217,15 +269,33 @@ func strs(v any) []string {
 	return out
 }
 
-func trustedOf(m map[string]any) Trusted {
+func trustedOf(m map[string]any) (Trusted, error) {
 	t, _ := m["trusted"].(map[string]any)
 	db, _ := t["db"].(map[string]any)
 	files, _ := t["files"].(map[string]any)
 	s := func(k string) string { v, _ := t[k].(string); return v }
-	return Trusted{Runner: s("runner"), Component: s("component"), DBRead: strs(db["read"]), DBWrite: strs(db["write"]),
+	out := Trusted{Runner: s("runner"), Component: s("component"), DBRead: strs(db["read"]), DBWrite: strs(db["write"]),
 		Statements: s("statements"), Settings: strs(t["settings"]), FilesRead: strs(files["read"]),
 		FilesWrite: strs(files["write"]), Exec: strs(t["exec"]), GPU: s("gpu"), Net: strs(t["net"]),
 		Service: strs(t["service"]), Compute: strs(t["compute"])}
+	if t["owns"] != nil {
+		out.Owns = strs(t["owns"])
+	}
+	if t["host_ops"] != nil {
+		out.HostOps = strs(t["host_ops"])
+	}
+	// the validated tables read as their structs (Epic 62 story 62.01)
+	part := map[string]any{}
+	for _, k := range []string{"screen", "action", "data", "catchup"} {
+		if v, ok := t[k]; ok {
+			part[k] = v
+		}
+	}
+	raw, err := json.Marshal(part)
+	if err == nil {
+		err = json.Unmarshal(raw, &out)
+	}
+	return out, err
 }
 
 // ByID answers one embedded first-party plugin.

@@ -113,6 +113,76 @@ version    = 1
 entry      = "maktaba_fp_classify.stages.promo_links:IMPL"
 ```
 
+### Screens, actions and data
+
+A built-in plugin can also bring pages to the web app, the actions those pages call, and the
+rows it keeps that Settings can count and delete (Epic 62). Only the trusted mode reads these
+keys. A third party's manifest that has them is refused with one `plugin_trusted_field` per
+key, for example `trusted.screen`.
+
+```toml
+[trusted]
+owns     = ["word_flags"]                       # the tables its data categories cover
+host_ops = []                                   # host operations its actions may call
+catchup  = { word_check = "review.fix_catchup_libraries" }  # a read per stage it catches up
+
+[[trusted.screen]]
+id   = "queue"
+path = "/review"                  # under the plugin's prefixes (shared/plugins/screen-routes.json)
+file = "ui/screens/queue.json"    # a screen@1 document (shared/plugins/screen.schema.json)
+role = "reviewer"                 # reviewer or admin
+apps = ["web"]
+nav  = { section = "manage", label = "screen.queue.nav", icon = "check", order = 10 }
+db   = "any"                      # or postgres
+
+[[trusted.action]]
+name      = "flags.resolve"
+kind      = "statement"           # a statement it names, or kind = "host" with op = "..."
+statement = "review.flags_resolve"
+role      = "reviewer"
+input     = "actions/args.json"   # the JSON Schema its arguments must meet
+undo      = "flags.reopen"
+confirm   = "confirm.resolve"     # an i18n key
+
+[[trusted.data]]
+id        = "word_flags"
+label     = "data.word_flags.title"
+what      = "data.word_flags.what"
+on_delete = "data.word_flags.on_delete"
+tables    = ["word_flags"]
+estimate  = ["word_flags"]
+count     = "review.data_word_flags_count"
+delete    = ["review.data_word_flags_delete"]
+batch     = 5000                  # 100 to 20000 rows a pass
+```
+
+The rules each validator applies (Go, Rust, Python and the TypeScript SDK agree on the shared
+corpus in `shared/plugins/testdata/manifests`):
+
+- **A screen's path** is under one of the plugin's prefixes. A path a core page already takes
+  is refused unless the plugin's entry in `screen-routes.json` lists it under `replaces_core`.
+  Its `:params` are the only `$param.<name>` its screen may read. Refused:
+  `manifest_bad_screen`.
+- **An action** names a statement its package has, or a host operation the host knows. Its
+  `input` file is a JSON object of at most 16 KiB. Its `undo` is another of its actions. A
+  reviewer's read must be scoped to the libraries the reviewer may see (`-- scope: libraries
+  $n`). Refused: `manifest_bad_action`.
+- **A data category** counts with a read, and deletes with writes scoped to the inventory, one
+  table each, in pages of `batch` rows. A category with `groups` has a `_group` twin of each
+  delete. Its categories together cover every table in `owns`. Refused: `manifest_bad_data`.
+- **Every i18n key** a screen, action or category names is in both `i18n/en.json` and
+  `i18n/ar.json` (`manifest_missing_string`).
+
+A screen@1 file is at most 64 KiB of JSON: a `title`, a `layout` (`workbench`, `list`, `form`
+or `dashboard`), named `sources` (each an action and its arguments), and 1 to 20 `blocks` of
+fixed types (`header`, `filters`, `queue`, `table`, `lines`, `clip_player`, `transcript_line`,
+`word_picker`, `actions`, `form`, `progress`, `kv`, `badges`, `text`, `notice`). Each string is
+at most 200 characters, with no HTML and no script. A value that starts with `$` is a binding:
+`$param.<name>`, `$filter.<key>`, `$sel.<block>.<field>`, `$checked.<block>`, `$value.<block>`,
+`$row.<field>` or `$result.<field>`. A button's `key` may not clash with a key its blocks
+reserve, such as `J` and `K` in a queue. `tools/plugins/bundle.py` checks each built-in
+manifest this way with its package's files, and carries those files in the bundle.
+
 ## Named statements
 
 A first-party plugin never runs SQL text. Its code keeps the pipeline's database interface

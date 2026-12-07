@@ -1,0 +1,57 @@
+{
+  "screen": 1,
+  "title": "screen.similar.title",
+  "layout": "list",
+  "sources": {
+    "matches": {
+      "action": "similar.search",
+      "args": {
+        "q": "$filter.q"
+      },
+      "page": "cursor"
+    }
+  },
+  "blocks": [
+    {
+      "type": "filters",
+      "id": "f",
+      "fields": [
+        {
+          "key": "q",
+          "kind": "search",
+          "label": "filter.search"
+        }
+      ]
+    },
+    {
+      "type": "lines",
+      "id": "m",
+      "source": "matches",
+      "text": "$row.text",
+      "dir": "$row.direction",
+      "title": "$row.video_title",
+      "clip": {
+        "action": "flags.clip",
+        "args": {
+          "segment": "$row.segment_id"
+        }
+      },
+      "select": true
+    },
+    {
+      "type": "actions",
+      "id": "a",
+      "buttons": [
+        {
+          "label": "action.skip",
+          "action": "flags.skip",
+          "args": {
+            "ids": "$checked.m"
+          },
+          "then": "refresh",
+          "key": "KeyS"
+        }
+      ]
+    }
+  ]
+}

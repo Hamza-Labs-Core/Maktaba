@@ -1,0 +1,144 @@
+{
+  "screen": 1,
+  "title": "screen.queue.title",
+  "layout": "workbench",
+  "sources": {
+    "items": {
+      "action": "flags.list",
+      "args": {
+        "status": "$filter.status",
+        "library": "$filter.library"
+      },
+      "page": "cursor"
+    },
+    "summary": {
+      "action": "flags.summary",
+      "args": {
+        "library": "$filter.library"
+      }
+    }
+  },
+  "blocks": [
+    {
+      "type": "header",
+      "id": "h",
+      "source": "summary",
+      "fields": [
+        "open",
+        "today"
+      ]
+    },
+    {
+      "type": "filters",
+      "id": "f",
+      "fields": [
+        {
+          "key": "library",
+          "kind": "library-picker",
+          "label": "filter.library"
+        },
+        {
+          "key": "status",
+          "kind": "select",
+          "label": "filter.status",
+          "options": [
+            [
+              "open",
+              "status.open"
+            ],
+            [
+              "skipped",
+              "status.skipped"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "type": "queue",
+      "id": "q",
+      "source": "items",
+      "primary": "$row.original",
+      "secondary": "$row.video_title",
+      "dir": "$row.direction"
+    },
+    {
+      "type": "clip_player",
+      "id": "clip",
+      "clip": {
+        "action": "flags.clip",
+        "args": {
+          "flag": "$sel.q.id"
+        }
+      },
+      "rates": [
+        0.75,
+        1,
+        1.25
+      ],
+      "loop": true,
+      "nudge_ms": 500,
+      "autoplay": true
+    },
+    {
+      "type": "transcript_line",
+      "id": "line",
+      "text": "$sel.q.context",
+      "dir": "$sel.q.direction",
+      "flags": "$sel.q.span",
+      "editable": true
+    },
+    {
+      "type": "word_picker",
+      "id": "pick",
+      "for": "line",
+      "candidates": "$sel.q.candidates"
+    },
+    {
+      "type": "actions",
+      "id": "a",
+      "buttons": [
+        {
+          "label": "action.accept",
+          "action": "flags.resolve",
+          "key": "Enter",
+          "args": {
+            "flag": "$sel.q.id",
+            "text": "$value.line",
+            "changed": "$sel.line.changed"
+          },
+          "then": "next",
+          "tone": "primary"
+        },
+        {
+          "label": "action.fix_everywhere",
+          "fix": {
+            "line": "line",
+            "library": "$sel.q.library_id"
+          },
+          "key": "KeyF"
+        },
+        {
+          "label": "action.skip",
+          "action": "flags.skip",
+          "key": "KeyS",
+          "args": {
+            "flag": "$sel.q.id"
+          },
+          "then": "next"
+        },
+        {
+          "label": "action.similar",
+          "navigate": "similar",
+          "key": "KeyG"
+        }
+      ]
+    },
+    {
+      "type": "notice",
+      "id": "n",
+      "text": "notice.keys",
+      "tone": "info"
+    }
+  ]
+}

@@ -31,6 +31,26 @@ func expectation(t *testing.T, src []byte) (code, detail string) {
 	return code, detail
 }
 
+// trustedCase reports whether a corpus case is read in the trusted mode: a "# mode:
+// trusted" line among its first comment lines (Epic 62 story 62.01 §4).
+func trustedCase(src []byte) bool {
+	lines := strings.SplitN(string(src), "\n", 4)
+	for i := 0; i < len(lines) && i < 3; i++ {
+		if strings.TrimSpace(lines[i]) == "# mode: trusted" {
+			return true
+		}
+	}
+	return false
+}
+
+// validateCase reads a corpus case in its mode.
+func validateCase(src []byte, files Files) (map[string]any, Errors) {
+	if trustedCase(src) {
+		return ValidateTrusted(src, files)
+	}
+	return Validate(src, files)
+}
+
 // T01 (go): every valid manifest passes, every invalid one raises its named code.
 // T02 (go): each valid one normalises to the golden JSON the other three must match.
 func TestCorpus(t *testing.T) {
@@ -43,7 +63,7 @@ func TestCorpus(t *testing.T) {
 		name := strings.TrimSuffix(filepath.Base(p), ".toml")
 		t.Run("valid/"+name, func(t *testing.T) {
 			src, _ := os.ReadFile(p)
-			m, errs := Validate(src, files)
+			m, errs := validateCase(src, files)
 			if errs != nil {
 				t.Fatalf("refused: %v", errs)
 			}
@@ -71,7 +91,7 @@ func TestCorpus(t *testing.T) {
 		t.Run("invalid/"+filepath.Base(p), func(t *testing.T) {
 			src, _ := os.ReadFile(p)
 			code, detail := expectation(t, src)
-			_, errs := Validate(src, files)
+			_, errs := validateCase(src, files)
 			for _, e := range errs {
 				if e.Code == code && (detail == "" || e.Detail == detail) {
 					return
@@ -125,7 +145,8 @@ func TestEveryCodeHasAnInvalidCase(t *testing.T) {
 	for _, c := range []string{CodeUnknownKey, CodeMissingKey, CodeSchemaNewer, CodeReservedID,
 		CodeBadPlatform, CodeBadRange, CodeBadCapability, CodeDuplicateCapability,
 		CodeDuplicateStage, CodeBadRequest, CodeUnknownEvent, CodeSubjectMismatch,
-		CodeBadSchedule, CodeMissingString, CodeStringTooLong, CodeMissingFile, CodeBadSettings} {
+		CodeBadSchedule, CodeMissingString, CodeStringTooLong, CodeMissingFile, CodeBadSettings,
+		CodeBadScreen, CodeBadAction, CodeBadData, CodeTrustedField} {
 		if !seen[c] {
 			t.Errorf("no corpus case raises %s", c)
 		}

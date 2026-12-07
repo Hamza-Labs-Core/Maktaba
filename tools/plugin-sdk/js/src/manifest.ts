@@ -6,7 +6,17 @@
 import { createHash } from "node:crypto";
 import { parse as parseToml } from "smol-toml";
 
-import { capabilitiesToml, eventsToml, flowSchema, manifestSchema, reservedStagesTxt } from "./data.generated.js";
+import {
+  capabilitiesToml,
+  coreRoutes,
+  eventsToml,
+  flowSchema,
+  hostOps,
+  manifestSchema,
+  reservedStagesTxt,
+  screenRoutes,
+  screenSchema,
+} from "./data.generated.js";
 
 export const CODES = {
   invalid: "manifest_invalid",
@@ -35,6 +45,10 @@ export const CODES = {
   // a key, a stage name or a subject only Maktaba's own release-signed plugins may use
   // (story 54.22 §1)
   trustedField: "plugin_trusted_field",
+  // Epic 62 story 62.01: a trusted screen, action or data category that fails its checks
+  badScreen: "manifest_bad_screen",
+  badAction: "manifest_bad_action",
+  badData: "manifest_bad_data",
 } as const;
 
 const SCHEMA_VERSION = 1;
@@ -202,7 +216,7 @@ function join(path: string, el: string): string {
   return path === "" ? el : `${path}/${el}`;
 }
 
-function check(n: SchemaNode, v: Json, path: string, parent: string, errs: ManifestError[]): void {
+function check(n: SchemaNode, v: Json, path: string, parent: string, errs: ManifestError[], trusted = false): void {
   const code = n["x-code"] || parent || CODES.invalid;
   const t = typeOf(v);
   if (n.type !== undefined) {
@@ -245,7 +259,7 @@ function check(n: SchemaNode, v: Json, path: string, parent: string, errs: Manif
         }
       }
     }
-    if (n.items) a.forEach((x, i) => check(n.items as SchemaNode, x, join(path, String(i)), code, errs));
+    if (n.items) a.forEach((x, i) => check(n.items as SchemaNode, x, join(path, String(i)), code, errs, trusted));
   } else if (t === "object") {
     const o = v as Obj;
     for (const r of n.required ?? []) {
@@ -258,11 +272,19 @@ function check(n: SchemaNode, v: Json, path: string, parent: string, errs: Manif
         if (n.additionalProperties === false) errs.push({ code: CODES.unknownKey, path: join(path, k), detail: "" });
         continue;
       }
-      if (c["x-trusted-only"]) {
-        errs.push({ code: CODES.trustedField, path: join(path, k), detail: "" });
+      if (c["x-trusted-only"] && !trusted) {
+        // a table is refused key by key (trusted/screen), naming what was used
+        const inner = o[k] as Json;
+        if (typeOf(inner) === "object" && Object.keys(inner as Obj).length > 0) {
+          for (const kk of Object.keys(inner as Obj).sort(byCodeUnits)) {
+            errs.push({ code: CODES.trustedField, path: join(join(path, k), kk), detail: "" });
+          }
+        } else {
+          errs.push({ code: CODES.trustedField, path: join(path, k), detail: "" });
+        }
         continue;
       }
-      check(c, o[k] as Json, join(path, k), code, errs);
+      check(c, o[k] as Json, join(path, k), code, errs, trusted);
     }
   }
 }
@@ -296,8 +318,11 @@ function plain(v: unknown): Json {
 }
 
 /** Parse and check a manifest.toml; answer the normalised manifest or throw ManifestInvalid.
- * `files` serves the package's files to the package rules; undefined skips them. */
-export function validate(src: Uint8Array | string, files?: Files): Obj {
+ * `files` serves the package's files to the package rules; undefined skips them. `trusted`
+ * is only for the manifests of Maktaba's own plugins (story 54.22, Go's ValidateTrusted):
+ * their x-trusted-only keys are read. */
+export function validate(src: Uint8Array | string, files?: Files, opts: { trusted?: boolean } = {}): Obj {
+  const trusted = opts.trusted === true;
   const { schema } = load();
   let raw: Obj;
   try {
@@ -311,12 +336,12 @@ export function validate(src: Uint8Array | string, files?: Files): Obj {
     throw new ManifestInvalid([{ code: CODES.schemaNewer, path: "schema", detail: "" }]);
   }
   let errs: ManifestError[] = [];
-  check(schema, raw, "", "", errs);
+  check(schema, raw, "", "", errs, trusted);
   if (errs.length) throw new ManifestInvalid(errs);
   const m = fill(schema, raw) as Obj;
   m.maktaba = normRange(m.maktaba as string);
   for (const d of (m.depends as Obj[] | undefined) ?? []) d.version = normRange(d.version as string);
-  errs = rules(m, files);
+  errs = rules(m, files, trusted);
   if (errs.length) throw new ManifestInvalid(errs);
   return m;
 }
@@ -394,10 +419,12 @@ function knownCapability(name: string): boolean {
   return i >= 0 && validId(name.slice(i + 1));
 }
 
-function rules(m: Obj, files?: Files): ManifestError[] {
+function rules(m: Obj, files?: Files, trusted = false): ManifestError[] {
   const errs: ManifestError[] = [];
   const push = (code: string, path: string, detail = "") => errs.push({ code, path, detail });
-  if (reserved(m.id as string)) push(CODES.reservedId, "id");
+  const id = m.id as string;
+  const firstParty = id.startsWith("tv.maktaba.") && !id.startsWith("tv.maktaba.community.");
+  if ((trusted && !firstParty) || (!trusted && reserved(id))) push(CODES.reservedId, "id");
   const platforms = m.platforms as string[];
   if (platforms.length > 1 && platforms.includes("any")) push(CODES.badPlatform, "platforms", "any stands alone");
   if (!lowerBound(m.maktaba as string)) {
@@ -423,7 +450,7 @@ function rules(m: Obj, files?: Files): ManifestError[] {
     subjects.set(st.name as string, st.subject as string);
     // R5a: the dup_group subject is Maktaba's own (54.22 §1); a core stage's name is not
     // reserved (a third-party stage's queue is p_<hash>_<name>)
-    if (st.subject === "dup_group") {
+    if (!trusted && st.subject === "dup_group") {
       push(CODES.trustedField, `stage/${i}/name`, st.name as string);
     }
   });
@@ -445,7 +472,8 @@ function rules(m: Obj, files?: Files): ManifestError[] {
   const evs = load().events;
   stages.forEach((st, i) => {
     (st.may_request as string[]).forEach((r, j) => {
-      if (!subjects.has(r)) push(CODES.badRequest, `stage/${i}/may_request/${j}`, r);
+      // a first-party stage requests other core stages by their exact names (54.25 §1)
+      if (!subjects.has(r) && !trusted) push(CODES.badRequest, `stage/${i}/may_request/${j}`, r);
     });
     (st.trigger as Obj[]).forEach((t, j) => {
       const tpath = `stage/${i}/trigger/${j}`;
@@ -482,8 +510,10 @@ function rules(m: Obj, files?: Files): ManifestError[] {
   (m.schedule as Obj[]).forEach((s, i) => {
     if (subjects.get(s.stage as string) !== "catalog") push(CODES.badSchedule, `schedule/${i}/stage`, s.stage as string);
   });
+  // T1-T5: the trusted keys of Epic 62 (as Go's trusted.go)
+  errs.push(...trustedRules(m, subjects));
   if (!files || errs.length) return errs;
-  return errs.concat(packageRules(m, files));
+  return errs.concat(packageRules(m, files), trustedPackageRules(m, files));
 }
 
 function readJson(files: Files, path: string): { found: boolean; value?: unknown } {
@@ -553,5 +583,533 @@ function packageRules(m: Obj, files: Files): ManifestError[] {
     const low = (p as Obj).minimum;
     if ((p as Obj).type !== "integer" || typeof low !== "number" || low < 15) push(CODES.badSchedule, path, field);
   });
+  return errs;
+}
+
+// --- Epic 62 story 62.01: screens, actions, data (Go's screen.go and trusted.go) ---------
+
+/** The size limit of one screen document, and its longest string in characters. */
+export const MAX_SCREEN_BYTES = 64 << 10;
+export const MAX_SCREEN_TEXT = 200;
+/** The size limit of an action's input schema. */
+export const MAX_ACTION_INPUT = 16 << 10;
+
+const SOURCE_NAME = "^[a-z][a-z0-9_]{0,31}$";
+const FIELD_NAME = "^[A-Za-z_][A-Za-z0-9_]{0,63}$";
+const STATEMENT_NAME = "^[a-z][a-z0-9_]*(\\.[a-z0-9_]+)*$";
+const LIBRARIES_SCOPE = "^libraries \\$[1-9][0-9]*$";
+const DELETE =
+  "^DELETE FROM ([a-z][a-z0-9_]*) WHERE ([a-z][a-z0-9_]*) IN \\( ?SELECT ([a-z][a-z0-9_]*) FROM ([a-z][a-z0-9_]*) " +
+  "WHERE ([a-z][a-z0-9_]*) > \\$2 ORDER BY ([a-z][a-z0-9_]*) LIMIT \\$1 ?\\) RETURNING ([a-z][a-z0-9_]*)$";
+const DELETE_GROUPED =
+  "^DELETE FROM ([a-z][a-z0-9_]*) WHERE ([a-z][a-z0-9_]*) IN \\( ?SELECT ([a-z][a-z0-9_]*) FROM ([a-z][a-z0-9_]*) " +
+  "WHERE [a-z][a-z0-9_]* = \\$3 AND ([a-z][a-z0-9_]*) > \\$2 ORDER BY ([a-z][a-z0-9_]*) LIMIT \\$1 ?\\) " +
+  "RETURNING ([a-z][a-z0-9_]*)$";
+
+/** What a screen may name outside itself: its plugin's actions and screens, and its own
+ * path's parameters (/review/studio/:videoId has videoId). */
+export interface ScreenContext {
+  actions: Set<string>;
+  screens: Set<string>;
+  params: Set<string>;
+}
+
+let screenData: {
+  root: SchemaNode;
+  source: SchemaNode;
+  blocks: Record<string, SchemaNode>;
+  keys: Record<string, string[]>;
+  routes: Record<string, { prefixes?: string[]; replaces_core?: string[] }>;
+  hostOps: Set<string>;
+  coreRoutes: string[];
+} | null = null;
+
+function screens() {
+  if (screenData) return screenData;
+  const doc = JSON.parse(screenSchema) as Record<string, unknown>;
+  const root: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(doc)) if (!k.startsWith("x-")) root[k] = v;
+  const blocks = doc["x-blocks"] as Record<string, SchemaNode>;
+  const checkKeywords = (n: SchemaNode) => {
+    for (const k of Object.keys(n)) {
+      if (!KEYWORDS.has(k)) throw new Error(`screen schema keyword ${k} is not read by the validators`);
+    }
+    for (const c of Object.values(n.properties ?? {})) checkKeywords(c);
+    if (n.items) checkKeywords(n.items);
+  };
+  for (const n of [root as SchemaNode, doc["x-source"] as SchemaNode, ...Object.values(blocks)]) checkKeywords(n);
+  screenData = {
+    root: root as SchemaNode,
+    source: doc["x-source"] as SchemaNode,
+    blocks,
+    keys: doc["x-keys"] as Record<string, string[]>,
+    routes: JSON.parse(screenRoutes),
+    hostOps: new Set((JSON.parse(hostOps).ops as { name: string }[]).map((o) => o.name)),
+    coreRoutes: JSON.parse(coreRoutes).routes as string[],
+  };
+  return screenData;
+}
+
+/** Whether hostops.json lists the op. */
+export function hostOpKnown(op: string): boolean {
+  return screens().hostOps.has(op);
+}
+
+/** JSON as the manifest's own types: whole numbers are integers (bigint), as in the other
+ * three validators. */
+function fromJson(v: unknown): Json {
+  if (typeof v === "number") return Number.isInteger(v) ? BigInt(v) : v;
+  if (Array.isArray(v)) return v.map(fromJson);
+  if (v !== null && typeof v === "object") {
+    const o: Obj = {};
+    for (const [k, x] of Object.entries(v)) o[k] = fromJson(x);
+    return o;
+  }
+  return v as Json;
+}
+
+function walkStrings(v: Json, path: string, fn: (path: string, s: string) => void): void {
+  if (typeof v === "string") fn(path, v);
+  else if (Array.isArray(v)) v.forEach((x, i) => walkStrings(x, join(path, String(i)), fn));
+  else if (typeOf(v) === "object") {
+    for (const k of Object.keys(v as Obj).sort(byCodeUnits)) walkStrings((v as Obj)[k] as Json, join(path, k), fn);
+  }
+}
+
+function validBinding(s: string, kinds: Map<string, string>, filters: Set<string>, params: Set<string>): boolean {
+  const parts = s.slice(1).split(".");
+  const field = (ps: string[]) => ps.length >= 1 && ps.length <= 3 && ps.every((p) => matches(FIELD_NAME, p));
+  switch (parts[0]) {
+    case "param":
+      return parts.length === 2 && params.has(parts[1] as string);
+    case "filter":
+      return parts.length === 2 && filters.has(parts[1] as string);
+    case "sel": {
+      if (parts.length < 3) return false;
+      const k = kinds.get(parts[1] as string);
+      if (parts.length === 3 && parts[2] === "changed") return k === "transcript_line";
+      return (k === "queue" || k === "table" || k === "lines") && field(parts.slice(2));
+    }
+    case "checked": {
+      const k = kinds.get(parts[1] as string);
+      return parts.length === 2 && (k === "table" || k === "lines");
+    }
+    case "value": {
+      const k = kinds.get(parts[1] as string);
+      return parts.length === 2 && (k === "transcript_line" || k === "form");
+    }
+    case "row":
+    case "result":
+      return field(parts.slice(1));
+  }
+  return false;
+}
+
+function asScreenErrors(errs: ManifestError[]): ManifestError[] {
+  return errs.map((e) => ({
+    code: CODES.badScreen,
+    path: e.path,
+    detail: e.code === CODES.badScreen ? e.detail : `${e.code} ${e.detail}`.trim(),
+  }));
+}
+
+/** Check one screen@1 document against its plugin (Go's CheckScreen, check for check):
+ * the i18n keys it names (sorted, once each) and every refusal, each manifest_bad_screen
+ * with the path inside the document and a detail. */
+export function checkScreen(raw: Uint8Array | string, ctx: ScreenContext): { keys: string[]; errors: ManifestError[] } {
+  const d = screens();
+  const bad = (path: string, detail: string): ManifestError => ({ code: CODES.badScreen, path, detail });
+  const bytes = typeof raw === "string" ? new TextEncoder().encode(raw) : raw;
+  if (bytes.length > MAX_SCREEN_BYTES) return { keys: [], errors: [bad("", "size")] };
+  let doc: Obj;
+  try {
+    doc = fromJson(JSON.parse(new TextDecoder("utf-8", { fatal: true, ignoreBOM: false }).decode(bytes))) as Obj;
+  } catch {
+    return { keys: [], errors: [bad("", "not JSON")] };
+  }
+  const errs: ManifestError[] = [];
+  check(d.root, doc, "", CODES.badScreen, errs, true);
+  if (errs.length) return { keys: [], errors: asScreenErrors(errs) };
+  const sources = (typeOf(doc.sources) === "object" ? doc.sources : {}) as Obj;
+  const sourceNames = Object.keys(sources).sort(byCodeUnits);
+  for (const name of sourceNames) {
+    if (!matches(SOURCE_NAME, name)) {
+      errs.push(bad(join("sources", name), "name"));
+      continue;
+    }
+    check(d.source, sources[name] as Json, join("sources", name), CODES.badScreen, errs, true);
+  }
+  const blocks = doc.blocks as Obj[];
+  const kinds = new Map<string, string>();
+  blocks.forEach((b, i) => {
+    const path = `blocks/${i}`;
+    check(d.blocks[b.type as string] as SchemaNode, b, path, CODES.badScreen, errs, true);
+    if (kinds.has(b.id as string)) errs.push(bad(`${path}/id`, `duplicate ${b.id as string}`));
+    kinds.set(b.id as string, b.type as string);
+  });
+  if (errs.length) return { keys: [], errors: asScreenErrors(errs) };
+  walkStrings(doc, "", (path, s) => {
+    if ([...s].length > MAX_SCREEN_TEXT) errs.push(bad(path, "length"));
+    else if ([...s].some((c) => (c.codePointAt(0) as number) < 0x20 || c.codePointAt(0) === 0x7f)) {
+      errs.push(bad(path, "control character"));
+    }
+  });
+  const keys = new Set<string>();
+  const filters = new Set<string>();
+  const action = (path: string, a: Json | undefined) => {
+    if (typeof a === "string" && !ctx.actions.has(a)) errs.push(bad(path, `action ${a}`));
+  };
+  for (const name of sourceNames) action(`${join("sources", name)}/action`, (sources[name] as Obj).action);
+  const reserved = new Set<string>(d.keys["*"] ?? []);
+  const buttons: [string, Obj][] = [];
+  const options = (path: string, f: Obj) => {
+    if (typeof f.label === "string") keys.add(f.label);
+    const opts = f.options as string[][] | undefined;
+    if ((f.kind === "select") !== (opts !== undefined)) errs.push(bad(path, "options only on a select"));
+    for (const o of opts ?? []) keys.add(o[1] as string);
+  };
+  blocks.forEach((b, i) => {
+    const path = `blocks/${i}`;
+    const typ = b.type as string;
+    for (const k of d.keys[typ] ?? []) reserved.add(k);
+    if (typeof b.source === "string" && !(b.source in sources)) errs.push(bad(`${path}/source`, `source ${b.source}`));
+    if (typeOf(b.clip) === "object") action(`${path}/clip/action`, (b.clip as Obj).action);
+    if (typ === "filters") {
+      (b.fields as Obj[]).forEach((f, j) => {
+        filters.add(f.key as string);
+        options(`${path}/fields/${j}`, f);
+      });
+    } else if (typ === "form") {
+      (b.fields as Obj[]).forEach((f, j) => options(`${path}/fields/${j}`, f));
+      buttons.push([`${path}/submit`, b.submit as Obj]);
+    } else if (typ === "table") {
+      (b.columns as Obj[]).forEach((c, j) => {
+        const cpath = `${path}/columns/${j}`;
+        keys.add(c.label as string);
+        const hasClip = typeOf(c.clip) === "object";
+        if ((c.kind === "clip") !== hasClip || (c.kind !== "clip" && !("value" in c))) {
+          errs.push(bad(cpath, "a clip column has a clip, any other a value"));
+        }
+        if (hasClip) action(`${cpath}/clip/action`, (c.clip as Obj).action);
+      });
+      ((b.buttons as Obj[] | undefined) ?? []).forEach((x, j) => buttons.push([`${path}/buttons/${j}`, x]));
+    } else if (typ === "actions") {
+      (b.buttons as Obj[]).forEach((x, j) => buttons.push([`${path}/buttons/${j}`, x]));
+    } else if (typ === "word_picker") {
+      if (kinds.get(b.for as string) !== "transcript_line") {
+        errs.push(bad(`${path}/for`, `not a transcript_line: ${b.for as string}`));
+      }
+    } else if (typ === "notice") {
+      keys.add(b.text as string);
+    }
+  });
+  keys.add(doc.title as string);
+  const taken = new Set<string>();
+  for (const [path, btn] of buttons) {
+    keys.add(btn.label as string);
+    if (typeof btn.confirm === "string") keys.add(btn.confirm);
+    const n = ["action", "fix", "navigate"].filter((k) => k in btn).length;
+    if (n !== 1 || (!("action" in btn) && ("then" in btn || "args" in btn))) {
+      errs.push(bad(path, "one of action, fix or navigate"));
+    }
+    action(`${path}/action`, btn.action);
+    if (typeOf(btn.fix) === "object") {
+      const line = (btn.fix as Obj).line as string;
+      if (kinds.get(line) !== "transcript_line") errs.push(bad(`${path}/fix/line`, `not a transcript_line: ${line}`));
+    }
+    if (typeof btn.navigate === "string" && !ctx.screens.has(btn.navigate)) {
+      errs.push(bad(`${path}/navigate`, `screen ${btn.navigate}`));
+    }
+    if (typeof btn.then === "string" && btn.then.startsWith("navigate:")) {
+      const target = btn.then.slice("navigate:".length);
+      if (!ctx.screens.has(target)) errs.push(bad(`${path}/then`, `screen ${target}`));
+    }
+    if (typeof btn.key === "string") {
+      if (reserved.has(btn.key) || taken.has(btn.key)) errs.push(bad(`${path}/key`, `key clash ${btn.key}`));
+      taken.add(btn.key);
+    }
+  }
+  walkStrings(doc, "", (path, s) => {
+    if (/^\$[a-z]/.test(s) && !validBinding(s, kinds, filters, ctx.params)) errs.push(bad(path, `binding ${s}`));
+  });
+  if (errs.length) return { keys: [], errors: errs };
+  return { keys: [...keys].sort(byCodeUnits), errors: [] };
+}
+
+/** A route with its parameters unnamed (/review/studio/:videoId is /review/studio/:). */
+function routeKey(p: string): string {
+  return p
+    .split("/")
+    .map((s) => (s.startsWith(":") ? ":" : s))
+    .join("/");
+}
+
+function coreRouteOf(path: string): string {
+  const key = routeKey(path);
+  for (const r of screens().coreRoutes) {
+    if (r.endsWith("/*")) {
+      const base = routeKey(r.slice(0, -2));
+      if (key === base || key.startsWith(`${base}/`)) return r;
+      continue;
+    }
+    if (routeKey(r) === key) return r;
+  }
+  return "";
+}
+
+function strs(v: Json | undefined): string[] {
+  return Array.isArray(v) ? (v.filter((x) => typeof x === "string") as string[]) : [];
+}
+
+function objs(v: Json | undefined): Obj[] {
+  return Array.isArray(v) ? (v as Obj[]) : [];
+}
+
+/** T1-T5 (Go's trustedRules). */
+function trustedRules(m: Obj, subjects: Map<string, string>): ManifestError[] {
+  const t = m.trusted as Obj | undefined;
+  if (!t) return [];
+  const errs: ManifestError[] = [];
+  const push = (code: string, path: string, detail: string) => errs.push({ code, path, detail });
+  const d = screens();
+  const declared = strs(t.host_ops);
+  declared.forEach((op, i) => {
+    if (!d.hostOps.has(op)) push(CODES.badAction, `trusted/host_ops/${i}`, op);
+  });
+  const actions = new Set<string>();
+  objs(t.action).forEach((a, i) => {
+    const base = `trusted/action/${i}`;
+    const name = a.name as string;
+    if (actions.has(name)) push(CODES.badAction, `${base}/name`, name);
+    actions.add(name);
+    if (a.kind === "statement") {
+      if (!("statement" in a) || "op" in a) push(CODES.badAction, `${base}/statement`, "kind statement");
+    } else if (a.kind === "host") {
+      if (!("op" in a) || "statement" in a) push(CODES.badAction, `${base}/op`, "kind host");
+      else if (!declared.includes(a.op as string)) push(CODES.badAction, `${base}/op`, a.op as string);
+    }
+  });
+  objs(t.action).forEach((a, i) => {
+    const u = a.undo;
+    if (typeof u === "string" && (!actions.has(u) || u === a.name)) push(CODES.badAction, `trusted/action/${i}/undo`, u);
+  });
+  const route = d.routes[m.id as string];
+  const replaces = new Set((route?.replaces_core ?? []).map(routeKey));
+  const ids = new Set<string>();
+  const paths = new Set<string>();
+  objs(t.screen).forEach((sc, i) => {
+    const base = `trusted/screen/${i}`;
+    const id = sc.id as string;
+    const path = sc.path as string;
+    if (ids.has(id)) push(CODES.badScreen, `${base}/id`, id);
+    ids.add(id);
+    if (paths.has(routeKey(path))) push(CODES.badScreen, `${base}/path`, path);
+    paths.add(routeKey(path));
+    const under = (route?.prefixes ?? []).some((p) => path === p || path.startsWith(`${p}/`));
+    if (!route || !under) {
+      push(CODES.badScreen, `${base}/path`, path);
+      return;
+    }
+    const core = coreRouteOf(path);
+    if (core && !replaces.has(routeKey(path))) push(CODES.badScreen, `${base}/path`, core);
+  });
+  if (typeOf(t.catchup) === "object") {
+    const c = t.catchup as Obj;
+    for (const stage of Object.keys(c).sort(byCodeUnits)) {
+      const path = `trusted/catchup/${stage}`;
+      if (!subjects.has(stage)) {
+        push(CODES.invalid, path, stage);
+        continue;
+      }
+      const v = c[stage];
+      if (typeof v !== "string" || [...v].length > 128 || !matches(STATEMENT_NAME, v)) {
+        push(CODES.invalid, path, "statement");
+      }
+    }
+  }
+  const writes = new Set(strs(((t.db as Obj | undefined) ?? {}).write));
+  const owns = strs(t.owns);
+  owns.forEach((o, i) => {
+    if (!writes.has(o)) push(CODES.badData, `trusted/owns/${i}`, o);
+  });
+  const count = new Map<string, number>();
+  const cats = new Set<string>();
+  objs(t.data).forEach((dc, i) => {
+    const base = `trusted/data/${i}`;
+    if (cats.has(dc.id as string)) push(CODES.badData, `${base}/id`, dc.id as string);
+    cats.add(dc.id as string);
+    const tables = strs(dc.tables);
+    tables.forEach((tb, j) => {
+      if (!owns.includes(tb)) push(CODES.badData, `${base}/tables/${j}`, tb);
+      count.set(tb, (count.get(tb) ?? 0) + 1);
+    });
+    strs(dc.estimate).forEach((e, j) => {
+      if (!tables.includes(e)) push(CODES.badData, `${base}/estimate/${j}`, e);
+    });
+    if (("groups" in dc) !== ("group_key" in dc)) push(CODES.badData, `${base}/group_key`, "groups and group_key");
+    else if (typeof dc.group_key === "string" && !tables.includes(dc.group_key.split(".")[0] as string)) {
+      push(CODES.badData, `${base}/group_key`, dc.group_key);
+    }
+  });
+  owns.forEach((o, i) => {
+    if ((count.get(o) ?? 0) !== 1) push(CODES.badData, `trusted/owns/${i}`, o);
+  });
+  return errs;
+}
+
+/** One queries/<name>.sql as the package rules read it: its header, and its text with
+ * every run of white space one space. */
+interface StatementFile {
+  mode: string;
+  scope: string;
+  tables: string[];
+  text: string;
+}
+
+function readStatement(files: Files, name: string): StatementFile | undefined {
+  const raw = files(`queries/${name}.sql`);
+  if (raw === undefined) return undefined;
+  const lines = (typeof raw === "string" ? raw : new TextDecoder().decode(raw)).split("\n");
+  const st: StatementFile = { mode: "", scope: "", tables: [], text: "" };
+  let i = 0;
+  for (; i < lines.length; i++) {
+    const line = (lines[i] as string).trim();
+    if (!line.startsWith("--")) break;
+    const rest = line.slice(2);
+    const at = rest.indexOf(":");
+    if (at < 0) continue;
+    const k = rest.slice(0, at).trim();
+    const v = rest.slice(at + 1).trim();
+    if (k === "mode") st.mode = v;
+    else if (k === "scope") st.scope = v;
+    else if (k === "tables") {
+      st.tables = v
+        .split(",")
+        .map((x) => x.trim().replace(/\*$/, ""))
+        .filter((x) => x !== "");
+    }
+  }
+  const text = lines
+    .slice(i)
+    .join("\n")
+    .split(/\s+/)
+    .filter((x) => x !== "")
+    .join(" ");
+  st.text = text.endsWith(";") ? text.slice(0, -1) : text;
+  return st;
+}
+
+function hasScope(st: StatementFile, pattern: string, exact: string): boolean {
+  return st.scope
+    .split(",")
+    .map((x) => x.trim())
+    .some((x) => (pattern !== "" && matches(pattern, x)) || (exact !== "" && x === exact));
+}
+
+/** The table a delete statement pages through, "" when it is not the template. */
+function pagedDelete(text: string, grouped: boolean): string {
+  const g = new RegExp(grouped ? DELETE_GROUPED : DELETE, "u").exec(text);
+  if (!g || g[1] !== g[4] || [3, 5, 6, 7].some((i) => g[i] !== g[2])) return "";
+  return g[1] as string;
+}
+
+/** T6-T10 (Go's trustedPackageRules). */
+function trustedPackageRules(m: Obj, files: Files): ManifestError[] {
+  const t = m.trusted as Obj | undefined;
+  if (!t) return [];
+  const errs: ManifestError[] = [];
+  const push = (code: string, path: string, detail: string) => errs.push({ code, path, detail });
+  const words: Record<string, Obj> = {};
+  for (const lang of ["en", "ar"]) {
+    const r = readJson(files, `i18n/${lang}.json`);
+    if (r.found && typeOf(r.value) === "object") words[lang] = r.value as Obj;
+  }
+  const need = (key: string, path: string) => {
+    for (const lang of ["en", "ar"]) {
+      const w = words[lang]?.[key];
+      if (typeof w !== "string" || w.trim() === "") push(CODES.missingString, path, lang);
+    }
+  };
+  const actions = new Set<string>();
+  objs(t.action).forEach((a, i) => {
+    const base = `trusted/action/${i}`;
+    actions.add(a.name as string);
+    const input = a.input as string;
+    const raw = files(input);
+    if (raw === undefined) push(CODES.missingFile, `${base}/input`, input);
+    else if ((typeof raw === "string" ? new TextEncoder().encode(raw) : raw).length > MAX_ACTION_INPUT) {
+      push(CODES.badAction, `${base}/input`, "size");
+    } else {
+      const r = readJson(files, input);
+      if (typeOf(r.value) !== "object") push(CODES.badAction, `${base}/input`, input);
+    }
+    if (typeof a.confirm === "string") need(a.confirm, `${base}/confirm`);
+    if (typeof a.statement !== "string") return;
+    const st = readStatement(files, a.statement);
+    if (!st || (st.mode !== "read" && st.mode !== "write")) push(CODES.badAction, `${base}/statement`, a.statement);
+    else if (a.role === "reviewer" && st.mode === "read" && !hasScope(st, LIBRARIES_SCOPE, "")) {
+      push(CODES.badAction, `${base}/statement`, a.statement);
+    }
+  });
+  const screenIds = new Set(objs(t.screen).map((x) => x.id as string));
+  objs(t.screen).forEach((sc, i) => {
+    const base = `trusted/screen/${i}`;
+    if (typeOf(sc.nav) === "object") need((sc.nav as Obj).label as string, `${base}/nav/label`);
+    const file = sc.file as string;
+    const raw = files(file);
+    if (raw === undefined) {
+      push(CODES.missingFile, `${base}/file`, file);
+      return;
+    }
+    const params = new Set(
+      (sc.path as string)
+        .split("/")
+        .filter((x) => x.startsWith(":"))
+        .map((x) => x.slice(1)),
+    );
+    const r = checkScreen(raw, { actions, screens: screenIds, params });
+    for (const e of r.errors) push(CODES.badScreen, `${base}/file`, `${e.path} ${e.detail}`.trim());
+    for (const k of r.keys) need(k, `${base}/file`);
+  });
+  objs(t.data).forEach((dc, i) => {
+    const base = `trusted/data/${i}`;
+    for (const k of ["label", "what", "on_delete"]) need(dc[k] as string, `${base}/${k}`);
+    for (const k of ["count", "examples", "groups"]) {
+      const name = dc[k];
+      if (typeof name !== "string") continue;
+      const st = readStatement(files, name);
+      if (!st || st.mode !== "read") push(CODES.badData, `${base}/${k}`, name);
+    }
+    const tables = strs(dc.tables);
+    const covered = new Set<string>();
+    strs(dc.delete).forEach((name, j) => {
+      const path = `${base}/delete/${j}`;
+      const names = "groups" in dc ? [name, `${name}_group`] : [name];
+      names.forEach((sn, n) => {
+        const st = readStatement(files, sn);
+        if (
+          !st ||
+          st.mode !== "write" ||
+          !hasScope(st, "", "inventory") ||
+          st.tables.length !== 1 ||
+          !tables.includes(st.tables[0] as string) ||
+          pagedDelete(st.text, n === 1) !== st.tables[0]
+        ) {
+          push(CODES.badData, path, sn);
+          return;
+        }
+        covered.add(st.tables[0] as string);
+      });
+    });
+    for (const tb of tables) if (!covered.has(tb)) push(CODES.badData, `${base}/tables`, tb);
+  });
+  if (typeOf(t.catchup) === "object") {
+    const c = t.catchup as Obj;
+    for (const stage of Object.keys(c).sort(byCodeUnits)) {
+      const name = c[stage] as string;
+      const st = readStatement(files, name);
+      if (!st || st.mode !== "read") push(CODES.invalid, `trusted/catchup/${stage}`, name);
+    }
+  }
   return errs;
 }
