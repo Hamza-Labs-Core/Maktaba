@@ -723,7 +723,7 @@ export function checkScreen(raw: Uint8Array | string, ctx: ScreenContext): { key
   if (bytes.length > MAX_SCREEN_BYTES) return { keys: [], errors: [bad("", "size")] };
   let doc: Obj;
   try {
-    doc = fromJson(JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes))) as Obj;
+    doc = fromJson(JSON.parse(new TextDecoder("utf-8", { fatal: true, ignoreBOM: false }).decode(bytes))) as Obj;
   } catch {
     return { keys: [], errors: [bad("", "not JSON")] };
   }
