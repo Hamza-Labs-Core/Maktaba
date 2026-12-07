@@ -66,7 +66,11 @@ const clock = (ms: number) => {
   return h ? `${h}:${mm}:${ss}` : `${mm}:${ss}`;
 };
 
-function Block({ b, subject }: { b: PanelBlock; subject: PanelSubject }) {
+/**
+ * One panel block. A plugin screen's kv, badges and text blocks are drawn with it too
+ * (Epic 62 story 62.04), with no subject: markers then show nothing.
+ */
+export function PanelBlockView({ b, subject }: { b: PanelBlock; subject?: PanelSubject }) {
   const label = b.label ? <h4 dir="auto">{plain(b.label, 100)}</h4> : null;
   switch (b.type) {
     case "kv":
@@ -163,7 +167,7 @@ function Block({ b, subject }: { b: PanelBlock; subject: PanelSubject }) {
       );
     }
     case "markers":
-      if (subject.kind !== "video") return null;
+      if (subject?.kind !== "video") return null;
       return (
         <div className="mkt-ppanel__block">
           {label}
@@ -232,7 +236,7 @@ export function PluginPanel({ panel, subject }: { panel: PanelView; subject: Pan
         )}
       </header>
       {panel.blocks.map((b, i) => (
-        <Block key={i} b={b} subject={subject} />
+        <PanelBlockView key={i} b={b} subject={subject} />
       ))}
     </section>
   );

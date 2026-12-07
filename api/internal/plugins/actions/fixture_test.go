@@ -88,6 +88,7 @@ func fixture(t testing.TB) *firstparty.FirstParty {
 	touch := host("video.touch", "test.touch", "actions/video.json", RoleReviewer)
 	touch.Undo = "video.touch"
 	return &firstparty.FirstParty{ID: pluginID, Version: "1.2.3", Digest: "d1", Strings: words,
+		Manifest: map[string]any{"name": "plugin.name"},
 		Trusted: firstparty.Trusted{Component: "review.words",
 			Screens: []firstparty.Screen{
 				{ID: "queue", Path: "/review", File: "ui/screens/queue.json", Role: RoleReviewer, Apps: []string{"web"}, DB: "any",

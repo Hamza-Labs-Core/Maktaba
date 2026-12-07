@@ -13,7 +13,15 @@ vi.mock("../lib/api", async () => {
   return { ...actual, api: { ...actual.api, get, post: vi.fn() } };
 });
 
-import { AppShell, MoreMenu } from "./AppShell";
+// Epic 62 story 62.04: the plugin screens this person may open (none unless a test says)
+const screens = vi.hoisted(() => ({ value: [] as import("./PluginScreen/types").ScreenEntry[] }));
+vi.mock("./PluginScreen/screens", async (orig) => ({
+  ...(await orig<typeof import("./PluginScreen/screens")>()),
+  usePluginScreens: () => screens.value,
+}));
+
+import { AppShell, MoreMenu, withPluginScreens } from "./AppShell";
+import { ENTRY } from "../test/fixtures/pluginScreen";
 import { AuthProvider } from "../lib/auth";
 import { I18nProvider } from "../lib/i18n";
 import { ShortcutProvider } from "../lib/keyboard/shortcuts";
@@ -98,6 +106,41 @@ describe("AppShell admin navigation", () => {
     expect(changes).toHaveAttribute("aria-current", "page");
     const liveTv = screen.getByRole("link", { name: en["nav.admin.liveTv"] });
     expect(liveTv).not.toHaveAttribute("aria-current");
+  });
+});
+
+describe("AppShell plugin screens (story 62.04)", () => {
+  const core = [
+    { to: "/review", key: "nav.admin.review", icon: "✓" },
+    { to: "/admin/users", key: "nav.admin.users", icon: "U" },
+  ];
+  it("puts a plugin's entry in place of the core page it replaces, others after", () => {
+    const extra = {
+      ...ENTRY,
+      id: "rules",
+      path: "/review/rules",
+      nav: { ...ENTRY.nav!, text: "Rules", icon: "rule" },
+    };
+    const studio = { ...ENTRY, id: "studio", path: "/review/studio/:videoId" };
+    const out = withPluginScreens(core, [ENTRY, extra, studio]);
+    expect(out.map((i) => i.to)).toEqual(["/review", "/admin/users", "/review/rules"]);
+    expect(out[0]).toEqual({ to: "/review", key: "screen.queue.nav", icon: "✓", text: "Review" });
+    expect(out[2]!.icon).toBe("⚖");
+  });
+
+  it("shows a reviewer who is no admin the Manage group with the plugin's screen", async () => {
+    screens.value = [ENTRY];
+    try {
+      get.mockResolvedValue({
+        user: { id: "u2", username: "rev", is_admin: false, roles: [], rights: ["review"] },
+      });
+      renderShell();
+      const link = await screen.findAllByRole("link", { name: /Review/ });
+      expect(link.some((l) => l.getAttribute("href") === "/review")).toBe(true);
+      expect(screen.queryByRole("link", { name: en["nav.admin.extensions"] })).toBeNull();
+    } finally {
+      screens.value = [];
+    }
   });
 });
 

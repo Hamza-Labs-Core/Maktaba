@@ -46,6 +46,32 @@ describe("core routes (shared/plugins/core-routes.json)", () => {
     expect(routes.every((p) => p.startsWith("/"))).toBe(true);
   });
 
+  it("lets a plugin screen take each path screen-routes.json says it may replace (story 62.04)", () => {
+    const allowed = (
+      JSON.parse(readFileSync("../shared/plugins/screen-routes.json", "utf8")) as Record<
+        string,
+        { replaces_core?: string[] }
+      >
+    )["tv.maktaba.review"]!.replaces_core!;
+    const wrapped = new Map<string, string>();
+    const walk = (node: ReactNode) =>
+      Children.forEach(node, (child) => {
+        if (!isValidElement(child)) return;
+        const props = (
+          child as ReactElement<{ path?: string; element?: ReactNode; children?: ReactNode }>
+        ).props;
+        const el = props.element;
+        if (typeof props.path === "string" && isValidElement(el)) {
+          const inner = (el as ReactElement<{ path?: unknown }>).props.path;
+          if (typeof inner === "string") wrapped.set(props.path, inner);
+        }
+        if (props.children) walk(props.children);
+      });
+    walk(serverRoutes());
+    expect([...wrapped.keys()].sort()).toEqual([...allowed].sort());
+    for (const [path, inner] of wrapped) expect(inner, path).toBe(path);
+  });
+
   it("is the committed export", () => {
     const want = document(routes);
     if (env?.UPDATE_CORE_ROUTES === "1") writeFileSync(out, want);

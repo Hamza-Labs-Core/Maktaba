@@ -12652,6 +12652,10 @@
                             "type": "string",
                             "description": "The plugin's id."
                           },
+                          "name": {
+                            "type": "string",
+                            "description": "The plugin's name in the person's language (its id when it has none)."
+                          },
                           "id": {
                             "type": "string",
                             "description": "The screen's id within the plugin."
@@ -12771,6 +12775,10 @@
                       "type": "string",
                       "description": "The plugin's id."
                     },
+                    "name": {
+                      "type": "string",
+                      "description": "The plugin's name in the person's language (its id when it has none)."
+                    },
                     "id": {
                       "type": "string",
                       "description": "The screen's id."
@@ -12822,6 +12830,22 @@
                         "type": "string"
                       },
                       "description": "The plugin's strings the screen uses, by key."
+                    },
+                    "actions": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                          "undo": {
+                            "type": "string"
+                          },
+                          "confirm": {
+                            "type": "string"
+                          }
+                        }
+                      },
+                      "description": "What the app needs of the actions the screen calls (with `fix.preview` and `fix.start` when it has a Fix everywhere button), by name: `undo`, the action an answer's `undo_args` go to, and `confirm`, the key of the question asked before it runs. An action with neither is left out."
                     }
                   }
                 }

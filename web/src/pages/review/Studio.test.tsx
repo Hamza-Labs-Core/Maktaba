@@ -137,3 +137,17 @@ describe("ReviewStudio", () => {
     expect(m.undoEvalItem).toHaveBeenCalledWith("es1", "i1");
   });
 });
+
+describe("the Studio's clip player (moved to the clip_player block, story 62.04)", () => {
+  it("keeps its rates, loop and nudges, the nudges left to right", async () => {
+    m.evalItems.mockResolvedValue({ items: [item("i1", 0, "قال الشيخ رحمه الله")] });
+    const { container } = mount("/review/eval/es1");
+    await screen.findByLabelText("Segment text");
+    const nudge = await screen.findByRole("group", { name: /Move in the clip/ });
+    expect(nudge.getAttribute("dir")).toBe("ltr");
+    expect(container.querySelector(".mkt-review-player button[aria-pressed]")).not.toBeNull();
+    expect(container.querySelectorAll(".mkt-review-player > button").length).toBeGreaterThanOrEqual(
+      5
+    );
+  });
+});

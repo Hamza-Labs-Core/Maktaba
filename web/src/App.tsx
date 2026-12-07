@@ -55,7 +55,7 @@ import { NotFound } from "./pages/NotFound";
 import { Pair } from "./pages/Pair";
 import { HelpIndex, HelpTopic } from "./help/Help";
 import { IS_REMOTE, SERVER_PAGES } from "./lib/edition";
-import { serverRoutes } from "./serverRoutes";
+import { PluginScreenOrNotFound, serverRoutes } from "./serverRoutes";
 import { RemoteHome } from "./pages/RemoteHome";
 import { ParentalProvider } from "./lib/parental";
 import { Family } from "./pages/Parental/Family";
@@ -215,7 +215,11 @@ export function App() {
                                 <Route path="/family/:userId/time" element={<TimeRulesPage />} />
                                 <Route path="/parental/review" element={<TierReview />} />
                                 {SERVER_PAGES && serverRoutes()}
-                                <Route path="*" element={<NotFound />} />
+                                {/* Epic 62 story 62.04: a plugin's screen, else the 404 */}
+                                <Route
+                                  path="*"
+                                  element={SERVER_PAGES ? <PluginScreenOrNotFound /> : <NotFound />}
+                                />
                               </Route>
                             </Routes>
                           </ShortcutProvider>

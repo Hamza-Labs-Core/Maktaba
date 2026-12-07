@@ -252,6 +252,55 @@ target the plugin, `actor_source` `screen`. Its payload holds the action's name,
 it touched and its counts, never a text the person typed. The body is at most 64 KiB, an
 answer at most 1 MiB, and a person may run 20 actions a second (40 at once), then `429`.
 
+### How the web app draws a screen
+
+The web app draws a screen itself, from its document, in `web/src/components/PluginScreen`.
+A plugin ships no code to the browser. The screen's answer also carries `name` (the plugin's
+name in the person's language) and `actions`: for each action the screen calls that has an
+`undo` or a `confirm`, those two names. When the screen has a Fix everywhere button, `actions`
+also lists `fix.preview` and `fix.start`.
+
+- **Where it opens.** A screen at a path a core page uses (`replaces_core` in
+  `shared/plugins/screen-routes.json`) takes that page's place while the plugin is on. When
+  the plugin is off, the core page shows. A screen at a new path opens there. When its plugin
+  is off, an admin sees "{name} is off." with a link to Settings → Components, and anyone
+  else sees the app's 404. A screen with a `nav` entry joins the Manage menu, in place of the
+  core entry with the same path. A reviewer who is not an admin sees the Manage menu with
+  only these entries.
+- **Values are text.** A value from a source or an answer is shown as plain text, never as
+  HTML. A link opens only on this home. A clip is played only from a path on this home. A
+  download is followed only from the plugin's own download route. A lint rule keeps
+  `dangerouslySetInnerHTML` and `innerHTML` out of the renderer.
+- **Bindings.** An argument is `$param.x`, `$filter.x`, `$sel.<block>.<field>`,
+  `$sel.<line>.changed`, `$checked.<block>`, `$value.<block>`, `$row.<field>` or
+  `$result.<field>`, with at most three names after the root. Any other string is a literal,
+  and the app never evaluates it. An argument whose value is absent is left out of the call.
+- **Paging.** A source with `page: "cursor"` is asked for its next page with a `cursor`
+  argument. The app takes the cursor from the answer's `next` or `cursor`, else from the last
+  row's `cursor` or `id`.
+- **After an action.** `then: "next"` takes the item off the queue and moves to the next one.
+  `refresh` reads the sources again; it is the default. `stay` changes nothing, `download`
+  follows the file, and `navigate:<screen>` opens another screen. An action with an `undo`
+  that answers `undo_args` goes on the plugin's undo stack, and U, Ctrl+Z or the toast's
+  Undo button runs the undo action. An action with a `confirm` asks first.
+- **A correction.** A `transcript_line` shows what the person changed in the line, word by
+  word, as "before → after" spans in code points. The Fix everywhere button opens a dialog
+  that previews the matches per library with `fix.preview` ("at least" while the count is
+  incomplete), with three example lines and their clips. The dialog offers the matching
+  mode, `exact` or `folded`, and the switch "Also fix future transcripts". A future fix from
+  an exact run is applied automatically. A future fix from a folded run is only suggested in
+  review. For an admin, the dialog also offers the libraries (this one, all, or some) and the
+  scope of the future rule. It starts the run with `fix.start`
+  `{before, after, match_mode, libraries, future: {on, scope}}`.
+- **Keys.** Shortcuts use the physical key (`KeyboardEvent.code`), so they work the same on
+  an Arabic layout. J and K (or ↓ and ↑) move, Space plays, Shift+Space plays slowly, R
+  replays, L loops, [ and ] nudge, E edits the line, 1 to 5 pick a candidate, X checks and P
+  plays a row, / searches, U undoes and ? lists the keys. A button's `key` runs it. In the
+  line, Enter runs the Enter button, Esc leaves the line and Alt+Space replays. A focused
+  button keeps Enter and Space.
+- **A refusal.** Each problem the actions API answers has its own words in English and
+  Arabic (`plugins.error.*`). `plugin_off` turns the open screen into its off state.
+
 ## Named statements
 
 A first-party plugin never runs SQL text. Its code keeps the pipeline's database interface

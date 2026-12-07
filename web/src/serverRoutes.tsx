@@ -102,6 +102,17 @@ const AdminErrorGroup = /* @__PURE__ */ page(
   "AdminErrorGroup"
 );
 const CloudDevices = /* @__PURE__ */ page(() => import("./pages/Cloud/Devices"), "CloudDevices");
+// Epic 62 story 62.04: plugin screens. A core page a plugin's screen may replace
+// (shared/plugins/screen-routes.json, replaces_core) is wrapped in ScreenOrCore, which shows
+// the screen while the home has plugin screens on and lists one at that path; the catch-all
+// (App.tsx) opens a plugin screen at any other path, else the 404.
+const ScreenOrCore = /* @__PURE__ */ lazy(() =>
+  import("./components/PluginScreen/PluginScreenRoute").then((m) => ({ default: m.ScreenOrCore }))
+);
+export const PluginScreenOrNotFound = /* @__PURE__ */ page(
+  () => import("./components/PluginScreen/PluginScreenRoute"),
+  "PluginScreenOrNotFound"
+);
 // Epic 50 story 50.26: who may watch the home's broadcast channels
 const BroadcastAccess = /* @__PURE__ */ page(
   () => import("./pages/Admin/BroadcastAccess"),
@@ -121,14 +132,70 @@ export function serverRoutes() {
       <Route path="/queue/libraries" element={<LibraryDashboard />} />
       <Route path="/queue/:stage" element={<QueueDetail />} />
       <Route path="/transcription" element={<Transcription />} />
-      <Route path="/review" element={<Review />} />
-      <Route path="/review/studio" element={<ReviewStudio />} />
-      <Route path="/review/studio/:videoId" element={<ReviewStudio />} />
-      <Route path="/review/eval/:setId" element={<ReviewStudio />} />
-      <Route path="/review/similar" element={<ReviewSimilar />} />
-      <Route path="/review/rules" element={<ReviewRules />} />
-      <Route path="/review/history" element={<ReviewHistory />} />
-      <Route path="/review/vocabulary" element={<Vocabulary />} />
+      <Route
+        path="/review"
+        element={
+          <ScreenOrCore path="/review">
+            <Review />
+          </ScreenOrCore>
+        }
+      />
+      <Route
+        path="/review/studio"
+        element={
+          <ScreenOrCore path="/review/studio">
+            <ReviewStudio />
+          </ScreenOrCore>
+        }
+      />
+      <Route
+        path="/review/studio/:videoId"
+        element={
+          <ScreenOrCore path="/review/studio/:videoId">
+            <ReviewStudio />
+          </ScreenOrCore>
+        }
+      />
+      <Route
+        path="/review/eval/:setId"
+        element={
+          <ScreenOrCore path="/review/eval/:setId">
+            <ReviewStudio />
+          </ScreenOrCore>
+        }
+      />
+      <Route
+        path="/review/similar"
+        element={
+          <ScreenOrCore path="/review/similar">
+            <ReviewSimilar />
+          </ScreenOrCore>
+        }
+      />
+      <Route
+        path="/review/rules"
+        element={
+          <ScreenOrCore path="/review/rules">
+            <ReviewRules />
+          </ScreenOrCore>
+        }
+      />
+      <Route
+        path="/review/history"
+        element={
+          <ScreenOrCore path="/review/history">
+            <ReviewHistory />
+          </ScreenOrCore>
+        }
+      />
+      <Route
+        path="/review/vocabulary"
+        element={
+          <ScreenOrCore path="/review/vocabulary">
+            <Vocabulary />
+          </ScreenOrCore>
+        }
+      />
       <Route path="/review/languages" element={<LanguagePacks />} />
       <Route path="/settings/*" element={<Settings />} />
       <Route path="/billing" element={<Navigate to="/settings/subscription" replace />} />

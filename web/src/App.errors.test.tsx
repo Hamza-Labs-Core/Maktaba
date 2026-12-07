@@ -37,6 +37,7 @@ vi.mock("./lib/i18n", async () => {
 import { App } from "./App";
 import { ApiError } from "./lib/api";
 import en from "./i18n/en.json";
+import { ENTRY, screenAnswer } from "./test/fixtures/pluginScreen";
 
 const amal = { id: "u1", username: "amal", is_admin: false };
 let home: () => Promise<unknown>;
@@ -109,6 +110,38 @@ describe("App error screens", () => {
     ).toBeInTheDocument();
     expect(screen.getByText(en["notFound.desc"])).toBeInTheDocument();
     expect(screen.getByRole("link", { name: en["error.goHome"] })).toHaveAttribute("href", "/");
+  });
+
+  it("an address no core page has opens the plugin screen the home lists there (story 62.04)", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) =>
+      String(input).includes("/api/capabilities")
+        ? new Response(JSON.stringify({ features: {}, plugin_screens: "on" }), {
+            headers: { "Content-Type": "application/json" },
+          })
+        : new Response("{}", { status: 404 })
+    );
+    const words = { ...ENTRY, id: "words", path: "/words/:lang" };
+    const base = get.getMockImplementation()!;
+    get.mockImplementation((path: string) => {
+      if (path.startsWith("/api/plugin-screens")) return Promise.resolve({ screens: [words] });
+      if (path.startsWith("/api/plugins/")) {
+        expect(path).toContain("/screens/words?lang=en");
+        return Promise.resolve(
+          screenAnswer("en", {
+            screen: 1,
+            title: "screen.queue.title",
+            layout: "list",
+            blocks: [{ type: "notice", id: "n", text: "notice.keys" }],
+          })
+        );
+      }
+      return base(path);
+    });
+    open("/words/ar");
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Review queue" }, { timeout: 3000 })
+    ).toBeInTheDocument();
+    expect(screen.getByRole("note")).toHaveTextContent("Press ? for the keys.");
   });
 
   it("a failed load shows the error state with Try again, which loads again", async () => {

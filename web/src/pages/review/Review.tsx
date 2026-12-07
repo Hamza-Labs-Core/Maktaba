@@ -22,7 +22,7 @@ import {
   type FlagDetail,
   type ResolveResult,
 } from "../../lib/reviewApi";
-import { ClipPlayer, type ClipControls } from "./ClipPlayer";
+import { ClipPlayer, type ClipControls } from "../../components/PluginScreen/blocks/ClipPlayer";
 import { WordPanel } from "./WordPanel";
 import { Shortcuts } from "./Shortcuts";
 import { keyAction } from "./keys";
