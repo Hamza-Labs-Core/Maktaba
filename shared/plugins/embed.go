@@ -97,3 +97,10 @@ var HostOps []byte
 //
 //go:embed core-routes.json
 var CoreRoutes []byte
+
+// WriteRevertible is write_revertible.sql: whether a plugin's attributed write w is still
+// revertible (its target holds the plugin's value) or was changed since (Epic 62 story
+// 62.06 §2). One Postgres boolean expression over the alias w.
+//
+//go:embed write_revertible.sql
+var WriteRevertible string

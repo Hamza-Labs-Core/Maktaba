@@ -12525,6 +12525,87 @@
         "operationId": "putPluginIsolation"
       }
     },
+    "/plugins/data-kept": {
+      "get": {
+        "tags": [
+          "Plugins"
+        ],
+        "summary": "List the removed plugins that left data",
+        "description": "Admins only. The plugins that are removed and still have data: stored data, files, suggestions, writes, health, action records, settings or grants. Removing a plugin never deletes its data; each one's data page (`/settings/plugins/{id}/data`) shows it and deletes it item by item.",
+        "x-maktaba-role": "admin",
+        "parameters": [
+          {
+            "name": "lang",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "en",
+                "ar"
+              ]
+            },
+            "description": "The language of the plugins' names."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The removed plugins with data, by id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "plugins"
+                  ],
+                  "properties": {
+                    "plugins": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "label"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "label": {
+                            "type": "string",
+                            "description": "The plugin's name, or its id when its name is not known."
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "Only an admin can do this.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "default": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        },
+        "operationId": "listPluginsDataKept"
+      }
+    },
     "/plugins/{id}/install": {
       "post": {
         "tags": [
@@ -13210,7 +13291,7 @@
           "Plugins"
         ],
         "summary": "Show a plugin's data",
-        "description": "Admins only. What the plugin keeps, per category: its tables with their estimated rows and size (about, never counted on demand), up to 5 examples and its groups, and its action records. Works with the plugin on, off or removed.",
+        "description": "Admins only. What the plugin keeps, per category: its declared tables with their estimated rows and size (about, never counted on demand), up to 5 examples and its groups; and the categories every plugin has, a third-party plugin's included: stored data by subject kind and key, its files and their bytes, its suggestions, its writes (still revertible, changed since, undone), its health and activity, its action records, its settings one by one with their values, and its grants. Works with the plugin on, off or removed.",
         "x-maktaba-role": "admin",
         "parameters": [
           {
@@ -13377,15 +13458,41 @@
                     },
                     "builtin": {
                       "type": "array",
-                      "description": "The categories every plugin has: its action records.",
+                      "description": "The categories every plugin has, in this order: `stored_data`, `files`, `suggestions`, `writes`, `health`, `action_records`, `settings`, `grants`. Each is counted (at most 100000 rows, `more` past that).",
                       "items": {
                         "type": "object",
+                        "required": [
+                          "id",
+                          "rows",
+                          "parts",
+                          "groups",
+                          "examples",
+                          "deletable"
+                        ],
                         "properties": {
                           "id": {
-                            "type": "string"
+                            "type": "string",
+                            "enum": [
+                              "stored_data",
+                              "files",
+                              "suggestions",
+                              "writes",
+                              "health",
+                              "action_records",
+                              "settings",
+                              "grants"
+                            ]
                           },
                           "rows": {
                             "type": "integer"
+                          },
+                          "bytes": {
+                            "type": "integer",
+                            "description": "The bytes the stored data or the files take."
+                          },
+                          "more": {
+                            "type": "boolean",
+                            "description": "More rows than were counted: the deletion's exact count says how many."
                           },
                           "oldest": {
                             "type": [
@@ -13400,6 +13507,168 @@
                               "null"
                             ],
                             "format": "date-time"
+                          },
+                          "parts": {
+                            "type": "array",
+                            "description": "The breakdown: stored data by subject kind, files by kind, suggestions by status, writes by target (each split by state), health by table, settings by section.",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "name": {
+                                  "type": "string"
+                                },
+                                "rows": {
+                                  "type": "integer"
+                                },
+                                "bytes": {
+                                  "type": "integer"
+                                },
+                                "revertible": {
+                                  "type": "integer"
+                                },
+                                "changed": {
+                                  "type": "integer"
+                                },
+                                "undone": {
+                                  "type": "integer"
+                                }
+                              }
+                            }
+                          },
+                          "groups": {
+                            "type": "array",
+                            "description": "What a deletion may name on its own: `kind:<kind>` and `key:<kind>:<key>` (stored data), `unused` (files no row uses), `open` and `decided` (suggestions), `undone` and `changed` (writes).",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "group": {
+                                  "type": "string"
+                                },
+                                "label": {
+                                  "type": "string"
+                                },
+                                "rows": {
+                                  "type": "integer"
+                                },
+                                "bytes": {
+                                  "type": "integer"
+                                }
+                              }
+                            }
+                          },
+                          "examples": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "title": {
+                                  "type": "string"
+                                },
+                                "detail": {
+                                  "type": "string"
+                                },
+                                "at": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                }
+                              }
+                            }
+                          },
+                          "deletable": {
+                            "type": "boolean",
+                            "description": "Whether a deletion may name the whole category now."
+                          },
+                          "note": {
+                            "type": "string",
+                            "enum": [
+                              "installed",
+                              "revertible_only",
+                              "all_used"
+                            ],
+                            "description": "Why the category cannot be deleted now: `installed` (the grants of a plugin still installed), `revertible_only` (only writes that can be undone, which Undo its changes handles), `all_used` (every file is one a live row uses)."
+                          },
+                          "writes": {
+                            "type": "object",
+                            "description": "The plugin's writes by state: `revertible` (the value is still the plugin's), `changed` (someone changed it since), `undone`.",
+                            "properties": {
+                              "revertible": {
+                                "type": "integer"
+                              },
+                              "changed": {
+                                "type": "integer"
+                              },
+                              "undone": {
+                                "type": "integer"
+                              }
+                            }
+                          },
+                          "settings": {
+                            "type": "array",
+                            "description": "The plugin's settings one by one, with their current values. Resetting the category resets only the plugin's declared sections.",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "section": {
+                                  "type": "string"
+                                },
+                                "key": {
+                                  "type": "string"
+                                },
+                                "name": {
+                                  "type": "string"
+                                },
+                                "value": {}
+                              }
+                            }
+                          },
+                          "grants": {
+                            "type": "object",
+                            "properties": {
+                              "capabilities": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "libraries": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "all_libraries": {
+                                "type": "boolean"
+                              }
+                            }
+                          },
+                          "used_files": {
+                            "type": "array",
+                            "description": "Files a live row uses (a poster, a subtitle not deleted), each with the write that made it: such a file goes only with undoing that write.",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "path": {
+                                  "type": "string"
+                                },
+                                "kind": {
+                                  "type": "string"
+                                },
+                                "bytes": {
+                                  "type": "integer"
+                                },
+                                "write": {
+                                  "type": "integer"
+                                },
+                                "target": {
+                                  "type": "string"
+                                },
+                                "subject": {
+                                  "type": "string"
+                                }
+                              }
+                            }
                           }
                         }
                       }
@@ -13541,7 +13810,7 @@
             }
           },
           "422": {
-            "description": "`plugin_action_invalid`: no items, an unknown category, or a group the category does not have.",
+            "description": "`plugin_action_invalid`: no items, an unknown category, a group the category does not have, or the grants of a plugin still installed.",
             "content": {
               "application/problem+json": {
                 "schema": {

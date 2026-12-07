@@ -60,6 +60,16 @@ func toy() *firstparty.FirstParty {
 	}
 }
 
+// sqliteLibrary are the few home tables the built-in categories read, as small as they can
+// be (the plugin migrations' SQLite twins add the plugin tables after them).
+const sqliteLibrary = `
+CREATE TABLE worker_pools (pool TEXT PRIMARY KEY, label TEXT, scope TEXT, size INTEGER, default_size INTEGER);
+CREATE TABLE app_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TEXT);
+CREATE TABLE components (id TEXT PRIMARY KEY, want TEXT NOT NULL);
+CREATE TABLE videos (id TEXT PRIMARY KEY, poster_path TEXT, description TEXT, metadata TEXT);
+CREATE TABLE subtitle_files (id TEXT PRIMARY KEY, video_id TEXT NOT NULL, path TEXT NOT NULL, deleted_at TEXT);
+`
+
 const toyTables = `
 CREATE TABLE toy_sets (id TEXT PRIMARY KEY, name TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT '2026-12-01T00:00:00Z');
 CREATE TABLE toy_items (id TEXT PRIMARY KEY, set_id TEXT NOT NULL REFERENCES toy_sets(id) ON DELETE CASCADE);
@@ -107,6 +117,12 @@ func sqliteDB(t testing.TB) *sql.DB {
 		}
 		stmts = append(stmts, s)
 	}
+	// the plugin tables the built-in categories read (story 62.06)
+	stmts = append(stmts, sqliteLibrary)
+	for _, m := range []string{"0194_plugins_api", "0195_plugins_lifecycle", "0197_plugins_compute", "0199_plugins_lineage"} {
+		stmts = append(stmts, migration(t, m+".sqlite.sql")...)
+	}
+	stmts = append(stmts, `ALTER TABLE plugin_installs ADD COLUMN data_version INTEGER`)
 	stmts = append(stmts, toyTables)
 	for _, s := range stmts {
 		if _, err := db.Exec(s); err != nil {
@@ -247,7 +263,7 @@ func TestTheInventoryIsEstimatedWithExamplesAndGroups(t *testing.T) {
 			if len(ex) != 2 || ex[0].(map[string]any)["title"] != "ar-eval-v1" || sets["examples_complete"] != true {
 				t.Errorf("examples = %v complete %v", ex, sets["examples_complete"])
 			}
-			b := out["builtin"].([]any)[0].(map[string]any)
+			b := builtinOf(out, ActionRecords)
 			if b["id"] != ActionRecords || b["rows"] != float64(2) || b["oldest"] == nil {
 				t.Errorf("action records = %v", b)
 			}
@@ -400,11 +416,6 @@ func TestTheStateOfAPlugin(t *testing.T) {
 	for name, db := range backends(t) {
 		t.Run(name, func(t *testing.T) {
 			w := newWorld(t, db)
-			if name == "sqlite" {
-				if _, err := db.Exec(`CREATE TABLE components (id TEXT PRIMARY KEY, want TEXT NOT NULL)`); err != nil {
-					t.Fatal(err)
-				}
-			}
 			if _, err := db.Exec(`INSERT INTO components (id, want, updated_by) VALUES ('toy.data', 'absent', 'test')`); err != nil {
 				if _, err := db.Exec(`INSERT INTO components (id, want) VALUES ('toy.data', 'absent')`); err != nil {
 					t.Fatal(err)
@@ -415,7 +426,7 @@ func TestTheStateOfAPlugin(t *testing.T) {
 				t.Errorf("a removed plugin = %v", out)
 			}
 			_, out = w.do(t, "admin", "GET", "/api/plugins/vendor.thirdparty/data", nil)
-			if out["state"] != "absent" || len(out["categories"].([]any)) != 0 || len(out["builtin"].([]any)) != 1 {
+			if out["state"] != "absent" || len(out["categories"].([]any)) != 0 || len(out["builtin"].([]any)) != len(BuiltinOrder) {
 				t.Errorf("another plugin = %v", out)
 			}
 		})

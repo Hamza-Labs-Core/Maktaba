@@ -139,3 +139,144 @@ test("an admin deletes one eval set of two and the other is untouched", async ({
   await expect(after.getByRole("checkbox", { name: "ar-eval-v1" })).toHaveCount(0);
   expect(w.sets).toEqual([{ group: "g2", label: "ar-eval-v2", items: 7 }]);
 });
+
+// Story 62.06: a third-party plugin. Its page lists what it changed, split by what can still be
+// undone, and Undo its changes posts every write; removing it deletes nothing and says where its
+// data is.
+const TP = "dev.example.tagger";
+
+const tagger = {
+  id: TP,
+  component: `plugin.${TP}`,
+  version: "1.0.0",
+  digest: "d",
+  names: { name: { en: "Tagger", ar: "الواسم" }, summary: { en: "Adds tags.", ar: "" } },
+  review_level: "none",
+  rating: 4,
+  installed_at: "2026-11-06T10:00:00Z",
+  want: "enabled",
+  generation: 3,
+  phase: "running",
+  grants: { capabilities: [], libraries: [], all_libraries: false, generation: 1 },
+  required: [],
+  optional: [],
+  health: { tripped: false, jobs_done: 12, jobs_failed: 0, recent: [] },
+  publisher: { id: "", verified: false },
+  source: "file",
+  manifest: { maktaba: ">=0.3.0" },
+  stages: [],
+  writes: 40,
+  writes_revertible: 33,
+  writes_changed: 7,
+  data_rows: 0,
+  data_bytes: 0,
+  data_mb: 50,
+};
+
+async function openThird(page: Page, at: string) {
+  const posts: { path: string; body: unknown }[] = [];
+  const deletes: string[] = [];
+  let reverted = false;
+  await page.addInitScript(() => localStorage.setItem("mkt:locale", "en"));
+  await page.route("**/api/**", async (route) => {
+    const req = route.request();
+    const url = new URL(req.url());
+    const path = url.pathname;
+    if (path === "/api/auth/me")
+      return route.fulfill({ json: { user: { id: "u1", username: "admin", is_admin: true } } });
+    if (path === "/api/capabilities") return route.fulfill({ json: { features: {} } });
+    if (path === `/api/plugins/${TP}/data`)
+      return route.fulfill({
+        json: {
+          plugin: TP,
+          state: "enabled",
+          label: "Tagger",
+          categories: [],
+          builtin: [
+            {
+              id: "writes",
+              rows: 40,
+              oldest: null,
+              newest: null,
+              writes: reverted
+                ? { revertible: 0, changed: 7, undone: 33 }
+                : { revertible: 33, changed: 7, undone: 0 },
+              parts: [{ name: "video_tags", rows: 40 }],
+              groups: [{ group: "changed", label: "", rows: 7 }],
+              deletable: true,
+            },
+            {
+              id: "settings",
+              rows: 1,
+              oldest: null,
+              newest: null,
+              settings: [{ section: "tagger", key: "mode", name: "mode", value: "fast" }],
+              deletable: true,
+            },
+          ],
+        },
+      });
+    if (path === `/api/plugins/${TP}/data/deletions`)
+      return route.fulfill({ json: { deletions: [] } });
+    if (path === `/api/plugins/${TP}/writes/revert` && req.method() === "POST") {
+      posts.push({ path, body: req.postDataJSON() });
+      reverted = true;
+      return route.fulfill({ json: { reverted: 33 } });
+    }
+    if (path === "/api/plugins" && req.method() === "GET")
+      return route.fulfill({ json: { plugins: [tagger], policy: { allow_unreviewed: false } } });
+    if (path === `/api/plugins/${TP}` && req.method() === "GET")
+      return route.fulfill({ json: tagger });
+    if (path === `/api/plugins/${TP}` && req.method() === "DELETE") {
+      deletes.push(url.search);
+      return route.fulfill({ json: { id: TP, data_page: `/settings/plugins/${TP}/data` } });
+    }
+    if (path === "/api/plugins/data-kept") return route.fulfill({ json: { plugins: [] } });
+    if (path.startsWith(`/api/plugins/${TP}/writes`))
+      return route.fulfill({ json: { writes: [] } });
+    if (path === `/api/plugins/${TP}/settings`)
+      return route.fulfill({ json: { schema: null, values: {}, strings: {} } });
+    return route.fulfill({ status: 404, json: { title: "not found", status: 404 } });
+  });
+  await page.route("**/stream/**", (route) => route.fulfill({ status: 404, body: "" }));
+  await page.goto(at);
+  return { posts, deletes };
+}
+
+test("a third-party plugin's changes: 33 can be undone, 7 changed since, Undo posts all", async ({
+  page,
+}) => {
+  const w = await openThird(page, `/settings/plugins/${TP}/data`);
+  const card = page.getByTestId("data-builtin-writes");
+  await expect(card.getByTestId("writes-revertible")).toHaveText("33 changes can still be undone");
+  await expect(card.getByTestId("writes-changed")).toHaveText("7 changed since by someone else");
+  await expect(page.getByTestId("builtin-settings")).toContainText("tagger.mode: fast");
+  await card.getByTestId("writes-undo").click();
+  await expect(card.getByRole("status")).toHaveText("33 changes undone");
+  expect(w.posts).toEqual([{ path: `/api/plugins/${TP}/writes/revert`, body: { all: true } }]);
+  // what was undone is now counted as undone, and nothing is left to undo
+  await expect(card.getByTestId("writes-undone")).toHaveText("33 changes undone");
+  await expect(card.getByTestId("writes-undo")).toBeDisabled();
+});
+
+test("removing a third-party plugin deletes nothing and links to its Data page", async ({
+  page,
+}) => {
+  const w = await openThird(page, `/settings/plugins/${TP}`);
+  const remove = page.getByRole("button", { name: "Remove", exact: true });
+  await expect(remove).toBeVisible();
+  await expect(page.getByRole("button", { name: /clear what it wrote/i })).toHaveCount(0);
+  await remove.click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByTestId("remove-keeps")).toContainText(
+    "Its data, what it changed and its settings stay. You can see and delete them, item by item, on its Data page."
+  );
+  await expect(dialog.getByTestId("remove-data-link")).toHaveAttribute(
+    "href",
+    `/settings/plugins/${TP}/data`
+  );
+  await dialog.getByRole("button", { name: "Remove", exact: true }).click();
+  await expect(page).toHaveURL(/\/settings\/plugins$/);
+  // no purge flag rides along
+  expect(w.deletes).toEqual([""]);
+});

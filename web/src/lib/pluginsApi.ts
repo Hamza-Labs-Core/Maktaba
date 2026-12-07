@@ -230,6 +230,9 @@ export interface PluginDetail extends Plugin {
   manifest: Record<string, unknown>;
   stages: PluginStage[];
   writes: number;
+  /** story 62.06: the writes an undo reverts, and those someone changed since */
+  writes_revertible?: number;
+  writes_changed?: number;
   data_rows: number;
   data_bytes: number;
   data_mb: number;
@@ -267,6 +270,8 @@ export interface PluginWrite {
   after: unknown;
   at: string;
   reverted_at?: string;
+  /** story 62.06: revertible, changed (since, by someone else) or undone */
+  state?: "revertible" | "changed" | "undone";
 }
 
 export interface SettingProperty {
@@ -453,17 +458,20 @@ export const pluginsApi = {
   disable: (id: string) => api.post<PluginDetail>(`/api/plugins/${enc(id)}/disable`),
   start: (id: string) => api.post<PluginDetail>(`/api/plugins/${enc(id)}/start`),
   stop: (id: string) => api.post<PluginDetail>(`/api/plugins/${enc(id)}/stop`),
-  rollback: (id: string, clearData: boolean) =>
-    api.post<PluginDetail>(
-      `/api/plugins/${enc(id)}/rollback${clearData ? "?clear_data=true" : ""}`
-    ),
-  remove: (id: string, purge: boolean) =>
+  /** to the kept version; clear is the confirm of a preview of its stored data (story
+   * 62.06), for a kept version that cannot read the data */
+  rollback: (id: string, clear?: { deletion_id: string; token: string }) =>
+    clear
+      ? api.post<PluginDetail>(`/api/plugins/${enc(id)}/rollback?clear_data=true`, clear)
+      : api.post<PluginDetail>(`/api/plugins/${enc(id)}/rollback`),
+  /** removes it; its data stays (story 62.06: no route deletes on removal) */
+  remove: (id: string) =>
     api.delete<{
       id: string;
       queued_jobs_dropped?: number;
       queued_jobs_parked?: number;
-      writes_reverted?: number;
-    }>(`/api/plugins/${enc(id)}${purge ? "?purge=true" : ""}`),
+      data_page?: string;
+    }>(`/api/plugins/${enc(id)}`),
   /** a Maktaba plugin installed again from this release (story 54.46 §2) */
   installFromRelease: (id: string, enable: boolean) =>
     api.post<PluginDetail>(`/api/plugins/${enc(id)}/install`, { enable }),

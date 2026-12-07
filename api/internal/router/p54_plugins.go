@@ -238,7 +238,20 @@ func MountP54(r chi.Router, d P54Deps) *plugins.Server {
 		pluginDoor(d.DB, s.Statements, d.Capabilities, d.DataDir, logger).Mount(r)
 		// story 62.05: a plugin's declared data, estimated, counted on request and deleted in
 		// pages by the core stage plugin_data_delete (admins only; on, off or removed)
-		(&inventory.Service{DB: d.DB, Caps: d.Capabilities, Logger: logger}).Mount(r)
+		// story 62.06: and the built-in categories every plugin has, third-party ones too,
+		// installed or removed (its files are under the artifacts folder)
+		invSvc := &inventory.Service{DB: d.DB, Caps: d.Capabilities, Logger: logger,
+			Label: func(_ context.Context, id, lang string) string {
+				n := lc.Names("plugin." + id)["name"]
+				if n[lang] != "" {
+					return n[lang]
+				}
+				return n["en"]
+			}}
+		if d.DataDir != "" {
+			invSvc.ArtifactsDir = filepath.Join(d.DataDir, "plugins", "artifacts")
+		}
+		invSvc.Mount(r)
 	}
 	if d.Service != nil {
 		s.Service = d.Service

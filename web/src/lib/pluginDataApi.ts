@@ -38,11 +38,86 @@ export interface DataCategory {
   has_groups?: boolean;
 }
 
-export interface BuiltinCategory {
-  id: string; // "action_records"
+/** The built-in categories every plugin has, third-party ones too (story 62.06; README
+ * §6.4), in the page's order. */
+export const BUILTIN_IDS = [
+  "stored_data",
+  "files",
+  "suggestions",
+  "writes",
+  "health",
+  "action_records",
+  "settings",
+  "grants",
+] as const;
+export type BuiltinId = (typeof BUILTIN_IDS)[number];
+
+/** One line of a built-in category's breakdown: a subject kind, a status, a table, a file
+ * kind or a write's target (with its split by state). */
+export interface BuiltinPart {
+  name: string;
   rows: number;
+  bytes?: number | null;
+  revertible?: number | null;
+  changed?: number | null;
+  undone?: number | null;
+}
+
+/** A part of a built-in category a deletion may name alone. */
+export interface BuiltinGroup {
+  group: string;
+  label: string;
+  rows: number;
+  bytes?: number | null;
+}
+
+export interface WriteCounts {
+  revertible: number;
+  changed: number;
+  undone: number;
+}
+
+export interface PluginSetting {
+  section: string;
+  key: string;
+  name: string;
+  value: unknown;
+}
+
+export interface UsedFile {
+  path: string;
+  kind: string;
+  bytes: number;
+  write?: number | null;
+  target: string;
+  subject: string;
+}
+
+export interface BuiltinCategory {
+  id: string;
+  rows: number;
+  bytes?: number | null;
+  /** past the rows the page reads: the numbers are "at least" */
+  more?: boolean;
   oldest: string | null;
   newest: string | null;
+  parts?: BuiltinPart[] | null;
+  groups?: BuiltinGroup[] | null;
+  examples?: DataExample[] | null;
+  /** a deletion may name the whole category now (absent on older answers: when it has rows) */
+  deletable?: boolean;
+  /** why not: installed (grants), revertible_only (writes), all_used (files) */
+  note?: string;
+  writes?: WriteCounts | null;
+  settings?: PluginSetting[] | null;
+  grants?: { capabilities: string[]; libraries: string[]; all_libraries: boolean } | null;
+  used_files?: UsedFile[] | null;
+}
+
+/** A removed plugin that left data (Settings → Plugins, Removed, data kept). */
+export interface KeptPlugin {
+  id: string;
+  label: string;
 }
 
 export interface PluginData {
@@ -120,4 +195,10 @@ export const pluginDataApi = {
     api.post<Deletion>(`/api/plugins/${enc(id)}/data/deletions/${enc(did)}/confirm`, { token }),
   cancel: (id: string, did: string) =>
     api.post<Deletion>(`/api/plugins/${enc(id)}/data/deletions/${enc(did)}/cancel`),
+  /** story 62.06: the removed plugins that left data */
+  kept: (lang: string) =>
+    api.get<{ plugins: KeptPlugin[] }>(`/api/plugins/data-kept?lang=${enc(lang)}`),
+  /** Undo its changes: every write still as the plugin left it (never one changed since) */
+  undoAll: (id: string) =>
+    api.post<{ reverted: number }>(`/api/plugins/${enc(id)}/writes/revert`, { all: true }),
 };

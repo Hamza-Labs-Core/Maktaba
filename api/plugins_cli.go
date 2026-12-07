@@ -35,6 +35,7 @@ import (
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/components"
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/pgdsn"
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/plugins"
+	"github.com/Hamza-Labs-Core/Maktaba/api/internal/plugins/inventory"
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/version"
 	catalog "github.com/Hamza-Labs-Core/Maktaba/shared/components"
 	"github.com/Hamza-Labs-Core/Maktaba/shared/go/componentpack"
@@ -47,8 +48,8 @@ const pluginsUsage = `Usage:
                  [--grant <cap,...>] [--library <id,...> | --all-libraries] [--yes]
   maktaba-server plugins update <id> <file.mkplugin> [--name <its name>] [--yes]
   maktaba-server plugins enable|disable|start|stop <id> [--yes]
-  maktaba-server plugins rollback <id> [--clear-data] [--yes]
-  maktaba-server plugins remove <id> [--purge] [--yes]
+  maktaba-server plugins rollback <id> [--clear-data --deletion <id> --token <token>] [--yes]
+  maktaba-server plugins remove <id> [--yes]           its data stays: delete it on its data page
   maktaba-server plugins grants <id> [--grant <cap,...>] [--library <id,...> | --all-libraries] [--yes]
   maktaba-server plugins policy [--allow-unreviewed=on|off] [--yes]
   maktaba-server plugins dev <folder> [--keep]          install a folder as Development and reinstall it on
@@ -67,9 +68,8 @@ type pluginsOps interface {
 	SetGrants(ctx context.Context, id string, g plugins.GrantSet, actor components.Actor) (*plugins.GrantSet, error)
 	Policy(ctx context.Context) (plugins.Policy, error)
 	SetPolicy(ctx context.Context, p plugins.Policy, actor components.Actor) (plugins.Policy, error)
-	Rollback(ctx context.Context, id string, clearData bool, actor components.Actor) error
+	Rollback(ctx context.Context, id string, clear *inventory.ClearData, actor components.Actor) error
 	Apply(ctx context.Context, req components.Request, actor components.Actor) (components.Result, error)
-	Purge(ctx context.Context, id string, actor components.Actor) (int, error)
 }
 
 type pluginsDeps struct {
@@ -82,16 +82,6 @@ func (d pluginsDeps) Policy(ctx context.Context) (plugins.Policy, error) {
 
 func (d pluginsDeps) Apply(ctx context.Context, req components.Request, actor components.Actor) (components.Result, error) {
 	return d.Components.Apply(ctx, req, actor)
-}
-
-// Purge clears what the plugin left as the route's purge=true does: its settings, then its
-// data, artifacts and writes.
-func (d pluginsDeps) Purge(ctx context.Context, id string, actor components.Actor) (int, error) {
-	cid := catalog.PluginPrefix + id
-	if _, err := d.Components.ResetSettings(ctx, cid, actor); err != nil {
-		return 0, err
-	}
-	return d.Components.PurgePlugin(ctx, cid, actor)
 }
 
 type pluginsCLI struct {
@@ -112,7 +102,7 @@ type pluginsCLI struct {
 }
 
 // pluginsValueFlags are the plugins CLI's flags that take a value.
-var pluginsValueFlags = []string{"dsn", "name", "grant", "library", "allow-unreviewed"}
+var pluginsValueFlags = []string{"dsn", "name", "grant", "library", "allow-unreviewed", "deletion", "token"}
 
 // splitPluginsArgs separates the flags (--yes, --name=x, --name x) from the words.
 func splitPluginsArgs(argv []string) (map[string]bool, map[string]string, []string) {
@@ -295,15 +285,23 @@ func (c *pluginsCLI) run(ctx context.Context, flags map[string]bool, args []stri
 		if !need(2) {
 			return exitComponentsFailed
 		}
-		clearData := flags["clear-data"]
+		var clear *inventory.ClearData
 		what := fmt.Sprintf("Roll %s back to its kept version.", args[1])
-		if clearData {
-			what += " Its stored data is cleared; the tags, chapters and subtitles it wrote are kept."
+		if flags["clear-data"] {
+			// the confirm of a preview of its stored data (Epic 62 story 62.06 §4): the data
+			// page counts it and shows the deletion and its token
+			if c.values["deletion"] == "" || c.values["token"] == "" {
+				fmt.Fprintf(c.errOut, "plugins: %s: --clear-data needs --deletion <id> --token <token>, the confirm of a preview "+
+					"of its stored data: count it on its data page, %s\n", inventory.CodeToken, inventory.DataPage(args[1]))
+				return exitComponentsFailed
+			}
+			clear = &inventory.ClearData{DeletionID: c.values["deletion"], Token: c.values["token"]}
+			what += " Its stored data, as previewed, is cleared; the tags, chapters and subtitles it wrote are kept."
 		}
 		if code := c.confirm(yes, what); code != 0 {
 			return code
 		}
-		if err := c.ops.Rollback(ctx, args[1], clearData, c.actor()); err != nil {
+		if err := c.ops.Rollback(ctx, args[1], clear, c.actor()); err != nil {
 			return c.fail(err)
 		}
 		fmt.Fprintf(c.out, "%s: rolled back.\n", args[1])
@@ -450,28 +448,26 @@ func (c *pluginsCLI) switchTo(ctx context.Context, action, id string, yes bool) 
 	return 0
 }
 
+// remove removes a plugin and keeps everything it left. --purge is refused, as the route's
+// purge=true is (409 plugin_delete_itemised, Epic 62 story 62.06 §4): its data is seen and
+// deleted item by item on its data page, and nothing changes.
 func (c *pluginsCLI) remove(ctx context.Context, id string, purge, yes bool) int {
+	if purge {
+		fmt.Fprintf(c.errOut, "plugins: %s: removing %s never deletes its data: see and delete it item by item on its data page, %s\n",
+			inventory.CodeItemised, id, inventory.DataPage(id))
+		return exitComponentsFailed
+	}
 	if _, err := c.ops.Show(ctx, id); err != nil {
 		return c.fail(err)
 	}
-	what := "Remove " + id + ": its queued jobs are deleted; its data and settings are kept."
-	if purge {
-		what = "Remove " + id + " and clear what it left: its settings, its data, and the writes no one changed since."
-	}
+	what := "Remove " + id + ": its queued jobs are deleted; its data, what it changed and its settings stay " +
+		"(see and delete them item by item on its data page, " + inventory.DataPage(id) + ")."
 	if code := c.confirm(yes, what); code != 0 {
 		return code
 	}
 	if _, err := c.ops.Apply(ctx, components.Request{Changes: []components.Change{{ID: catalog.PluginPrefix + id,
 		Want: catalog.WantAbsent}}}, c.actor()); err != nil {
 		return c.fail(err)
-	}
-	if purge {
-		n, err := c.ops.Purge(ctx, id, c.actor())
-		if err != nil {
-			return c.fail(err)
-		}
-		fmt.Fprintf(c.out, "%s removed; %d writes reverted.\n", id, n)
-		return 0
 	}
 	fmt.Fprintf(c.out, "%s removed.\n", id)
 	return 0

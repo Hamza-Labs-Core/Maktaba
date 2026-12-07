@@ -16,6 +16,7 @@ import (
 
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/cluster/clustertest"
 	svc "github.com/Hamza-Labs-Core/Maktaba/api/internal/components"
+	"github.com/Hamza-Labs-Core/Maktaba/api/internal/plugins/inventory"
 	"github.com/Hamza-Labs-Core/Maktaba/shared/components"
 	"github.com/Hamza-Labs-Core/Maktaba/shared/components/store"
 	"github.com/Hamza-Labs-Core/Maktaba/shared/plugins/pluginmanifest"
@@ -279,7 +280,7 @@ func TestRollbackAcrossDataVersions(t *testing.T) {
 	if _, err := f.l.Install(ctx, InstallRequest{ConfirmName: "Lifecycle", Package: bytes.NewReader(lcManifest("1.0.0", nil, nil, 2))}, admin); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.l.Rollback(ctx, lcPlugin, false, admin); asProblem(err) == nil || asProblem(err).Code != CodeNoPrevious {
+	if err := f.l.Rollback(ctx, lcPlugin, nil, admin); asProblem(err) == nil || asProblem(err).Code != CodeNoPrevious {
 		t.Fatalf("no previous: %v", err)
 	}
 	res, err := f.l.Install(ctx, InstallRequest{ConfirmName: "Lifecycle", Package: bytes.NewReader(lcManifest("1.1.0", nil, nil, 3)), ExpectID: lcPlugin}, admin)
@@ -298,13 +299,13 @@ func TestRollbackAcrossDataVersions(t *testing.T) {
 		t.Fatalf("data after the update: %v", dv)
 	}
 	// before the migration the data is still 2: the kept version takes it back, as it is
-	if err := f.l.Rollback(ctx, lcPlugin, false, admin); err != nil {
+	if err := f.l.Rollback(ctx, lcPlugin, nil, admin); err != nil {
 		t.Fatalf("rollback before the migration: %v", err)
 	}
 	if dv := dataAt(); dv.Valid {
 		t.Fatalf("data after rolling back to its own version: %v", dv)
 	}
-	if err := f.l.Rollback(ctx, lcPlugin, false, admin); err != nil { // to 1.1.0 again
+	if err := f.l.Rollback(ctx, lcPlugin, nil, admin); err != nil { // to 1.1.0 again
 		t.Fatal(err)
 	}
 	if dv := dataAt(); !dv.Valid || dv.Int64 != 2 {
@@ -318,11 +319,31 @@ func TestRollbackAcrossDataVersions(t *testing.T) {
 		VALUES ($1, 'video', 'v', 'k', '1', 1)`, lcPlugin); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.l.Rollback(ctx, lcPlugin, false, admin); asProblem(err) == nil || asProblem(err).Code != CodeDataNewer {
+	if err := f.l.Rollback(ctx, lcPlugin, nil, admin); asProblem(err) == nil || asProblem(err).Code != CodeDataNewer {
 		t.Fatalf("rollback to an older data version: %v", err)
 	}
-	if err := f.l.Rollback(ctx, lcPlugin, true, admin); err != nil {
+	// Epic 62 story 62.06 §4: clearing needs the confirm of a preview of the stored data
+	if err := f.l.Rollback(ctx, lcPlugin, &inventory.ClearData{}, admin); asProblem(err) == nil || asProblem(err).Code != inventory.CodeToken {
+		t.Fatalf("clear with no preview: %v", err)
+	}
+	did := previewed(t, f.db, lcPlugin, `[{"category":"stored_data","group":null}]`, "tok")
+	other := previewed(t, f.db, lcPlugin, `[{"category":"stored_data","group":"kind:video"}]`, "tok2")
+	for _, c := range []*inventory.ClearData{{DeletionID: did, Token: "wrong"}, {DeletionID: other, Token: "tok2"}} {
+		if err := f.l.Rollback(ctx, lcPlugin, c, admin); asProblem(err) == nil || asProblem(err).Code != inventory.CodeToken {
+			t.Fatalf("clear with %+v: %v", c, err)
+		}
+	}
+	if f.count(t, `SELECT count(*) FROM plugin_data`) != 1 {
+		t.Fatal("a refused clear deleted the data")
+	}
+	if err := f.l.Rollback(ctx, lcPlugin, &inventory.ClearData{DeletionID: did, Token: "tok"}, admin); err != nil {
 		t.Fatal(err)
+	}
+	var state, deleted string
+	_ = f.db.QueryRow(`SELECT state, deleted::text FROM plugin_data_deletions WHERE id = $1`, did).Scan(&state, &deleted)
+	if state != "done" || !strings.Contains(deleted, `"plugin_data": 1`) ||
+		f.count(t, `SELECT count(*) FROM audit_log WHERE action = 'plugin.data_delete.finished' AND target_id = $1`, lcPlugin) != 1 {
+		t.Fatalf("the clear's record: %s %s", state, deleted)
 	}
 	var version, prev string
 	_ = f.db.QueryRow(`SELECT version, previous_version FROM plugin_installs WHERE plugin_id = $1`, lcPlugin).Scan(&version, &prev)
@@ -339,58 +360,6 @@ func TestRollbackAcrossDataVersions(t *testing.T) {
 	}
 	if dv := dataAt(); dv.Valid {
 		t.Fatalf("same data_version: %v", dv)
-	}
-}
-
-// 54.07 T07, 54.08 T07: a purge reverts each write whose target still holds what the
-// plugin left, keeps an admin's later edit, and deletes the plugin's data.
-func TestPurgeRevertsOnlyUntouchedWrites(t *testing.T) {
-	f := newLC(t)
-	ctx := context.Background()
-	f.allowUnreviewed(t)
-	if _, err := f.l.Install(ctx, InstallRequest{ConfirmName: "Lifecycle", Package: bytes.NewReader(lcManifest("1.0.0", nil, []string{"metadata.write"}, 1))}, admin); err != nil {
-		t.Fatal(err)
-	}
-	video := func(hash string) string {
-		var id string
-		if err := f.db.QueryRow(`INSERT INTO videos (library_id, content_hash, path, filename, size_bytes, mtime, title, duration_sec, description)
-			VALUES ($1, $2, '/x/'||$2, 'a.mp4', 1, now(), 'T', 60, 'mine') RETURNING id::text`, f.lib, hash).Scan(&id); err != nil {
-			t.Fatal(err)
-		}
-		return id
-	}
-	a, b := video(strings.Repeat("1", 64)), video(strings.Repeat("2", 64))
-	for _, v := range []string{a, b} {
-		if _, err := f.db.Exec(`UPDATE videos SET description = 'from the plugin' WHERE id = $1`, v); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := f.db.Exec(`INSERT INTO plugin_writes (plugin_id, version, target, subject_id, field, before, after)
-			VALUES ($1, '1.0.0', 'videos', $2, 'description', '"mine"', '"from the plugin"')`, lcPlugin, v); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if _, err := f.db.Exec(`UPDATE videos SET description = 'the admin''s' WHERE id = $1`, b); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := f.db.Exec(`INSERT INTO plugin_data (plugin_id, subject_kind, subject_id, key, value, bytes)
-		VALUES ($1, 'video', $2, 'k', '1', 1)`, lcPlugin, a); err != nil {
-		t.Fatal(err)
-	}
-	n, err := f.l.Components.PurgePlugin(ctx, components.PluginPrefix+lcPlugin, admin)
-	if err != nil || n != 1 {
-		t.Fatalf("purge reverted %d: %v", n, err)
-	}
-	var da, db string
-	_ = f.db.QueryRow(`SELECT description FROM videos WHERE id = $1`, a).Scan(&da)
-	_ = f.db.QueryRow(`SELECT description FROM videos WHERE id = $1`, b).Scan(&db)
-	if da != "mine" || db != "the admin's" {
-		t.Fatalf("after the purge: %q %q", da, db)
-	}
-	if f.count(t, `SELECT count(*) FROM plugin_data`) != 0 {
-		t.Fatal("the purge kept the plugin's data")
-	}
-	if ws, _ := f.l.Writes(ctx, lcPlugin, 0, 10); len(ws) != 2 || (ws[0].RevertedAt == nil) == (ws[1].RevertedAt == nil) {
-		t.Fatalf("writes %+v", ws)
 	}
 }
 
@@ -551,7 +520,7 @@ func TestStoreSignedInstallRecordsItsLevel(t *testing.T) {
 	if _, err := f.l.Install(ctx, InstallRequest{ConfirmName: "Lifecycle", Package: bytes.NewReader(lcManifest("1.0.0", nil, nil, 1)), ExpectID: lcPlugin}, admin); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.l.Rollback(ctx, lcPlugin, false, admin); err != nil {
+	if err := f.l.Rollback(ctx, lcPlugin, nil, admin); err != nil {
 		t.Fatal(err)
 	}
 	var version string
@@ -580,7 +549,7 @@ func TestRevokedVersionsAreRefused(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.l.Revoked = func(_, version, _ string) (string, bool) { return "malware", version == "1.0.0" }
-	if err := f.l.Rollback(ctx, lcPlugin, false, admin); asProblem(err) == nil || asProblem(err).Code != CodeRevoked {
+	if err := f.l.Rollback(ctx, lcPlugin, nil, admin); asProblem(err) == nil || asProblem(err).Code != CodeRevoked {
 		t.Fatalf("a rollback to a revoked version: %v", err)
 	}
 }

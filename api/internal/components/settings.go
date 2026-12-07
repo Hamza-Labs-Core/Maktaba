@@ -173,11 +173,16 @@ func (s *Service) ResetSettings(ctx context.Context, id string, actor Actor) (Se
 	return out, nil
 }
 
-// PurgePlugin is the purge of a plugin entry beyond its settings (story 54.07 §7): its
-// data, artifacts and the writes no one changed since (Plugins.Purge). 0 with no hooks.
-func (s *Service) PurgePlugin(ctx context.Context, id string, actor Actor) (int, error) {
-	if s.Plugins == nil || !components.IsPlugin(id) {
-		return 0, nil
+// PluginOf answers the plugin whose data component id's purge would touch: a plugin
+// entry's own (plugin.<id>), or the first-party plugin a catalog entry names (Epic 62 story
+// 62.06 §4); "" for a component that is no plugin's. A plugin's data is never deleted with
+// its removal: it is deleted item by item on its data page.
+func (s *Service) PluginOf(id string) string {
+	if pid, ok := strings.CutPrefix(id, components.PluginPrefix); ok {
+		return pid
 	}
-	return s.Plugins.Purge(ctx, id, actor)
+	if c, ok := s.cat().Get(id); ok && c.Plugin != "" {
+		return c.Plugin
+	}
+	return ""
 }

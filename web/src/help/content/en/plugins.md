@@ -68,7 +68,7 @@ Press a plugin's name or **Open**. The page has its own address, so you can book
 - **Settings**: its own settings, or links to where its settings are in Rules and Models.
 - **Versions**: update or roll back a plugin from the store or a file. A plugin by Maktaba is updated with Maktaba, with a link to Updates.
 - **What it wrote**: for a plugin from the store or a file, with **Revert**.
-- **Turn off or remove**: Stop and Start, and Remove where that applies.
+- **Turn off or remove**: Stop and Start, and Remove where that applies. Removing a plugin never deletes anything: its data, what it changed and its settings stay. You can see and delete them, item by item, on its **Data** page. A removed plugin that left data is listed under **Removed, data kept** on the Plugins page.
 
 A section that does not apply to a plugin is not shown.
 

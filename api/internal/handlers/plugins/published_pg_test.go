@@ -17,6 +17,7 @@ import (
 	svc "github.com/Hamza-Labs-Core/Maktaba/api/internal/components"
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/handlers/queues"
 	pl "github.com/Hamza-Labs-Core/Maktaba/api/internal/plugins"
+	"github.com/Hamza-Labs-Core/Maktaba/api/internal/plugins/inventory"
 	"github.com/Hamza-Labs-Core/Maktaba/shared/components/store"
 )
 
@@ -450,8 +451,8 @@ func TestAMaktabaPluginIsRemovedAndInstalledAgain(t *testing.T) {
 	if _, err := db.Exec(`INSERT INTO processing_jobs (video_id, subject_kind, subject_id, stage, state) VALUES ($1, 'video', $1, 'thumb_small', 'pending')`, vid); err != nil {
 		t.Fatal(err)
 	}
-	// a purge of a Maktaba plugin is refused: what it wrote is the library's own
-	if code, got := f.call(f.admin, http.MethodDelete, "/api/plugins/tv.maktaba.thumbnails?purge=true"); code != http.StatusConflict || got["code"] != pl.CodeDataKept {
+	// a purge is refused for every plugin: its data is deleted item by item (story 62.06)
+	if code, got := f.call(f.admin, http.MethodDelete, "/api/plugins/tv.maktaba.thumbnails?purge=true"); code != http.StatusConflict || got["code"] != inventory.CodeItemised {
 		t.Fatalf("purge: %d %v", code, got)
 	}
 	code, got := f.call(f.admin, http.MethodDelete, "/api/plugins/tv.maktaba.thumbnails")
@@ -492,8 +493,8 @@ func TestAMaktabaPluginIsRemovedAndInstalledAgain(t *testing.T) {
 }
 
 // Story 54.46 §3: a Maktaba plugin that components still on need is not removed; once
-// they are off it is. With ?purge=true, component_required_by is reported before
-// plugin_data_kept.
+// they are off it is. ?purge=true is refused for every plugin (plugin_delete_itemised,
+// Epic 62 story 62.06) and removes nothing.
 func TestRemovingAMaktabaPluginOthersNeedIsRefused(t *testing.T) {
 	f := newPub(t)
 	ctx := context.Background()
@@ -503,8 +504,8 @@ func TestRemovingAMaktabaPluginOthersNeedIsRefused(t *testing.T) {
 			t.Fatalf("enable %s: %v", c, err)
 		}
 	}
-	// ?purge=true on a required plugin still reports component_required_by (#1463).
-	if code, got := f.call(f.admin, http.MethodDelete, "/api/plugins/tv.maktaba.transcription?purge=true"); code != http.StatusConflict || got["code"] != "component_required_by" {
+	// ?purge=true never removes anything (story 62.06)
+	if code, got := f.call(f.admin, http.MethodDelete, "/api/plugins/tv.maktaba.transcription?purge=true"); code != http.StatusConflict || got["code"] != inventory.CodeItemised {
 		t.Fatalf("purging what subtitles needs: %d %v", code, got)
 	}
 	code, got := f.call(f.admin, http.MethodDelete, "/api/plugins/tv.maktaba.transcription")
@@ -517,8 +518,8 @@ func TestRemovingAMaktabaPluginOthersNeedIsRefused(t *testing.T) {
 	if code, got := f.call(f.admin, http.MethodPost, "/api/plugins/tv.maktaba.subtitles/disable"); code != http.StatusOK {
 		t.Fatalf("subtitles off: %d %v", code, got)
 	}
-	// Once subtitles is off, ?purge=true refuses with plugin_data_kept without removing it.
-	if code, got := f.call(f.admin, http.MethodDelete, "/api/plugins/tv.maktaba.transcription?purge=true"); code != http.StatusConflict || got["code"] != pl.CodeDataKept {
+	// Once subtitles is off, ?purge=true is still refused (plugin_delete_itemised), removing nothing.
+	if code, got := f.call(f.admin, http.MethodDelete, "/api/plugins/tv.maktaba.transcription?purge=true"); code != http.StatusConflict || got["code"] != inventory.CodeItemised {
 		t.Fatalf("purging unrequired transcription: %d %v", code, got)
 	}
 	if code, got := f.call(f.admin, http.MethodDelete, "/api/plugins/tv.maktaba.transcription"); code != http.StatusAccepted {

@@ -13,7 +13,7 @@
   ],
   "counts": {
     "diagram": 14,
-    "endpoint": 315,
+    "endpoint": 316,
     "entity": 42,
     "epic": 62,
     "feature": 3,
@@ -12656,6 +12656,33 @@
         "lang": "ar",
         "source": {
           "content": "511c226e7d618716"
+        }
+      }
+    },
+    {
+      "id": "ep-get-plugins-data-kept",
+      "type": "endpoint",
+      "title": "GET /plugins/data-kept",
+      "content": "عرض الإضافات المُزالة التي تركت بيانات",
+      "tags": [
+        "api",
+        "Plugins",
+        "get"
+      ],
+      "related": [],
+      "files": {
+        "openapi": "shared/api/openapi.yaml"
+      },
+      "metadata": {
+        "method": "GET",
+        "path": "/plugins/data-kept",
+        "tag": "Plugins",
+        "operationId": "listPluginsDataKept"
+      },
+      "i18n": {
+        "lang": "ar",
+        "source": {
+          "content": "74c86c56ea79c70b"
         }
       }
     },

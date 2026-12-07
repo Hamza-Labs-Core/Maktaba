@@ -353,6 +353,36 @@ category against a migrated database: a key that cascades or sets null into a ca
 must come from a table in the category, a grouped delete needs an index on (group column,
 primary key), and the deletes go leaf tables first.
 
+### The categories every plugin has
+
+The same page and the same count, confirm and run steps serve every plugin, a third-party one
+included (story 62.06). Beside a Maktaba plugin's declared categories, `builtin` in
+`GET /api/plugins/{id}/data` lists, in order:
+
+| `id` | What it holds | Its groups |
+|---|---|---|
+| `stored_data` | `plugin_data` by subject kind and key, with examples and bytes | `kind:<kind>`, `key:<kind>:<key>` |
+| `files` | the files under `<data>/plugins/artifacts/<id>/`; `used_files` are those a live row uses (a video's poster, a subtitle not deleted), each with the write that made it | `unused` |
+| `suggestions` | `plugin_suggestions` by status | `open`, `decided` |
+| `writes` | `plugin_writes` as `revertible`, `changed` (since) and `undone`, by the shared test `shared/plugins/write_revertible.sql` | `undone`, `changed` |
+| `health` | `plugin_invocations`, `plugin_compute_usage`, `plugin_write_lineage`, `plugin_health` | none |
+| `action_records` | the `plugin.action` rows of `audit_log` | none |
+| `settings` | each setting of the plugin's declared sections, with its value: `rules.<section>` for a Maktaba plugin's `[trusted] settings`, `plugins.<id>` for any other | none |
+| `grants` | `plugin_grants`, deletable only once the plugin is removed | none |
+
+The core stage deletes these as the worker, never as the plugin's role, a page of row addresses
+at a time (`ctid` on Postgres, `rowid` on SQLite), so a restart resumes where it stopped. A
+revertible write is never deleted: **Undo its changes** (`POST /api/plugins/{id}/writes/revert`
+with `{"all": true}`) reverts it first. A file a live row uses stays; the settings reset takes
+the same lock and writes the same `settings.reset` audit row as the Components page's reset.
+`GET /api/plugins/data-kept` lists the removed plugins that left any of this.
+
+Removing a plugin deletes none of it, and runs no migration: `DELETE /api/plugins/{id}?purge=true`
+and `DELETE /api/components/{id}?purge=true` (for a component a plugin implements) answer
+`409 plugin_delete_itemised` with `data_page`, and `maktaba-server plugins remove --purge` does the
+same. A rollback to a version that cannot read the data (`plugin_data_newer`) clears only
+`plugin_data`, with the token of a confirmed count of that category: `{"deletion_id", "token"}`.
+
 ## Named statements
 
 A first-party plugin never runs SQL text. Its code keeps the pipeline's database interface

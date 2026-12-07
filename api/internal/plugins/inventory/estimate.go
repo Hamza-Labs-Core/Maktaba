@@ -55,14 +55,6 @@ type Category struct {
 	Batch            int             `json:"batch"`
 }
 
-// Builtin is a built-in category every plugin has (README §6.4; 62.05: action records).
-type Builtin struct {
-	ID     string `json:"id"`
-	Rows   int64  `json:"rows"`
-	Oldest any    `json:"oldest"`
-	Newest any    `json:"newest"`
-}
-
 // Inventory is GET /api/plugins/{id}/data.
 type Inventory struct {
 	Plugin     string     `json:"plugin"`
@@ -84,7 +76,7 @@ func (s *Service) inventory(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	lang := langOf(r)
-	out := Inventory{Plugin: id, Label: id, State: s.state(ctx, fp), Categories: []Category{}, Builtin: []Builtin{}}
+	out := Inventory{Plugin: id, Label: id, State: s.state(ctx, id, fp), Categories: []Category{}, Builtin: []Builtin{}}
 	if fp != nil {
 		if name, _ := fp.Manifest["name"].(string); name != "" {
 			out.Label = word(fp, lang, name)
@@ -103,12 +95,17 @@ func (s *Service) inventory(w http.ResponseWriter, r *http.Request) {
 			out.Categories = append(out.Categories, c)
 		}
 	}
-	b, err := s.actionRecords(ctx, id)
+	if fp == nil && s.Label != nil {
+		if l := s.Label(ctx, id, lang); l != "" {
+			out.Label = l
+		}
+	}
+	b, err := s.builtins(ctx, id, fp)
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	out.Builtin = append(out.Builtin, b)
+	out.Builtin = b
 	writeJSON(w, http.StatusOK, out)
 }
 
@@ -370,5 +367,6 @@ func (s *Service) actionRecords(ctx context.Context, plugin string) (Builtin, er
 	if t := newest.ptr(); t != nil {
 		b.Newest = t.Format(time.RFC3339)
 	}
+	b.Deletable = b.Rows > 0
 	return b, nil
 }

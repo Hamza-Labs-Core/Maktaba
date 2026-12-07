@@ -7478,8 +7478,8 @@
       "ar": "عرض بيانات إضافة"
     },
     "/paths/~1plugins~1{id}~1data/get/description": {
-      "en": "Admins only. What the plugin keeps, per category: its tables with their estimated rows and size (about, never counted on demand), up to 5 examples and its groups, and its action records. Works with the plugin on, off or removed.",
-      "ar": "للمسؤولين فقط. ما تحفظه الإضافة، لكل فئة: جداولها مع تقدير صفوفها وحجمها (نحو، لا تُعدّ عند الطلب)، وحتى 5 أمثلة، ومجموعاتها، وسجلّات أفعالها. تعمل والإضافة مشغّلة أو متوقفة أو مُزالة."
+      "en": "Admins only. What the plugin keeps, per category: its declared tables with their estimated rows and size (about, never counted on demand), up to 5 examples and its groups; and the categories every plugin has, a third-party plugin's included: stored data by subject kind and key, its files and their bytes, its suggestions, its writes (still revertible, changed since, undone), its health and activity, its action records, its settings one by one with their values, and its grants. Works with the plugin on, off or removed.",
+      "ar": "للمسؤولين فقط. ما تحفظه الإضافة، فئةً فئة: جداولها المُعلَنة بعدد صفوفها وحجمها التقديريين (تقريبًا، ولا تُعدّ عند الطلب)، وحتى 5 أمثلة ومجموعاتها؛ والفئات التي لكل إضافة، ومنها إضافات الجهات الأخرى: البيانات المخزّنة بحسب نوع الموضوع والمفتاح، وملفاتها وأحجامها، واقتراحاتها، وكتاباتها (ما زال التراجع عنها ممكنًا، وما تغيّر بعدها، وما تُرُجع عنه)، وصحتها ونشاطها، وسجلّات أفعالها، وإعداداتها واحدًا واحدًا بقيمها، وصلاحياتها. تعمل والإضافة مفعّلة أو متوقفة أو مُزالة."
     },
     "/paths/~1plugins~1{id}~1data/get/parameters/0/description": {
       "en": "The plugin's id, such as `tv.maktaba.review`.",
@@ -7530,8 +7530,8 @@
       "ar": "الصفوف المحذوفة في كل معاملة."
     },
     "/paths/~1plugins~1{id}~1data/get/responses/200/content/application~1json/schema/properties/builtin/description": {
-      "en": "The categories every plugin has: its action records.",
-      "ar": "الفئات التي لكل إضافة: سجلّات أفعالها."
+      "en": "The categories every plugin has, in this order: `stored_data`, `files`, `suggestions`, `writes`, `health`, `action_records`, `settings`, `grants`. Each is counted (at most 100000 rows, `more` past that).",
+      "ar": "الفئات التي لكل إضافة، بهذا الترتيب: `stored_data` و`files` و`suggestions` و`writes` و`health` و`action_records` و`settings` و`grants`. تُعدّ كل فئة (حتى 100000 صف، و`more` بعد ذلك)."
     },
     "/paths/~1plugins~1{id}~1data/get/responses/403/description": {
       "en": "Only an admin can do this.",
@@ -7570,8 +7570,8 @@
       "ar": "`plugin_action_unknown`: لا إضافة ولا حذف بهذا المعرّف."
     },
     "/paths/~1plugins~1{id}~1data~1deletions/post/responses/422/description": {
-      "en": "`plugin_action_invalid`: no items, an unknown category, or a group the category does not have.",
-      "ar": "`plugin_action_invalid`: لا عناصر، أو فئة مجهولة، أو مجموعة ليست للفئة."
+      "en": "`plugin_action_invalid`: no items, an unknown category, a group the category does not have, or the grants of a plugin still installed.",
+      "ar": "`plugin_action_invalid`: لا عناصر، أو فئة غير معروفة، أو مجموعة ليست في الفئة، أو صلاحيات إضافة ما زالت مثبّتة."
     },
     "/paths/~1plugins~1{id}~1data~1deletions/get/summary": {
       "en": "List a plugin's data deletions",
@@ -7728,6 +7728,66 @@
     "/components/schemas/PluginDataDeletion/properties/token/description": {
       "en": "The confirm token, given once to the admin who asked for the deletion, when it is previewed. Good for 10 minutes after the count.",
       "ar": "رمز التأكيد، يُعطى مرة واحدة للمسؤول الذي طلب الحذف حين تنتهي معاينته. وهو صالح 10 دقائق بعد العدّ."
+    },
+    "/paths/~1plugins~1{id}~1data/get/responses/200/content/application~1json/schema/properties/builtin/items/properties/bytes/description": {
+      "en": "The bytes the stored data or the files take.",
+      "ar": "البايتات التي تشغلها البيانات المخزّنة أو الملفات."
+    },
+    "/paths/~1plugins~1{id}~1data/get/responses/200/content/application~1json/schema/properties/builtin/items/properties/more/description": {
+      "en": "More rows than were counted: the deletion's exact count says how many.",
+      "ar": "صفوف أكثر مما عُدّ: يقول العدّ الدقيق للحذف كم هي."
+    },
+    "/paths/~1plugins~1{id}~1data/get/responses/200/content/application~1json/schema/properties/builtin/items/properties/parts/description": {
+      "en": "The breakdown: stored data by subject kind, files by kind, suggestions by status, writes by target (each split by state), health by table, settings by section.",
+      "ar": "التفصيل: البيانات المخزّنة بحسب نوع الموضوع، والملفات بحسب نوعها، والاقتراحات بحسب حالتها، والكتابات بحسب هدفها (مقسومة بحسب الحالة)، والصحة بحسب الجدول، والإعدادات بحسب القسم."
+    },
+    "/paths/~1plugins~1{id}~1data/get/responses/200/content/application~1json/schema/properties/builtin/items/properties/groups/description": {
+      "en": "What a deletion may name on its own: `kind:<kind>` and `key:<kind>:<key>` (stored data), `unused` (files no row uses), `open` and `decided` (suggestions), `undone` and `changed` (writes).",
+      "ar": "ما يمكن أن يسمّيه الحذف وحده: `kind:<kind>` و`key:<kind>:<key>` (البيانات المخزّنة)، و`unused` (الملفات التي لا يستعملها صف)، و`open` و`decided` (الاقتراحات)، و`undone` و`changed` (الكتابات)."
+    },
+    "/paths/~1plugins~1{id}~1data/get/responses/200/content/application~1json/schema/properties/builtin/items/properties/deletable/description": {
+      "en": "Whether a deletion may name the whole category now.",
+      "ar": "هل يمكن أن يسمّي الحذف الفئة كلها الآن."
+    },
+    "/paths/~1plugins~1{id}~1data/get/responses/200/content/application~1json/schema/properties/builtin/items/properties/note/description": {
+      "en": "Why the category cannot be deleted now: `installed` (the grants of a plugin still installed), `revertible_only` (only writes that can be undone, which Undo its changes handles), `all_used` (every file is one a live row uses).",
+      "ar": "لماذا لا يمكن حذف الفئة الآن: `installed` (صلاحيات إضافة ما زالت مثبّتة)، و`revertible_only` (كتابات يمكن التراجع عنها فقط، ويتولاها «التراجع عن تغييراتها»)، و`all_used` (كل ملف يستعمله صف قائم)."
+    },
+    "/paths/~1plugins~1{id}~1data/get/responses/200/content/application~1json/schema/properties/builtin/items/properties/writes/description": {
+      "en": "The plugin's writes by state: `revertible` (the value is still the plugin's), `changed` (someone changed it since), `undone`.",
+      "ar": "كتابات الإضافة بحسب الحالة: `revertible` (ما زالت القيمة قيمة الإضافة)، و`changed` (غيّرها أحد بعدها)، و`undone` (تُرُجع عنها)."
+    },
+    "/paths/~1plugins~1{id}~1data/get/responses/200/content/application~1json/schema/properties/builtin/items/properties/settings/description": {
+      "en": "The plugin's settings one by one, with their current values. Resetting the category resets only the plugin's declared sections.",
+      "ar": "إعدادات الإضافة واحدًا واحدًا بقيمها الحالية. وإعادة ضبط الفئة لا تعيد إلا الأقسام التي أعلنتها الإضافة."
+    },
+    "/paths/~1plugins~1{id}~1data/get/responses/200/content/application~1json/schema/properties/builtin/items/properties/used_files/description": {
+      "en": "Files a live row uses (a poster, a subtitle not deleted), each with the write that made it: such a file goes only with undoing that write.",
+      "ar": "ملفات يستعملها صف قائم (ملصق، أو ترجمة غير محذوفة)، ومع كل منها الكتابة التي أنشأته: لا يذهب هذا الملف إلا بالتراجع عن تلك الكتابة."
+    },
+    "/paths/~1plugins~1data-kept/get/summary": {
+      "en": "List the removed plugins that left data",
+      "ar": "عرض الإضافات المُزالة التي تركت بيانات"
+    },
+    "/paths/~1plugins~1data-kept/get/description": {
+      "en": "Admins only. The plugins that are removed and still have data: stored data, files, suggestions, writes, health, action records, settings or grants. Removing a plugin never deletes its data; each one's data page (`/settings/plugins/{id}/data`) shows it and deletes it item by item.",
+      "ar": "للمسؤولين فقط. الإضافات المُزالة التي ما زالت لها بيانات: بيانات مخزّنة أو ملفات أو اقتراحات أو كتابات أو صحة أو سجلّات أفعال أو إعدادات أو صلاحيات. إزالة الإضافة لا تحذف بياناتها أبدًا؛ وصفحة بيانات كل منها (`/settings/plugins/{id}/data`) تعرضها وتحذفها عنصرًا عنصرًا."
+    },
+    "/paths/~1plugins~1data-kept/get/parameters/0/description": {
+      "en": "The language of the plugins' names.",
+      "ar": "لغة أسماء الإضافات."
+    },
+    "/paths/~1plugins~1data-kept/get/responses/200/description": {
+      "en": "The removed plugins with data, by id.",
+      "ar": "الإضافات المُزالة التي لها بيانات، بحسب المعرّف."
+    },
+    "/paths/~1plugins~1data-kept/get/responses/200/content/application~1json/schema/properties/plugins/items/properties/label/description": {
+      "en": "The plugin's name, or its id when its name is not known.",
+      "ar": "اسم الإضافة، أو معرّفها إن لم يُعرف اسمها."
+    },
+    "/paths/~1plugins~1data-kept/get/responses/403/description": {
+      "en": "Only an admin can do this.",
+      "ar": "لا يستطيع هذا إلا المسؤول."
     }
   }
 }

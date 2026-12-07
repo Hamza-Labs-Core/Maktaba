@@ -49,10 +49,6 @@ const (
 // installing it again are its component's (story 54.46).
 const CodeWithRelease = "plugin_with_release"
 
-// CodeDataKept refuses a purge of a Maktaba plugin: the data it wrote is the library's own
-// and stays when it is removed (story 54.46 §3).
-const CodeDataKept = "plugin_data_kept"
-
 // Published answers one Maktaba-published plugin (core's is not one), nil for any other id.
 func Published(id string) *firstparty.FirstParty {
 	for _, fp := range published() {

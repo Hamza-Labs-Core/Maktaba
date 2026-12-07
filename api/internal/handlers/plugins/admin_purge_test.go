@@ -1,23 +1,13 @@
 package plugins
 
 import (
-	"context"
 	"database/sql"
-	"encoding/json"
-	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 
-	"github.com/go-chi/chi/v5"
 	_ "modernc.org/sqlite"
-
-	"github.com/Hamza-Labs-Core/Maktaba/api/internal/auth/principal"
-	svc "github.com/Hamza-Labs-Core/Maktaba/api/internal/components"
-	pl "github.com/Hamza-Labs-Core/Maktaba/api/internal/plugins"
 )
 
 func sqliteComponentsDB(t *testing.T) *sql.DB {
@@ -77,72 +67,4 @@ CREATE TABLE processing_jobs (id INTEGER PRIMARY KEY, stage TEXT NOT NULL, state
 	apply("0178_components.sqlite.sql", false)
 	apply("0181_component_licence.sqlite.sql", true)
 	return db
-}
-
-// #1463 item 3: DELETE /api/plugins/{id}?purge=true on a Maktaba plugin checks whether
-// another enabled component requires it before returning plugin_data_kept.
-func TestRemovePublishedPurgeReportsRequiredByFirst(t *testing.T) {
-	db := sqliteComponentsDB(t)
-	s := svc.NewService(db)
-	l := &pl.Lifecycle{DB: db, Components: s}
-	r := chi.NewRouter()
-	(&Admin{L: l}).Mount(r)
-	admin := &principal.Principal{UserID: "00000000-0000-0000-0000-0000000000a1", IsAdmin: true, AccessAllLibraries: true}
-
-	call := func(method, path string) (int, map[string]any) {
-		t.Helper()
-		req := httptest.NewRequest(method, path, nil)
-		req = req.WithContext(principal.WithPrincipal(req.Context(), admin))
-		rec := httptest.NewRecorder()
-		r.ServeHTTP(rec, req)
-		var out map[string]any
-		_ = json.Unmarshal(rec.Body.Bytes(), &out)
-		return rec.Code, out
-	}
-
-	ctx := context.Background()
-	actor := svc.Actor{By: "owner", Source: "web"}
-	for _, cid := range []string{"transcription", "subtitles"} {
-		if _, err := s.Apply(ctx, svc.Request{Changes: []svc.Change{{ID: cid, Want: "enabled"}}}, actor); err != nil {
-			t.Fatalf("enable %s: %v", cid, err)
-		}
-	}
-
-	// Required plugin with ?purge=true must report component_required_by, not plugin_data_kept.
-	code, got := call(http.MethodDelete, "/api/plugins/tv.maktaba.transcription?purge=true")
-	if code != http.StatusConflict || got["code"] != svc.CodeRequiredBy {
-		t.Fatalf("purge required plugin: %d %v, want 409 %s", code, got, svc.CodeRequiredBy)
-	}
-	reqBy, _ := got["required_by"].([]any)
-	names := make([]string, 0, len(reqBy))
-	for _, x := range reqBy {
-		names = append(names, x.(string))
-	}
-	if !slices.Contains(names, "subtitles") {
-		t.Fatalf("required_by = %v, want subtitles", names)
-	}
-	if d, err := s.Show(ctx, "transcription"); err != nil || d.Want != "enabled" {
-		t.Fatalf("refused purge changed transcription: %+v %v", d.Want, err)
-	}
-
-	// Once subtitles is disabled, ?purge=true reports plugin_data_kept and leaves transcription enabled.
-	if _, err := s.Apply(ctx, svc.Request{Changes: []svc.Change{{ID: "subtitles", Want: "installed"}}}, actor); err != nil {
-		t.Fatal(err)
-	}
-	code, got = call(http.MethodDelete, "/api/plugins/tv.maktaba.transcription?purge=true")
-	if code != http.StatusConflict || got["code"] != pl.CodeDataKept {
-		t.Fatalf("purge unrequired plugin: %d %v, want 409 %s", code, got, pl.CodeDataKept)
-	}
-	if d, err := s.Show(ctx, "transcription"); err != nil || d.Want != "enabled" {
-		t.Fatalf("refused purge changed transcription: %+v %v", d.Want, err)
-	}
-
-	// A non-required plugin (thumbnails) with ?purge=true reports plugin_data_kept and stays enabled.
-	code, got = call(http.MethodDelete, "/api/plugins/tv.maktaba.thumbnails?purge=true")
-	if code != http.StatusConflict || got["code"] != pl.CodeDataKept {
-		t.Fatalf("purge thumbnails: %d %v, want 409 %s", code, got, pl.CodeDataKept)
-	}
-	if d, err := s.Show(ctx, "media.thumbnails"); err != nil || d.Want != "enabled" {
-		t.Fatalf("refused purge changed media.thumbnails: %+v %v", d.Want, err)
-	}
 }
