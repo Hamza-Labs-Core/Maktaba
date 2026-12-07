@@ -101,6 +101,10 @@ var CoreRoutes = componentTable{
 	{Prefix: "/api/review/"}, {Prefix: "/api/vocabulary"}, {Prefix: "/api/language-packs"},
 	// Epic 61: custom ML models and eval runs stay reachable regardless of component toggles
 	{Prefix: "/api/ml/"},
+	// Epic 54: the plugins' admin routes switch the components themselves; Epic 62 story
+	// 62.02: a plugin's screens and actions answer 409 plugin_off themselves, naming the
+	// plugin's component, after the sign-in check
+	{Prefix: "/api/plugins"}, {Prefix: "/api/plugin-screens"},
 	// Epic 57: the parental controls are never switched off with a component
 	{Prefix: "/api/parental/"},
 }

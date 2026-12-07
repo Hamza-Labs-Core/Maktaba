@@ -64,6 +64,21 @@ func TestP54MountsTheAdminRoutesWithTheComponentsService(t *testing.T) {
 	if panels != 2 {
 		t.Fatalf("%d panel routes", panels)
 	}
+	// story 62.02: the screens and actions of the first-party plugins
+	screens := map[string]bool{}
+	_ = chi.Walk(r, func(method, route string, _ http.Handler, _ ...func(http.Handler) http.Handler) error {
+		if route == "/api/plugin-screens" || strings.Contains(route, "/screens/") || strings.Contains(route, "/actions/") ||
+			strings.HasSuffix(route, "/uploads") || strings.Contains(route, "/downloads/") {
+			screens[method+" "+route] = true
+		}
+		return nil
+	})
+	for _, want := range []string{"GET /api/plugin-screens", "GET /api/plugins/{id}/screens/{screen}",
+		"POST /api/plugins/{id}/actions/{name}", "POST /api/plugins/{id}/uploads", "GET /api/plugins/{id}/downloads/{token}"} {
+		if !screens[want] {
+			t.Errorf("%s is not mounted: %v", want, screens)
+		}
+	}
 	if n < 15 || svc.Plugins == nil {
 		t.Fatalf("%d plugin routes, hooks %v", n, svc.Plugins)
 	} // story 54.44: a plugin's problems count is wired to the failures list's own rule

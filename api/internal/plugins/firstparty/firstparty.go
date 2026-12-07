@@ -60,6 +60,10 @@ type FirstParty struct {
 	ModelRules map[string]string
 	Strings    map[string]map[string]string
 	Statements []statements.Statement
+	// Files are the package files its screens, actions and data name (ui/screens/*.json,
+	// actions/*.json, queries/*.sql), as the bundle carries them: the screens API serves the
+	// screens and checks each action's input against its schema (story 62.02).
+	Files map[string]string
 }
 
 // Trusted is a manifest's [trusted] table (README §15.4).
@@ -236,7 +240,8 @@ func parseBundle(raw []byte) ([]*FirstParty, string, error) {
 			return nil, "", fmt.Errorf("plugins: first-party %s: id %q twice or not its own", p.Folder, id)
 		}
 		seen[id] = true
-		fp := &FirstParty{ID: id, Folder: p.Folder, Digest: p.Digest, Manifest: m, Strings: p.Strings, Statements: p.Statements}
+		fp := &FirstParty{ID: id, Folder: p.Folder, Digest: p.Digest, Manifest: m, Strings: p.Strings, Statements: p.Statements,
+			Files: p.Files}
 		fp.Version, _ = m["version"].(string)
 		trusted, err := trustedOf(m)
 		if err != nil {

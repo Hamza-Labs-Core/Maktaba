@@ -23,6 +23,9 @@ import (
 // The answer is the holder's in-memory snapshot (no query), with its ETag: a matching
 // If-None-Match is 304.
 //
+// Every answer says plugin_screens: "on" (Epic 62 story 62.02): this home serves the plugin
+// screens API, so an app may draw a plugin's screen where it has one (README §5.5).
+//
 // With Parental set the answer also carries the caller's own `parental` block (Epic 57
 // story 57.12), and the ETag covers it, so a changed limit is a changed answer. When
 // the block cannot be read the route answers 503: an app must not take a missing block
@@ -45,7 +48,7 @@ func (h *Capabilities) get(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s := h.Caps.Snapshot()
-	etag, body := s.ETag(), s.Body(p.IsAdmin)
+	etag, body := s.ETag(), withMember(s.Body(p.IsAdmin), "plugin_screens", []byte(`"on"`))
 	if h.Parental != nil {
 		block, err := h.Parental(r, p)
 		var raw []byte
@@ -77,7 +80,10 @@ func (h *Capabilities) get(w http.ResponseWriter, r *http.Request) {
 
 // withParental is the snapshot's JSON object with the caller's `parental` block as its
 // last member (the snapshot is shared and is not changed).
-func withParental(body, block []byte) []byte {
+func withParental(body, block []byte) []byte { return withMember(body, "parental", block) }
+
+// withMember is a JSON object with one more member, last (body is not changed).
+func withMember(body []byte, name string, block []byte) []byte {
 	trimmed := bytes.TrimRight(body, " \t\r\n")
 	if len(trimmed) < 2 || trimmed[len(trimmed)-1] != '}' {
 		return body
@@ -87,7 +93,9 @@ func withParental(body, block []byte) []byte {
 	if len(bytes.TrimSpace(trimmed[1:len(trimmed)-1])) > 0 {
 		out = append(out, ',')
 	}
-	out = append(out, `"parental":`...)
+	key, _ := json.Marshal(name)
+	out = append(out, key...)
+	out = append(out, ':')
 	out = append(out, block...)
 	return append(out, '}')
 }

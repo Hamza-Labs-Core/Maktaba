@@ -436,3 +436,19 @@ func TestStudioSegmentClipRefusedForRestricted(t *testing.T) {
 		t.Errorf("Lookup segment clip = (%+v, %v), want Refuse", s, ok)
 	}
 }
+
+// Epic 62 story 62.02: a first-party plugin's screens, actions, uploads and downloads are
+// not for a restricted account.
+func TestPluginScreensAreRefused(t *testing.T) {
+	for _, c := range [][2]string{
+		{http.MethodGet, "/api/plugin-screens"},
+		{http.MethodGet, "/api/plugins/{id}/screens/{screen}"},
+		{http.MethodPost, "/api/plugins/{id}/actions/{name}"},
+		{http.MethodPost, "/api/plugins/{id}/uploads"},
+		{http.MethodGet, "/api/plugins/{id}/downloads/{token}"},
+	} {
+		if s, ok := Surfaces.Lookup(c[0], c[1]); !ok || s.Class != Refuse {
+			t.Errorf("%s %s = %+v, want refuse", c[0], c[1], s)
+		}
+	}
+}

@@ -503,8 +503,9 @@ func buildSurfaces() SurfaceTable {
 		"/ws/jobs",
 		"/ws/queues",
 	)
-	prefix(Refuse, "", "plugin admin is not for a restricted account (README 6.6)",
+	prefix(Refuse, "", "plugin admin is not for a restricted account (README 6.6); nor are a first-party plugin's screens, actions, uploads and downloads (Epic 62 story 62.02), which correct the home's transcripts",
 		"/api/plugins",
+		"/api/plugin-screens",
 	)
 	prefix(Refuse, "", "managing libraries: scans, sources, access, merges",
 		"/api/libraries",

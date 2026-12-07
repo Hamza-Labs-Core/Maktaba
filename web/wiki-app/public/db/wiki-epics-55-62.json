@@ -3470,7 +3470,12 @@
         "entity-audit_log",
         "entity-libraries",
         "ep-get-capabilities",
-        "ep-get-plugins"
+        "ep-get-plugins",
+        "ep-get-plugin-screens",
+        "ep-get-plugins-id-screens-screen",
+        "ep-post-plugins-id-actions-name",
+        "ep-post-plugins-id-uploads",
+        "ep-get-plugins-id-downloads-token"
       ],
       "files": {
         "story": "specs/epics/62-review-plugin/story-62-02-screens-actions-api.md",
@@ -3479,7 +3484,12 @@
       },
       "api_endpoints": [
         "GET /capabilities",
-        "GET /plugins"
+        "GET /plugins",
+        "GET /plugin-screens",
+        "GET /plugins/{id}/screens/{screen}",
+        "POST /plugins/{id}/actions/{name}",
+        "POST /plugins/{id}/uploads",
+        "GET /plugins/{id}/downloads/{token}"
       ],
       "db_tables": [
         "audit_log",
@@ -3504,6 +3514,7 @@
       "related": [
         "epic-62-review-plugin",
         "entity-audit_log",
+        "ep-get-plugin-screens",
         "ep-post-users"
       ],
       "files": {
@@ -3512,6 +3523,7 @@
         "mockups": []
       },
       "api_endpoints": [
+        "GET /plugin-screens",
         "POST /users"
       ],
       "db_tables": [
@@ -3536,7 +3548,9 @@
       "related": [
         "epic-62-review-plugin",
         "ep-get-components",
-        "ep-get-plugins"
+        "ep-get-plugins",
+        "ep-get-plugin-screens",
+        "ep-post-plugins-id-uploads"
       ],
       "files": {
         "story": "specs/epics/62-review-plugin/story-62-04-web-screen-renderer.md",
@@ -3545,7 +3559,9 @@
       },
       "api_endpoints": [
         "GET /components",
-        "GET /plugins"
+        "GET /plugins",
+        "GET /plugin-screens",
+        "POST /plugins/{id}/uploads"
       ],
       "db_tables": [],
       "metadata": {
@@ -3727,7 +3743,8 @@
         "ep-get-ws",
         "ep-get-queues",
         "ep-get-components",
-        "ep-get-plugins"
+        "ep-get-plugins",
+        "ep-get-plugin-screens"
       ],
       "files": {
         "story": "specs/epics/62-review-plugin/story-62-09-fix-runs.md",
@@ -3739,7 +3756,8 @@
         "GET /ws",
         "GET /queues",
         "GET /components",
-        "GET /plugins"
+        "GET /plugins",
+        "GET /plugin-screens"
       ],
       "db_tables": [
         "libraries",
@@ -3798,7 +3816,8 @@
       "related": [
         "epic-62-review-plugin",
         "ep-get-components",
-        "ep-get-plugins"
+        "ep-get-plugins",
+        "ep-get-plugin-screens"
       ],
       "files": {
         "story": "specs/epics/62-review-plugin/story-62-11-lifecycle-rollout.md",
@@ -3807,7 +3826,8 @@
       },
       "api_endpoints": [
         "GET /components",
-        "GET /plugins"
+        "GET /plugins",
+        "GET /plugin-screens"
       ],
       "db_tables": [],
       "metadata": {

@@ -185,6 +185,10 @@ func buildPlacement() placement.Table {
 		"/api/review/", "/api/vocabulary", "/api/language-packs",
 		// Epic 61: custom ML models and A/B eval runs (home admins only)
 		"/api/ml/",
+		// Epic 54: the plugins, and Epic 62 story 62.02: a first-party plugin's screens,
+		// actions, uploads and downloads (its statements and host ops write the home's rows;
+		// uploads and download tokens are kept in the home's API)
+		"/api/plugins", "/api/plugin-screens",
 		// Epic 57: the parental controls (story 57.01: the ratings table)
 		"/api/parental/",
 	))
