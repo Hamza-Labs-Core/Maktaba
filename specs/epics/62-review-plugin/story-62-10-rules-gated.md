@@ -56,8 +56,9 @@ that move is deferred. The calls stay where they are, and they must stop when re
   for its library, its channel, its speakers, or globally) would keep its mark for ever. So
   when review turns on, and again before the catch-up is offered, the op clears those marks
   without a run. When no enabled `auto_apply` rule exists at all, it clears every mark, and
-  nothing is offered. The clearing is an `UPDATE` in batches of 5,000 by `video_id`, keyset
-  on the partial `rules_skipped` index of slot 0248, each batch its own transaction, so it
+  nothing is offered. The clearing is an `UPDATE` in batches of 5,000 with no cursor: each batch takes
+  the next 5,000 transcripts still marked (cleared rows leave the partial `rules_skipped`
+  index of slot 0248, so no transcript is skipped when one video holds several), each batch its own transaction, so it
   never holds a long lock on `transcripts`. The group's own clearing after its runs uses
   the same batches.
 - The mark comes from the commit itself, not from the component's history: the components

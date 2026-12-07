@@ -15,6 +15,17 @@ subject and stage, and a second enqueue coalesces into it
 (`shared/db/migrations/0088_processing_jobs_subjects.sql:230-232`,
 `api/internal/handlers/queues/enqueue.go:166-167`).
 
+## Catalog
+
+- `review.words` lists `stages = ["word_check", "review_fix"]` in both catalogs
+  (`shared/components/catalog.toml` and its pipeline mirror). A component's `stages` list is
+  what gates, parks and catches up a first-party plugin's stages (`stages.py:87-98`,
+  `218-232`; `component_catchup.py:10`), so without it `review_fix` would keep running with
+  the plugin off and its `catchup` statement would never be reached.
+- **Given** review is turned off, **then** a waiting fix run's job is parked
+  (`component_off`), and **when** it is turned on again, `component_catchup` queues
+  `review_fix` for each library with an unfinished run.
+
 ## Description
 
 ### 1. The flow (README §8.2)

@@ -634,7 +634,8 @@ a set spans libraries; reads are admin- or session-scoped), `eval_items`
 
 No existing table is renamed, moved or rewritten; `ar-eval-v1` is untouched. Not a
 migration: `review.words` gains `plugin = "tv.maktaba.review"` in
-`shared/components/catalog.toml` and its pipeline mirror. No event is added (the canonical
+`shared/components/catalog.toml` and its pipeline mirror (62.07), and its `stages` become
+`["word_check", "review_fix"]` (62.09), so the switch parks and catches up fix runs. No event is added (the canonical
 event list is `shared/plugins/events.toml`).
 
 ## 8. The plugin `tv.maktaba.review`

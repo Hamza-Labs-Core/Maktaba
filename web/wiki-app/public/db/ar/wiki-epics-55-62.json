@@ -4469,6 +4469,7 @@
         "ep-get-jobs",
         "ep-get-ws",
         "ep-get-queues",
+        "ep-get-components",
         "ep-get-plugins"
       ],
       "files": {
@@ -4480,6 +4481,7 @@
         "GET /jobs",
         "GET /ws",
         "GET /queues",
+        "GET /components",
         "GET /plugins"
       ],
       "db_tables": [
