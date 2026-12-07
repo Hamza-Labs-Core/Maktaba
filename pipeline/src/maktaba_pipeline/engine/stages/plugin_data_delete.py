@@ -32,6 +32,7 @@ audit row, which the guard never lets anyone delete.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Awaitable, Callable, Mapping
 from datetime import UTC, datetime
 from typing import Any
@@ -143,7 +144,9 @@ async def _as_plugin(
 
 async def _pk_min(db: Any, table: str) -> Any:
     """The smallest key of the table's primary key type: the cursor before its first row
-    (the template has no ``$2 IS NULL OR`` form)."""
+    (the template has no ``$2 IS NULL OR`` form). A table's first batch runs the template
+    with ``>= $2`` (``_from_the_start``), so a row whose key is exactly this one is deleted
+    too."""
     if is_pg(db):
         typ = await db.fetchval(
             "SELECT format_type(a.atttypid, a.atttypmod) FROM pg_index i"
@@ -159,6 +162,20 @@ async def _pk_min(db: Any, table: str) -> Any:
     if t == "uuid":
         return "00000000-0000-0000-0000-000000000000"
     return ""
+
+
+# the template's lower bound, "<key> > $2", in both places (the validators accept no other
+# form)
+_LOWER = re.compile(r"\b([a-z][a-z0-9_]*) > \$2\b")
+
+
+def _from_the_start(text: str) -> str:
+    """The template run from no cursor: its lower bound inclusive (``<key> >= $2`` with $2
+    the type's smallest key), the same index range scan, and no key skipped."""
+    out, n = _LOWER.subn(r"\1 >= $2", text)
+    if n != 2:
+        raise _Failed("statement_missing")
+    return out
 
 
 def _key_value(v: Any) -> Any:
@@ -339,6 +356,8 @@ async def _delete(db: Any, row: Mapping[str, Any], ctx: StageContext | None) -> 
                 else:
                     last = None
                     last_at = None
+                # no cursor yet: the first batch includes the type's smallest key
+                first = last is None
                 if st is None:
                     if last is None:
                         last = 0
@@ -347,15 +366,16 @@ async def _delete(db: Any, row: Mapping[str, Any], ctx: StageContext | None) -> 
                         if is_pg(db)
                         else (last_at or "")
                     )
-                elif last is None:
+                elif first:
                     last = await _pk_min(db, table)
                 while True:
                     if ctx is not None:
                         await ctx.check_cancel()
                     n, last, last_at = await _batch(
                         db, did, plugin_id, i, key, table, st, batch, last, last_at, group,
-                        deleted,
+                        deleted, first=first and st is not None,
                     )  # fmt: skip
+                    first = False
                     if ctx is not None and n:
                         await ctx.progress("delete", done_units(), total, force=True)
                     if n < batch:
@@ -396,6 +416,8 @@ async def _batch(
     last_at: Any,
     group: Any,
     deleted: dict[str, dict[str, int]],
+    *,
+    first: bool = False,
 ) -> tuple[int, Any, Any]:
     """One transaction: up to ``batch`` rows of one table, the totals and the cursor."""
     before = {k: dict(v) for k, v in deleted.items()}
@@ -416,7 +438,7 @@ async def _batch(
                 args: tuple[Any, ...] = (batch, last)
                 if group not in (None, ""):
                     args += (group,)
-                text = st.text
+                text = _from_the_start(st.text) if first else st.text
                 try:
                     rows = await _as_plugin(
                         db, plugin_id, lambda: db.fetch(text, *args), inside=True

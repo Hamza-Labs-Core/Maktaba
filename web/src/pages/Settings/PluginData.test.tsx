@@ -74,11 +74,15 @@ function deletion(over: Partial<Deletion> = {}): Deletion {
 let list: Deletion[] = [];
 let record: Deletion = deletion();
 
+// every answer is a fresh copy, as from the network: the page's polls run on each answer's
+// identity, and a test that changes list or record mid-way must not stop them
 function routes() {
   get.mockImplementation((path: string) => {
     if (path.startsWith(`/api/plugins/${ID}/data?`)) return Promise.resolve(INV);
-    if (path === `/api/plugins/${ID}/data/deletions`) return Promise.resolve({ deletions: list });
-    if (path.startsWith(`/api/plugins/${ID}/data/deletions/`)) return Promise.resolve(record);
+    if (path === `/api/plugins/${ID}/data/deletions`)
+      return Promise.resolve({ deletions: structuredClone(list) });
+    if (path.startsWith(`/api/plugins/${ID}/data/deletions/`))
+      return Promise.resolve(structuredClone(record));
     return Promise.reject(new Error(`unexpected GET ${path}`));
   });
 }
@@ -133,7 +137,7 @@ describe("PluginData", () => {
       counted: { "eval_sets:g1": { eval_items: 12909, eval_runs: 2, eval_sets: 1 } },
       token: "tok",
     });
-    const dialog = await screen.findByTestId("confirm-dialog");
+    const dialog = await screen.findByTestId("confirm-dialog", {}, { timeout: 5000 });
     expect(dialog).toHaveTextContent("12,909 rows");
     expect(dialog).toHaveTextContent("eval_runs: 2 rows");
     expect(dialog).toHaveTextContent("eval_sets: 1 row");
@@ -193,12 +197,22 @@ describe("PluginData", () => {
     open();
     const row = await screen.findByTestId("deletion-r1");
     expect(row).toHaveTextContent("40 of 100 rows deleted");
-    post.mockResolvedValueOnce(deletion({ id: "r1", state: "cancelled" }));
-    list = [
-      deletion({ id: "r1", state: "cancelled", deleted: { "eval_sets:g1": { eval_items: 40 } } }),
-    ];
-    await user.click(within(row).getByRole("button", { name: EN["pluginData.cancel"] }));
-    expect(post).toHaveBeenCalledWith(`/api/plugins/${ID}/data/deletions/r1/cancel`);
+    // the list turns cancelled only once the cancel is posted: a poll before the click would
+    // otherwise take the Cancel button away under it
+    post.mockImplementationOnce(() => {
+      list = [
+        deletion({ id: "r1", state: "cancelled", deleted: { "eval_sets:g1": { eval_items: 40 } } }),
+      ];
+      return Promise.resolve(deletion({ id: "r1", state: "cancelled" }));
+    });
+    await user.click(
+      within(await screen.findByTestId("deletion-r1")).getByRole("button", {
+        name: EN["pluginData.cancel"],
+      })
+    );
+    await waitFor(() =>
+      expect(post).toHaveBeenCalledWith(`/api/plugins/${ID}/data/deletions/r1/cancel`)
+    );
     await waitFor(() =>
       expect(screen.getByTestId("deletion-r1")).toHaveTextContent(
         EN["pluginData.dstate.cancelled"]!

@@ -429,6 +429,49 @@ async def test_a_crash_after_batch_7_resumes_at_the_stored_cursor(db: Database) 
 
 
 @pytest.mark.asyncio
+async def test_a_row_at_the_smallest_key_is_deleted_too(
+    db: Database, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """No cursor is "before every key", not the type's smallest key: a row whose key is
+    exactly -2^63 (an integer key) or the nil UUID (a uuid key) goes with the rest."""
+    use_batch(monkeypatch, 2)
+    await tables(db)
+    await db.executemany(
+        "INSERT INTO pdd_items (id, tag) VALUES ($1, 'a')", [(-(2**63),), (-1,), (0,), (7,)]
+    )
+    ar, other = await eval_world(db)
+    nil = "00000000-0000-0000-0000-000000000000"
+    await db.execute(
+        "INSERT INTO eval_items (id, eval_set_id, video_id, transcript_id, segment_seq,"
+        " start_sec, end_sec, library_id, original_text) VALUES ($1, $2, $3, $4, 99999, 0, 1,"
+        " $5, 'x')",
+        nil,
+        ar,
+        str(uuid.uuid4()),
+        str(uuid.uuid4()),
+        str(CATALOG_ID),
+    )
+    items = [{"category": "items"}, {"category": "eval_sets", "group": ar}]
+    did = await request(db, items, state="queued", counted={})
+    await drain(db)
+    d = await deletion(db, did)
+    assert d["state"] == "done", d["error"]
+    assert d["deleted"]["items"] == {"pdd_items": 4}
+    assert d["deleted"][f"eval_sets:{ar}"]["eval_items"] == 2910
+    assert await count(db, "SELECT count(*) FROM pdd_items") == 0
+    assert await count(db, "SELECT count(*) FROM eval_items WHERE eval_set_id = $1", ar) == 0
+    assert await count(db, "SELECT count(*) FROM eval_items WHERE eval_set_id = $1", other) == 40
+
+
+def test_from_the_start_makes_both_lower_bounds_inclusive() -> None:
+    st = _del("x", "pdd_items", "tag = $3")
+    out = pdd._from_the_start(st.text)
+    assert out.count("id >= $2") == 2 and "id > $2" not in out
+    with pytest.raises(pdd._Failed):
+        pdd._from_the_start("DELETE FROM pdd_items WHERE id <= $2 RETURNING id")
+
+
+@pytest.mark.asyncio
 async def test_two_deletions_run_in_order_and_the_second_waits(db: Database) -> None:
     await tables(db, rows=300)
     t0 = datetime.now(UTC) - timedelta(minutes=1)
