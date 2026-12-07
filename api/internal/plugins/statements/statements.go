@@ -78,9 +78,10 @@ type Check struct {
 	Arg   int    `json:"arg"`
 }
 
-// Checks are every check the statement runs (none for catalog).
+// Checks are every check the statement runs (none for catalog, and none an inventory
+// statement could pass: it is never served, session.go).
 func (s *Statement) Checks() []Check {
-	if s.Scope == "catalog" {
+	if s.Scope == "catalog" || s.Scope == ScopeInventory {
 		return nil
 	}
 	return append([]Check{{Scope: s.Scope, Arg: s.ScopeArg}}, s.Also...)
@@ -98,6 +99,10 @@ type Scope struct {
 	ReadOnly    bool
 	// Settings are the rules sections the manifest lists ([trusted] settings)
 	Settings []string
+	// Libraries are a session scope's libraries (Invocation "session:<user id>", a
+	// screen's action, story 62.02): the ones the person may change; nil for an admin,
+	// meaning every library, and empty (not nil) for a person who may change none.
+	Libraries []string
 }
 
 // Error is a refused or failed call.
@@ -216,8 +221,11 @@ func (e *Executor) Register(pluginID string, sts []Statement) error {
 		if s.Mode != "read" && s.Mode != "write" {
 			return fmt.Errorf("statements: %s: mode %q", s.Name, s.Mode)
 		}
-		if s.Scope == "catalog" && len(s.Also) > 0 {
-			return fmt.Errorf("statements: %s: catalog with checks", s.Name)
+		if (s.Scope == "catalog" || s.Scope == ScopeInventory) && len(s.Also) > 0 {
+			return fmt.Errorf("statements: %s: %s with checks", s.Name, s.Scope)
+		}
+		if s.Scope == ScopeInventory && s.ScopeArg != 0 {
+			return fmt.Errorf("statements: %s: scope inventory takes no argument", s.Name)
 		}
 		for _, c := range s.Checks() {
 			if !KnownScope(c.Scope) || c.Arg < 1 {
@@ -266,6 +274,9 @@ func (e *Executor) Stmt(ctx context.Context, sc Scope, req Request) (*Response, 
 	if sc.ReadOnly && st.Mode != "read" {
 		return nil, refuse(403, CodeCapability, req.Name+" writes; this token reads only")
 	}
+	if ref := sessionRules(sc, st); ref != nil {
+		return nil, ref
+	}
 	switch req.Op {
 	case "fetch", "execute", "executemany":
 	default:
@@ -281,6 +292,12 @@ func (e *Executor) Stmt(ctx context.Context, sc Scope, req Request) (*Response, 
 		args, err := decodeArgs(raw)
 		if err != nil {
 			return nil, refuse(400, CodeInvalid, err.Error())
+		}
+		if sc.Session() {
+			var ref *Error
+			if args, ref = e.bindLibraries(ctx, sc, st, args); ref != nil {
+				return nil, ref
+			}
 		}
 		if ref := e.checkScopes(ctx, sc, st, args, passed); ref != nil {
 			return nil, ref
@@ -605,6 +622,8 @@ func (e *Executor) checkScopes(ctx context.Context, sc Scope, st *Statement, arg
 // checkOne checks one value of a scope argument.
 func (e *Executor) checkOne(ctx context.Context, sc Scope, st *Statement, kind, v string) *Error {
 	switch kind {
+	case ScopeLibraries:
+		return nil // bound by the host to the session's set (bindLibraries)
 	case "settings":
 		if settingsInScope(v, sc.Settings) {
 			return nil

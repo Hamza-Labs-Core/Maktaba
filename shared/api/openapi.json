@@ -7073,6 +7073,13 @@
                   "properties": {
                     "parental": {
                       "$ref": "#/components/schemas/ParentalCapabilities"
+                    },
+                    "plugin_screens": {
+                      "type": "string",
+                      "enum": [
+                        "on"
+                      ],
+                      "description": "`on` when this server serves plugin screens (`GET /plugin-screens`); an app that finds it shows the screens' menu entries."
                     }
                   }
                 }
@@ -12607,6 +12614,560 @@
           }
         },
         "operationId": "installPluginFromRelease"
+      }
+    },
+    "/plugin-screens": {
+      "get": {
+        "tags": [
+          "Plugins"
+        ],
+        "summary": "List the plugin screens you can open",
+        "description": "The screens Maktaba's own plugins add to the apps, for the person signed in: an admin sees every screen with its plugin's `state` (`on` or `off`); anyone else sees the screens of the plugins that are on and whose role they hold (`reviewer` or `admin`). A screen with a menu entry has `nav`, its label already in the person's language in `text`. Not open to a restricted account, a cast session or a Maktaba Cloud sign-in.",
+        "responses": {
+          "200": {
+            "description": "The screens.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "properties": {
+                    "screens": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": true,
+                        "properties": {
+                          "plugin": {
+                            "type": "string",
+                            "description": "The plugin's id."
+                          },
+                          "id": {
+                            "type": "string",
+                            "description": "The screen's id within the plugin."
+                          },
+                          "path": {
+                            "type": "string",
+                            "description": "The app path it opens at, such as `/review`."
+                          },
+                          "apps": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            },
+                            "description": "The apps that show it (`web`)."
+                          },
+                          "role": {
+                            "type": "string",
+                            "enum": [
+                              "reviewer",
+                              "admin"
+                            ],
+                            "description": "Who may open it."
+                          },
+                          "db": {
+                            "type": "string",
+                            "enum": [
+                              "any",
+                              "postgres"
+                            ],
+                            "description": "`postgres` when it works only on a home that runs PostgreSQL."
+                          },
+                          "version": {
+                            "type": "string",
+                            "description": "The plugin's version."
+                          },
+                          "state": {
+                            "type": "string",
+                            "enum": [
+                              "on",
+                              "off"
+                            ],
+                            "description": "Whether the plugin is on. Only an admin is shown `off`."
+                          },
+                          "nav": {
+                            "type": "object",
+                            "additionalProperties": true,
+                            "description": "Its menu entry: `section`, `label` (the string key), `text` (the label in the person's language), `icon`, `order`."
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "A restricted account, a cast session or a Maktaba Cloud sign-in.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "default": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        },
+        "operationId": "listPluginScreens"
+      }
+    },
+    "/plugins/{id}/screens/{screen}": {
+      "get": {
+        "tags": [
+          "Plugins"
+        ],
+        "summary": "Get a plugin screen",
+        "description": "One screen's document, checked against the screen schema, with the plugin's strings it uses in the person's language (`lang`, `dir`), the confirm texts of the actions it calls among them. The app renders the document; it holds no code.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The plugin's id, such as `tv.maktaba.review`."
+          },
+          {
+            "name": "screen",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The screen's id, such as `queue`."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The screen.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "properties": {
+                    "plugin": {
+                      "type": "string",
+                      "description": "The plugin's id."
+                    },
+                    "id": {
+                      "type": "string",
+                      "description": "The screen's id."
+                    },
+                    "path": {
+                      "type": "string",
+                      "description": "The app path it opens at."
+                    },
+                    "role": {
+                      "type": "string",
+                      "description": "Who may open it."
+                    },
+                    "version": {
+                      "type": "string",
+                      "description": "The plugin's version."
+                    },
+                    "state": {
+                      "type": "string",
+                      "enum": [
+                        "on",
+                        "off"
+                      ],
+                      "description": "Whether the plugin is on."
+                    },
+                    "lang": {
+                      "type": "string",
+                      "enum": [
+                        "en",
+                        "ar"
+                      ],
+                      "description": "The language of `strings`."
+                    },
+                    "dir": {
+                      "type": "string",
+                      "enum": [
+                        "ltr",
+                        "rtl"
+                      ],
+                      "description": "The text direction of `lang`."
+                    },
+                    "document": {
+                      "type": "object",
+                      "additionalProperties": true,
+                      "description": "The screen document (`ui/screens/<id>.json` of the plugin)."
+                    },
+                    "strings": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "string"
+                      },
+                      "description": "The plugin's strings the screen uses, by key."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "`plugin_action_forbidden`: your account does not hold the screen's role.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`plugin_action_unknown`: no such plugin or screen.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`plugin_off`: the plugin is turned off (`reason` is `component_off:<component>`). An admin still gets a screen, with `state` `off`.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "default": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        },
+        "operationId": "getPluginScreen"
+      }
+    },
+    "/plugins/{id}/actions/{name}": {
+      "post": {
+        "tags": [
+          "Plugins"
+        ],
+        "summary": "Run a plugin action",
+        "description": "Runs one action a plugin's screen calls: a statement the plugin declares, run under the plugin's own database role over the libraries you may change, or a host operation of Maktaba's closed list. The checks, in order: signed in (401); the plugin on (409 `plugin_off`); the action's role (403 `plugin_action_forbidden`); the body against the action's input schema (422 `plugin_action_invalid`); every library the action touches is one you may change (403 `plugin_action_library`). Every action that writes adds an audit row (`plugin.action`) with ids and counts only, never text you typed. At most 20 actions a second for each person.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The plugin's id, such as `tv.maktaba.review`."
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The action's name, such as `flags.list`."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "The action's input, as its input schema says. At most 64 KiB.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the action answered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "properties": {
+                    "result": {
+                      "type": "object",
+                      "additionalProperties": true,
+                      "description": "A read statement's `rows` (at most 200, with `more`), a write statement's `count`, or a host operation's answer."
+                    },
+                    "undo_args": {
+                      "type": "object",
+                      "additionalProperties": true,
+                      "description": "The input of the action's undo, when it has one."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "`plugin_action_forbidden` (the role) or `plugin_action_library` (a library you may not change).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`plugin_action_unknown`: no such plugin or action.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`plugin_off`: the plugin is turned off (`reason` is `component_off:<component>`). Nothing was written.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The body is over 64 KiB, or the answer over 1 MiB (`answer_too_large`).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`plugin_action_invalid`: the body does not match the action's input schema.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "default": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        },
+        "operationId": "runPluginAction"
+      }
+    },
+    "/plugins/{id}/uploads": {
+      "post": {
+        "tags": [
+          "Plugins"
+        ],
+        "summary": "Send a file to a plugin action",
+        "description": "Keeps one CSV file (`text/csv`, at most 8 MiB) for 10 minutes and answers its `upload_id`, which an action of the same plugin then reads once, for you only. You need the role of one of the plugin's actions.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The plugin's id, such as `tv.maktaba.review`."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "A form with one file part named `file`.",
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "file"
+                ],
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary",
+                    "description": "The CSV file."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The file is kept.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "properties": {
+                    "upload_id": {
+                      "type": "string",
+                      "description": "The id an action reads the file by."
+                    },
+                    "expires_at": {
+                      "type": "string",
+                      "format": "date-time",
+                      "description": "When the file is dropped if no action read it."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "`plugin_action_forbidden`: you hold the role of none of the plugin's actions.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`plugin_action_unknown`: no such plugin.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`plugin_off`: the plugin is turned off.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`plugin_upload_invalid`: not one CSV file of at most 8 MiB.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "default": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        },
+        "operationId": "uploadPluginFile"
+      }
+    },
+    "/plugins/{id}/downloads/{token}": {
+      "get": {
+        "tags": [
+          "Plugins"
+        ],
+        "summary": "Download a file a plugin action made",
+        "description": "Serves a file an action of the plugin made for you, such as an export, as an attachment. The token comes in the action's answer; it serves once, for you only, within 5 minutes, and answers 404 after that.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The plugin's id, such as `tv.maktaba.review`."
+          },
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The download token from the action's answer."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The file.",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Restricted"
+          },
+          "404": {
+            "description": "No such download: it expired, was used, or is another person's.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "default": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        },
+        "operationId": "downloadPluginFile"
       }
     },
     "/system/updates": {

@@ -183,6 +183,57 @@ at most 200 characters, with no HTML and no script. A value that starts with `$`
 reserve, such as `J` and `K` in a queue. `tools/plugins/bundle.py` checks each built-in
 manifest this way with its package's files, and carries those files in the bundle.
 
+### The screens and actions API
+
+The API serves these screens and runs their actions itself (`api/internal/plugins/actions`).
+None of these routes is open to a restricted account, a cast session or a Maktaba Cloud
+sign-in, and `GET /api/capabilities` answers `plugin_screens: "on"` on a server that has them.
+
+| Route | What it does |
+|---|---|
+| `GET /api/plugin-screens` | The screens the person may open, each with its menu entry in their language. An admin sees every screen, with `state` `on` or `off`. |
+| `GET /api/plugins/{id}/screens/{screen}` | One screen's document, with the plugin's strings it uses in the person's language. |
+| `POST /api/plugins/{id}/actions/{name}` | Runs one action. The body is the action's input. |
+| `POST /api/plugins/{id}/uploads` | Keeps one CSV file (`text/csv`, at most 8 MiB) for 10 minutes. An action reads it once by its `upload_id`, for the same person and plugin only. |
+| `GET /api/plugins/{id}/downloads/{token}` | Serves a file an action made, once, to the person it was made for, within 5 minutes. |
+
+An action's checks run in this order, and the first that fails answers:
+
+1. signed in (`401`);
+2. the plugin on (`409 plugin_off`, with `reason` `component_off:<component>`);
+3. the action's role (`403 plugin_action_forbidden`): `admin`, or `reviewer` for a person who
+   holds the review right;
+4. the body against the action's `input` schema (`422 plugin_action_invalid`);
+5. every library the action touches is one the person may change, `write` or `admin` in
+   `library_acl` (`403 plugin_action_library`).
+
+The `input` schema is a strict part of JSON Schema: `type`, `properties`, `required`,
+`additionalProperties`, `enum`, `const`, `pattern`, `minLength`, `maxLength`, `minimum`,
+`maximum`, `items`, `minItems`, `maxItems`, `uniqueItems` and `format: uuid`. Annotations
+(`title`, `description`, `default`, `$schema`) and `x-` keys are ignored. Any other keyword
+makes the action fail, so a schema can never let through a value it was meant to refuse. A
+statement action lists its positional arguments in `x-args`, in order: each is a property of
+the input, and `libraries` is the slot the host fills.
+
+A statement action runs as `session:<user>`. Its header says `-- scope: libraries $n`, and the
+host writes the person's libraries into `$n`, whatever the screen sent: every library for an
+admin, otherwise those the person may change. A row the statement names by id must be in one
+of them. A session may not call a statement scoped to a job (`subject`, `library` and the
+rest), and a job may not call a `libraries` statement. A statement scoped `inventory` (the
+deletes of a data category) is never served through the plugin API at all: only Settings
+runs it. A read answers `{rows, more}`, at most 200 rows. A write answers `{count}`.
+
+A host action calls an operation of the host's closed list
+(`api/internal/plugins/hostops`, exported to `shared/plugins/hostops.json` by
+`go run ./cmd/hostops-export`, which `-check` keeps current). An operation decodes its own
+input, names the libraries it touches, and runs a write in one transaction with its audit
+row.
+
+Every action that writes adds an `audit_log` row: category `data`, action `plugin.action`,
+target the plugin, `actor_source` `screen`. Its payload holds the action's name, the ids
+it touched and its counts, never a text the person typed. The body is at most 64 KiB, an
+answer at most 1 MiB, and a person may run 20 actions a second (40 at once), then `429`.
+
 ## Named statements
 
 A first-party plugin never runs SQL text. Its code keeps the pipeline's database interface

@@ -125,6 +125,12 @@ func TestPlacementExamples(t *testing.T) {
 		{"POST", "/api/ml/models/{id}/activate", placement.Home},
 		{"POST", "/api/ml/models/{id}/deactivate", placement.Home},
 		{"GET", "/api/ml/eval-runs", placement.Home},
+		// Epic 62 story 62.02: plugin screens and actions are the home's alone
+		{"GET", "/api/plugin-screens", placement.Home},
+		{"GET", "/api/plugins/{id}/screens/{screen}", placement.Home},
+		{"POST", "/api/plugins/{id}/actions/{name}", placement.Home},
+		{"POST", "/api/plugins/{id}/uploads", placement.Home},
+		{"GET", "/api/plugins/{id}/downloads/{token}", placement.Home},
 		// the library dashboard's reads: the jobs table, through the node's role
 		{"GET", "/api/queues/libraries", placement.Any},
 		{"GET", "/api/queues/libraries/activity", placement.Any},

@@ -7132,6 +7132,258 @@
     "/paths/~1ml~1eval-runs/get/responses/200/description": {
       "en": "Evaluation runs list",
       "ar": "قائمة جولات التقييم"
+    },
+    "/paths/~1plugin-screens/get/summary": {
+      "en": "List the plugin screens you can open",
+      "ar": "عرض شاشات الإضافات التي يمكنكم فتحها"
+    },
+    "/paths/~1plugin-screens/get/description": {
+      "en": "The screens Maktaba's own plugins add to the apps, for the person signed in: an admin sees every screen with its plugin's `state` (`on` or `off`); anyone else sees the screens of the plugins that are on and whose role they hold (`reviewer` or `admin`). A screen with a menu entry has `nav`, its label already in the person's language in `text`. Not open to a restricted account, a cast session or a Maktaba Cloud sign-in.",
+      "ar": "الشاشات التي تضيفها إضافات مكتبة نفسها إلى التطبيقات، للشخص الذي سجّل الدخول: يرى المسؤول كل شاشة مع `state` إضافتها (`on` أو `off`)، ويرى غيره شاشات الإضافات المشغّلة التي يحمل دورها (`reviewer` أو `admin`). وللشاشة التي لها مدخل في القائمة `nav`، وتسميتها في `text` بلغة الشخص. ولا تُفتح لحساب مقيَّد ولا لجلسة بثّ إلى جهاز ولا لتسجيل دخول عبر مكتبة السحابية."
+    },
+    "/paths/~1plugin-screens/get/responses/200/description": {
+      "en": "The screens.",
+      "ar": "الشاشات."
+    },
+    "/paths/~1plugin-screens/get/responses/200/content/application~1json/schema/properties/screens/items/properties/plugin/description": {
+      "en": "The plugin's id.",
+      "ar": "معرّف الإضافة."
+    },
+    "/paths/~1plugin-screens/get/responses/200/content/application~1json/schema/properties/screens/items/properties/id/description": {
+      "en": "The screen's id within the plugin.",
+      "ar": "معرّف الشاشة داخل الإضافة."
+    },
+    "/paths/~1plugin-screens/get/responses/200/content/application~1json/schema/properties/screens/items/properties/path/description": {
+      "en": "The app path it opens at, such as `/review`.",
+      "ar": "مسار التطبيق الذي تُفتح عليه، مثل `/review`."
+    },
+    "/paths/~1plugin-screens/get/responses/200/content/application~1json/schema/properties/screens/items/properties/apps/description": {
+      "en": "The apps that show it (`web`).",
+      "ar": "التطبيقات التي تعرضها (`web`)."
+    },
+    "/paths/~1plugin-screens/get/responses/200/content/application~1json/schema/properties/screens/items/properties/role/description": {
+      "en": "Who may open it.",
+      "ar": "من يحق له فتحها."
+    },
+    "/paths/~1plugin-screens/get/responses/200/content/application~1json/schema/properties/screens/items/properties/db/description": {
+      "en": "`postgres` when it works only on a home that runs PostgreSQL.",
+      "ar": "`postgres` إن كانت لا تعمل إلا على جهاز رئيسي يعمل بقاعدة PostgreSQL."
+    },
+    "/paths/~1plugin-screens/get/responses/200/content/application~1json/schema/properties/screens/items/properties/version/description": {
+      "en": "The plugin's version.",
+      "ar": "إصدار الإضافة."
+    },
+    "/paths/~1plugin-screens/get/responses/200/content/application~1json/schema/properties/screens/items/properties/state/description": {
+      "en": "Whether the plugin is on. Only an admin is shown `off`.",
+      "ar": "هل الإضافة مشغّلة. ولا تظهر `off` إلا للمسؤول."
+    },
+    "/paths/~1plugin-screens/get/responses/200/content/application~1json/schema/properties/screens/items/properties/nav/description": {
+      "en": "Its menu entry: `section`, `label` (the string key), `text` (the label in the person's language), `icon`, `order`.",
+      "ar": "مدخلها في القائمة: `section` و`label` (مفتاح النص) و`text` (التسمية بلغة الشخص) و`icon` و`order`."
+    },
+    "/paths/~1plugin-screens/get/responses/403/description": {
+      "en": "A restricted account, a cast session or a Maktaba Cloud sign-in.",
+      "ar": "حساب مقيَّد أو جلسة بثّ إلى جهاز أو تسجيل دخول عبر مكتبة السحابية."
+    },
+    "/paths/~1plugins~1{id}~1screens~1{screen}/get/summary": {
+      "en": "Get a plugin screen",
+      "ar": "جلب شاشة إضافة"
+    },
+    "/paths/~1plugins~1{id}~1screens~1{screen}/get/description": {
+      "en": "One screen's document, checked against the screen schema, with the plugin's strings it uses in the person's language (`lang`, `dir`), the confirm texts of the actions it calls among them. The app renders the document; it holds no code.",
+      "ar": "وثيقة شاشة واحدة، بعد التحقق منها وفق مخطط الشاشات، مع نصوص الإضافة التي تستخدمها بلغة الشخص (`lang` و`dir`)، ومنها نصوص التأكيد للإجراءات التي تستدعيها. يعرض التطبيق الوثيقة، ولا تحمل أي شيفرة."
+    },
+    "/paths/~1plugins~1{id}~1screens~1{screen}/get/parameters/0/description": {
+      "en": "The plugin's id, such as `tv.maktaba.review`.",
+      "ar": "معرّف الإضافة، مثل `tv.maktaba.review`."
+    },
+    "/paths/~1plugins~1{id}~1screens~1{screen}/get/parameters/1/description": {
+      "en": "The screen's id, such as `queue`.",
+      "ar": "معرّف الشاشة، مثل `queue`."
+    },
+    "/paths/~1plugins~1{id}~1screens~1{screen}/get/responses/200/description": {
+      "en": "The screen.",
+      "ar": "الشاشة."
+    },
+    "/paths/~1plugins~1{id}~1screens~1{screen}/get/responses/200/content/application~1json/schema/properties/plugin/description": {
+      "en": "The plugin's id.",
+      "ar": "معرّف الإضافة."
+    },
+    "/paths/~1plugins~1{id}~1screens~1{screen}/get/responses/200/content/application~1json/schema/properties/id/description": {
+      "en": "The screen's id.",
+      "ar": "معرّف الشاشة."
+    },
+    "/paths/~1plugins~1{id}~1screens~1{screen}/get/responses/200/content/application~1json/schema/properties/path/description": {
+      "en": "The app path it opens at.",
+      "ar": "مسار التطبيق الذي تُفتح عليه."
+    },
+    "/paths/~1plugins~1{id}~1screens~1{screen}/get/responses/200/content/application~1json/schema/properties/role/description": {
+      "en": "Who may open it.",
+      "ar": "من يحق له فتحها."
+    },
+    "/paths/~1plugins~1{id}~1screens~1{screen}/get/responses/200/content/application~1json/schema/properties/version/description": {
+      "en": "The plugin's version.",
+      "ar": "إصدار الإضافة."
+    },
+    "/paths/~1plugins~1{id}~1screens~1{screen}/get/responses/200/content/application~1json/schema/properties/state/description": {
+      "en": "Whether the plugin is on.",
+      "ar": "هل الإضافة مشغّلة."
+    },
+    "/paths/~1plugins~1{id}~1screens~1{screen}/get/responses/200/content/application~1json/schema/properties/lang/description": {
+      "en": "The language of `strings`.",
+      "ar": "لغة `strings`."
+    },
+    "/paths/~1plugins~1{id}~1screens~1{screen}/get/responses/200/content/application~1json/schema/properties/dir/description": {
+      "en": "The text direction of `lang`.",
+      "ar": "اتجاه النص في `lang`."
+    },
+    "/paths/~1plugins~1{id}~1screens~1{screen}/get/responses/200/content/application~1json/schema/properties/document/description": {
+      "en": "The screen document (`ui/screens/<id>.json` of the plugin).",
+      "ar": "وثيقة الشاشة (`ui/screens/<id>.json` في الإضافة)."
+    },
+    "/paths/~1plugins~1{id}~1screens~1{screen}/get/responses/200/content/application~1json/schema/properties/strings/description": {
+      "en": "The plugin's strings the screen uses, by key.",
+      "ar": "نصوص الإضافة التي تستخدمها الشاشة، حسب المفتاح."
+    },
+    "/paths/~1plugins~1{id}~1screens~1{screen}/get/responses/403/description": {
+      "en": "`plugin_action_forbidden`: your account does not hold the screen's role.",
+      "ar": "`plugin_action_forbidden`: لا يحمل حسابكم دور الشاشة."
+    },
+    "/paths/~1plugins~1{id}~1screens~1{screen}/get/responses/404/description": {
+      "en": "`plugin_action_unknown`: no such plugin or screen.",
+      "ar": "`plugin_action_unknown`: لا توجد هذه الإضافة أو هذه الشاشة."
+    },
+    "/paths/~1plugins~1{id}~1screens~1{screen}/get/responses/409/description": {
+      "en": "`plugin_off`: the plugin is turned off (`reason` is `component_off:<component>`). An admin still gets a screen, with `state` `off`.",
+      "ar": "`plugin_off`: الإضافة متوقفة (و`reason` هو `component_off:<component>`). ويحصل المسؤول على الشاشة مع ذلك، و`state` فيها `off`."
+    },
+    "/paths/~1plugins~1{id}~1actions~1{name}/post/summary": {
+      "en": "Run a plugin action",
+      "ar": "تشغيل إجراء إضافة"
+    },
+    "/paths/~1plugins~1{id}~1actions~1{name}/post/description": {
+      "en": "Runs one action a plugin's screen calls: a statement the plugin declares, run under the plugin's own database role over the libraries you may change, or a host operation of Maktaba's closed list. The checks, in order: signed in (401); the plugin on (409 `plugin_off`); the action's role (403 `plugin_action_forbidden`); the body against the action's input schema (422 `plugin_action_invalid`); every library the action touches is one you may change (403 `plugin_action_library`). Every action that writes adds an audit row (`plugin.action`) with ids and counts only, never text you typed. At most 20 actions a second for each person.",
+      "ar": "يشغّل إجراءً واحدًا تستدعيه شاشة إضافة: إمّا استعلامًا تعلنه الإضافة، يعمل بدور قاعدة البيانات الخاص بالإضافة على المكتبات التي يحق لكم تعديلها، وإمّا عملية مضيف من قائمة مكتبة المغلقة. والفحوص بالترتيب: تسجيل الدخول (401)، وتشغيل الإضافة (409 `plugin_off`)، ودور الإجراء (403 `plugin_action_forbidden`)، ومطابقة الجسم لمخطط مدخلات الإجراء (422 `plugin_action_invalid`)، وأن تكون كل مكتبة يمسّها الإجراء ممّا يحق لكم تعديله (403 `plugin_action_library`). ويضيف كل إجراء يكتب سطرًا في سجل التدقيق (`plugin.action`) فيه المعرّفات والأعداد فقط، ولا يحوي أبدًا نصًا كتبتموه. وبحدّ أقصى 20 إجراءً في الثانية لكل شخص."
+    },
+    "/paths/~1plugins~1{id}~1actions~1{name}/post/parameters/0/description": {
+      "en": "The plugin's id, such as `tv.maktaba.review`.",
+      "ar": "معرّف الإضافة، مثل `tv.maktaba.review`."
+    },
+    "/paths/~1plugins~1{id}~1actions~1{name}/post/parameters/1/description": {
+      "en": "The action's name, such as `flags.list`.",
+      "ar": "اسم الإجراء، مثل `flags.list`."
+    },
+    "/paths/~1plugins~1{id}~1actions~1{name}/post/requestBody/description": {
+      "en": "The action's input, as its input schema says. At most 64 KiB.",
+      "ar": "مدخلات الإجراء كما يصفها مخططها. وبحدّ أقصى 64 كيلوبايت."
+    },
+    "/paths/~1plugins~1{id}~1actions~1{name}/post/responses/200/description": {
+      "en": "What the action answered.",
+      "ar": "ما أجاب به الإجراء."
+    },
+    "/paths/~1plugins~1{id}~1actions~1{name}/post/responses/200/content/application~1json/schema/properties/result/description": {
+      "en": "A read statement's `rows` (at most 200, with `more`), a write statement's `count`, or a host operation's answer.",
+      "ar": "صفوف `rows` لاستعلام قراءة (200 بحدّ أقصى، مع `more`)، أو `count` لاستعلام كتابة، أو جواب عملية المضيف."
+    },
+    "/paths/~1plugins~1{id}~1actions~1{name}/post/responses/200/content/application~1json/schema/properties/undo_args/description": {
+      "en": "The input of the action's undo, when it has one.",
+      "ar": "مدخلات التراجع عن الإجراء، إن كان له تراجع."
+    },
+    "/paths/~1plugins~1{id}~1actions~1{name}/post/responses/403/description": {
+      "en": "`plugin_action_forbidden` (the role) or `plugin_action_library` (a library you may not change).",
+      "ar": "`plugin_action_forbidden` (الدور) أو `plugin_action_library` (مكتبة لا يحق لكم تعديلها)."
+    },
+    "/paths/~1plugins~1{id}~1actions~1{name}/post/responses/404/description": {
+      "en": "`plugin_action_unknown`: no such plugin or action.",
+      "ar": "`plugin_action_unknown`: لا توجد هذه الإضافة أو هذا الإجراء."
+    },
+    "/paths/~1plugins~1{id}~1actions~1{name}/post/responses/409/description": {
+      "en": "`plugin_off`: the plugin is turned off (`reason` is `component_off:<component>`). Nothing was written.",
+      "ar": "`plugin_off`: الإضافة متوقفة (و`reason` هو `component_off:<component>`). ولم يُكتب شيء."
+    },
+    "/paths/~1plugins~1{id}~1actions~1{name}/post/responses/413/description": {
+      "en": "The body is over 64 KiB, or the answer over 1 MiB (`answer_too_large`).",
+      "ar": "الجسم أكبر من 64 كيلوبايت، أو الجواب أكبر من 1 ميغابايت (`answer_too_large`)."
+    },
+    "/paths/~1plugins~1{id}~1actions~1{name}/post/responses/422/description": {
+      "en": "`plugin_action_invalid`: the body does not match the action's input schema.",
+      "ar": "`plugin_action_invalid`: الجسم لا يطابق مخطط مدخلات الإجراء."
+    },
+    "/paths/~1plugins~1{id}~1uploads/post/summary": {
+      "en": "Send a file to a plugin action",
+      "ar": "إرسال ملف إلى إجراء إضافة"
+    },
+    "/paths/~1plugins~1{id}~1uploads/post/description": {
+      "en": "Keeps one CSV file (`text/csv`, at most 8 MiB) for 10 minutes and answers its `upload_id`, which an action of the same plugin then reads once, for you only. You need the role of one of the plugin's actions.",
+      "ar": "يحفظ ملف CSV واحدًا (`text/csv`، بحدّ أقصى 8 ميغابايت) مدّة 10 دقائق ويجيب بمعرّفه `upload_id`، الذي يقرؤه بعد ذلك إجراء من الإضافة نفسها مرة واحدة، ولكم وحدكم. ويلزمكم دور أحد إجراءات الإضافة."
+    },
+    "/paths/~1plugins~1{id}~1uploads/post/parameters/0/description": {
+      "en": "The plugin's id, such as `tv.maktaba.review`.",
+      "ar": "معرّف الإضافة، مثل `tv.maktaba.review`."
+    },
+    "/paths/~1plugins~1{id}~1uploads/post/requestBody/description": {
+      "en": "A form with one file part named `file`.",
+      "ar": "نموذج فيه جزء ملف واحد اسمه `file`."
+    },
+    "/paths/~1plugins~1{id}~1uploads/post/requestBody/content/multipart~1form-data/schema/properties/file/description": {
+      "en": "The CSV file.",
+      "ar": "ملف CSV."
+    },
+    "/paths/~1plugins~1{id}~1uploads/post/responses/200/description": {
+      "en": "The file is kept.",
+      "ar": "حُفظ الملف."
+    },
+    "/paths/~1plugins~1{id}~1uploads/post/responses/200/content/application~1json/schema/properties/upload_id/description": {
+      "en": "The id an action reads the file by.",
+      "ar": "المعرّف الذي يقرأ به الإجراء الملف."
+    },
+    "/paths/~1plugins~1{id}~1uploads/post/responses/200/content/application~1json/schema/properties/expires_at/description": {
+      "en": "When the file is dropped if no action read it.",
+      "ar": "موعد حذف الملف إن لم يقرأه أي إجراء."
+    },
+    "/paths/~1plugins~1{id}~1uploads/post/responses/403/description": {
+      "en": "`plugin_action_forbidden`: you hold the role of none of the plugin's actions.",
+      "ar": "`plugin_action_forbidden`: لا تحملون دور أيٍّ من إجراءات الإضافة."
+    },
+    "/paths/~1plugins~1{id}~1uploads/post/responses/404/description": {
+      "en": "`plugin_action_unknown`: no such plugin.",
+      "ar": "`plugin_action_unknown`: لا توجد هذه الإضافة."
+    },
+    "/paths/~1plugins~1{id}~1uploads/post/responses/409/description": {
+      "en": "`plugin_off`: the plugin is turned off.",
+      "ar": "`plugin_off`: الإضافة متوقفة."
+    },
+    "/paths/~1plugins~1{id}~1uploads/post/responses/422/description": {
+      "en": "`plugin_upload_invalid`: not one CSV file of at most 8 MiB.",
+      "ar": "`plugin_upload_invalid`: ليس ملف CSV واحدًا لا يتجاوز 8 ميغابايت."
+    },
+    "/paths/~1plugins~1{id}~1downloads~1{token}/get/summary": {
+      "en": "Download a file a plugin action made",
+      "ar": "تنزيل ملف أعدّه إجراء إضافة"
+    },
+    "/paths/~1plugins~1{id}~1downloads~1{token}/get/description": {
+      "en": "Serves a file an action of the plugin made for you, such as an export, as an attachment. The token comes in the action's answer; it serves once, for you only, within 5 minutes, and answers 404 after that.",
+      "ar": "يقدّم ملفًا أعدّه لكم إجراء من الإضافة، كملف تصدير، بوصفه مرفقًا. ويأتي الرمز في جواب الإجراء، ويصلح مرة واحدة ولكم وحدكم خلال 5 دقائق، ثم يجيب بالرمز 404."
+    },
+    "/paths/~1plugins~1{id}~1downloads~1{token}/get/parameters/0/description": {
+      "en": "The plugin's id, such as `tv.maktaba.review`.",
+      "ar": "معرّف الإضافة، مثل `tv.maktaba.review`."
+    },
+    "/paths/~1plugins~1{id}~1downloads~1{token}/get/parameters/1/description": {
+      "en": "The download token from the action's answer.",
+      "ar": "رمز التنزيل من جواب الإجراء."
+    },
+    "/paths/~1plugins~1{id}~1downloads~1{token}/get/responses/200/description": {
+      "en": "The file.",
+      "ar": "الملف."
+    },
+    "/paths/~1plugins~1{id}~1downloads~1{token}/get/responses/404/description": {
+      "en": "No such download: it expired, was used, or is another person's.",
+      "ar": "لا يوجد هذا التنزيل: انتهت مدّته أو استُخدم أو يخصّ شخصًا آخر."
+    },
+    "/paths/~1capabilities/get/responses/200/content/application~1json/schema/properties/plugin_screens/description": {
+      "en": "`on` when this server serves plugin screens (`GET /plugin-screens`); an app that finds it shows the screens' menu entries.",
+      "ar": "`on` إن كان هذا الخادم يقدّم شاشات الإضافات (`GET /plugin-screens`)، فيعرض التطبيق الذي يجده مداخل تلك الشاشات في القائمة."
     }
   }
 }

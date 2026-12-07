@@ -1,7 +1,9 @@
 // Epic 54 wiring (plugins), Phase 1.
 //
 //	/api/plugins/*                 the admin routes (54.07, 54.08 §3; the store link of
-//	                               54.15 §5): admin-only
+//	                               54.15 §5): admin-only; and a first-party plugin's screens,
+//	                               actions, uploads and downloads (62.02), by role
+//	/api/plugin-screens            the screens a person may open (62.02)
 //	/internal/plugins/invocations…  TCP, this machine's own processes only (54.04 §2)
 //	/internal/plugins/breaker      TCP, this machine's pipeline only (54.09 §2)
 //	/plugin-api/v1/*               the unix socket only, never TCP (54.04 §1): served when
@@ -32,6 +34,7 @@ import (
 	pluginsh "github.com/Hamza-Labs-Core/Maktaba/api/internal/handlers/plugins"
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/handlers/queues"
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/plugins"
+	"github.com/Hamza-Labs-Core/Maktaba/api/internal/plugins/actions"
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/plugins/catalog"
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/plugins/statements"
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/plugins/storelink"
@@ -226,6 +229,13 @@ func MountP54(r chi.Router, d P54Deps) *plugins.Server {
 		s.ArtifactsDir = filepath.Join(d.DataDir, "plugins", "artifacts")
 	}
 	s.Compute = computeOf(d)
+	if lc != nil {
+		// Epic 62 story 62.02: the first-party plugins' screens and actions, their uploads and
+		// downloads, for the people their roles name (the review right, story 62.03, is
+		// wired by HasRight once it exists: until then a reviewer's check passes admins only)
+		door := &actions.Door{DB: d.DB, Stmts: s.Statements, Caps: d.Capabilities, DataDir: d.DataDir, Logger: logger}
+		door.Mount(r)
+	}
 	if d.Service != nil {
 		s.Service = d.Service
 	}

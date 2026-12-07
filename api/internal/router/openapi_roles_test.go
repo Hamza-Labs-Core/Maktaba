@@ -34,6 +34,7 @@ import (
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/cluster/placement"
 	pluginsh "github.com/Hamza-Labs-Core/Maktaba/api/internal/handlers/plugins"
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/plugins"
+	"github.com/Hamza-Labs-Core/Maktaba/api/internal/plugins/actions"
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/subscriptions"
 )
 
@@ -52,6 +53,8 @@ func apiSurface(t *testing.T) chi.Router {
 	}
 	t.Cleanup(func() { _ = db.Close() })
 	(&pluginsh.Admin{L: &plugins.Lifecycle{DB: db}}).Mount(r)
+	// story 62.02: a first-party plugin's screens and actions (MountP54 mounts them beside it)
+	(&actions.Door{DB: db}).Mount(r)
 	// story 50.26: the home's broadcast viewer access (main.go mounts it beside the logs)
 	// with the licence's broadcast feature: what is asked here is the role (its own test asks without)
 	lic, st := &subscriptions.StoreRef{}, subscriptions.NewStore()

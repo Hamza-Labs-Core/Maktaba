@@ -89,6 +89,10 @@ func TestABundleWithScreensListsThem(t *testing.T) {
 		len(tr.Data[1].Delete) != 3 {
 		t.Fatalf("data: %+v", tr.Data)
 	}
+	// story 62.02: the files the screens API serves and the action inputs it checks
+	if !strings.Contains(l[0].Files["ui/screens/queue.json"], `"screen"`) || l[0].Files["actions/args.json"] == "" {
+		t.Fatalf("files: %v", l[0].Files)
+	}
 	if strings.Join(tr.Owns, ",") != "word_flags,eval_sets,eval_items,eval_runs" ||
 		tr.Catchup["word_check"] != "review.fix_catchup_libraries" {
 		t.Fatalf("owns %v catchup %v", tr.Owns, tr.Catchup)

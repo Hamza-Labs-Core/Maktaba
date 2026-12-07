@@ -13,7 +13,7 @@
   ],
   "counts": {
     "diagram": 14,
-    "endpoint": 301,
+    "endpoint": 306,
     "entity": 42,
     "epic": 62,
     "feature": 3,
@@ -10356,6 +10356,126 @@
         "path": "/plugins/{id}/install",
         "tag": "Plugins",
         "operationId": "installPluginFromRelease"
+      }
+    },
+    {
+      "id": "ep-get-plugin-screens",
+      "type": "endpoint",
+      "title": "GET /plugin-screens",
+      "content": "List the plugin screens you can open",
+      "tags": [
+        "api",
+        "Plugins",
+        "get"
+      ],
+      "related": [
+        "story-62.2",
+        "story-62.3",
+        "story-62.4",
+        "story-62.9",
+        "story-62.11"
+      ],
+      "files": {
+        "openapi": "shared/api/openapi.yaml"
+      },
+      "metadata": {
+        "method": "GET",
+        "path": "/plugin-screens",
+        "tag": "Plugins",
+        "operationId": "listPluginScreens"
+      }
+    },
+    {
+      "id": "ep-get-plugins-id-screens-screen",
+      "type": "endpoint",
+      "title": "GET /plugins/{id}/screens/{screen}",
+      "content": "Get a plugin screen",
+      "tags": [
+        "api",
+        "Plugins",
+        "get"
+      ],
+      "related": [
+        "story-62.2"
+      ],
+      "files": {
+        "openapi": "shared/api/openapi.yaml"
+      },
+      "metadata": {
+        "method": "GET",
+        "path": "/plugins/{id}/screens/{screen}",
+        "tag": "Plugins",
+        "operationId": "getPluginScreen"
+      }
+    },
+    {
+      "id": "ep-post-plugins-id-actions-name",
+      "type": "endpoint",
+      "title": "POST /plugins/{id}/actions/{name}",
+      "content": "Run a plugin action",
+      "tags": [
+        "api",
+        "Plugins",
+        "post"
+      ],
+      "related": [
+        "story-62.2"
+      ],
+      "files": {
+        "openapi": "shared/api/openapi.yaml"
+      },
+      "metadata": {
+        "method": "POST",
+        "path": "/plugins/{id}/actions/{name}",
+        "tag": "Plugins",
+        "operationId": "runPluginAction"
+      }
+    },
+    {
+      "id": "ep-post-plugins-id-uploads",
+      "type": "endpoint",
+      "title": "POST /plugins/{id}/uploads",
+      "content": "Send a file to a plugin action",
+      "tags": [
+        "api",
+        "Plugins",
+        "post"
+      ],
+      "related": [
+        "story-62.2",
+        "story-62.4"
+      ],
+      "files": {
+        "openapi": "shared/api/openapi.yaml"
+      },
+      "metadata": {
+        "method": "POST",
+        "path": "/plugins/{id}/uploads",
+        "tag": "Plugins",
+        "operationId": "uploadPluginFile"
+      }
+    },
+    {
+      "id": "ep-get-plugins-id-downloads-token",
+      "type": "endpoint",
+      "title": "GET /plugins/{id}/downloads/{token}",
+      "content": "Download a file a plugin action made",
+      "tags": [
+        "api",
+        "Plugins",
+        "get"
+      ],
+      "related": [
+        "story-62.2"
+      ],
+      "files": {
+        "openapi": "shared/api/openapi.yaml"
+      },
+      "metadata": {
+        "method": "GET",
+        "path": "/plugins/{id}/downloads/{token}",
+        "tag": "Plugins",
+        "operationId": "downloadPluginFile"
       }
     },
     {

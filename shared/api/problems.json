@@ -2412,6 +2412,144 @@
       "install": null
     },
     {
+      "slug": "plugin-action-forbidden",
+      "status": 403,
+      "area": "plugins",
+      "audience": "person",
+      "codes": [
+        "plugin_action_forbidden"
+      ],
+      "title": {
+        "en": "Your account can't do this",
+        "ar": "لا يستطيع حسابكم فعل هذا"
+      },
+      "means": {
+        "en": "This step of the plugin is for people with a role your account doesn't have, such as a reviewer or the home's admin. Nothing was changed.",
+        "ar": "هذه الخطوة من الإضافة مخصّصة لمن لهم دور لا يملكه حسابكم، كالمراجِع أو المسؤول. ولم يتغيّر شيء."
+      },
+      "do": {
+        "en": "If you should be able to do this, ask your home's admin to give your account the role.",
+        "ar": "إن كان ينبغي أن تستطيعوا ذلك، فاطلبوا من المسؤول أن يمنح حسابكم هذا الدور."
+      },
+      "help": null,
+      "install": null
+    },
+    {
+      "slug": "plugin-action-invalid",
+      "status": 422,
+      "area": "plugins",
+      "audience": "person",
+      "codes": [
+        "plugin_action_invalid"
+      ],
+      "title": {
+        "en": "This request is not in the form the plugin expects",
+        "ar": "هذا الطلب ليس بالشكل الذي تنتظره الإضافة"
+      },
+      "means": {
+        "en": "The page sent the plugin values it does not accept, such as a missing field or text that is too long. Nothing was changed.",
+        "ar": "أرسلت الصفحة إلى الإضافة قيمًا لا تقبلها، كحقل ناقص أو نص أطول من المسموح. ولم يتغيّر شيء."
+      },
+      "do": {
+        "en": "Reload the page and try again. If it happens again, tell Maktaba what you were doing.",
+        "ar": "أعيدوا تحميل الصفحة وحاولوا مجددًا. وإن تكرّر ذلك، فأخبروا مكتبة بما كنتم تفعلونه."
+      },
+      "help": null,
+      "install": null
+    },
+    {
+      "slug": "plugin-action-library",
+      "status": 403,
+      "area": "plugins",
+      "audience": "person",
+      "codes": [
+        "plugin_action_library"
+      ],
+      "title": {
+        "en": "This is in a library you can't change",
+        "ar": "هذا في مكتبة لا تستطيعون تعديلها"
+      },
+      "means": {
+        "en": "The video or item you chose is in a library your account can only watch, or cannot open. Nothing was changed.",
+        "ar": "الفيديو أو العنصر الذي اخترتموه في مكتبة يستطيع حسابكم مشاهدتها فقط، أو لا يستطيع فتحها. ولم يتغيّر شيء."
+      },
+      "do": {
+        "en": "Ask your home's admin to give your account write access to that library.",
+        "ar": "اطلبوا من المسؤول أن يمنح حسابكم صلاحية التعديل على تلك المكتبة."
+      },
+      "help": null,
+      "install": null
+    },
+    {
+      "slug": "plugin-action-unknown",
+      "status": 404,
+      "area": "plugins",
+      "audience": "person",
+      "codes": [
+        "plugin_action_unknown"
+      ],
+      "title": {
+        "en": "This plugin has no such step",
+        "ar": "لا توجد هذه الخطوة في الإضافة"
+      },
+      "means": {
+        "en": "The page asked a plugin for a screen or a step it doesn't have. The plugin may have been updated since the page was opened.",
+        "ar": "طلبت الصفحة من الإضافة شاشة أو خطوة ليست فيها، وربما حُدّثت الإضافة بعد فتح الصفحة."
+      },
+      "do": {
+        "en": "Reload the page. If it happens again, tell Maktaba what you were doing.",
+        "ar": "أعيدوا تحميل الصفحة. وإن تكرّر ذلك، فأخبروا مكتبة بما كنتم تفعلونه."
+      },
+      "help": null,
+      "install": null
+    },
+    {
+      "slug": "plugin-off",
+      "status": 409,
+      "area": "plugins",
+      "audience": "person",
+      "codes": [
+        "plugin_off"
+      ],
+      "title": {
+        "en": "This plugin is turned off",
+        "ar": "هذه الإضافة متوقفة"
+      },
+      "means": {
+        "en": "The page or button you used belongs to a plugin that is turned off on your home, so Maktaba did nothing.",
+        "ar": "الصفحة أو الزر الذي استخدمتموه تابع لإضافة متوقفة على جهازكم الرئيسي، فلم يفعل برنامج مكتبة شيئًا."
+      },
+      "do": {
+        "en": "Ask your home's admin to turn the plugin on from the Components page, then reload the page.",
+        "ar": "اطلبوا من المسؤول تشغيل الإضافة من صفحة المكوّنات، ثم أعيدوا تحميل الصفحة."
+      },
+      "help": null,
+      "install": null
+    },
+    {
+      "slug": "plugin-upload-invalid",
+      "status": 422,
+      "area": "plugins",
+      "audience": "person",
+      "codes": [
+        "plugin_upload_invalid"
+      ],
+      "title": {
+        "en": "This file can't be used here",
+        "ar": "لا يمكن استخدام هذا الملف هنا"
+      },
+      "means": {
+        "en": "The plugin takes only a CSV file of up to 8 MB, used once within 10 minutes of sending it. This file is of another kind, too large, or has expired.",
+        "ar": "تقبل الإضافة ملف CSV فقط لا يتجاوز 8 ميغابايت، ويُستخدم مرة واحدة خلال 10 دقائق من إرساله. وهذا الملف من نوع آخر أو أكبر من المسموح أو انتهت مدّته."
+      },
+      "do": {
+        "en": "Save the file as CSV, check its size, and send it again.",
+        "ar": "احفظوا الملف بصيغة CSV، وتأكدوا من حجمه، ثم أرسلوه مجددًا."
+      },
+      "help": null,
+      "install": null
+    },
+    {
       "slug": "seat-read-only",
       "status": 403,
       "area": "licensing",

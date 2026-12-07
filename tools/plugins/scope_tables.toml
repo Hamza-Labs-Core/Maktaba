@@ -212,6 +212,15 @@ video_id = "subject"
 video_id = "subject"
 library_id = "library"
 
+# Epic 62 (story 62.02): an eval set's items are each a library's video's segment; a fix run
+# (story 62.09) is one library's
+[tables.eval_items]
+library_id = "library"
+video_id = "subject"
+
+[tables.review_fix_runs]
+library_id = "library"
+
 [tables.word_flags]
 transcript_id = "transcript"
 video_id = "subject"
@@ -333,4 +342,17 @@ catalog_only = true
 
 [home.tv_sched_gen_seq]
 reason = "the home's TV schedule generation counter"
+catalog_only = true
+
+# Epic 62 (story 62.02): the review plugin's eval sets and their runs span libraries, so no
+# one library owns them; a screen reads them through an admin's or a session's scope
+[home.eval_sets]
+reason = "an eval set samples segments from several libraries: its items (eval_items) are each a library's, the set itself is no one library's"
+
+[home.eval_runs]
+reason = "a run of an eval set: a set spans libraries, so its runs are no one library's (read through an admin's or a session's scope)"
+
+# the record of a plugin's data deletion (story 62.05): the home's, written only by the core
+[home.plugin_data_deletions]
+reason = "the home's record of deleting a plugin's data, written by the core's data delete stage, never by a plugin's code"
 catalog_only = true
