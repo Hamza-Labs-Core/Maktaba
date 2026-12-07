@@ -33,8 +33,12 @@ resumes. Today the whole `/api/review/` prefix ignores the component
 ### 2. Installed again
 
 `POST /api/plugins/tv.maktaba.review/install` (`installFromRelease`) then enable: the screens
-return, the parked jobs run, fix runs resume at their `cursor`, the review data is the same,
-and the runs screen offers the rules catch-up (62.10).
+return and the parked jobs run. An enqueue made while the stage was switched off made no job
+(`skipped_component_off`, `pipeline/src/maktaba_pipeline/engine/enqueue.py`). So the plugin's
+enable hook (in `Lifecycle.Written`, `api/internal/plugins/lifecycle.go:345-370`) enqueues
+`review_fix` for every library with a run in `queued`, `running`, `undo_queued` or `undoing`,
+and those runs resume at their `cursor`. The review data is the same, and the runs screen
+offers the rules catch-up for transcripts marked `rules_skipped` (62.10).
 
 ### 3. Retiring the old pages
 

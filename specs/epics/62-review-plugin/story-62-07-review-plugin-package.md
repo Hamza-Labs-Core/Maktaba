@@ -32,7 +32,7 @@ plugin, and its stage `word_check` is a core stage
 
 ### 3. Data categories
 
-From README §8.4, each with its estimate tables, count, examples, ordered deletes, and its
+From README §8.4, except fix runs, whose tables arrive with slot 0248 in 62.09. Each has its estimate tables, count, examples, ordered deletes, and its
 `what` and `on_delete` sentences, for example:
 
 - suspect words: "The words stay in the transcripts as they are. Only the list of words to
@@ -63,7 +63,9 @@ off (installed). No data is touched.
 - **Given** the parity corpus, **then** identical flags before and after the move.
 - **Given** the bundle, **then** `ValidateTrusted` accepts it and the CI database checks pass
   for every category.
-- `GET /api/plugins/tv.maktaba.review/data` lists the five categories and the action records.
+- `GET /api/plugins/tv.maktaba.review/data` lists four categories (suspect words, correction
+  rules, vocabulary, eval sets) and the action records; fix runs join in 62.09 with their
+  tables.
 
 ## Test plan
 

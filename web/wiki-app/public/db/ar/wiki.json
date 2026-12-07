@@ -10192,6 +10192,7 @@
         "story-62.4",
         "story-62.6",
         "story-62.7",
+        "story-62.10",
         "story-62.11"
       ],
       "files": {
@@ -15545,7 +15546,7 @@
         "story-57.2",
         "story-62.2",
         "story-62.3",
-        "story-62.10"
+        "story-62.5"
       ],
       "files": {
         "schema": "specs/architecture.md#8-database-schema",
@@ -16366,7 +16367,8 @@
         "story-52.8",
         "story-53.3",
         "story-53.6",
-        "story-55.4"
+        "story-55.4",
+        "story-62.9"
       ],
       "files": {
         "schema": "specs/architecture.md#8-database-schema",

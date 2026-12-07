@@ -17,7 +17,7 @@ inventory of their data with itemised deletion.
 | | |
 |---|---|
 | The core flow | Correct a line → **Fix everywhere** → preview counts → a fix run per library (queued, Waiting while another runs) → the **Runs** screen with progress → the corrected lines → undo the run; **Also fix future transcripts** makes an `auto_apply` rule for exact runs, a `suggest` rule for folded ones |
-| Fix runs | A plugin stage per library drains `review_fix_runs` rows and calls Go host ops through `trusted/hostop`, one page of 50 videos at a time, with `FindSpans` and `ApplyEdit`, no 500-video cap, resumable at a cursor |
+| Fix runs | A plugin stage per library, placed on the home, drains `review_fix_runs` rows and calls Go host ops through `trusted/hostop`: it lists the matching videos once into `review_fix_run_videos`, then works through them 50 at a time with `FindSpans` and `ApplyEdit`, with no 500-video cap and a cursor to resume from |
 | Screens are data | `screen@1` blocks drawn by Maktaba's own apps (the web first); buttons call declared statements or Go host ops through one door that checks role, input and library scope and audits every write |
 | A review right | `user_rights`; a reviewer works only in libraries they may write to, and only on library-scoped rules |
 | Data inventory | Each owned table is in one category with estimated sizes, an exact preview run as a job, and ordered, paged deletes checked against cascading foreign keys; the plugin's action records are deletable, and each deletion is itself recorded |
@@ -49,4 +49,4 @@ inventory of their data with itemised deletion.
 | Screens, actions, host ops, inventory | `api/internal/plugins/screens/`, `actions/`, `hostops/`, `inventory/`, `routes_hostop.go` |
 | The plugin | `plugins/first-party/review/` |
 | Web renderer and data page | `web/src/components/PluginScreen/`, `web/src/pages/Settings/PluginData.tsx` |
-| Schema | slots 0245 `user_rights`, 0246 `plugin_data_deletions` and the audit grant, 0247 role `maktaba_fp_review`, 0248 `review_fix_runs` |
+| Schema | slots 0245 `user_rights`, 0246 `plugin_data_deletions` and the audit grant, 0247 role `maktaba_fp_review`, 0248 `review_fix_runs` and `review_fix_run_videos` |

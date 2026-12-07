@@ -129,7 +129,7 @@ The schema keys are defined in story 62.01; the review plugin's own values in 62
 ```toml
 [trusted]
 owns     = ["word_flags", "correction_rules", "eval_sets", "eval_items", "eval_runs",
-            "vocabulary", "vocab_pairs", "review_fix_runs"]          # Right B, §6
+            "vocabulary", "vocab_pairs"]       # Right B, §6; 62.09 adds its two tables
 host_ops = ["review.flags", "review.resolve_flag", "review.similar_search",
             "review.fix_preview", "review.fix_page", "review.undo_page", "…"]   # 62.08
 
@@ -328,9 +328,9 @@ Every action runs, in order (`api/internal/plugins/actions/`):
    nil for an admin, meaning all). A statement header names it as `-- scope: libraries $n`,
    and the statement compares with `library_id = ANY($n)` (a nil set binds every library).
    The executor refuses a session-scope call to a statement without that header.
-7. **Delete scope:** a new scope kind `inventory`, `catalog_only`, accepted only from the core
-   stage `plugin_data_delete` (§6); a delete statement must use it, and no other caller may
-   run it.
+7. **Delete scope:** a new scope kind `inventory`. A statement with it is never served
+   through the plugin API at all, so no token can run it: only the core stage
+   `plugin_data_delete` runs it, directly (§6.3).
 8. **Parental and placement:** screens are a surface in `api/internal/parental/surfaces.go`;
    the routes are home-only in `api/internal/router/placement.go`.
 9. **Audit:** every write (a host op that writes, a write statement) writes one `audit_log`
@@ -403,8 +403,10 @@ Schema (inside `[trusted]`, `manifest_bad_data`): `id`, `label`, `what`, `on_del
 `groups`, `group_key`, `examples`, `batch` optional. A `builtin` category kind for audit rows
 is declared by the core (§6.4), not the manifest.
 
-**Each delete statement** deletes at most `$1` rows of one table, paged by its primary key,
-optionally of group `$2`, under the `inventory` scope:
+**Delete statements come in pairs per table:** an ungrouped one (the whole category) and,
+when the category has groups, a grouped one. Each deletes at most `$1` rows of one table
+with a **keyset cursor** `$2` (the last primary key deleted, stored on the deletion row), so
+a batch never rescans rows deleted before. Each uses the `inventory` scope:
 
 ```sql
 -- name: review/data_eval_items_delete
@@ -412,11 +414,23 @@ optionally of group `$2`, under the `inventory` scope:
 -- scope: inventory
 -- tables: eval_items
 DELETE FROM eval_items WHERE id IN (
-  SELECT id FROM eval_items WHERE ($2::uuid IS NULL OR eval_set_id = $2) ORDER BY id LIMIT $1)
+  SELECT id FROM eval_items WHERE id > $2 ORDER BY id LIMIT $1)
+RETURNING id
+
+-- name: review/data_eval_items_delete_group
+-- mode: write
+-- scope: inventory
+-- tables: eval_items
+DELETE FROM eval_items WHERE id IN (
+  SELECT id FROM eval_items WHERE eval_set_id = $3 AND id > $2 ORDER BY id LIMIT $1)
+RETURNING id
 ```
 
-The job runs each statement in order until it returns 0, so leaf rows go before the rows
-they reference, and no single transaction cascades into more than one page.
+There is no `$n IS NULL OR …` form, which would defeat the index in a generic plan. The
+manifest's `delete` names the ungrouped statements in order, and the build derives each
+grouped name with the suffix `_group`. The job runs each statement in order, keeps the
+largest returned id as the next cursor, and stops at 0 rows. Leaf rows go before the rows
+they reference, so no transaction cascades into more than one page.
 
 **Load checks**, run by `tools/plugins/statements_build.py check` against the migrated test
 database (Postgres and SQLite) in CI:
@@ -429,7 +443,11 @@ database (Postgres and SQLite) in CI:
    category (so `eval_runs`, which cascades from `eval_sets` at
    `shared/db/migrations/0242_ml_training.sql:134`, must be in the eval-sets category, as
    `eval_items` at :74); otherwise the category is refused naming the outside table;
-4. `group_key` and each delete's paging key are indexed (`pg_index`);
+4. each table's grouped delete is served by a composite index whose leading columns are
+   (group column, primary key) (`pg_index`), such as a new `eval_items (eval_set_id, id)`.
+   An index that only starts with the group column is not enough: `word_flags_queue_idx` is
+   `(library_id, status, priority)` (`0186_word_review_flags.sql:85`). Each ungrouped delete
+   pages by the primary key. A category's slot adds any index it needs;
 5. the order of `delete` deletes referencing tables before referenced ones.
 
 ### 6.2 What the app shows
@@ -466,14 +484,27 @@ from a preview (§6.3).
    examples and its `on_delete` sentence. Items over 10,000 rows, and frozen eval sets, ask
    for their name to be typed. `POST …/deletions/{deletion_id}/confirm` with the token (valid
    10 minutes) moves the row to `queued`.
-3. **Run.** The same stage deletes in order, `batch` rows per transaction, updates the row's
-   running totals after each, and checks for cancel (`POST …/deletions/{id}/cancel`)
-   between batches. Already deleted rows stay deleted; the record says how many.
+3. **Run.** The same stage deletes in order, `batch` rows per transaction. After each
+   batch it updates the row's running totals and its cursor (`cursor` with the table and
+   the last key), and it checks for cancel (`POST …/deletions/{id}/cancel`) between
+   batches. Already deleted rows stay deleted; the record says how many. A restart resumes
+   at the cursor.
 4. **Record.** `audit_log` rows `plugin.data_delete.requested` and
    `plugin.data_delete.finished` (category `data`), and the `plugin_data_deletions` row.
 
-Deletion works with the plugin on, off or removed: the stage is core, and it reads the
-release-embedded manifest.
+**How the core stage runs a plugin's statements.** The plugin API mints tokens only for
+plugin stages (`api/internal/plugins/tokens.go:225-233`), so the core stage takes no token.
+The worker reads the statement text from the release-embedded bundle, the same
+`firstparty.json` its runner checks, through `pipeline/src/maktaba_pipeline/plugins/firstparty.py`.
+On Postgres it runs each statement in a transaction after `SET LOCAL ROLE
+maktaba_fp_<plugin>`, so a delete can touch only what the plugin's role may. When that role
+is unusable on this machine (`role_usable`, `pipeline/src/maktaba_pipeline/plugins/native.py:483`,
+the check behind the `role_unusable` fallback at :461), the deletion does not fall back to
+the worker's wider rights. It goes `failed` with `plugin_role_unusable`, deletes nothing
+more, and the page offers **Try again**. On SQLite, which has no roles, the statements run as
+the worker, as every first-party stage does there. Built-in categories (§6.4) are core SQL,
+run as the worker. Deletion works with the plugin on, off or removed, because the stage is
+core and the bundle ships with the release.
 
 ### 6.4 Built-in categories, for every plugin
 
@@ -489,11 +520,21 @@ release-embedded manifest.
 | Grants (`plugin_grants`) | capabilities and libraries | only once the plugin is removed |
 
 `audit_log` is append-only by trigger (`0059_audit_log_append_only.sql`). Story 62.05's slot
-replaces the trigger function so that a `DELETE` passes only for rows with
-`target_kind = 'plugin'`, `action = 'plugin.action'` and a `target_id` named in a row of the
-new table `audit_log_delete_grants (txid, plugin_id)` for the current transaction, which only
-the `plugin_data_delete` stage writes; every other mutation is still refused. The SQLite
-trigger gains the matching `WHEN NOT EXISTS (…)` clause.
+changes that only for a plugin's action records:
+
+- **Postgres:** `audit_log_no_mutate()` is replaced. On `UPDATE` it still raises. On
+  `DELETE` it `RETURN OLD` only when the row has `target_kind = 'plugin'` and
+  `action = 'plugin.action'`, and `audit_log_delete_grants` holds a row with that
+  `plugin_id` and `txid = txid_current()`. Otherwise it raises as before.
+  `audit_log_delete_grants` is written only by the worker role (`INSERT`, `DELETE` granted to
+  `maktaba_worker` alone). The stage inserts the grant, deletes a batch and deletes the grant
+  in one transaction, so a grant never outlives it.
+- **SQLite:** the 0059 triggers were created with `IF NOT EXISTS`, so the slot drops
+  `audit_log_no_delete_trg` and creates it again with
+  `WHEN NOT (OLD.target_kind = 'plugin' AND OLD.action = 'plugin.action' AND EXISTS (SELECT 1
+  FROM audit_log_delete_grants g WHERE g.plugin_id = OLD.target_id))`. The update trigger is
+  left as it is. SQLite has one writer at a time, and the stage inserts and deletes the grant
+  inside the same transaction, so no other connection ever sees a grant.
 
 **Removal never deletes:** `DELETE /api/plugins/{id}?purge=true` and
 `DELETE /api/components/{id}?purge=true` (for any plugin component) answer
@@ -507,9 +548,9 @@ Slots are taken in landing order; the numbers are those free at the time of writ
 | Slot | Story | Change |
 |---|---|---|
 | 0245 | 62.03 | `user_rights (user_id UUID REFERENCES users(id) ON DELETE CASCADE, name TEXT NOT NULL CHECK (name IN ('review')), granted_by UUID, granted_at TIMESTAMPTZ NOT NULL DEFAULT now(), PRIMARY KEY (user_id, name))` |
-| 0246 | 62.05 | `plugin_data_deletions` (below); `audit_log_delete_grants (txid BIGINT, plugin_id TEXT)`; the replaced `audit_log_no_mutate()`; `job_stages` row `plugin_data_delete` |
+| 0246 | 62.05 | `plugin_data_deletions` (below); `audit_log_delete_grants (txid BIGINT, plugin_id TEXT)` (worker role only); the replaced `audit_log_no_mutate()` and the recreated SQLite delete trigger (§6.4); `eval_items (eval_set_id, id)` and the other composite indexes the review categories need; `job_stages` row `plugin_data_delete` |
 | 0247 | 62.07 | role `maktaba_fp_review` with the grants of its `db.read`/`db.write`; `job_stages` owner of `word_check` unchanged (same name) |
-| 0248 | 62.09 | `review_fix_runs` (below); `job_stages` rows `review_fix`; grants on it to `maktaba_fp_review` |
+| 0248 | 62.09 | `review_fix_runs` and `review_fix_run_videos` (below); a partial index `transcripts (video_id) WHERE metadata->>'rules_skipped' = 'true'` (an expression index on SQLite) for catch-up runs (62.10); `job_stages` row `review_fix`; grants on both tables to `maktaba_fp_review` |
 
 ```sql
 CREATE TABLE plugin_data_deletions (
@@ -518,6 +559,7 @@ CREATE TABLE plugin_data_deletions (
   items         JSONB NOT NULL,
   counted       JSONB,                 -- exact rows per item and table
   deleted       JSONB NOT NULL DEFAULT '{}',
+  cursor        JSONB,                 -- {item, table, last_id}: where a restart resumes
   token_hash    TEXT,
   state         TEXT NOT NULL CHECK (state IN ('counting','previewed','queued','running',
                                                'done','failed','cancelled','expired')),
@@ -538,8 +580,12 @@ CREATE TABLE review_fix_runs (
   match_mode    TEXT NOT NULL CHECK (match_mode IN ('exact','folded')),
   source_edit   UUID,                  -- the transcript_edits row the user made first
   rule_id       UUID,                  -- the rule "also fix future transcripts" made
+  only_rules_skipped BOOLEAN NOT NULL DEFAULT false,  -- a catch-up run (62.10)
+  rule_scope    TEXT,                  -- a catch-up run's rule scope and scope_id
+  rule_scope_id UUID,
   batch_id      UUID NOT NULL,
-  cursor        UUID,                  -- the last video done (keyset)
+  listed        BOOLEAN NOT NULL DEFAULT false,  -- review_fix_run_videos is complete
+  cursor        UUID,                  -- the last video done (keyset over the run's videos)
   state         TEXT NOT NULL CHECK (state IN ('queued','running','done','failed','cancelled',
                                                'undo_queued','undoing','undone')),
   videos_done   INT NOT NULL DEFAULT 0, videos_total INT,
@@ -551,13 +597,20 @@ CREATE INDEX review_fix_runs_library ON review_fix_runs (library_id, created_at 
 CREATE INDEX review_fix_runs_group ON review_fix_runs (group_id);
 CREATE INDEX review_fix_runs_waiting ON review_fix_runs (library_id, created_at)
   WHERE state IN ('queued','running','undo_queued','undoing');
+
+CREATE TABLE review_fix_run_videos (   -- the videos a run will visit, listed once
+  run_id   UUID NOT NULL REFERENCES review_fix_runs(id) ON DELETE CASCADE,
+  video_id UUID NOT NULL,
+  PRIMARY KEY (run_id, video_id));
 ```
 
 Each with a `.sqlite.sql` twin, `SchemaRev` raised, `MANIFEST.md` and the copy-table test
 updated. `tools/plugins/scope_tables.toml` gains `eval_sets` and `eval_runs` (under `[home]`:
 a set spans libraries; reads are admin- or session-scoped), `eval_items`
 (`library_id = "library"`, `video_id = "subject"`), `review_fix_runs`
-(`library_id = "library"`) and `plugin_data_deletions` (`[home]`, `catalog_only`).
+(`library_id = "library"`), `review_fix_run_videos` (`video_id = "subject"`, `run_id` under
+`[not_ids]`: reached only through its run) and `plugin_data_deletions` (`[home]`,
+`catalog_only`).
 
 No existing table is renamed, moved or rewritten; `ar-eval-v1` is untouched. Not a
 migration: `review.words` gains `plugin = "tv.maktaba.review"` in
@@ -591,8 +644,8 @@ event list is `shared/plugins/events.toml`).
 2. **Fix everywhere** (`F`): the dialog takes the changed span (`before`, `after`) and calls
    `fix.preview` (`review.fix_preview`): for the line's library (a reviewer's only choice) or,
    for an admin, any or all of the home's libraries, it counts matches with the same
-   `FindSpans` and BM25 narrowing as `SearchSimilar`, without the 500-video cap, for at most
-   3 s; it answers `{matches, videos, complete, examples[3]}` per library ("at least 1,240
+   `FindSpans` and BM25 narrowing as `SearchSimilar` over the best-scoring 2,000 videos (on
+   SQLite, the `search_tsv` route), for at most 3 s (the run itself has no cap); it answers `{matches, videos, complete, examples[3]}` per library ("at least 1,240
    in 380 videos" when not complete). Modes: `exact` or `folded`; `fuzzy` is not offered for
    a run (it needs a person to check each match, on the `similar` screen).
 3. **Start:** `fix.start` (`review.fix_start`) inserts one `review_fix_runs` row per library
@@ -613,31 +666,54 @@ event list is `shared/plugins/events.toml`).
 The search and apply logic is Go only (`similar.go:131-302`, `edit.go:197`, `UndoBatch` at
 `edit.go:315`), and the API has no queue worker. So:
 
-- `review_fix` is a stage of the plugin (subject `library`, runner `light`), so it parks with
-  the component and shows in the queue like any job. One live job per library (§2).
-- Its Python body is a short loop. It claims the oldest `queued` or `undo_queued` run of its
-  library (`FOR UPDATE SKIP LOCKED`), then calls the new plugin-API route `trusted/hostop`
-  with `review.fix_page {run_id}` or `review.undo_page {run_id}` until the op answers `done`.
-  It writes `job.progress` from the op's counts, checks for park or cancel between pages, and
-  moves on to the next run. Before it returns it checks once more for queued runs.
-- `review.fix_page` (Go) does one page. It reads the next 50 videos of the run's library
-  with an active transcript, keyset by `video_id > cursor`, narrowed by the same
-  `video_search_docs` BM25 query as `lookupSimilarVideoIDs` (`similar.go:442`) but with no
-  `maxSimilarVideos` cap. Videos without a search doc are scanned too, as `SearchSimilar`
-  does when docs are missing. It finds spans with `FindSpans` and applies them with
-  `ApplyEdit` under the run's `batch_id` and the next `batch_seq`, with per-item savepoints
-  so a stale span is counted in `skipped_stale`. It enqueues `subtitle_gen` and `index` for
-  the touched segments (`followUps`, `edit.go:179`). It then updates `cursor` and the
-  counts, all in one transaction.
+- `review_fix` is a stage of the plugin (subject `library`, runner `light`,
+  `placement = "home"` as `plugins/first-party/plex/manifest.toml:39` does), so it parks with
+  the component, shows in the queue like any job, and always runs on the home. Only the home
+  serves `trusted/hostop`, as only it serves `trusted/service`
+  (`api/internal/plugins/routes_service.go:12-14`). There is one live job per library (§2).
+- Its Python body is a short loop. It takes the oldest `queued` or `undo_queued` run of its
+  library; no row lock is needed, since one live job per library already serialises the
+  drainers and SQLite has no `SKIP LOCKED`. It then calls the new plugin-API route
+  `trusted/hostop` with `review.fix_page {run_id}` or `review.undo_page {run_id}` until the
+  op answers `done`. It writes `job.progress` from the op's counts, checks for park or
+  cancel between pages, and moves on to the next run. Before it returns it checks once more
+  for queued runs.
+- **Listing the videos, once.** BM25's `<@>` operator only serves `ORDER BY score LIMIT n`
+  (`similar.go:476-482`), so a keyset over it would score the whole library on every page.
+  The first `review.fix_page` calls of a run (while `listed` is false) therefore fill
+  `review_fix_run_videos`:
+  - on Postgres, the BM25 query over `video_search_docs` for the library and language, in
+    batches of 5,000 by score with an increasing offset, until a batch is empty;
+  - then the videos with an active transcript and no search doc, keyset by video id, in
+    batches of 5,000;
+  - on SQLite, which has no `pg_textsearch`, the `search_tsv` route `SearchSimilar` already
+    falls back to (`similar.go:294`), keyset by video id.
+
+  Then it sets `listed` and `videos_total`. Each batch is its own transaction and its own
+  call, so listing a large library is resumable and parks like any page.
+- `review.fix_page` (Go), once listed, does one page. It takes the next 50 rows of
+  `review_fix_run_videos` with `video_id > cursor` (the primary key serves it). It finds
+  spans with `FindSpans` and applies them with `ApplyEdit` under the run's `batch_id` and
+  the next `batch_seq`, with per-item savepoints so a stale span is counted in
+  `skipped_stale`. It enqueues `subtitle_gen` and `index` for the touched segments
+  (`followUps`, `edit.go:179`). Then it updates `cursor` and the counts, all in one
+  transaction. A catch-up run (62.10) visits only transcripts marked `rules_skipped` in its
+  rule's scope.
 - `review.undo_page` undoes the run's `batch_id` in reverse `batch_seq`, 200 edits a page
   (`UndoBatch`'s logic), counting edits someone changed since in `undo_skipped`.
 - `trusted/hostop` accepts only ops the registry marks `runner` and the plugin lists in
   `host_ops`, from a job token of that plugin. The op checks that the run's `library_id` is
   the job's subject.
-- **No lost wake-ups:** a run inserted while the library's job is finishing coalesces into
-  that job and could wait. A trusted schedule (`every_minutes_rule`, every 2 minutes)
-  re-enqueues `review_fix` for any library with a run queued more than 2 minutes, so a
-  run waits at most about 4 minutes.
+- **No lost wake-ups:** enqueuing `review_fix` while the library's job is claimed or
+  running sets `rerun_requested`, and when that run ends the engine inserts one follow-up
+  (`pipeline/src/maktaba_pipeline/engine/enqueue.py:19`,
+  `shared/db/migrations/0088_processing_jobs_subjects.sql:423-432`). A run inserted while
+  the drainer is finishing is therefore picked up by the follow-up job. The drainer's final
+  check covers the case of a run inserted before it returns.
+- **After the plugin was off:** an enqueue for a stage switched off by its component makes
+  no job (`skipped_component_off`, `engine/enqueue.py`). So when the plugin is turned on
+  again, its enable hook enqueues `review_fix` for every library with a run that is
+  `queued`, `running`, `undo_queued` or `undoing` (62.11).
 - **Progress for reviewers:** the job's subject is the library, so its `job.progress`
   events carry that `library_id` and pass the `/ws/jobs` filter for anyone who may see the
   library. The `progress` block also reads the run's row (`runs.get`, session-scoped)
@@ -657,9 +733,9 @@ db.read   = ["app_settings", "libraries", "speakers", "transcripts",
              "processing_done_subjects", "search_terms", "video_search_docs"]
 db.write  = ["word_flags", "transcript_edits", "transcript_segments", "transcripts",
              "correction_rules", "eval_sets", "eval_items", "eval_runs", "vocabulary",
-             "vocab_pairs", "review_fix_runs"]
+             "vocab_pairs"]                 # 62.09 adds review_fix_runs, review_fix_run_videos
 owns      = ["word_flags", "correction_rules", "eval_sets", "eval_items", "eval_runs",
-             "vocabulary", "vocab_pairs", "review_fix_runs"]
+             "vocabulary", "vocab_pairs"]   # 62.09 adds the same two
 settings  = ["word_review"]
 host_ops  = [ … 62.08 and 62.09 … ]
 ```
@@ -671,8 +747,10 @@ Data categories: **suspect words** (`word_flags`); **correction rules**
 (`correction_rules`); **vocabulary** (`vocab_pairs`, then `vocabulary`; deleting it changes
 the words transcription is primed with); **eval sets** (`eval_items`, `eval_runs`, then
 `eval_sets`; one group per set; deleting a set also deletes the model comparisons run on
-it, which the preview counts); **fix runs** (`review_fix_runs`; deleting the record does not
-undo the fixes); and the built-in **action records**. `transcript_edits` and transcripts
+it, which the preview counts); **fix runs** (added by 62.09 with its tables:
+`review_fix_run_videos`, then `review_fix_runs`; deleting the records does not undo the
+fixes, and a run that is not finished or undone cannot be deleted); and the built-in
+**action records**. `transcript_edits` and transcripts
 belong to the transcription plugin (its inventory is deferred).
 
 ## 9. API surface
@@ -710,8 +788,8 @@ New problem codes (English and Arabic): `plugin_off`, `plugin_action_forbidden`,
 | [62.06](story-62-06-itemised-third-party.md) | 2 | Built-in categories for every plugin; no route deletes on removal | |
 | [62.07](story-62-07-review-plugin-package.md) | 3 | The `tv.maktaba.review` package; `word_check` moves | 0247 |
 | [62.08](story-62-08-review-screens.md) | 3 | Review host ops and screens at the same URLs; core routes kept | |
-| [62.09](story-62-09-fix-runs.md) | 3 | Fix everywhere: preview, runs, the `runs` screen, undo, future rule | 0248 |
-| [62.10](story-62-10-rules-gated.md) | 3 | Rules stay in the transcript commit, gated on review | |
+| [62.09](story-62-09-fix-runs.md) | 3 | Fix everywhere: preview, runs listed once then paged, the `runs` screen, undo, future rule; adds the fix-runs category | 0248 |
+| [62.10](story-62-10-rules-gated.md) | 3 | Rules stay in the transcript commit, gated on the home's review state; `rules_skipped` marks and catch-up runs | |
 | [62.11](story-62-11-lifecycle-rollout.md) | 3 | Off, removed, installed again; retiring the old pages | |
 
 ## 11. Rollout
@@ -731,16 +809,15 @@ New problem codes (English and Arabic): `plugin_off`, `plugin_action_forbidden`,
 - **Screen grammar creep:** versioned (`screen@1`); new blocks need a story; no expressions.
 - **Long runs on big libraries:** pages of 50 videos keep transactions short; a crash resumes
   at `cursor`; a run can be cancelled between pages.
-- **The wake-up window** of §8.3 bounds a waiting run to about 4 minutes, not zero.
 - **Delete statements are powerful:** template check, cascade walk, inventory scope only for
   the core stage, preview token, batches, cancel, record.
 - **Audit rows deletable:** only the plugin's `plugin.action` rows, only by the core stage,
   and each deletion is itself recorded and not deletable.
 - **Reviewer scope leaks:** every reviewer read is session-scoped (`= ANY($n)`), and the
   check refuses a reviewer statement without it.
-- **Rules with review off:** while review is off, new transcripts get no rules; turning it
-  on does not apply them to those transcripts. The rules screen's **Apply to existing
-  transcripts** starts a fix run per rule (62.10).
+- **Rules with review off:** while review is off on the home, new transcripts get no rules.
+  The commit marks each one (`transcripts.metadata.rules_skipped = true`), and turning
+  review on again offers catch-up runs over exactly the marked transcripts (62.10).
 
 ## 13. Decisions and deferrals
 

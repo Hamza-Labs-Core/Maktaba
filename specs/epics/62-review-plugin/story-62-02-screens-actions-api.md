@@ -43,9 +43,10 @@ the registry with test ops only; the review ops come in 62.08 and 62.09.
   array compared with `= ANY($n)`; nil (an admin) binds every library. The executor refuses a
   session call to a statement without that header, and refuses `subject` and `library`
   scope kinds in a session call.
-- **Inventory scope:** the kind `inventory` (`catalog_only` in
-  `tools/plugins/scope_tables.toml`), accepted only from a job token of the core stage
-  `plugin_data_delete` (62.05).
+- **Inventory scope:** the kind `inventory`. The plugin API never serves a statement with
+  it, for any token, because `Tokens.Mint` only mints for plugin stages
+  (`api/internal/plugins/tokens.go:225-233`). Only the core stage `plugin_data_delete` runs
+  such statements, directly from the release bundle (62.05).
 - `tools/plugins/scope_tables.toml` gains `eval_sets` and `eval_runs` under `[home]`,
   `eval_items` (`library_id = "library"`, `video_id = "subject"`) and `review_fix_runs`
   (`library_id = "library"`), `plugin_data_deletions` under `[home]` `catalog_only`.
@@ -71,7 +72,8 @@ beyond.
   plugin_action_library` with no audit row.
 - **Given** a session call to a statement without a `libraries` header, **then** the executor
   refuses it.
-- **Given** an inventory-scope statement called from a screen action, **then** it is refused.
+- **Given** an inventory-scope statement called through the plugin API (a screen action or a
+  runner token), **then** it is refused.
 - **Given** a 9 MiB upload, **then** `plugin_upload_invalid`; an `upload_id` of another user
   is refused.
 - **Given** a download token used twice or after 5 minutes, **then** `404`.

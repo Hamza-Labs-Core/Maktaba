@@ -3566,6 +3566,7 @@
       ],
       "related": [
         "epic-62-review-plugin",
+        "entity-audit_log",
         "ep-get-settings",
         "ep-put-settings",
         "ep-get-plugins"
@@ -3580,7 +3581,9 @@
         "PUT /settings",
         "GET /plugins"
       ],
-      "db_tables": [],
+      "db_tables": [
+        "audit_log"
+      ],
       "metadata": {
         "slug": "data-inventory"
       }
@@ -3719,6 +3722,7 @@
       "related": [
         "epic-62-review-plugin",
         "entity-libraries",
+        "entity-transcripts",
         "ep-get-jobs",
         "ep-get-ws",
         "ep-get-queues",
@@ -3736,7 +3740,8 @@
         "GET /plugins"
       ],
       "db_tables": [
-        "libraries"
+        "libraries",
+        "transcripts"
       ],
       "metadata": {
         "slug": "fix-runs"
@@ -3748,7 +3753,7 @@
       "title": "Rules stay in the transcript commit, gated on review",
       "epic": "62-review-plugin",
       "phase": 5,
-      "content": "# Story 62.10 — Rules stay in the transcript commit, gated on review\n\n> Epic 62 · Phase 3 · Depends on: 62.07, 62.09 · Needed by: 62.11\n\n## Why\n\nCorrection rules are applied in the transcription plugin's commit, so a new transcript is\nsaved already fixed, before its subtitles and index are built\n(`plugins/first-party/transcription/src/maktaba_fp_transcription/stages/transcribe.py:1435-1445`,\n`second_listen.py:369-378`, calling `pipeline/src/maktaba_pipeline/transcript/rules.py:291`).\nMoving them into a separate stage would rebuild subtitles and the index after the fact, so\nthat move is deferre",
+      "content": "# Story 62.10 — Rules stay in the transcript commit, gated on review\n\n> Epic 62 · Phase 3 · Depends on: 62.07, 62.09 (slot 0248: the `rules_skipped` index) · Needed by: 62.11\n\n## Why\n\nCorrection rules are applied in the transcription plugin's commit, so a new transcript is\nsaved already fixed, before its subtitles and index are built\n(`plugins/first-party/transcription/src/maktaba_fp_transcription/stages/transcribe.py:1435-1445`,\n`second_listen.py:369-378`, calling `pipeline/src/maktaba_pipeline/transcript/rules.py:291`).\nMoving them into a separate stage would rebuild subtitles and the index ",
       "tags": [
         "story",
         "62-review-plugin",
@@ -3756,7 +3761,7 @@
       ],
       "related": [
         "epic-62-review-plugin",
-        "entity-audit_log",
+        "ep-get-components",
         "ep-get-plugins"
       ],
       "files": {
@@ -3765,11 +3770,10 @@
         "mockups": []
       },
       "api_endpoints": [
+        "GET /components",
         "GET /plugins"
       ],
-      "db_tables": [
-        "audit_log"
-      ],
+      "db_tables": [],
       "metadata": {
         "slug": "rules-gated"
       }

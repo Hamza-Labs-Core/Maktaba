@@ -4281,6 +4281,7 @@
       ],
       "related": [
         "epic-62-review-plugin",
+        "entity-audit_log",
         "ep-get-settings",
         "ep-put-settings",
         "ep-get-plugins"
@@ -4295,7 +4296,9 @@
         "PUT /settings",
         "GET /plugins"
       ],
-      "db_tables": [],
+      "db_tables": [
+        "audit_log"
+      ],
       "metadata": {
         "slug": "data-inventory"
       },
@@ -4462,6 +4465,7 @@
       "related": [
         "epic-62-review-plugin",
         "entity-libraries",
+        "entity-transcripts",
         "ep-get-jobs",
         "ep-get-ws",
         "ep-get-queues",
@@ -4479,7 +4483,8 @@
         "GET /plugins"
       ],
       "db_tables": [
-        "libraries"
+        "libraries",
+        "transcripts"
       ],
       "metadata": {
         "slug": "fix-runs"
@@ -4498,7 +4503,7 @@
       "title": "القواعد تبقى في حفظ النص المفرّغ، مشروطةً بتشغيل المراجعة",
       "epic": "62-review-plugin",
       "phase": 5,
-      "content": "# القصة 62.10 — القواعد تبقى في حفظ النص المفرّغ، مشروطةً بتشغيل المراجعة\n\n> الملحمة 62 · المرحلة 3 · تعتمد على: 62.07، 62.09 · تحتاجها: 62.11\n\n## لماذا\n\nتُطبَّق قواعد التصحيح في حفظ إضافة التفريغ، فيُحفظ النص الجديد مصحَّحًا قبل أن تُبنى ترجماته\nوفهرسه\n(`plugins/first-party/transcription/src/maktaba_fp_transcription/stages/transcribe.py:1435-1445`،\n`second_listen.py:369-378`، التي تستدعي `pipeline/src/maktaba_pipeline/transcript/rules.py:291`).\nونقلها إلى مرحلة مستقلة سيعيد بناء الترجمات والفهرس بعد الحدث، لذا\nأُجِّل ذلك النقل",
+      "content": "# القصة 62.10 — القواعد تبقى في حفظ النص المفرّغ، مشروطةً بتشغيل المراجعة\n\n> الملحمة 62 · المرحلة 3 · تعتمد على: 62.07، 62.09 (الفتحة 0248: فهرس `rules_skipped`) · تحتاجها: 62.11\n\n## لماذا\n\nتُطبَّق قواعد التصحيح في حفظ إضافة التفريغ، فيُحفظ النص الجديد مصحَّحًا قبل أن تُبنى ترجماته\nوفهرسه\n(`plugins/first-party/transcription/src/maktaba_fp_transcription/stages/transcribe.py:1435-1445`،\n`second_listen.py:369-378`، التي تستدعي `pipeline/src/maktaba_pipeline/transcript/rules.py:291`).\nونقلها إلى مرحلة مستقلة سيعيد بناء الترجمات والفهرس",
       "tags": [
         "story",
         "62-review-plugin",
@@ -4506,7 +4511,7 @@
       ],
       "related": [
         "epic-62-review-plugin",
-        "entity-audit_log",
+        "ep-get-components",
         "ep-get-plugins"
       ],
       "files": {
@@ -4515,11 +4520,10 @@
         "mockups": []
       },
       "api_endpoints": [
+        "GET /components",
         "GET /plugins"
       ],
-      "db_tables": [
-        "audit_log"
-      ],
+      "db_tables": [],
       "metadata": {
         "slug": "rules-gated"
       },
@@ -4527,7 +4531,7 @@
         "lang": "ar",
         "source": {
           "title": "bc037a399555c52d",
-          "content": "770fe57dfeb69907"
+          "content": "bc9d429977426d65"
         }
       }
     },
