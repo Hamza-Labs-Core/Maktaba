@@ -41,8 +41,10 @@ const MaxActionInput = 16 << 10
 var (
 	statementNameRe = regexp.MustCompile(`^[a-z][a-z0-9_]*(\.[a-z0-9_]+)*$`)
 	librariesScope  = regexp.MustCompile(`^libraries \$[1-9][0-9]*$`)
-	deleteTemplate  = regexp.MustCompile(`^DELETE FROM ([a-z][a-z0-9_]*) WHERE ([a-z][a-z0-9_]*) IN \( ?SELECT ([a-z][a-z0-9_]*) FROM ([a-z][a-z0-9_]*) WHERE ([a-z][a-z0-9_]*) > \$2 ORDER BY ([a-z][a-z0-9_]*) LIMIT \$1 ?\) RETURNING ([a-z][a-z0-9_]*)$`)
-	deleteGrouped   = regexp.MustCompile(`^DELETE FROM ([a-z][a-z0-9_]*) WHERE ([a-z][a-z0-9_]*) IN \( ?SELECT ([a-z][a-z0-9_]*) FROM ([a-z][a-z0-9_]*) WHERE [a-z][a-z0-9_]* = \$3 AND ([a-z][a-z0-9_]*) > \$2 ORDER BY ([a-z][a-z0-9_]*) LIMIT \$1 ?\) RETURNING ([a-z][a-z0-9_]*)$`)
+	// the range form of a paged delete (README §6.1; story 62.05: the IN (SELECT … LIMIT $1)
+	// form plans a hash semi join over a scan of the whole table on Postgres 17)
+	deleteTemplate = regexp.MustCompile(`^DELETE FROM ([a-z][a-z0-9_]*) WHERE ([a-z][a-z0-9_]*) > \$2 AND ([a-z][a-z0-9_]*) <= \( ?SELECT ([a-z][a-z0-9_]*) FROM \( ?SELECT ([a-z][a-z0-9_]*) FROM ([a-z][a-z0-9_]*) WHERE ([a-z][a-z0-9_]*) > \$2 ORDER BY ([a-z][a-z0-9_]*) LIMIT \$1 ?\) (?:AS )?[a-z][a-z0-9_]* ORDER BY ([a-z][a-z0-9_]*) DESC LIMIT 1 ?\) RETURNING ([a-z][a-z0-9_]*)$`)
+	deleteGrouped  = regexp.MustCompile(`^DELETE FROM ([a-z][a-z0-9_]*) WHERE ([a-z][a-z0-9_]*) = \$3 AND ([a-z][a-z0-9_]*) > \$2 AND ([a-z][a-z0-9_]*) <= \( ?SELECT ([a-z][a-z0-9_]*) FROM \( ?SELECT ([a-z][a-z0-9_]*) FROM ([a-z][a-z0-9_]*) WHERE ([a-z][a-z0-9_]*) = \$3 AND ([a-z][a-z0-9_]*) > \$2 ORDER BY ([a-z][a-z0-9_]*) LIMIT \$1 ?\) (?:AS )?[a-z][a-z0-9_]* ORDER BY ([a-z][a-z0-9_]*) DESC LIMIT 1 ?\) RETURNING ([a-z][a-z0-9_]*)$`)
 )
 
 func objs(v any) []map[string]any {
@@ -297,18 +299,26 @@ func (st *statementFile) hasScope(re *regexp.Regexp, exact string) bool {
 }
 
 // pagedDelete answers the table a delete statement pages through, "" when its text is not
-// the template (README §6.1).
+// the template (README §6.1, in its range form):
+//
+//	DELETE FROM t WHERE [g = $3 AND] pk > $2 AND pk <= (SELECT pk FROM (SELECT pk FROM t
+//	  WHERE [g = $3 AND] pk > $2 ORDER BY pk LIMIT $1) page ORDER BY pk DESC LIMIT 1)
+//	RETURNING pk
+//
+// The parse-tree check (either order of the conditions) is tools/plugins/statements_build.py's.
 func pagedDelete(text string, grouped bool) string {
-	re := deleteTemplate
+	re, tables, group, keys := deleteTemplate, [2]int{1, 6}, [2]int{}, []int{2, 3, 4, 5, 7, 8, 9, 10}
 	if grouped {
-		re = deleteGrouped
+		re, tables, group, keys = deleteGrouped, [2]int{1, 7}, [2]int{2, 8}, []int{3, 4, 5, 6, 9, 10, 11, 12}
 	}
 	g := re.FindStringSubmatch(text)
-	if g == nil || g[1] != g[4] {
+	if g == nil || g[tables[0]] != g[tables[1]] || g[group[0]] != g[group[1]] {
 		return ""
 	}
-	if g[3] != g[2] || g[5] != g[2] || g[6] != g[2] || g[7] != g[2] {
-		return ""
+	for _, k := range keys {
+		if g[k] != g[keys[0]] {
+			return ""
+		}
 	}
 	return g[1]
 }

@@ -97,8 +97,10 @@ const SOURCE_NAME: &str = r"^[a-z][a-z0-9_]{0,31}$";
 const FIELD_NAME: &str = r"^[A-Za-z_][A-Za-z0-9_]{0,63}$";
 const STATEMENT_NAME: &str = r"^[a-z][a-z0-9_]*(\.[a-z0-9_]+)*$";
 const LIBRARIES_SCOPE: &str = r"^libraries \$[1-9][0-9]*$";
-const DELETE: &str = r"^DELETE FROM ([a-z][a-z0-9_]*) WHERE ([a-z][a-z0-9_]*) IN \( ?SELECT ([a-z][a-z0-9_]*) FROM ([a-z][a-z0-9_]*) WHERE ([a-z][a-z0-9_]*) > \$2 ORDER BY ([a-z][a-z0-9_]*) LIMIT \$1 ?\) RETURNING ([a-z][a-z0-9_]*)$";
-const DELETE_GROUPED: &str = r"^DELETE FROM ([a-z][a-z0-9_]*) WHERE ([a-z][a-z0-9_]*) IN \( ?SELECT ([a-z][a-z0-9_]*) FROM ([a-z][a-z0-9_]*) WHERE [a-z][a-z0-9_]* = \$3 AND ([a-z][a-z0-9_]*) > \$2 ORDER BY ([a-z][a-z0-9_]*) LIMIT \$1 ?\) RETURNING ([a-z][a-z0-9_]*)$";
+// the range form of a paged delete (README §6.1; story 62.05: the IN (SELECT … LIMIT $1)
+// form plans a hash semi join over a scan of the whole table on Postgres 17)
+const DELETE: &str = r"^DELETE FROM ([a-z][a-z0-9_]*) WHERE ([a-z][a-z0-9_]*) > \$2 AND ([a-z][a-z0-9_]*) <= \( ?SELECT ([a-z][a-z0-9_]*) FROM \( ?SELECT ([a-z][a-z0-9_]*) FROM ([a-z][a-z0-9_]*) WHERE ([a-z][a-z0-9_]*) > \$2 ORDER BY ([a-z][a-z0-9_]*) LIMIT \$1 ?\) (?:AS )?[a-z][a-z0-9_]* ORDER BY ([a-z][a-z0-9_]*) DESC LIMIT 1 ?\) RETURNING ([a-z][a-z0-9_]*)$";
+const DELETE_GROUPED: &str = r"^DELETE FROM ([a-z][a-z0-9_]*) WHERE ([a-z][a-z0-9_]*) = \$3 AND ([a-z][a-z0-9_]*) > \$2 AND ([a-z][a-z0-9_]*) <= \( ?SELECT ([a-z][a-z0-9_]*) FROM \( ?SELECT ([a-z][a-z0-9_]*) FROM ([a-z][a-z0-9_]*) WHERE ([a-z][a-z0-9_]*) = \$3 AND ([a-z][a-z0-9_]*) > \$2 ORDER BY ([a-z][a-z0-9_]*) LIMIT \$1 ?\) (?:AS )?[a-z][a-z0-9_]* ORDER BY ([a-z][a-z0-9_]*) DESC LIMIT 1 ?\) RETURNING ([a-z][a-z0-9_]*)$";
 
 fn walk_strings(v: &Value, path: &str, f: &mut dyn FnMut(&str, &str)) {
     match v {
@@ -536,11 +538,17 @@ fn read_statement(files: &dyn Files, name: &str) -> Option<StatementFile> {
     Some(st)
 }
 
-/// The table a delete statement pages through, "" when it is not the template.
+/// The table a delete statement pages through, "" when it is not the template (its range
+/// form, Go's pagedDelete).
 fn paged_delete(text: &str, grouped: bool) -> String {
     let Some(g) = re(if grouped { DELETE_GROUPED } else { DELETE }).captures(text) else { return String::new() };
     let c = |i: usize| g.get(i).map(|m| m.as_str()).unwrap_or("");
-    if c(1) != c(4) || [3, 5, 6, 7].iter().any(|i| c(*i) != c(2)) {
+    let (tables, group, keys): ((usize, usize), (usize, usize), &[usize]) = if grouped {
+        ((1, 7), (2, 8), &[3, 4, 5, 6, 9, 10, 11, 12])
+    } else {
+        ((1, 6), (0, 0), &[2, 3, 4, 5, 7, 8, 9, 10])
+    };
+    if c(tables.0) != c(tables.1) || c(group.0) != c(group.1) || keys.iter().any(|i| c(*i) != c(keys[0])) {
         return String::new();
     }
     c(1).to_string()
@@ -691,6 +699,32 @@ mod tests {
         std::fs::read_to_string(corpus().join("valid/trusted_screens.toml")).unwrap()
     }
 
+    /// The range form only (story 62.05): the IN form plans a full scan on Postgres 17.
+    #[test]
+    fn paged_delete_takes_the_range_form() {
+        let page = |cond: &str, inner: &str, ret: &str| {
+            format!(
+                "DELETE FROM a WHERE {cond} AND id <= ( SELECT id FROM (SELECT id FROM {inner} ORDER BY id LIMIT $1 ) page ORDER BY id DESC LIMIT 1) RETURNING {ret}"
+            )
+        };
+        assert_eq!(paged_delete(&page("id > $2", "a WHERE id > $2", "id"), false), "a");
+        assert_eq!(paged_delete(&page("id > $2", "a WHERE id > $2", "id").replace(") page", ") AS pg"), false), "a");
+        for bad in [
+            page("id > $2", "b WHERE id > $2", "id"),
+            page("pk > $2", "a WHERE id > $2", "id"),
+            page("id > $2", "a WHERE id > $2", "pk"),
+            page("id > $2", "a WHERE $2 IS NULL OR id > $2", "id"),
+            page("id > $2", "a", "id"),
+            "DELETE FROM a WHERE id IN (SELECT id FROM a WHERE id > $2 ORDER BY id LIMIT $1) RETURNING id".to_string(),
+        ] {
+            assert_eq!(paged_delete(&bad, false), "", "{bad}");
+        }
+        let grouped = page("set_id = $3 AND id > $2", "a WHERE set_id = $3 AND id > $2", "id");
+        assert_eq!(paged_delete(&grouped, true), "a");
+        assert_eq!(paged_delete(&grouped, false), "");
+        assert_eq!(paged_delete(&page("set_id = $3 AND id > $2", "a WHERE kind = $3 AND id > $2", "id"), true), "");
+    }
+
     /// Story 62.01 AC: a third party's trusted keys are refused naming trusted.screen.
     #[test]
     fn the_trusted_keys_are_refused_by_name() {
@@ -800,13 +834,9 @@ mod tests {
     }
 
     #[test]
-    fn paged_deletes() {
+    fn paged_deletes_refuse_the_in_form() {
+        // the README's first template; it plans a full scan on Postgres 17 (story 62.05)
         let t = "DELETE FROM a WHERE id IN ( SELECT id FROM a WHERE id > $2 ORDER BY id LIMIT $1) RETURNING id";
-        assert_eq!(paged_delete(t, false), "a");
-        assert_eq!(paged_delete(&t.replace("FROM a WHERE id >", "FROM b WHERE id >"), false), "");
-        let g =
-            "DELETE FROM a WHERE id IN (SELECT id FROM a WHERE s = $3 AND id > $2 ORDER BY id LIMIT $1) RETURNING id";
-        assert_eq!(paged_delete(g, true), "a");
-        assert_eq!(paged_delete(g, false), "");
+        assert_eq!(paged_delete(t, false), "");
     }
 }

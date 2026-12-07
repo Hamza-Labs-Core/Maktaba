@@ -2,7 +2,8 @@
 //
 //	/api/plugins/*                 the admin routes (54.07, 54.08 §3; the store link of
 //	                               54.15 §5): admin-only; and a first-party plugin's screens,
-//	                               actions, uploads and downloads (62.02), by role
+//	                               actions, uploads and downloads (62.02), by role; its
+//	                               declared data and their deletions (62.05), admin-only
 //	/api/plugin-screens            the screens a person may open (62.02)
 //	/internal/plugins/invocations…  TCP, this machine's own processes only (54.04 §2)
 //	/internal/plugins/breaker      TCP, this machine's pipeline only (54.09 §2)
@@ -37,6 +38,7 @@ import (
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/plugins"
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/plugins/actions"
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/plugins/catalog"
+	"github.com/Hamza-Labs-Core/Maktaba/api/internal/plugins/inventory"
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/plugins/statements"
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/plugins/storelink"
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/system"
@@ -234,6 +236,9 @@ func MountP54(r chi.Router, d P54Deps) *plugins.Server {
 		// Epic 62 story 62.02: the first-party plugins' screens and actions, their uploads and
 		// downloads, for the people their roles name
 		pluginDoor(d.DB, s.Statements, d.Capabilities, d.DataDir, logger).Mount(r)
+		// story 62.05: a plugin's declared data, estimated, counted on request and deleted in
+		// pages by the core stage plugin_data_delete (admins only; on, off or removed)
+		(&inventory.Service{DB: d.DB, Caps: d.Capabilities, Logger: logger}).Mount(r)
 	}
 	if d.Service != nil {
 		s.Service = d.Service

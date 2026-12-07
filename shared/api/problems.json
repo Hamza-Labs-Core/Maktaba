@@ -2504,6 +2504,52 @@
       "install": null
     },
     {
+      "slug": "plugin-delete-finished",
+      "status": 409,
+      "area": "plugins",
+      "audience": "person",
+      "codes": [
+        "plugin_delete_finished"
+      ],
+      "title": {
+        "en": "This deletion has already ended",
+        "ar": "انتهى هذا الحذف من قبل"
+      },
+      "means": {
+        "en": "The deletion you tried to stop is already done, failed, cancelled or expired, so there is nothing left to stop.",
+        "ar": "الحذف الذي حاولتم إيقافه قد تمّ أو فشل أو أُلغي أو انتهت مهلته، فلم يبقَ شيء لإيقافه."
+      },
+      "do": {
+        "en": "Reload the plugin's data page to see what the deletion did.",
+        "ar": "أعيدوا تحميل صفحة بيانات الإضافة لتروا ما فعله الحذف."
+      },
+      "help": null,
+      "install": null
+    },
+    {
+      "slug": "plugin-delete-token",
+      "status": 409,
+      "area": "plugins",
+      "audience": "person",
+      "codes": [
+        "plugin_delete_token"
+      ],
+      "title": {
+        "en": "This deletion needs a new count",
+        "ar": "يحتاج هذا الحذف إلى عدّ جديد"
+      },
+      "means": {
+        "en": "A deletion runs only with the confirm code its exact count gave, within 10 minutes of that count. This code is wrong, was already used, or is older than 10 minutes. Nothing was deleted.",
+        "ar": "لا يجري الحذف إلا برمز التأكيد الذي أعطاه عدّه الدقيق، وخلال 10 دقائق من ذلك العدّ. وهذا الرمز خاطئ أو استُعمل من قبل أو مضت عليه أكثر من 10 دقائق. ولم يُحذف شيء."
+      },
+      "do": {
+        "en": "Choose Count exactly again, check the numbers, then confirm the deletion.",
+        "ar": "اختاروا «العدّ بدقة» مرة أخرى، وراجعوا الأرقام، ثم أكّدوا الحذف."
+      },
+      "help": null,
+      "install": null
+    },
+    {
       "slug": "plugin-off",
       "status": 409,
       "area": "plugins",

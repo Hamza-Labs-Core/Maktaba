@@ -393,6 +393,17 @@ export function PluginPage() {
       {release ? <SettingsLinks plugin={d} /> : <SettingsSection id={d.id} />}
       {!release && <WritesSection id={d.id} />}
 
+      <section aria-labelledby="pl-data" id="data">
+        <h3 id="pl-data">{t("plugins.section.data")}</h3>
+        <p>{t("plugins.data.explain")}</p>
+        <Link
+          to={`/settings/plugins/${encodeURIComponent(d.id)}/data`}
+          data-testid="plugin-data-link"
+        >
+          {t("plugins.data.link")}
+        </Link>
+      </section>
+
       <section aria-labelledby="pl-versions" id="versions">
         <h3 id="pl-versions">{t("plugins.section.versions")}</h3>
         <p>{t("plugins.versions.current", { version: d.version })}</p>

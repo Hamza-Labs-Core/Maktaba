@@ -480,13 +480,24 @@ _ROLE_OK: dict[str, tuple[float, bool]] = {}
 _ROLE_TTL = 60.0
 
 
+def plugin_role(plugin_id: str) -> str:
+    """The Postgres role of a first-party plugin: ``maktaba_fp_<id without tv.maktaba.>``."""
+    return "maktaba_fp_" + plugin_id.removeprefix("tv.maktaba.").replace("-", "_").replace(".", "_")
+
+
 async def role_usable(db: Any, stage: str) -> bool:
     """Whether this machine's login may SET ROLE to the stage's plugin role (the API that
     runs the plugin's statements logs in as the same role as this worker)."""
     fp = firstparty.by_stage(stage)
     if fp is None:
         return False
-    role = "maktaba_fp_" + fp.id.removeprefix("tv.maktaba.").replace("-", "_").replace(".", "_")
+    return await role_usable_for(db, fp.id)
+
+
+async def role_usable_for(db: Any, plugin_id: str) -> bool:
+    """Whether this machine's login may SET ROLE to a plugin's role, by the plugin's id
+    (the core's data delete, story 62.05, runs a plugin's statements with no stage of it)."""
+    role = plugin_role(plugin_id)
     now = time.monotonic()
     hit = _ROLE_OK.get(role)
     if hit is not None and now - hit[0] < _ROLE_TTL:

@@ -234,7 +234,8 @@
         "access_check",
         "storage_canonicalize",
         "categorize",
-        "component_catchup"
+        "component_catchup",
+        "plugin_data_delete"
       ],
       "stop_grace_s": 5,
       "switchable": false,

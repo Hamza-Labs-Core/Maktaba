@@ -139,7 +139,8 @@ since      = "0.3.66"
 [[component]]
 id         = "core.pipeline"
 # its stages run as tv.maktaba.core-media (wave 9, story 54.36); component_catchup (the
-# engine's) and categorize (a placeholder with no handler) stay the core's
+# engine's), plugin_data_delete (the engine's data delete, story 62.05) and categorize (a
+# placeholder with no handler) stay the core's
 plugin     = "tv.maktaba.core-media"
 kind       = "stages+process+loop"
 switchable = false
@@ -148,7 +149,7 @@ title_key  = "components.core.pipeline.title"
 desc_key   = "components.core.pipeline.desc"
 stages     = ["scan", "probe", "content_hash", "thumb_hash", "link", "fingerprint",
               "style_sample", "fp_gate", "access_check", "storage_canonicalize", "categorize",
-              "component_catchup"]
+              "component_catchup", "plugin_data_delete"]
 processes  = ["pipeline/", "pipeline/chroma-copy"]
 loops      = ["pipeline:worker-hb", "pipeline:stage-selection", "pipeline:reconciler",
               "pipeline:pruner", "pipeline:audio-cache-sweep", "pipeline:claim-lease",

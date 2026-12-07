@@ -36,6 +36,7 @@ import { joinNames, phaseTone, phaseWord } from "./componentWords";
 import { Browse } from "./Browse";
 import { StoreAccount } from "./StoreAccount";
 import { PanelOrder } from "./PanelOrder";
+import { PluginData } from "./PluginData";
 import { PluginPage, PublisherBadges } from "./PluginPage";
 import { ResourcesGlance } from "./PluginResources";
 import { PluginSwitch } from "./PluginSwitch";
@@ -66,11 +67,14 @@ export function PluginsSection() {
       />
     );
   }
-  // the list at /settings/plugins, a plugin's page at /settings/plugins/<id>
+  // the list at /settings/plugins, a plugin's page at /settings/plugins/<id>, its data at
+  // /settings/plugins/<id>/data
   return (
     <Routes>
       <Route index element={<PluginsInner />} />
       <Route path=":id" element={<PluginPage />} />
+      {/* story 62.05: its data, for a plugin on, off or removed */}
+      <Route path=":id/data" element={<PluginData />} />
     </Routes>
   );
 }

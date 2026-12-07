@@ -519,16 +519,24 @@ _SOURCE_NAME = r"^[a-z][a-z0-9_]{0,31}$"
 _FIELD_NAME = r"^[A-Za-z_][A-Za-z0-9_]{0,63}$"
 _STATEMENT_NAME = r"^[a-z][a-z0-9_]*(\.[a-z0-9_]+)*$"
 _LIBRARIES_SCOPE = r"^libraries \$[1-9][0-9]*$"
+# the range form of a paged delete (README §6.1; story 62.05: the IN (SELECT … LIMIT $1)
+# form plans a hash semi join over a scan of the whole table on Postgres 17)
+_N = r"([a-z][a-z0-9_]*)"
 _DELETE = re.compile(
-    r"^DELETE FROM ([a-z][a-z0-9_]*) WHERE ([a-z][a-z0-9_]*) IN \( ?SELECT ([a-z][a-z0-9_]*) "
-    r"FROM ([a-z][a-z0-9_]*) WHERE ([a-z][a-z0-9_]*) > \$2 ORDER BY ([a-z][a-z0-9_]*) "
-    r"LIMIT \$1 ?\) RETURNING ([a-z][a-z0-9_]*)$"
+    rf"^DELETE FROM {_N} WHERE {_N} > \$2 AND {_N} <= \( ?SELECT {_N} FROM \( ?SELECT {_N} "
+    rf"FROM {_N} WHERE {_N} > \$2 ORDER BY {_N} LIMIT \$1 ?\) (?:AS )?[a-z][a-z0-9_]* "
+    rf"ORDER BY {_N} DESC LIMIT 1 ?\) RETURNING {_N}$"
 )
 _DELETE_GROUPED = re.compile(
-    r"^DELETE FROM ([a-z][a-z0-9_]*) WHERE ([a-z][a-z0-9_]*) IN \( ?SELECT ([a-z][a-z0-9_]*) "
-    r"FROM ([a-z][a-z0-9_]*) WHERE [a-z][a-z0-9_]* = \$3 AND ([a-z][a-z0-9_]*) > \$2 "
-    r"ORDER BY ([a-z][a-z0-9_]*) LIMIT \$1 ?\) RETURNING ([a-z][a-z0-9_]*)$"
+    rf"^DELETE FROM {_N} WHERE {_N} = \$3 AND {_N} > \$2 AND {_N} <= \( ?SELECT {_N} FROM "
+    rf"\( ?SELECT {_N} FROM {_N} WHERE {_N} = \$3 AND {_N} > \$2 ORDER BY {_N} LIMIT \$1 ?\) "
+    rf"(?:AS )?[a-z][a-z0-9_]* ORDER BY {_N} DESC LIMIT 1 ?\) RETURNING {_N}$"
 )
+#: (table groups, group column groups, key groups) of each form's match
+_DELETE_GROUPS = {
+    False: ((1, 6), (0, 0), (2, 3, 4, 5, 7, 8, 9, 10)),
+    True: ((1, 7), (2, 8), (3, 4, 5, 6, 9, 10, 11, 12)),
+}
 
 
 @dataclass(frozen=True, slots=True)
@@ -916,9 +924,15 @@ def _read_statement(files: Files, name: str) -> _StatementFile | None:
 
 
 def _paged_delete(text: str, grouped: bool) -> str:
-    """The table a delete statement pages through, "" when it is not the template."""
+    """The table a delete statement pages through, "" when it is not the template (its
+    range form, Go's pagedDelete)."""
     g = (_DELETE_GROUPED if grouped else _DELETE).match(text)
-    if g is None or g[1] != g[4] or not (g[2] == g[3] == g[5] == g[6] == g[7]):
+    if g is None:
+        return ""
+    tables, group, keys = _DELETE_GROUPS[grouped]
+    if g[tables[0]] != g[tables[1]] or g[group[0]] != g[group[1]]:
+        return ""
+    if any(g[k] != g[keys[0]] for k in keys):
         return ""
     return str(g[1])
 

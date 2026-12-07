@@ -13,7 +13,7 @@
   ],
   "counts": {
     "diagram": 14,
-    "endpoint": 309,
+    "endpoint": 315,
     "entity": 42,
     "epic": 62,
     "feature": 3,
@@ -10476,6 +10476,138 @@
         "path": "/plugins/{id}/downloads/{token}",
         "tag": "Plugins",
         "operationId": "downloadPluginFile"
+      }
+    },
+    {
+      "id": "ep-get-plugins-id-data",
+      "type": "endpoint",
+      "title": "GET /plugins/{id}/data",
+      "content": "Show a plugin's data",
+      "tags": [
+        "api",
+        "Plugins",
+        "get"
+      ],
+      "related": [
+        "story-62.5"
+      ],
+      "files": {
+        "openapi": "shared/api/openapi.yaml"
+      },
+      "metadata": {
+        "method": "GET",
+        "path": "/plugins/{id}/data",
+        "tag": "Plugins",
+        "operationId": "getPluginData"
+      }
+    },
+    {
+      "id": "ep-post-plugins-id-data-deletions",
+      "type": "endpoint",
+      "title": "POST /plugins/{id}/data/deletions",
+      "content": "Count data before deleting it",
+      "tags": [
+        "api",
+        "Plugins",
+        "post"
+      ],
+      "related": [
+        "story-62.5"
+      ],
+      "files": {
+        "openapi": "shared/api/openapi.yaml"
+      },
+      "metadata": {
+        "method": "POST",
+        "path": "/plugins/{id}/data/deletions",
+        "tag": "Plugins",
+        "operationId": "requestPluginDataDeletion"
+      }
+    },
+    {
+      "id": "ep-get-plugins-id-data-deletions",
+      "type": "endpoint",
+      "title": "GET /plugins/{id}/data/deletions",
+      "content": "List a plugin's data deletions",
+      "tags": [
+        "api",
+        "Plugins",
+        "get"
+      ],
+      "related": [
+        "story-62.5"
+      ],
+      "files": {
+        "openapi": "shared/api/openapi.yaml"
+      },
+      "metadata": {
+        "method": "GET",
+        "path": "/plugins/{id}/data/deletions",
+        "tag": "Plugins",
+        "operationId": "listPluginDataDeletions"
+      }
+    },
+    {
+      "id": "ep-get-plugins-id-data-deletions-did",
+      "type": "endpoint",
+      "title": "GET /plugins/{id}/data/deletions/{did}",
+      "content": "Show a data deletion",
+      "tags": [
+        "api",
+        "Plugins",
+        "get"
+      ],
+      "related": [],
+      "files": {
+        "openapi": "shared/api/openapi.yaml"
+      },
+      "metadata": {
+        "method": "GET",
+        "path": "/plugins/{id}/data/deletions/{did}",
+        "tag": "Plugins",
+        "operationId": "getPluginDataDeletion"
+      }
+    },
+    {
+      "id": "ep-post-plugins-id-data-deletions-did-confirm",
+      "type": "endpoint",
+      "title": "POST /plugins/{id}/data/deletions/{did}/confirm",
+      "content": "Confirm a data deletion",
+      "tags": [
+        "api",
+        "Plugins",
+        "post"
+      ],
+      "related": [],
+      "files": {
+        "openapi": "shared/api/openapi.yaml"
+      },
+      "metadata": {
+        "method": "POST",
+        "path": "/plugins/{id}/data/deletions/{did}/confirm",
+        "tag": "Plugins",
+        "operationId": "confirmPluginDataDeletion"
+      }
+    },
+    {
+      "id": "ep-post-plugins-id-data-deletions-did-cancel",
+      "type": "endpoint",
+      "title": "POST /plugins/{id}/data/deletions/{did}/cancel",
+      "content": "Cancel a data deletion",
+      "tags": [
+        "api",
+        "Plugins",
+        "post"
+      ],
+      "related": [],
+      "files": {
+        "openapi": "shared/api/openapi.yaml"
+      },
+      "metadata": {
+        "method": "POST",
+        "path": "/plugins/{id}/data/deletions/{did}/cancel",
+        "tag": "Plugins",
+        "operationId": "cancelPluginDataDeletion"
       }
     },
     {

@@ -42,6 +42,7 @@ class StageImpl:
 #: exposes ``IMPLS`` (output fingerprints for the stages that predate the engine).
 CORE_MODULES: dict[str, str] = {
     "component_catchup": "maktaba_pipeline.engine.stages.component_catchup",
+    "plugin_data_delete": "maktaba_pipeline.engine.stages.plugin_data_delete",
     "word_check": "maktaba_pipeline.engine.stages.word_check",
     "content_screen": "maktaba_pipeline.engine.stages.content_screen",
     "keyword_index": "maktaba_pipeline.engine.stages.keyword_index",
