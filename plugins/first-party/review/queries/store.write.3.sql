@@ -1,0 +1,5 @@
+-- name: store.write.3
+-- mode: write
+-- scope: transcript $3, subject $4, library $5, audio_track $6
+-- tables: word_flags*
+INSERT INTO word_flags (id, kind, transcript_id, video_id, library_id, audio_track_id, segment_seq, word_index, word_count, char_start, char_len, start_sec, end_sec, original, context, language, reasons, scores, priority, candidates, key, status, pack, check_version) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24) ON CONFLICT (transcript_id, segment_seq, char_start) DO UPDATE SET kind = excluded.kind, word_index = excluded.word_index, word_count = excluded.word_count, char_len = excluded.char_len, start_sec = excluded.start_sec, end_sec = excluded.end_sec, original = excluded.original, context = excluded.context, language = excluded.language, reasons = excluded.reasons, scores = excluded.scores, priority = excluded.priority, candidates = excluded.candidates, key = excluded.key, status = excluded.status, pack = excluded.pack, check_version = excluded.check_version, audio_track_id = excluded.audio_track_id WHERE word_flags.resolved_by IS NULL

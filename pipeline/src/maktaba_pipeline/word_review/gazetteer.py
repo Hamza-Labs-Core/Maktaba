@@ -10,7 +10,7 @@ one edit away for names of :data:`FUZZY_MIN` letters or more.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable
+from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -58,22 +58,29 @@ def build(names: Iterable[str], split: Splitter) -> Gazetteer:
 
 
 async def load_names(db: Any, library_id: Any, video_id: Any) -> list[str]:
-    """The library's names, read best effort (a table a test database lacks is skipped)."""
+    """The library's names, read best effort (a table a test database lacks is skipped).
+    Each source is one fixed text, so a first-party plugin registers each (Epic 62 story
+    62.07: word_check in tv.maktaba.review's runner)."""
     from ..engine.sql import uid
 
-    queries = (
-        ("SELECT name FROM libraries WHERE id = $1", library_id),
-        ("SELECT COALESCE(name_override, name) AS name FROM series WHERE library_id = $1",
-         library_id),
-        ("SELECT DISTINCT s.name FROM speakers s JOIN videos v ON v.id = s.video_id"
-         " WHERE v.library_id = $1", library_id),
-        ("SELECT title AS name FROM youtube_channels WHERE library_id = $1", library_id),
-        ("SELECT title AS name FROM videos WHERE id = $1", video_id),
-    )  # fmt: skip
+    lib, vid = uid(library_id), uid(video_id)
+    sources: tuple[Callable[[], Awaitable[Any]], ...] = (
+        lambda: db.fetch("SELECT name FROM libraries WHERE id = $1", lib),
+        lambda: db.fetch(
+            "SELECT COALESCE(name_override, name) AS name FROM series WHERE library_id = $1", lib
+        ),
+        lambda: db.fetch(
+            "SELECT DISTINCT s.name FROM speakers s JOIN videos v ON v.id = s.video_id"
+            " WHERE v.library_id = $1",
+            lib,
+        ),
+        lambda: db.fetch("SELECT title AS name FROM youtube_channels WHERE library_id = $1", lib),
+        lambda: db.fetch("SELECT title AS name FROM videos WHERE id = $1", vid),
+    )
     out: list[str] = []
-    for sql, arg in queries:
+    for read in sources:
         try:
-            for r in await db.fetch(sql, uid(arg)):
+            for r in await read():
                 if r["name"]:
                     out.append(str(r["name"]))
         except Exception as exc:  # noqa: BLE001 - one source missing is no failure

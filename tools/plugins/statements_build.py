@@ -1067,11 +1067,39 @@ def check_tables(plugin: Path, sts: list[Statement]) -> list[str]:
                 out.append(f"{st.name}: reads {tb}: secrets are never a plugin's")
             elif tb not in may_read:
                 out.append(f"{st.name}: reads {tb}, not in [trusted] db.read or db.write")
+    early = ahead(plugin)
+    for tb, why in sorted(early.items()):
+        if not why:
+            out.append(f"statements.toml [ahead] {tb}: a table granted ahead needs its reason")
+        if tb not in may_read:
+            out.append(f"statements.toml [ahead] {tb}: not in [trusted] db.read or db.write")
     for tb in sorted(may_write - used_w):
+        if tb in early:
+            continue
         out.append(f"[trusted] db.write lists {tb}, which no statement writes")
     for tb in sorted(set(db.get("read") or ()) - used_r - used_w):
+        if tb in early:
+            continue
         out.append(f"[trusted] db.read lists {tb}, which no statement reads")
+    for tb in sorted(early):
+        # granted ahead for a write until one lands, for a read until one lands
+        landed = tb in used_w if tb in may_write else tb in used_r
+        if landed:
+            out.append(f"statements.toml [ahead] {tb}: its statements are here now: remove it")
     return out
+
+
+def ahead(plugin: Path) -> dict[str, str]:
+    """``[ahead]`` of statements.toml: the tables the manifest grants before the statements
+    that use them land, each with its reason (Epic 62 story 62.07: the review plugin's role is
+    made in slot 0247, and the screens and actions of story 62.08, which take no slot of their
+    own, read and write tables word_check does not). An entry whose statements have landed
+    fails the check, so it is removed with them."""
+    cfg = plugin / "statements.toml"
+    if not cfg.is_file():
+        return {}
+    got = tomllib.loads(cfg.read_text()).get("ahead") or {}
+    return {str(k): str(v or "").strip() for k, v in got.items()}
 
 
 def sync(plugin: Path) -> list[str]:

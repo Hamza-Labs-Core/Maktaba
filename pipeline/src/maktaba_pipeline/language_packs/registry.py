@@ -294,7 +294,10 @@ async def load(db: Any, analyse: Any = None, base: Path | None = None) -> Regist
             desired = None
     reg = build(desired, base, analyse)
     _CACHE.update(key=key, reg=reg)
-    await report(db, reg)
+    if getattr(db, "engine_hooks", True) is not False:
+        # a first-party plugin's database (word_check in tv.maktaba.review's runner, story
+        # 62.07) may not write the report: the worker on this machine writes it
+        await report(db, reg)
     return reg
 
 

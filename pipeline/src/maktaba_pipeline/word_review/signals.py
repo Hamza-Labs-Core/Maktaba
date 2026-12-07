@@ -1,8 +1,8 @@
 """From a transcript's sentences to its suspect words (Epic 52, stories 52.6 and 52.15).
 
 Pure and deterministic: the same sentences, packs, vocabulary, names and settings give the
-same flags, in the same order, byte for byte. The stage (``engine/stages/word_check.py``)
-reads the inputs and writes the output; this module decides.
+same flags, in the same order, byte for byte. The stage (``stages/word_check.py`` of
+tv.maktaba.review) reads the inputs and writes the output; this module decides.
 
 Per transcript:
 

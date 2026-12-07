@@ -92,7 +92,8 @@ TRANSCRIBE_VERSION = 1
 #: second_listen (Cohere on Whisper's stored transcript): stages/second_listen.py
 SECOND_LISTEN_VERSION = 1
 SUBTITLE_VERSION = 1
-#: word_check (Epic 52): stages/word_check.py; bumps re-check every transcript
+#: word_check (Epic 52): tv.maktaba.review's stages/word_check.py (story 62.07); bumps
+#: re-check every transcript
 WORD_CHECK_VERSION = 1
 #: content_screen (Epic 57, story 57.17): stages/content_screen.py
 CONTENT_SCREEN_VERSION = 1
@@ -498,16 +499,8 @@ GRAPH: tuple[StageDef, ...] = (
     # admin to review (the review.words component). CPU only, re-runnable without the GPU
     # whenever a language pack, the vocabulary or the library's settings change. On a
     # library it plans the backfill of the transcripts made before it (story 52.6 §7)
-    StageDef(
-        name="word_check",
-        label="Word review",
-        subject_kinds=("video", "library"),
-        pool="cpu",
-        lane="speech",
-        lane_order=4,
-        version=WORD_CHECK_VERSION,
-        max_attempts=3,
-    ),
+    # Epic 62 (story 62.07): defined by tv.maktaba.review's manifest
+    _fp("word_check"),
     # Epic 57 (story 57.17): the video's age tier worked out from its transcript on the
     # home's own model (classify/content_screen.py), written to video_content_signals for
     # the API's recompute. Home only: the transcript goes to the cluster's LLM door and

@@ -2,6 +2,11 @@
 saved for a home admin to review.
 
 The component ``review.words`` owns it (Epic 51: off, held and caught up like any stage).
+Epic 62 (story 62.07): defined by ``tv.maktaba.review``'s manifest, its code moved here from
+the pipeline unchanged but for its imports; the checks themselves stay the pipeline's
+(:mod:`maktaba_pipeline.word_review`). Cancelling a library's backfill jobs writes the queue,
+which only the engine writes: in the runner the worker does it for the job's own library
+(:func:`maktaba_pipeline.word_review.backfill.cancel_backfill`, relayed).
 On a video it checks the active transcript (:mod:`maktaba_pipeline.word_review.signals`)
 and writes its flags (:mod:`maktaba_pipeline.word_review.store`); CPU only, no model, no
 LLM, so it runs again whenever a pack, the vocabulary or the library's settings change.
@@ -23,25 +28,27 @@ import asyncio
 import time
 from typing import Any
 
-from ...db.jobs import Job
-from ...language_packs import registry as packs
-from ...language_packs.registry import DEFAULT_FOR_SCRIPT, script_of_language
-from ...log import get_logger
-from ...stt.word_data import stored_words
-from ...word_review import gazetteer, signals, vocabulary
-from ...word_review import store as flag_store
-from ...word_review.settings import Effective, WordReviewConfig, effective
-from ..context import JobDeferred, StageContext
-from ..graph import WORD_CHECK_VERSION, StageResult, Subject
-from ..hashing import canonical_hash
-from ..sql import is_pg, loads, now, to_ts, uid
-from ._analysis import library_setting
-from .registry import StageImpl
+from maktaba_pipeline.db.jobs import Job
+from maktaba_pipeline.engine.context import JobDeferred, StageContext
+from maktaba_pipeline.engine.graph import WORD_CHECK_VERSION, StageResult, Subject
+from maktaba_pipeline.engine.hashing import canonical_hash
+from maktaba_pipeline.engine.sql import loads, uid
+from maktaba_pipeline.engine.stages._analysis import library_setting
+from maktaba_pipeline.engine.stages.registry import StageImpl
+from maktaba_pipeline.language_packs import registry as packs
+from maktaba_pipeline.language_packs.registry import DEFAULT_FOR_SCRIPT, script_of_language
+from maktaba_pipeline.log import get_logger
+from maktaba_pipeline.stt.word_data import stored_words
+from maktaba_pipeline.word_review import gazetteer, signals, vocabulary
+from maktaba_pipeline.word_review import store as flag_store
+from maktaba_pipeline.word_review.backfill import cancel_backfill
+from maktaba_pipeline.word_review.settings import Effective, WordReviewConfig, effective
 
 __all__ = [
     "BACKFILL",
     "BACKFILL_PRIORITY",
     "IMPL",
+    "cancel_backfill",
     "WORD_CHECK_VERSION",
     "input_fingerprint",
     "run",
@@ -66,7 +73,7 @@ PLAN_BATCH = 5000
 
 
 async def home_config(db: Any) -> WordReviewConfig:
-    from ... import rules
+    from maktaba_pipeline import rules
 
     try:
         cfg, _changes, _bad = await rules.read(db, "word_review")
@@ -179,7 +186,7 @@ async def check_video(db: Any, row: Any, settings: Effective) -> tuple[list[sign
 
     def split(name: str) -> list[tuple[str, str, str]]:
         out = []
-        from ...language_packs.scripts import runs as script_runs
+        from maktaba_pipeline.language_packs.scripts import runs as script_runs
 
         for run in script_runs(name):
             pack = reg.for_script(run.script, language)
@@ -253,7 +260,7 @@ async def run(db: Any, job: Job, ctx: StageContext) -> StageResult:
 
 async def _plan(db: Any, job: Job) -> StageResult:
     """The library's backfill (or recheck) planning job."""
-    from ..enqueue import enqueue_job
+    from maktaba_pipeline.engine.enqueue import enqueue_job
 
     lib = job.subject.id
     s = await library_settings(db, lib)
@@ -305,28 +312,6 @@ async def _plan(db: Any, job: Job) -> StageResult:
     )
 
 
-async def cancel_backfill(db: Any, library_id: Any) -> int:
-    """The library's backfill jobs not started yet, cancelled."""
-    is_backfill = (
-        "(payload ->> 'backfill') = 'true'"
-        if is_pg(db)
-        else "json_extract(payload, '$.backfill') = 1"
-    )
-    rows = await db.fetch(
-        "SELECT id FROM processing_jobs WHERE stage = 'word_check' AND library_id = $1"
-        f" AND state IN ('pending', 'paused') AND {is_backfill}",
-        uid(library_id),
-    )
-    for r in rows:
-        await db.execute(
-            "UPDATE processing_jobs SET state = 'cancelled', finished_at = $2"
-            " WHERE id = $1 AND state IN ('pending', 'paused')",
-            r["id"],
-            to_ts(db, now()),
-        )
-    return len(rows)
-
-
 _LAST_PLAN: list[float] = []
 
 
@@ -339,7 +324,7 @@ async def refresh(db: Any, serving: bool) -> None:
     if _LAST_PLAN and t - _LAST_PLAN[0] < PLAN_EVERY_S:
         return
     _LAST_PLAN[:] = [t]
-    from ..enqueue import enqueue_job
+    from maktaba_pipeline.engine.enqueue import enqueue_job
 
     try:
         libs = await db.fetch("SELECT id FROM libraries")

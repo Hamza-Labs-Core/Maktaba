@@ -1,5 +1,5 @@
 {
- "digest": "75bae09dbe7af47c3fab09828272d2360c773b3001ba5a002c5a0b6c5ff0de8f",
+ "digest": "9aeb192e99930499ff7ae71ef7e6a35448b1a3f186f771f28c68d556eb41ef1e",
  "plugins": [
   {
    "digest": "90cee3b8a50fbfef9b0b1d9f12fbf0516ee5098ee7913c1d5133714f73b1b1b3",
@@ -6391,6 +6391,622 @@
     "en": {
      "fp.repair.name": "Repairing files",
      "fp.repair.summary": "Downloads a broken video again from where it came from and puts the good copy in its place."
+    }
+   }
+  },
+  {
+   "digest": "1885ff7fcc9b964fdecdb893275d9769b65f47b576cd57ab2e3983b9c6e89678",
+   "files": {
+    "queries/review.data_correction_rules_count.sql": "-- name: review.data_correction_rules_count\n-- mode: read\n-- scope: catalog\n-- tables: correction_rules\nSELECT count(*) AS correction_rules FROM correction_rules\n",
+    "queries/review.data_correction_rules_delete.sql": "-- name: review.data_correction_rules_delete\n-- mode: write\n-- scope: inventory\n-- tables: correction_rules*\nDELETE FROM correction_rules WHERE id > $2 AND id <= (\n  SELECT id FROM (SELECT id FROM correction_rules WHERE id > $2 ORDER BY id LIMIT $1) page\n  ORDER BY id DESC LIMIT 1)\nRETURNING id\n",
+    "queries/review.data_correction_rules_examples.sql": "-- name: review.data_correction_rules_examples\n-- mode: read\n-- scope: catalog\n-- tables: correction_rules\nSELECT wrong || ' → ' || right_text AS title, action AS detail, created_at AS at FROM correction_rules ORDER BY created_at DESC LIMIT 5\n",
+    "queries/review.data_eval_items_delete.sql": "-- name: review.data_eval_items_delete\n-- mode: write\n-- scope: inventory\n-- tables: eval_items*\nDELETE FROM eval_items WHERE id > $2 AND id <= (\n  SELECT id FROM (SELECT id FROM eval_items WHERE id > $2 ORDER BY id LIMIT $1) page\n  ORDER BY id DESC LIMIT 1)\nRETURNING id\n",
+    "queries/review.data_eval_items_delete_group.sql": "-- name: review.data_eval_items_delete_group\n-- mode: write\n-- scope: inventory\n-- tables: eval_items*\nDELETE FROM eval_items WHERE eval_set_id = $3 AND id > $2 AND id <= (\n  SELECT id FROM (SELECT id FROM eval_items WHERE eval_set_id = $3 AND id > $2 ORDER BY id LIMIT $1) page\n  ORDER BY id DESC LIMIT 1)\nRETURNING id\n",
+    "queries/review.data_eval_runs_delete.sql": "-- name: review.data_eval_runs_delete\n-- mode: write\n-- scope: inventory\n-- tables: eval_runs*\nDELETE FROM eval_runs WHERE id > $2 AND id <= (\n  SELECT id FROM (SELECT id FROM eval_runs WHERE id > $2 ORDER BY id LIMIT $1) page\n  ORDER BY id DESC LIMIT 1)\nRETURNING id\n",
+    "queries/review.data_eval_runs_delete_group.sql": "-- name: review.data_eval_runs_delete_group\n-- mode: write\n-- scope: inventory\n-- tables: eval_runs*\nDELETE FROM eval_runs WHERE eval_set_id = $3 AND id > $2 AND id <= (\n  SELECT id FROM (SELECT id FROM eval_runs WHERE eval_set_id = $3 AND id > $2 ORDER BY id LIMIT $1) page\n  ORDER BY id DESC LIMIT 1)\nRETURNING id\n",
+    "queries/review.data_eval_sets_count.sql": "-- name: review.data_eval_sets_count\n-- mode: read\n-- scope: catalog\n-- tables: eval_items, eval_runs, eval_sets\nSELECT (SELECT count(*) FROM eval_items) AS eval_items, (SELECT count(*) FROM eval_runs) AS eval_runs, (SELECT count(*) FROM eval_sets) AS eval_sets\n",
+    "queries/review.data_eval_sets_delete.sql": "-- name: review.data_eval_sets_delete\n-- mode: write\n-- scope: inventory\n-- tables: eval_sets*\nDELETE FROM eval_sets WHERE id > $2 AND id <= (\n  SELECT id FROM (SELECT id FROM eval_sets WHERE id > $2 ORDER BY id LIMIT $1) page\n  ORDER BY id DESC LIMIT 1)\nRETURNING id\n",
+    "queries/review.data_eval_sets_delete_group.sql": "-- name: review.data_eval_sets_delete_group\n-- mode: write\n-- scope: inventory\n-- tables: eval_sets*\nDELETE FROM eval_sets WHERE id = $3 AND id > $2 AND id <= (\n  SELECT id FROM (SELECT id FROM eval_sets WHERE id = $3 AND id > $2 ORDER BY id LIMIT $1) page\n  ORDER BY id DESC LIMIT 1)\nRETURNING id\n",
+    "queries/review.data_eval_sets_examples.sql": "-- name: review.data_eval_sets_examples\n-- mode: read\n-- scope: catalog\n-- tables: eval_sets\nSELECT name AS title, status AS detail, created_at AS at FROM eval_sets ORDER BY created_at DESC LIMIT 5\n",
+    "queries/review.data_eval_sets_groups.sql": "-- name: review.data_eval_sets_groups\n-- mode: read\n-- scope: catalog\n-- tables: eval_sets\nSELECT id AS \"group\", name AS label FROM eval_sets ORDER BY name, id\n",
+    "queries/review.data_suspect_words_count.sql": "-- name: review.data_suspect_words_count\n-- mode: read\n-- scope: catalog\n-- tables: word_flags\nSELECT count(*) AS word_flags FROM word_flags\n",
+    "queries/review.data_suspect_words_examples.sql": "-- name: review.data_suspect_words_examples\n-- mode: read\n-- scope: catalog\n-- tables: word_flags\nSELECT original AS title, status AS detail, created_at AS at FROM word_flags ORDER BY id DESC LIMIT 5\n",
+    "queries/review.data_vocab_pairs_delete.sql": "-- name: review.data_vocab_pairs_delete\n-- mode: write\n-- scope: inventory\n-- tables: vocab_pairs*\nDELETE FROM vocab_pairs WHERE id > $2 AND id <= (\n  SELECT id FROM (SELECT id FROM vocab_pairs WHERE id > $2 ORDER BY id LIMIT $1) page\n  ORDER BY id DESC LIMIT 1)\nRETURNING id\n",
+    "queries/review.data_vocabulary_count.sql": "-- name: review.data_vocabulary_count\n-- mode: read\n-- scope: catalog\n-- tables: vocab_pairs, vocabulary\nSELECT (SELECT count(*) FROM vocab_pairs) AS vocab_pairs, (SELECT count(*) FROM vocabulary) AS vocabulary\n",
+    "queries/review.data_vocabulary_delete.sql": "-- name: review.data_vocabulary_delete\n-- mode: write\n-- scope: inventory\n-- tables: vocabulary*\nDELETE FROM vocabulary WHERE id > $2 AND id <= (\n  SELECT id FROM (SELECT id FROM vocabulary WHERE id > $2 ORDER BY id LIMIT $1) page\n  ORDER BY id DESC LIMIT 1)\nRETURNING id\n",
+    "queries/review.data_vocabulary_examples.sql": "-- name: review.data_vocabulary_examples\n-- mode: read\n-- scope: catalog\n-- tables: vocabulary\nSELECT term AS title, kind AS detail, created_at AS at FROM vocabulary ORDER BY created_at DESC LIMIT 5\n",
+    "queries/review.data_word_flags_delete.sql": "-- name: review.data_word_flags_delete\n-- mode: write\n-- scope: inventory\n-- tables: word_flags*\nDELETE FROM word_flags WHERE id > $2 AND id <= (\n  SELECT id FROM (SELECT id FROM word_flags WHERE id > $2 ORDER BY id LIMIT $1) page\n  ORDER BY id DESC LIMIT 1)\nRETURNING id\n"
+   },
+   "folder": "review",
+   "id": "tv.maktaba.review",
+   "manifest": "# tv.maktaba.review (\"Review & correct\"): a first-party plugin of Maktaba (Epic 62, story\n# 62.07). It owns the review.words component and its stage word_check, each transcript's\n# suspect words saved for review, moved here from the core (the same name: its queued jobs\n# carry over), and the data review keeps: suspect words, correction rules, vocabulary and\n# eval sets, each listed with its exact count and deletable on its own in Settings (the\n# data inventory, story 62.05). Screens and actions come with 62.08, fix runs with 62.09.\nschema     = 1\nid         = \"tv.maktaba.review\"\nversion    = \"0.0.0-dev\"\nplugin_api = \"1.0\"\nmaktaba    = \">=0.0.0\"\nlicence    = \"AGPL-3.0-only\"\nruntime    = \"native-python\"\n\n[strings]\nname    = \"fp.review.name\"\nsummary = \"fp.review.summary\"\n\n[trusted]\nrunner    = \"light\"\ncomponent = \"review.words\"\n# README §8.4, with the tables the screens and actions of story 62.08 read and write already\n# granted (statements.toml [ahead]); and what word_check reads beside them: the component\n# tables its language packs' registry reads (which packs this machine wants), and the series\n# and YouTube channel names of its gazetteer\ndb.read   = [\"app_settings\", \"component_meta\", \"component_overrides\", \"components\", \"language_packs\", \"libraries\", \"processing_done_subjects\", \"processing_jobs\", \"search_terms\", \"series\", \"speakers\", \"transcript_segments\", \"transcripts\", \"video_search_docs\", \"videos\", \"youtube_channels\"]\ndb.write  = [\"correction_rules\", \"eval_items\", \"eval_runs\", \"eval_sets\", \"transcript_edits\", \"transcript_segments\", \"transcripts\", \"vocab_pairs\", \"vocabulary\", \"word_flags\"]\nowns      = [\"correction_rules\", \"eval_items\", \"eval_runs\", \"eval_sets\", \"vocab_pairs\", \"vocabulary\", \"word_flags\"]\nsettings  = [\"word_review\"]\n# the language packs' dictionaries and data (and CAMeL Tools' morphology data)\nfiles.read = [\"models\"]\n\n[[trusted.data]]\nid        = \"suspect_words\"\nlabel     = \"data.suspect_words.title\"\nwhat      = \"data.suspect_words.what\"\non_delete = \"data.suspect_words.on_delete\"\ntables    = [\"word_flags\"]\nestimate  = [\"word_flags\"]\ncount     = \"review.data_suspect_words_count\"\nexamples  = \"review.data_suspect_words_examples\"\ndelete    = [\"review.data_word_flags_delete\"]\nbatch     = 5000\n\n[[trusted.data]]\nid        = \"correction_rules\"\nlabel     = \"data.correction_rules.title\"\nwhat      = \"data.correction_rules.what\"\non_delete = \"data.correction_rules.on_delete\"\ntables    = [\"correction_rules\"]\nestimate  = [\"correction_rules\"]\ncount     = \"review.data_correction_rules_count\"\nexamples  = \"review.data_correction_rules_examples\"\ndelete    = [\"review.data_correction_rules_delete\"]\nbatch     = 5000\n\n[[trusted.data]]\nid        = \"vocabulary\"\nlabel     = \"data.vocabulary.title\"\nwhat      = \"data.vocabulary.what\"\non_delete = \"data.vocabulary.on_delete\"\ntables    = [\"vocab_pairs\", \"vocabulary\"]\nestimate  = [\"vocab_pairs\", \"vocabulary\"]\ncount     = \"review.data_vocabulary_count\"\nexamples  = \"review.data_vocabulary_examples\"\ndelete    = [\"review.data_vocab_pairs_delete\", \"review.data_vocabulary_delete\"]\nbatch     = 5000\n\n[[trusted.data]]\nid        = \"eval_sets\"\nlabel     = \"data.eval_sets.title\"\nwhat      = \"data.eval_sets.what\"\non_delete = \"data.eval_sets.on_delete\"\ntables    = [\"eval_items\", \"eval_runs\", \"eval_sets\"]\nestimate  = [\"eval_sets\", \"eval_items\", \"eval_runs\"]\ngroups    = \"review.data_eval_sets_groups\"\ngroup_key = \"eval_sets.id\"\ncount     = \"review.data_eval_sets_count\"\nexamples  = \"review.data_eval_sets_examples\"\ndelete    = [\"review.data_eval_items_delete\", \"review.data_eval_runs_delete\", \"review.data_eval_sets_delete\"]\nbatch     = 5000\n\n[[stage]]\nname          = \"word_check\"\nsubject       = \"video\"\nexport        = \"word-check\"\nversion       = 1\nlabel         = \"Word review\"\nsubject_kinds = [\"video\", \"library\"]\npool          = \"cpu\"\nlane          = \"speech\"\nlane_order    = 4\nmax_attempts  = 3\nentry         = \"maktaba_fp_review.stages.word_check:IMPL\"\nfingerprint   = { input = true, output = false }\n",
+   "statements": [
+    {
+     "mode": "read",
+     "name": "analysis.library_setting",
+     "reads": [
+      "libraries"
+     ],
+     "scope": "library",
+     "scope_arg": 1,
+     "sha256": "9abbb6d9ac64b65f0e3e985b8552ac47d438b6b72d1b68c2770f49d4ab5c27d6",
+     "text": "SELECT settings FROM libraries WHERE id = $1",
+     "writes": []
+    },
+    {
+     "mode": "read",
+     "name": "gazetteer.load_names",
+     "reads": [
+      "libraries"
+     ],
+     "scope": "library",
+     "scope_arg": 1,
+     "sha256": "e2b8ba9a12b59b9fcbf51a5681b50a64a3ff47ea53020b0173054a97acce4a29",
+     "text": "SELECT name FROM libraries WHERE id = $1",
+     "writes": []
+    },
+    {
+     "mode": "read",
+     "name": "gazetteer.load_names.2",
+     "reads": [
+      "series"
+     ],
+     "scope": "library",
+     "scope_arg": 1,
+     "sha256": "af94ca07067e3fcfb8d9b0ccac5fdfd9a84e8cace183961c563f20c944735365",
+     "text": "SELECT COALESCE(name_override, name) AS name FROM series WHERE library_id = $1",
+     "writes": []
+    },
+    {
+     "mode": "read",
+     "name": "gazetteer.load_names.3",
+     "reads": [
+      "speakers",
+      "videos"
+     ],
+     "scope": "library",
+     "scope_arg": 1,
+     "sha256": "8a108a870d677239be98d8e8a9082fb81c790cda8250a5ceccb961f65771236e",
+     "text": "SELECT DISTINCT s.name FROM speakers s JOIN videos v ON v.id = s.video_id WHERE v.library_id = $1",
+     "writes": []
+    },
+    {
+     "mode": "read",
+     "name": "gazetteer.load_names.4",
+     "reads": [
+      "youtube_channels"
+     ],
+     "scope": "library",
+     "scope_arg": 1,
+     "sha256": "f8b746b34c2a481895f205271a229586e30e48584d8dbc0ebac62f915c794978",
+     "text": "SELECT title AS name FROM youtube_channels WHERE library_id = $1",
+     "writes": []
+    },
+    {
+     "mode": "read",
+     "name": "gazetteer.load_names.5",
+     "reads": [
+      "videos"
+     ],
+     "scope": "subject",
+     "scope_arg": 1,
+     "sha256": "4c123d7721499d6703f7c089893b6ef21612eb91ecfda9821dde2c3e3d2db81a",
+     "text": "SELECT title AS name FROM videos WHERE id = $1",
+     "writes": []
+    },
+    {
+     "mode": "read",
+     "name": "review.data_correction_rules_count",
+     "reads": [
+      "correction_rules"
+     ],
+     "scope": "catalog",
+     "scope_arg": 0,
+     "sha256": "740516d3302602709b10c6e737643b6528cd7d1be63ea26f6e55863149fe63eb",
+     "text": "SELECT count(*) AS correction_rules FROM correction_rules",
+     "writes": []
+    },
+    {
+     "mode": "write",
+     "name": "review.data_correction_rules_delete",
+     "reads": [],
+     "scope": "inventory",
+     "scope_arg": 0,
+     "sha256": "4cf8cb204b77db5346475b9483a0c4f2a3b737d6b8708c3ef944b5f5f798702d",
+     "text": "DELETE FROM correction_rules WHERE id > $2 AND id <= (\n  SELECT id FROM (SELECT id FROM correction_rules WHERE id > $2 ORDER BY id LIMIT $1) page\n  ORDER BY id DESC LIMIT 1)\nRETURNING id",
+     "writes": [
+      "correction_rules"
+     ]
+    },
+    {
+     "mode": "read",
+     "name": "review.data_correction_rules_examples",
+     "reads": [
+      "correction_rules"
+     ],
+     "scope": "catalog",
+     "scope_arg": 0,
+     "sha256": "212372cc1ecc3ad8bbbcfd8a8e3e491106e167e56fe3a3ea1f2f8402e348a12b",
+     "text": "SELECT wrong || ' → ' || right_text AS title, action AS detail, created_at AS at FROM correction_rules ORDER BY created_at DESC LIMIT 5",
+     "writes": []
+    },
+    {
+     "mode": "write",
+     "name": "review.data_eval_items_delete",
+     "reads": [],
+     "scope": "inventory",
+     "scope_arg": 0,
+     "sha256": "3d5ce78181c6c6ab920a23281d68f98b235a893e0612a593a45bcd45d04934a2",
+     "text": "DELETE FROM eval_items WHERE id > $2 AND id <= (\n  SELECT id FROM (SELECT id FROM eval_items WHERE id > $2 ORDER BY id LIMIT $1) page\n  ORDER BY id DESC LIMIT 1)\nRETURNING id",
+     "writes": [
+      "eval_items"
+     ]
+    },
+    {
+     "mode": "write",
+     "name": "review.data_eval_items_delete_group",
+     "reads": [],
+     "scope": "inventory",
+     "scope_arg": 0,
+     "sha256": "e342e5288b82d9d15ba27e037533b6b3679edf57f8223b6acc827aa99e1213a9",
+     "text": "DELETE FROM eval_items WHERE eval_set_id = $3 AND id > $2 AND id <= (\n  SELECT id FROM (SELECT id FROM eval_items WHERE eval_set_id = $3 AND id > $2 ORDER BY id LIMIT $1) page\n  ORDER BY id DESC LIMIT 1)\nRETURNING id",
+     "writes": [
+      "eval_items"
+     ]
+    },
+    {
+     "mode": "write",
+     "name": "review.data_eval_runs_delete",
+     "reads": [],
+     "scope": "inventory",
+     "scope_arg": 0,
+     "sha256": "e068aaa181b885e83c60ad8b397c27fc909cd99b22475817f11391132e7cb5a8",
+     "text": "DELETE FROM eval_runs WHERE id > $2 AND id <= (\n  SELECT id FROM (SELECT id FROM eval_runs WHERE id > $2 ORDER BY id LIMIT $1) page\n  ORDER BY id DESC LIMIT 1)\nRETURNING id",
+     "writes": [
+      "eval_runs"
+     ]
+    },
+    {
+     "mode": "write",
+     "name": "review.data_eval_runs_delete_group",
+     "reads": [],
+     "scope": "inventory",
+     "scope_arg": 0,
+     "sha256": "da1caae70e8009e85ed3c80499c49f98506a449cdf85305423bada10e8a116b1",
+     "text": "DELETE FROM eval_runs WHERE eval_set_id = $3 AND id > $2 AND id <= (\n  SELECT id FROM (SELECT id FROM eval_runs WHERE eval_set_id = $3 AND id > $2 ORDER BY id LIMIT $1) page\n  ORDER BY id DESC LIMIT 1)\nRETURNING id",
+     "writes": [
+      "eval_runs"
+     ]
+    },
+    {
+     "mode": "read",
+     "name": "review.data_eval_sets_count",
+     "reads": [
+      "eval_items",
+      "eval_runs",
+      "eval_sets"
+     ],
+     "scope": "catalog",
+     "scope_arg": 0,
+     "sha256": "40878c07a32957dba485c61256671fe48340fbaffade1a7d32fdf97d22c73293",
+     "text": "SELECT (SELECT count(*) FROM eval_items) AS eval_items, (SELECT count(*) FROM eval_runs) AS eval_runs, (SELECT count(*) FROM eval_sets) AS eval_sets",
+     "writes": []
+    },
+    {
+     "mode": "read",
+     "name": "review.data_eval_sets_count_group",
+     "reads": [
+      "eval_items",
+      "eval_runs",
+      "eval_sets"
+     ],
+     "scope": "catalog",
+     "scope_arg": 0,
+     "sha256": "91503719fd2b4caf26ec0b7aa609fca4cd8d13a397c41e13605fef4cbd03d8ce",
+     "text": "SELECT (SELECT count(*) FROM eval_items WHERE eval_set_id = $1) AS eval_items, (SELECT count(*) FROM eval_runs WHERE eval_set_id = $1) AS eval_runs, (SELECT count(*) FROM eval_sets WHERE id = $1) AS eval_sets",
+     "writes": []
+    },
+    {
+     "mode": "write",
+     "name": "review.data_eval_sets_delete",
+     "reads": [],
+     "scope": "inventory",
+     "scope_arg": 0,
+     "sha256": "9a9a83038d16e4b870d7548d423b6e6ebad1cdd32f60123b11b26fb27baf316a",
+     "text": "DELETE FROM eval_sets WHERE id > $2 AND id <= (\n  SELECT id FROM (SELECT id FROM eval_sets WHERE id > $2 ORDER BY id LIMIT $1) page\n  ORDER BY id DESC LIMIT 1)\nRETURNING id",
+     "writes": [
+      "eval_sets"
+     ]
+    },
+    {
+     "mode": "write",
+     "name": "review.data_eval_sets_delete_group",
+     "reads": [],
+     "scope": "inventory",
+     "scope_arg": 0,
+     "sha256": "a92cea7015118dd9da8bcb6c76d523cbfd80b99b06bad3145a770eb7d926dbfc",
+     "text": "DELETE FROM eval_sets WHERE id = $3 AND id > $2 AND id <= (\n  SELECT id FROM (SELECT id FROM eval_sets WHERE id = $3 AND id > $2 ORDER BY id LIMIT $1) page\n  ORDER BY id DESC LIMIT 1)\nRETURNING id",
+     "writes": [
+      "eval_sets"
+     ]
+    },
+    {
+     "mode": "read",
+     "name": "review.data_eval_sets_examples",
+     "reads": [
+      "eval_sets"
+     ],
+     "scope": "catalog",
+     "scope_arg": 0,
+     "sha256": "531cf868e936ee2c95a3a603696018a8f641f24311c6930cb00245188ea51ddc",
+     "text": "SELECT name AS title, status AS detail, created_at AS at FROM eval_sets ORDER BY created_at DESC LIMIT 5",
+     "writes": []
+    },
+    {
+     "mode": "read",
+     "name": "review.data_eval_sets_groups",
+     "reads": [
+      "eval_sets"
+     ],
+     "scope": "catalog",
+     "scope_arg": 0,
+     "sha256": "f3f620b92c203d9b396f3907ea62d4c7fb9231cf9e18aab552641094a28aac86",
+     "text": "SELECT id AS \"group\", name AS label FROM eval_sets ORDER BY name, id",
+     "writes": []
+    },
+    {
+     "mode": "read",
+     "name": "review.data_suspect_words_count",
+     "reads": [
+      "word_flags"
+     ],
+     "scope": "catalog",
+     "scope_arg": 0,
+     "sha256": "c2c6afa5ba84a15b351ec9dfa2561b4d24d80aa7d220f7827578d1125ad3483f",
+     "text": "SELECT count(*) AS word_flags FROM word_flags",
+     "writes": []
+    },
+    {
+     "mode": "read",
+     "name": "review.data_suspect_words_examples",
+     "reads": [
+      "word_flags"
+     ],
+     "scope": "catalog",
+     "scope_arg": 0,
+     "sha256": "f15f075cae6d7cadc19a322f74cad49a5796f6b6dac71567f3ed7542b961db37",
+     "text": "SELECT original AS title, status AS detail, created_at AS at FROM word_flags ORDER BY id DESC LIMIT 5",
+     "writes": []
+    },
+    {
+     "mode": "write",
+     "name": "review.data_vocab_pairs_delete",
+     "reads": [],
+     "scope": "inventory",
+     "scope_arg": 0,
+     "sha256": "0392fa11dfcf5531d3f13c6079297af07866275d9d05f849dc34ca56de7f599a",
+     "text": "DELETE FROM vocab_pairs WHERE id > $2 AND id <= (\n  SELECT id FROM (SELECT id FROM vocab_pairs WHERE id > $2 ORDER BY id LIMIT $1) page\n  ORDER BY id DESC LIMIT 1)\nRETURNING id",
+     "writes": [
+      "vocab_pairs"
+     ]
+    },
+    {
+     "mode": "read",
+     "name": "review.data_vocabulary_count",
+     "reads": [
+      "vocab_pairs",
+      "vocabulary"
+     ],
+     "scope": "catalog",
+     "scope_arg": 0,
+     "sha256": "1cd8ef2eb60d4029cb1c2cd63c9697ef66e4fd863b2c7d127b2d6935a97c0ade",
+     "text": "SELECT (SELECT count(*) FROM vocab_pairs) AS vocab_pairs, (SELECT count(*) FROM vocabulary) AS vocabulary",
+     "writes": []
+    },
+    {
+     "mode": "write",
+     "name": "review.data_vocabulary_delete",
+     "reads": [],
+     "scope": "inventory",
+     "scope_arg": 0,
+     "sha256": "dee5c009c2409adc8065696c2b2128ece71d80004304c004b127b8ac26a83635",
+     "text": "DELETE FROM vocabulary WHERE id > $2 AND id <= (\n  SELECT id FROM (SELECT id FROM vocabulary WHERE id > $2 ORDER BY id LIMIT $1) page\n  ORDER BY id DESC LIMIT 1)\nRETURNING id",
+     "writes": [
+      "vocabulary"
+     ]
+    },
+    {
+     "mode": "read",
+     "name": "review.data_vocabulary_examples",
+     "reads": [
+      "vocabulary"
+     ],
+     "scope": "catalog",
+     "scope_arg": 0,
+     "sha256": "65519d0f07f7051e5f637884212145e50762d90044792027178ec13d3de8c4ad",
+     "text": "SELECT term AS title, kind AS detail, created_at AS at FROM vocabulary ORDER BY created_at DESC LIMIT 5",
+     "writes": []
+    },
+    {
+     "mode": "write",
+     "name": "review.data_word_flags_delete",
+     "reads": [],
+     "scope": "inventory",
+     "scope_arg": 0,
+     "sha256": "a522a53e7b5a39db885096e8e7587fc6dd416546f50ac9ff55ab841c93dad3c1",
+     "text": "DELETE FROM word_flags WHERE id > $2 AND id <= (\n  SELECT id FROM (SELECT id FROM word_flags WHERE id > $2 ORDER BY id LIMIT $1) page\n  ORDER BY id DESC LIMIT 1)\nRETURNING id",
+     "writes": [
+      "word_flags"
+     ]
+    },
+    {
+     "mode": "read",
+     "name": "rules.read",
+     "reads": [
+      "app_settings"
+     ],
+     "scope": "settings",
+     "scope_arg": 1,
+     "sha256": "ee2788811521c36000e70c683028eea361a5329e30e4566e65e3b99fdc19ea07",
+     "text": "SELECT value FROM app_settings WHERE key = $1",
+     "writes": []
+    },
+    {
+     "mode": "read",
+     "name": "store.desired",
+     "reads": [
+      "components"
+     ],
+     "scope": "catalog",
+     "scope_arg": 0,
+     "sha256": "177321fb8c8cadc5e7aba49c2f5e308da37d76fdc9748f730abb0ce5882de51e",
+     "text": "SELECT id, want, hold_by, hold_at, generation FROM components",
+     "writes": []
+    },
+    {
+     "mode": "read",
+     "name": "store.desired.2",
+     "reads": [],
+     "scope": "catalog",
+     "scope_arg": 0,
+     "sha256": "5ebf3561b00b03ceccab57ab5e4aeff9b672af04abe8fc9ba0bcbed7105f6dfa",
+     "text": "SELECT id, want, hold_by, hold_at, generation FROM component_desired_for($1::uuid)",
+     "writes": []
+    },
+    {
+     "mode": "read",
+     "name": "store.desired.3",
+     "reads": [
+      "component_overrides",
+      "components"
+     ],
+     "scope": "catalog",
+     "scope_arg": 0,
+     "sha256": "abdee6f213efe6c2e8de6f32c6bd8a303a850f086006dfb3d99917388761cbe5",
+     "text": "SELECT COALESCE(c.id, o.id) AS id, COALESCE(o.want, c.want) AS want,\n       CASE WHEN o.hold_at IS NOT NULL THEN o.hold_by ELSE c.hold_by END AS hold_by,\n       CASE WHEN o.hold_at IS NOT NULL THEN o.hold_at ELSE c.hold_at END AS hold_at,\n       COALESCE(c.generation, 0) + COALESCE(o.generation, 0) AS generation\n  FROM components c\n  LEFT JOIN component_overrides o ON o.id = c.id AND o.node_id = $1\n WHERE COALESCE(o.want, c.want) IS NOT NULL\nUNION ALL\nSELECT o.id, o.want, o.hold_by, o.hold_at, o.generation\n  FROM component_overrides o\n WHERE o.node_id = $1 AND o.want IS NOT NULL\n   AND NOT EXISTS (SELECT 1 FROM components c WHERE c.id = o.id)",
+     "writes": []
+    },
+    {
+     "mode": "read",
+     "name": "store.revision",
+     "reads": [
+      "component_meta"
+     ],
+     "scope": "catalog",
+     "scope_arg": 0,
+     "sha256": "0166ccf88b43a9c2f9cb301482cdf5c3985f351f3f674b0364f6c6c34b82a38e",
+     "text": "SELECT revision FROM component_meta",
+     "writes": []
+    },
+    {
+     "mode": "read",
+     "name": "store.write",
+     "reads": [
+      "transcripts"
+     ],
+     "scope": "transcript",
+     "scope_arg": 1,
+     "sha256": "d7a5a35ea91627de402a1171e843261478363957564d23b8b87751ae3fea06de",
+     "text": "SELECT 1 FROM transcripts WHERE id = $1 AND is_active",
+     "writes": []
+    },
+    {
+     "mode": "read",
+     "name": "store.write.2",
+     "reads": [
+      "word_flags"
+     ],
+     "scope": "transcript",
+     "scope_arg": 1,
+     "sha256": "5227414aa79236d1974202ed52eafacbdc17819c8068766704e3a115f8f229b1",
+     "text": "SELECT id, segment_seq, char_start, status, resolved_by, reasons, key, language, scores FROM word_flags WHERE transcript_id = $1",
+     "writes": []
+    },
+    {
+     "also": [
+      {
+       "arg": 4,
+       "scope": "subject"
+      },
+      {
+       "arg": 5,
+       "scope": "library"
+      },
+      {
+       "arg": 6,
+       "scope": "audio_track"
+      }
+     ],
+     "mode": "write",
+     "name": "store.write.3",
+     "reads": [],
+     "scope": "transcript",
+     "scope_arg": 3,
+     "sha256": "88bf18826d2280e2300a60b8e209fae2f31f0d8503a1eab71ca6022f55a384f5",
+     "text": "INSERT INTO word_flags (id, kind, transcript_id, video_id, library_id, audio_track_id, segment_seq, word_index, word_count, char_start, char_len, start_sec, end_sec, original, context, language, reasons, scores, priority, candidates, key, status, pack, check_version) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24) ON CONFLICT (transcript_id, segment_seq, char_start) DO UPDATE SET kind = excluded.kind, word_index = excluded.word_index, word_count = excluded.word_count, char_len = excluded.char_len, start_sec = excluded.start_sec, end_sec = excluded.end_sec, original = excluded.original, context = excluded.context, language = excluded.language, reasons = excluded.reasons, scores = excluded.scores, priority = excluded.priority, candidates = excluded.candidates, key = excluded.key, status = excluded.status, pack = excluded.pack, check_version = excluded.check_version, audio_track_id = excluded.audio_track_id WHERE word_flags.resolved_by IS NULL",
+     "writes": [
+      "word_flags"
+     ]
+    },
+    {
+     "mode": "write",
+     "name": "store.write.4",
+     "reads": [],
+     "scope": "transcript",
+     "scope_arg": 3,
+     "sha256": "15aaacacca75fa45af616909967d7e2974e588e5d61769baf76cfcfa1aa2d0f8",
+     "text": "UPDATE word_flags SET status = 'accepted', scores = $2 WHERE id = $1 AND transcript_id = $3",
+     "writes": [
+      "word_flags"
+     ]
+    },
+    {
+     "mode": "write",
+     "name": "store.write.5",
+     "reads": [],
+     "scope": "transcript",
+     "scope_arg": 2,
+     "sha256": "83209a6720d2042c84b0a71625ed6be7d9c9ab4b0f13ac793e3d09007846d6ef",
+     "text": "DELETE FROM word_flags WHERE id = $1 AND transcript_id = $2",
+     "writes": [
+      "word_flags"
+     ]
+    },
+    {
+     "mode": "read",
+     "name": "vocabulary.load",
+     "reads": [
+      "vocabulary"
+     ],
+     "scope": "library",
+     "scope_arg": 1,
+     "sha256": "737404e50d59173376629ddbe6731573a9b9ace4c123ff8a67df42e0f9f5cbbd",
+     "text": "SELECT language, term, key, kind, variants FROM vocabulary WHERE scope = 'home' OR library_id = $1 ORDER BY scope, term",
+     "writes": []
+    },
+    {
+     "mode": "read",
+     "name": "vocabulary.load.2",
+     "reads": [
+      "vocab_pairs"
+     ],
+     "scope": "library",
+     "scope_arg": 1,
+     "sha256": "9283f4d41ddbb779572303ba4e1d11fba0eb5d356c24d25c6e5f3a44b43ec7f8",
+     "text": "SELECT language, heard_key, meant, uses FROM vocab_pairs WHERE library_id = $1 OR library_id IS NULL ORDER BY uses DESC, meant",
+     "writes": []
+    },
+    {
+     "mode": "read",
+     "name": "word_check.check_video",
+     "reads": [
+      "transcript_segments"
+     ],
+     "scope": "transcript",
+     "scope_arg": 1,
+     "sha256": "611cad9316355811352a0d83dc7ae95eeb6cb60a4c465df291817a49f4bece55",
+     "text": "SELECT seq, start_sec, end_sec, text, metadata, word_data FROM transcript_segments WHERE transcript_id = $1 ORDER BY seq",
+     "writes": []
+    },
+    {
+     "mode": "read",
+     "name": "word_check.input_fingerprint",
+     "reads": [
+      "transcripts",
+      "videos"
+     ],
+     "scope": "library",
+     "scope_arg": 1,
+     "sha256": "34a390195109f90e904b33282a73b8edf219ef1fe6cfa25d869e34e2d8ad9e1e",
+     "text": "SELECT COUNT(*) FROM transcripts t JOIN videos v ON v.id = t.video_id WHERE v.library_id = $1 AND t.is_active",
+     "writes": []
+    },
+    {
+     "mode": "read",
+     "name": "word_check.plan",
+     "reads": [
+      "transcripts",
+      "videos"
+     ],
+     "scope": "library",
+     "scope_arg": 1,
+     "sha256": "80babaee6cafa4428baa5740f4a49639ee5350e5a315ea74ab271d9f24abab42",
+     "text": "SELECT t.video_id FROM transcripts t JOIN videos v ON v.id = t.video_id WHERE v.library_id = $1 AND t.is_active ORDER BY v.created_at DESC LIMIT $2",
+     "writes": []
+    },
+    {
+     "mode": "read",
+     "name": "word_check.plan.2",
+     "reads": [
+      "processing_done_subjects",
+      "processing_jobs",
+      "transcripts",
+      "videos"
+     ],
+     "scope": "library",
+     "scope_arg": 1,
+     "sha256": "cb351755f68077a1c19c13fc36e7649d4a9a865a5d9b94186f3f6aa6001c0330",
+     "text": "SELECT t.video_id FROM transcripts t JOIN videos v ON v.id = t.video_id WHERE v.library_id = $1 AND t.is_active   AND NOT EXISTS (SELECT 1 FROM processing_done_subjects d                   WHERE d.library_id = v.library_id AND d.stage = 'word_check'                     AND d.subject_id = t.video_id)   AND NOT EXISTS (SELECT 1 FROM processing_jobs j                   WHERE j.stage = 'word_check' AND j.subject_id = t.video_id                     AND j.state IN ('pending', 'claimed', 'running', 'paused',                                     'resuming')) ORDER BY v.created_at DESC LIMIT $2",
+     "writes": []
+    },
+    {
+     "mode": "read",
+     "name": "word_check.transcript",
+     "reads": [
+      "transcripts",
+      "videos"
+     ],
+     "scope": "subject",
+     "scope_arg": 1,
+     "sha256": "8ffd1359a92b6c5c511671b4670fc5b3cf9ca8de7c65e323b222c71ffd599f81",
+     "text": "SELECT t.id, t.video_id, t.audio_track_id, t.language, t.model, t.metadata, COALESCE(t.revision, 0) AS revision, v.library_id, v.duration_sec AS duration_s FROM transcripts t JOIN videos v ON v.id = t.video_id WHERE t.video_id = $1 AND t.is_active",
+     "writes": []
+    },
+    {
+     "mode": "read",
+     "name": "word_check.transcription_busy",
+     "reads": [
+      "processing_jobs"
+     ],
+     "scope": "catalog",
+     "scope_arg": 0,
+     "sha256": "dd53e33481bc12bf63c5ec8d8df9461792ce81ae719bd605f105fd3756b57850",
+     "text": "SELECT 1 FROM processing_jobs WHERE stage = 'transcribe' AND state IN ('pending', 'claimed', 'running', 'resuming') LIMIT 1",
+     "writes": []
+    }
+   ],
+   "strings": {
+    "ar": {
+     "data.correction_rules.on_delete": "لا تُصحَّح التفريغات الجديدة بهذه القواعد بعد الآن. وتبقى التصحيحات التي أُجريت على التفريغات.",
+     "data.correction_rules.title": "قواعد التصحيح",
+     "data.correction_rules.what": "التصحيحات التي تعلّمها التطبيق من إصلاحاتك (الخطأ ← الصواب)، فيصحّح بها التفريغات الجديدة أو يقترح الإصلاح.",
+     "data.eval_sets.on_delete": "يُحذف معها النص المُتحقَّق منه لمقاطعها ومقارنات النماذج التي أُجريت عليها. وتبقى التصحيحات التي أُجريت على التفريغات.",
+     "data.eval_sets.title": "مجموعات التقييم",
+     "data.eval_sets.what": "مقاطع جُنّبت ليُقاس بها التفريغ، مع نصّها المُتحقَّق منه ومقارنات النماذج التي أُجريت عليها.",
+     "data.suspect_words.on_delete": "تبقى الكلمات في التفريغات كما هي، ولا يُحذف إلا قائمة الكلمات التي تنتظر المراجعة. وإعادة الفحص تجدها مرة أخرى ما دامت المراجعة والتصحيح مفعّلة.",
+     "data.suspect_words.title": "الكلمات المشكوك فيها",
+     "data.suspect_words.what": "كلمات كل تفريغ التي قد تكون خاطئة، محفوظة للمراجعة، مع ما تقرّر في كل منها.",
+     "data.vocabulary.on_delete": "يتوقف تزويد التفريغ بهذه الكلمات مسبقًا، ولا تعود الاقتراحات تقدّمها على غيرها.",
+     "data.vocabulary.title": "المفردات",
+     "data.vocabulary.what": "الكلمات والأسماء التي علّمتها للتطبيق، وأزواج الكلمة المسموعة والكلمة المقصودة.",
+     "fp.review.name": "المراجعة والتصحيح",
+     "fp.review.summary": "يجد كلمات كل تفريغ التي قد تكون خاطئة، ويحفظ ما تصحّحه: القواعد والمفردات ومجموعات التقييم."
+    },
+    "en": {
+     "data.correction_rules.on_delete": "New transcripts are no longer corrected by these rules. Corrections already made to the transcripts stay.",
+     "data.correction_rules.title": "Correction rules",
+     "data.correction_rules.what": "The corrections learned from your fixes (wrong → right), which correct new transcripts or suggest a fix.",
+     "data.eval_sets.on_delete": "Its clips' verified text and the model comparisons run on it go with it. Corrections already made to the transcripts stay.",
+     "data.eval_sets.title": "Eval sets",
+     "data.eval_sets.what": "Clips set aside to check transcription against, with their verified text and the model comparisons run on them.",
+     "data.suspect_words.on_delete": "The words stay in the transcripts as they are. Only the list of words to check goes. A recheck finds them again while Review & correct is on.",
+     "data.suspect_words.title": "Suspect words",
+     "data.suspect_words.what": "The words of each transcript that may be wrong, saved for review, with what was decided about each.",
+     "data.vocabulary.on_delete": "Transcription stops being primed with these words, and suggestions stop putting them first.",
+     "data.vocabulary.title": "Vocabulary",
+     "data.vocabulary.what": "The words and names you taught, and the pairs of a word heard and the word meant.",
+     "fp.review.name": "Review & correct",
+     "fp.review.summary": "Finds the words of each transcript that may be wrong, and keeps what you correct: rules, vocabulary and eval sets."
     }
    }
   },

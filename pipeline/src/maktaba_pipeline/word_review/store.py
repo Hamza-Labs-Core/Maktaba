@@ -156,12 +156,16 @@ async def write(
                 scores = loads(r["scores"]) or {}
                 scores = {**(scores if isinstance(scores, dict) else {}), "source": "vocabulary"}
                 await db.execute(
-                    "UPDATE word_flags SET status = 'accepted', scores = $2 WHERE id = $1",
+                    "UPDATE word_flags SET status = 'accepted', scores = $2"
+                    " WHERE id = $1 AND transcript_id = $3",
                     r["id"],
                     dumps(scores),
+                    tid,
                 )
                 done["accepted"] += 1
                 continue
-            await db.execute("DELETE FROM word_flags WHERE id = $1", r["id"])
+            await db.execute(
+                "DELETE FROM word_flags WHERE id = $1 AND transcript_id = $2", r["id"], tid
+            )
             done["removed"] += 1
     return done

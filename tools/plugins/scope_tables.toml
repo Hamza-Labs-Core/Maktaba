@@ -356,3 +356,7 @@ reason = "a run of an eval set: a set spans libraries, so its runs are no one li
 [home.plugin_data_deletions]
 reason = "the home's record of deleting a plugin's data, written by the core's data delete stage, never by a plugin's code"
 catalog_only = true
+
+# Epic 62 (story 62.07): which components each machine wants (word_check's language packs)
+[home.component_overrides]
+reason = "a machine's overrides of the home's component switches (Epic 51): the home's settings, no library's rows; read only"
