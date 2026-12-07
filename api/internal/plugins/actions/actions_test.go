@@ -82,7 +82,7 @@ func TestRoles(t *testing.T) {
 			t.Errorf("%s by %s: %d %v", c.action, c.as, got, out)
 		}
 	}
-	// without the review right wired (story 62.03 not yet in), only admins review
+	// with no rights source (no HasRight, no database), only admins review
 	w.door.HasRight = nil
 	if got, out := w.act(t, "reviewer", "flags.list", map[string]any{}); got != http.StatusForbidden || code(out) != CodeForbidden {
 		t.Fatalf("no rights: %d %v", got, out)

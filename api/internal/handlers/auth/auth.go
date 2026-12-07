@@ -150,6 +150,15 @@ type Handler struct {
 	// signed-in user's app can show it. Nil ⇒ no home_name in the answer.
 	HomeName func(context.Context) string
 
+	// Rights backs the rights routes and the session's rights (Epic 62 story 62.03,
+	// user_rights). Nil ⇒ the routes answer 503 and a session holds no right but an
+	// admin's.
+	Rights RightsStore
+
+	// RightsChanged sends EventUserRights on /ws/home after a right changed. Nil ⇒ nothing
+	// is sent (the apps see the change at their next session read).
+	RightsChanged func(ctx context.Context)
+
 	// Now lets tests override wall time. Defaults to time.Now.UTC.
 	Now func() time.Time
 }
@@ -193,6 +202,10 @@ func (h *Handler) Mount(r chi.Router) {
 	r.Post("/api/users/{id}/unlock", h.AdminUnlockUser)
 	// No mailer, so a forgotten password is reset by an admin.
 	r.Post("/api/users/{id}/reset-password", h.AdminResetPassword)
+	// Epic 62 story 62.03: the review right (rights.go), admins only
+	r.Get("/api/users/{id}/rights", h.GetUserRights)
+	r.Put("/api/users/{id}/rights/review", h.GrantReviewRight)
+	r.Delete("/api/users/{id}/rights/review", h.RevokeReviewRight)
 	// Linked accounts (Epic 42 story 42.7, cloud.go). /api/auth/cloud is
 	// public (DefaultPublicAllowlist): the assertion is the credential.
 	r.Post("/api/auth/cloud", h.CloudSignIn)
@@ -234,6 +247,9 @@ type userResponse struct {
 	// MustChangePassword: an admin reset the password to a temporary one;
 	// the web app shows only the change-password form until it is changed.
 	MustChangePassword bool `json:"must_change_password"`
+	// Rights: the session's rights beside is_admin (Epic 62 story 62.03), in the answer of
+	// GET /api/auth/me only.
+	Rights []string `json:"rights,omitempty"`
 }
 
 // Login is the single endpoint shared between web and native flows.
@@ -643,6 +659,10 @@ type meResponse struct {
 	// the device's limit as well as the account's. Absent for a sign-in with none.
 	SignIn     string `json:"sign_in,omitempty"`
 	AgeCeiling *int   `json:"age_ceiling,omitempty"`
+	// Rights are what this session may use beside is_admin (Epic 62 story 62.03): every
+	// right for an admin, the user's own on a sign-in of their own, none through Maktaba
+	// Cloud. Also in user.rights. The apps show the review entry for "review".
+	Rights []string `json:"rights"`
 }
 
 // Me returns the authenticated principal's projection. The global
@@ -683,7 +703,9 @@ func (h *Handler) Me(w http.ResponseWriter, r *http.Request) {
 	if h.HomeName != nil {
 		homeName = h.HomeName(r.Context())
 	}
+	rights := h.sessionRights(r.Context(), p)
 	common.WriteJSON(w, r, http.StatusOK, meResponse{
+		Rights:     rights,
 		HomeName:   homeName,
 		CloudScope: p.CloudScope,
 		SignIn:     p.RefreshFamily,
@@ -695,6 +717,7 @@ func (h *Handler) Me(w http.ResponseWriter, r *http.Request) {
 		Username:   username,
 		User: userResponse{
 			ID: p.UserID, Username: username, IsAdmin: p.IsAdmin, MustChangePassword: mustChange,
+			Rights: rights,
 		},
 	})
 }
@@ -1124,6 +1147,8 @@ func NewHandler(d Deps) *Handler {
 		// is nil.
 		Seats:     d.Seats,
 		SeatCount: us,
+		// Epic 62 story 62.03: the rights beside is_admin
+		Rights: &authz.RightsStore{DB: d.DB},
 	}
 }
 

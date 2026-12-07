@@ -266,6 +266,13 @@ paths:
                     age_ceiling:
                       type: integer
                       description: 'The age limit this sign-in''s device gave (-1 nothing, 0, 9, 13, 16, 18). Absent when the device gave none.'
+                    rights:
+                      type: array
+                      items:
+                        type: string
+                        enum:
+                        - review
+                      description: 'The rights this session may use beside `is_admin`: every right for an admin, the user''s own on a sign-in of their own, none through Maktaba Cloud. An app shows the review entry for `review`, and reads this again on the `user.rights` event of `/ws/home`.'
         '401':
           $ref: '#/components/responses/Unauthorized'
         default:
@@ -12951,6 +12958,155 @@ paths:
         default:
           $ref: '#/components/responses/InternalError'
       operationId: createUser
+  /users/{id}/rights:
+    get:
+      tags:
+      - Auth
+      summary: List a user's rights
+      description: Admins only. The rights the user holds beside `is_admin`; an admin holds every right and has no row.
+      x-maktaba-role: admin
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The user's rights.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - rights
+                properties:
+                  rights:
+                    type: array
+                    items:
+                      type: string
+                      enum:
+                      - review
+                    description: 'The rights the user holds beside `is_admin`. `review`: correcting transcripts in the libraries where their library role is `write` or `admin`. An admin holds every right.'
+        '403':
+          description: Only an admin can do this.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '404':
+          description: No user with this id.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        default:
+          $ref: '#/components/responses/InternalError'
+      operationId: listUserRights
+  /users/{id}/rights/review:
+    put:
+      tags:
+      - Auth
+      summary: Grant the review right
+      description: Admins only. The user may then correct transcripts in the libraries where their library role is `write` or `admin`. A grant that changes something writes one audit row (category `admin`, action `user.right.grant`) and sends `user.rights` on `/ws/home`; granting a right already held, or to an admin, changes nothing.
+      x-maktaba-role: admin
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The user's rights after the grant.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - rights
+                properties:
+                  rights:
+                    type: array
+                    items:
+                      type: string
+                      enum:
+                      - review
+                    description: 'The rights the user holds beside `is_admin`. `review`: correcting transcripts in the libraries where their library role is `write` or `admin`. An admin holds every right.'
+        '403':
+          description: Only an admin can do this.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '404':
+          description: No user with this id.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        default:
+          $ref: '#/components/responses/InternalError'
+      operationId: grantReviewRight
+    delete:
+      tags:
+      - Auth
+      summary: Revoke the review right
+      description: Admins only. The user's next review action is refused. A revoke that changes something writes one audit row (category `admin`, action `user.right.revoke`) and sends `user.rights` on `/ws/home`; an admin keeps every right.
+      x-maktaba-role: admin
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The user's rights after the revoke.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - rights
+                properties:
+                  rights:
+                    type: array
+                    items:
+                      type: string
+                      enum:
+                      - review
+                    description: 'The rights the user holds beside `is_admin`. `review`: correcting transcripts in the libraries where their library role is `write` or `admin`. An admin holds every right.'
+        '403':
+          description: Only an admin can do this.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '404':
+          description: No user with this id.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        default:
+          $ref: '#/components/responses/InternalError'
+      operationId: revokeReviewRight
   /tv/broadcast:
     get:
       tags:

@@ -161,3 +161,25 @@ func TestP54ExportsThePluginsJobMetrics(t *testing.T) {
 		t.Fatalf("metrics: %v", found)
 	}
 }
+
+// Story 62.03: the door the home mounts reads the review right from user_rights.
+func TestP54DoorReadsTheReviewRight(t *testing.T) {
+	db, _ := clustertest.ScratchDB(t)
+	const u = "00000000-0000-4000-8000-000000062003"
+	if _, err := db.Exec(`INSERT INTO users (id, username, pw_hash) VALUES ($1, 'reviewer', 'x')`, u); err != nil {
+		t.Fatal(err)
+	}
+	door := pluginDoor(db, nil, nil, "", nil)
+	if door.HasRight == nil {
+		t.Fatal("the door has no rights source")
+	}
+	if ok, err := door.HasRight(context.Background(), u, "review"); err != nil || ok {
+		t.Fatalf("before the grant: %v %v", ok, err)
+	}
+	if _, err := db.Exec(`INSERT INTO user_rights (user_id, name) VALUES ($1, 'review')`, u); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := door.HasRight(context.Background(), u, "review"); err != nil || !ok {
+		t.Fatalf("after the grant: %v %v", ok, err)
+	}
+}

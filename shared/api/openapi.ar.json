@@ -7384,6 +7384,82 @@
     "/paths/~1capabilities/get/responses/200/content/application~1json/schema/properties/plugin_screens/description": {
       "en": "`on` when this server serves plugin screens (`GET /plugin-screens`); an app that finds it shows the screens' menu entries.",
       "ar": "`on` إن كان هذا الخادم يقدّم شاشات الإضافات (`GET /plugin-screens`)، فيعرض التطبيق الذي يجده مداخل تلك الشاشات في القائمة."
+    },
+    "/paths/~1users~1{id}~1rights/get/summary": {
+      "en": "List a user's rights",
+      "ar": "عرض حقوق مستخدم"
+    },
+    "/paths/~1users~1{id}~1rights/get/description": {
+      "en": "Admins only. The rights the user holds beside `is_admin`; an admin holds every right and has no row.",
+      "ar": "للمسؤولين فقط. الحقوق التي يحملها المستخدم إلى جانب `is_admin`؛ ويحمل المسؤول كل الحقوق دون صف لها."
+    },
+    "/paths/~1users~1{id}~1rights/get/responses/200/description": {
+      "en": "The user's rights.",
+      "ar": "حقوق المستخدم."
+    },
+    "/paths/~1users~1{id}~1rights/get/responses/200/content/application~1json/schema/properties/rights/description": {
+      "en": "The rights the user holds beside `is_admin`. `review`: correcting transcripts in the libraries where their library role is `write` or `admin`. An admin holds every right.",
+      "ar": "الحقوق التي يحملها المستخدم إلى جانب `is_admin`. `review`: تصحيح النصوص المفرّغة في المكتبات التي دوره فيها `write` أو `admin`. ويحمل المسؤول كل الحقوق."
+    },
+    "/paths/~1users~1{id}~1rights/get/responses/403/description": {
+      "en": "Only an admin can do this.",
+      "ar": "لا يستطيع هذا إلا المسؤول."
+    },
+    "/paths/~1users~1{id}~1rights/get/responses/404/description": {
+      "en": "No user with this id.",
+      "ar": "لا مستخدم بهذا المعرّف."
+    },
+    "/paths/~1users~1{id}~1rights~1review/put/summary": {
+      "en": "Grant the review right",
+      "ar": "منح حق المراجعة"
+    },
+    "/paths/~1users~1{id}~1rights~1review/put/description": {
+      "en": "Admins only. The user may then correct transcripts in the libraries where their library role is `write` or `admin`. A grant that changes something writes one audit row (category `admin`, action `user.right.grant`) and sends `user.rights` on `/ws/home`; granting a right already held, or to an admin, changes nothing.",
+      "ar": "للمسؤولين فقط. يستطيع المستخدم بعدها تصحيح النصوص المفرّغة في المكتبات التي دوره فيها `write` أو `admin`. والمنح الذي يغيّر شيئًا يكتب صفًّا واحدًا في سجل التدقيق (الفئة `admin`، والإجراء `user.right.grant`) ويرسل `user.rights` على `/ws/home`؛ ومنح حق يحمله المستخدم من قبل، أو منحه لمسؤول، لا يغيّر شيئًا."
+    },
+    "/paths/~1users~1{id}~1rights~1review/put/responses/200/description": {
+      "en": "The user's rights after the grant.",
+      "ar": "حقوق المستخدم بعد المنح."
+    },
+    "/paths/~1users~1{id}~1rights~1review/put/responses/200/content/application~1json/schema/properties/rights/description": {
+      "en": "The rights the user holds beside `is_admin`. `review`: correcting transcripts in the libraries where their library role is `write` or `admin`. An admin holds every right.",
+      "ar": "الحقوق التي يحملها المستخدم إلى جانب `is_admin`. `review`: تصحيح النصوص المفرّغة في المكتبات التي دوره فيها `write` أو `admin`. ويحمل المسؤول كل الحقوق."
+    },
+    "/paths/~1users~1{id}~1rights~1review/put/responses/403/description": {
+      "en": "Only an admin can do this.",
+      "ar": "لا يستطيع هذا إلا المسؤول."
+    },
+    "/paths/~1users~1{id}~1rights~1review/put/responses/404/description": {
+      "en": "No user with this id.",
+      "ar": "لا مستخدم بهذا المعرّف."
+    },
+    "/paths/~1users~1{id}~1rights~1review/delete/summary": {
+      "en": "Revoke the review right",
+      "ar": "سحب حق المراجعة"
+    },
+    "/paths/~1users~1{id}~1rights~1review/delete/description": {
+      "en": "Admins only. The user's next review action is refused. A revoke that changes something writes one audit row (category `admin`, action `user.right.revoke`) and sends `user.rights` on `/ws/home`; an admin keeps every right.",
+      "ar": "للمسؤولين فقط. يُرفض إجراء المراجعة التالي للمستخدم. والسحب الذي يغيّر شيئًا يكتب صفًّا واحدًا في سجل التدقيق (الفئة `admin`، والإجراء `user.right.revoke`) ويرسل `user.rights` على `/ws/home`؛ ويبقى للمسؤول كل حق."
+    },
+    "/paths/~1users~1{id}~1rights~1review/delete/responses/200/description": {
+      "en": "The user's rights after the revoke.",
+      "ar": "حقوق المستخدم بعد السحب."
+    },
+    "/paths/~1users~1{id}~1rights~1review/delete/responses/200/content/application~1json/schema/properties/rights/description": {
+      "en": "The rights the user holds beside `is_admin`. `review`: correcting transcripts in the libraries where their library role is `write` or `admin`. An admin holds every right.",
+      "ar": "الحقوق التي يحملها المستخدم إلى جانب `is_admin`. `review`: تصحيح النصوص المفرّغة في المكتبات التي دوره فيها `write` أو `admin`. ويحمل المسؤول كل الحقوق."
+    },
+    "/paths/~1users~1{id}~1rights~1review/delete/responses/403/description": {
+      "en": "Only an admin can do this.",
+      "ar": "لا يستطيع هذا إلا المسؤول."
+    },
+    "/paths/~1users~1{id}~1rights~1review/delete/responses/404/description": {
+      "en": "No user with this id.",
+      "ar": "لا مستخدم بهذا المعرّف."
+    },
+    "/paths/~1auth~1me/get/responses/200/content/application~1json/schema/allOf/1/properties/rights/description": {
+      "en": "The rights this session may use beside `is_admin`: every right for an admin, the user's own on a sign-in of their own, none through Maktaba Cloud. An app shows the review entry for `review`, and reads this again on the `user.rights` event of `/ws/home`.",
+      "ar": "الحقوق التي تستطيع هذه الجلسة استعمالها إلى جانب `is_admin`: كل الحقوق للمسؤول، وحقوق المستخدم نفسه في تسجيل دخول خاص به، ولا شيء عبر مكتبة السحابية. ويعرض التطبيق مدخل المراجعة عند `review`، ويقرأ هذا من جديد عند الحدث `user.rights` على `/ws/home`."
     }
   }
 }

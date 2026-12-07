@@ -48,6 +48,7 @@ import (
 	"github.com/google/uuid"
 	"golang.org/x/time/rate"
 
+	"github.com/Hamza-Labs-Core/Maktaba/api/internal/auth/authz"
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/auth/principal"
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/components"
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/httperror"
@@ -74,7 +75,7 @@ const (
 )
 
 // RightReview is the right a reviewer holds (story 62.03).
-const RightReview = "review"
+const RightReview = authz.RightReview
 
 // Limits (story 62.02 §5).
 const (
@@ -106,7 +107,7 @@ type Door struct {
 	// Caps says which components are on (nil: every plugin is on).
 	Caps *components.Capabilities
 	// HasRight reports whether a person holds a right (the review right, story 62.03). nil:
-	// no one does, and only home admins pass a reviewer's check.
+	// user_rights (slot 0245) in DB.
 	HasRight func(ctx context.Context, userID, right string) (bool, error)
 	// Writable answers the libraries a person may change (nil: library_acl, role write or
 	// admin).
@@ -230,16 +231,10 @@ func offProblem(fp *firstparty.FirstParty, reason string) *httperror.Error {
 		With("component", fp.Trusted.Component)
 }
 
-// mayReview: a home admin, or a person holding the review right on a sign-in of their own
-// (a cloud link or a restricted TV whose admin role was cleared is refused).
+// mayReview is check 3 for a reviewer: authz.MayReview, the review rule's role half (a home
+// admin, or a person holding the review right on a sign-in of their own).
 func (d *Door) mayReview(ctx context.Context, p *principal.Principal) (bool, error) {
-	if p.IsAdmin {
-		return true, nil
-	}
-	if p.UserID == "" || p.ViaCloud() || p.Restricted || p.Cast != nil || d.HasRight == nil {
-		return false, nil
-	}
-	return d.HasRight(ctx, p.UserID, RightReview)
+	return authz.MayReview(ctx, d.review(), p)
 }
 
 // hasRole is check 3.
@@ -253,33 +248,36 @@ func (d *Door) hasRole(ctx context.Context, p *principal.Principal, role string)
 	return false, nil
 }
 
-// writable is a reviewer's set for check 5 (nil for an admin: every library).
+// writable is a reviewer's set for check 5: authz.ReviewLibraries (nil for an admin: every
+// library; empty for a person without the review right). A library is in it exactly when
+// authz.CanReview allows it.
 func (d *Door) writable(ctx context.Context, p *principal.Principal) ([]string, error) {
-	if p.IsAdmin {
-		return nil, nil
+	return authz.ReviewLibraries(ctx, d.review(), p)
+}
+
+// review is the review rule's source: HasRight and Writable where given, else user_rights
+// (no HasRight and no database: no one holds the right) and library_acl.
+func (d *Door) review() authz.ReviewSource {
+	return doorReview{d}
+}
+
+type doorReview struct{ d *Door }
+
+func (r doorReview) HasRight(ctx context.Context, userID, name string) (bool, error) {
+	if r.d.HasRight != nil {
+		return r.d.HasRight(ctx, userID, name)
 	}
-	if d.Writable != nil {
-		l, err := d.Writable(ctx, p.UserID)
-		if l == nil {
-			l = []string{}
-		}
-		return l, err
+	if r.d.DB == nil {
+		return false, nil
 	}
-	rows, err := d.DB.QueryContext(ctx, `SELECT CAST(library_id AS text) FROM library_acl
-		WHERE CAST(user_id AS text) = $1 AND role IN ('write', 'admin') ORDER BY 1`, p.UserID)
-	if err != nil {
-		return nil, err
+	return (&authz.RightsStore{DB: r.d.DB}).HasRight(ctx, userID, name)
+}
+
+func (r doorReview) WritableLibraries(ctx context.Context, userID string) ([]string, error) {
+	if r.d.Writable != nil {
+		return r.d.Writable(ctx, userID)
 	}
-	defer rows.Close()
-	out := []string{}
-	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		out = append(out, id)
-	}
-	return out, rows.Err()
+	return (&authz.RightsStore{DB: r.d.DB}).WritableLibraries(ctx, userID)
 }
 
 func contains(set []string, id string) bool {
