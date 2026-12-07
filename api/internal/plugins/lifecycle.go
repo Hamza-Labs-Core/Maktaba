@@ -820,13 +820,13 @@ func (l *Lifecycle) holdUnreviewed(ctx context.Context) {
 
 // Rollback switches a plugin back to its kept previous version (story 54.07 §6). A
 // previous version whose data_version is lower than the data's is refused
-// (plugin_data_newer) unless clear: the confirm of a preview of the plugin's stored data
+// (plugin_data_newer) unless clearReq: the confirm of a preview of the plugin's stored data
 // (Epic 62 story 62.06 §4, a deletion of the stored_data category alone, previewed by the
 // data page). Then that stored data is deleted in the rollback's transaction and the
 // deletion recorded (the tags, chapters and subtitles it wrote are kept); a wrong, stale
 // or missing confirm is 409 plugin_delete_token. The supervisor follows the pointer.
-func (l *Lifecycle) Rollback(ctx context.Context, id string, clear *inventory.ClearData, actor svc.Actor) error {
-	clearData := clear != nil
+func (l *Lifecycle) Rollback(ctx context.Context, id string, clearReq *inventory.ClearData, actor svc.Actor) error {
+	clearData := clearReq != nil
 	tx, err := l.DB.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -875,7 +875,7 @@ func (l *Lifecycle) Rollback(ctx context.Context, id string, clear *inventory.Cl
 			p.Params = map[string]any{"data_version": at, "previous": prev.DataVersion}
 			return p
 		}
-		if _, err := inventory.ClearForRollback(ctx, tx, id, clear, time.Now().UTC()); err != nil {
+		if _, err := inventory.ClearForRollback(ctx, tx, id, clearReq, time.Now().UTC()); err != nil {
 			if errors.Is(err, inventory.ErrClearToken) {
 				return problem(http.StatusConflict, inventory.CodeToken,
 					"clearing %s's stored data needs the confirm of its preview (count it on its data page)", id)

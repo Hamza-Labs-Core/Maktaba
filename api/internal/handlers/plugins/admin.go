@@ -611,17 +611,17 @@ func (h *Admin) hold(on bool) http.HandlerFunc {
 // plugin_delete_token.
 func (h *Admin) rollback(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
-	var clear *inventory.ClearData
+	var clearReq *inventory.ClearData
 	if r.URL.Query().Get("clear_data") == "true" {
-		clear = &inventory.ClearData{}
+		clearReq = &inventory.ClearData{}
 		if r.ContentLength != 0 {
-			if e := common.ReadJSON(r, clear, 1<<10); e != nil {
+			if e := common.ReadJSON(r, clearReq, 1<<10); e != nil {
 				httperror.Write(w, r, e)
 				return
 			}
 		}
 	}
-	if err := h.L.Rollback(r.Context(), id, clear, h.actor(r)); err != nil {
+	if err := h.L.Rollback(r.Context(), id, clearReq, h.actor(r)); err != nil {
 		h.fail(w, r, err)
 		return
 	}
