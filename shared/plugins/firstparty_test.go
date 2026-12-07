@@ -117,3 +117,32 @@ func TestMaktabaKeysAreEmbedded(t *testing.T) {
 		}
 	}
 }
+
+// The screen files embedded beside the manifest schema parse (Epic 62 story 62.01): the
+// screen@1 schema, the plugins' screen prefixes, the host operations and the core routes.
+func TestEmbeddedScreenFiles(t *testing.T) {
+	var schema map[string]any
+	if err := json.Unmarshal(ScreenSchema, &schema); err != nil || schema["type"] != "object" {
+		t.Fatalf("screen.schema.json: %v", err)
+	}
+	var routes map[string]struct {
+		Prefixes     []string `json:"prefixes"`
+		ReplacesCore []string `json:"replaces_core"`
+	}
+	if err := json.Unmarshal(ScreenRoutes, &routes); err != nil || len(routes["tv.maktaba.review"].Prefixes) == 0 {
+		t.Fatalf("screen-routes.json: %v %v", routes, err)
+	}
+	var ops struct {
+		Schema int   `json:"schema"`
+		Ops    []any `json:"ops"`
+	}
+	if err := json.Unmarshal(HostOps, &ops); err != nil || ops.Schema != 1 {
+		t.Fatalf("hostops.json: %v", err)
+	}
+	var core struct {
+		Routes []string `json:"routes"`
+	}
+	if err := json.Unmarshal(CoreRoutes, &core); err != nil || !strings.Contains(strings.Join(core.Routes, " "), "/review/similar") {
+		t.Fatalf("core-routes.json: %v", err)
+	}
+}
