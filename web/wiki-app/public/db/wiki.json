@@ -13,7 +13,7 @@
   ],
   "counts": {
     "diagram": 14,
-    "endpoint": 306,
+    "endpoint": 309,
     "entity": 42,
     "epic": 62,
     "feature": 3,
@@ -11831,6 +11831,75 @@
         "path": "/users",
         "tag": "Auth",
         "operationId": "createUser"
+      }
+    },
+    {
+      "id": "ep-get-users-id-rights",
+      "type": "endpoint",
+      "title": "GET /users/{id}/rights",
+      "content": "List a user's rights",
+      "tags": [
+        "api",
+        "Auth",
+        "get"
+      ],
+      "related": [
+        "story-62.3"
+      ],
+      "files": {
+        "openapi": "shared/api/openapi.yaml"
+      },
+      "metadata": {
+        "method": "GET",
+        "path": "/users/{id}/rights",
+        "tag": "Auth",
+        "operationId": "listUserRights"
+      }
+    },
+    {
+      "id": "ep-put-users-id-rights-review",
+      "type": "endpoint",
+      "title": "PUT /users/{id}/rights/review",
+      "content": "Grant the review right",
+      "tags": [
+        "api",
+        "Auth",
+        "put"
+      ],
+      "related": [
+        "story-62.3"
+      ],
+      "files": {
+        "openapi": "shared/api/openapi.yaml"
+      },
+      "metadata": {
+        "method": "PUT",
+        "path": "/users/{id}/rights/review",
+        "tag": "Auth",
+        "operationId": "grantReviewRight"
+      }
+    },
+    {
+      "id": "ep-delete-users-id-rights-review",
+      "type": "endpoint",
+      "title": "DELETE /users/{id}/rights/review",
+      "content": "Revoke the review right",
+      "tags": [
+        "api",
+        "Auth",
+        "delete"
+      ],
+      "related": [
+        "story-62.3"
+      ],
+      "files": {
+        "openapi": "shared/api/openapi.yaml"
+      },
+      "metadata": {
+        "method": "DELETE",
+        "path": "/users/{id}/rights/review",
+        "tag": "Auth",
+        "operationId": "revokeReviewRight"
       }
     },
     {
