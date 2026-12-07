@@ -102,6 +102,74 @@ version    = 1
 entry      = "maktaba_fp_classify.stages.promo_links:IMPL"
 ```
 
+### الشاشات والإجراءات والبيانات
+
+ويجوز للإضافة المدمجة أيضًا أن تأتي بصفحات لتطبيق الويب، وبالإجراءات التي تستدعيها تلك الصفحات،
+وبالصفوف التي تحفظها والتي تستطيع الإعدادات عدّها وحذفها (الملحمة 62). ولا يقرأ هذه المفاتيح إلا
+الوضع الموثوق. ويُرفض بيان الطرف الثالث الذي يحملها بخطأ `plugin_trusted_field` لكل مفتاح،
+مثل `trusted.screen`.
+
+```toml
+[trusted]
+owns     = ["word_flags"]                       # الجداول التي تغطيها فئات بياناتها
+host_ops = []                                   # عمليات المضيف التي يجوز لإجراءاتها استدعاؤها
+catchup  = { word_check = "review.fix_catchup_libraries" }  # قراءة لكل مرحلة تلحق بها
+
+[[trusted.screen]]
+id   = "queue"
+path = "/review"                  # تحت بادئات الإضافة (shared/plugins/screen-routes.json)
+file = "ui/screens/queue.json"    # مستند screen@1 (shared/plugins/screen.schema.json)
+role = "reviewer"                 # reviewer أو admin
+apps = ["web"]
+nav  = { section = "manage", label = "screen.queue.nav", icon = "check", order = 10 }
+db   = "any"                      # أو postgres
+
+[[trusted.action]]
+name      = "flags.resolve"
+kind      = "statement"           # عبارة تسمّيها، أو kind = "host" مع op = "..."
+statement = "review.flags_resolve"
+role      = "reviewer"
+input     = "actions/args.json"   # مخطط JSON الذي يجب أن تستوفيه معطياتها
+undo      = "flags.reopen"
+confirm   = "confirm.resolve"     # مفتاح ترجمة
+
+[[trusted.data]]
+id        = "word_flags"
+label     = "data.word_flags.title"
+what      = "data.word_flags.what"
+on_delete = "data.word_flags.on_delete"
+tables    = ["word_flags"]
+estimate  = ["word_flags"]
+count     = "review.data_word_flags_count"
+delete    = ["review.data_word_flags_delete"]
+batch     = 5000                  # من 100 إلى 20000 صف في كل دفعة
+```
+
+القواعد التي يطبّقها كل مدقّق (تتفق Go وRust وPython وحزمة TypeScript على المدوّنة المشتركة في
+`shared/plugins/testdata/manifests`):
+
+- **مسار الشاشة** يقع تحت إحدى بادئات الإضافة. ويُرفض المسار الذي تأخذه صفحة أساسية إلا إذا
+  ذكره مدخل الإضافة في `screen-routes.json` تحت `replaces_core`. ومعاملاته `:params` هي وحدها ما
+  يجوز لشاشته قراءته بصيغة `$param.<name>`. الرفض: `manifest_bad_screen`.
+- **الإجراء** يسمّي عبارة في حزمته، أو عملية مضيف يعرفها المضيف. وملف `input` كائن JSON لا يتجاوز
+  16 كيلوبايت. و`undo` إجراء آخر من إجراءاتها. ويجب أن تُقيَّد قراءة المراجع بالمكتبات التي يجوز له
+  رؤيتها (`-- scope: libraries $n`). الرفض: `manifest_bad_action`.
+- **فئة البيانات** تعدّ بقراءة، وتحذف بكتابات مقيّدة بالجرد، جدولًا واحدًا لكل منها، على دفعات من
+  `batch` صفًا. وللفئة ذات `groups` توأم `_group` لكل عبارة حذف. وتغطي فئاتها معًا كل جدول في
+  `owns`. الرفض: `manifest_bad_data`.
+- **كل مفتاح ترجمة** تسمّيه شاشة أو إجراء أو فئة موجود في `i18n/en.json` و`i18n/ar.json` معًا
+  (`manifest_missing_string`).
+
+ملف screen@1 مستند JSON لا يتجاوز 64 كيلوبايت: فيه `title` و`layout` (`workbench` أو `list` أو
+`form` أو `dashboard`) و`sources` مسمّاة (لكل منها إجراء ومعطياته) ومن 1 إلى 20 كتلة `blocks` من
+أنواع ثابتة (`header` و`filters` و`queue` و`table` و`lines` و`clip_player` و`transcript_line`
+و`word_picker` و`actions` و`form` و`progress` و`kv` و`badges` و`text` و`notice`). ولا يتجاوز كل نص
+200 حرف، بلا HTML ولا نص برمجي. والقيمة التي تبدأ بـ`$` ربط: `$param.<name>` أو `$filter.<key>` أو
+`$sel.<block>.<field>` أو `$checked.<block>` أو `$value.<block>` أو `$row.<field>` أو
+`$result.<field>`. ولا يجوز أن يتعارض `key` الزر مع مفتاح تحجزه كتله، مثل `J` و`K` في الطابور.
+ويتحقق `tools/plugins/bundle.py` من كل بيان مدمج بهذه الطريقة مع ملفات حزمته، ويحمل تلك الملفات
+في الحزمة المجمّعة.
+
 ## العبارات المسمّاة
 
 لا تشغّل إضافة الطرف الأول نص SQL أبدًا. تحافظ شيفرتها على واجهة قاعدة البيانات في خط

@@ -73,3 +73,27 @@ var FlowMessages []byte
 //
 //go:embed firstparty.json
 var FirstParty []byte
+
+// ScreenSchema is screen.schema.json: a plugin screen, screen@1 (Epic 62 story 62.01 §2).
+//
+//go:embed screen.schema.json
+var ScreenSchema []byte
+
+// ScreenRoutes is screen-routes.json: per first-party plugin, the path prefixes its screens
+// may use and the core paths it replaces (Epic 62 README §5.5).
+//
+//go:embed screen-routes.json
+var ScreenRoutes []byte
+
+// HostOps is hostops.json: the host operations a trusted action may name, written from the
+// Go registry (api/internal/plugins/hostops, story 62.02). Empty until that registry exists.
+//
+//go:embed hostops.json
+var HostOps []byte
+
+// CoreRoutes is core-routes.json: the web app's signed-in server routes
+// (web/src/serverRoutes.tsx, exported by web/src/serverRoutes.test.tsx). A screen may take
+// one only when screen-routes.json lists it under replaces_core.
+//
+//go:embed core-routes.json
+var CoreRoutes []byte

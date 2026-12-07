@@ -1,0 +1,48 @@
+# expect: manifest_bad_data vocabulary
+# mode: trusted
+schema = 1
+id = "tv.maktaba.review"
+version = "0.0.0-dev"
+plugin_api = "1.0"
+maktaba = ">=0.0.0"
+licence = "AGPL-3.0-only"
+runtime = "native-python"
+
+[strings]
+name = "plugin.name"
+summary = "plugin.summary"
+
+[trusted]
+runner = "light"
+db.write = ["word_flags", "vocabulary"]
+owns = ["word_flags", "vocabulary"]
+
+[[trusted.screen]]
+id = "queue"
+path = "/review"
+file = "ui/screens/notice.json"
+role = "reviewer"
+apps = ["web"]
+
+[[trusted.action]]
+name = "flags.list"
+kind = "statement"
+statement = "review.flags_list"
+role = "reviewer"
+input = "actions/args.json"
+
+[[trusted.data]]
+id = "word_flags"
+label = "data.word_flags.title"
+what = "data.word_flags.what"
+on_delete = "data.word_flags.on_delete"
+tables = ["word_flags"]
+count = "review.data_word_flags_count"
+delete = ["review.data_word_flags_delete"]
+
+[[stage]]
+name = "word_check"
+subject = "video"
+export = "word-check"
+version = 1
+entry = "fp_review.word_check:IMPL"

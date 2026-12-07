@@ -22,9 +22,16 @@ def _files(path: str) -> bytes | None:
     return p.read_bytes() if p.is_file() else None
 
 
+def _trusted(src: bytes) -> bool:
+    """A case read in the trusted mode: a "# mode: trusted" line among its first lines
+    (Epic 62 story 62.01 §4)."""
+    return any(ln.strip() == b"# mode: trusted" for ln in src.split(b"\n")[:3])
+
+
 @pytest.mark.parametrize("case", sorted((CORPUS / "valid").glob("*.toml")), ids=lambda p: p.stem)
 def test_valid_corpus_normalises_to_the_golden(case: Path) -> None:
-    m = manifest.validate(case.read_bytes(), _files)
+    src = case.read_bytes()
+    m = manifest.validate(src, _files, trusted=_trusted(src))
     golden = (CORPUS / "normalised" / f"{case.stem}.json").read_bytes().rstrip(b"\n")
     assert manifest.normalised(m) == golden
 
@@ -33,8 +40,9 @@ def test_valid_corpus_normalises_to_the_golden(case: Path) -> None:
 def test_invalid_corpus_raises_its_code(case: Path) -> None:
     first = case.read_text().splitlines()[0]
     code, _, detail = first.removeprefix("# expect: ").strip().partition(" ")
+    src = case.read_bytes()
     with pytest.raises(manifest.ManifestInvalid) as exc:
-        manifest.validate(case.read_bytes(), _files)
+        manifest.validate(src, _files, trusted=_trusted(src))
     assert any(e.code == code and (not detail or e.detail == detail) for e in exc.value.errors), (
         exc.value.errors
     )
@@ -47,7 +55,15 @@ def test_queue_name_vectors() -> None:
 
 
 def test_the_data_copies_are_the_shared_files() -> None:
-    for name in ("manifest.schema.json", "capabilities.toml", "events.toml"):
+    for name in (
+        "manifest.schema.json",
+        "capabilities.toml",
+        "events.toml",
+        "screen.schema.json",
+        "screen-routes.json",
+        "hostops.json",
+        "core-routes.json",
+    ):
         assert (DATA / name).read_bytes() == (ROOT / "shared" / "plugins" / name).read_bytes(), name
 
 

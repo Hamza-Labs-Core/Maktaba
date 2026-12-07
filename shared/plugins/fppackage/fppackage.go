@@ -81,6 +81,7 @@ func parseBundle(raw []byte) ([]*Embedded, error) {
 			Manifest   string                       `json:"manifest"`
 			Strings    map[string]map[string]string `json:"strings"`
 			Statements json.RawMessage              `json:"statements"`
+			Files      map[string]string            `json:"files"`
 		} `json:"plugins"`
 	}
 	if err := json.Unmarshal(raw, &doc); err != nil {
@@ -89,19 +90,7 @@ func parseBundle(raw []byte) ([]*Embedded, error) {
 	out := make([]*Embedded, 0, len(doc.Plugins))
 	seen := map[string]bool{}
 	for _, p := range doc.Plugins {
-		strs := p.Strings
-		m, errs := pluginmanifest.ValidateTrusted([]byte(p.Manifest), func(path string) ([]byte, bool) {
-			lang, ok := strings.CutPrefix(path, "i18n/")
-			if !ok {
-				return nil, false
-			}
-			w, ok := strs[strings.TrimSuffix(lang, ".json")]
-			if !ok {
-				return nil, false
-			}
-			b, _ := json.Marshal(w)
-			return b, true
-		})
+		m, errs := pluginmanifest.ValidateTrusted([]byte(p.Manifest), BundleFiles(p.Strings, p.Files))
 		if len(errs) > 0 {
 			return nil, fmt.Errorf("fppackage: first-party %s: %w", p.Folder, errs)
 		}
@@ -132,6 +121,25 @@ func parseBundle(raw []byte) ([]*Embedded, error) {
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
 	return out, nil
+}
+
+// BundleFiles serves a bundle plugin's files to the manifest rules: its strings as
+// i18n/<lang>.json, and the files tools/plugins/bundle.py carries for its trusted screens,
+// actions and data (Epic 62 story 62.01: ui/screens/*.json, action inputs, the queries
+// they name).
+func BundleFiles(strs map[string]map[string]string, files map[string]string) pluginmanifest.Files {
+	return func(path string) ([]byte, bool) {
+		if lang, ok := strings.CutPrefix(path, "i18n/"); ok {
+			w, ok := strs[strings.TrimSuffix(lang, ".json")]
+			if !ok {
+				return nil, false
+			}
+			b, _ := json.Marshal(w)
+			return b, true
+		}
+		f, ok := files[path]
+		return []byte(f), ok
+	}
 }
 
 // ByID answers one embedded plugin, nil when the bundle has none of that id.

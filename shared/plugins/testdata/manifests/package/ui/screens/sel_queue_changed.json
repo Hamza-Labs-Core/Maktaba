@@ -1,0 +1,31 @@
+{
+  "screen": 1,
+  "title": "screen.queue.title",
+  "layout": "workbench",
+  "sources": {
+    "items": {
+      "action": "flags.list"
+    }
+  },
+  "blocks": [
+    {
+      "type": "queue",
+      "id": "q",
+      "source": "items",
+      "primary": "$row.original"
+    },
+    {
+      "type": "actions",
+      "id": "a",
+      "buttons": [
+        {
+          "label": "action.skip",
+          "action": "flags.list",
+          "args": {
+            "changed": "$sel.q.changed"
+          }
+        }
+      ]
+    }
+  ]
+}
