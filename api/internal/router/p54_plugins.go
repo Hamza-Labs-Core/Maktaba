@@ -29,6 +29,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/Hamza-Labs-Core/Maktaba/api/internal/auth/authz"
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/auth/users"
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/components"
 	pluginsh "github.com/Hamza-Labs-Core/Maktaba/api/internal/handlers/plugins"
@@ -231,10 +232,8 @@ func MountP54(r chi.Router, d P54Deps) *plugins.Server {
 	s.Compute = computeOf(d)
 	if lc != nil {
 		// Epic 62 story 62.02: the first-party plugins' screens and actions, their uploads and
-		// downloads, for the people their roles name (the review right, story 62.03, is
-		// wired by HasRight once it exists: until then a reviewer's check passes admins only)
-		door := &actions.Door{DB: d.DB, Stmts: s.Statements, Caps: d.Capabilities, DataDir: d.DataDir, Logger: logger}
-		door.Mount(r)
+		// downloads, for the people their roles name
+		pluginDoor(d.DB, s.Statements, d.Capabilities, d.DataDir, logger).Mount(r)
 	}
 	if d.Service != nil {
 		s.Service = d.Service
@@ -245,6 +244,14 @@ func MountP54(r chi.Router, d P54Deps) *plugins.Server {
 	}
 	serveSocket(d.Ctx, d.Socket, s, logger)
 	return s
+}
+
+// pluginDoor is the first-party plugins' screens and actions door. A reviewer is an admin or
+// holds the review right (user_rights, Epic 62 story 62.03), in the libraries where their
+// library_acl role is write or admin: authz.CanReview, read from db.
+func pluginDoor(db *sql.DB, stmts actions.Statements, caps *components.Capabilities, dataDir string, logger *slog.Logger) *actions.Door {
+	return &actions.Door{DB: db, Stmts: stmts, Caps: caps, DataDir: dataDir, Logger: logger,
+		HasRight: (&authz.RightsStore{DB: db}).HasRight}
 }
 
 // P54NodeDeps are a joined machine's (story 54.42).

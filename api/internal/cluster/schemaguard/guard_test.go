@@ -75,10 +75,10 @@ func TestGuardKeepsTheVerdict(t *testing.T) {
 }
 
 // Every service ships the same SchemaRev: the API's, the streaming node's and the
-// pipeline's are raised together with each migration (slot 0244: fp_roles for transcription).
+// pipeline's are raised together with each migration (slot 0245: user_rights, the review right).
 func TestSchemaRevIsTheSameInEveryService(t *testing.T) {
-	if SchemaRev < 244 {
-		t.Fatalf("SchemaRev = %04d, want >= 0244", SchemaRev)
+	if SchemaRev < 245 {
+		t.Fatalf("SchemaRev = %04d, want >= 0245", SchemaRev)
 	}
 	root := filepath.Join("..", "..", "..", "..")
 	for file, pattern := range map[string]string{

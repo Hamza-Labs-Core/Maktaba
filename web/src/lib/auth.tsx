@@ -37,6 +37,7 @@ import {
 } from "./api";
 import { useI18n } from "./i18n";
 import { purgeApiCacheOnLogout } from "./sw";
+import { subscribe as subscribeServer } from "./ws";
 import { forgetAnswers } from "./pageCache";
 import { ChangePasswordRequired } from "../pages/Auth/ChangePasswordRequired";
 
@@ -53,6 +54,17 @@ export interface User {
    * only. Absent for a sign-in on the home. The home enforces it on every route.
    */
   cloud_scope?: "play" | "manage";
+  /**
+   * What this session may use beside is_admin (Epic 62 story 62.03): "review" corrects
+   * transcripts in the libraries the user may change. Every right for an admin; none through
+   * Maktaba Cloud. Read from /api/auth/me, again on `user.rights` from /ws/home.
+   */
+  rights?: string[];
+}
+
+/** Whether the signed-in user holds a right (an admin holds every right). */
+export function hasRight(user: User | null | undefined, right: string): boolean {
+  return !!user && (user.is_admin || (user.rights ?? []).includes(right));
 }
 
 export interface AuthState {
@@ -151,6 +163,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const t = window.setInterval(ask, RECOVERY_PASS_EVERY_MS);
     return () => window.clearInterval(t);
   }, [isAdmin, userId]);
+
+  // Epic 62 story 62.03: an admin granted or took a right (`user.rights` on /ws/home, which
+  // carries nothing): read the session again, so what the right opens shows or goes. An
+  // admin holds every right, so their session never changes by it.
+  useEffect(() => {
+    if (!userId || isAdmin) return;
+    return subscribeServer("home", (ev) => {
+      if (ev.type === "user.rights") void probe(() => true);
+    });
+  }, [userId, isAdmin, probe]);
 
   useEffect(() => {
     const ended = () => {

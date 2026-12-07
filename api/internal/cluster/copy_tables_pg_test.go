@@ -115,6 +115,10 @@ var copyReviewed = []string{
 	// slot 0242 (Epic 61, story 61.01): learned correction rules, stratified eval sets/items,
 	// locally registered custom models, and A/B eval runs (no secrets)
 	"correction_rules", "custom_models", "eval_items", "eval_runs", "eval_sets",
+	// slot 0245 (Epic 62, story 62.03): the review right per user (user ids, a right's name
+	// and who granted it, no secret); a promoted copy keeps who may review, as it keeps
+	// users and library_acl
+	"user_rights",
 }
 
 // Every table of a migrated database is either reviewed as copied or left out.

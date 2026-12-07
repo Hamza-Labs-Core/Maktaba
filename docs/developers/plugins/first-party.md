@@ -207,6 +207,24 @@ An action's checks run in this order, and the first that fails answers:
 5. every library the action touches is one the person may change, `write` or `admin` in
    `library_acl` (`403 plugin_action_library`).
 
+**The review right.** A person who is not an admin passes a `reviewer` check only while they
+hold the `review` right (`user_rights`), on a sign-in of their own: a sign-in through Maktaba
+Cloud, a restricted TV and a cast session hold no right. An admin holds every right. One rule,
+`authz.CanReview(ctx, source, principal, library)` in `api/internal/auth/authz/review.go`,
+decides it: an admin, or the right and a `write` or `admin` role on that library.
+`authz.ReviewLibraries` is the set a session scope binds. An admin grants the right in
+Settings → Users, or through the API:
+
+| Route | What it does |
+|---|---|
+| `GET /api/users/{id}/rights` | `{"rights": ["review"]}`: the rights the user holds (every right for an admin). Admins only. |
+| `PUT /api/users/{id}/rights/review` | Grants it. A change writes one `audit_log` row (category `admin`, action `user.right.grant`). Admins only. |
+| `DELETE /api/users/{id}/rights/review` | Revokes it (`user.right.revoke`); the person's next action answers `403`. Admins only. |
+
+`GET /api/auth/me` answers the session's `rights`, and a change sends `user.rights` (no
+payload) on `/ws/home`, so an app reads its session again and shows or hides its review
+entry. A deleted user's rights go with them; their edits keep their user id.
+
 The `input` schema is a strict part of JSON Schema: `type`, `properties`, `required`,
 `additionalProperties`, `enum`, `const`, `pattern`, `minLength`, `maxLength`, `minimum`,
 `maximum`, `items`, `minItems`, `maxItems`, `uniqueItems` and `format: uuid`. Annotations

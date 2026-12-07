@@ -20,7 +20,8 @@ import (
 )
 
 // The door end to end on Postgres (story 62.02): the real executor under the plugin's role,
-// the reviewer's libraries from library_acl, the audit rows.
+// the reviewer's right from user_rights and libraries from library_acl (story 62.03), the
+// audit rows.
 
 // arabic are the fixture's words a person types: no audit row may hold any of them.
 var arabic = []string{"العسل", "الكتاب", "قال"}
@@ -69,6 +70,8 @@ func newPGWorld(t *testing.T) *pgWorld {
 		adminID, reviewer, viewerID)
 	exec(`INSERT INTO library_acl (user_id, library_id, role) VALUES ($1, $2, 'write'), ($1, $3, 'read'), ($4, $2, 'read')`,
 		reviewer, libA, libB, viewerID)
+	// story 62.03: the reviewer holds the review right (user_rights, slot 0245)
+	exec(`INSERT INTO user_rights (user_id, name, granted_by) VALUES ($1, 'review', $2)`, reviewer, adminID)
 
 	fp.Statements = []statements.Statement{
 		{Name: "review.flags.list", Mode: "read", Scope: statements.ScopeLibraries, ScopeArg: 2, Reads: []string{"fp_flags"},
@@ -83,6 +86,7 @@ func newPGWorld(t *testing.T) *pgWorld {
 	t.Cleanup(exe.Close)
 	w.door.DB = db
 	w.door.Stmts = exe
+	w.door.HasRight = nil // user_rights
 	w.door.Writable = nil // library_acl
 	w.door.Ops["test.mark"] = hostops.Op{Writes: true, Input: func() any { return &videoIn{} },
 		Libraries: func(ctx context.Context, db *sql.DB, in any) ([]uuid.UUID, error) {
@@ -231,5 +235,46 @@ func TestPGAFailedOpLeavesNoRowAndNoAudit(t *testing.T) {
 	}
 	if len(w.audits(t)) != 0 {
 		t.Fatal("a failed op was audited")
+	}
+}
+
+// Story 62.03: a user with the review right and write on A is offered the review screens and
+// their actions work on A's items; read alone on B keeps B out of their scope; the right
+// revoked, the next action answers 403 and the screens go.
+func TestPGTheReviewRightFromTheDatabase(t *testing.T) {
+	w := newPGWorld(t)
+	screens := func(as string) string {
+		t.Helper()
+		got, out, _ := w.do(t, as, http.MethodGet, "/api/plugin-screens", nil, "")
+		if got != http.StatusOK {
+			t.Fatalf("screens as %s: %d %v", as, got, out)
+		}
+		var ids []string
+		for _, s := range out["screens"].([]any) {
+			ids = append(ids, s.(map[string]any)["id"].(string))
+		}
+		return strings.Join(ids, ",")
+	}
+	if got := screens("reviewer"); got != "queue,similar" {
+		t.Fatalf("the reviewer is offered %q", got)
+	}
+	if got, out := w.act(t, "reviewer", "video.mark", map[string]any{"video": videoA, "text": arabic[0]}); got != http.StatusOK {
+		t.Fatalf("A's video: %d %v", got, out)
+	}
+	if got, out := w.act(t, "reviewer", "video.mark", map[string]any{"video": videoB, "text": arabic[0]}); got != http.StatusForbidden || code(out) != CodeLibrary {
+		t.Fatalf("B's video (read only): %d %v", got, out)
+	}
+	if got := screens("viewer"); got != "" {
+		t.Fatalf("a viewer without the right is offered %q", got)
+	}
+
+	if _, err := w.db.Exec(`DELETE FROM user_rights WHERE user_id = $1`, reviewer); err != nil {
+		t.Fatal(err)
+	}
+	if got, out := w.act(t, "reviewer", "video.mark", map[string]any{"video": videoA, "text": arabic[1]}); got != http.StatusForbidden || code(out) != CodeForbidden {
+		t.Fatalf("after the revoke: %d %v", got, out)
+	}
+	if got := screens("reviewer"); got != "" {
+		t.Fatalf("after the revoke the reviewer is offered %q", got)
 	}
 }

@@ -3515,7 +3515,10 @@
         "epic-62-review-plugin",
         "entity-audit_log",
         "ep-get-plugin-screens",
-        "ep-post-users"
+        "ep-post-users",
+        "ep-get-users-id-rights",
+        "ep-put-users-id-rights-review",
+        "ep-delete-users-id-rights-review"
       ],
       "files": {
         "story": "specs/epics/62-review-plugin/story-62-03-reviewer-right.md",
@@ -3524,7 +3527,10 @@
       },
       "api_endpoints": [
         "GET /plugin-screens",
-        "POST /users"
+        "POST /users",
+        "GET /users/{id}/rights",
+        "PUT /users/{id}/rights/review",
+        "DELETE /users/{id}/rights/review"
       ],
       "db_tables": [
         "audit_log"

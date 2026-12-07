@@ -193,6 +193,23 @@ batch     = 5000                  # من 100 إلى 20000 صف في كل دفع�
 5. أن تكون كل مكتبة يمسّها الإجراء ممّا يحق للشخص تعديله، أي `write` أو `admin` في
    `library_acl` (`403 plugin_action_library`).
 
+**حق المراجعة.** لا يجتاز من ليس مسؤولًا فحص `reviewer` إلا ما دام يحمل الحق `review`
+(`user_rights`)، في تسجيل دخول خاص به: فلا يحمل أي حق تسجيلُ الدخول عبر مكتبة السحابية ولا
+التلفاز المقيَّد ولا جلسة البثّ إلى جهاز. ويحمل المسؤول كل الحقوق. وتحكم في ذلك قاعدة واحدة،
+`authz.CanReview(ctx, source, principal, library)` في `api/internal/auth/authz/review.go`:
+مسؤول، أو الحق مع دور `write` أو `admin` في تلك المكتبة. و`authz.ReviewLibraries` هي المجموعة
+التي يربطها نطاق الجلسة. ويمنح المسؤول الحق من الإعدادات ← المستخدمون، أو عبر الواجهة البرمجية:
+
+| المسار | ما يفعله |
+|---|---|
+| `GET /api/users/{id}/rights` | `{"rights": ["review"]}`: الحقوق التي يحملها المستخدم (كل الحقوق للمسؤول). للمسؤولين فقط. |
+| `PUT /api/users/{id}/rights/review` | يمنحه. ويكتب التغيير صفًّا واحدًا في `audit_log` (الفئة `admin`، والإجراء `user.right.grant`). للمسؤولين فقط. |
+| `DELETE /api/users/{id}/rights/review` | يسحبه (`user.right.revoke`)؛ فيُجاب إجراء الشخص التالي بـ`403`. للمسؤولين فقط. |
+
+ويجيب `GET /api/auth/me` بحقوق الجلسة في `rights`، ويرسل كل تغيير `user.rights` (بلا حمولة)
+على `/ws/home`، فيقرأ التطبيق جلسته من جديد ويُظهر مدخل المراجعة أو يخفيه. وتذهب حقوق المستخدم
+المحذوف معه، وتبقى تعديلاته بمعرّفه.
+
 مخطط `input` جزء صارم من JSON Schema: `type` و`properties` و`required` و`additionalProperties`
 و`enum` و`const` و`pattern` و`minLength` و`maxLength` و`minimum` و`maximum` و`items` و`minItems`
 و`maxItems` و`uniqueItems` و`format: uuid`. وتُهمل التعليقات (`title` و`description` و`default`

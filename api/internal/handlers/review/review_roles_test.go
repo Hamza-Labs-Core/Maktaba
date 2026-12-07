@@ -1,6 +1,7 @@
 package review
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -81,8 +82,14 @@ func TestCanReviewNeverReadsTheLibraryACL(t *testing.T) {
 	if strings.Contains(code.String(), "library_acl") || strings.Contains(code.String(), "Libraries") {
 		t.Fatal("access.go reads the library ACL")
 	}
-	if CanReview(nil) || CanReview(&principal.Principal{AccessAllLibraries: true}) || !CanReview(&principal.Principal{IsAdmin: true}) {
+	ctx := context.Background()
+	if CanReview(ctx, nil) || CanReview(ctx, &principal.Principal{AccessAllLibraries: true}) || !CanReview(ctx, &principal.Principal{IsAdmin: true}) {
 		t.Fatal("CanReview is not 'a home admin'")
+	}
+	// story 62.03: the rule is authz.CanReview for the whole home, which the review right
+	// (per library) never opens
+	if !strings.Contains(code.String(), `authz.CanReview(ctx, nil, p, "")`) {
+		t.Fatal("access.go does not ask authz.CanReview for the whole home")
 	}
 }
 

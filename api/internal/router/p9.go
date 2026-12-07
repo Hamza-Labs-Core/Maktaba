@@ -16,6 +16,8 @@ import (
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/auth/keys"
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/cluster"
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/handlers/auth"
+	"github.com/Hamza-Labs-Core/Maktaba/api/internal/handlers/ws"
+	"github.com/Hamza-Labs-Core/Maktaba/api/internal/handlers/ws/eventbus"
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/parental"
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/runtimecfg"
 )
@@ -42,6 +44,12 @@ type P9Deps struct {
 	// accounts, Epic 42 story 42.7); "" ⇒ this home is not claimed in the
 	// cloud, so no linked sign-in (the link routes answer so).
 	CloudIdentityPath string
+
+	// Bus and Hub carry user.rights on /ws/home when an admin changes a user's rights
+	// (Epic 62 story 62.03): the bus when the home has one (every replica's clients hear
+	// it), else the hub. Both nil: nothing is sent.
+	Bus *eventbus.Bus
+	Hub *ws.Hub
 }
 
 // MountP9 attaches every Phase 9 (Epic 10 stories 10.2/10.3/10.4/10.5/10.16)
@@ -69,6 +77,7 @@ func MountP9(r chi.Router, d P9Deps) *auth.Handler {
 		settings = runtimecfg.New(d.DB)
 	}
 	h.HomeName = HomeName(settings, cluster.ComputerName)
+	h.RightsChanged = HomeEvent(d.Bus, d.Hub, auth.EventUserRights)
 	store := &cloudlink.Store{DB: d.DB}
 	h.Cloud = &auth.CloudLinking{
 		Store:    store,
@@ -89,4 +98,17 @@ func HomeName(settings *runtimecfg.Reader, computer func() string) func(context.
 		}
 		return fallback()
 	}
+}
+
+// HomeEvent sends an event of type typ, with no payload, on /ws/home: through the bus when
+// there is one, else the hub; nil when there is neither. Every signed-in app hears it and
+// reads what it means for itself (a user.rights event: its own session's rights).
+func HomeEvent(bus *eventbus.Bus, hub *ws.Hub, typ string) func(ctx context.Context) {
+	switch {
+	case bus != nil:
+		return func(ctx context.Context) { _ = bus.Publish(ctx, ws.HomeChannel, typ, map[string]any{}) }
+	case hub != nil:
+		return func(ctx context.Context) { ws.PublishFromCtx(ctx, hub, ws.HomeChannel, typ, map[string]any{}) }
+	}
+	return nil
 }

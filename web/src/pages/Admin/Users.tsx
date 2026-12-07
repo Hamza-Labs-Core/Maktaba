@@ -11,6 +11,12 @@
 //   POST   /api/users/{id}/reset-password  { mode: "temporary" }
 //          | { mode: "set", password, must_change? }
 //          -> { temporary_password?, must_change_password, sessions_revoked }
+//   GET    /api/users/{id}/rights          -> { rights: ["review"] }
+//   PUT    /api/users/{id}/rights/review   (DELETE takes it back) -> { rights }
+//
+// Epic 62 story 62.03: a "Can review and correct transcripts" switch per user, shown while a
+// plugin with a reviewer screen is installed (GET /api/plugin-screens lists, for an admin,
+// every installed screen with its role).
 //
 // There is no mailer, so a forgotten password is reset here by an admin:
 // either a temporary password the user must change at the next sign-in
@@ -23,17 +29,18 @@
 // browser (persisted to localStorage) and the management actions work
 // against any user by ID. The user shape is {id, username, is_admin} —
 // no email/role-string/created-date/lock-status is returned by the API.
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { Button } from "@ds/components/Button/Button";
 import { Badge } from "@ds/components/Badge/Badge";
 import { Modal } from "@ds/components/Modal/Modal";
 import { Input } from "@ds/components/Input/Input";
 import { Checkbox } from "@ds/components/Choice/Checkbox";
+import { Toggle } from "@ds/components/Choice/Toggle";
 import { Radio, RadioGroup } from "@ds/components/Choice/Radio";
 import { EmptyState } from "@ds/components/EmptyState/EmptyState";
 import { useToast } from "@ds/components/Toast/Toast";
 import { api, ApiError } from "../../lib/api";
-import { useI18n } from "../../lib/i18n";
+import { bidiIsolate, useI18n } from "../../lib/i18n";
 import { AdminGate } from "../../components/AdminGate";
 import { RegistrationToggle } from "./RegistrationToggle";
 import { TitleRow } from "../../help/HelpLink";
@@ -72,6 +79,26 @@ function readRoster(): AdminUser[] {
   return [];
 }
 
+/**
+ * Whether an installed plugin has a screen for reviewers (Epic 62): only then does the review
+ * right open anything. False until the home answers, and on any failure.
+ */
+export function useReviewerScreens(enabled = true): boolean {
+  const [has, setHas] = useState(false);
+  useEffect(() => {
+    if (!enabled) return;
+    let live = true;
+    api
+      .get<{ screens?: { role?: string }[] }>("/api/plugin-screens")
+      .then((r) => live && setHas((r?.screens ?? []).some((s) => s.role === "reviewer")))
+      .catch(() => live && setHas(false));
+    return () => {
+      live = false;
+    };
+  }, [enabled]);
+  return has;
+}
+
 function writeRoster(users: AdminUser[]) {
   try {
     localStorage.setItem(ROSTER_KEY, JSON.stringify(users));
@@ -100,6 +127,10 @@ function UsersInner() {
 
   // the restricted accounts, from the home (GET /api/parental/children)
   const restrictedAccounts = useMyParental().children;
+  // Epic 62 story 62.03: the review right, while a plugin has a reviewer screen
+  // (asked once the roster has someone to show it for)
+  const reviewers = useReviewerScreens(users.length > 0);
+  const reviewNote = useId();
 
   function persist(next: AdminUser[]) {
     setUsers(next);
@@ -145,6 +176,7 @@ function UsersInner() {
               <th>{t("admin.users.col.username")}</th>
               <th>{t("admin.users.col.role")}</th>
               <th>{t("admin.users.col.id")}</th>
+              {reviewers && <th>{t("admin.users.col.review")}</th>}
               <th>{t("common.actions")}</th>
             </tr>
           </thead>
@@ -160,6 +192,11 @@ function UsersInner() {
                 <td>
                   <span className="mkt-mono mkt-truncate">{u.id}</span>
                 </td>
+                {reviewers && (
+                  <td>
+                    <ReviewRightSwitch user={u} describedBy={reviewNote} />
+                  </td>
+                )}
                 <td className="mkt-row-actions">
                   <Button size="sm" variant="ghost" onClick={() => setEditing(u)}>
                     {t("common.edit")}
@@ -181,6 +218,11 @@ function UsersInner() {
             ))}
           </tbody>
         </table>
+      )}
+      {reviewers && users.length > 0 && (
+        <p id={reviewNote} className="mkt-muted">
+          {t("admin.users.review.note")}
+        </p>
       )}
 
       {/* Epic 57 story 57.15: Users > the user > Time, for each restricted account */}
@@ -228,6 +270,68 @@ function UsersInner() {
       {revoking && <RevokeModal user={revoking} onClose={() => setRevoking(null)} />}
       {resetting && <ResetPasswordModal user={resetting} onClose={() => setResetting(null)} />}
     </section>
+  );
+}
+
+// ReviewRightSwitch is one user's review right (Epic 62 story 62.03): they may then correct
+// transcripts in the libraries where their library role is write or admin. An admin holds it
+// always (the switch is on and fixed). Nothing is shown until the home answers.
+export function ReviewRightSwitch({
+  user,
+  describedBy,
+}: {
+  user: AdminUser;
+  describedBy?: string;
+}) {
+  const { t } = useI18n();
+  const toast = useToast();
+  const [on, setOn] = useState<boolean | undefined>(user.is_admin ? true : undefined);
+  const [busy, setBusy] = useState(false);
+  const path = `/api/users/${encodeURIComponent(user.id)}/rights`;
+
+  useEffect(() => {
+    if (user.is_admin) return;
+    let live = true;
+    api
+      .get<{ rights?: string[] }>(path)
+      .then((r) => live && setOn((r?.rights ?? []).includes("review")))
+      .catch(() => live && setOn(undefined));
+    return () => {
+      live = false;
+    };
+  }, [path, user.is_admin]);
+
+  if (on === undefined) return null;
+  const name = bidiIsolate(user.username || user.id);
+  return (
+    <Toggle
+      label={t("admin.users.review.label")}
+      aria-describedby={describedBy}
+      title={user.is_admin ? t("admin.users.review.admin") : undefined}
+      checked={on}
+      disabled={user.is_admin || busy}
+      aria-busy={busy || undefined}
+      onChange={async (e) => {
+        const want = e.target.checked;
+        setBusy(true);
+        try {
+          const r = want
+            ? await api.put<{ rights?: string[] }>(`${path}/review`, {})
+            : await api.delete<{ rights?: string[] }>(`${path}/review`);
+          setOn(r?.rights ? r.rights.includes("review") : want);
+          toast.show({
+            tone: "success",
+            message: t(want ? "admin.users.review.granted" : "admin.users.review.revoked", {
+              name,
+            }),
+          });
+        } catch (err) {
+          toast.show({ tone: "error", message: errMessage(err, t) });
+        } finally {
+          setBusy(false);
+        }
+      }}
+    />
   );
 }
 

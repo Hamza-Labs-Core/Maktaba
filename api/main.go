@@ -717,6 +717,8 @@ func runServe() error {
 				// Epic 42 story 42.7: the relay agent's identity (the
 				// supervisor passes its path while [cloud] is on)
 				CloudIdentityPath: os.Getenv("MAKTABA_CLOUD_IDENTITY"),
+				// Epic 62 story 62.03: user.rights on /ws/home after a right changes
+				Bus: eventBus, Hub: eventHub,
 			})
 			if p9 != nil {
 				// the cookie principal, then the cloud link gate over every
