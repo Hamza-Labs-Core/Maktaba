@@ -166,22 +166,32 @@ func TestTrustedRefusals(t *testing.T) {
 }
 
 func TestPagedDelete(t *testing.T) {
+	// the range form (story 62.05): the IN form plans a full scan on Postgres 17
+	page := func(cond, inner, ret string) string {
+		return "DELETE FROM a WHERE " + cond + " AND id <= ( SELECT id FROM (SELECT id FROM " + inner +
+			" ORDER BY id LIMIT $1 ) page ORDER BY id DESC LIMIT 1) RETURNING " + ret
+	}
 	for text, want := range map[string]string{
-		"DELETE FROM a WHERE id IN ( SELECT id FROM a WHERE id > $2 ORDER BY id LIMIT $1) RETURNING id":  "a",
-		"DELETE FROM a WHERE id IN (SELECT id FROM a WHERE id > $2 ORDER BY id LIMIT $1 ) RETURNING id":  "a",
-		"DELETE FROM a WHERE id IN (SELECT id FROM b WHERE id > $2 ORDER BY id LIMIT $1) RETURNING id":   "",
-		"DELETE FROM a WHERE id IN (SELECT pk FROM a WHERE id > $2 ORDER BY id LIMIT $1) RETURNING id":   "",
-		"DELETE FROM a WHERE id IN (SELECT id FROM a WHERE id > $2 ORDER BY id LIMIT $1) RETURNING pk":   "",
-		"DELETE FROM a WHERE id IN (SELECT id FROM a WHERE $2 IS NULL OR id > $2 LIMIT $1) RETURNING id": "",
-		"DELETE FROM a WHERE true": "",
+		page("id > $2", "a WHERE id > $2", "id"):                                                       "a",
+		strings.Replace(page("id > $2", "a WHERE id > $2", "id"), ") page", ") AS pg", 1):              "a",
+		page("id > $2", "b WHERE id > $2", "id"):                                                       "",
+		page("pk > $2", "a WHERE id > $2", "id"):                                                       "",
+		page("id > $2", "a WHERE id > $2", "pk"):                                                       "",
+		page("id > $2", "a WHERE $2 IS NULL OR id > $2", "id"):                                         "",
+		page("id > $2", "a", "id"):                                                                     "",
+		"DELETE FROM a WHERE id IN (SELECT id FROM a WHERE id > $2 ORDER BY id LIMIT $1) RETURNING id": "",
+		"DELETE FROM a WHERE true":                                                                     "",
 	} {
 		if got := pagedDelete(text, false); got != want {
 			t.Errorf("%s: %q", text, got)
 		}
 	}
-	grouped := "DELETE FROM a WHERE id IN (SELECT id FROM a WHERE set_id = $3 AND id > $2 ORDER BY id LIMIT $1) RETURNING id"
+	grouped := page("set_id = $3 AND id > $2", "a WHERE set_id = $3 AND id > $2", "id")
 	if pagedDelete(grouped, true) != "a" || pagedDelete(grouped, false) != "" {
 		t.Fatal("grouped")
+	}
+	if pagedDelete(page("set_id = $3 AND id > $2", "a WHERE kind = $3 AND id > $2", "id"), true) != "" {
+		t.Fatal("a page that selects another group")
 	}
 }
 

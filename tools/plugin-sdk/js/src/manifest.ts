@@ -598,13 +598,17 @@ const SOURCE_NAME = "^[a-z][a-z0-9_]{0,31}$";
 const FIELD_NAME = "^[A-Za-z_][A-Za-z0-9_]{0,63}$";
 const STATEMENT_NAME = "^[a-z][a-z0-9_]*(\\.[a-z0-9_]+)*$";
 const LIBRARIES_SCOPE = "^libraries \\$[1-9][0-9]*$";
+// the range form of a paged delete (README §6.1; story 62.05: the IN (SELECT … LIMIT $1)
+// form plans a hash semi join over a scan of the whole table on Postgres 17)
+const N = "([a-z][a-z0-9_]*)";
 const DELETE =
-  "^DELETE FROM ([a-z][a-z0-9_]*) WHERE ([a-z][a-z0-9_]*) IN \\( ?SELECT ([a-z][a-z0-9_]*) FROM ([a-z][a-z0-9_]*) " +
-  "WHERE ([a-z][a-z0-9_]*) > \\$2 ORDER BY ([a-z][a-z0-9_]*) LIMIT \\$1 ?\\) RETURNING ([a-z][a-z0-9_]*)$";
+  `^DELETE FROM ${N} WHERE ${N} > \\$2 AND ${N} <= \\( ?SELECT ${N} FROM \\( ?SELECT ${N} ` +
+  `FROM ${N} WHERE ${N} > \\$2 ORDER BY ${N} LIMIT \\$1 ?\\) (?:AS )?[a-z][a-z0-9_]* ` +
+  `ORDER BY ${N} DESC LIMIT 1 ?\\) RETURNING ${N}$`;
 const DELETE_GROUPED =
-  "^DELETE FROM ([a-z][a-z0-9_]*) WHERE ([a-z][a-z0-9_]*) IN \\( ?SELECT ([a-z][a-z0-9_]*) FROM ([a-z][a-z0-9_]*) " +
-  "WHERE [a-z][a-z0-9_]* = \\$3 AND ([a-z][a-z0-9_]*) > \\$2 ORDER BY ([a-z][a-z0-9_]*) LIMIT \\$1 ?\\) " +
-  "RETURNING ([a-z][a-z0-9_]*)$";
+  `^DELETE FROM ${N} WHERE ${N} = \\$3 AND ${N} > \\$2 AND ${N} <= \\( ?SELECT ${N} FROM ` +
+  `\\( ?SELECT ${N} FROM ${N} WHERE ${N} = \\$3 AND ${N} > \\$2 ORDER BY ${N} LIMIT \\$1 ?\\) ` +
+  `(?:AS )?[a-z][a-z0-9_]* ORDER BY ${N} DESC LIMIT 1 ?\\) RETURNING ${N}$`;
 
 /** What a screen may name outside itself: its plugin's actions and screens, and its own
  * path's parameters (/review/studio/:videoId has videoId). */
@@ -1006,11 +1010,18 @@ function hasScope(st: StatementFile, pattern: string, exact: string): boolean {
     .some((x) => (pattern !== "" && matches(pattern, x)) || (exact !== "" && x === exact));
 }
 
-/** The table a delete statement pages through, "" when it is not the template. */
+/** The table a delete statement pages through, "" when it is not the template (its range
+ * form, Go's pagedDelete). */
 function pagedDelete(text: string, grouped: boolean): string {
   const g = new RegExp(grouped ? DELETE_GROUPED : DELETE, "u").exec(text);
-  if (!g || g[1] !== g[4] || [3, 5, 6, 7].some((i) => g[i] !== g[2])) return "";
-  return g[1] as string;
+  if (!g) return "";
+  const [tables, group, keys] = grouped
+    ? [[1, 7], [2, 8], [3, 4, 5, 6, 9, 10, 11, 12]]
+    : [[1, 6], [0, 0], [2, 3, 4, 5, 7, 8, 9, 10]];
+  const c = (i: number | undefined): string => (i === undefined ? "" : (g[i] ?? ""));
+  if (c(tables[0]) !== c(tables[1]) || c(group[0]) !== c(group[1])) return "";
+  if (keys.some((i) => c(i) !== c(keys[0]))) return "";
+  return c(1);
 }
 
 /** T6-T10 (Go's trustedPackageRules). */

@@ -629,6 +629,20 @@ GRAPH: tuple[StageDef, ...] = (
         placement="home",
         hidden=True,
     ),
+    # Epic 62 (story 62.05): a plugin's declared data, counted exactly and deleted in
+    # batches. Core, so it runs while the plugin is off or removed; the API queues it (catalog
+    # subject, no payload) and it drains plugin_data_deletions in order
+    StageDef(
+        name="plugin_data_delete",
+        label="Delete plugin data",
+        subject_kinds=("catalog",),
+        pool="cpu",
+        lane="media",
+        lane_order=99,
+        version=1,
+        placement="home",
+        hidden=True,
+    ),
 )
 
 #: Stages on which a request cycle (detect -> fingerprint -> detect ...) is allowed,

@@ -13,7 +13,7 @@
   ],
   "counts": {
     "diagram": 14,
-    "endpoint": 309,
+    "endpoint": 315,
     "entity": 42,
     "epic": 62,
     "feature": 3,
@@ -12836,6 +12836,174 @@
         "lang": "ar",
         "source": {
           "content": "69ad4e8797e9a299"
+        }
+      }
+    },
+    {
+      "id": "ep-get-plugins-id-data",
+      "type": "endpoint",
+      "title": "GET /plugins/{id}/data",
+      "content": "عرض بيانات إضافة",
+      "tags": [
+        "api",
+        "Plugins",
+        "get"
+      ],
+      "related": [
+        "story-62.5"
+      ],
+      "files": {
+        "openapi": "shared/api/openapi.yaml"
+      },
+      "metadata": {
+        "method": "GET",
+        "path": "/plugins/{id}/data",
+        "tag": "Plugins",
+        "operationId": "getPluginData"
+      },
+      "i18n": {
+        "lang": "ar",
+        "source": {
+          "content": "47ec7bd8bf989156"
+        }
+      }
+    },
+    {
+      "id": "ep-post-plugins-id-data-deletions",
+      "type": "endpoint",
+      "title": "POST /plugins/{id}/data/deletions",
+      "content": "عدّ البيانات قبل حذفها",
+      "tags": [
+        "api",
+        "Plugins",
+        "post"
+      ],
+      "related": [
+        "story-62.5"
+      ],
+      "files": {
+        "openapi": "shared/api/openapi.yaml"
+      },
+      "metadata": {
+        "method": "POST",
+        "path": "/plugins/{id}/data/deletions",
+        "tag": "Plugins",
+        "operationId": "requestPluginDataDeletion"
+      },
+      "i18n": {
+        "lang": "ar",
+        "source": {
+          "content": "915b3b9e31b05e72"
+        }
+      }
+    },
+    {
+      "id": "ep-get-plugins-id-data-deletions",
+      "type": "endpoint",
+      "title": "GET /plugins/{id}/data/deletions",
+      "content": "عرض عمليات حذف بيانات إضافة",
+      "tags": [
+        "api",
+        "Plugins",
+        "get"
+      ],
+      "related": [
+        "story-62.5"
+      ],
+      "files": {
+        "openapi": "shared/api/openapi.yaml"
+      },
+      "metadata": {
+        "method": "GET",
+        "path": "/plugins/{id}/data/deletions",
+        "tag": "Plugins",
+        "operationId": "listPluginDataDeletions"
+      },
+      "i18n": {
+        "lang": "ar",
+        "source": {
+          "content": "67515ef307c2e0fe"
+        }
+      }
+    },
+    {
+      "id": "ep-get-plugins-id-data-deletions-did",
+      "type": "endpoint",
+      "title": "GET /plugins/{id}/data/deletions/{did}",
+      "content": "عرض حذف بيانات",
+      "tags": [
+        "api",
+        "Plugins",
+        "get"
+      ],
+      "related": [],
+      "files": {
+        "openapi": "shared/api/openapi.yaml"
+      },
+      "metadata": {
+        "method": "GET",
+        "path": "/plugins/{id}/data/deletions/{did}",
+        "tag": "Plugins",
+        "operationId": "getPluginDataDeletion"
+      },
+      "i18n": {
+        "lang": "ar",
+        "source": {
+          "content": "92a539e646c4dcfd"
+        }
+      }
+    },
+    {
+      "id": "ep-post-plugins-id-data-deletions-did-confirm",
+      "type": "endpoint",
+      "title": "POST /plugins/{id}/data/deletions/{did}/confirm",
+      "content": "تأكيد حذف بيانات",
+      "tags": [
+        "api",
+        "Plugins",
+        "post"
+      ],
+      "related": [],
+      "files": {
+        "openapi": "shared/api/openapi.yaml"
+      },
+      "metadata": {
+        "method": "POST",
+        "path": "/plugins/{id}/data/deletions/{did}/confirm",
+        "tag": "Plugins",
+        "operationId": "confirmPluginDataDeletion"
+      },
+      "i18n": {
+        "lang": "ar",
+        "source": {
+          "content": "14de379e87069360"
+        }
+      }
+    },
+    {
+      "id": "ep-post-plugins-id-data-deletions-did-cancel",
+      "type": "endpoint",
+      "title": "POST /plugins/{id}/data/deletions/{did}/cancel",
+      "content": "إلغاء حذف بيانات",
+      "tags": [
+        "api",
+        "Plugins",
+        "post"
+      ],
+      "related": [],
+      "files": {
+        "openapi": "shared/api/openapi.yaml"
+      },
+      "metadata": {
+        "method": "POST",
+        "path": "/plugins/{id}/data/deletions/{did}/cancel",
+        "tag": "Plugins",
+        "operationId": "cancelPluginDataDeletion"
+      },
+      "i18n": {
+        "lang": "ar",
+        "source": {
+          "content": "9ff90e632b68f3ae"
         }
       }
     },

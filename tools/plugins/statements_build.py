@@ -18,6 +18,16 @@ README §15.3), or when the code builds a statement's text at run time (an f-str
 ``+`` of variables): such a statement can never be registered, so the call site must pass
 one constant text per statement.
 
+The statements a ``[[trusted.data]]`` category names (Epic 62 story 62.05, README §6.1)
+have no call site: ``check`` keeps them, checks their headers, and checks that ``owns`` is
+covered by exactly one category and that every delete is the paged keyset form
+(``DELETE FROM t WHERE [g = $3 AND] pk > $2 AND pk <= (SELECT pk FROM (SELECT pk FROM t
+WHERE [g = $3 AND] pk > $2 ORDER BY pk LIMIT $1) page ORDER BY pk DESC LIMIT 1) RETURNING
+pk``, never ``pk IN (SELECT …)`` nor ``$n IS NULL OR``) with the ``inventory`` scope. With
+``--db sqlite`` and/or ``--db postgres`` it also checks them against a migrated database:
+the cascade walk (no ``CASCADE``/``SET NULL`` key from a table outside the category), an
+index ``(group column, primary key)`` behind each grouped delete, and leaf tables first.
+
 Run from the pipeline's environment, with the SQL parser::
 
     cd pipeline && uv run --with pglast==8.7 python ../tools/plugins/statements_build.py check --all
@@ -28,10 +38,11 @@ from __future__ import annotations
 import argparse
 import ast
 import importlib.util
+import os
 import re
 import sys
 import tomllib
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -381,6 +392,506 @@ def analyse(text: str) -> tuple[str, tuple[str, ...], tuple[str, ...], str, int,
     return mode, tuple(sorted(reads)), tuple(sorted(writes)), scope, arg, problems
 
 
+# --- the data inventory (Epic 62 story 62.05, README §6.1) ------------------------------
+
+#: the delete statements' scope: the plugin API never serves them, only the core's delete
+INVENTORY = "inventory"
+#: the foreign key actions that change rows of the referencing table when a row goes
+_WRITING_FK = frozenset({"cascade", "set null", "set default"})
+_PAGED = (
+    "DELETE FROM t WHERE [g = $3 AND] pk > $2 AND pk <= (SELECT pk FROM (SELECT pk FROM t"
+    " WHERE [g = $3 AND] pk > $2 ORDER BY pk LIMIT $1) page ORDER BY pk DESC LIMIT 1)"
+    " RETURNING pk"
+)
+
+
+def data_categories(trusted: dict[str, Any]) -> list[dict[str, Any]]:
+    return [dict(d) for d in trusted.get("data") or () if isinstance(d, dict)]
+
+
+def grouped(cat: dict[str, Any]) -> bool:
+    return bool(cat.get("groups") or cat.get("group_key"))
+
+
+def _deletes(cat: dict[str, Any]) -> list[str]:
+    """The category's delete statements: the ungrouped in order, then the grouped twins."""
+    names = [str(n) for n in cat.get("delete") or ()]
+    return names + ([f"{n}_group" for n in names] if grouped(cat) else [])
+
+
+def data_statement_names(trusted: dict[str, Any]) -> set[str]:
+    """The statements ``[[trusted.data]]`` names: no stage's code runs them (the screens
+    and the core's data delete do), so ``queries/`` holds them without a call site. A
+    grouped category's deletes and count have ``_group`` twins."""
+    out: set[str] = set()
+    for c in data_categories(trusted):
+        for k in ("count", "examples", "groups"):
+            if c.get(k):
+                out.add(str(c[k]))
+        out.update(_deletes(c))
+        if grouped(c) and c.get("count"):
+            out.add(f"{c['count']}_group")
+    return out
+
+
+def declared_header(st: Statement) -> list[str]:
+    """A declared statement's header against its parse tree (mode and tables)."""
+    mode, reads, writes, _scope, _arg, probs = analyse(key(st.text))
+    out = list(probs)
+    if (st.mode, st.reads, st.writes) != (mode, reads, writes):
+        out.append(
+            f"header says {st.mode} {st.tables}, the text is {mode}"
+            f" {tuple(sorted(set(reads) | set(writes)))}"
+        )
+    return out
+
+
+@dataclass(frozen=True)
+class Paged:
+    """A delete in the paged keyset form: its table, the key it pages by and the column a
+    grouped one selects its group by (None: ungrouped)."""
+
+    table: str
+    key: str
+    group: str | None
+
+
+def _name(v: Any) -> str:
+    return str(getattr(v, "name", v))
+
+
+def _col(node: Any) -> str | None:
+    from pglast import ast as pg
+
+    if isinstance(node, pg.ColumnRef):
+        f = [getattr(x, "sval", None) for x in node.fields]
+        if f and all(isinstance(x, str) for x in f):
+            return str(f[-1])
+    return None
+
+
+def _param(node: Any) -> int | None:
+    from pglast import ast as pg
+
+    return int(node.number) if isinstance(node, pg.ParamRef) else None
+
+
+def _op(node: Any) -> tuple[str, Any, Any] | None:
+    from pglast import ast as pg
+
+    if not isinstance(node, pg.A_Expr) or not isinstance(node.name, tuple) or len(node.name) != 1:
+        return None
+    if _name(node.kind) != "AEXPR_OP":
+        return None
+    return str(getattr(node.name[0], "sval", "")), node.lexpr, node.rexpr
+
+
+def _null_or(tree: Any) -> bool:
+    """Whether the text has an ``… IS NULL OR …`` (a generic plan of it scans the table)."""
+    from pglast import ast as pg
+    from pglast.visitors import Visitor
+
+    found: list[bool] = []
+
+    class V(Visitor):  # type: ignore[misc]
+        def visit_BoolExpr(self, ancestors: Any, node: Any) -> None:  # noqa: N802
+            if _name(node.boolop) == "OR_EXPR" and any(
+                isinstance(a, pg.NullTest) for a in node.args or ()
+            ):
+                found.append(True)
+
+    V()(tree)
+    return bool(found)
+
+
+def _conds(w: Any) -> list[Any]:
+    from pglast import ast as pg
+
+    if isinstance(w, pg.BoolExpr) and _name(w.boolop) == "AND_EXPR":
+        return list(w.args or ())
+    return [] if w is None else [w]
+
+
+def _page_select(sel: Any, table: str) -> tuple[str, str | None, str]:
+    """The page: ``SELECT pk FROM t WHERE [g = $3 AND] pk > $2 ORDER BY pk LIMIT $1``;
+    ``(pk, group column, why not)``."""
+    from pglast import ast as pg
+
+    if not isinstance(sel, pg.SelectStmt):
+        return "", None, f"is not the paged form {_PAGED}"
+    from_ = sel.fromClause or ()
+    if len(from_) != 1 or not isinstance(from_[0], pg.RangeVar) or from_[0].relname != table:
+        return "", None, f"pages another table than it deletes from ({table})"
+    targets = sel.targetList or ()
+    pk = _col(targets[0].val) if len(targets) == 1 else None
+    if pk is None:
+        return "", None, "selects more than the key it pages by"
+    cursor = False
+    group: str | None = None
+    for c in _conds(sel.whereClause):
+        op = _op(c)
+        if op is None:
+            return "", None, f"has a condition outside the paged form {_PAGED}"
+        name, left, right = op
+        if name == ">" and _col(left) == pk and _param(right) == 2:
+            cursor = True
+        elif name == "=" and _col(left) is not None and _param(right) == 3 and group is None:
+            group = _col(left)
+        else:
+            return "", None, f"has a condition outside the paged form {_PAGED}"
+    if not cursor:
+        return "", None, f"has no keyset cursor ({pk} > $2): each batch would rescan deleted rows"
+    sort = sel.sortClause or ()
+    if len(sort) != 1 or _col(sort[0].node) != pk:
+        return "", None, f"is not ordered by {pk}"
+    if _name(sort[0].sortby_dir) not in ("SORTBY_DEFAULT", "SORTBY_ASC"):
+        return "", None, f"is not ordered by {pk} ascending"
+    if _param(sel.limitCount) != 1 or sel.limitOffset is not None:
+        return "", None, "is not limited to $1 rows"
+    return pk, group, ""
+
+
+def paged(text: str) -> tuple[Paged | None, str]:
+    """The paged keyset form of a delete (README §6.1, in its range form), or why the text
+    is not it::
+
+        DELETE FROM t WHERE [g = $3 AND] pk > $2 AND pk <= (
+          SELECT pk FROM (SELECT pk FROM t WHERE [g = $3 AND] pk > $2
+                          ORDER BY pk LIMIT $1) page
+          ORDER BY pk DESC LIMIT 1)
+        RETURNING pk
+
+    The batch is the range from the cursor to the page's last key, so the delete is an
+    index range scan; ``pk IN (SELECT … LIMIT $1)`` plans a hash semi join over a scan of
+    the whole table on Postgres 17 and is refused.
+    """
+    from pglast import ast as pg
+    from pglast import parse_sql
+
+    try:
+        stmts = parse_sql(text)
+    except Exception as exc:  # noqa: BLE001 - reported with the statement
+        return None, f"does not parse: {exc}"
+    if len(stmts) != 1 or not isinstance(stmts[0].stmt, pg.DeleteStmt):
+        return None, "is not one DELETE"
+    if _null_or(stmts):
+        return None, "has an `IS NULL OR` form, which defeats the index in a generic plan"
+    d = stmts[0].stmt
+    table = d.relation.relname
+    if d.usingClause or d.withClause:
+        return None, f"is not the paged form {_PAGED}"
+    w = d.whereClause
+    if isinstance(w, pg.SubLink) and _name(w.subLinkType) == "ANY_SUBLINK":
+        return None, (
+            "uses the `pk IN (SELECT … LIMIT $1)` form, which plans a full scan of the table"
+            f" on Postgres: use the range form {_PAGED}"
+        )
+    pk: str | None = None
+    cursor = False
+    group: str | None = None
+    page: Any = None
+    for c in _conds(w):
+        op = _op(c)
+        if op is None:
+            return None, f"has a condition outside the paged form {_PAGED}"
+        name, left, right = op
+        col = _col(left)
+        if name == ">" and col is not None and _param(right) == 2 and not cursor:
+            cursor, pk = True, pk or col
+            if pk != col:
+                return None, f"pages by {col} and {pk}"
+        elif name == "<=" and col is not None and isinstance(right, pg.SubLink) and page is None:
+            if _name(right.subLinkType) != "EXPR_SUBLINK":
+                return None, f"is not the paged form {_PAGED}"
+            page, pk = right.subselect, pk or col
+            if pk != col:
+                return None, f"pages by {col} and {pk}"
+        elif name == "=" and col is not None and _param(right) == 3 and group is None:
+            group = col
+        else:
+            return None, f"has a condition outside the paged form {_PAGED}"
+    if not cursor or pk is None:
+        return None, "has no keyset cursor (pk > $2): each batch would rescan deleted rows"
+    if page is None:
+        return None, f"has no page bound (pk <= the page's last key): {_PAGED}"
+    # the page's last key: SELECT pk FROM (<page>) alias ORDER BY pk DESC LIMIT 1
+    targets = page.targetList or ()
+    from_ = page.fromClause or ()
+    sort = page.sortClause or ()
+    lim = page.limitCount
+    one = isinstance(lim, pg.A_Const) and getattr(lim.val, "ival", None) == 1
+    if (
+        len(targets) != 1
+        or _col(targets[0].val) != pk
+        or len(from_) != 1
+        or not isinstance(from_[0], pg.RangeSubselect)
+        or page.whereClause is not None
+        or len(sort) != 1
+        or _col(sort[0].node) != pk
+        or _name(sort[0].sortby_dir) != "SORTBY_DESC"
+        or not one
+    ):
+        return None, f"does not bound the batch by the page's last key: {_PAGED}"
+    inner_pk, inner_group, why = _page_select(from_[0].subquery, table)
+    if why:
+        return None, why
+    if inner_pk != pk:
+        return None, f"pages by {inner_pk} inside and {pk} outside"
+    if inner_group != group:
+        return None, "selects its group ($3) in the page and the delete differently"
+    rc = getattr(d, "returningClause", None)
+    ret = (rc.exprs if rc is not None else getattr(d, "returningList", None)) or ()
+    if len(ret) != 1 or _col(ret[0].val) != pk:
+        return None, f"does not return {pk} alone"
+    return Paged(table, pk, group), ""
+
+
+def data_checks(trusted: dict[str, Any], sts: dict[str, Statement]) -> list[str]:
+    """README §6.1 checks 1 and 2, which need no database: ``owns`` is covered once and
+    written, and every delete is the paged form with the inventory scope, one table each,
+    covering the category's tables."""
+    cats = data_categories(trusted)
+    out: list[str] = []
+    owns = [str(x) for x in trusted.get("owns") or ()]
+    write = set((trusted.get("db") or {}).get("write") or ())
+    for t in owns:
+        n = sum(t in (c.get("tables") or ()) for c in cats)
+        if n != 1:
+            out.append(f"[trusted] owns {t}: in {n} data categories, not exactly one")
+        if t not in write:
+            out.append(f"[trusted] owns {t}, which is not in db.write")
+    for c in cats:
+        cid = c.get("id")
+        tables = [str(x) for x in c.get("tables") or ()]
+        for t in tables:
+            if t not in owns:
+                out.append(f"data {cid}: table {t} is not in [trusted] owns")
+        covered: set[str] = set()
+        for n in _deletes(c):
+            st = sts.get(n)
+            if st is None:
+                out.append(f"data {cid}: no statement {n} in queries/")
+                continue
+            if st.mode != "write" or st.scope != INVENTORY or st.also:
+                out.append(f"data {cid}: {n} is not a write with the scope inventory alone")
+            if len(st.writes) != 1 or st.writes[0] not in tables:
+                out.append(f"data {cid}: {n} writes {st.writes}, not one of {tables}")
+            p, why = paged(key(st.text))
+            if p is None:
+                out.append(f"data {cid}: {n} {why}")
+                continue
+            if p.table not in tables:
+                out.append(f"data {cid}: {n} deletes from {p.table}, outside the category")
+            covered.add(p.table)
+            if n.endswith("_group") and p.group is None:
+                out.append(f"data {cid}: {n} selects no group ($3)")
+            if not n.endswith("_group") and p.group is not None:
+                out.append(f"data {cid}: {n} selects a group; the ungrouped delete takes none")
+        for t in sorted(set(tables) - covered):
+            out.append(f"data {cid}: no delete statement covers {t}")
+        for k in ("count", "examples", "groups"):
+            n = c.get(k)
+            if n and (sts.get(str(n)) is None or sts[str(n)].mode != "read"):
+                out.append(f"data {cid}: {k} {n} is not a read in queries/")
+    return out
+
+
+@dataclass(frozen=True)
+class ForeignKey:
+    table: str
+    ref: str
+    #: cascade, set null, set default, restrict or no action
+    on_delete: str
+
+
+@dataclass
+class Schema:
+    """What the data checks read of a migrated database's catalog."""
+
+    dialect: str
+    primary_keys: dict[str, tuple[str, ...]]
+    foreign_keys: list[ForeignKey]
+    #: table -> the column lists of its full (not partial) indexes, the primary key's too
+    indexes: dict[str, list[tuple[str, ...]]]
+
+
+def data_db_checks(trusted: dict[str, Any], sts: dict[str, Statement], schema: Schema) -> list[str]:
+    """README §6.1 checks 3 to 5 against a migrated database: the cascade walk, the index
+    behind each delete, and leaf tables first."""
+    out: list[str] = []
+    for c in data_categories(trusted):
+        cid = c.get("id")
+        tables = {str(x) for x in c.get("tables") or ()}
+        for fk in schema.foreign_keys:
+            if fk.ref in tables and fk.on_delete in _WRITING_FK and fk.table not in tables:
+                out.append(
+                    f"data {cid}: {fk.table} references {fk.ref} ON DELETE"
+                    f" {fk.on_delete.upper()} and is outside the category"
+                )
+        order: list[str] = []
+        for n in _deletes(c):
+            st = sts.get(n)
+            p = paged(key(st.text))[0] if st is not None else None
+            if p is None:
+                continue  # data_checks reports it
+            if not n.endswith("_group"):
+                order.append(p.table)
+            pk = schema.primary_keys.get(p.table)
+            if pk is None:
+                out.append(f"data {cid}: {n}: no table {p.table} in the database")
+                continue
+            if pk != (p.key,):
+                out.append(f"data {cid}: {n} pages by {p.key}, not {p.table}'s primary key {pk}")
+                continue
+            served = any(ix[:2] == (p.group, p.key) for ix in schema.indexes.get(p.table, ()))
+            if p.group is not None and p.group != p.key and not served:
+                out.append(
+                    f"data {cid}: {n}: no index on {p.table} ({p.group}, {p.key}) serves"
+                    " the grouped delete"
+                )
+        pos = {t: i for i, t in enumerate(order)}
+        for fk in schema.foreign_keys:
+            if fk.table == fk.ref or fk.table not in pos or fk.ref not in pos:
+                continue
+            if pos[fk.table] > pos[fk.ref]:
+                out.append(
+                    f"data {cid}: delete deletes {fk.ref} before {fk.table}, which references"
+                    " it: leaf tables go first"
+                )
+    return out
+
+
+_PG_ON_DELETE = {
+    "a": "no action",
+    "r": "restrict",
+    "c": "cascade",
+    "n": "set null",
+    "d": "set default",
+}
+
+
+async def pg_schema(conn: Any) -> Schema:
+    """The catalog of a Postgres database's public schema (an asyncpg connection)."""
+    pks: dict[str, tuple[str, ...]] = {}
+    indexes: dict[str, list[tuple[str, ...]]] = {}
+    for r in await conn.fetch(
+        "SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace"
+        " WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p')"
+    ):
+        pks[r["relname"]] = ()
+    rows = await conn.fetch(
+        "SELECT c.relname AS t, i.indisprimary AS pk,"
+        " array_agg(coalesce(a.attname::text, '') ORDER BY k.ord) AS cols"
+        " FROM pg_index i JOIN pg_class c ON c.oid = i.indrelid"
+        " JOIN pg_namespace n ON n.oid = c.relnamespace AND n.nspname = 'public'"
+        " CROSS JOIN LATERAL unnest(i.indkey::int2[]) WITH ORDINALITY AS k(attnum, ord)"
+        " LEFT JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum = k.attnum"
+        " WHERE i.indpred IS NULL AND i.indisvalid"
+        " GROUP BY i.indexrelid, c.relname, i.indisprimary"
+    )
+    for r in rows:
+        cols = [str(x) for x in r["cols"]]
+        # an expression column ends what the index is ordered by
+        cols = cols[: cols.index("")] if "" in cols else cols
+        indexes.setdefault(r["t"], []).append(tuple(cols))
+        if r["pk"]:
+            pks[r["t"]] = tuple(cols)
+    fks = [
+        ForeignKey(r["t"], r["ref"], _PG_ON_DELETE.get(r["del"], r["del"]))
+        for r in await conn.fetch(
+            "SELECT cl.relname AS t, rf.relname AS ref, con.confdeltype::text AS del"
+            " FROM pg_constraint con JOIN pg_class cl ON cl.oid = con.conrelid"
+            " JOIN pg_class rf ON rf.oid = con.confrelid"
+            " JOIN pg_namespace n ON n.oid = cl.relnamespace AND n.nspname = 'public'"
+            " WHERE con.contype = 'f'"
+        )
+    ]
+    return Schema("postgres", pks, fks, indexes)
+
+
+def sqlite_schema(conn: Any) -> Schema:
+    """The catalog of a SQLite database (a sqlite3 connection)."""
+    pks: dict[str, tuple[str, ...]] = {}
+    indexes: dict[str, list[tuple[str, ...]]] = {}
+    fks: list[ForeignKey] = []
+    names = [
+        str(r[0])
+        for r in conn.execute(
+            "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'"
+        )
+    ]
+    for t in names:
+        info = conn.execute("SELECT name, pk FROM pragma_table_info(?)", (t,)).fetchall()
+        pk = tuple(str(r[0]) for r in sorted((r for r in info if r[1]), key=lambda r: r[1]))
+        pks[t] = pk
+        if pk:
+            indexes.setdefault(t, []).append(pk)
+        for name, partial in conn.execute(
+            "SELECT name, partial FROM pragma_index_list(?)", (t,)
+        ).fetchall():
+            if partial:
+                continue
+            cols = conn.execute(
+                "SELECT name FROM pragma_index_info(?) ORDER BY seqno", (name,)
+            ).fetchall()
+            indexes.setdefault(t, []).append(tuple(str(x[0]) for x in cols))
+        for ref, on_delete in conn.execute(
+            'SELECT "table", on_delete FROM pragma_foreign_key_list(?)', (t,)
+        ).fetchall():
+            fks.append(ForeignKey(t, str(ref), str(on_delete).lower()))
+    return Schema("sqlite", pks, fks, indexes)
+
+
+def _migrations() -> Any:
+    """pipeline/tests/engine/migrate.py: the migrations as the tests apply them."""
+    sys.path.insert(0, str(ROOT / "pipeline"))
+    from tests.engine import migrate
+
+    return migrate
+
+
+def migrated_sqlite() -> Schema:
+    """A temporary SQLite database with every migration's twin, read."""
+    import sqlite3
+    import tempfile
+
+    with tempfile.TemporaryDirectory() as d:
+        conn = sqlite3.connect(Path(d) / "check.db")
+        try:
+            _migrations().apply_sqlite(conn)
+            return sqlite_schema(conn)
+        finally:
+            conn.close()
+
+
+def migrated_postgres(url: str) -> Schema:
+    """A scratch database on the server at ``url``, migrated, read and dropped."""
+    import asyncio
+    import uuid
+
+    import asyncpg  # type: ignore[import-untyped]  # no stubs ship with asyncpg
+
+    name = "maktaba_stbuild_" + uuid.uuid4().hex[:8]
+    head, _, query = url.partition("?")
+    base = head.rpartition("/")[0]
+
+    async def run() -> Schema:
+        admin = await asyncpg.connect(url)
+        await admin.execute(f'CREATE DATABASE "{name}"')
+        try:
+            conn = await asyncpg.connect(f"{base}/{name}" + (f"?{query}" if query else ""))
+            try:
+                await _migrations().apply_postgres(conn)
+                return await pg_schema(conn)
+            finally:
+                await conn.close()
+        finally:
+            await admin.execute(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)')
+            await admin.close()
+
+    return asyncio.run(run())
+
+
 # --- sync and check -------------------------------------------------------------------
 
 
@@ -567,16 +1078,19 @@ def sync(plugin: Path) -> list[str]:
     sts, problems = wanted(plugin)
     q = plugin / "queries"
     q.mkdir(exist_ok=True)
-    keep = {f"{st.name}.sql" for st in sts}
+    # the data categories' statements have no call site: written by hand, kept
+    declared = data_statement_names(manifest_trusted(plugin))
+    keep = {f"{st.name}.sql" for st in sts} | {f"{n}.sql" for n in declared}
     for f in q.glob("*.sql"):
         if f.name not in keep:
             f.unlink()
     for st in sts:
         (q / f"{st.name}.sql").write_text(render_file(st), encoding="utf-8")
-    return problems + check_tables(plugin, sts)
+    kept = [st for st in _existing(plugin).values() if st.name in declared]
+    return problems + check_tables(plugin, sts + kept)
 
 
-def check(plugin: Path) -> list[str]:
+def check(plugin: Path, schemas: Sequence[Schema] = ()) -> list[str]:
     try:
         sts, problems = wanted(plugin)
         have = _existing(plugin)
@@ -596,8 +1110,16 @@ def check(plugin: Path) -> list[str]:
                 f" {render_scope(st.checks)} (run sync)"
             )
     wanted_names = {st.name for st in sts}
+    trusted = manifest_trusted(plugin)
+    declared = data_statement_names(trusted)
     for n in sorted(set(names) - wanted_names):
-        problems.append(f"queries/{n}.sql: no code runs it (run sync)")
+        if n in declared:
+            problems += [f"queries/{n}.sql: {p}" for p in declared_header(names[n])]
+        else:
+            problems.append(f"queries/{n}.sql: no code runs it (run sync)")
+    problems += data_checks(trusted, names)
+    for schema in schemas:
+        problems += [f"[{schema.dialect}] {p}" for p in data_db_checks(trusted, names, schema)]
     return problems + check_tables(plugin, list(have.values()))
 
 
@@ -607,14 +1129,33 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("plugin", nargs="?", help="a folder name under plugins/first-party")
     ap.add_argument("--all", action="store_true")
     ap.add_argument("--dir", help="a plugin folder outside plugins/first-party (the tests' toy)")
+    ap.add_argument(
+        "--db",
+        action="append",
+        choices=["sqlite", "postgres"],
+        default=[],
+        help="check the data categories against a migrated database too (README §6.1):"
+        " sqlite, a temporary file; postgres, a scratch database on MAKTABA_TEST_PG_URL",
+    )
     args = ap.parse_args(argv)
+    schemas: list[Schema] = []
+    if args.action == "check":
+        for db in dict.fromkeys(args.db):
+            if db == "sqlite":
+                schemas.append(migrated_sqlite())
+                continue
+            url = os.environ.get("MAKTABA_TEST_PG_URL", "")
+            if not url:
+                print("--db postgres: MAKTABA_TEST_PG_URL is not set", file=sys.stderr)  # noqa: T201
+                return 2
+            schemas.append(migrated_postgres(url))
     if args.dir:
         dirs = [Path(args.dir).resolve()]
     else:
         dirs = plugin_dirs() if args.all or not args.plugin else [FIRST_PARTY / args.plugin]
     failed = False
     for d in dirs:
-        problems = sync(d) if args.action == "sync" else check(d)
+        problems = sync(d) if args.action == "sync" else check(d, schemas)
         for p in problems:
             print(f"{d.name}: {p}", file=sys.stderr)  # noqa: T201
         failed |= bool(problems)

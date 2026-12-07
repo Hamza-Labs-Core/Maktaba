@@ -7472,6 +7472,262 @@
     "/paths/~1auth~1me/get/responses/200/content/application~1json/schema/allOf/1/properties/rights/description": {
       "en": "The rights this session may use beside `is_admin`: every right for an admin, the user's own on a sign-in of their own, none through Maktaba Cloud. An app shows the review entry for `review`, and reads this again on the `user.rights` event of `/ws/home`.",
       "ar": "الحقوق التي تستطيع هذه الجلسة استعمالها إلى جانب `is_admin`: كل الحقوق للمسؤول، وحقوق المستخدم نفسه في تسجيل دخول خاص به، ولا شيء عبر مكتبة السحابية. ويعرض التطبيق مدخل المراجعة عند `review`، ويقرأ هذا من جديد عند الحدث `user.rights` على `/ws/home`."
+    },
+    "/paths/~1plugins~1{id}~1data/get/summary": {
+      "en": "Show a plugin's data",
+      "ar": "عرض بيانات إضافة"
+    },
+    "/paths/~1plugins~1{id}~1data/get/description": {
+      "en": "Admins only. What the plugin keeps, per category: its tables with their estimated rows and size (about, never counted on demand), up to 5 examples and its groups, and its action records. Works with the plugin on, off or removed.",
+      "ar": "للمسؤولين فقط. ما تحفظه الإضافة، لكل فئة: جداولها مع تقدير صفوفها وحجمها (نحو، لا تُعدّ عند الطلب)، وحتى 5 أمثلة، ومجموعاتها، وسجلّات أفعالها. تعمل والإضافة مشغّلة أو متوقفة أو مُزالة."
+    },
+    "/paths/~1plugins~1{id}~1data/get/parameters/0/description": {
+      "en": "The plugin's id, such as `tv.maktaba.review`.",
+      "ar": "معرّف الإضافة، مثل `tv.maktaba.review`."
+    },
+    "/paths/~1plugins~1{id}~1data/get/parameters/1/description": {
+      "en": "The language of the words.",
+      "ar": "لغة الكلمات."
+    },
+    "/paths/~1plugins~1{id}~1data/get/responses/200/description": {
+      "en": "The plugin's data.",
+      "ar": "بيانات الإضافة."
+    },
+    "/paths/~1plugins~1{id}~1data/get/responses/200/content/application~1json/schema/properties/label/description": {
+      "en": "The plugin's name.",
+      "ar": "اسم الإضافة."
+    },
+    "/paths/~1plugins~1{id}~1data/get/responses/200/content/application~1json/schema/properties/state/description": {
+      "en": "Whether the plugin is on, off or removed: the page works in all three.",
+      "ar": "هل الإضافة مشغّلة أم متوقفة أم مُزالة: تعمل الصفحة في الحالات الثلاث."
+    },
+    "/paths/~1plugins~1{id}~1data/get/responses/200/content/application~1json/schema/properties/categories/description": {
+      "en": "The plugin's declared data, one entry per category.",
+      "ar": "بيانات الإضافة المعلنة، مدخل لكل فئة."
+    },
+    "/paths/~1plugins~1{id}~1data/get/responses/200/content/application~1json/schema/properties/categories/items/properties/what/description": {
+      "en": "What this data is, in one sentence.",
+      "ar": "ما هذه البيانات، في جملة واحدة."
+    },
+    "/paths/~1plugins~1{id}~1data/get/responses/200/content/application~1json/schema/properties/categories/items/properties/on_delete/description": {
+      "en": "What deleting it changes.",
+      "ar": "ما يغيّره حذفها."
+    },
+    "/paths/~1plugins~1{id}~1data/get/responses/200/content/application~1json/schema/properties/categories/items/properties/rows_about/description": {
+      "en": "An estimate (shown as about), never counted on demand; null when unknown.",
+      "ar": "تقدير (يُعرض على أنه «نحو»)، لا يُعدّ عند الطلب؛ وهو null إن لم يُعرف."
+    },
+    "/paths/~1plugins~1{id}~1data/get/responses/200/content/application~1json/schema/properties/categories/items/properties/bytes_about/description": {
+      "en": "An estimate (shown as about), never counted on demand; null when unknown.",
+      "ar": "تقدير (يُعرض على أنه «نحو»)، لا يُعدّ عند الطلب؛ وهو null إن لم يُعرف."
+    },
+    "/paths/~1plugins~1{id}~1data/get/responses/200/content/application~1json/schema/properties/categories/items/properties/examples_complete/description": {
+      "en": "False when the examples could not all be read within 5 seconds.",
+      "ar": "خطأ إن تعذّرت قراءة كل الأمثلة خلال 5 ثوانٍ."
+    },
+    "/paths/~1plugins~1{id}~1data/get/responses/200/content/application~1json/schema/properties/categories/items/properties/batch/description": {
+      "en": "Rows deleted per transaction.",
+      "ar": "الصفوف المحذوفة في كل معاملة."
+    },
+    "/paths/~1plugins~1{id}~1data/get/responses/200/content/application~1json/schema/properties/builtin/description": {
+      "en": "The categories every plugin has: its action records.",
+      "ar": "الفئات التي لكل إضافة: سجلّات أفعالها."
+    },
+    "/paths/~1plugins~1{id}~1data/get/responses/403/description": {
+      "en": "Only an admin can do this.",
+      "ar": "لا يستطيع هذا إلا المسؤول."
+    },
+    "/paths/~1plugins~1{id}~1data/get/responses/404/description": {
+      "en": "`plugin_action_unknown`: no such plugin or deletion.",
+      "ar": "`plugin_action_unknown`: لا إضافة ولا حذف بهذا المعرّف."
+    },
+    "/paths/~1plugins~1{id}~1data~1deletions/post/summary": {
+      "en": "Count data before deleting it",
+      "ar": "عدّ البيانات قبل حذفها"
+    },
+    "/paths/~1plugins~1{id}~1data~1deletions/post/description": {
+      "en": "Admins only. Starts a deletion as a preview: the queue counts each item exactly, per table (every table a cascade reaches included), and the deletion becomes `previewed`. Nothing is deleted until it is confirmed. Writes one audit row (`plugin.data_delete.requested`).",
+      "ar": "للمسؤولين فقط. يبدأ الحذف معاينةً: يعدّ الطابور كل عنصر بدقة، لكل جدول (ومنها كل جدول يبلغه الحذف المتتالي)، فيصير الحذف `previewed`. ولا يُحذف شيء حتى يُؤكَّد. ويكتب صفًّا واحدًا في سجل التدقيق (`plugin.data_delete.requested`)."
+    },
+    "/paths/~1plugins~1{id}~1data~1deletions/post/parameters/0/description": {
+      "en": "The plugin's id, such as `tv.maktaba.review`.",
+      "ar": "معرّف الإضافة، مثل `tv.maktaba.review`."
+    },
+    "/paths/~1plugins~1{id}~1data~1deletions/post/requestBody/content/application~1json/schema/properties/items/description": {
+      "en": "The categories, or groups of a category, to count.",
+      "ar": "الفئات، أو مجموعات فئة، المراد عدّها."
+    },
+    "/paths/~1plugins~1{id}~1data~1deletions/post/responses/202/description": {
+      "en": "The count is queued.",
+      "ar": "العدّ في الطابور."
+    },
+    "/paths/~1plugins~1{id}~1data~1deletions/post/responses/403/description": {
+      "en": "Only an admin can do this.",
+      "ar": "لا يستطيع هذا إلا المسؤول."
+    },
+    "/paths/~1plugins~1{id}~1data~1deletions/post/responses/404/description": {
+      "en": "`plugin_action_unknown`: no such plugin or deletion.",
+      "ar": "`plugin_action_unknown`: لا إضافة ولا حذف بهذا المعرّف."
+    },
+    "/paths/~1plugins~1{id}~1data~1deletions/post/responses/422/description": {
+      "en": "`plugin_action_invalid`: no items, an unknown category, or a group the category does not have.",
+      "ar": "`plugin_action_invalid`: لا عناصر، أو فئة مجهولة، أو مجموعة ليست للفئة."
+    },
+    "/paths/~1plugins~1{id}~1data~1deletions/get/summary": {
+      "en": "List a plugin's data deletions",
+      "ar": "عرض عمليات حذف بيانات إضافة"
+    },
+    "/paths/~1plugins~1{id}~1data~1deletions/get/description": {
+      "en": "Admins only. The plugin's deletions, newest first (50), with their progress.",
+      "ar": "للمسؤولين فقط. عمليات حذف بيانات الإضافة، الأحدث أولًا (50)، مع تقدّمها."
+    },
+    "/paths/~1plugins~1{id}~1data~1deletions/get/parameters/0/description": {
+      "en": "The plugin's id, such as `tv.maktaba.review`.",
+      "ar": "معرّف الإضافة، مثل `tv.maktaba.review`."
+    },
+    "/paths/~1plugins~1{id}~1data~1deletions/get/responses/200/description": {
+      "en": "The deletions.",
+      "ar": "عمليات الحذف."
+    },
+    "/paths/~1plugins~1{id}~1data~1deletions/get/responses/403/description": {
+      "en": "Only an admin can do this.",
+      "ar": "لا يستطيع هذا إلا المسؤول."
+    },
+    "/paths/~1plugins~1{id}~1data~1deletions/get/responses/404/description": {
+      "en": "`plugin_action_unknown`: no such plugin or deletion.",
+      "ar": "`plugin_action_unknown`: لا إضافة ولا حذف بهذا المعرّف."
+    },
+    "/paths/~1plugins~1{id}~1data~1deletions~1{did}/get/summary": {
+      "en": "Show a data deletion",
+      "ar": "عرض حذف بيانات"
+    },
+    "/paths/~1plugins~1{id}~1data~1deletions~1{did}/get/description": {
+      "en": "Admins only. One deletion with its exact counts and progress. To the admin who asked for it, a previewed deletion answers its confirm token once; a preview older than 10 minutes becomes `expired`.",
+      "ar": "للمسؤولين فقط. حذف واحد مع أعداده الدقيقة وتقدّمه. وللمسؤول الذي طلبه، يجيب الحذف المُعايَن برمز تأكيده مرة واحدة؛ والمعاينة التي مضت عليها أكثر من 10 دقائق تصير `expired`."
+    },
+    "/paths/~1plugins~1{id}~1data~1deletions~1{did}/get/parameters/0/description": {
+      "en": "The plugin's id, such as `tv.maktaba.review`.",
+      "ar": "معرّف الإضافة، مثل `tv.maktaba.review`."
+    },
+    "/paths/~1plugins~1{id}~1data~1deletions~1{did}/get/parameters/1/description": {
+      "en": "The deletion's id.",
+      "ar": "معرّف الحذف."
+    },
+    "/paths/~1plugins~1{id}~1data~1deletions~1{did}/get/responses/200/description": {
+      "en": "The deletion.",
+      "ar": "الحذف."
+    },
+    "/paths/~1plugins~1{id}~1data~1deletions~1{did}/get/responses/403/description": {
+      "en": "Only an admin can do this.",
+      "ar": "لا يستطيع هذا إلا المسؤول."
+    },
+    "/paths/~1plugins~1{id}~1data~1deletions~1{did}/get/responses/404/description": {
+      "en": "`plugin_action_unknown`: no such plugin or deletion.",
+      "ar": "`plugin_action_unknown`: لا إضافة ولا حذف بهذا المعرّف."
+    },
+    "/paths/~1plugins~1{id}~1data~1deletions~1{did}~1confirm/post/summary": {
+      "en": "Confirm a data deletion",
+      "ar": "تأكيد حذف بيانات"
+    },
+    "/paths/~1plugins~1{id}~1data~1deletions~1{did}~1confirm/post/description": {
+      "en": "Admins only. With the preview's token, within 10 minutes of the count, queues the deletion: the queue deletes it in batches, leaf tables first, and writes one audit row when it ends (`plugin.data_delete.finished`), which cannot be deleted.",
+      "ar": "للمسؤولين فقط. برمز المعاينة، وخلال 10 دقائق من العدّ، يضع الحذف في الطابور: فيحذفه الطابور على دفعات، الجداول الفرعية أولًا، ويكتب صفًّا واحدًا في سجل التدقيق حين ينتهي (`plugin.data_delete.finished`)، ولا يمكن حذف هذا الصف."
+    },
+    "/paths/~1plugins~1{id}~1data~1deletions~1{did}~1confirm/post/parameters/0/description": {
+      "en": "The plugin's id, such as `tv.maktaba.review`.",
+      "ar": "معرّف الإضافة، مثل `tv.maktaba.review`."
+    },
+    "/paths/~1plugins~1{id}~1data~1deletions~1{did}~1confirm/post/parameters/1/description": {
+      "en": "The deletion's id.",
+      "ar": "معرّف الحذف."
+    },
+    "/paths/~1plugins~1{id}~1data~1deletions~1{did}~1confirm/post/responses/200/description": {
+      "en": "The deletion.",
+      "ar": "الحذف."
+    },
+    "/paths/~1plugins~1{id}~1data~1deletions~1{did}~1confirm/post/responses/403/description": {
+      "en": "Only an admin can do this.",
+      "ar": "لا يستطيع هذا إلا المسؤول."
+    },
+    "/paths/~1plugins~1{id}~1data~1deletions~1{did}~1confirm/post/responses/404/description": {
+      "en": "`plugin_action_unknown`: no such plugin or deletion.",
+      "ar": "`plugin_action_unknown`: لا إضافة ولا حذف بهذا المعرّف."
+    },
+    "/paths/~1plugins~1{id}~1data~1deletions~1{did}~1confirm/post/responses/409/description": {
+      "en": "`plugin_delete_token`: a wrong or used token, a count older than 10 minutes (the deletion becomes `expired`), or a deletion not waiting for its confirm.",
+      "ar": "`plugin_delete_token`: رمز خاطئ أو مستعمل، أو عدّ مضت عليه أكثر من 10 دقائق (فيصير الحذف `expired`)، أو حذف لا ينتظر تأكيده."
+    },
+    "/paths/~1plugins~1{id}~1data~1deletions~1{did}~1confirm/post/responses/422/description": {
+      "en": "`plugin_action_invalid`: no token.",
+      "ar": "`plugin_action_invalid`: لا رمز."
+    },
+    "/paths/~1plugins~1{id}~1data~1deletions~1{did}~1cancel/post/summary": {
+      "en": "Cancel a data deletion",
+      "ar": "إلغاء حذف بيانات"
+    },
+    "/paths/~1plugins~1{id}~1data~1deletions~1{did}~1cancel/post/description": {
+      "en": "Admins only. Stops a deletion: one that runs stops after its current batch, and what it already deleted stays deleted; the record says how much.",
+      "ar": "للمسؤولين فقط. يوقف الحذف: فالحذف الجاري يتوقف بعد دفعته الحالية، وما حذفه يبقى محذوفًا؛ ويقول السجل كم حذف."
+    },
+    "/paths/~1plugins~1{id}~1data~1deletions~1{did}~1cancel/post/parameters/0/description": {
+      "en": "The plugin's id, such as `tv.maktaba.review`.",
+      "ar": "معرّف الإضافة، مثل `tv.maktaba.review`."
+    },
+    "/paths/~1plugins~1{id}~1data~1deletions~1{did}~1cancel/post/parameters/1/description": {
+      "en": "The deletion's id.",
+      "ar": "معرّف الحذف."
+    },
+    "/paths/~1plugins~1{id}~1data~1deletions~1{did}~1cancel/post/responses/200/description": {
+      "en": "The deletion.",
+      "ar": "الحذف."
+    },
+    "/paths/~1plugins~1{id}~1data~1deletions~1{did}~1cancel/post/responses/403/description": {
+      "en": "Only an admin can do this.",
+      "ar": "لا يستطيع هذا إلا المسؤول."
+    },
+    "/paths/~1plugins~1{id}~1data~1deletions~1{did}~1cancel/post/responses/404/description": {
+      "en": "`plugin_action_unknown`: no such plugin or deletion.",
+      "ar": "`plugin_action_unknown`: لا إضافة ولا حذف بهذا المعرّف."
+    },
+    "/paths/~1plugins~1{id}~1data~1deletions~1{did}~1cancel/post/responses/409/description": {
+      "en": "`plugin_delete_finished`: the deletion has already ended.",
+      "ar": "`plugin_delete_finished`: انتهى الحذف من قبل."
+    },
+    "/components/schemas/PluginDataDeletion/properties/plugin/description": {
+      "en": "The plugin's id.",
+      "ar": "معرّف الإضافة."
+    },
+    "/components/schemas/PluginDataDeletion/properties/state/description": {
+      "en": "`counting` until the exact count is done, `previewed` while it waits for its confirm (10 minutes), `queued` and `running` while it deletes, then `done`, `failed`, `cancelled` or `expired`.",
+      "ar": "`counting` حتى ينتهي العدّ الدقيق، و`previewed` ما دام ينتظر تأكيده (10 دقائق)، و`queued` و`running` ما دام يحذف، ثم `done` أو `failed` أو `cancelled` أو `expired`."
+    },
+    "/components/schemas/PluginDataDeletion/properties/items/description": {
+      "en": "What it deletes: categories, or one group of a category; `action_records` is the plugin's action records.",
+      "ar": "ما يحذفه: فئات، أو مجموعة واحدة من فئة؛ و`action_records` سجلّات أفعال الإضافة."
+    },
+    "/components/schemas/PluginDataDeletion/properties/counted/description": {
+      "en": "The exact rows per item (`category` or `category:group`) and table, from the preview; null until it is counted.",
+      "ar": "عدد الصفوف الدقيق لكل عنصر (`category` أو `category:group`) ولكل جدول، من المعاينة؛ وهو null حتى يُعدّ."
+    },
+    "/components/schemas/PluginDataDeletion/properties/deleted/description": {
+      "en": "The rows deleted so far, per item and table: already deleted rows stay deleted when a deletion stops.",
+      "ar": "الصفوف المحذوفة حتى الآن، لكل عنصر ولكل جدول: وما حُذف يبقى محذوفًا إذا توقّف الحذف."
+    },
+    "/components/schemas/PluginDataDeletion/properties/cursor/description": {
+      "en": "Where a restart resumes: the item, the table and the last key deleted.",
+      "ar": "حيث يستأنف الحذف بعد إعادة التشغيل: العنصر والجدول وآخر مفتاح حُذف."
+    },
+    "/components/schemas/PluginDataDeletion/properties/error/description": {
+      "en": "Why it failed, such as `plugin_role_unusable`: the plugin's own database role cannot be used on this machine, so nothing was deleted with wider rights.",
+      "ar": "سبب الفشل، مثل `plugin_role_unusable`: لا يمكن استعمال دور الإضافة في قاعدة البيانات على هذا الجهاز، فلم يُحذف شيء بصلاحيات أوسع."
+    },
+    "/components/schemas/PluginDataDeletion/properties/waiting/description": {
+      "en": "True when another deletion runs first: they run one at a time, oldest first.",
+      "ar": "صحيح إن كان حذف آخر يجري أولًا: فهي تجري واحدًا بعد واحد، الأقدم أولًا."
+    },
+    "/components/schemas/PluginDataDeletion/properties/token/description": {
+      "en": "The confirm token, given once to the admin who asked for the deletion, when it is previewed. Good for 10 minutes after the count.",
+      "ar": "رمز التأكيد، يُعطى مرة واحدة للمسؤول الذي طلب الحذف حين تنتهي معاينته. وهو صالح 10 دقائق بعد العدّ."
     }
   }
 }

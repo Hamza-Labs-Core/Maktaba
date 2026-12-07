@@ -209,6 +209,10 @@ The main machine converts the stored paths of your media to share paths every ma
 
 When an admin turns a component (for example Transcription) on again, the main machine queues the work its steps missed while it was off: one job, at a low priority, that shows its progress. Work already done or already queued is not queued twice.
 
+### Delete plugin data {#plugin-data-delete}
+
+Counts and deletes the data a plugin keeps, as an admin chose it on the plugin's Data page (Settings → Plugins → a plugin → Data). It first counts the exact rows; nothing is deleted until the admin confirms. Then it deletes in small batches, the rows other rows point to last, and stores where it is after every batch, so a restart goes on from there. A deletion can be cancelled between batches; what was already deleted stays deleted. Deletions run one at a time on the main machine, the next one waits. It uses only the plugin's own database rights, and when this machine cannot give it those, it stops instead of using wider ones. Each finished deletion leaves one record of what was deleted, by whom and when.
+
 ### Access check {#access-check}
 
 Tests whether a worker can read a video's file: it opens the file and reads its first 64 KiB, within **Check waits (seconds)**. If the file reads, every step that failed for that video is queued again. It runs only when an admin asks for it, is tried once, and never fails: what it found is its result. See [No permission to read the file](/help/failures#permission-denied).

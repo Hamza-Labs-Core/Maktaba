@@ -4306,7 +4306,10 @@
         "entity-audit_log",
         "ep-get-settings",
         "ep-put-settings",
-        "ep-get-plugins"
+        "ep-get-plugins",
+        "ep-get-plugins-id-data",
+        "ep-post-plugins-id-data-deletions",
+        "ep-get-plugins-id-data-deletions"
       ],
       "files": {
         "story": "specs/epics/62-review-plugin/story-62-05-data-inventory.md",
@@ -4316,7 +4319,10 @@
       "api_endpoints": [
         "GET /settings",
         "PUT /settings",
-        "GET /plugins"
+        "GET /plugins",
+        "GET /plugins/{id}/data",
+        "POST /plugins/{id}/data/deletions",
+        "GET /plugins/{id}/data/deletions"
       ],
       "db_tables": [
         "audit_log"

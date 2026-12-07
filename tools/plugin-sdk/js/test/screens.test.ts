@@ -76,6 +76,23 @@ test("trusted refusals", () => {
   }
 });
 
+test("a data delete takes the range form only (story 62.05)", () => {
+  assert.equal(codes(VALID).size, 0);
+  const name = "queries/review.data_word_flags_delete.sql";
+  const header = (files(name) as Buffer).toString("utf8").split("\n").slice(0, 4).join("\n");
+  // the IN form plans a full scan on Postgres 17
+  const inForm = `${header}\nDELETE FROM word_flags WHERE id IN (\n  SELECT id FROM word_flags WHERE id > $2 ORDER BY id LIMIT $1)\nRETURNING id\n`;
+  const swapped = (p: string) => (p === name ? Buffer.from(inForm) : files(p));
+  let got = new Set<string>();
+  try {
+    validate(VALID, swapped, { trusted: true });
+  } catch (e) {
+    if (!(e instanceof ManifestInvalid)) throw e;
+    got = new Set(e.errors.map((x) => x.code));
+  }
+  assert.ok(got.has(CODES.badData), `want ${CODES.badData}, got ${[...got]}`);
+});
+
 const ctx = {
   actions: new Set(["a.list", "a.run", "a.clip"]),
   screens: new Set(["home"]),

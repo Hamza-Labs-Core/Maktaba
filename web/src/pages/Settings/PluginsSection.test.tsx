@@ -334,6 +334,25 @@ describe("Settings → Plugins", () => {
     expect(get).not.toHaveBeenCalled();
   });
 
+  it("62.05: the plugin's page links to its data, and /<id>/data opens the data page", async () => {
+    const d = detail();
+    routes(d);
+    const inner = get.getMockImplementation()!;
+    get.mockImplementation(async (path: string) => {
+      if (path.startsWith(`/api/plugins/${d.id}/data/deletions`)) return { deletions: [] };
+      if (path.startsWith(`/api/plugins/${d.id}/data`))
+        return { plugin: d.id, state: "enabled", label: "Tagger", categories: [], builtin: [] };
+      return inner(path);
+    });
+    open(`/settings/plugins/${d.id}`);
+    const link = await screen.findByRole("link", { name: EN["plugins.data.link"] });
+    expect(link).toHaveAttribute("href", `/settings/plugins/${d.id}/data`);
+    const user = userEvent.setup();
+    await user.click(link);
+    expect(await screen.findByRole("heading", { level: 2 })).toHaveTextContent("Tagger");
+    expect(get).toHaveBeenCalledWith(expect.stringMatching(`^/api/plugins/${d.id}/data\\?lang=`));
+  });
+
   it("54.10: an unreviewed file asks for the plugin's name, then installs with it", async () => {
     routes();
     upload

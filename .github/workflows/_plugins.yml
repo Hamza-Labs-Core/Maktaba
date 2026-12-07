@@ -488,9 +488,12 @@ jobs:
         working-directory: pipeline
         run: uv run python ../tools/plugins/graph_golden.py
 
-      - name: Each plugin's statements are what its code runs (54.24 §1)
+      # with the data categories' checks (62.05, README §6.1) against the migrated SQLite
+      # twins and a scratch Postgres on this job's server: the cascade walk, the index
+      # behind each grouped delete, leaf tables first
+      - name: Each plugin's statements are what its code runs (54.24 §1, 62.05)
         working-directory: pipeline
-        run: uv run --with pglast==8.7 python ../tools/plugins/statements_build.py check --all
+        run: uv run --with pglast==8.7 python ../tools/plugins/statements_build.py check --all --db sqlite --db postgres
 
       - name: The roles migration follows the manifests (54.24 §3)
         run: python3 tools/plugins/roles.py check

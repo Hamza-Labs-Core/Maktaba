@@ -27,6 +27,7 @@ keyword_index
 link
 plan_channels
 plex_livetv
+plugin_data_delete
 probe
 promo_links
 rate_style

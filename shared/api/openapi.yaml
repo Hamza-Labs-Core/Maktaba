@@ -8338,6 +8338,461 @@ paths:
         default:
           $ref: '#/components/responses/InternalError'
       operationId: downloadPluginFile
+  /plugins/{id}/data:
+    get:
+      tags:
+      - Plugins
+      summary: Show a plugin's data
+      description: 'Admins only. What the plugin keeps, per category: its tables with their estimated rows and size (about, never counted on demand), up to 5 examples and its groups, and its action records. Works with the plugin on, off or removed.'
+      x-maktaba-role: admin
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+        description: The plugin's id, such as `tv.maktaba.review`.
+      - name: lang
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - en
+          - ar
+        description: The language of the words.
+      responses:
+        '200':
+          description: The plugin's data.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - plugin
+                - label
+                - state
+                - categories
+                - builtin
+                properties:
+                  plugin:
+                    type: string
+                  label:
+                    type: string
+                    description: The plugin's name.
+                  state:
+                    type: string
+                    enum:
+                    - enabled
+                    - 'off'
+                    - absent
+                    description: 'Whether the plugin is on, off or removed: the page works in all three.'
+                  categories:
+                    type: array
+                    description: The plugin's declared data, one entry per category.
+                    items:
+                      type: object
+                      properties:
+                        id:
+                          type: string
+                        label:
+                          type: string
+                        what:
+                          type: string
+                          description: What this data is, in one sentence.
+                        on_delete:
+                          type: string
+                          description: What deleting it changes.
+                        rows_about:
+                          type:
+                          - integer
+                          - 'null'
+                          description: An estimate (shown as about), never counted on demand; null when unknown.
+                        bytes_about:
+                          type:
+                          - integer
+                          - 'null'
+                          description: An estimate (shown as about), never counted on demand; null when unknown.
+                        tables:
+                          type: array
+                          items:
+                            type: object
+                            properties:
+                              table:
+                                type: string
+                              rows_about:
+                                type:
+                                - integer
+                                - 'null'
+                              bytes_about:
+                                type:
+                                - integer
+                                - 'null'
+                        examples:
+                          type: array
+                          items:
+                            type: object
+                            properties:
+                              title:
+                                type: string
+                              detail:
+                                type: string
+                              at:
+                                type:
+                                - string
+                                - 'null'
+                        examples_complete:
+                          type: boolean
+                          description: False when the examples could not all be read within 5 seconds.
+                        has_groups:
+                          type: boolean
+                        groups:
+                          type: array
+                          items:
+                            type: object
+                            properties:
+                              group:
+                                type: string
+                              label:
+                                type: string
+                        groups_complete:
+                          type: boolean
+                        batch:
+                          type: integer
+                          description: Rows deleted per transaction.
+                  builtin:
+                    type: array
+                    description: 'The categories every plugin has: its action records.'
+                    items:
+                      type: object
+                      properties:
+                        id:
+                          type: string
+                        rows:
+                          type: integer
+                        oldest:
+                          type:
+                          - string
+                          - 'null'
+                          format: date-time
+                        newest:
+                          type:
+                          - string
+                          - 'null'
+                          format: date-time
+        '403':
+          description: Only an admin can do this.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '404':
+          description: '`plugin_action_unknown`: no such plugin or deletion.'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        default:
+          $ref: '#/components/responses/InternalError'
+      operationId: getPluginData
+  /plugins/{id}/data/deletions:
+    post:
+      tags:
+      - Plugins
+      summary: Count data before deleting it
+      description: 'Admins only. Starts a deletion as a preview: the queue counts each item exactly, per table (every table a cascade reaches included), and the deletion becomes `previewed`. Nothing is deleted until it is confirmed. Writes one audit row (`plugin.data_delete.requested`).'
+      x-maktaba-role: admin
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+        description: The plugin's id, such as `tv.maktaba.review`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - items
+              additionalProperties: false
+              properties:
+                items:
+                  type: array
+                  minItems: 1
+                  maxItems: 20
+                  items:
+                    type: object
+                    required:
+                    - category
+                    properties:
+                      category:
+                        type: string
+                      group:
+                        type:
+                        - string
+                        - 'null'
+                  description: The categories, or groups of a category, to count.
+      responses:
+        '202':
+          description: The count is queued.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - deletion_id
+                properties:
+                  deletion_id:
+                    type: string
+                    format: uuid
+        '403':
+          description: Only an admin can do this.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '404':
+          description: '`plugin_action_unknown`: no such plugin or deletion.'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '422':
+          description: '`plugin_action_invalid`: no items, an unknown category, or a group the category does not have.'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        default:
+          $ref: '#/components/responses/InternalError'
+      operationId: requestPluginDataDeletion
+    get:
+      tags:
+      - Plugins
+      summary: List a plugin's data deletions
+      description: Admins only. The plugin's deletions, newest first (50), with their progress.
+      x-maktaba-role: admin
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+        description: The plugin's id, such as `tv.maktaba.review`.
+      responses:
+        '200':
+          description: The deletions.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - deletions
+                properties:
+                  deletions:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/PluginDataDeletion'
+        '403':
+          description: Only an admin can do this.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '404':
+          description: '`plugin_action_unknown`: no such plugin or deletion.'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        default:
+          $ref: '#/components/responses/InternalError'
+      operationId: listPluginDataDeletions
+  /plugins/{id}/data/deletions/{did}:
+    get:
+      tags:
+      - Plugins
+      summary: Show a data deletion
+      description: Admins only. One deletion with its exact counts and progress. To the admin who asked for it, a previewed deletion answers its confirm token once; a preview older than 10 minutes becomes `expired`.
+      x-maktaba-role: admin
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+        description: The plugin's id, such as `tv.maktaba.review`.
+      - name: did
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: The deletion's id.
+      responses:
+        '200':
+          description: The deletion.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PluginDataDeletion'
+        '403':
+          description: Only an admin can do this.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '404':
+          description: '`plugin_action_unknown`: no such plugin or deletion.'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        default:
+          $ref: '#/components/responses/InternalError'
+      operationId: getPluginDataDeletion
+  /plugins/{id}/data/deletions/{did}/confirm:
+    post:
+      tags:
+      - Plugins
+      summary: Confirm a data deletion
+      description: 'Admins only. With the preview''s token, within 10 minutes of the count, queues the deletion: the queue deletes it in batches, leaf tables first, and writes one audit row when it ends (`plugin.data_delete.finished`), which cannot be deleted.'
+      x-maktaba-role: admin
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+        description: The plugin's id, such as `tv.maktaba.review`.
+      - name: did
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: The deletion's id.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - token
+              properties:
+                token:
+                  type: string
+      responses:
+        '200':
+          description: The deletion.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PluginDataDeletion'
+        '403':
+          description: Only an admin can do this.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '404':
+          description: '`plugin_action_unknown`: no such plugin or deletion.'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '409':
+          description: '`plugin_delete_token`: a wrong or used token, a count older than 10 minutes (the deletion becomes `expired`), or a deletion not waiting for its confirm.'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '422':
+          description: '`plugin_action_invalid`: no token.'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        default:
+          $ref: '#/components/responses/InternalError'
+      operationId: confirmPluginDataDeletion
+  /plugins/{id}/data/deletions/{did}/cancel:
+    post:
+      tags:
+      - Plugins
+      summary: Cancel a data deletion
+      description: 'Admins only. Stops a deletion: one that runs stops after its current batch, and what it already deleted stays deleted; the record says how much.'
+      x-maktaba-role: admin
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+        description: The plugin's id, such as `tv.maktaba.review`.
+      - name: did
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: The deletion's id.
+      responses:
+        '200':
+          description: The deletion.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PluginDataDeletion'
+        '403':
+          description: Only an admin can do this.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '404':
+          description: '`plugin_action_unknown`: no such plugin or deletion.'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '409':
+          description: '`plugin_delete_finished`: the deletion has already ended.'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        default:
+          $ref: '#/components/responses/InternalError'
+      operationId: cancelPluginDataDeletion
   /system/updates:
     get:
       tags:
@@ -15503,6 +15958,106 @@ components:
           items:
             $ref: '#/components/schemas/FieldError'
           description: Present on validation failures.
+    PluginDataDeletion:
+      type: object
+      required:
+      - id
+      - plugin
+      - state
+      - items
+      - deleted
+      - requested_by
+      - requested_at
+      - waiting
+      properties:
+        id:
+          type: string
+          format: uuid
+        plugin:
+          type: string
+          description: The plugin's id.
+        state:
+          type: string
+          enum:
+          - counting
+          - previewed
+          - queued
+          - running
+          - done
+          - failed
+          - cancelled
+          - expired
+          description: '`counting` until the exact count is done, `previewed` while it waits for its confirm (10 minutes), `queued` and `running` while it deletes, then `done`, `failed`, `cancelled` or `expired`.'
+        items:
+          type: array
+          items:
+            type: object
+            required:
+            - category
+            properties:
+              category:
+                type: string
+              group:
+                type:
+                - string
+                - 'null'
+          description: 'What it deletes: categories, or one group of a category; `action_records` is the plugin''s action records.'
+        counted:
+          type:
+          - object
+          - 'null'
+          additionalProperties:
+            type: object
+            additionalProperties:
+              type: integer
+          description: The exact rows per item (`category` or `category:group`) and table, from the preview; null until it is counted.
+        deleted:
+          type:
+          - object
+          - 'null'
+          additionalProperties:
+            type: object
+            additionalProperties:
+              type: integer
+          description: 'The rows deleted so far, per item and table: already deleted rows stay deleted when a deletion stops.'
+        cursor:
+          type:
+          - object
+          - 'null'
+          additionalProperties: true
+          description: 'Where a restart resumes: the item, the table and the last key deleted.'
+        requested_by:
+          type: string
+          format: uuid
+        requested_at:
+          type: string
+          format: date-time
+        previewed_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        confirmed_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        finished_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        error:
+          type:
+          - string
+          - 'null'
+          description: 'Why it failed, such as `plugin_role_unusable`: the plugin''s own database role cannot be used on this machine, so nothing was deleted with wider rights.'
+        waiting:
+          type: boolean
+          description: 'True when another deletion runs first: they run one at a time, oldest first.'
+        token:
+          type: string
+          description: The confirm token, given once to the admin who asked for the deletion, when it is previewed. Good for 10 minutes after the count.
     FieldError:
       type: object
       required:

@@ -120,6 +120,40 @@ def _run(arg: str, key: str = "", block: str = "act") -> str:
     )
 
 
+def _page(cond: str, inner: str, ret: str = "id") -> str:
+    return (
+        f"DELETE FROM a WHERE {cond} AND id <= ( SELECT id FROM (SELECT id FROM {inner}"
+        f" ORDER BY id LIMIT $1 ) page ORDER BY id DESC LIMIT 1) RETURNING {ret}"
+    )
+
+
+@pytest.mark.parametrize(
+    ("text", "grouped", "want"),
+    [
+        (_page("id > $2", "a WHERE id > $2"), False, "a"),
+        (_page("id > $2", "a WHERE id > $2").replace(") page", ") AS pg"), False, "a"),
+        (_page("id > $2", "b WHERE id > $2"), False, ""),
+        (_page("pk > $2", "a WHERE id > $2"), False, ""),
+        (_page("id > $2", "a WHERE id > $2", "pk"), False, ""),
+        (_page("id > $2", "a WHERE $2 IS NULL OR id > $2"), False, ""),
+        (_page("id > $2", "a"), False, ""),
+        # the IN form plans a full scan on Postgres 17 (story 62.05)
+        (
+            "DELETE FROM a WHERE id IN (SELECT id FROM a WHERE id > $2 ORDER BY id LIMIT $1)"
+            " RETURNING id",
+            False,
+            "",
+        ),
+        (_page("set_id = $3 AND id > $2", "a WHERE set_id = $3 AND id > $2"), True, "a"),
+        (_page("set_id = $3 AND id > $2", "a WHERE set_id = $3 AND id > $2"), False, ""),
+        (_page("set_id = $3 AND id > $2", "a WHERE kind = $3 AND id > $2"), True, ""),
+    ],
+)
+def test_a_data_delete_takes_the_range_form(text: str, grouped: bool, want: str) -> None:
+    """Go's TestPagedDelete."""
+    assert pm._paged_delete(text, grouped) == want
+
+
 def test_changed_spans_only_of_a_transcript_line() -> None:
     keys, errs = pm.check_screen(_doc(QUEUE, LINE, _run("$sel.line.changed")), CTX)
     assert not errs

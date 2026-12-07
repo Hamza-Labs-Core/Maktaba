@@ -119,6 +119,11 @@ var copyReviewed = []string{
 	// and who granted it, no secret); a promoted copy keeps who may review, as it keeps
 	// users and library_acl
 	"user_rights",
+	// slot 0246 (Epic 62, story 62.05): the record of each plugin data deletion (ids, counts,
+	// a cursor key, times and a 10-minute confirm token's hash, no secret), and the audit
+	// log's delete grants (always empty outside the one transaction that writes them); a
+	// promoted copy keeps the record of what was deleted
+	"plugin_data_deletions", "audit_log_delete_grants",
 }
 
 // Every table of a migrated database is either reviewed as copied or left out.

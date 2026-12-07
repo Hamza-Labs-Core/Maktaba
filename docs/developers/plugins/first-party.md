@@ -301,6 +301,58 @@ also lists `fix.preview` and `fix.start`.
 - **A refusal.** Each problem the actions API answers has its own words in English and
   Arabic (`plugins.error.*`). `plugin_off` turns the open screen into its off state.
 
+### A plugin's data: the inventory and its deletes
+
+Settings shows each plugin's declared data at `/settings/plugins/{id}/data`, from
+`GET /api/plugins/{id}/data` (admins only, story 62.05). The page works with the plugin on, off
+or removed: the categories come from the manifest built into the release, and no plugin code
+runs. Each category shows its tables with their rows and size **about**: the planner's
+estimates (`pg_class.reltuples` and `pg_total_relation_size`; on SQLite a count under 100,000
+rows, else `sqlite_stat1`), never a count on demand. Its examples and groups are its own reads,
+run as the plugin's role for at most 5 seconds. Every plugin also has its **action records**,
+the `plugin.action` rows of `audit_log` that name it.
+
+Deleting is always a separate choice, in three steps:
+
+1. **Count exactly.** `POST /api/plugins/{id}/data/deletions` with `{"items": [{"category",
+   "group"}]}` records the deletion as `counting` and queues the core stage
+   `plugin_data_delete`, which runs each category's `count` read (its `_group` twin, with `$1`
+   the group, for one group) and moves the deletion to `previewed`.
+2. **Confirm.** The admin who asked reads the confirm token once from
+   `GET …/deletions/{did}`. `POST …/deletions/{did}/confirm` with it, within 10 minutes of the
+   count, queues the deletion; later it answers `409 plugin_delete_token` and the deletion is
+   `expired`.
+3. **Run.** The same stage runs the category's deletes in order, leaf tables first, `batch`
+   rows a transaction. After each batch it stores the running totals and the keyset cursor in
+   the deletion's row, in that transaction, so a restart resumes there; `POST …/cancel` stops
+   it after the batch it is in. On Postgres each transaction is `SET LOCAL ROLE
+   maktaba_fp_<plugin>`; where this machine cannot take that role the deletion fails with
+   `plugin_role_unusable` and deletes nothing with the worker's rights. When it ends, one
+   `plugin.data_delete.finished` row in `audit_log` says what was deleted, by whom and when.
+
+The stage keeps one job: deletions run one at a time, oldest first, and a later one shows as
+**Waiting**. Action records are deleted by the core, `(occurred_at, id)` a page over the
+`audit_log_target` index: `audit_log` stays append-only, except that a grant in
+`audit_log_delete_grants` bound to `txid_current()` lets the transaction that wrote it delete
+that plugin's `plugin.action` rows (slot 0246).
+
+A delete statement is one table's keyset page, and only this form is accepted (the validators
+and `tools/plugins/statements_build.py check`); the `_group` twin adds `group_col = $3 AND`
+in both places:
+
+```sql
+DELETE FROM eval_items WHERE id > $2 AND id <= (
+  SELECT id FROM (SELECT id FROM eval_items WHERE id > $2 ORDER BY id LIMIT $1) page
+  ORDER BY id DESC LIMIT 1)
+RETURNING id
+```
+
+The form `id IN (SELECT … LIMIT $1)` is refused: Postgres plans it as a scan of the whole table
+when the page is large. `statements_build.py check --db sqlite --db postgres` also checks each
+category against a migrated database: a key that cascades or sets null into a category's table
+must come from a table in the category, a grouped delete needs an index on (group column,
+primary key), and the deletes go leaf tables first.
+
 ## Named statements
 
 A first-party plugin never runs SQL text. Its code keeps the pipeline's database interface
