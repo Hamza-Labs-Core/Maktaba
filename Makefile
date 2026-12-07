@@ -241,7 +241,7 @@ lint-log:  ## Story 21.1 AC-4: no runtime data concatenated into log msg.
 
 .PHONY: plugins-sync
 plugins-sync:  ## Epic 54: copy shared/plugins into the pipeline and regenerate the TypeScript SDK's data.
-	cp shared/plugins/manifest.schema.json shared/plugins/capabilities.toml shared/plugins/events.toml shared/plugins/reserved_stages.txt shared/plugins/screen.schema.json shared/plugins/screen-routes.json shared/plugins/hostops.json shared/plugins/core-routes.json $(PIPELINE_DIR)/src/maktaba_pipeline/plugins/data/
+	cp shared/plugins/manifest.schema.json shared/plugins/capabilities.toml shared/plugins/events.toml shared/plugins/reserved_stages.txt shared/plugins/screen.schema.json shared/plugins/screen-routes.json shared/plugins/hostops.json shared/plugins/core-routes.json shared/plugins/write_revertible.sql $(PIPELINE_DIR)/src/maktaba_pipeline/plugins/data/
 	cd tools/plugin-sdk/js && node scripts/gen-data.mjs
 	python3 tools/plugins/bundle.py --write
 

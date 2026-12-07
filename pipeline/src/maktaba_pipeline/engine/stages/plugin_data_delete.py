@@ -28,10 +28,19 @@ through the grant ``audit_log_delete_grants`` opens for one transaction (slot 02
 
 Every run that ends (done, failed, cancelled) writes one ``plugin.data_delete.finished``
 audit row, which the guard never lets anyone delete.
+
+The built-in categories every plugin has, third-party ones included (story 62.06: stored
+data, files, suggestions, the records of its writes, health, settings, grants;
+``plugin_data_builtin``) are core SQL too, run as the worker for any plugin id, installed
+or not. Their tables page by row address, a batch per transaction like the rest; files go
+in batches of ``FILES_BATCH`` with the last path as the cursor; settings reset in one
+transaction.
 """
 
 from __future__ import annotations
 
+import contextlib
+import os
 import re
 from collections.abc import Awaitable, Callable, Mapping
 from datetime import UTC, datetime
@@ -45,6 +54,7 @@ from ..context import StageContext
 from ..graph import StageResult
 from ..hashing import canonical_hash
 from ..sql import dumps, is_pg, loads, now, parse_ts, to_ts
+from . import plugin_data_builtin as builtin
 from .registry import StageImpl
 
 __all__ = [
@@ -239,16 +249,40 @@ async def _check(
     """The plugin and its categories, refusing what this deletion cannot run."""
     fp = _plugin(plugin_id)
     cats = _categories(fp)
-    own = [i for i in items if i.get("category") != ACTION_RECORDS]
+    own = [i for i in items if i.get("category") not in builtin.BUILTIN]
     if own and fp is None:
         raise _Failed("plugin_unknown")
     for i in own:
         if str(i.get("category")) not in cats:
             raise _Failed("category_unknown")
+    if any(i.get("category") == builtin.GRANTS for i in items) and await builtin.installed(
+        db, plugin_id, fp.component if fp is not None else ""
+    ):
+        # a plugin's grants go only once it is removed
+        raise _Failed("plugin_installed")
     if own and is_pg(db) and not await _role_usable(db, plugin_id):
         # never the worker's wider rights in its place
         raise _Failed(ROLE_UNUSABLE)
     return fp, cats
+
+
+async def _count_builtin(
+    db: Any, plugin_id: str, fp: firstparty.FirstParty | None, item: Mapping[str, Any]
+) -> dict[str, int]:
+    """A built-in item's exact rows per table (files: the files no live row uses; settings:
+    the settings that differ from the defaults)."""
+    try:
+        out: dict[str, int] = {}
+        for step in builtin.steps(db, plugin_id, dict(item)):
+            if step.kind == "files":
+                out["files"] = await builtin.count_unused(db, plugin_id)
+            elif step.kind == "settings":
+                out["app_settings"] = await builtin.count_settings(db, plugin_id, fp)
+            else:
+                out[step.table] = await builtin.count_sql(db, step)
+        return out
+    except builtin.Refused as r:
+        raise _Failed(r.code) from r
 
 
 async def _count(db: Any, row: Mapping[str, Any], ctx: StageContext | None) -> None:
@@ -261,6 +295,8 @@ async def _count(db: Any, row: Mapping[str, Any], ctx: StageContext | None) -> N
             key = item_key(item)
             if item.get("category") == ACTION_RECORDS:
                 counted[key] = {"audit_log": int(await db.fetchval(_ACTION_COUNT, plugin_id))}
+            elif item.get("category") in builtin.BUILTIN:
+                counted[key] = await _count_builtin(db, plugin_id, fp, item)
             else:
                 assert fp is not None
                 cat = cats[str(item["category"])]
@@ -293,17 +329,30 @@ async def _count(db: Any, row: Mapping[str, Any], ctx: StageContext | None) -> N
     )
 
 
+Plan = list[tuple[str, Statement | builtin.Step | None]]
+
+
 def _plan(
-    fp: firstparty.FirstParty | None, cats: Mapping[str, Mapping[str, Any]], item: Mapping[str, Any]
-) -> tuple[list[tuple[str, Statement | None]], int]:
-    """The item's tables in delete order, each with its statement (None: action records),
-    and its batch."""
+    db: Any,
+    plugin_id: str,
+    fp: firstparty.FirstParty | None,
+    cats: Mapping[str, Mapping[str, Any]],
+    item: Mapping[str, Any],
+) -> tuple[Plan, int]:
+    """The item's tables in delete order, each with its statement (None: action records; a
+    Step: a built-in category's), and its batch."""
     if item.get("category") == ACTION_RECORDS:
         return [("audit_log", None)], ACTION_BATCH
+    if item.get("category") in builtin.BUILTIN:
+        try:
+            got = builtin.steps(db, plugin_id, dict(item))
+        except builtin.Refused as r:
+            raise _Failed(r.code) from r
+        return [(s.table, s) for s in got], builtin.BATCH
     assert fp is not None
     cat = cats[str(item["category"])]
     grouped = item.get("group") not in (None, "")
-    out: list[tuple[str, Statement | None]] = []
+    out: Plan = []
     for name in cat.get("delete") or []:
         st = _statement(fp, str(name) + ("_group" if grouped else ""))
         tables = st.writes or st.tables
@@ -341,7 +390,7 @@ async def _delete(db: Any, row: Mapping[str, Any], ctx: StageContext | None) -> 
         for i in range(start, len(items)):
             item = items[i]
             key = item_key(item)
-            plan, batch = _plan(fp, cats, item)
+            plan, batch = _plan(db, plugin_id, fp, cats, item)
             resume = cursor if cursor and int(cursor["item"]) == i else None
             if resume is not None and resume.get("table") in [t for t, _ in plan]:
                 plan = plan[[t for t, _ in plan].index(resume["table"]) :]
@@ -356,6 +405,11 @@ async def _delete(db: Any, row: Mapping[str, Any], ctx: StageContext | None) -> 
                 else:
                     last = None
                     last_at = None
+                if isinstance(st, builtin.Step):
+                    await _run_builtin(
+                        db, row, fp, i, key, st, batch, last, deleted, ctx, done_units, total
+                    )
+                    continue
                 # no cursor yet: the first batch includes the type's smallest key
                 first = last is None
                 if st is None:
@@ -473,6 +527,102 @@ async def _batch(
         deleted.update(before)
         raise
     return n, last, last_at
+
+
+async def _save(db: Any, did: Any, deleted: dict[str, dict[str, int]], cur: dict[str, Any]) -> None:
+    """The running totals and the cursor, in the caller's transaction; a row no longer
+    running (cancelled) rolls that transaction back."""
+    still = await db.fetchval(
+        "UPDATE plugin_data_deletions SET deleted = $2, cursor = $3"
+        " WHERE id = $1 AND state = 'running' RETURNING id",
+        did,
+        dumps(deleted),
+        dumps(cur),
+    )
+    if still is None:
+        raise _Cancelled
+
+
+async def _run_builtin(
+    db: Any,
+    row: Mapping[str, Any],
+    fp: firstparty.FirstParty | None,
+    item: int,
+    key: str,
+    step: builtin.Step,
+    batch: int,
+    last: Any,
+    deleted: dict[str, dict[str, int]],
+    ctx: StageContext | None,
+    done_units: Callable[[], int],
+    total: int,
+) -> None:
+    """One table of a built-in item, as the worker: batches of ``batch`` rows (files: of
+    ``FILES_BATCH`` files, after the last path done), each with the totals and the cursor
+    in its own transaction; settings in one."""
+    did = row["id"]
+    plugin_id = str(row["plugin_id"])
+
+    async def one(work: Callable[[], Awaitable[int]], cur_last: Any = None) -> int:
+        before = {k: dict(v) for k, v in deleted.items()}
+        try:
+            async with db.transaction():
+                n = await work()
+                if n:
+                    deleted.setdefault(key, {})
+                    deleted[key][step.table] = deleted[key].get(step.table, 0) + n
+                await _save(
+                    db, did, deleted, {"item": item, "table": step.table, "last_id": cur_last}
+                )
+        except BaseException:
+            deleted.clear()
+            deleted.update(before)
+            raise
+        if ctx is not None and n:
+            await ctx.progress("delete", done_units(), total, force=True)
+        return n
+
+    if step.kind == "settings":
+        if ctx is not None:
+            await ctx.check_cancel()
+        await one(lambda: builtin.reset_settings(db, plugin_id, fp, str(row["requested_by"])))
+        return
+    if step.kind == "files":
+        root = builtin.artifacts_root(plugin_id)
+        files = [f for f in builtin.list_files(root) if last is None or f.rel > str(last)]
+        for start in range(0, len(files), builtin.FILES_BATCH):
+            chunk = files[start : start + builtin.FILES_BATCH]
+            if ctx is not None:
+                await ctx.check_cancel()
+            gone = await builtin.unused(db, chunk)
+
+            done = chunk[-1].rel
+
+            async def work(gone: list[builtin.File] = gone, done: str = done) -> int:
+                # the cancel check first (the cursor's update, in this transaction), then the
+                # files: a crash before the commit leaves the record short, never over
+                await _save(db, did, deleted, {"item": item, "table": "files", "last_id": done})
+                n = 0
+                for f in gone:
+                    with contextlib.suppress(FileNotFoundError):
+                        os.remove(f.path)
+                        n += 1
+                return n
+
+            await one(work, done)
+        builtin.prune(root)
+        return
+    sql = builtin.delete_sql(db, step)
+    while True:
+        if ctx is not None:
+            await ctx.check_cancel()
+
+        async def page() -> int:
+            return len(await db.fetch(sql, batch, *step.args))
+
+        n = await one(page)
+        if n < batch:
+            return
 
 
 async def drain(db: Any, ctx: StageContext | None = None) -> int:

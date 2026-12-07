@@ -32,6 +32,7 @@ import {
   type PluginIsolation,
 } from "../../lib/pluginsApi";
 import { ApiError } from "../../lib/api";
+import { pluginDataApi, type KeptPlugin } from "../../lib/pluginDataApi";
 import { joinNames, phaseTone, phaseWord } from "./componentWords";
 import { Browse } from "./Browse";
 import { StoreAccount } from "./StoreAccount";
@@ -223,6 +224,7 @@ function PluginsInner() {
           <Link to="/admin/health">{t("plugins.core.health_link")}</Link>
         </p>
       )}
+      <KeptSection />
       <HowToInstall onBrowse={() => setBrowsing(true)} onFile={() => setInstalling(true)} />
       <PolicySection policy={policy} onChange={setPolicy} />
       <IsolationSection />
@@ -238,6 +240,44 @@ function PluginsInner() {
         />
       )}
     </div>
+  );
+}
+
+/** Removed, data kept (story 62.06): the removed plugins whose data is still here, each a
+ * link to its Data page. Nothing shows when there are none, or when the list cannot be read. */
+function KeptSection() {
+  const { t, locale } = useI18n();
+  const [kept, setKept] = useState<KeptPlugin[]>([]);
+  useEffect(() => {
+    let live = true;
+    pluginDataApi.kept(locale).then(
+      (r) => {
+        if (live) setKept(r.plugins ?? []);
+      },
+      () => {
+        if (live) setKept([]);
+      }
+    );
+    return () => {
+      live = false;
+    };
+  }, [locale]);
+  if (kept.length === 0) return null;
+  return (
+    <section aria-labelledby="plugins-kept" data-testid="plugins-kept">
+      <h3 id="plugins-kept">{t("plugins.kept.title")}</h3>
+      <p className="mkt-plugins__hint">{t("plugins.kept.lead")}</p>
+      <ul>
+        {kept.map((k) => (
+          <li key={k.id}>
+            <bdi>{k.label || k.id}</bdi>{" "}
+            <Link to={`/settings/plugins/${encodeURIComponent(k.id)}/data`}>
+              {t("plugins.kept.open")}
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

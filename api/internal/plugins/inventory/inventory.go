@@ -108,14 +108,20 @@ type Service struct {
 	Enqueue func(ctx context.Context, tx *sql.Tx) error
 	// RoleUsable reports whether this login may take the plugin's role (nil: pg_has_role).
 	RoleUsable func(ctx context.Context, role string) bool
-	Logger     *slog.Logger
-	Now        func() time.Time
+	// ArtifactsDir is <data>/plugins/artifacts, where a plugin's files are (story 62.06;
+	// "": the files category is empty).
+	ArtifactsDir string
+	// Label names a plugin that is not one of Maktaba's own, in lang ("": its id).
+	Label  func(ctx context.Context, id, lang string) string
+	Logger *slog.Logger
+	Now    func() time.Time
 }
 
 // Mount adds the routes, admin only.
 func (s *Service) Mount(r chi.Router) {
 	r.Group(func(r chi.Router) {
 		r.Use(adminOnly)
+		r.Get("/api/plugins/data-kept", s.keptList)
 		r.Get("/api/plugins/{id}/data", s.inventory)
 		r.Post("/api/plugins/{id}/data/deletions", s.request)
 		r.Get("/api/plugins/{id}/data/deletions", s.list)
@@ -247,10 +253,29 @@ func langOf(r *http.Request) string {
 }
 
 // state is enabled, off or absent: the plugin's component (absent: its want is absent, or
-// no first-party plugin has this id).
-func (s *Service) state(ctx context.Context, fp *firstparty.FirstParty) string {
+// a plugin of no install).
+func (s *Service) state(ctx context.Context, id string, fp *firstparty.FirstParty) string {
 	if fp == nil {
-		return "absent"
+		if s.DB == nil {
+			return "absent"
+		}
+		if ok, err := Installed(ctx, s.DB, id); err != nil || !ok {
+			return "absent"
+		}
+		var want string
+		_ = s.DB.QueryRowContext(ctx, `SELECT want FROM components WHERE id = $1`, "plugin."+id).Scan(&want)
+		switch want {
+		case "absent":
+			return "absent"
+		case "enabled":
+			if s.Caps != nil {
+				if _, off := s.Caps.Snapshot().ComponentOff("plugin." + id); off {
+					return "off"
+				}
+			}
+			return "enabled"
+		}
+		return "off"
 	}
 	comp := fp.Trusted.Component
 	if comp != "" && s.DB != nil {
@@ -370,7 +395,7 @@ func (n *nullTime) Scan(v any) error {
 
 func (n *nullTime) parse(s string) error {
 	for _, layout := range []string{time.RFC3339Nano, "2006-01-02T15:04:05.999Z", "2006-01-02 15:04:05.999999999-07:00",
-		"2006-01-02 15:04:05.999999999", "2006-01-02 15:04:05"} {
+		"2006-01-02 15:04:05.999999999", "2006-01-02 15:04:05", "2006-01-02"} {
 		if t, err := time.Parse(layout, s); err == nil {
 			n.T, n.Valid = t.UTC(), true
 			return nil
@@ -542,6 +567,21 @@ func (s *Service) request(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
+	for _, it := range items {
+		if it.Category != Grants {
+			continue
+		}
+		// a plugin's grants go only once it is removed (README §6.4)
+		installed, err := Installed(ctx, s.DB, id)
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		if installed || (fp != nil && s.state(ctx, id, fp) != "absent") {
+			httperror.Write(w, r, problem(http.StatusUnprocessableEntity, CodeInvalid, "a plugin's grants are deleted only once it is removed"))
+			return
+		}
+	}
 	did := uuid.NewString()
 	raw, _ := json.Marshal(items)
 	tx, err := s.DB.BeginTx(ctx, nil)
@@ -579,9 +619,9 @@ func checkItems(fp *firstparty.FirstParty, in []Item) ([]Item, string) {
 	seen := map[string]bool{}
 	out := make([]Item, 0, len(in))
 	for _, it := range in {
-		if it.Category == ActionRecords {
-			if it.Group != nil {
-				return nil, "the action records have no groups"
+		if IsBuiltin(it.Category) {
+			if d := checkBuiltinGroup(it); d != "" {
+				return nil, d
 			}
 		} else {
 			c := category(fp, it.Category)

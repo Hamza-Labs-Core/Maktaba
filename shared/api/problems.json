@@ -2527,6 +2527,29 @@
       "install": null
     },
     {
+      "slug": "plugin-delete-itemised",
+      "status": 409,
+      "area": "plugins",
+      "audience": "admin",
+      "codes": [
+        "plugin_delete_itemised"
+      ],
+      "title": {
+        "en": "Removing a plugin keeps its data",
+        "ar": "إزالة الإضافة تُبقي بياناتها"
+      },
+      "means": {
+        "en": "You asked to remove a plugin and clear its data in one step. Removing a plugin never deletes its data: you see exactly what it kept first, then delete what you choose. Nothing changed.",
+        "ar": "طلبتم إزالة إضافة ومسح بياناتها في خطوة واحدة. وإزالة الإضافة لا تحذف بياناتها أبدًا: ترون أولًا ما أبقته بالضبط، ثم تحذفون ما تختارون. ولم يتغيّر شيء."
+      },
+      "do": {
+        "en": "Remove the plugin on its own. Then open its data page (Settings, Plugins, the plugin, Data) to see what it kept and delete it item by item.",
+        "ar": "أزيلوا الإضافة وحدها. ثم افتحوا صفحة بياناتها (الإعدادات، ثم الإضافات، ثم الإضافة، ثم البيانات) لتروا ما أبقته وتحذفوه عنصرًا عنصرًا."
+      },
+      "help": null,
+      "install": null
+    },
+    {
       "slug": "plugin-delete-token",
       "status": 409,
       "area": "plugins",

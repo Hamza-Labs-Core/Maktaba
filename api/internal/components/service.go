@@ -55,9 +55,6 @@ type PluginHooks interface {
 	Written(ctx context.Context, tx *sql.Tx, after store.Desired, actor Actor) error
 	// Names are a plugin's own name and summary by language ({"name": {"en": …}, …}).
 	Names(id string) map[string]map[string]string
-	// Purge deletes what a plugin stored and wrote (story 54.07 §7): its settings, data,
-	// artifacts, and the writes no one changed since. It answers how many writes it reverted.
-	Purge(ctx context.Context, id string, actor Actor) (int, error)
 }
 
 // NewService is the service on db, with the live catalog (the embedded one with the

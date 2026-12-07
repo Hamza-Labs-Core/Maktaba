@@ -35,6 +35,8 @@ import {
   type SettingProperty,
 } from "../../lib/pluginsApi";
 import { ApiError } from "../../lib/api";
+import { pluginDataApi, total } from "../../lib/pluginDataApi";
+import { pluralKey } from "../../lib/plural";
 import { logsPageLink } from "../../lib/logIndex";
 import { rulesApi } from "../../lib/rulesApi";
 import { localizeSections } from "./RulesSection";
@@ -92,7 +94,7 @@ export function PluginPage() {
   const [all, setAll] = useState<Plugin[]>([]);
   const [error, setError] = useState("");
   const [note, setNote] = useState("");
-  const [confirm, setConfirm] = useState<"remove" | "purge" | "clear" | null>(null);
+  const [confirm, setConfirm] = useState<"remove" | "clear" | null>(null);
   // the newest read wins: an answer for a plugin the page has left, or older than one
   // already shown, is dropped
   const asked = useRef(0);
@@ -145,6 +147,9 @@ export function PluginPage() {
       setError(refusalWords(t, e, locale));
     }
   };
+  // the rollback's clear is counted first: the exact rows it deletes, and the token that
+  // deletion's confirm needs (story 62.06)
+  const clear = useClearCount(id, confirm === "clear");
   const back = (
     <Link to="/settings/plugins" className="mkt-plugins__back">
       {t("plugins.page.back")}
@@ -418,10 +423,7 @@ export function PluginPage() {
               <Button
                 variant="secondary"
                 onClick={() =>
-                  void act(
-                    () => pluginsApi.rollback(d.id, false),
-                    t("plugins.versions.rolled_back")
-                  )
+                  void act(() => pluginsApi.rollback(d.id), t("plugins.versions.rolled_back"))
                 }
               >
                 {t("plugins.versions.rollback", { version: d.previous_version })}
@@ -467,14 +469,9 @@ export function PluginPage() {
             </Button>
           )}
           {!release && (
-            <>
-              <Button variant="destructive" onClick={() => setConfirm("remove")}>
-                {t("plugins.action.remove")}
-              </Button>
-              <Button variant="destructive" onClick={() => setConfirm("purge")}>
-                {t("plugins.action.purge")}
-              </Button>
-            </>
+            <Button variant="destructive" onClick={() => setConfirm("remove")}>
+              {t("plugins.action.remove")}
+            </Button>
           )}
         </div>
         <p className="mkt-plugins__hint">{t("plugins.switch.stop_hint")}</p>
@@ -503,16 +500,20 @@ export function PluginPage() {
               </Button>
               <Button
                 variant="destructive"
+                disabled={confirm === "clear" && clear.phase !== "ready"}
+                data-testid="plugin-confirm"
                 onClick={() => {
                   const kind = confirm;
                   setConfirm(null);
-                  if (kind === "clear")
+                  if (kind === "clear") {
+                    if (clear.phase !== "ready") return;
+                    const { deletion_id, token } = clear;
                     void act(
-                      () => pluginsApi.rollback(d.id, true),
+                      () => pluginsApi.rollback(d.id, { deletion_id, token }),
                       t("plugins.versions.rolled_back")
                     );
-                  else
-                    void pluginsApi.remove(d.id, kind === "purge").then(
+                  } else
+                    void pluginsApi.remove(d.id).then(
                       () => navigate("/settings/plugins"),
                       (e) => setError(refusalWords(t, e, locale))
                     );
@@ -526,7 +527,20 @@ export function PluginPage() {
           }
         >
           {confirm === "clear" ? (
-            <p>{t("plugins.versions.clear_body")}</p>
+            <>
+              <p>{t("plugins.versions.clear_body")}</p>
+              <p data-testid="clear-count" aria-live="polite">
+                {clear.phase === "ready"
+                  ? t("plugins.versions.clear_count", {
+                      rows: t(pluralKey(locale, "pluginData.rows", clear.rows), {
+                        count: n(clear.rows),
+                      }),
+                    })
+                  : clear.phase === "failed"
+                    ? t("plugins.versions.clear_failed")
+                    : t("plugins.versions.clear_counting")}
+              </p>
+            </>
           ) : (
             <>
               <p>
@@ -536,10 +550,16 @@ export function PluginPage() {
               </p>
               {release ? (
                 <p>{t("plugins.remove.maktaba_keep")}</p>
-              ) : confirm === "purge" ? (
-                <p>{t("plugins.remove.purge_body", { n: n(d.writes) })}</p>
               ) : (
-                <p>{t("plugins.remove.keep_body")}</p>
+                <p data-testid="remove-keeps">
+                  {t("plugins.remove.keep_data")}{" "}
+                  <Link
+                    to={`/settings/plugins/${encodeURIComponent(d.id)}/data`}
+                    data-testid="remove-data-link"
+                  >
+                    {t("plugins.remove.data_link")}
+                  </Link>
+                </p>
               )}
             </>
           )}
@@ -547,6 +567,54 @@ export function PluginPage() {
       )}
     </div>
   );
+}
+
+const CLEAR_POLL_MS = 1000;
+
+type ClearCount =
+  | { phase: "counting" }
+  | { phase: "failed" }
+  | { phase: "ready"; rows: number; deletion_id: string; token: string };
+
+/** While on, a preview of deleting the plugin's stored data, polled until the queue counted
+ * it: the exact rows, and the one-time token the rollback's clear sends. */
+function useClearCount(id: string, on: boolean): ClearCount {
+  const [state, setState] = useState<ClearCount>({ phase: "counting" });
+  useEffect(() => {
+    if (!on) return;
+    setState({ phase: "counting" });
+    let live = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const fail = () => {
+      if (live) setState({ phase: "failed" });
+    };
+    const poll = async (did: string) => {
+      try {
+        const got = await pluginDataApi.get(id, did);
+        if (!live) return;
+        if (got.state === "previewed" && got.token) {
+          setState({
+            phase: "ready",
+            rows: total(got.counted),
+            deletion_id: did,
+            token: got.token,
+          });
+        } else if (got.state === "counting") {
+          timer = setTimeout(() => void poll(did), CLEAR_POLL_MS);
+        } else fail();
+      } catch {
+        fail();
+      }
+    };
+    pluginDataApi.preview(id, [{ category: "stored_data" }]).then((r) => {
+      if (live) void poll(r.deletion_id);
+    }, fail);
+    return () => {
+      live = false;
+      if (timer) clearTimeout(timer);
+    };
+  }, [id, on]);
+  return state;
 }
 
 /** Where a stage runs, in words (plugins.group.<group>). */

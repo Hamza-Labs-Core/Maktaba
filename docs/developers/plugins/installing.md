@@ -69,10 +69,30 @@ a release you know you support.
 
 ## Removing it
 
-Remove drops your plugin's queued jobs (the dialog says how many), deletes its files, and
-keeps its data, what it wrote and its settings. **Remove and clear what it wrote** also
-deletes its data, artifacts and settings, and undoes each change it made to the library where
-no one changed that field since.
+Remove drops your plugin's queued jobs (the dialog says how many) and deletes its program
+files. It never deletes data and never runs a migration that removes data or schema: what
+your plugin stored, its artifact files, its suggestions, what it wrote, its settings and its
+grants all stay. Settings → Plugins lists it under **Removed, data kept** until its data is
+gone.
+
+Deleting that data is a separate choice, on the plugin's data page
+(`/settings/plugins/{id}/data`). The page shows exactly what will be deleted first:
+
+| Category | What it shows | What a delete can name |
+|---|---|---|
+| Stored data | `plugin_data` by subject kind and key, with examples and bytes | all, one kind, or one key |
+| Files | the artifact files under `plugins/artifacts/<id>/` and their bytes; a file a live row uses (a poster, a subtitle) is listed apart | the files no row uses |
+| Suggestions | by status, with examples | the open ones, or the decided ones |
+| Writes | split into **still revertible** (the value is still yours) and **changed since** (someone changed it) | the undone records, or the changed-since ones; the revertible ones go with **Undo its changes** |
+| Health | its health, invocations, compute use and lineage rows | all |
+| Action records | the `plugin.action` rows of the audit log | all |
+| Settings | each setting with its current value | a reset of your plugin's declared section only |
+| Grants | its capabilities and libraries | all, once it is removed |
+
+Each delete is counted exactly, confirmed within 10 minutes, and run in batches that resume
+after a restart ([the same flow as a Maktaba plugin's](first-party.md#a-plugins-data-the-inventory-and-its-deletes)).
+`DELETE /api/plugins/{id}?purge=true` (and `DELETE /api/components/plugin.<id>?purge=true`)
+answers `409 plugin_delete_itemised` with the data page's path, and changes nothing.
 
 ## Settings
 
@@ -118,7 +138,9 @@ web port (`:8088`) serves the app's pages: its `/metrics` answers 404 with the a
 
 Every change your plugin makes to the library (a field, a tag, chapters, subtitles, artwork) is
 recorded with the value before and after. The admin can select changes and revert them; a
-change someone made after your plugin wins.
+change someone made after your plugin wins. The plugin's page counts them in two: **still
+revertible** (the value is still yours) and **changed since**, by the same test the revert
+uses (`shared/plugins/write_revertible.sql`).
 
 ## The store's lists, updates and withdrawn plugins
 
@@ -221,9 +243,10 @@ All admin-only (no sign-in 401; a viewer or a cloud-linked play sign-in 403):
 | `PUT /api/plugins/{id}/grants` | capabilities, libraries, all libraries |
 | `PUT /api/plugins/{id}/report-logs` | `{"include": true}`: problem reports carry its log lines |
 | `POST /api/plugins/{id}/enable`, `/disable`, `/start`, `/stop` | the switches |
-| `POST /api/plugins/{id}/rollback` | to the kept version (`?clear_data=true`) |
-| `DELETE /api/plugins/{id}` | remove (`?purge=true`: and clear what it wrote) |
-| `GET /api/plugins/{id}/writes`, `POST …/writes/revert` | what it wrote |
+| `POST /api/plugins/{id}/rollback` | to the kept version (`?clear_data=true` with `{"deletion_id", "token"}`: the confirmed count of its stored data) |
+| `DELETE /api/plugins/{id}` | remove; answers `data_page` (`?purge=true`: `409 plugin_delete_itemised`) |
+| `GET /api/plugins/{id}/writes` (`?state=revertible\|changed\|undone`), `POST …/writes/revert` (`{"ids": […]}` or `{"all": true}`) | what it wrote |
+| `GET /api/plugins/{id}/data`, `GET /api/plugins/data-kept` | its data page; the removed plugins that left data |
 | `GET`, `PUT /api/plugins/{id}/settings` | its settings |
 | `GET`, `PUT /api/plugins/policy` | allow unreviewed plugins |
 | `GET`, `PUT /api/plugins/isolation` | each machine's isolation level; `{"allow": true, "password": "…"}` allows plugins with container-only isolation (`401 reauth_required` without the password) |
@@ -274,8 +297,8 @@ the number of items that list shows for the plugin's stages.
 
 A plugin with `source: "release"` is switched with `enable`, `disable`, `start` and `stop`
 like any other. `DELETE /api/plugins/{id}` removes it: its component's `want` becomes
-`absent`, its queued jobs wait (`queued_jobs_parked`), and what it wrote stays, so `?purge=true`
-answers `409 plugin_data_kept`. A plugin that components still on need answers
+`absent`, its queued jobs wait (`queued_jobs_parked`), and what it wrote stays; `?purge=true`
+answers `409 plugin_delete_itemised`, as for any plugin. A plugin that components still on need answers
 `409 component_required_by`, naming them. `POST /api/plugins/{id}/install` (`{"enable": true}`
 to turn it on too) installs it again from the Maktaba release, with nothing to download. Its
 update, rollback, grants, settings and writes routes answer `409 plugin_with_release`: it is

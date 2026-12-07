@@ -1273,7 +1273,7 @@ describe("Settings → Plugins: one page for every plugin (Epic 54, story 54.44)
     // and it says what stays
     expect(screen.queryByRole("heading", { name: EN["plugins.section.writes"] })).toBeNull();
     expect(screen.getByRole("button", { name: EN["plugins.action.remove"] })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: EN["plugins.action.purge"] })).toBeNull();
+    expect(screen.queryByRole("button", { name: /clear what it wrote/i })).toBeNull();
     expect(screen.getByTestId("remove-maktaba")).toHaveTextContent(
       EN["plugins.remove.maktaba_hint"]
     );

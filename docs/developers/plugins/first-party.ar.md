@@ -325,6 +325,35 @@ RETURNING id
 فالمفتاح الذي يحذف بالتتابع أو يضع null في جدول من جداول الفئة يجب أن يأتي من جدول في الفئة،
 والحذف المجمَّع يحتاج فهرسًا على (عمود المجموعة، المفتاح الأساسي)، وتُحذف الجداول الفرعية أولًا.
 
+### الفئات التي لكل إضافة
+
+تخدم الصفحة نفسها وخطوات العدّ والتأكيد والتشغيل نفسها كل إضافة، ومنها إضافات الجهات الأخرى (القصة
+62.06). وإلى جانب الفئات التي تعلنها إضافة من مكتبة، يذكر `builtin` في `GET /api/plugins/{id}/data`
+بالترتيب:
+
+| `id` | ما تحويه | مجموعاتها |
+|---|---|---|
+| `stored_data` | `plugin_data` بحسب نوع الموضوع والمفتاح، مع أمثلة وبايتات | `kind:<kind>`، `key:<kind>:<key>` |
+| `files` | الملفات تحت `<data>/plugins/artifacts/<id>/`؛ و`used_files` هي التي يستعملها صف قائم (ملصق فيديو، أو ترجمة غير محذوفة)، ومع كل منها الكتابة التي أنشأته | `unused` |
+| `suggestions` | `plugin_suggestions` بحسب الحالة | `open`، `decided` |
+| `writes` | `plugin_writes` مقسومة إلى `revertible` و`changed` (بعدها) و`undone`، بالاختبار المشترك `shared/plugins/write_revertible.sql` | `undone`، `changed` |
+| `health` | `plugin_invocations` و`plugin_compute_usage` و`plugin_write_lineage` و`plugin_health` | لا شيء |
+| `action_records` | صفوف `plugin.action` في `audit_log` | لا شيء |
+| `settings` | كل إعداد في الأقسام التي أعلنتها الإضافة، بقيمته: `rules.<section>` لـ`[trusted] settings` في إضافة من مكتبة، و`plugins.<id>` لغيرها | لا شيء |
+| `grants` | `plugin_grants`، ولا تُحذف إلا بعد إزالة الإضافة | لا شيء |
+
+وتحذفها المرحلة الأساسية بصلاحيات العامل، لا بدور الإضافة أبدًا، صفحةً من عناوين الصفوف في كل مرة
+(`ctid` في Postgres، و`rowid` في SQLite)، فتُستأنف بعد إعادة التشغيل من حيث توقّفت. ولا تُحذف كتابة
+يمكن التراجع عنها أبدًا: بل يتراجع عنها أولًا **التراجع عن تغييراتها** (`POST /api/plugins/{id}/writes/revert`
+مع `{"all": true}`). ويبقى الملف الذي يستعمله صف قائم؛ وتأخذ إعادة ضبط الإعدادات القفل نفسه وتكتب صف
+التدقيق `settings.reset` نفسه الذي تكتبه إعادة الضبط في صفحة المكوّنات. ويذكر `GET /api/plugins/data-kept`
+الإضافات المُزالة التي تركت شيئًا من ذلك.
+
+ولا تحذف إزالة الإضافة شيئًا منه، ولا تشغّل ترحيلًا: يجيب `DELETE /api/plugins/{id}?purge=true`
+و`DELETE /api/components/{id}?purge=true` (لمكوّن تنفّذه إضافة) بـ`409 plugin_delete_itemised` مع
+`data_page`، ويفعل الأمر `maktaba-server plugins remove --purge` الشيء نفسه. والرجوع إلى إصدار لا يقرأ
+البيانات (`plugin_data_newer`) لا يمسح إلا `plugin_data`، برمز عدّ مؤكَّد لتلك الفئة: `{"deletion_id", "token"}`.
+
 ## العبارات المسمّاة
 
 لا تشغّل إضافة الطرف الأول نص SQL أبدًا. تحافظ شيفرتها على واجهة قاعدة البيانات في خط

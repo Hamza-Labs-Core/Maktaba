@@ -252,7 +252,7 @@ var routes = []struct{ method, path, body string }{
 	{"POST", "/api/components/apply", `{"bundle":"core"}`},
 	// story 51.13
 	{"POST", "/api/components/transcription/settings/reset", ""},
-	{"DELETE", "/api/components/youtube?purge=true", ""},
+	{"DELETE", "/api/components/enrich?purge=true", ""},
 }
 
 // T07: no sign-in is 401; a viewer, an admin's play sign-in, a token without the admin

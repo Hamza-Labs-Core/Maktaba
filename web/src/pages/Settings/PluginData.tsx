@@ -23,11 +23,12 @@ import { Modal } from "@ds/components/Modal/Modal";
 import { bidiIsolate, useI18n } from "../../lib/i18n";
 import { pluralKey } from "../../lib/plural";
 import {
+  BUILTIN_IDS,
   LIVE,
   itemKey,
   pluginDataApi,
   total,
-  type DataCategory,
+  type BuiltinCategory,
   type Deletion,
   type DeletionItem,
   type PluginData as Inventory,
@@ -39,6 +40,14 @@ import "./plugins.css";
 export const TYPE_NAME_OVER = 10_000;
 /** The built-in category of the plugin's action records (audit_log rows). */
 export const ACTION_RECORDS = "action_records";
+
+/** Whether a category id is a built-in one's (story 62.06: every plugin has them). */
+export function isBuiltin(id: string): boolean {
+  return (BUILTIN_IDS as readonly string[]).includes(id);
+}
+
+/** The groups of a built-in category whose label is Maktaba's word, not the plugin's data. */
+const WORDED_GROUPS = new Set(["suggestions", "writes", "files"]);
 
 const POLL_MS = 1500;
 
@@ -141,11 +150,28 @@ export function PluginData({ pollMs = POLL_MS }: { pollMs?: number }) {
 
   const categories = useMemo(() => inv?.categories ?? [], [inv]);
   const byId = useMemo(() => new Map(categories.map((c) => [c.id, c])), [categories]);
+  const builtins = useMemo(() => inv?.builtin ?? [], [inv]);
+
+  /** A built-in group's words: Maktaba's for a status or a state, else the data's label. */
+  const groupLabel = useCallback(
+    (category: string, group: string, label?: string): string => {
+      if (WORDED_GROUPS.has(category)) return t(`pluginData.group.${category}.${group}`);
+      return label ?? group;
+    },
+    [t]
+  );
 
   /** The words an item is called by: its group's label, else its category's. */
   const itemName = useCallback(
     (it: DeletionItem): string => {
-      if (it.category === ACTION_RECORDS) return t("pluginData.builtin.action_records.title");
+      if (isBuiltin(it.category)) {
+        const title = t(`pluginData.builtin.${it.category}.title`);
+        if (!it.group) return title;
+        const g = builtins
+          .find((b) => b.id === it.category)
+          ?.groups?.find((x) => x.group === it.group);
+        return `${title}: ${groupLabel(it.category, it.group, g?.label)}`;
+      }
       const c = byId.get(it.category);
       if (!c) return it.category;
       if (it.group) {
@@ -154,8 +180,25 @@ export function PluginData({ pollMs = POLL_MS }: { pollMs?: number }) {
       }
       return c.label;
     },
-    [byId, t]
+    [byId, builtins, groupLabel, t]
   );
+
+  // Undo its changes (story 62.06 §2): every write still as the plugin left it; a write
+  // someone changed since is never touched
+  const [undoNote, setUndoNote] = useState("");
+  const undoAll = async () => {
+    setBusy(true);
+    try {
+      const r = await pluginDataApi.undoAll(id);
+      setUndoNote(count("pluginData.writes.undone", r.reverted));
+      setError("");
+      await loadInventory();
+    } catch (e) {
+      setError(refusalWords(t, e, locale));
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const start = async (items: DeletionItem[]) => {
     if (items.length === 0) return;
@@ -199,7 +242,11 @@ export function PluginData({ pollMs = POLL_MS }: { pollMs?: number }) {
     return out;
   };
 
-  const toggle = (key: string, on: boolean, category?: DataCategory) => {
+  const toggle = (
+    key: string,
+    on: boolean,
+    category?: { id: string; groups?: { group: string }[] | null }
+  ) => {
     setPicked((prev) => {
       const next = new Set(prev);
       if (on) next.add(key);
@@ -360,34 +407,19 @@ export function PluginData({ pollMs = POLL_MS }: { pollMs?: number }) {
         </section>
       ))}
 
-      {(inv.builtin ?? []).map((b) => (
-        <section
+      {builtins.map((b) => (
+        <BuiltinCard
           key={b.id}
-          aria-labelledby={`pd-${b.id}`}
-          className="mkt-pdata__card"
-          data-testid={`data-builtin-${b.id}`}
-        >
-          <h3 id={`pd-${b.id}`}>{t(`pluginData.builtin.${b.id}.title`)}</h3>
-          <p>{t(`pluginData.builtin.${b.id}.what`)}</p>
-          <p>
-            {count("pluginData.rows", b.rows)}
-            {b.oldest && b.newest && (
-              <>
-                {t("pluginData.sep")}
-                {t("pluginData.range", {
-                  oldest: formatDate(b.oldest),
-                  newest: formatDate(b.newest),
-                })}
-              </>
-            )}
-          </p>
-          <Checkbox
-            label={t("pluginData.pickAll", { name: t(`pluginData.builtin.${b.id}.title`) })}
-            checked={picked.has(b.id)}
-            disabled={b.rows === 0}
-            onChange={(e) => toggle(b.id, e.target.checked)}
-          />
-        </section>
+          b={b}
+          picked={picked}
+          toggle={toggle}
+          rowsWord={(c) => count(b.id === "files" ? "pluginData.files.n" : "pluginData.rows", c)}
+          size={size}
+          groupLabel={groupLabel}
+          busy={busy}
+          onUndo={() => void undoAll()}
+          undoNote={undoNote}
+        />
       ))}
 
       <div className="mkt-plugins__actions">
@@ -518,8 +550,8 @@ export function PluginData({ pollMs = POLL_MS }: { pollMs?: number }) {
                     ))}
                   </ul>
                   {cat && !it.group && cat.bytes_about !== null && <p>{size(cat.bytes_about)}</p>}
-                  {it.category === ACTION_RECORDS ? (
-                    <p>{t("pluginData.builtin.action_records.on_delete")}</p>
+                  {isBuiltin(it.category) ? (
+                    <p>{t(`pluginData.builtin.${it.category}.on_delete`)}</p>
                   ) : (
                     cat && <p>{bidiIsolate(cat.on_delete)}</p>
                   )}
@@ -538,5 +570,239 @@ export function PluginData({ pollMs = POLL_MS }: { pollMs?: number }) {
         )}
       </Modal>
     </div>
+  );
+}
+
+/** A setting's value as text (JSON for anything but a string). */
+function valueText(v: unknown): string {
+  if (typeof v === "string") return v;
+  try {
+    return JSON.stringify(v);
+  } catch {
+    return String(v);
+  }
+}
+
+/** One built-in category's card (story 62.06; README §6.4): what it holds, item by item,
+ * and what a deletion may name. */
+function BuiltinCard({
+  b,
+  picked,
+  toggle,
+  rowsWord,
+  size,
+  groupLabel,
+  busy,
+  onUndo,
+  undoNote,
+}: {
+  b: BuiltinCategory;
+  picked: Set<string>;
+  toggle: (
+    key: string,
+    on: boolean,
+    category?: { id: string; groups?: { group: string }[] | null }
+  ) => void;
+  rowsWord: (c: number) => string;
+  size: (b: number | null | undefined) => string;
+  groupLabel: (category: string, group: string, label?: string) => string;
+  busy: boolean;
+  onUndo: () => void;
+  undoNote: string;
+}) {
+  const { t, n, locale, formatDate } = useI18n();
+  const title = t(`pluginData.builtin.${b.id}.title`);
+  const count = (base: string, c: number) => t(pluralKey(locale, base, c), { count: n(c) });
+  const deletable = b.deletable ?? b.rows > 0;
+  const partWord = (name: string) => {
+    const key = `pluginData.part.${b.id}.${name}`;
+    const hit = t(key);
+    return hit === key ? bidiIsolate(name) : hit;
+  };
+  const groups = (b.groups ?? []).filter((g) => g.rows > 0);
+  return (
+    <section
+      aria-labelledby={`pd-${b.id}`}
+      className="mkt-pdata__card"
+      data-testid={`data-builtin-${b.id}`}
+    >
+      <h3 id={`pd-${b.id}`}>{title}</h3>
+      <p>{t(`pluginData.builtin.${b.id}.what`)}</p>
+      <p data-testid="builtin-rows">
+        {b.id === "settings" ? count("pluginData.settings.n", b.rows) : rowsWord(b.rows)}
+        {b.more && <> {t("pluginData.more")}</>}
+        {b.bytes !== null && b.bytes !== undefined && b.bytes > 0 && (
+          <>
+            {t("pluginData.sep")}
+            {size(b.bytes)}
+          </>
+        )}
+        {b.oldest && b.newest && (
+          <>
+            {t("pluginData.sep")}
+            {t("pluginData.range", { oldest: formatDate(b.oldest), newest: formatDate(b.newest) })}
+          </>
+        )}
+        {!b.oldest && b.newest && (
+          <>
+            {t("pluginData.sep")}
+            {t("pluginData.last", { at: formatDate(b.newest) })}
+          </>
+        )}
+      </p>
+
+      {b.writes && (
+        <div data-testid="builtin-writes">
+          <ul>
+            <li data-testid="writes-revertible">
+              {count("pluginData.writes.revertible", b.writes.revertible)}
+            </li>
+            <li data-testid="writes-changed">
+              {count("pluginData.writes.changed", b.writes.changed)}
+            </li>
+            <li data-testid="writes-undone">
+              {count("pluginData.writes.undone", b.writes.undone)}
+            </li>
+          </ul>
+          <p className="mkt-plugins__hint">{t("pluginData.writes.undoNote")}</p>
+          <Button
+            variant="secondary"
+            disabled={busy || b.writes.revertible === 0}
+            onClick={onUndo}
+            data-testid="writes-undo"
+          >
+            {t("pluginData.writes.undo")}
+          </Button>
+          {undoNote && <p role="status">{undoNote}</p>}
+        </div>
+      )}
+
+      {(b.parts ?? []).length > 0 && b.id !== "settings" && (
+        <table className="mkt-plugins__table">
+          <tbody>
+            {(b.parts ?? []).map((p) => (
+              <tr key={p.name}>
+                <td>{partWord(p.name)}</td>
+                <td>
+                  {b.id === "files" ? count("pluginData.files.n", p.rows) : rowsWord(p.rows)}
+                  {b.id === "writes" && (
+                    <>
+                      {t("pluginData.sep")}
+                      {t("pluginData.writes.split", {
+                        revertible: n(p.revertible ?? 0),
+                        changed: n(p.changed ?? 0),
+                        undone: n(p.undone ?? 0),
+                      })}
+                    </>
+                  )}
+                </td>
+                <td>{size(p.bytes)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+
+      {b.settings && (
+        <>
+          {b.settings.length === 0 ? (
+            <p>{t("pluginData.settings.none")}</p>
+          ) : (
+            <ul data-testid="builtin-settings">
+              {b.settings.map((s) => (
+                <li key={`${s.key}:${s.name}`}>
+                  <code dir="ltr">{s.name ? `${s.section}.${s.name}` : s.section}</code>
+                  {t("pluginData.settings.is")}
+                  <code dir="ltr">{valueText(s.value)}</code>
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
+      )}
+
+      {b.grants && (
+        <ul data-testid="builtin-grants">
+          <li>
+            {t("pluginData.grants.capabilities")}{" "}
+            {b.grants.capabilities.length === 0 ? (
+              t("pluginData.grants.nothing")
+            ) : (
+              <code dir="ltr">{b.grants.capabilities.join(", ")}</code>
+            )}
+          </li>
+          <li>
+            {t("pluginData.grants.libraries")}{" "}
+            {b.grants.all_libraries ? (
+              t("pluginData.grants.allLibraries")
+            ) : b.grants.libraries.length === 0 ? (
+              t("pluginData.grants.nothing")
+            ) : (
+              <code dir="ltr">{b.grants.libraries.join(", ")}</code>
+            )}
+          </li>
+        </ul>
+      )}
+
+      {(b.used_files ?? []).length > 0 && (
+        <>
+          <h4>{t("pluginData.files.used")}</h4>
+          <ul data-testid="builtin-used-files">
+            {(b.used_files ?? []).map((f) => (
+              <li key={f.path}>
+                <code dir="ltr">{f.path}</code>{" "}
+                {f.write
+                  ? t("pluginData.files.usedBy", {
+                      write: n(f.write),
+                      target: t(`pluginData.files.target.${f.target}`),
+                    })
+                  : t(`pluginData.files.target.${f.target}`)}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+
+      {(b.examples ?? []).length > 0 && (
+        <>
+          <h4>{t("pluginData.examples")}</h4>
+          <ul className="mkt-pdata__examples">
+            {(b.examples ?? []).map((ex, i) => (
+              <li key={i}>
+                <strong>{bidiIsolate(ex.title)}</strong>
+                {ex.detail && <> {bidiIsolate(ex.detail)}</>}
+                {ex.at && <> · {formatDate(ex.at)}</>}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+
+      <Checkbox
+        label={t("pluginData.pickAll", { name: title })}
+        checked={picked.has(b.id)}
+        disabled={!deletable}
+        onChange={(e) => toggle(b.id, e.target.checked, b)}
+      />
+      {!deletable && b.note && (
+        <p className="mkt-plugins__hint" data-testid="builtin-note">
+          {t(`pluginData.note.${b.note}`)}
+        </p>
+      )}
+      {groups.length > 0 && (
+        <fieldset className="mkt-pdata__groups">
+          <legend>{t("pluginData.groups")}</legend>
+          {groups.map((g) => (
+            <Checkbox
+              key={g.group}
+              label={`${groupLabel(b.id, g.group, bidiIsolate(g.label))} (${n(g.rows)})`}
+              disabled={picked.has(b.id)}
+              checked={picked.has(b.id) || picked.has(`${b.id}:${g.group}`)}
+              onChange={(e) => toggle(`${b.id}:${g.group}`, e.target.checked)}
+            />
+          ))}
+        </fieldset>
+      )}
+    </section>
   );
 }

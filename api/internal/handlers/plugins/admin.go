@@ -20,10 +20,11 @@ package plugins
 //	POST   /api/plugins/{id}/disable         want installed (sets keep-off)
 //	POST   /api/plugins/{id}/start, /stop    the Epic 51 hold
 //	POST   /api/plugins/{id}/update          multipart: a new version of this plugin
-//	POST   /api/plugins/{id}/rollback        ?clear_data=true
-//	DELETE /api/plugins/{id}                 ?purge=true
-//	GET    /api/plugins/{id}/writes          ?before=&limit=
-//	POST   /api/plugins/{id}/writes/revert   {ids: [...]}
+//	POST   /api/plugins/{id}/rollback        ?clear_data=true with {deletion_id, token}
+//	DELETE /api/plugins/{id}                 removes it, keeping its data (?purge=true: 409
+//	                                         plugin_delete_itemised)
+//	GET    /api/plugins/{id}/writes          ?state=revertible|changed|undone&before=&limit=
+//	POST   /api/plugins/{id}/writes/revert   {ids: [...]} or {all: true}
 //	…/api/plugins/store-account              linking to a store account (store.go, 54.15 §5)
 //	GET    /api/plugins/catalog              the store's catalog for this server (catalog.go, 54.17)
 //	GET    /api/plugins/trust                the signed lists' state (withdrawn plugins checked when)
@@ -55,6 +56,7 @@ import (
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/httperror"
 	pl "github.com/Hamza-Labs-Core/Maktaba/api/internal/plugins"
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/plugins/catalog"
+	"github.com/Hamza-Labs-Core/Maktaba/api/internal/plugins/inventory"
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/plugins/storelink"
 	"github.com/Hamza-Labs-Core/Maktaba/shared/components"
 	"github.com/lib/pq"
@@ -546,27 +548,10 @@ func (h *Admin) apply(w http.ResponseWriter, r *http.Request, ch svc.Change) {
 // removePublished is a Maktaba plugin's removal (story 54.46 §3): its component's want is
 // absent. Its running jobs drain and its queued ones wait, parked with component_off, never
 // dropped; a plugin other components on need is refused with what needs it
-// (component_required_by). The data it wrote is Maktaba's own and stays: purge is refused.
+// (component_required_by). The data it wrote stays (the remove route refuses purge).
 func (h *Admin) removePublished(w http.ResponseWriter, r *http.Request, id string) {
 	fp := pl.Published(id)
 	req := svc.Request{Changes: []svc.Change{{ID: fp.Trusted.Component, Want: components.WantAbsent}}}
-	if r.URL.Query().Get("purge") == "true" {
-		// Check whether an enabled component still requires this plugin before refusing
-		// purge, so the admin sees component_required_by rather than plugin_data_kept.
-		prev, err := h.L.Components.Preview(r.Context(), req)
-		if err != nil {
-			h.fail(w, r, err)
-			return
-		}
-		if len(prev.Refused) > 0 {
-			ref := prev.Refused[0]
-			h.fail(w, r, &ref)
-			return
-		}
-		httperror.Write(w, r, problem(http.StatusConflict, pl.CodeDataKept,
-			id+" is Maktaba's own: the data it wrote (transcripts, thumbnails, tags) is the library's and stays"))
-		return
-	}
 	parked := 0
 	_ = h.L.DB.QueryRowContext(r.Context(), `SELECT count(*) FROM processing_jobs WHERE stage = ANY($1) AND state = 'pending'`,
 		pq.Array(fp.Stages)).Scan(&parked)
@@ -620,20 +605,39 @@ func (h *Admin) hold(on bool) http.HandlerFunc {
 	}
 }
 
+// rollback switches to the kept version. clear_data=true, for a kept version that cannot
+// read the data (409 plugin_data_newer), carries the confirm of a preview of the plugin's
+// stored data in its body ({deletion_id, token}, Epic 62 story 62.06 §4): without it, 409
+// plugin_delete_token.
 func (h *Admin) rollback(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
-	if err := h.L.Rollback(r.Context(), id, r.URL.Query().Get("clear_data") == "true", h.actor(r)); err != nil {
+	var clearReq *inventory.ClearData
+	if r.URL.Query().Get("clear_data") == "true" {
+		clearReq = &inventory.ClearData{}
+		if r.ContentLength != 0 {
+			if e := common.ReadJSON(r, clearReq, 1<<10); e != nil {
+				httperror.Write(w, r, e)
+				return
+			}
+		}
+	}
+	if err := h.L.Rollback(r.Context(), id, clearReq, h.actor(r)); err != nil {
 		h.fail(w, r, err)
 		return
 	}
 	h.show(w, r)
 }
 
-// remove is want absent (the supervisor removes the files once the jobs drained), and with
-// purge=true the plugin's settings, data and artifacts, and its writes reverted. A Maktaba
-// plugin's removal is its component's (story 54.46 §3).
+// remove is want absent (the supervisor removes the files once the jobs drained). It never
+// deletes the plugin's data: purge=true is 409 plugin_delete_itemised, naming the data page
+// where each part is seen and deleted alone (Epic 62 story 62.06 §4), and nothing changes. A
+// Maktaba plugin's removal is its component's (story 54.46 §3).
 func (h *Admin) remove(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
+	if r.URL.Query().Get("purge") == "true" {
+		httperror.Write(w, r, inventory.ItemisedRefusal(id))
+		return
+	}
 	if pl.IsPublished(id) {
 		h.removePublished(w, r, id)
 		return
@@ -651,26 +655,16 @@ func (h *Admin) remove(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, r, err)
 		return
 	}
-	out := map[string]any{"id": id, "want": components.WantAbsent, "queued_jobs_dropped": queued}
-	if r.URL.Query().Get("purge") == "true" {
-		if _, err := h.L.Components.ResetSettings(r.Context(), cid, actor); err != nil {
-			h.fail(w, r, err)
-			return
-		}
-		n, err := h.L.Components.PurgePlugin(r.Context(), cid, actor)
-		if err != nil {
-			h.fail(w, r, err)
-			return
-		}
-		out["writes_reverted"] = n
-	}
-	common.WriteJSON(w, r, http.StatusAccepted, out)
+	common.WriteJSON(w, r, http.StatusAccepted, map[string]any{"id": id, "want": components.WantAbsent,
+		"queued_jobs_dropped": queued, "data_page": inventory.DataPage(id)})
 }
 
+// writes are the plugin's writes, newest first; ?state=revertible|changed|undone keeps
+// those (story 62.06 §2). A removed plugin's are listed too.
 func (h *Admin) writes(w http.ResponseWriter, r *http.Request) {
 	before, _ := strconv.ParseInt(r.URL.Query().Get("before"), 10, 64)
 	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
-	out, err := h.L.Writes(r.Context(), chi.URLParam(r, "id"), before, limit)
+	out, err := h.L.Writes(r.Context(), chi.URLParam(r, "id"), r.URL.Query().Get("state"), before, limit)
 	if err != nil {
 		h.fail(w, r, err)
 		return
@@ -678,19 +672,27 @@ func (h *Admin) writes(w http.ResponseWriter, r *http.Request) {
 	common.WriteJSON(w, r, http.StatusOK, map[string]any{"writes": out})
 }
 
+// revert undoes the named writes ({"ids": […]}), or every revertible one ({"all": true}:
+// Undo its changes on the data page). Each only where its target still holds the plugin's
+// value: a write someone changed since is never touched.
 func (h *Admin) revert(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		IDs []int64 `json:"ids"`
+		All bool    `json:"all"`
 	}
 	if e := common.ReadJSON(r, &in, 64<<10); e != nil {
 		httperror.Write(w, r, e)
 		return
 	}
-	if len(in.IDs) == 0 {
-		httperror.Write(w, r, problem(http.StatusBadRequest, "plugin_invalid", "name the writes to revert"))
+	if len(in.IDs) == 0 && !in.All {
+		httperror.Write(w, r, problem(http.StatusBadRequest, "plugin_invalid", "name the writes to revert, or all"))
 		return
 	}
-	n, err := h.L.Revert(r.Context(), chi.URLParam(r, "id"), in.IDs, h.actor(r))
+	ids := in.IDs
+	if in.All {
+		ids = nil
+	}
+	n, err := h.L.Revert(r.Context(), chi.URLParam(r, "id"), ids, h.actor(r))
 	if err != nil {
 		h.fail(w, r, err)
 		return

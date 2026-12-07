@@ -246,6 +246,163 @@ describe("PluginData", () => {
   });
 });
 
+// Story 62.06: a third-party plugin's page lists every built-in category, item by item
+const TP = "dev.example.tagger";
+const TP_INV: Inventory = {
+  plugin: TP,
+  state: "enabled",
+  label: "Tagger",
+  categories: [],
+  builtin: [
+    {
+      id: "stored_data",
+      rows: 12,
+      oldest: "2026-11-01T10:00:00Z",
+      newest: "2026-12-01T10:00:00Z",
+      parts: [{ name: "video", rows: 12, bytes: 4096 }],
+      groups: [{ group: "kind:video", label: "video", rows: 12 }],
+      deletable: true,
+    },
+    {
+      id: "files",
+      rows: 2,
+      bytes: 2048,
+      oldest: null,
+      newest: null,
+      parts: [{ name: "poster", rows: 2, bytes: 2048 }],
+      groups: [{ group: "unused", label: "", rows: 1 }],
+      used_files: [
+        {
+          path: "plugins/dev.example.tagger/poster-1.jpg",
+          kind: "poster",
+          bytes: 1024,
+          write: 41,
+          target: "videos",
+          subject: "v1",
+        },
+      ],
+      deletable: true,
+    },
+    {
+      id: "writes",
+      rows: 40,
+      oldest: null,
+      newest: null,
+      writes: { revertible: 33, changed: 7, undone: 0 },
+      parts: [{ name: "video_tags", rows: 40, revertible: 33, changed: 7, undone: 0 }],
+      groups: [{ group: "changed", label: "", rows: 7 }],
+      deletable: true,
+    },
+    {
+      id: "settings",
+      rows: 2,
+      oldest: null,
+      newest: null,
+      settings: [
+        { section: "tagger", key: "threshold", name: "threshold", value: 0.8 },
+        { section: "tagger", key: "mode", name: "mode", value: "fast" },
+      ],
+      deletable: true,
+    },
+    {
+      id: "grants",
+      rows: 1,
+      oldest: null,
+      newest: null,
+      grants: { capabilities: ["tags.write"], libraries: ["lib-1"], all_libraries: false },
+      deletable: false,
+      note: "installed",
+    },
+    { id: "action_records", rows: 0, oldest: null, newest: null, deletable: false },
+  ],
+};
+
+function openThird() {
+  get.mockImplementation((path: string) => {
+    if (path.startsWith(`/api/plugins/${TP}/data?`))
+      return Promise.resolve(structuredClone(TP_INV));
+    if (path === `/api/plugins/${TP}/data/deletions`) return Promise.resolve({ deletions: [] });
+    return Promise.reject(new Error(`unexpected GET ${path}`));
+  });
+  renderPage(<PluginData pollMs={5} />, {
+    path: `/settings/plugins/${TP}/data`,
+    route: "/settings/plugins/:id/data",
+  });
+}
+
+describe("PluginData: a third-party plugin (story 62.06)", () => {
+  it("shows its changes split, 33 undoable and 7 changed since, and Undo posts all", async () => {
+    const user = userEvent.setup();
+    openThird();
+    const card = await screen.findByTestId("data-builtin-writes");
+    expect(within(card).getByTestId("writes-revertible")).toHaveTextContent(
+      "33 changes can still be undone"
+    );
+    expect(within(card).getByTestId("writes-changed")).toHaveTextContent(
+      "7 changed since by someone else"
+    );
+    expect(card).toHaveTextContent("33 can be undone, 7 changed since, 0 undone");
+    // a deletion may name the records of changes someone changed since, alone
+    expect(
+      within(card).getByRole("checkbox", { name: /Records of changes someone changed since \(7\)/ })
+    ).toBeInTheDocument();
+    post.mockResolvedValueOnce({ reverted: 33 });
+    await user.click(within(card).getByTestId("writes-undo"));
+    await waitFor(() =>
+      expect(post).toHaveBeenCalledWith(`/api/plugins/${TP}/writes/revert`, { all: true })
+    );
+    expect(
+      await within(await screen.findByTestId("data-builtin-writes")).findByRole("status")
+    ).toHaveTextContent("33 changes undone");
+  });
+
+  it("lists every built-in category: settings with their values, grants, a used file", async () => {
+    openThird();
+    for (const id of ["stored_data", "files", "writes", "settings", "grants", "action_records"])
+      expect(await screen.findByTestId(`data-builtin-${id}`)).toBeInTheDocument();
+    const settings = screen.getByTestId("data-builtin-settings");
+    expect(within(settings).getByTestId("builtin-rows")).toHaveTextContent(
+      "2 settings differ from the defaults"
+    );
+    const values = within(settings).getByTestId("builtin-settings");
+    expect(values).toHaveTextContent("tagger.threshold: 0.8");
+    expect(values).toHaveTextContent("tagger.mode: fast");
+    // grants are shown, and cannot be deleted while the plugin is installed
+    const grants = screen.getByTestId("data-builtin-grants");
+    expect(within(grants).getByTestId("builtin-grants")).toHaveTextContent("tags.write");
+    expect(within(grants).getByTestId("builtin-grants")).toHaveTextContent("lib-1");
+    expect(within(grants).getByRole("checkbox")).toBeDisabled();
+    expect(within(grants).getByTestId("builtin-note")).toHaveTextContent(
+      EN["pluginData.note.installed"]!
+    );
+    // a file still in use is listed with the change that made it
+    const files = screen.getByTestId("data-builtin-files");
+    const used = within(files).getByTestId("builtin-used-files");
+    expect(used).toHaveTextContent("plugins/dev.example.tagger/poster-1.jpg");
+    expect(used).toHaveTextContent("used by change 41 (a video's poster)");
+    expect(within(files).getByText(EN["pluginData.part.files.poster"]!)).toBeInTheDocument();
+    expect(
+      within(files).getByRole("checkbox", { name: /Files nothing uses \(1\)/ })
+    ).toBeInTheDocument();
+    // stored data by kind, deletable by group
+    const stored = screen.getByTestId("data-builtin-stored_data");
+    expect(within(stored).getByTestId("builtin-rows")).toHaveTextContent("12 rows");
+    expect(within(stored).getByRole("checkbox", { name: /video\u2069? \(12\)/ })).toBeEnabled();
+  });
+
+  it("names a picked built-in group in its preview", async () => {
+    const user = userEvent.setup();
+    openThird();
+    const stored = await screen.findByTestId("data-builtin-stored_data");
+    await user.click(within(stored).getByRole("checkbox", { name: /video\u2069? \(12\)/ }));
+    post.mockResolvedValueOnce({ deletion_id: "d1" });
+    await user.click(screen.getByRole("button", { name: EN["pluginData.countExactly"] }));
+    expect(post).toHaveBeenCalledWith(`/api/plugins/${TP}/data/deletions`, {
+      items: [{ category: "stored_data", group: "kind:video" }],
+    });
+  });
+});
+
 describe("plugin data strings", () => {
   const ours = Object.keys(EN).filter(
     (k) => k.startsWith("pluginData.") || k.startsWith("plugins.data.")
@@ -256,7 +413,16 @@ describe("plugin data strings", () => {
       expect(EN[k], k).toBeTruthy();
   });
   it("count in Arabic's six forms", () => {
-    for (const b of ["pluginData.rows", "pluginData.rowsAbout", "pluginData.deletedRows"])
+    for (const b of [
+      "pluginData.rows",
+      "pluginData.rowsAbout",
+      "pluginData.deletedRows",
+      "pluginData.files.n",
+      "pluginData.settings.n",
+      "pluginData.writes.revertible",
+      "pluginData.writes.changed",
+      "pluginData.writes.undone",
+    ])
       for (const f of ["zero", "one", "two", "few", "many", "other"])
         expect(AR[`${b}.${f}`], `${b}.${f}`).toBeTruthy();
   });
