@@ -32,7 +32,10 @@ type NavView struct {
 
 // ScreenView is one screen in the list.
 type ScreenView struct {
-	Plugin  string   `json:"plugin"`
+	Plugin string `json:"plugin"`
+	// Name is the plugin's name in the person's language (its id when it has none): the web
+	// app's off page says "{name} is off." (story 62.04).
+	Name    string   `json:"name"`
 	ID      string   `json:"id"`
 	Path    string   `json:"path"`
 	Apps    []string `json:"apps"`
@@ -54,6 +57,45 @@ func lang(r *http.Request) string {
 		return "ar"
 	}
 	return "en"
+}
+
+// pluginName is the plugin's name in the person's language, else its id.
+func pluginName(fp *firstparty.FirstParty, language string) string {
+	if key, ok := fp.Manifest["name"].(string); ok && key != "" {
+		if s := word(fp, language, key); s != "" {
+			return s
+		}
+	}
+	return fp.ID
+}
+
+// The actions the app's Fix everywhere dialog calls (README §5.3, story 62.09).
+const (
+	FixPreview = "fix.preview"
+	FixStart   = "fix.start"
+)
+
+// hasFix reports whether a screen has a fix button.
+func hasFix(s *pluginscreen.Screen) bool {
+	for i := range s.Blocks {
+		for j := range s.Blocks[i].Buttons {
+			if s.Blocks[i].Buttons[j].Fix != nil {
+				return true
+			}
+		}
+		if b := s.Blocks[i].Submit; b != nil && b.Fix != nil {
+			return true
+		}
+	}
+	return false
+}
+
+// ActionView is what the app needs of an action a screen calls (story 62.04): the action
+// that undoes it (an answer's undo_args go to it) and the key of the question asked before
+// it runs.
+type ActionView struct {
+	Undo    string `json:"undo,omitempty"`
+	Confirm string `json:"confirm,omitempty"`
 }
 
 func word(fp *firstparty.FirstParty, language, key string) string {
@@ -96,7 +138,7 @@ func (d *Door) listScreens(w http.ResponseWriter, r *http.Request) {
 			if !ok {
 				continue
 			}
-			v := ScreenView{Plugin: fp.ID, ID: s.ID, Path: s.Path, Apps: s.Apps, Role: s.Role, DB: s.DB, Version: fp.Version, State: state}
+			v := ScreenView{Plugin: fp.ID, Name: pluginName(fp, language), ID: s.ID, Path: s.Path, Apps: s.Apps, Role: s.Role, DB: s.DB, Version: fp.Version, State: state}
 			if v.DB == "" {
 				v.DB = "any"
 			}
@@ -194,9 +236,22 @@ func (d *Door) screen(w http.ResponseWriter, r *http.Request) {
 	language := lang(r)
 	words := map[string]string{}
 	keys := append([]string{}, ps.screen.Keys...)
-	for _, name := range ps.screen.Actions() {
-		if a := actionOf(fp, name); a != nil && a.Confirm != "" {
+	acts := map[string]ActionView{}
+	called := ps.screen.Actions()
+	// a fix button (Fix everywhere) is the app's own dialog: it calls these two
+	if hasFix(ps.screen) {
+		called = append(called, FixPreview, FixStart)
+	}
+	for _, name := range called {
+		a := actionOf(fp, name)
+		if a == nil {
+			continue
+		}
+		if a.Confirm != "" {
 			keys = append(keys, a.Confirm)
+		}
+		if a.Undo != "" || a.Confirm != "" {
+			acts[name] = ActionView{Undo: a.Undo, Confirm: a.Confirm}
 		}
 	}
 	for _, k := range keys {
@@ -207,8 +262,9 @@ func (d *Door) screen(w http.ResponseWriter, r *http.Request) {
 		dir = "rtl"
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"plugin": fp.ID, "id": s.ID, "path": s.Path, "role": s.Role, "apps": s.Apps, "version": fp.Version,
+		"plugin": fp.ID, "name": pluginName(fp, language), "id": s.ID, "path": s.Path, "role": s.Role, "apps": s.Apps, "version": fp.Version,
 		"state": state, "lang": language, "dir": dir, "document": rawJSON(ps.raw), "strings": words,
+		"actions": acts,
 	})
 }
 

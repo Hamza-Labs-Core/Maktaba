@@ -332,6 +332,9 @@ func TestTheScreensList(t *testing.T) {
 			if nav, ok := m["nav"].(map[string]any); ok && nav["text"] != "المراجعة" {
 				t.Fatalf("nav %v", nav)
 			}
+			if m["name"] != "فصول الصمت" {
+				t.Fatalf("name %v", m["name"])
+			}
 		}
 		return strings.Join(l, ",")
 	}
@@ -362,6 +365,27 @@ func TestAScreenWithItsWords(t *testing.T) {
 	}
 	if doc := out["document"].(map[string]any); doc["layout"] != "workbench" {
 		t.Fatalf("document %v", doc)
+	}
+	// story 62.04: the plugin's name, and the undo and confirm of the actions the screen calls
+	if out["name"] != "فصول الصمت" {
+		t.Fatalf("name %v", out["name"])
+	}
+	acts := out["actions"].(map[string]any)
+	if r, _ := acts["flags.resolve"].(map[string]any); r["undo"] != "flags.reopen" || r["confirm"] != "confirm.resolve" {
+		t.Fatalf("actions %v", acts)
+	}
+	if _, ok := acts["flags.skip"]; ok {
+		t.Fatalf("an action with neither: %v", acts)
+	}
+	// a screen with a fix button also learns what undoes fix.start (the dialog calls it)
+	fp := fixture(t)
+	fp.Trusted.Actions = append(fp.Trusted.Actions, firstparty.Action{Name: FixStart, Kind: "host", Op: "test.touch",
+		Role: RoleReviewer, Input: "actions/any.json", DB: "any", Undo: "fix.undo_run"})
+	if _, out, _ := newWorld(t, fp).do(t, "reviewer", http.MethodGet, "/api/plugins/"+pluginID+"/screens/queue", nil, ""); out["actions"].(map[string]any)[FixStart].(map[string]any)["undo"] != "fix.undo_run" {
+		t.Fatalf("fix.start: %v", out["actions"])
+	}
+	if _, out, _ := newWorld(t, fp).do(t, "admin", http.MethodGet, "/api/plugins/"+pluginID+"/screens/similar", nil, ""); out["actions"].(map[string]any)[FixStart] != nil {
+		t.Fatalf("a screen with no fix button: %v", out["actions"])
 	}
 	if got, out, _ := w.do(t, "reviewer", http.MethodGet, "/api/plugins/"+pluginID+"/screens/studio", nil, ""); got != http.StatusForbidden || code(out) != CodeForbidden {
 		t.Fatalf("an admin's screen: %d %v", got, out)

@@ -7149,6 +7149,10 @@
       "en": "The plugin's id.",
       "ar": "معرّف الإضافة."
     },
+    "/paths/~1plugin-screens/get/responses/200/content/application~1json/schema/properties/screens/items/properties/name/description": {
+      "en": "The plugin's name in the person's language (its id when it has none).",
+      "ar": "اسم الإضافة بلغة الشخص (ومعرّفها إن لم يكن لها اسم)."
+    },
     "/paths/~1plugin-screens/get/responses/200/content/application~1json/schema/properties/screens/items/properties/id/description": {
       "en": "The screen's id within the plugin.",
       "ar": "معرّف الشاشة داخل الإضافة."
@@ -7209,6 +7213,10 @@
       "en": "The plugin's id.",
       "ar": "معرّف الإضافة."
     },
+    "/paths/~1plugins~1{id}~1screens~1{screen}/get/responses/200/content/application~1json/schema/properties/name/description": {
+      "en": "The plugin's name in the person's language (its id when it has none).",
+      "ar": "اسم الإضافة بلغة الشخص (ومعرّفها إن لم يكن لها اسم)."
+    },
     "/paths/~1plugins~1{id}~1screens~1{screen}/get/responses/200/content/application~1json/schema/properties/id/description": {
       "en": "The screen's id.",
       "ar": "معرّف الشاشة."
@@ -7244,6 +7252,10 @@
     "/paths/~1plugins~1{id}~1screens~1{screen}/get/responses/200/content/application~1json/schema/properties/strings/description": {
       "en": "The plugin's strings the screen uses, by key.",
       "ar": "نصوص الإضافة التي تستخدمها الشاشة، حسب المفتاح."
+    },
+    "/paths/~1plugins~1{id}~1screens~1{screen}/get/responses/200/content/application~1json/schema/properties/actions/description": {
+      "en": "What the app needs of the actions the screen calls (with `fix.preview` and `fix.start` when it has a Fix everywhere button), by name: `undo`, the action an answer's `undo_args` go to, and `confirm`, the key of the question asked before it runs. An action with neither is left out.",
+      "ar": "ما يحتاجه التطبيق من الإجراءات التي تستدعيها الشاشة (ومعها `fix.preview` و`fix.start` إن كان فيها زر «أصلِح في كل مكان»)، بأسمائها: `undo`، الإجراء الذي تُرسَل إليه `undo_args` من الجواب، و`confirm`، مفتاح السؤال الذي يُطرح قبل تشغيله. ويُترك الإجراء الذي ليس له أيّ منهما."
     },
     "/paths/~1plugins~1{id}~1screens~1{screen}/get/responses/403/description": {
       "en": "`plugin_action_forbidden`: your account does not hold the screen's role.",

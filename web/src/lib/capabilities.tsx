@@ -65,6 +65,12 @@ export interface Capabilities {
    * the known features, a missing key is off, so the app never asks an older server for them.
    */
   panels: boolean;
+  /**
+   * Plugin screens (Epic 62 story 62.04): true only when the answer has `plugin_screens: "on"`
+   * (62.02; a missing member is off, as for panels). While it is on, a path a plugin's screen replaces
+   * shows the screen; otherwise the core page.
+   */
+  screens: boolean;
   /** null for a viewer */
   admin: {
     manageComponents: boolean;
@@ -96,6 +102,7 @@ export const ALL_ON: Capabilities = Object.freeze({
   etag: null,
   features: Object.freeze(allOn()),
   panels: false,
+  screens: false,
   admin: null,
 });
 
@@ -128,7 +135,9 @@ export function readCapabilities(raw: unknown, etag: string | null = null): Capa
   }
   const tag = typeof r.etag === "string" && r.etag !== "" ? r.etag : etag;
   const panels = (r.features as Record<string, unknown>).plugin_panels === "on";
-  return { answered: true, etag: tag, features, panels, admin };
+  // a member of the answer itself, beside `features` (62.02)
+  const screens = (raw as { plugin_screens?: unknown }).plugin_screens === "on";
+  return { answered: true, etag: tag, features, panels, screens, admin };
 }
 
 /** What one GET answered. */

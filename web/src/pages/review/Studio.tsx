@@ -9,7 +9,7 @@ import { api, ApiError } from "../../lib/api";
 import { useI18n } from "../../lib/i18n";
 import { reviewApi, type Clip, type EvalItem, type EvalSet } from "../../lib/reviewApi";
 import { useWindowKeydown } from "../../lib/useWindowKeydown";
-import { ClipPlayer, type ClipControls } from "./ClipPlayer";
+import { ClipPlayer, type ClipControls } from "../../components/PluginScreen/blocks/ClipPlayer";
 import { studioKeyAction } from "./studioKeys";
 import "../../styles/review.css";
 

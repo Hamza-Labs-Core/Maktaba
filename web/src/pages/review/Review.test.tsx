@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import { render, screen, act } from "@testing-library/react";
+import { render, screen, act, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { ToastProvider } from "@ds/components/Toast/Toast";
 
@@ -177,5 +177,22 @@ describe("Review", () => {
       "href",
       "/review/rules"
     );
+  });
+});
+
+describe("Review's clip player (moved to the clip_player block, story 62.04)", () => {
+  it("plays the flag's clip with the queue's controls: 1× and slow, no loop or nudges", async () => {
+    m.flags.mockResolvedValue({ items: [flag("a")], next_cursor: null });
+    m.flag.mockResolvedValue(flag("a"));
+    const { container } = page();
+    await screen.findByLabelText("Spelling");
+    const audio = await waitFor(() => {
+      const a = container.querySelector("audio[data-testid=review-audio]");
+      expect(a).not.toBeNull();
+      return a!;
+    });
+    expect(audio.getAttribute("src")).toBe("/stream/clip/v?sig=x");
+    expect(container.querySelector(".mkt-review-player button[aria-pressed]")).toBeNull();
+    expect(container.querySelector(".mkt-review-nudge")).toBeNull();
   });
 });

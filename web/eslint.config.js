@@ -64,6 +64,28 @@ export default tseslint.config(
     },
   },
   {
+    // Epic 62 story 62.04: a plugin screen shows a plugin's values as text only, so nothing
+    // under PluginScreen/ may set HTML (React escapes what it renders as text)
+    files: ["src/components/PluginScreen/**/*.{ts,tsx}"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector: "JSXAttribute[name.name='dangerouslySetInnerHTML']",
+          message: "A plugin screen renders values as text, never HTML.",
+        },
+        {
+          selector: "MemberExpression[property.name=/^(innerHTML|outerHTML)$/]",
+          message: "A plugin screen renders values as text, never HTML.",
+        },
+        {
+          selector: "CallExpression[callee.property.name='insertAdjacentHTML']",
+          message: "A plugin screen renders values as text, never HTML.",
+        },
+      ],
+    },
+  },
+  {
     // story 50.32: the user app never imports the operator console (web/admin), so no admin
     // code can reach a user's browser; tools/lint/no-admin-in-user-bundle.mjs checks the build
     files: ["cloud/**/*.{js,ts,tsx}"],
