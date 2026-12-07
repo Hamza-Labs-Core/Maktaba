@@ -67,10 +67,10 @@ func (f *fakePlugins) SetPolicy(_ context.Context, p plugins.Policy, _ component
 	return p, nil
 }
 
-func (f *fakePlugins) Rollback(_ context.Context, _ string, clear *inventory.ClearData, _ components.Actor) error {
+func (f *fakePlugins) Rollback(_ context.Context, _ string, clearReq *inventory.ClearData, _ components.Actor) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.cleared = append(f.cleared, clear)
+	f.cleared = append(f.cleared, clearReq)
 	return f.refuse
 }
 

@@ -68,7 +68,7 @@ type pluginsOps interface {
 	SetGrants(ctx context.Context, id string, g plugins.GrantSet, actor components.Actor) (*plugins.GrantSet, error)
 	Policy(ctx context.Context) (plugins.Policy, error)
 	SetPolicy(ctx context.Context, p plugins.Policy, actor components.Actor) (plugins.Policy, error)
-	Rollback(ctx context.Context, id string, clear *inventory.ClearData, actor components.Actor) error
+	Rollback(ctx context.Context, id string, clearReq *inventory.ClearData, actor components.Actor) error
 	Apply(ctx context.Context, req components.Request, actor components.Actor) (components.Result, error)
 }
 
@@ -285,7 +285,7 @@ func (c *pluginsCLI) run(ctx context.Context, flags map[string]bool, args []stri
 		if !need(2) {
 			return exitComponentsFailed
 		}
-		var clear *inventory.ClearData
+		var clearReq *inventory.ClearData
 		what := fmt.Sprintf("Roll %s back to its kept version.", args[1])
 		if flags["clear-data"] {
 			// the confirm of a preview of its stored data (Epic 62 story 62.06 §4): the data
@@ -295,13 +295,13 @@ func (c *pluginsCLI) run(ctx context.Context, flags map[string]bool, args []stri
 					"of its stored data: count it on its data page, %s\n", inventory.CodeToken, inventory.DataPage(args[1]))
 				return exitComponentsFailed
 			}
-			clear = &inventory.ClearData{DeletionID: c.values["deletion"], Token: c.values["token"]}
+			clearReq = &inventory.ClearData{DeletionID: c.values["deletion"], Token: c.values["token"]}
 			what += " Its stored data, as previewed, is cleared; the tags, chapters and subtitles it wrote are kept."
 		}
 		if code := c.confirm(yes, what); code != 0 {
 			return code
 		}
-		if err := c.ops.Rollback(ctx, args[1], clear, c.actor()); err != nil {
+		if err := c.ops.Rollback(ctx, args[1], clearReq, c.actor()); err != nil {
 			return c.fail(err)
 		}
 		fmt.Fprintf(c.out, "%s: rolled back.\n", args[1])
