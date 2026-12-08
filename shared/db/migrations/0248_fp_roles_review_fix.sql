@@ -865,15 +865,21 @@ $$;
 -- +goose Down
 -- +goose StatementBegin
 DO $$
+DECLARE
+    t text;
 BEGIN
-    -- slot 0247's grants: the role keeps its rights on every other table
-    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'maktaba_fp_review')
-       AND to_regclass('public.review_fix_runs') IS NOT NULL THEN
-        BEGIN
-            EXECUTE 'REVOKE ALL ON review_fix_runs, review_fix_run_videos FROM maktaba_fp_review';
-        EXCEPTION WHEN insufficient_privilege THEN
-            RAISE NOTICE 'maktaba_fp_review: not ours to revoke';
-        END;
+    -- this slot's grants: the role keeps its rights on every other table. Each table is
+    -- revoked on its own, since a partial Up may have made the first and not the second.
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'maktaba_fp_review') THEN
+        FOREACH t IN ARRAY ARRAY['review_fix_run_videos', 'review_fix_runs'] LOOP
+            IF to_regclass('public.' || t) IS NOT NULL THEN
+                BEGIN
+                    EXECUTE format('REVOKE ALL ON %I FROM maktaba_fp_review', t);
+                EXCEPTION WHEN insufficient_privilege THEN
+                    RAISE NOTICE 'maktaba_fp_review: % not ours to revoke', t;
+                END;
+            END IF;
+        END LOOP;
     END IF;
 END;
 $$;

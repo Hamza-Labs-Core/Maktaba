@@ -7742,6 +7742,8 @@
   "help.topic.word-review.summary": "مراجعة كلمات التفريغ التي قد تكون خاطئة وتصحيحها، وما يُعلّمه كل تصحيح",
   "queue.stage.word_check.title": "مراجعة الكلمات",
   "queue.stage.word_check.desc": "يجد كلمات التفريغ التي قد تكون خاطئة ليراجعها مشرف الجهاز الرئيسي.",
+  "queue.stage.review_fix.title": "صحّح في كل مكان",
+  "queue.stage.review_fix.desc": "يطبّق تصحيح المراجع على كل سطر مطابق في مكتبة واحدة، صفحةً بعد صفحة.",
   "queue.stage.content_screen.title": "فحص المحتوى",
   "queue.stage.content_screen.desc": "يستنتج التصنيف العمري للمقطع من تفريغه باستخدام نموذج اللغة الخاص بهذا الجهاز الرئيسي.",
   "queue.stage.keyword_index.title": "فهرس الكلمات",

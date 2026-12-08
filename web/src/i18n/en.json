@@ -7714,6 +7714,8 @@
   "help.topic.word-review.summary": "Check and fix the transcript words that may be wrong, and what each fix teaches",
   "queue.stage.word_check.title": "Word review",
   "queue.stage.word_check.desc": "Finds the transcript words that may be wrong, for a home admin to check.",
+  "queue.stage.review_fix.title": "Fix everywhere",
+  "queue.stage.review_fix.desc": "Applies a reviewer's correction to every matching line of one library, page by page.",
   "queue.stage.content_screen.title": "Content screen",
   "queue.stage.content_screen.desc": "Works out the video's age rating from its transcript, on this home's own language model.",
   "queue.stage.keyword_index.title": "Keyword index",
