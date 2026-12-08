@@ -215,6 +215,17 @@ func init() {
 	hostops.Register("review.fix_page", runner(input[FixPageIn](), typed((*Service).FixPage)))
 	hostops.Register("review.undo_page", runner(input[FixPageIn](), typed((*Service).UndoPage)))
 	hostops.Register("review.fix_fail", runner(input[FixFailIn](), typed((*Service).FixFail)))
+	// story 62.10: the rules while review was off (catch-up runs) and "Apply to existing
+	// transcripts" of the rules screen
+	hostops.Register("review.rules_catchup_offer", pg(r(input[CatchupOfferIn](), none, read((*Service).RulesCatchupOffer))))
+	hostops.Register("review.rules_catchup", pg(w(input[CatchupIn](),
+		libs(func(_ context.Context, _ *sql.DB, in *CatchupIn) ([]uuid.UUID, error) {
+			return optional(in.Library), nil
+		}), typed((*Service).RulesCatchup))))
+	hostops.Register("review.rule_apply", pg(w(input[RuleApplyIn](),
+		libs(func(ctx context.Context, db *sql.DB, in *RuleApplyIn) ([]uuid.UUID, error) {
+			return ruleIDLibrary(ctx, db, in.ID)
+		}), typed((*Service).RuleApply))))
 
 	// the Studio's eval sets
 	hostops.Register("review.eval_sets", r(input[EvalSetsIn](), none, read((*Service).EvalSets)))

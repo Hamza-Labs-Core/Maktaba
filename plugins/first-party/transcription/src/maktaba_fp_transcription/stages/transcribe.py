@@ -1357,7 +1357,13 @@ async def _transcribe_file(
     # go on counting until its second listen has run
     relisten = bool((ctx.job.payload or {}).get(RELISTEN))
     transcript_id = await _store(
-        db, v.id, result, settings, keep_tries=relisten, audio_track_id=audio_track_id
+        db,
+        v.id,
+        result,
+        settings,
+        keep_tries=relisten,
+        audio_track_id=audio_track_id,
+        review_on=getattr(ctx, "review_on", True),
     )
     texts = [(s.start, s.end, s.text) for s in result.sentences]
     rtf = result.audio_sec / result.gpu_sec if result.gpu_sec > 0 else None
@@ -1386,6 +1392,7 @@ async def _store(
     refined: dict[str, Any] | None = None,
     keep_tries: bool = False,
     audio_track_id: int | None = None,
+    review_on: bool = True,
 ) -> str:
     """The transcript replaces the video's active one, atomically. The video's relisten
     tries (``relisten_attempts``) go with the old one, unless ``keep_tries``: a relisten
@@ -1394,7 +1401,8 @@ async def _store(
     audio stream, recorded as track 0. Each sentence keeps its words, packed in
     ``word_data`` (Epic 52, story 52.1; ``metadata.words`` says the transcript has them,
     or, false, that no sentence has its own: the second listen needs them). Edits a reviewer made
-    to the old transcript are carried over (story 52.9) in the same transaction."""
+    to the old transcript are carried over (story 52.9) in the same transaction, then the
+    correction rules apply, when review is on at the home (``review_on``, story 62.10)."""
     rows, any_words = segment_rows(result.sentences)
     asked = any_words or bool(refine_model() and settings.word_timestamps)
     unmatched = not any_words and any(s.words for s in result.sentences)
@@ -1433,7 +1441,7 @@ async def _store(
         tid = row["id"]
         await insert_segments(db, tid, rows)
         await carry_over_edits(db, video_id, tid)
-        await apply_correction_rules(db, video_id, tid, result.language)
+        await apply_correction_rules(db, video_id, tid, result.language, review_on=review_on)
         await db.execute(
             "UPDATE transcripts SET is_active = false, superseded_at = $3"
             " WHERE video_id = $1 AND is_active AND id <> $2",
@@ -1509,9 +1517,17 @@ async def carry_over_edits(db: Any, video_id: Any, new_tid: Any) -> None:
         await carry_over(db, old["id"], new_tid)
 
 
-async def apply_correction_rules(db: Any, video_id: Any, new_tid: Any, language: str) -> None:
+async def apply_correction_rules(
+    db: Any, video_id: Any, new_tid: Any, language: str, *, review_on: bool = True
+) -> None:
     """Apply learned correction rules to ``new_tid`` after :func:`carry_over_edits` inside
     a savepoint of the transcript commit transaction (Epic 61, story 61.03).
+
+    Only while review is on at the home (``review_on``, Epic 62 story 62.10): off, no rule is
+    applied and no flag written; instead, on Postgres, the new transcript is marked
+    ``metadata.rules_skipped = true`` in the same savepoint, so turning review on again can
+    offer to catch it up. A SQLite home has no catch-up (fix runs are Postgres-only), so
+    nothing is marked there.
 
     A rules failure rolls back only its savepoint and logs a warning so it never aborts or
     poisons the surrounding transcript commit transaction.
@@ -1520,6 +1536,15 @@ async def apply_correction_rules(db: Any, video_id: Any, new_tid: Any, language:
 
     try:
         async with db.transaction():
+            if not review_on:
+                if is_pg(db):
+                    await db.execute(
+                        "UPDATE transcripts SET metadata ="
+                        " COALESCE(metadata, '{}'::jsonb) || '{\"rules_skipped\": true}'::jsonb"
+                        " WHERE id = $1",
+                        new_tid,
+                    )
+                return
             vid = await db.fetchrow("SELECT library_id FROM videos WHERE id = $1", uid(video_id))
             if vid is None:
                 return
@@ -1530,6 +1555,10 @@ async def apply_correction_rules(db: Any, video_id: Any, new_tid: Any, language:
                 library_id=vid["library_id"],
                 speaker_ids=[r["id"] for r in spks],
                 language=language or "ar",
+                # the commit is a stage's (transcribe, second_listen), in-process or in the
+                # runner: its graph edges queue subtitle_gen and index when it completes, so
+                # both paths write the same jobs (the parity proof, story 62.10)
+                enqueue_followups=False,
             )
     except Exception as exc:  # noqa: BLE001 - rules must not abort transcript commit
         _log.warning(

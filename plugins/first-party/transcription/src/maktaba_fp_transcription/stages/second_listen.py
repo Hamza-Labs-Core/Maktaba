@@ -234,7 +234,9 @@ async def run(db: Any, job: Job, ctx: StageContext) -> StageResult:
             db, job, row, meta, out, fingerprint, model, str(refined.get("skipped")), relisten,
             refined=refined,
         )  # fmt: skip
-    tid = await _store(db, v.id, row, meta, result, refined)
+    tid = await _store(
+        db, v.id, row, meta, result, refined, review_on=getattr(ctx, "review_on", True)
+    )
     texts = _texts_hash(result.sentences)
     return StageResult(
         output_hash=texts,
@@ -334,11 +336,14 @@ async def _store(
     meta: dict[str, Any],
     result: Transcript,
     refined: dict[str, Any],
+    *,
+    review_on: bool = True,
 ) -> str:
     """The corrected transcript replaces Whisper's as the video's active one, atomically
     (a new ``transcripts`` row, Whisper's kept as superseded, without its words: the
     corrected one keeps them, with the second listen's marks, in ``word_data``). The
-    video's relisten tries go; a reviewer's fixes are carried over (story 52.9)."""
+    video's relisten tries go; a reviewer's fixes are carried over (story 52.9), and the
+    correction rules apply while review is on at the home (``review_on``, story 62.10)."""
     seg_rows, any_words = tr.segment_rows(result.sentences)
     new_meta = {k: v for k, v in meta.items() if k != "words"}
     new_meta["refine"] = {**refined, "whisper": str(row["id"])}
@@ -367,7 +372,9 @@ async def _store(
         )
         await tr.insert_segments(db, tid, seg_rows)
         await tr.carry_over_edits(db, video_id, tid)
-        await tr.apply_correction_rules(db, video_id, tid, str(row["language"] or "ar"))
+        await tr.apply_correction_rules(
+            db, video_id, tid, str(row["language"] or "ar"), review_on=review_on
+        )
         await db.execute(
             "UPDATE transcripts SET is_active = false, superseded_at = $3"
             " WHERE video_id = $1 AND is_active AND id <> $2",

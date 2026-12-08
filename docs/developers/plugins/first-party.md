@@ -959,6 +959,44 @@ matching (`exact` or `folded`), its state and its counts. The videos it visits a
   the Fix everywhere button does not show, and the actions and `trusted/hostop` answer
   `409 plugin_action_needs_postgres`. The SQLite migration has the two tables only.
 
+### Correction rules while review is off (story 62.10)
+
+The correction rules stay in the transcription plugin's commit, so a new transcript is saved
+already fixed, before its subtitles and index are built. They follow the review switch.
+
+- **The gate.** The worker reads the home's own state of `review.words` (`review_on`:
+  `_own` over the home's `components` row; no row, or `enabled` with no hold, is on) and
+  sends it in the job frame of `transcribe` and `second_listen`. It is the home's state, not
+  the machine's: a machine that cannot run `word_check` still applies the rules the home
+  wants. `carry_over_edits` always runs.
+- **Off.** The commit applies no rule and writes no flag. On Postgres it marks the new
+  transcript `metadata.rules_skipped = true` in the same savepoint. A SQLite home marks
+  nothing, because it has no fix runs to catch up with.
+- **The catch-up.** The runs screen lists, per library, the active transcripts marked
+  `rules_skipped` that an enabled automatic rule covers (`rules.catchup_offer`). **Apply rules
+  to transcripts made while Review & correct was off** (`rules.catchup`) starts one group of
+  fix runs: one per enabled `auto_apply` rule and library in the rule's scope. Each run carries
+  its rule (`rule_id`, `rule_scope`, `rule_scope_id`) and `only_rules_skipped`, and lists only
+  the marked transcripts in that scope: the library, or the speaker. When every run of the
+  group is done, the stage's next calls clear the marks of the transcripts the group listed.
+  A group with a cancelled or failed run keeps its marks, so the catch-up is offered again.
+  Undoing a catch-up run leaves its rule on: the run did not make it. `suggest` rules are not
+  caught up: they only propose flags, and `word_check` still checks those transcripts.
+- **Nothing to apply.** A mark that no enabled automatic rule covers would never go. When
+  `review.words` opens again (`component_catchup`) and before the offer is answered, those
+  marks are cleared: an `UPDATE` in batches of 5,000, each its own transaction, with no
+  cursor (a cleared row leaves the partial index of slot 0248). A rule covers a transcript as
+  the commit would have applied it: enabled, `auto_apply` with exact matching, in the
+  transcript's language, and global, of its library, or of one of its video's speakers. A
+  channel rule covers nothing, because the commit resolves no channel. Marks on transcripts
+  no longer active, or on deleted videos, are cleared the same way.
+- **Apply to existing transcripts.** The rules screen's button (`rules.apply_existing`) starts
+  a fix run from the rule's wrong and right text, its mode and its language, in its library.
+  A global rule starts one run per library, and a speaker rule one run over that speaker's
+  videos; both are an admin's. A channel rule answers `422`.
+- **Postgres only.** The three actions declare `db = "postgres"`, like the other fix-run
+  actions.
+
 ## The repo layout
 
 ```

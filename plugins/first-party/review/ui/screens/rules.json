@@ -77,6 +77,14 @@
           }
         },
         {
+          "label": "action.rule_apply",
+          "action": "rules.apply_existing",
+          "args": {
+            "id": "$row.id"
+          },
+          "then": "navigate:runs"
+        },
+        {
           "label": "action.delete",
           "action": "rules.delete",
           "args": {

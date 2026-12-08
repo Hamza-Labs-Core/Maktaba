@@ -1,0 +1,14 @@
+{
+  "$comment": "the input of the host op review.rule_apply (api/internal/plugins/hostops/review): the rule to apply to existing transcripts",
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "format": "uuid",
+      "type": "string"
+    }
+  },
+  "required": [
+    "id"
+  ],
+  "type": "object"
+}

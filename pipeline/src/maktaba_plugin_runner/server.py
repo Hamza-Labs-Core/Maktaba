@@ -225,11 +225,14 @@ async def job_scope(db: Any, stage: str, job: Any, ctx: Any, roots: list[str]) -
 
 def with_services(ctx: Any, msg: dict[str, Any]) -> Any:
     """The job's extension settings (no secret, no service address) and the way its service
-    calls go (story 54.35), from the worker's run frame."""
+    calls go (story 54.35), and the home's review state (story 62.10), from the worker's run
+    frame."""
     settings = msg.get("extension_settings")
     if isinstance(settings, dict):
         ctx.settings = {str(k): dict(v) for k, v in settings.items() if isinstance(v, dict)}
     ctx.service_via = str(msg.get("service_via") or "api")
+    # story 62.10: the home's review state, which the worker read (absent: on, as before)
+    ctx.review_on = msg.get("review_on") is not False
     return ctx
 
 

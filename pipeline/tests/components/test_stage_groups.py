@@ -411,3 +411,61 @@ def test_safe_mode_keeps_all_but_the_safe_set_off(monkeypatch: pytest.MonkeyPatc
     assert g["core.api"].open
     monkeypatch.setenv(stages_mod.ENV_SAFE_MODE, "")
     assert stages_mod.gates(desired)["transcription"].open
+
+
+# story 62.10: the correction rules follow the home's own state of review.words
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("want", "hold", "on"),
+    [
+        (None, False, True),  # never touched: no row
+        ("enabled", False, True),
+        ("enabled", True, False),  # held
+        ("installed", False, False),
+        ("absent", False, False),  # off
+    ],
+)
+async def test_review_on_is_the_homes_own_state(
+    db: Database, want: str | None, hold: bool, on: bool
+) -> None:
+    from maktaba_pipeline.components.stages import REVIEW_COMPONENT, review_on
+    from tests.components._helpers import set_want
+
+    if want is not None:
+        await set_want(db, REVIEW_COMPONENT, want, hold=hold)
+    assert await review_on(db) is on
+
+
+@pytest.mark.asyncio
+async def test_a_machine_whose_own_gate_is_closed_still_applies_the_homes_rules(
+    db: Database,
+) -> None:
+    import uuid
+
+    from maktaba_pipeline.components.stages import REVIEW_COMPONENT, review_on
+    from maktaba_pipeline.components.store import desired
+    from tests.components._helpers import set_want
+
+    if not is_pg(db):
+        pytest.skip("machines join a Postgres home")
+    await set_want(db, REVIEW_COMPONENT, "enabled")
+    node = str(uuid.uuid4())
+    role = await db.fetchval("SELECT session_user")
+    await db.execute(
+        "INSERT INTO cluster_nodes (id, name, state, node_pubkey, db_role)"
+        " VALUES ($1, 'n', 'approved', 'pub', $2)",
+        node,
+        role,
+    )
+    # this machine cannot run word_check (an override, as on a platform review.words lacks)
+    await db.execute(
+        "INSERT INTO component_overrides (node_id, id, want, updated_by)"
+        " VALUES ($1, $2, 'installed', 'test')",
+        node,
+        REVIEW_COMPONENT,
+    )
+    rows, _ = await desired(db, node)
+    assert "word_check" in machine_reasons(gates(rows))
+    assert await review_on(db) is True

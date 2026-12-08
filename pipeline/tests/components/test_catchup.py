@@ -111,3 +111,35 @@ async def test_off_again_mid_catchup_ends_that_components_walk(db: Database) -> 
     assert got["media.thumbnails"]["skipped"] == 1
     assert got["media.thumbnails"]["upstream"] == 1
     assert await _thumbs(db) == 0 and await _thumbs(db, "thumb_small") == 0
+
+
+@pytest.mark.asyncio
+async def test_review_on_again_clears_the_marks_no_rule_covers(db: Database) -> None:
+    """Story 62.10: a transcript marked ``rules_skipped`` that no enabled automatic rule
+    covers loses its mark when review.words is caught up; other components leave it."""
+    import uuid
+
+    from maktaba_pipeline.engine.sql import is_pg
+    from maktaba_pipeline.engine.stages.component_catchup import clear_review_marks
+
+    assert await clear_review_marks(db, {"transcription": None}) is None
+    if not is_pg(db):
+        assert await clear_review_marks(db, {"review.words": None}) == 0  # nothing is marked
+        return
+    v = await make_video(db, await make_library(db))
+    await db.execute("INSERT INTO audio_tracks (video_id, track_index) VALUES ($1, 0)", str(v))
+    track = await db.fetchval("SELECT id FROM audio_tracks WHERE video_id = $1", str(v))
+    tid = str(uuid.uuid4())
+    await db.execute(
+        "INSERT INTO transcripts (id, video_id, audio_track_id, language, backend, model,"
+        " is_active, metadata) VALUES ($1, $2, $3, 'ar', 't', 't', true,"
+        " '{\"rules_skipped\": true}'::jsonb)",
+        tid,
+        str(v),
+        track,
+    )
+    assert await clear_review_marks(db, {"review.words": None}) == 1
+    left = await db.fetchval(
+        "SELECT metadata->>'rules_skipped' FROM transcripts WHERE id = $1", tid
+    )
+    assert left is None
