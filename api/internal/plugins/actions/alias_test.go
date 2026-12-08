@@ -122,7 +122,7 @@ func TestPostgresOnlyOnASQLiteHome(t *testing.T) {
 		}
 		return n
 	}
-	// no fix.start yet (story 62.09): no fix button, on any home
+	// a plugin with no fix.start: no fix button, on any home
 	sqlite = false
 	if n := fixButtons(w); n != 0 {
 		t.Fatalf("a fix button without fix.start: %d", n)

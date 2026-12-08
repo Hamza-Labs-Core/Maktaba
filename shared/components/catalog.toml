@@ -321,8 +321,9 @@ title_key = "components.review.words.title"
 desc_key  = "components.review.words.desc"
 # Epic 52: each transcript's suspect words saved for a home admin to review, with the
 # Quran check; CPU only. The languages' data are the lang.* assets below. Epic 62 (story
-# 62.07): implemented by tv.maktaba.review ("Review & correct")
-stages    = ["word_check"]
+# 62.07): implemented by tv.maktaba.review ("Review & correct"); story 62.09: and its fix
+# runs (review_fix), parked and caught up with the switch
+stages    = ["word_check", "review_fix"]
 requires  = ["runtime.lang"]
 wants     = ["lang.ar", "lang.en", "model.refine"]
 settings  = ["rules.word_review"]

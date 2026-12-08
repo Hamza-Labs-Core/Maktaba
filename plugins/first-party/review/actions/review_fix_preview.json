@@ -1,0 +1,50 @@
+{
+  "$comment": "the input of the host op review.fix_preview (api/internal/plugins/hostops/review): the words of a fix and the libraries to count in (none: a reviewer's own, an admin's every one)",
+  "additionalProperties": false,
+  "properties": {
+    "after": {
+      "maxLength": 1000,
+      "minLength": 1,
+      "type": "string"
+    },
+    "before": {
+      "maxLength": 1000,
+      "minLength": 1,
+      "type": "string"
+    },
+    "language": {
+      "maxLength": 20,
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "libraries": {
+      "items": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "maxItems": 100,
+      "type": [
+        "array",
+        "null"
+      ]
+    },
+    "match_mode": {
+      "enum": [
+        "exact",
+        "folded",
+        null
+      ],
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "type": "object",
+  "required": [
+    "before",
+    "after"
+  ]
+}

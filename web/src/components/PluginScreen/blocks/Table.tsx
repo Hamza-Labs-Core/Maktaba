@@ -18,7 +18,7 @@ function clock(sec: number): string {
 }
 
 function Cell({ c, row, rowId, block }: { c: Column; row: Row; rowId: string; block: string }) {
-  const { bind, playClip, playing } = useScreen();
+  const { bind, playClip, playing, wordOr } = useScreen();
   const { t, n, formatDate } = useI18n();
   const ctx = { ...bind, row };
   switch (c.kind) {
@@ -41,8 +41,11 @@ function Cell({ c, row, rowId, block }: { c: Column; row: Row; rowId: string; bl
       );
     }
     case "badge": {
+      // a value the plugin names a word for (badge.<value>) reads in the person's language
       const v = bindText(c.value, ctx);
-      return <td>{v && <bdi className="mkt-pscreen-badge">{shown(v)}</bdi>}</td>;
+      return (
+        <td>{v && <bdi className="mkt-pscreen-badge">{wordOr(`badge.${v}`, shown(v))}</bdi>}</td>
+      );
     }
     case "clip": {
       const key = `${block}:${rowId}`;

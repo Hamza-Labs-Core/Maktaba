@@ -73,6 +73,11 @@ CREATE TABLE IF NOT EXISTS audit_log_delete_grants (
 -- +goose StatementBegin
 DO $$
 BEGIN
+    -- machines' copy grants (cluster_copy_publication, under a share lock on
+    -- cluster_nodes) wait: two grants on one table at once fail
+    IF to_regclass('public.cluster_nodes') IS NOT NULL THEN
+        LOCK TABLE cluster_nodes IN EXCLUSIVE MODE;
+    END IF;
     -- default privileges gave maktaba_worker every right on the new table; it keeps
     -- reading, inserting and deleting grants (the guard reads them as the deleting role)
     IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'maktaba_worker') THEN

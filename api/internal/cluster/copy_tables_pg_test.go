@@ -124,6 +124,10 @@ var copyReviewed = []string{
 	// log's delete grants (always empty outside the one transaction that writes them); a
 	// promoted copy keeps the record of what was deleted
 	"plugin_data_deletions", "audit_log_delete_grants",
+	// slot 0248 (Epic 62, story 62.09): Fix everywhere's runs (the words before and after, ids,
+	// counts, a keyset cursor and times, no secret) and the videos each visits; a promoted copy
+	// keeps the runs a person can undo
+	"review_fix_runs", "review_fix_run_videos",
 }
 
 // Every table of a migrated database is either reviewed as copied or left out.

@@ -826,7 +826,8 @@
       "source": "",
       "sources": {},
       "stages": [
-        "word_check"
+        "word_check",
+        "review_fix"
       ],
       "stop_grace_s": 0,
       "switchable": true,

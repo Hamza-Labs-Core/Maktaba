@@ -1,0 +1,83 @@
+{
+  "$comment": "the input of the host op review.fix_start (api/internal/plugins/hostops/review): one run per library; future.on also makes a correction rule",
+  "additionalProperties": false,
+  "properties": {
+    "after": {
+      "maxLength": 1000,
+      "minLength": 1,
+      "type": "string"
+    },
+    "before": {
+      "maxLength": 1000,
+      "minLength": 1,
+      "type": "string"
+    },
+    "future": {
+      "additionalProperties": false,
+      "properties": {
+        "on": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "scope": {
+          "enum": [
+            "library",
+            "global",
+            null
+          ],
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "language": {
+      "maxLength": 20,
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "libraries": {
+      "items": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "maxItems": 100,
+      "type": [
+        "array",
+        "null"
+      ]
+    },
+    "match_mode": {
+      "enum": [
+        "exact",
+        "folded",
+        null
+      ],
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "source_edit": {
+      "format": "uuid",
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "type": "object",
+  "required": [
+    "before",
+    "after"
+  ]
+}

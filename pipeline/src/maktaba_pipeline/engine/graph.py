@@ -501,6 +501,10 @@ GRAPH: tuple[StageDef, ...] = (
     # library it plans the backfill of the transcripts made before it (story 52.6 §7)
     # Epic 62 (story 62.07): defined by tv.maktaba.review's manifest
     _fp("word_check"),
+    # Epic 62 (story 62.09): Fix everywhere's runs, a library's at a time, through the home's
+    # Go host ops (trusted/hostop); defined by tv.maktaba.review's manifest. No edge: the
+    # action fix.start enqueues it, and no schedule
+    _fp("review_fix"),
     # Epic 57 (story 57.17): the video's age tier worked out from its transcript on the
     # home's own model (classify/content_screen.py), written to video_content_signals for
     # the API's recompute. Home only: the transcript goes to the cluster's LLM door and
