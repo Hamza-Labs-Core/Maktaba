@@ -1,11 +1,11 @@
 ---
 schema: 1
-tag: v0.3.180
-up_to_commit: eebcb82ff
-built_from: v0.3.179
+tag: v0.3.182
+up_to_commit: fb205e51f
+built_from: v0.3.181
 ---
 
-# Trail snapshot: v0.3.180
+# Trail snapshot: v0.3.182
 
 ## Keep doing
 
@@ -17,17 +17,18 @@ built_from: v0.3.179
 - Merge only on the reviewed head with every required check read as green by its full rollup name; stop watchers before rerunning a failed gate. (d20261107-watcher-check-name, #893)
 - After each push, confirm the PR is MERGEABLE and the run is for the pushed sha. (#1120, #1049)
 - Bring main in with `tools/dev/merge-main.sh`, check for markers, compile and re-run the suite. (#826, #1240)
-- Stack PRs that touch the same files or status lines, merge in order, and retarget a stacked PR before merging it. (#835, #1505)
+- Stack PRs that touch the same files or status lines and merge in order. A stacked PR's green checks mean little (`ci.yml` runs only on PRs to `main`): retarget it to `main` and push before merging. (#835, #1505, #1878)
 - Use closing keywords before `#N` only to close it on purpose. (d20261107-closing-keyword-closed-a-pr)
 - Before a push, check for binaries, files over 1 MB and stray build outputs. (#819, #877)
 - Put each event in its own trail-only PR and check it exists after the code PR merges. (#655, d20261110-epic59-stranded-trail-events)
-- Get one independent review of large or secret-handling changes; green checks do not replace it. (#1243, #1348)
+- Get one independent review of large or secret-handling changes; green checks do not replace it. Review a delegated build against the merged schema and live-scale numbers, re-review every fix round, and cut a feature that keeps failing review into its own story. (#1243, #1348, #1878)
 - Put cross-platform rules in shared vector files and reuse the home's own code. (#1239, #753)
 - Audit a story against main before building; a story with nothing to build says so. (#1322, #1342)
 - Measure a suspect before naming a cause; count a failure's signature before calling it a flake. (#1319, #1419)
 - Time-limit background work, record PIDs and check for orphans on the live home's Mac. (d20261107-orphaned-cpu-load)
 - Keep worktrees under `.claude/worktrees/` and remove merged ones. (d20261102-worktree-cleanup)
 - Use only real PR numbers, never quote the owner, and build no placeholder features. (#655, #603, #128)
+- Start a session and each new area with `trail recall "<words>"`, not by reading `current.md` whole. (#1869)
 
 - Restore the red release gate on main before feature work. (#859, #1449)
 - One owner per branch; read a child's report as a claim and check the PR's state. (#1390, #1237)
@@ -62,7 +63,6 @@ built_from: v0.3.179
 - Build perf and relevance fixtures with production shape, document length included; `EXPLAIN ANALYZE` before tuning. (d20261122-bm25-score-from-scan)
 - Profile a slow test before trimming it, and meet budgets at the cause, never by raising caps. (#996, #1467)
 - `ScratchDB` tests skip without `MAKTABA_TEST_PG_URL`, so a local pass without it proves nothing. Run pipeline suites on a fresh `initdb -E UTF8` cluster. (#858, #847)
-- Test search on a `--locale=C` database with Arabic data, and keyword search on PostgreSQL 18 with `pg_textsearch`. (d20261122-0098-arabic-title-trgm, #1813)
 - Re-check main's newest migration slot (and open PRs') right before push and merge; run `make compat-prev`. A stage version bump ships its goldens, seed migration and floors together. (#998, #750, #1497)
 - NAS cells: read each cell's `report.json` before trusting a green, set `[schedule] quiet_hours = ""` in harnesses, and include a large library. (#1091, #1104, #1138)
 - Run the whole-stack rehearsal before pushing. Set rehearsal state through the app's routes, not table writes. (#705, #953)
@@ -71,6 +71,7 @@ built_from: v0.3.179
 - Get ports from the server or config, never a literal; tests bind 127.0.0.1. (#571, #1224)
 - Pin clock-sensitive fixtures and reproduce time windows by moving the clock or `TZ=`, not by waiting. (#1772, #1265, #1560)
 - Pass another job's build through `needs:` and an artifact; load every workflow with PyYAML after editing. (#1653, #727)
+- Read `tools/ci/tests` before changing a workflow: they record why each choice was made. (#1862)
 - Fetch pinned assets through `tools/release/fetch-pinned.sh`; a job holding secrets never runs the repository's code. (#1003, #1118)
 - A merge watcher waits for a new matrix job by name and starts a couple of minutes after the push. (#961, #1007)
 - Share deterministic test vectors across Go, Rust and TypeScript, goldens written from one language. (#751)
@@ -88,7 +89,7 @@ built_from: v0.3.179
 - Keep state a leader acts on in the database and decide from it at write time. (#659)
 - Maktaba replaces Plex (only Live TV stays); a removal takes two releases. (d20261108-remove-plex-sync)
 
-- Fix new dependency advisories by upgrading affected modules together, without suppressions. (#1554)
+- Fix new dependency advisories by upgrading affected modules together, without suppressions. Merge Dependabot PRs like any other change (green `ci-success`, nothing auto-merges); a transitive dependency its parent pins needs a pnpm override plus `pnpm install --lockfile-only`. (#1554, #1864, #1873)
 - Inspect every demo and store image at full size before shipping it. (#1565, #1566)
 - Start the packaged desktop app in CI so runtime failures cannot pass. (#1568)
 - Read the live home's logs before reasoning about updater behaviour from code. (d20261124-stale-catalog-step-down)
@@ -140,7 +141,7 @@ built_from: v0.3.179
 - A rehearsal `workflow_run`'s `head_sha` is main's head, not the rehearsed commit; read the sha from the run name. (#737)
 - Publish a release only when every file in `checksums.txt` is attached; otherwise keep the draft. (#1447)
 - Fix CodeQL findings in the PR that adds them; teach it with code changes before dismissing, and set content type where the response is written. (#734, #1204)
-- A new `https://host` in Go trips `TestOutboundHostsAreListed`; list it once where the request is made. (#752)
+- A new outbound host in Go trips `TestOutboundHostsAreListed`: list it in `ports.Outbound` with its off switch, and change a test beside `outbound.go` for the affected-tests gate. (#752, #1878)
 - Under `pipefail`, capture output before `grep -q`/`head`; `| tail` hides failures. (#658, #1260)
 - Scripts run in bash 3.2 on macOS: guard empty arrays, no `grep -P`, no `source <(...)`; run push/merge sequences as bash, not zsh. (#739, #1447)
 - A `needs` on a skipped job skips unless `!cancelled()`; a cancelled job fails `ci-success` too: re-run or merge main. (#528, #1491)
@@ -154,11 +155,19 @@ built_from: v0.3.179
 - Wrap Caddy rules that must run first in their own `handle`; `caddy validate` misses order. (#927)
 - `affected-tests` wants a changed test in the changed file's own package. (#1274)
 - `actions/cache` save and restore paths must match. (#1014)
+- Main's ruleset requires a pull request and `ci-success` (no up-to-date rule, no bypass actors). CodeQL runs through GitHub's default setup with no workflow file: check `code-scanning/default-setup` before calling it missing. (#1864)
+- A new tracked file under `.github/` needs a filter in `.github/ci-paths.yml` or a `NOT_IN_CI` entry, or `lint / repo` fails. (#1864)
+- GitHub refuses `pull_request_target` on public repos by default, so the labeler runs on `pull_request` and skips fork and Dependabot PRs. A `startup_failure` with no jobs gives its reason only on the run's web page. (#1873)
+- Measure Actions minutes with the jobs API and the org billing usage API (a public repo's run timing reports 0); `xcode-27` is macOS. PRs skip the iPad UI test shards 1-6 but still build the iPad app and its `shots`, since the tag guard takes any passing CI run on the SHA. An iPad-only break first fails on main. (#1862)
 
 - Per-snapshot history reads hide on CI and explode on a Mac. (d20261122-trail-check-git-reads)
+- Snapshots carried every lesson forward and never shrank; `trail check` now enforces the 40,000-character budget. Fold each new event into an existing item instead of appending. (#1869, #1876)
+- `trail init --agent agents` rewrites everything between the AGENTS.md markers: keep repo notes outside them. A PR changing `.trail.toml` is not trail-only and needs its own event. An event describing several PRs lists the others in `prs:`; `trail missing` matches by number. (#1869, #1876, d20261204-1873-event-covers)
 
 **Database and migrations**
-- Number a migration slot only when merging main and check `origin/main`'s migrations before each push; rebuild `cluster_copy_excluded()` from main's newest definition and raise all three `SchemaRev` constants together. (#1336, #925)
+- Number a migration slot only when merging main and check `origin/main`'s migrations before each push; assign slots up front when work is split between parallel agents. Rebuild `cluster_copy_excluded()` from main's newest definition and raise all three `SchemaRev` constants together. (#1336, #925, #1878)
+- A statement timeout aborts the whole Postgres transaction: a lookup that tolerates a timeout runs in its own savepoint, or the next statement fails with 25P02. (#1878)
+- A build can pass CI and still do nothing: tests that create their own schema hid SQL that did not match the merged migration, and settings were written that nothing read. Test against the real migrations and 53M-row scale (no full-table loads, no automatic GIN builds at start). (#1878)
 - A new table must be decided for the node copy; run `go test ./internal/cluster/` with `MAKTABA_TEST_PG_URL` before pushing. (#693, #1078)
 - Build indexes `CONCURRENTLY` in NO TRANSACTION files, and build growing tables' indexes after start, not in a migration. (#731, #1478)
 - After a cancelled `CREATE INDEX CONCURRENTLY`, drop the INVALID index before rerunning; end what a migration waits on via `pg_blocking_pids`. (d20261123-cic-lock-timeout)
@@ -167,7 +176,7 @@ built_from: v0.3.179
 - Restores commit only after whole-COPY and row-count checks; `pg_restore` can succeed on a truncated table. (#1670, #1698)
 - Make limits and caps with `RETURNING` or a lock between check and insert, never a read then write. (#1587, #1239)
 - Sum every pool maximum against `max_connections`; idle cleanup needs a timer, not the next request. (#627, #1424)
-- Test query plans and locale behaviour on production-shaped data: the bundled `C` locale breaks pg_trgm on Arabic. (#1801, d20261122-0098-arabic-title-trgm)
+- Test query plans and locale behaviour on production-shaped data: the bundled `C` locale breaks pg_trgm on Arabic, so test search on a `--locale=C` database with Arabic data, and keyword search on PostgreSQL 18 with `pg_textsearch`. (#1801, d20261122-0098-arabic-title-trgm, #1813)
 - Retry checks after a cluster change repeatedly with a bound, never once. (#1324)
 
 - A handler that skips rows on a scan error hides SQLite/Postgres type mismatches. (d20261122-search-state-kept)
@@ -275,6 +284,10 @@ built_from: v0.3.179
 - Parental controls: 57.16 waits for the Family Controls entitlement; no real child-device checks yet. (#979, #1204)
 - NAS browser, direct and TV slot ports are still fixed. (#1224)
 - No CI job runs actionlint. (#1233)
+- Dependabot does not cover Dockerfile base images, the Xcode project's Swift packages or workflow service images; bump them by hand. (#1864)
+- tar 8 declares Node >=22 while `mobile-release.yml` runs Node 20: if a mobile release fails on `cap add`, look there first. (#1873)
+- Move the release-session note in AGENTS.md outside the agent-trail markers. (#1869)
+- Epic 61: story 61.09 (live embedder activation through `segment_embeddings_next`) is not built. Find Similar's GIN fallback has no inner limit (common words 503 before BM25 is ready), its dedupe preload is unbounded, and its EXPLAIN tests need one run on real data. Confirm the Cohere and Gemini terms before training on their outputs; correct the 3-5 hour test set in the studio first. (#1878)
 - OpenAPI omits 374 older routes. (#1142)
 - Flaky on CI: `TestReplaceSelf`, the StreamProxy cut-body test. (#1278, #1407)
 
@@ -300,6 +313,19 @@ built_from: v0.3.179
 | #1832 | 2026-11-30 | feat(cloud/mail): the account mails in maktaba.tv's brand |
 | #1859 | 2026-12-01 | fix(web): react-router 7.18.5 for two high-severity advisories |
 | #1861 | 2026-12-01 | ci(mobile): build the iOS archive for iOS 15, which Xcode 27 needs |
+| #1889 | 2026-12-07 | docs(spec): Epic 62, Review & correct, Maktaba's own review plugin |
+| #1890 | 2026-12-07 | feat(plugins): trusted screens, actions and data in the first-party manifest (story 62.01) |
+| #1891 | 2026-12-07 | feat(plugins): the screens and actions API, host ops and session scopes (story 62.02) |
+| #1892 | 2026-12-07 | feat(review): the review right, user_rights and authz.CanReview (story 62.03) |
+| #1893 | 2026-12-07 | feat(web): plugin screens drawn by the web app (story 62.04) |
+| #1894 | 2026-12-07 | fix(plugind): wasmtime 50.0.4 for the RUSTSEC-2026-0633..0646 advisories |
+| #1895 | 2026-12-07 | feat(plugins): the declared data inventory and its itemised delete (story 62.05) |
+| #1896 | 2026-12-07 | feat(plugins): itemised data for every plugin, no purge on removal (story 62.06) |
+| #1897 | 2026-12-07 | feat(review): the review plugin package, word_check moves (story 62.07) |
+| #1898 | 2026-12-07 | feat(review): review host operations and screens (story 62.08) |
+| #1899 | 2026-12-08 | feat(review): Fix everywhere and fix runs (story 62.09) |
+| #1900 | 2026-12-08 | feat(review): correction rules follow the review switch (story 62.10) |
+| #1901 | 2026-12-08 | feat(review): off, removed and installed again keep everything (story 62.11) |
 
 ## Index
 
@@ -1226,4 +1252,11 @@ built_from: v0.3.179
 | d20261130-release-upload-504-then-422 | 2026-11-30 | incident | v0.3.176's release stopped when GitHub kept an upload it had answered with a 504, and the next try was refused as already there |
 | 1856-vod-full-length | 2026-12-01 | pr | Streaming: a video transcoded on the fly shows its whole length from the first load |
 | 1857-usage-report-month | 2026-12-01 | pr | Billing: a usage report is dated inside the month it bills |
+| 1862-ci-minutes | 2026-12-02 | pr | CI: the iPad Player UI test shards run on main only; timeouts and artifact retention |
+| 1864-dependabot | 2026-12-02 | pr | Dependabot for every package manager; main's ruleset enforced with ci-success required |
+| 1869-agent-trail-0-3 | 2026-12-02 | pr | agent-trail 0.3.0: trail recall instead of reading the snapshot; budget = 0 until it is compressed |
+| 1873-labeler-and-dependency-alerts | 2026-12-03 | pr | The labeler on pull_request; Dependabot's fixes and pnpm overrides clear every open alert |
+| 1876-snapshot-compressed | 2026-12-03 | pr | The v0.3.180 snapshot compressed under the 40,000 budget; budget = 0 removed |
+| 1878-epic-61-training-pipeline | 2026-12-04 | pr | Epic 61: tools to correct transcripts, build datasets and train speech and search models on Colab |
+| d20261204-1873-event-covers | 2026-12-04 | correction | The #1873 event also covers #1872 and Dependabot's #1865-#1868 |
 
