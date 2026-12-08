@@ -26,6 +26,10 @@
 //     after any part of its Up (rules_down.go).
 //  10. Lossless Up: a new migration's Up loses no data its Down cannot give back, or says
 //     so (`-- +maktaba down-restores:` / `-- +maktaba lossy-up:`; rules_down.go).
+//  11. ACL lock: from slot 0245 on, a GRANT or REVOKE on a table first takes cluster_nodes
+//     in EXCLUSIVE mode, so a machine's login does not grant on the same table at once
+//     (rules_acl_lock.go). The append-only rule lets an edit add that lock and nothing
+//     else to an existing migration.
 //
 // Exit code 0 = clean; non-zero = at least one violation. The output
 // is human-readable and lists every violation found (does not bail on
@@ -120,6 +124,11 @@ func main() {
 		}
 
 		for _, v := range downCheck(f, body) {
+			violations++
+			report(v)
+		}
+
+		for _, v := range aclLockCheck(f, body) {
 			violations++
 			report(v)
 		}
@@ -349,6 +358,10 @@ func appendOnlyCheck(baseRef, dir string) ([]violation, error) {
 				// Comment-only edit; allow.
 				continue
 			}
+			if added, err := addsOnlyTheCopyLock(baseRef, path); err == nil && added {
+				// The copy lock and nothing else (rules_acl_lock.go); allow.
+				continue
+			}
 			violations = append(violations, violation{
 				File:    path,
 				Rule:    "append-only",
@@ -384,6 +397,20 @@ func sameAfterStrippingComments(baseRef, path string) (bool, error) {
 		return false, err
 	}
 	return normalizeForComparison(baseBody) == normalizeForComparison(currentBody), nil
+}
+
+// addsOnlyTheCopyLock says the path at HEAD is its baseRef version plus the copy lock
+// (copyLockSQL) and comments.
+func addsOnlyTheCopyLock(baseRef, path string) (bool, error) {
+	baseBody, err := gitShow(baseRef, path)
+	if err != nil {
+		return false, err
+	}
+	currentBody, err := gitShow("HEAD", path)
+	if err != nil {
+		return false, err
+	}
+	return sameButTheCopyLock(normalizeForComparison(baseBody), normalizeForComparison(currentBody)), nil
 }
 
 // normalizeForComparison strips comments and collapses whitespace so a

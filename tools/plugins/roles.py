@@ -128,8 +128,10 @@ def _role_block(
 ) -> str:
     """One role's DO block.
 
-    ``hold_copies`` (every plugin role from slot 0248 on; a stage role's shipped migration
-    stays as it is): the block first takes ``cluster_nodes`` in EXCLUSIVE mode. A machine
+    ``hold_copies`` (every plugin role from slot 0247 on; a stage role's block is what its
+    migration, slot 0224, released, says): the block first takes ``cluster_nodes`` in
+    EXCLUSIVE mode, which migration-lint's acl-lock rule asks of every GRANT and REVOKE
+    on tables. A machine
     logging in runs ``cluster_node_replica_grant``, which holds a share lock on
     ``cluster_nodes`` while ``cluster_copy_publication`` grants its copy every table it
     lacks. Postgres takes no lock for a GRANT or REVOKE, so two of them writing one table's

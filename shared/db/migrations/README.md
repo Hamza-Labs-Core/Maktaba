@@ -115,6 +115,19 @@ DATABASE_URL=... make migrate-status
    `INSERT … ON CONFLICT` or `WHERE NOT EXISTS`, a constraint added again
    after `DROP CONSTRAINT IF EXISTS`, a `DO` block that checks first).
    migration-lint enforces it (Epic 35 story 35.5 AC5).
+12. **A table's GRANT or REVOKE waits for the machines' copy grants.** A
+   machine logging in during an update grants its copy every table it lacks
+   (`cluster_copy_publication`, under a share lock on `cluster_nodes`), and
+   Postgres takes no lock for a GRANT or REVOKE: a migration's GRANT or
+   REVOKE on the same table at that moment fails with "tuple concurrently
+   updated" and the update rolls back. So, from slot 0245, a statement that
+   grants or revokes on a table (`tools/plugins/roles.py`'s role blocks
+   among them) first runs
+   `IF to_regclass('public.cluster_nodes') IS NOT NULL THEN LOCK TABLE cluster_nodes IN EXCLUSIVE MODE; END IF;`
+   in the same `DO` block, or an earlier statement of a section that runs in
+   one transaction does. migration-lint enforces it (`rules_acl_lock.go`),
+   and its append-only rule lets an edit add exactly that lock to an
+   existing file.
 
 ## File naming
 
