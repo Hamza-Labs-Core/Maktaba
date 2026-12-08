@@ -14,6 +14,7 @@ import {
   screenAt,
   screenForPattern,
   usePluginScreens,
+  withQuery,
 } from "./screens";
 import type { ScreenEntry } from "./types";
 
@@ -53,6 +54,15 @@ describe("matching paths", () => {
   it("fills a path's parameters, stopping at a missing one", () => {
     expect(pathOf(studio, { videoId: "a b" })).toBe("/review/studio/a%20b");
     expect(pathOf(studio, {})).toBe("/review/studio");
+  });
+  it("adds the values that are not path parameters as the next screen's filters", () => {
+    // story 62.09: a run's "Show lines" opens Find Similar on its words and library
+    expect(
+      withQuery(studio, "/review/studio/v1", { videoId: "v1", q: "البخاري", library: "L", n: 2 })
+    ).toBe("/review/studio/v1?q=%D8%A7%D9%84%D8%A8%D8%AE%D8%A7%D8%B1%D9%8A&library=L&n=2");
+    expect(withQuery(studio, "/review/studio", { q: "", x: null, y: { a: 1 } })).toBe(
+      "/review/studio"
+    );
   });
   it("lists a section's entries on the web, on, in order", () => {
     expect(navEntries(all, "manage")).toEqual([ENTRY]);

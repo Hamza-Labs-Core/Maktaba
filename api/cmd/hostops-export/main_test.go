@@ -40,21 +40,24 @@ func TestTheRepositorysHostOpsJSONIsCurrent(t *testing.T) {
 	}
 }
 
-// The command exports the review plugin's ops (story 62.08): it imports their package, so
-// the file the validators read lists them, the writes marked.
+// The command exports the review plugin's ops (story 62.08, and 62.09's Fix everywhere): it
+// imports their package, so the file the validators read lists them, the writes and the
+// runner's ops marked.
 func TestTheExportHasTheReviewOps(t *testing.T) {
 	var doc struct {
 		Ops []struct {
 			Name   string `json:"name"`
 			Writes bool   `json:"writes"`
+			Runner bool   `json:"runner"`
 		} `json:"ops"`
 	}
 	if err := json.Unmarshal(hostops.Default().JSON(), &doc); err != nil {
 		t.Fatal(err)
 	}
-	writes := map[string]bool{}
+	writes, runner := map[string]bool{}, map[string]bool{}
 	for _, o := range doc.Ops {
 		writes[o.Name] = o.Writes
+		runner[o.Name] = o.Runner
 	}
 	for name, w := range map[string]bool{
 		"review.flags": false, "review.similar_apply": true, "review.rule_create": true,
@@ -65,7 +68,15 @@ func TestTheExportHasTheReviewOps(t *testing.T) {
 			t.Errorf("%s: listed %v, writes %v (want %v)", name, ok, got, w)
 		}
 	}
-	if len(doc.Ops) != 32 {
-		t.Errorf("%d ops exported, want the review plugin's 32", len(doc.Ops))
+	for name, want := range map[string]bool{
+		"review.fix_page": true, "review.undo_page": true, "review.fix_fail": true,
+		"review.fix_start": false, "review.fix_preview": false, "review.similar_apply": false,
+	} {
+		if runner[name] != want {
+			t.Errorf("%s: runner %v, want %v", name, runner[name], want)
+		}
+	}
+	if len(doc.Ops) != 41 {
+		t.Errorf("%d ops exported, want the review plugin's 41", len(doc.Ops))
 	}
 }

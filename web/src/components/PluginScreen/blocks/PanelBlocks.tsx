@@ -7,10 +7,15 @@ import type { BadgesBlock, KvBlock, Row, TextBlock } from "../types";
 
 export function Kv({ block, record }: { block: KvBlock; record: Row | null }) {
   const { wordOr } = useScreen();
-  const value = block.fields.map((f) => ({
-    label: wordOr(f, f),
-    value: field(record, f.split(".")),
-  }));
+  const value = block.fields.map((f) => {
+    // the plugin's word for the field (kv.<field>), when it names one (a word that is its
+    // own key is none)
+    const own = wordOr(`kv.${f}`, "");
+    return {
+      label: own && own !== `kv.${f}` ? own : wordOr(f, f),
+      value: field(record, f.split(".")),
+    };
+  });
   return (
     <div data-block={block.id}>
       <PanelBlockView b={{ type: "kv", value }} />

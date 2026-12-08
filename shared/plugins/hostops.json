@@ -37,6 +37,46 @@
       "runner": false
     },
     {
+      "name": "review.fix_cancel",
+      "writes": true,
+      "runner": false
+    },
+    {
+      "name": "review.fix_fail",
+      "writes": true,
+      "runner": true
+    },
+    {
+      "name": "review.fix_page",
+      "writes": true,
+      "runner": true
+    },
+    {
+      "name": "review.fix_preview",
+      "writes": false,
+      "runner": false
+    },
+    {
+      "name": "review.fix_run",
+      "writes": false,
+      "runner": false
+    },
+    {
+      "name": "review.fix_runs",
+      "writes": false,
+      "runner": false
+    },
+    {
+      "name": "review.fix_start",
+      "writes": true,
+      "runner": false
+    },
+    {
+      "name": "review.fix_undo",
+      "writes": true,
+      "runner": false
+    },
+    {
       "name": "review.flag",
       "writes": false,
       "runner": false
@@ -105,6 +145,11 @@
       "name": "review.summary",
       "writes": false,
       "runner": false
+    },
+    {
+      "name": "review.undo_page",
+      "writes": true,
+      "runner": true
     },
     {
       "name": "review.vocabulary_add",

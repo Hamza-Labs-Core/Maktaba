@@ -434,6 +434,17 @@ def data_statement_names(trusted: dict[str, Any]) -> set[str]:
     return out
 
 
+def declared_names(trusted: dict[str, Any]) -> set[str]:
+    """The statements ``queries/`` holds without a call site: the data categories' and the
+    ``catchup`` reads (Epic 62 story 62.09: ``component_catchup`` runs them, never a stage's
+    code), each written by hand and checked against its header."""
+    out = data_statement_names(trusted)
+    catchup = trusted.get("catchup") or {}
+    if isinstance(catchup, dict):
+        out.update(str(v) for v in catchup.values() if v)
+    return out
+
+
 def declared_header(st: Statement) -> list[str]:
     """A declared statement's header against its parse tree (mode and tables)."""
     mode, reads, writes, _scope, _arg, probs = analyse(key(st.text))
@@ -715,6 +726,19 @@ class Schema:
     indexes: dict[str, list[tuple[str, ...]]]
 
 
+def pages_by_key(pk: tuple[str, ...], p: Paged) -> bool:
+    """Whether a paged delete walks its table's primary key: the key itself; or, for a
+    primary key of two columns (Epic 62 story 62.09: a fix run's videos, (run_id, video_id)),
+    its first column when the delete takes no group (each page then ends with a whole key
+    value: every row up to it goes, so a page may be larger than the batch, and none is
+    left behind), and the second when the group is the first (the primary key serves it)."""
+    if pk == (p.key,):
+        return True
+    if len(pk) == 2 and p.group is None:
+        return pk[0] == p.key
+    return len(pk) == 2 and pk == (p.group, p.key)
+
+
 def data_db_checks(trusted: dict[str, Any], sts: dict[str, Statement], schema: Schema) -> list[str]:
     """README §6.1 checks 3 to 5 against a migrated database: the cascade walk, the index
     behind each delete, and leaf tables first."""
@@ -740,7 +764,7 @@ def data_db_checks(trusted: dict[str, Any], sts: dict[str, Statement], schema: S
             if pk is None:
                 out.append(f"data {cid}: {n}: no table {p.table} in the database")
                 continue
-            if pk != (p.key,):
+            if not pages_by_key(pk, p):
                 out.append(f"data {cid}: {n} pages by {p.key}, not {p.table}'s primary key {pk}")
                 continue
             served = any(ix[:2] == (p.group, p.key) for ix in schema.indexes.get(p.table, ()))
@@ -1107,7 +1131,7 @@ def sync(plugin: Path) -> list[str]:
     q = plugin / "queries"
     q.mkdir(exist_ok=True)
     # the data categories' statements have no call site: written by hand, kept
-    declared = data_statement_names(manifest_trusted(plugin))
+    declared = declared_names(manifest_trusted(plugin))
     keep = {f"{st.name}.sql" for st in sts} | {f"{n}.sql" for n in declared}
     for f in q.glob("*.sql"):
         if f.name not in keep:
@@ -1139,7 +1163,7 @@ def check(plugin: Path, schemas: Sequence[Schema] = ()) -> list[str]:
             )
     wanted_names = {st.name for st in sts}
     trusted = manifest_trusted(plugin)
-    declared = data_statement_names(trusted)
+    declared = declared_names(trusted)
     for n in sorted(set(names) - wanted_names):
         if n in declared:
             problems += [f"queries/{n}.sql: {p}" for p in declared_header(names[n])]

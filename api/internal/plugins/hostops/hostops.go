@@ -42,8 +42,19 @@ type Caller struct {
 	Upload func(id string) ([]byte, error)
 	// Download registers a file this action made and answers its one-use URL.
 	Download func(name, contentType string, body []byte) (string, error)
+	// Job is the job a runner op is called for (trusted/hostop, story 62.09); nil for a
+	// person's action. A runner op works only on rows of the job's subject.
+	Job *Job
 
 	record Record
+}
+
+// Job is the job of a runner's call: its id, stage and subject, from its plugin token.
+type Job struct {
+	ID          int64
+	Stage       string
+	SubjectKind string
+	SubjectID   string
 }
 
 // Record is what an op's audit row says: ids and counts only, never text.
@@ -96,6 +107,10 @@ type Op struct {
 	Writes bool
 	// Runner: a plugin's runner may call it through trusted/hostop (story 62.09).
 	Runner bool
+	// Postgres: it needs what only Postgres has (Find Similar's search, Fix everywhere,
+	// README §8.5); trusted/hostop refuses it on a SQLite home (409
+	// plugin_action_needs_postgres), as the door refuses an action marked db = "postgres".
+	Postgres bool
 	// Libraries resolves the libraries the op touches from ids on the server (nil: the op
 	// is an admin's alone).
 	Libraries func(ctx context.Context, db *sql.DB, in any) ([]uuid.UUID, error)

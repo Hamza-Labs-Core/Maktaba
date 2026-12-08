@@ -1,0 +1,36 @@
+{
+  "$comment": "the input of the host op review.fix_runs (api/internal/plugins/hostops/review)",
+  "additionalProperties": false,
+  "properties": {
+    "cursor": {
+      "maxLength": 200,
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "group": {
+      "format": "uuid",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "library": {
+      "format": "uuid",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "limit": {
+      "maximum": 200,
+      "minimum": 0,
+      "type": [
+        "integer",
+        "null"
+      ]
+    }
+  },
+  "type": "object"
+}

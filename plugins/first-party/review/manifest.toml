@@ -4,7 +4,9 @@
 # carry over), and the data review keeps: suspect words, correction rules, vocabulary and
 # eval sets, each listed with its exact count and deletable on its own in Settings (the
 # data inventory, story 62.05). Its screens and actions (62.08) are the review pages, at
-# the same URLs; fix runs come with 62.09.
+# the same URLs. Story 62.09: Fix everywhere, a correction applied across a library as a
+# fix run (its stage review_fix drains a library's runs page by page through the Go host
+# ops review.fix_page and review.undo_page), with its runs screen and its data category.
 schema     = 1
 id         = "tv.maktaba.review"
 version    = "0.0.0-dev"
@@ -25,13 +27,18 @@ component = "review.words"
 # tables its language packs' registry reads (which packs this machine wants), and the series
 # and YouTube channel names of its gazetteer
 db.read   = ["app_settings", "component_meta", "component_overrides", "components", "language_packs", "libraries", "processing_done_subjects", "processing_jobs", "search_terms", "series", "speakers", "transcript_segments", "transcripts", "video_search_docs", "videos", "youtube_channels"]
-db.write  = ["correction_rules", "eval_items", "eval_runs", "eval_sets", "transcript_edits", "transcript_segments", "transcripts", "vocab_pairs", "vocabulary", "word_flags"]
-owns      = ["correction_rules", "eval_items", "eval_runs", "eval_sets", "vocab_pairs", "vocabulary", "word_flags"]
+db.write  = ["correction_rules", "eval_items", "eval_runs", "eval_sets", "review_fix_run_videos", "review_fix_runs", "transcript_edits", "transcript_segments", "transcripts", "vocab_pairs", "vocabulary", "word_flags"]
+owns      = ["correction_rules", "eval_items", "eval_runs", "eval_sets", "review_fix_run_videos", "review_fix_runs", "vocab_pairs", "vocabulary", "word_flags"]
 settings  = ["word_review"]
 # the language packs' dictionaries and data (and CAMeL Tools' morphology data)
 files.read = ["models"]
-# story 62.08: the host operations its actions call (api/internal/plugins/hostops/review)
-host_ops  = ["clip.segment", "review.corrections_export", "review.eval_items", "review.eval_set_create", "review.eval_sets", "review.eval_undo", "review.eval_verify", "review.flag", "review.flag_clip", "review.flags", "review.library_settings_get", "review.library_settings_put", "review.resolve_flag", "review.rule_create", "review.rule_delete", "review.rule_update", "review.rules_list", "review.similar_apply", "review.similar_search", "review.skip_flag", "review.summary", "review.vocabulary_add", "review.vocabulary_delete", "review.vocabulary_edit", "review.vocabulary_export", "review.vocabulary_import", "review.vocabulary_list", "transcript.fix_word", "transcript.history", "transcript.segments", "transcript.undo", "transcript.undo_batch"]
+# story 62.08: the host operations its actions call (api/internal/plugins/hostops/review);
+# story 62.09: Fix everywhere's, and the runner ops its stage review_fix calls through
+# trusted/hostop (review.fix_page, review.undo_page, review.fix_fail)
+host_ops  = ["clip.segment", "review.corrections_export", "review.eval_items", "review.eval_set_create", "review.eval_sets", "review.eval_undo", "review.eval_verify", "review.fix_cancel", "review.fix_fail", "review.fix_page", "review.fix_preview", "review.fix_run", "review.fix_runs", "review.fix_start", "review.fix_undo", "review.flag", "review.flag_clip", "review.flags", "review.library_settings_get", "review.library_settings_put", "review.resolve_flag", "review.rule_create", "review.rule_delete", "review.rule_update", "review.rules_list", "review.similar_apply", "review.similar_search", "review.skip_flag", "review.summary", "review.undo_page", "review.vocabulary_add", "review.vocabulary_delete", "review.vocabulary_edit", "review.vocabulary_export", "review.vocabulary_import", "review.vocabulary_list", "transcript.fix_word", "transcript.history", "transcript.segments", "transcript.undo", "transcript.undo_batch"]
+# story 62.09: when review.words opens again, the libraries with a fix run still to do
+# (component_catchup reads it once story 62.11 lands)
+catchup   = { review_fix = "review.fix_catchup_libraries" }
 
 [[trusted.data]]
 id        = "suspect_words"
@@ -83,6 +90,22 @@ examples  = "review.data_eval_sets_examples"
 delete    = ["review.data_eval_items_delete", "review.data_eval_runs_delete", "review.data_eval_sets_delete"]
 batch     = 5000
 
+# story 62.09: the records of Fix everywhere's runs, one group per finished run (a run still
+# waiting, running or being undone is not listed); deleting them leaves the fixes as they are
+[[trusted.data]]
+id        = "fix_runs"
+label     = "data.fix_runs.title"
+what      = "data.fix_runs.what"
+on_delete = "data.fix_runs.on_delete"
+tables    = ["review_fix_run_videos", "review_fix_runs"]
+estimate  = ["review_fix_runs", "review_fix_run_videos"]
+groups    = "review.data_fix_runs_groups"
+group_key = "review_fix_runs.id"
+count     = "review.data_fix_runs_count"
+examples  = "review.data_fix_runs_examples"
+delete    = ["review.data_fix_run_videos_delete", "review.data_fix_runs_delete"]
+batch     = 5000
+
 # story 62.08: the review screens, at the URLs of the pages they replace
 
 [[trusted.screen]]
@@ -121,6 +144,16 @@ file = "ui/screens/similar.json"
 role = "reviewer"
 apps = ["web"]
 db   = "postgres"
+
+# story 62.09: Fix everywhere's runs, newest first, with their progress and their undo
+[[trusted.screen]]
+id   = "runs"
+path = "/review/runs"
+file = "ui/screens/runs.json"
+role = "reviewer"
+apps = ["web"]
+db   = "postgres"
+nav  = { section = "manage", label = "screen.runs.nav", icon = "list", order = 11 }
 
 [[trusted.screen]]
 id   = "rules"
@@ -212,6 +245,56 @@ role  = "reviewer"
 input = "actions/review_similar_apply.json"
 undo  = "transcript.undo_batch"
 confirm = "confirm.similar_apply"
+db    = "postgres"
+
+# story 62.09: Fix everywhere (the fix button's dialog) and its runs
+[[trusted.action]]
+name  = "fix.preview"
+kind  = "host"
+op    = "review.fix_preview"
+role  = "reviewer"
+input = "actions/review_fix_preview.json"
+db    = "postgres"
+
+[[trusted.action]]
+name  = "fix.start"
+kind  = "host"
+op    = "review.fix_start"
+role  = "reviewer"
+input = "actions/review_fix_start.json"
+undo  = "fix.undo_run"
+db    = "postgres"
+
+[[trusted.action]]
+name  = "fix.undo_run"
+kind  = "host"
+op    = "review.fix_undo"
+role  = "reviewer"
+input = "actions/review_fix_undo.json"
+db    = "postgres"
+
+[[trusted.action]]
+name  = "fix.cancel"
+kind  = "host"
+op    = "review.fix_cancel"
+role  = "reviewer"
+input = "actions/review_fix_cancel.json"
+db    = "postgres"
+
+[[trusted.action]]
+name  = "runs.list"
+kind  = "host"
+op    = "review.fix_runs"
+role  = "reviewer"
+input = "actions/review_fix_runs.json"
+db    = "postgres"
+
+[[trusted.action]]
+name  = "runs.get"
+kind  = "host"
+op    = "review.fix_run"
+role  = "reviewer"
+input = "actions/review_fix_run.json"
 db    = "postgres"
 
 [[trusted.action]]
@@ -399,3 +482,20 @@ lane_order    = 4
 max_attempts  = 3
 entry         = "maktaba_fp_review.stages.word_check:IMPL"
 fingerprint   = { input = true, output = false }
+
+# story 62.09: Fix everywhere's runs, a library at a time. One live job per library drains its
+# waiting runs, oldest first; each page is the Go host op review.fix_page or review.undo_page,
+# which only the home's plugin API serves (trusted/hostop), so the stage runs on the home
+[[stage]]
+name          = "review_fix"
+subject       = "library"
+export        = "review-fix"
+version       = 1
+label         = "Fix everywhere"
+subject_kinds = ["library"]
+pool          = "cpu"
+lane          = "speech"
+lane_order    = 11
+max_attempts  = 3
+placement     = "home"
+entry         = "maktaba_fp_review.stages.review_fix:IMPL"

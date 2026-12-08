@@ -13,6 +13,19 @@ import { PluginScreen, undoStack } from "./PluginScreen";
 import { resetLibraryOptions } from "./blocks/pickers";
 import type { ActionInfo, ScreenAnswer, ScreenDocument } from "./types";
 
+// the jobs stream, played by the tests (story 62.09: a run's progress follows its job)
+const jobs = vi.hoisted(() => ({
+  listeners: [] as ((ev: { type: string; at: string }) => void)[],
+}));
+vi.mock("../../lib/ws", () => ({
+  subscribe: (_channel: string, fn: (ev: { type: string; at: string }) => void) => {
+    jobs.listeners.push(fn);
+    return () => {
+      jobs.listeners = jobs.listeners.filter((l) => l !== fn);
+    };
+  },
+}));
+
 const FS = "node:fs";
 const { readFileSync } = (await import(/* @vite-ignore */ FS)) as {
   readFileSync: (path: string, encoding: "utf8") => string;
@@ -51,6 +64,7 @@ const PATHS: Record<string, string> = {
   eval: "/review/eval/:setId",
   similar: "/review/similar",
   rules: "/review/rules",
+  runs: "/review/runs",
 };
 
 function answer(id: string, lang: "en" | "ar"): ScreenAnswer {
@@ -541,5 +555,120 @@ describe("the rules screen (Rules.test.tsx, ported)", () => {
     expect(
       await screen.findByText("This touches a library you may not change.")
     ).toBeInTheDocument();
+  });
+});
+
+describe("the runs screen (story 62.09)", () => {
+  const run = (over: Record<string, unknown> = {}) => ({
+    id: "run-1",
+    group_id: "group-1",
+    library_id: LIB,
+    library: "Lessons",
+    before: "البخارى",
+    after: "البخاري",
+    change: "البخارى → البخاري",
+    match_mode: "exact",
+    state: "running",
+    active: true,
+    listed: true,
+    videos_done: 10,
+    videos_total: 40,
+    applied: 12,
+    skipped_stale: 1,
+    undone: 0,
+    undo_skipped: 0,
+    created_by: "admin",
+    created_at: "2026-12-07T10:00:00Z",
+    error: "",
+    filters: { q: "البخاري", library: LIB },
+    ...over,
+  });
+
+  it.each(["en", "ar"] as const)(
+    "in %s, shows a run's state in words and follows its job's progress",
+    async (lang) => {
+      let reads = 0;
+      let finished = false;
+      const home = show(
+        "runs",
+        "/review/runs",
+        (name, args) => {
+          if (name === "runs.list") return ok({ items: [run()], next_cursor: null });
+          if (name === "runs.get") {
+            if (!args.id) return ok({});
+            reads++;
+            return ok(finished ? run({ state: "done", active: false, videos_done: 40 }) : run());
+          }
+          return undefined;
+        },
+        { lang }
+      );
+      const words = WORDS[lang];
+      expect(await screen.findByText(words["badge.running"]!)).toBeInTheDocument();
+      expect(await screen.findByText(words["kv.applied"]!)).toBeInTheDocument();
+      expect(screen.getByRole("progressbar")).toBeInTheDocument();
+      // the selected run is read with its id
+      await waitFor(() =>
+        expect(
+          home
+            .actions()
+            .filter((a) => a.name === "runs.get")
+            .map((a) => a.args)
+        ).toContainEqual({
+          id: "run-1",
+          blank_ok: true,
+        })
+      );
+      // while it is active, a job event reads it again (once, soon after)
+      await waitFor(() => expect(jobs.listeners.length).toBeGreaterThan(0));
+      const before = reads;
+      finished = true;
+      act(() => {
+        for (const l of jobs.listeners) l({ type: "job.progress", at: "" });
+        for (const l of jobs.listeners) l({ type: "job.progress", at: "" });
+      });
+      await waitFor(() => expect(reads).toBe(before + 1), { timeout: 3000 });
+      // done: no longer followed
+      await waitFor(() => expect(jobs.listeners.length).toBe(0));
+    }
+  );
+
+  it("undoes a run, its whole group, and cancels, each after asking", async () => {
+    const home = show("runs", "/review/runs", (name) => {
+      if (name === "runs.list") return ok({ items: [run()], next_cursor: null });
+      if (name === "runs.get") return ok(run({ active: false }));
+      if (name === "fix.undo_run" || name === "fix.cancel") return ok({ runs: [] });
+      return undefined;
+    });
+    const row = within(
+      (await screen.findAllByText("البخارى → البخاري")).find((e) => e.closest("tr"))!.closest("tr")!
+    );
+    fireEvent.click(row.getByRole("button", { name: "Undo run" }));
+    expect(await screen.findByText(WORDS.en["confirm.undo_run"]!)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Yes, go ahead" }));
+    await waitFor(() =>
+      expect(home.actions().find((a) => a.name === "fix.undo_run")?.args).toEqual({
+        run_id: "run-1",
+      })
+    );
+    const again = within(
+      (await screen.findAllByText("البخارى → البخاري")).find((e) => e.closest("tr"))!.closest("tr")!
+    );
+    fireEvent.click(again.getByRole("button", { name: "Undo all its libraries" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Yes, go ahead" }));
+    await waitFor(() =>
+      expect(home.actions().filter((a) => a.name === "fix.undo_run")[1]?.args).toEqual({
+        group_id: "group-1",
+      })
+    );
+    const last = within(
+      (await screen.findAllByText("البخارى → البخاري")).find((e) => e.closest("tr"))!.closest("tr")!
+    );
+    fireEvent.click(last.getByRole("button", { name: "Cancel" }));
+    await waitFor(() =>
+      expect(home.actions().find((a) => a.name === "fix.cancel")?.args).toEqual({
+        run_id: "run-1",
+      })
+    );
   });
 });

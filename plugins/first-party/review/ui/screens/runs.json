@@ -1,0 +1,146 @@
+{
+  "screen": 1,
+  "title": "screen.runs.title",
+  "layout": "list",
+  "sources": {
+    "runs": {
+      "action": "runs.list",
+      "args": {
+        "library": "$filter.library"
+      },
+      "page": "cursor"
+    },
+    "run": {
+      "action": "runs.get",
+      "args": {
+        "id": "$sel.t.id",
+        "blank_ok": true
+      }
+    }
+  },
+  "blocks": [
+    {
+      "type": "filters",
+      "id": "f",
+      "fields": [
+        {
+          "key": "library",
+          "kind": "library-picker",
+          "label": "filter.library"
+        }
+      ]
+    },
+    {
+      "type": "table",
+      "id": "t",
+      "source": "runs",
+      "columns": [
+        {
+          "label": "column.change",
+          "kind": "text",
+          "value": "$row.change"
+        },
+        {
+          "label": "column.library",
+          "kind": "text",
+          "value": "$row.library"
+        },
+        {
+          "label": "column.state",
+          "kind": "badge",
+          "value": "$row.state"
+        },
+        {
+          "label": "column.videos",
+          "kind": "number",
+          "value": "$row.videos_done"
+        },
+        {
+          "label": "column.applied",
+          "kind": "number",
+          "value": "$row.applied"
+        },
+        {
+          "label": "column.skipped",
+          "kind": "number",
+          "value": "$row.skipped_stale"
+        },
+        {
+          "label": "column.who",
+          "kind": "text",
+          "value": "$row.created_by"
+        },
+        {
+          "label": "column.when",
+          "kind": "time",
+          "value": "$row.created_at"
+        }
+      ],
+      "buttons": [
+        {
+          "label": "action.show_lines",
+          "action": "runs.get",
+          "args": {
+            "id": "$row.id"
+          },
+          "then": "navigate:similar"
+        },
+        {
+          "label": "action.undo_run",
+          "action": "fix.undo_run",
+          "args": {
+            "run_id": "$row.id"
+          },
+          "confirm": "confirm.undo_run"
+        },
+        {
+          "label": "action.undo_group",
+          "action": "fix.undo_run",
+          "args": {
+            "group_id": "$row.group_id"
+          },
+          "confirm": "confirm.undo_group"
+        },
+        {
+          "label": "action.cancel_run",
+          "action": "fix.cancel",
+          "args": {
+            "run_id": "$row.id"
+          },
+          "tone": "danger"
+        }
+      ]
+    },
+    {
+      "type": "progress",
+      "id": "p",
+      "source": "run",
+      "fields": [
+        "videos_done",
+        "videos_total"
+      ]
+    },
+    {
+      "type": "kv",
+      "id": "k",
+      "source": "run",
+      "fields": [
+        "change",
+        "match_mode",
+        "state",
+        "videos_total",
+        "applied",
+        "skipped_stale",
+        "undone",
+        "undo_skipped",
+        "error"
+      ]
+    },
+    {
+      "type": "notice",
+      "id": "n",
+      "text": "notice.runs",
+      "tone": "info"
+    }
+  ]
+}

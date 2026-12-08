@@ -10,8 +10,9 @@ import (
 )
 
 // Story 62.07: tv.maktaba.review's inventory, from the bundle this release embeds, lists
-// its four categories (suspect words, correction rules, vocabulary, eval sets: fix runs join
-// with their tables in 62.09) and the action records every plugin has, in both languages.
+// its five categories (suspect words, correction rules, vocabulary, eval sets, and story
+// 62.09's fix runs, the two with groups) and the action records every plugin has, in both
+// languages.
 func TestTheReviewPluginsInventory(t *testing.T) {
 	review := firstparty.ByID("tv.maktaba.review")
 	if review == nil {
@@ -37,11 +38,11 @@ func TestTheReviewPluginsInventory(t *testing.T) {
 			if cat["id"] == "suspect_words" {
 				labels[lang], _ = cat["label"].(string)
 			}
-			if got := cat["has_groups"]; got != (cat["id"] == "eval_sets") {
+			if got := cat["has_groups"]; got != (cat["id"] == "eval_sets" || cat["id"] == "fix_runs") {
 				t.Errorf("%s: %s has_groups = %v", lang, cat["id"], got)
 			}
 		}
-		if strings.Join(ids, ",") != "suspect_words,correction_rules,vocabulary,eval_sets" {
+		if strings.Join(ids, ",") != "suspect_words,correction_rules,vocabulary,eval_sets,fix_runs" {
 			t.Errorf("%s: categories %v", lang, ids)
 		}
 		var builtin []string

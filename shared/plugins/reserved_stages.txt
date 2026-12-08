@@ -32,6 +32,7 @@ probe
 promo_links
 rate_style
 repair_broken
+review_fix
 review_pages
 scan
 second_listen

@@ -17,6 +17,7 @@ import (
 
 	"github.com/prometheus/client_golang/prometheus"
 
+	"github.com/Hamza-Labs-Core/Maktaba/api/internal/plugins/hostops"
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/plugins/statements"
 	"github.com/Hamza-Labs-Core/Maktaba/shared/plugins/pluginmanifest"
 )
@@ -53,7 +54,11 @@ type Server struct {
 	Compute *Compute
 	// Service is the home's service door (story 54.35: trusted/service); nil on a joined
 	// machine, whose stages reach it through their worker.
-	Service  ServiceDoor
+	Service ServiceDoor
+	// HostOps are the host operations trusted/hostop runs (story 62.09; nil: the release's
+	// registry); SQLite reports a SQLite home (nil: store.IsSQLite(DB)).
+	HostOps  hostops.Registry
+	SQLite   func() bool
 	routes   map[string]route
 	once     sync.Once
 	stmtOnce sync.Once
@@ -135,6 +140,7 @@ func (s *Server) init() {
 		s.mediaRoutes()
 		s.trustedRoutes()
 		s.serviceRoute()
+		s.hostopRoute()
 		s.computeRoutes()
 	})
 }

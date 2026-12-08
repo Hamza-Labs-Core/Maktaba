@@ -497,6 +497,61 @@ func TestRoleMatrixOfTheReviewPlugin(t *testing.T) {
 	}
 }
 
+// Story 62.09: the review plugin's Fix everywhere needs Postgres. On a SQLite home its runs
+// screen is not listed, its fix actions answer 409 plugin_action_needs_postgres before any op
+// runs, and the queue shows no fix button; on Postgres the runs screen is listed and the
+// queue's fix button shows.
+func TestTheReviewPluginsFixRunsArePostgresOnly(t *testing.T) {
+	embedded, err := firstparty.Plugins()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var review *firstparty.FirstParty
+	for _, fp := range embedded {
+		if fp.ID == pluginID {
+			review = fp
+		}
+	}
+	if review == nil {
+		t.Fatal("no review plugin in the bundle")
+	}
+	w := newWorld(t, review)
+	w.door.Caps = nil
+	sqlite := true
+	w.door.SQLite = func() bool { return sqlite }
+	listed := func() map[string]bool {
+		_, out, _ := w.do(t, "admin", http.MethodGet, "/api/plugin-screens", nil, "")
+		ids := map[string]bool{}
+		for _, s := range out["screens"].([]any) {
+			ids[s.(map[string]any)["id"].(string)] = true
+		}
+		return ids
+	}
+	fixButtons := func() int {
+		_, _, rec := w.do(t, "admin", http.MethodGet, "/api/plugins/"+pluginID+"/screens/queue", nil, "")
+		return strings.Count(rec.Body.String(), `"fix":{`)
+	}
+	if ids := listed(); ids["runs"] || ids["similar"] || !ids["queue"] {
+		t.Fatalf("listed on SQLite: %v", ids)
+	}
+	if n := fixButtons(); n != 0 {
+		t.Fatalf("SQLite: %d fix buttons", n)
+	}
+	for _, name := range []string{FixPreview, FixStart, "fix.undo_run", "fix.cancel", "runs.list", "runs.get"} {
+		w.now = w.now.Add(time.Minute)
+		if got, out := w.act(t, "admin", name, map[string]any{}); got != http.StatusConflict || code(out) != CodeNeedsPostgres {
+			t.Errorf("%s on SQLite: %d %v", name, got, out)
+		}
+	}
+	sqlite = false
+	if ids := listed(); !ids["runs"] || !ids["similar"] {
+		t.Fatalf("listed on Postgres: %v", ids)
+	}
+	if n := fixButtons(); n == 0 {
+		t.Fatal("Postgres: no fix button on the queue")
+	}
+}
+
 func TestIDsOfAnInputAreItsUUIDsOnly(t *testing.T) {
 	got := idsOf(map[string]any{"text": "كلمة " + videoA, "flag": strings.ToUpper(videoA), "many": []any{videoB, "x", 3.0}, "n": 2.0})
 	if strings.Join(got, ",") != videoA+","+videoB {

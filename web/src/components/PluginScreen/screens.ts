@@ -117,6 +117,31 @@ export function pathOf(entry: ScreenEntry, params: Readonly<Record<string, unkno
   return "/" + out.join("/");
 }
 
+/**
+ * A screen's path with a query of the values that are not its path parameters (the next
+ * screen's filters, story 62.09): text and numbers only, empty ones left out.
+ */
+export function withQuery(
+  entry: ScreenEntry,
+  path: string,
+  query: Readonly<Record<string, unknown>>
+): string {
+  const named = new Set(
+    entry.path
+      .split("/")
+      .filter((p) => p.startsWith(":"))
+      .map((p) => p.slice(1))
+  );
+  const q = new URLSearchParams();
+  for (const [k, v] of Object.entries(query)) {
+    if (named.has(k)) continue;
+    if (typeof v === "string" && v !== "") q.set(k, v);
+    else if (typeof v === "number" && Number.isFinite(v)) q.set(k, String(v));
+  }
+  const s = q.toString();
+  return s ? `${path}?${s}` : path;
+}
+
 /** The navigation entries of a section, in their order. */
 export function navEntries(
   entries: readonly ScreenEntry[] | null,

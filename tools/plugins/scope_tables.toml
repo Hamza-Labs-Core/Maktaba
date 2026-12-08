@@ -221,6 +221,9 @@ video_id = "subject"
 [tables.review_fix_runs]
 library_id = "library"
 
+[tables.review_fix_run_videos]
+video_id = "subject"
+
 [tables.word_flags]
 transcript_id = "transcript"
 video_id = "subject"
@@ -266,6 +269,8 @@ channel_id = "youtube_channel"
 # --- id-named columns that hold no kind the API resolves -----------------------------------
 
 [not_ids]
+"review_fix_runs.id" = "a fix run (story 62.09): read by its id only in its data category's count and delete of one run (the core's data delete, never a job's token); a job reaches a run through its library_id"
+"review_fix_run_videos.run_id" = "the videos of a fix run (story 62.09), reached only through their run: read by run_id only in its data category's count and delete of one run, never by a job"
 "media_metadata_enrichment.external_id" = "the provider's own id of a public item (a YouTube video id), not a Maktaba row's: a row is tied to its library through video_id"
 "youtube_downloads.youtube_id" = "a public YouTube video id: several libraries may download the same video, so the id names no one library's row; a download is tied to its library through library_id"
 "youtube_playlist_items.youtube_id" = "a public YouTube video id in a public playlist's listing: the listing is shared by every library that follows the playlist's channel, and its rows are tied to a scope through playlist_id"

@@ -262,6 +262,14 @@ func (d *Door) screen(w http.ResponseWriter, r *http.Request) {
 			acts[name] = ActionView{Undo: a.Undo, Confirm: a.Confirm}
 		}
 	}
+	// the words of badge values (badge.<value>) and of kv fields (kv.<field>), which a
+	// table's badge column and a kv block show when the plugin names one (story 62.09: a
+	// fix run's state and counts)
+	for k := range fp.Strings["en"] {
+		if strings.HasPrefix(k, "badge.") || strings.HasPrefix(k, "kv.") {
+			keys = append(keys, k)
+		}
+	}
 	for _, k := range keys {
 		words[k] = word(fp, language, k)
 	}

@@ -188,6 +188,34 @@ func init() {
 	hostops.Register("review.similar_apply", w(input[SimilarApplyIn](), libs(similarApplyLibraries),
 		typed((*Service).ApplySimilar)))
 
+	// Fix everywhere and its runs (story 62.09): Postgres only (README §8.5)
+	pg := func(op hostops.Op) hostops.Op {
+		op.Postgres = true
+		return op
+	}
+	runLibs := libs(fixRunLibraries)
+	hostops.Register("review.fix_preview", pg(r(input[FixPreviewIn](), libs(fixPreviewLibraries), read((*Service).FixPreview))))
+	hostops.Register("review.fix_start", pg(w(input[FixStartIn](), libs(fixStartLibraries), typed((*Service).FixStart))))
+	hostops.Register("review.fix_undo", pg(w(input[FixRunIn](), runLibs, typed((*Service).FixUndo))))
+	hostops.Register("review.fix_cancel", pg(w(input[FixRunIn](), runLibs, typed((*Service).FixCancel))))
+	hostops.Register("review.fix_runs", pg(r(input[FixRunsIn](),
+		libs(func(_ context.Context, _ *sql.DB, in *FixRunsIn) ([]uuid.UUID, error) {
+			return optional(in.Library), nil
+		}), read((*Service).FixRuns))))
+	hostops.Register("review.fix_run", pg(r(input[FixRunGetIn](),
+		libs(func(ctx context.Context, db *sql.DB, in *FixRunGetIn) ([]uuid.UUID, error) {
+			return fixRunLibraries(ctx, db, &FixRunIn{RunID: in.ID})
+		}), read((*Service).FixRunGet))))
+	// the stage review_fix's pages, through trusted/hostop: no person calls them (no
+	// Libraries: the door would refuse anyone but an admin), and each checks the run is of
+	// its job's library
+	runner := func(input func() any, run func(context.Context, *hostops.Caller, any) (any, any, error)) hostops.Op {
+		return hostops.Op{Input: input, Writes: true, Runner: true, Postgres: true, Run: run}
+	}
+	hostops.Register("review.fix_page", runner(input[FixPageIn](), typed((*Service).FixPage)))
+	hostops.Register("review.undo_page", runner(input[FixPageIn](), typed((*Service).UndoPage)))
+	hostops.Register("review.fix_fail", runner(input[FixFailIn](), typed((*Service).FixFail)))
+
 	// the Studio's eval sets
 	hostops.Register("review.eval_sets", r(input[EvalSetsIn](), none, read((*Service).EvalSets)))
 	hostops.Register("review.eval_set_create", w(input[CreateEvalSetBody](), adminOnly, typed((*Service).EvalSetCreate)))

@@ -16,6 +16,7 @@ import { ApiError } from "../../lib/api";
 import { useAuth } from "../../lib/auth";
 import { fromCodePoints } from "../../lib/codepoints";
 import { useI18n } from "../../lib/i18n";
+import { subscribe } from "../../lib/ws";
 import { NotFound } from "../../pages/NotFound";
 import { followDownload, isPluginOff, screenErrorText, screensApi, type ActionAnswer } from "./api";
 import { bindArgs, bindDir, bindText, bindValue, field, type BindContext } from "./bind";
@@ -37,7 +38,7 @@ import { rowKey, ScreenProvider, type ScreenScope } from "./context";
 import { diffSpans } from "./diffSpans";
 import { FixDialog } from "./FixDialog";
 import { ScreenOffPage } from "./ScreenOffPage";
-import { pathOf, usePluginScreens } from "./screens";
+import { pathOf, usePluginScreens, withQuery } from "./screens";
 import { ShortcutSheet } from "./ShortcutSheet";
 import type {
   Block,
@@ -69,6 +70,9 @@ export interface UndoEntry {
   args: Record<string, unknown>;
   label: string;
 }
+
+/** How often an active progress block's sources are read again (story 62.09). */
+export const PROGRESS_POLL_MS = 5000;
 
 /** Each plugin's undo stack, for this tab (U and Mod+Z pop it). */
 const undoStacks = new Map<string, UndoEntry[]>();
@@ -292,6 +296,30 @@ export function PluginScreen({
 
   const recordOf = (source: string | undefined) => (source ? (data[source]?.record ?? null) : null);
 
+  // ---- live progress (story 62.09) ---------------------------------------------------------
+  // While a progress block's record says it is active (a fix run waiting or working), the
+  // sources are read again every 5 s, and sooner when a job reports progress.
+  const progressLive = blocks.some(
+    (b) => b.type === "progress" && field(recordOf(b.source), ["active"]) === true
+  );
+  useEffect(() => {
+    if (!progressLive) return;
+    const timer = setInterval(() => setReload((r) => r + 1), PROGRESS_POLL_MS);
+    let soon: ReturnType<typeof setTimeout> | null = null;
+    const off = subscribe("jobs", (ev) => {
+      if (soon || !ev.type.startsWith("job.")) return;
+      soon = setTimeout(() => {
+        soon = null;
+        setReload((r) => r + 1);
+      }, 1000);
+    });
+    return () => {
+      clearInterval(timer);
+      if (soon) clearTimeout(soon);
+      off();
+    };
+  }, [progressLive]);
+
   // ---- lines, forms and the values they bind -----------------------------------------------
   const values: Record<string, unknown> = {};
   const changed: Record<string, ChangedSpan[]> = {};
@@ -317,13 +345,17 @@ export function PluginScreen({
   const bind: BindContext = { ...base, values, changed };
 
   // ---- running buttons ---------------------------------------------------------------------
-  const go = (screenId: string, extra: Record<string, unknown> = {}) => {
+  const go = (
+    screenId: string,
+    extra: Record<string, unknown> = {},
+    query: Record<string, unknown> = {}
+  ) => {
     const entry = entries?.find((e) => e.plugin === plugin && e.id === screenId);
     if (!entry) {
       setNotice(t("pluginScreen.noScreen"));
       return;
     }
-    navigate(pathOf(entry, { ...params, ...extra }));
+    navigate(withQuery(entry, pathOf(entry, { ...params, ...extra }), query));
   };
 
   const pushUndo = (entry: UndoEntry, message: string) => {
@@ -418,8 +450,15 @@ export function PluginScreen({
       else if (then === "download") {
         if (!(await followDownload(plugin, a.result))) setNotice(t("pluginScreen.noDownload"));
       } else if (then.startsWith("navigate:")) {
+        // the answer's fields are the next screen's path parameters, and its filters (story
+        // 62.09: a run's "Show lines" opens Find Similar on the run's words and library)
         const r = a.result && typeof a.result === "object" ? (a.result as Row) : {};
-        go(then.slice("navigate:".length), r);
+        const filters = field(r, ["filters"]);
+        go(
+          then.slice("navigate:".length),
+          r,
+          filters && typeof filters === "object" ? (filters as Row) : {}
+        );
       }
       if (form) {
         setForms((f) => ({ ...f, [form.id]: {} }));

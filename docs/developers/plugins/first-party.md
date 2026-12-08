@@ -902,6 +902,63 @@ The review pages are the plugin's screens now, at the same URLs and with the sam
   host operations (`transcript.undo`, `transcript.undo_batch`, `transcript.history`,
   `transcript.fix_word`, `clip.segment`), so a fix made from a screen is audited too.
 
+### Fix everywhere and fix runs (story 62.09)
+
+Fix everywhere applies one correction to every matching line of a library, or, for an admin,
+of several. Each library gets a run: a `review_fix_runs` row (slot 0248) with its words, its
+matching (`exact` or `folded`), its state and its counts. The videos it visits are listed in
+`review_fix_run_videos`.
+
+- **The actions.** `fix.preview` counts the matches per library among the 2,000 best-scoring
+  videos of the keyword index, for at most 3 seconds. When there may be more, the dialog says
+  "at least". `fix.start` writes one run per library under one `group_id` and enqueues the
+  stage `review_fix` for each library, in the same transaction. Its undo is `fix.undo_run`,
+  which takes a `run_id` or a `group_id`. `fix.cancel` cancels a waiting or running run.
+  `runs.list` and `runs.get` read the runs. Fuzzy matching is not offered: a fuzzy match needs
+  a person to look at it, on the similar screen.
+- **Who may do what.** A reviewer fixes the one library of the line, and only a library they
+  may write to. An admin may name several, or none for every library. A reviewer sees and
+  undoes only the runs of their libraries.
+- **The stage.** `review_fix` is a library stage placed on the home. Its job carries no run:
+  it drains the library's waiting runs one at a time, oldest first. There is one live job per
+  library, so the runs never race. A run started while the job runs sets `rerun_requested`,
+  and the engine runs one more job when this one ends. The stage's Python only loops. Each
+  page is a host operation that the runner calls through `trusted/hostop`:
+  - `review.fix_page` first lists the run's videos, 5,000 a call. The listing keeps the
+    videos whose search document matches (the same BM25 score as Find Similar's, as a
+    filter, by video id from a cursor), and the videos with no document yet. Both passes
+    read the same range of ids in one statement, so a document rewritten meanwhile never
+    hides a video. Without the keyword index, every video with an active transcript is
+    listed. Then each call fixes the next 50 videos: every match in their active
+    transcripts, with `ApplyEdit` under the run's `batch_id`. A line that changed meanwhile
+    is skipped and counted. There is no cap on the number of matches.
+  - `review.undo_page` undoes 200 of the run's edits a call, newest first. An edit that a
+    person changed since is kept and counted.
+  - `review.fix_fail` marks a run the stage gave up on.
+
+  Each page is one transaction that moves the run's cursor. A killed job resumes where it
+  stopped, and no match is edited twice.
+- **`trusted/hostop`.** A first-party runner may call a host operation only when its
+  manifest lists it in `host_ops` and the registry marks it `Runner`. Otherwise the call
+  answers `403 plugin_capability`. The operation gets the job from the token and checks that
+  the run is of the job's library. A joined machine refuses the route.
+- **Undo.** Undo run undoes the run's edits as one batch and disables the rule the run made.
+  A person's later edit on a fixed line stays. A waiting run is cancelled. A running run is
+  undone after its current page.
+- **Future transcripts.** With "also fix future transcripts", the start also saves a
+  correction rule. An exact run's rule applies automatically. A folded run's rule only
+  suggests, because an automatic rule needs exact matching. The dialog says so.
+- **The runs screen.** `/review/runs` lists the runs, newest first, with their state, videos,
+  fixed and skipped lines, who started them and when. Each run has Show lines (Find Similar
+  on its new words), Undo run, Undo all its libraries and Cancel. The selected run's progress
+  bar follows its job and reads the run again every 5 seconds while it is active.
+- **Data.** Settings lists the runs as the category "Fix runs". Deleting it forgets the runs;
+  the lines they fixed stay fixed.
+- **Postgres only.** The listing filters by the keyword index, so every Fix everywhere action
+  and the runs screen declare `db = "postgres"`. On a SQLite home the screen is not listed,
+  the Fix everywhere button does not show, and the actions and `trusted/hostop` answer
+  `409 plugin_action_needs_postgres`. The SQLite migration has the two tables only.
+
 ## The repo layout
 
 ```
