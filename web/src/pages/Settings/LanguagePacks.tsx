@@ -1,7 +1,11 @@
-// /review/languages — the language packs (Epic 52, story 52.14): for each language heard in
-// the home's transcripts, its pack and its Epic 51 component, or "fallback in use". The
-// switches are Epic 51's (install, remove), called from here.
+// Settings → Components → Language packs (/settings/components/languages; Epic 52 story
+// 52.14, moved from /review/languages by Epic 62 story 62.11, which redirects here): for each
+// language heard in the home's transcripts, its pack and its Epic 51 component, or "fallback
+// in use". The switches are Epic 51's (install, remove), called from here. It is the core's,
+// so it stays with Review & correct off or removed (GET /api/language-packs is a core route).
 import { useCallback, useEffect, useState } from "react";
+import { Link } from "react-router-dom";
+import { COMPONENTS_PATH } from "../../lib/capabilities";
 import { useI18n } from "../../lib/i18n";
 import { ApiError, api } from "../../lib/api";
 import { reviewApi, type LanguagePacksView } from "../../lib/reviewApi";
@@ -44,8 +48,11 @@ export function LanguagePacks() {
 
   const languages = Object.keys(view?.heard ?? {}).sort();
   return (
-    <main className="mkt-review" aria-labelledby="packs-title">
-      <h1 id="packs-title">{t("wordReview.packs.title")}</h1>
+    <section className="mkt-review" aria-labelledby="packs-title">
+      <p>
+        <Link to={COMPONENTS_PATH}>{t("wordReview.packs.back")}</Link>
+      </p>
+      <h2 id="packs-title">{t("wordReview.packs.title")}</h2>
       <p>{t("wordReview.packs.intro")}</p>
       {msg && <p role="status">{msg}</p>}
       {view && (
@@ -89,6 +96,6 @@ export function LanguagePacks() {
           </tbody>
         </table>
       )}
-    </main>
+    </section>
   );
 }

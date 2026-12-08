@@ -1,6 +1,6 @@
 // The shortcut sheet of a plugin screen (Epic 62 story 62.04): `?` opens it, built from the
 // screen itself, its blocks' keys and its buttons' (it replaces the review queue's fixed
-// sheet, pages/review/Shortcuts.tsx, for screens). Key caps are left to right.
+// sheet, pages/review/Shortcuts.tsx, retired in story 62.11). Key caps are left to right.
 import { Modal } from "@ds/components/Modal/Modal";
 import { useI18n } from "../../lib/i18n";
 import { Kbd } from "./context";

@@ -141,8 +141,8 @@ const LIVE_TV_PATH = "/admin/live-tv";
 const ADMIN = [
   { to: "/queue", key: "nav.queue", icon: "⚙" },
   { to: "/transcription", key: "nav.transcription", icon: "✎" },
-  // Epic 52: word review, the home admins' (the API refuses anyone else)
-  { to: "/review", key: "nav.review", icon: "✓" },
+  // Epic 52's word review entry gave way to Review & correct's own (Epic 62 story 62.11):
+  // its screens' nav joins this list (withPluginScreens) while the plugin is on
   { to: "/settings", key: "nav.settings", icon: "☰" },
   { to: "/admin/libraries", key: "nav.admin.libraries", icon: "▣" },
   { to: "/queue/libraries", key: "nav.libraryDashboard", icon: "▧" },

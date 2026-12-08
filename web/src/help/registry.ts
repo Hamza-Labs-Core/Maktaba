@@ -77,6 +77,8 @@ export const PAGE_HELP: ReadonlyArray<readonly [path: string, ref: HelpRef]> = [
   ["/settings/about", { topic: "settings", anchor: "about-tab" }],
   ["/settings/storage", { topic: "storage" }],
   ["/settings/components", { topic: "components" }],
+  // the language packs, moved here from /review/languages (Epic 62 story 62.11)
+  ["/settings/components/languages", { topic: "word-review", anchor: "troubleshooting" }],
   ["/settings/*", { topic: "settings" }],
   ["/account", { topic: "account", anchor: "profile" }],
   ["/account/devices", { topic: "account", anchor: "devices" }],

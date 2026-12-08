@@ -98,3 +98,53 @@ describe("PluginScreenOrNotFound", () => {
     expect(screen.queryByTestId("screen-off")).toBeNull();
   });
 });
+
+// Story 62.11: the hand-written review pages are retired; each old path is ScreenOrCore over
+// PluginScreenOrNotFound (serverRoutes.tsx), so an old bookmark opens the screen while the
+// plugin is on, says "Review & correct is off." with its data page to an admin while it is
+// off or removed, and is the 404 to anyone else.
+function showRetired(path: string, user = memberUser) {
+  vi.spyOn(globalThis, "fetch").mockImplementation(fakeHome().fetchMock);
+  return render(
+    <I18nProvider>
+      <ToastProvider>
+        <TestAuth user={user}>
+          <MemoryRouter initialEntries={[path]}>
+            <Routes>
+              <Route
+                path="/review"
+                element={
+                  <ScreenOrCore path="/review">
+                    <PluginScreenOrNotFound />
+                  </ScreenOrCore>
+                }
+              />
+            </Routes>
+          </MemoryRouter>
+        </TestAuth>
+      </ToastProvider>
+    </I18nProvider>
+  );
+}
+
+describe("a retired review page (story 62.11)", () => {
+  it("opens the plugin's screen while it is on", async () => {
+    entries.value = [ENTRY];
+    showRetired("/review");
+    expect(await screen.findByRole("heading", { name: "Review queue" })).toBeTruthy();
+  });
+  it("tells an admin the plugin is off, and where its kept data is", () => {
+    entries.value = [{ ...ENTRY, state: "off" }];
+    showRetired("/review", adminUser);
+    const off = screen.getByTestId("screen-off");
+    expect(off.textContent?.replace(/[⁨⁩]/g, "")).toContain("Review & correct is off.");
+    const data = screen.getByRole("link", { name: /data is kept/ });
+    expect(data.getAttribute("href")).toBe("/settings/plugins/tv.maktaba.review/data");
+  });
+  it("is the 404 to anyone else", () => {
+    entries.value = [{ ...ENTRY, state: "off" }];
+    showRetired("/review", memberUser);
+    expect(screen.queryByTestId("screen-off")).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Review queue" })).toBeNull();
+  });
+});

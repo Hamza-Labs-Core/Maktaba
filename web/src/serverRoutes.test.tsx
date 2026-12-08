@@ -5,7 +5,7 @@
 // fails here.
 import { Children, isValidElement, type ReactElement, type ReactNode } from "react";
 import { describe, expect, it } from "vitest";
-import { serverRoutes } from "./serverRoutes";
+import { PluginScreenOrNotFound, serverRoutes } from "./serverRoutes";
 
 // read from disk, as posters.test.ts reads its styles (vitest runs in web/)
 const FS = "node:fs";
@@ -70,6 +70,35 @@ describe("core routes (shared/plugins/core-routes.json)", () => {
     walk(serverRoutes());
     expect([...wrapped.keys()].sort()).toEqual([...allowed].sort());
     for (const [path, inner] of wrapped) expect(inner, path).toBe(path);
+  });
+
+  // story 62.11: the hand-written review pages are retired. Each replaced path opens the
+  // plugin's screen, or, with no screen there, what the catch-all opens (off for an admin,
+  // else the 404); /review/languages goes to the language packs under Settings → Components.
+  it("keeps no hand-written review page, and sends /review/languages to Settings", () => {
+    const elements = new Map<string, ReactElement>();
+    const walk = (node: ReactNode) =>
+      Children.forEach(node, (child) => {
+        if (!isValidElement(child)) return;
+        const props = (
+          child as ReactElement<{ path?: string; element?: ReactNode; children?: ReactNode }>
+        ).props;
+        if (typeof props.path === "string" && isValidElement(props.element))
+          elements.set(props.path, props.element);
+        if (props.children) walk(props.children);
+      });
+    walk(serverRoutes());
+    const review = [...elements.keys()].filter(
+      (p) => p.startsWith("/review") && p !== "/review/languages"
+    );
+    expect(review.length).toBe(8);
+    for (const p of review) {
+      const inner = (elements.get(p)!.props as { children?: ReactNode }).children;
+      expect(isValidElement(inner), p).toBe(true);
+      expect((inner as ReactElement).type, p).toBe(PluginScreenOrNotFound);
+    }
+    const languages = elements.get("/review/languages")!;
+    expect((languages.props as { to?: string }).to).toBe("/settings/components/languages");
   });
 
   it("is the committed export", () => {

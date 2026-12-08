@@ -124,7 +124,7 @@ key, for example `trusted.screen`.
 [trusted]
 owns     = ["word_flags"]                       # the tables its data categories cover
 host_ops = []                                   # host operations its actions may call
-catchup  = { word_check = "review.fix_catchup_libraries" }  # a read per stage it catches up
+catchup  = { review_fix = "review.fix_catchup_libraries" }  # a read per stage it catches up
 
 [[trusted.screen]]
 id   = "queue"
@@ -996,6 +996,45 @@ already fixed, before its subtitles and index are built. They follow the review 
   videos; both are an admin's. A channel rule answers `422`.
 - **Postgres only.** The three actions declare `db = "postgres"`, like the other fix-run
   actions.
+
+### Off, removed and installed again (story 62.11)
+
+Turning Review & correct off (`POST /api/plugins/tv.maktaba.review/disable`) or removing it
+(`DELETE /api/plugins/tv.maktaba.review`, its component's want `absent`) hides it and parks
+its work. It never deletes a row or a file, and never runs a migration.
+
+- **Screens and actions.** `GET /api/plugin-screens` lists its screens to an admin with
+  `state: "off"` and to no one else, so the Manage entry goes. Its actions and the old
+  `/api/review/*`, `/api/vocabulary` and `/api/libraries/{id}/word-review` routes answer
+  `409 plugin_off` from the plugin's door. The router lists those routes as the plugin's
+  (`PluginRoutes` in `api/internal/router/components_routes.go`). The `component_off`
+  exemption covers only the core's routes: an edit's and a batch's undo, the video routes
+  and `GET /api/language-packs`. A new `/api/review/` route is in neither list until someone
+  puts it in one.
+- **Jobs.** `word_check` and `review_fix` jobs stay pending with
+  `component_off:review.words`, and a running one is paused with its checkpoint. Rules stop
+  applying in the transcript commit (story 62.10).
+- **What keeps working.** The video page's word fix, its undo and its history. The language
+  packs moved to Settings → Components (`/settings/components/languages`), and
+  `/review/languages` leads there. The removal's answer names the data page
+  (`/settings/plugins/tv.maktaba.review/data`), which lists every category and stays
+  reachable after the removal.
+- **Installed again.** `POST /api/plugins/tv.maktaba.review/install` with `{"enable": true}`
+  turns the component on. The components leader queues `component_catchup` whenever
+  `review.words` opens again, whatever opened it: its switch, a released hold, or
+  `runtime.lang` back on. `review_fix` has no graph edge, so an enqueue made while it was off
+  made no job (`skipped_component_off`). After its edge walk the catch-up runs the stage's
+  `catchup` statement, `review.fix_catchup_libraries`. It reads the statement from the
+  release's bundle and runs it as `maktaba_fp_review`, or as the worker when the machine may
+  not take that role, as an in-process stage does. It enqueues `review_fix` for each library
+  with a run `queued`, `running`, `undo_queued` or `undoing`. A library whose job survived
+  coalesces with it. The runs resume at their cursor.
+- **The old pages.** The hand-written review pages are gone. `/review`, `/review/studio`,
+  `/review/studio/:videoId`, `/review/eval/:setId`, `/review/similar`, `/review/rules`,
+  `/review/history` and `/review/vocabulary` stay core paths that open the plugin's screen.
+  With the plugin off, an admin is told it is off and given the data page, and anyone else
+  gets the 404. `screen-routes.json` keeps them in `replaces_core`, so old bookmarks keep
+  working. A library's page links to `/review/settings?library=<id>`.
 
 ## The repo layout
 

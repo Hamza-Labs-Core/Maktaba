@@ -5,6 +5,7 @@
 // lazy() calls when nothing uses them; scripts/check-player-bundle.mjs checks.
 import { lazy, type ComponentType } from "react";
 import { Navigate, Route } from "react-router-dom";
+import { LANGUAGE_PACKS_PATH } from "./lib/capabilities";
 
 // lazy() wants a default export; the pages export by name.
 function page<K extends string>(load: () => Promise<Record<K, ComponentType>>, name: K) {
@@ -34,17 +35,6 @@ const Transcription = /* @__PURE__ */ page(
   "Transcription"
 );
 const Settings = /* @__PURE__ */ page(() => import("./pages/Settings"), "Settings");
-// Epic 52: word review (home admins only)
-const Review = /* @__PURE__ */ page(() => import("./pages/review/Review"), "Review");
-const ReviewStudio = /* @__PURE__ */ page(() => import("./pages/review/Studio"), "ReviewStudio");
-const ReviewSimilar = /* @__PURE__ */ page(() => import("./pages/review/Similar"), "ReviewSimilar");
-const ReviewRules = /* @__PURE__ */ page(() => import("./pages/review/Rules"), "ReviewRules");
-const ReviewHistory = /* @__PURE__ */ page(() => import("./pages/review/History"), "ReviewHistory");
-const Vocabulary = /* @__PURE__ */ page(() => import("./pages/review/Vocabulary"), "Vocabulary");
-const LanguagePacks = /* @__PURE__ */ page(
-  () => import("./pages/review/LanguagePacks"),
-  "LanguagePacks"
-);
 const ServerStatus = /* @__PURE__ */ page(
   () => import("./pages/Cloud/ServerStatus"),
   "ServerStatus"
@@ -132,11 +122,14 @@ export function serverRoutes() {
       <Route path="/queue/libraries" element={<LibraryDashboard />} />
       <Route path="/queue/:stage" element={<QueueDetail />} />
       <Route path="/transcription" element={<Transcription />} />
+      {/* Epic 62 story 62.11: the review pages are Review & correct's screens, at the same
+          URLs (screen-routes.json's replaces_core keeps them the plugin's). The hand-written
+          pages are gone: with the plugin off an admin is told so, anyone else gets the 404. */}
       <Route
         path="/review"
         element={
           <ScreenOrCore path="/review">
-            <Review />
+            <PluginScreenOrNotFound />
           </ScreenOrCore>
         }
       />
@@ -144,7 +137,7 @@ export function serverRoutes() {
         path="/review/studio"
         element={
           <ScreenOrCore path="/review/studio">
-            <ReviewStudio />
+            <PluginScreenOrNotFound />
           </ScreenOrCore>
         }
       />
@@ -152,7 +145,7 @@ export function serverRoutes() {
         path="/review/studio/:videoId"
         element={
           <ScreenOrCore path="/review/studio/:videoId">
-            <ReviewStudio />
+            <PluginScreenOrNotFound />
           </ScreenOrCore>
         }
       />
@@ -160,7 +153,7 @@ export function serverRoutes() {
         path="/review/eval/:setId"
         element={
           <ScreenOrCore path="/review/eval/:setId">
-            <ReviewStudio />
+            <PluginScreenOrNotFound />
           </ScreenOrCore>
         }
       />
@@ -168,7 +161,7 @@ export function serverRoutes() {
         path="/review/similar"
         element={
           <ScreenOrCore path="/review/similar">
-            <ReviewSimilar />
+            <PluginScreenOrNotFound />
           </ScreenOrCore>
         }
       />
@@ -176,7 +169,7 @@ export function serverRoutes() {
         path="/review/rules"
         element={
           <ScreenOrCore path="/review/rules">
-            <ReviewRules />
+            <PluginScreenOrNotFound />
           </ScreenOrCore>
         }
       />
@@ -184,7 +177,7 @@ export function serverRoutes() {
         path="/review/history"
         element={
           <ScreenOrCore path="/review/history">
-            <ReviewHistory />
+            <PluginScreenOrNotFound />
           </ScreenOrCore>
         }
       />
@@ -192,11 +185,12 @@ export function serverRoutes() {
         path="/review/vocabulary"
         element={
           <ScreenOrCore path="/review/vocabulary">
-            <Vocabulary />
+            <PluginScreenOrNotFound />
           </ScreenOrCore>
         }
       />
-      <Route path="/review/languages" element={<LanguagePacks />} />
+      {/* the language packs moved to Settings → Components (story 62.11) */}
+      <Route path="/review/languages" element={<Navigate to={LANGUAGE_PACKS_PATH} replace />} />
       <Route path="/settings/*" element={<Settings />} />
       <Route path="/billing" element={<Navigate to="/settings/subscription" replace />} />
       <Route path="/cloud/status" element={<ServerStatus />} />

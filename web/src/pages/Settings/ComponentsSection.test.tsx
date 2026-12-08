@@ -245,6 +245,15 @@ describe("Components page (story 51.10)", () => {
     expect(within(row("llm")).queryByText(EN["components.row.plugin"]!)).toBeNull();
   });
 
+  it("62.11: links the language packs, which moved here from /review/languages", async () => {
+    open();
+    await loaded();
+    expect(screen.getByRole("link", { name: EN["wordReview.packs.title"]! })).toHaveAttribute(
+      "href",
+      "/settings/components/languages"
+    );
+  });
+
   it("T02: turning llm off shows what else stops and the parked jobs first; Cancel changes nothing", async () => {
     previewAnswer = () => ({
       effects: [

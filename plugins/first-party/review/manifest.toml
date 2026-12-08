@@ -40,8 +40,8 @@ files.read = ["models"]
 # while review was off (review.rules_catchup_offer, review.rules_catchup) and the rules
 # screen's "Apply to existing transcripts" (review.rule_apply)
 host_ops  = ["clip.segment", "review.corrections_export", "review.eval_items", "review.eval_set_create", "review.eval_sets", "review.eval_undo", "review.eval_verify", "review.fix_cancel", "review.fix_fail", "review.fix_page", "review.fix_preview", "review.fix_run", "review.fix_runs", "review.fix_start", "review.fix_undo", "review.flag", "review.flag_clip", "review.flags", "review.library_settings_get", "review.library_settings_put", "review.resolve_flag", "review.rule_apply", "review.rule_create", "review.rule_delete", "review.rule_update", "review.rules_catchup", "review.rules_catchup_offer", "review.rules_list", "review.similar_apply", "review.similar_search", "review.skip_flag", "review.summary", "review.undo_page", "review.vocabulary_add", "review.vocabulary_delete", "review.vocabulary_edit", "review.vocabulary_export", "review.vocabulary_import", "review.vocabulary_list", "transcript.fix_word", "transcript.history", "transcript.segments", "transcript.undo", "transcript.undo_batch"]
-# story 62.09: when review.words opens again, the libraries with a fix run still to do
-# (component_catchup reads it once story 62.11 lands)
+# story 62.09: when review.words opens again, the libraries with a fix run still to do;
+# component_catchup runs it and queues review_fix for each (story 62.11)
 catchup   = { review_fix = "review.fix_catchup_libraries" }
 
 [[trusted.data]]

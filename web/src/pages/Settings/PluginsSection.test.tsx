@@ -1293,6 +1293,14 @@ describe("Settings → Plugins: one page for every plugin (Epic 54, story 54.44)
     const dialog = await screen.findByRole("dialog");
     expect(dialog).toHaveTextContent(EN["plugins.remove.maktaba_keep"]);
     expect(dialog).not.toHaveTextContent(/dropped/);
+    // story 62.11: its data stays, and the dialog says where to see exactly what it is
+    expect(within(dialog).getByTestId("remove-keeps")).toHaveTextContent(
+      EN["plugins.remove.keep_data"]
+    );
+    expect(within(dialog).getByTestId("remove-data-link")).toHaveAttribute(
+      "href",
+      "/settings/plugins/tv.maktaba.subtitles/data"
+    );
     del.mockResolvedValue({ id: "tv.maktaba.subtitles", want: "absent", queued_jobs_parked: 4 });
     await userEvent.click(
       within(dialog).getByRole("button", { name: EN["plugins.action.remove"] })

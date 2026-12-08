@@ -80,6 +80,8 @@ export interface Capabilities {
 
 /** Where an admin turns a feature on. */
 export const COMPONENTS_PATH = "/settings/components";
+/** The language packs, under Settings → Components (Epic 62 story 62.11; was /review/languages). */
+export const LANGUAGE_PACKS_PATH = "/settings/components/languages";
 
 export const CAPABILITIES_TTL_MS = 5 * 60_000;
 /** A foreground refresh closer than this to the last one is skipped. */

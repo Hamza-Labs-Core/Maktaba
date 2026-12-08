@@ -1,5 +1,5 @@
 // A plugin screen's keys (Epic 62 story 62.04, README §5.6): the keys the review queue
-// (pages/review/keys.ts) and the Studio (studioKeys.ts) have, made generic. Physical keys
+// (pages/review/keys.ts) and the Studio (studioKeys.ts) had, made generic. Physical keys
 // (KeyboardEvent.code), so an Arabic layout's ت is still J and the digits are the digits
 // whatever the layout types; J/K mean next and previous in either direction of the page.
 //

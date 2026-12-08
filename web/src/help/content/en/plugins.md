@@ -53,7 +53,7 @@ When you turn on a plugin that cannot run beside something that is on, a dialog 
 
 **Unreviewed** means nobody at the store checked the file. It still runs in a sandbox with no internet and sees only what you allow, but install it only if you trust who gave it to you. Maktaba asks you to type the plugin's name first, and **Allow unreviewed plugins** must be on.
 
-Plugins by Maktaba cannot be installed or removed on their own yet. Turn off the ones you do not want.
+Plugins by Maktaba come with Maktaba. Turn off the ones you do not want, or remove one on its page: its jobs wait and its data stays, and **Install** on the same page brings it back without downloading anything.
 
 ### Open a plugin's page {#page}
 
@@ -90,9 +90,9 @@ A plugin's card says what it is doing in the same words as [Components](/help/co
 
 ## Questions {#faq}
 
-### Why can I not remove a plugin by Maktaba? {#faq-remove}
+### What happens when I remove a plugin by Maktaba? {#faq-remove}
 
-It comes with the Maktaba release your home runs. Turn it off to stop it running. Installing and removing these plugins one by one is planned.
+It stops running and its jobs wait. Nothing is deleted: its data stays, and its **Data** page lists exactly what that is, so you can delete any part of it if you choose. It comes with the Maktaba release your home runs, so **Install** on its page brings it back, and its waiting jobs run again.
 
 ### Is the switch here the same as on Components? {#faq-components}
 

@@ -548,19 +548,18 @@ export function PluginPage() {
                   ? t("plugins.remove.queued_parked", { n: n(queued) })
                   : t("plugins.remove.queued", { n: n(queued) })}
               </p>
-              {release ? (
-                <p>{t("plugins.remove.maktaba_keep")}</p>
-              ) : (
-                <p data-testid="remove-keeps">
-                  {t("plugins.remove.keep_data")}{" "}
-                  <Link
-                    to={`/settings/plugins/${encodeURIComponent(d.id)}/data`}
-                    data-testid="remove-data-link"
-                  >
-                    {t("plugins.remove.data_link")}
-                  </Link>
-                </p>
-              )}
+              {/* removing never deletes: a Maktaba plugin's data page lists its data too
+                  (Epic 62 story 62.11), and stays reachable once it is removed */}
+              {release && <p>{t("plugins.remove.maktaba_keep")}</p>}
+              <p data-testid="remove-keeps">
+                {t("plugins.remove.keep_data")}{" "}
+                <Link
+                  to={`/settings/plugins/${encodeURIComponent(d.id)}/data`}
+                  data-testid="remove-data-link"
+                >
+                  {t("plugins.remove.data_link")}
+                </Link>
+              </p>
             </>
           )}
         </Modal>

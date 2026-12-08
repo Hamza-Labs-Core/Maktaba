@@ -128,6 +128,24 @@ describe("AppShell plugin screens (story 62.04)", () => {
     expect(out[2]!.icon).toBe("⚖");
   });
 
+  // story 62.11: the core's own word review entry is gone; an admin's Review entry is the
+  // plugin's, so with Review & correct off or removed (its screens listed "off") there is none
+  it("gives an admin no Review entry while the plugin is off or removed", async () => {
+    screens.value = [{ ...ENTRY, state: "off" }];
+    try {
+      get.mockResolvedValue({
+        user: { id: "u1", username: "root", is_admin: true, roles: [] },
+      });
+      renderShell();
+      await screen.findByRole("link", { name: en["nav.admin.extensions"] });
+      const links = screen.queryAllByRole("link").map((l) => l.getAttribute("href"));
+      expect(links).not.toContain("/review");
+      expect(links).toContain("/transcription");
+    } finally {
+      screens.value = [];
+    }
+  });
+
   it("shows a reviewer who is no admin the Manage group with the plugin's screen", async () => {
     screens.value = [ENTRY];
     try {

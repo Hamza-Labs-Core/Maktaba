@@ -336,6 +336,12 @@ describe("help links from the app", () => {
     });
     expect(pageHelp("/review/similar")).toEqual({ topic: "word-review", anchor: "how-to-use" });
     expect(pageHelp("/review/rules")).toEqual({ topic: "word-review", anchor: "how-to-use" });
+    // story 62.11: the language packs moved under Settings → Components
+    expect(pageHelp("/settings/components/languages")).toEqual({
+      topic: "word-review",
+      anchor: "troubleshooting",
+    });
+    expect(pageHelp("/settings/components")).toEqual({ topic: "components" });
     expect(pageHelp("/help/failures")).toBeNull();
   });
 });
