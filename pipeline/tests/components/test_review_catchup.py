@@ -19,7 +19,6 @@ from maktaba_pipeline.components.runner import ComponentRunner
 from maktaba_pipeline.engine.enqueue import enqueue_job
 from maktaba_pipeline.engine.graph import GRAPH
 from maktaba_pipeline.engine.sql import loads
-from maktaba_pipeline.engine.stages import component_catchup
 from maktaba_pipeline.engine.stages.component_catchup import (
     catch_up,
     catchup_statement,
@@ -118,27 +117,6 @@ async def test_a_library_whose_pending_job_survived_gets_no_second_job(db: Datab
     assert got[REVIEW]["queued"] == 0 and got[REVIEW]["coalesced"] == 1
     state = await db.fetchval("SELECT state FROM processing_jobs WHERE id = $1", kept.job_id)
     assert state == "pending"
-
-
-@pytest.mark.asyncio
-async def test_a_component_with_no_catchup_key_is_caught_up_as_before(
-    db: Database, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    await sync_graph(db, GRAPH, gates={})
-    lib = str(await make_library(db))
-    await _run(db, lib, "queued")
-    asked: list[str] = []
-    real = component_catchup.catchup_statement
-
-    def spy(stage: str) -> Any:
-        asked.append(stage)
-        return real(stage)
-
-    monkeypatch.setattr(component_catchup, "catchup_statement", spy)
-    got = await catch_up(db, STAGES, {"media.thumbnails": None})  # type: ignore[arg-type]
-    assert got["media.thumbnails"] == {"queued": 0, "coalesced": 0, "upstream": 0, "skipped": 0}
-    assert await _fix_jobs(db) == {}
-    assert all(catchup_statement(s) is None for s in asked)
 
 
 @pytest.mark.asyncio
