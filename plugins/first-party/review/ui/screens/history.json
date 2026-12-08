@@ -1,0 +1,69 @@
+{
+  "screen": 1,
+  "title": "screen.history.title",
+  "layout": "list",
+  "sources": {
+    "edits": {
+      "action": "history",
+      "args": {
+        "video": "$filter.video",
+        "blank_ok": true
+      }
+    }
+  },
+  "blocks": [
+    {
+      "type": "filters",
+      "id": "f",
+      "fields": [
+        {
+          "key": "video",
+          "kind": "search",
+          "label": "filter.video"
+        }
+      ]
+    },
+    {
+      "type": "table",
+      "id": "t",
+      "source": "edits",
+      "columns": [
+        {
+          "label": "column.when",
+          "kind": "time",
+          "value": "$row.created_at"
+        },
+        {
+          "label": "column.who",
+          "kind": "text",
+          "value": "$row.user"
+        },
+        {
+          "label": "column.before",
+          "kind": "text",
+          "value": "$row.before"
+        },
+        {
+          "label": "column.after",
+          "kind": "text",
+          "value": "$row.after"
+        }
+      ],
+      "buttons": [
+        {
+          "label": "action.undo",
+          "action": "transcript.undo",
+          "args": {
+            "edit_id": "$row.id"
+          }
+        }
+      ]
+    },
+    {
+      "type": "notice",
+      "id": "n",
+      "text": "notice.history",
+      "tone": "info"
+    }
+  ]
+}

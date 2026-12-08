@@ -17,6 +17,8 @@ import (
 	"path/filepath"
 
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/plugins/hostops"
+	// the review plugin's ops (story 62.08)
+	_ "github.com/Hamza-Labs-Core/Maktaba/api/internal/plugins/hostops/review"
 )
 
 func main() {

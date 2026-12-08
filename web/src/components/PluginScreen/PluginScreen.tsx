@@ -82,9 +82,24 @@ export function undoStack(plugin: string): UndoEntry[] {
   return s;
 }
 
-/** A source's answer: a statement's {rows, more} or a host op's own object. */
+/**
+ * A source's answer: a statement's {rows, more}, a host op's page {items, next_cursor}
+ * (more while next_cursor is not null; story 62.08), or a host op's own object.
+ */
 export function readSource(result: unknown, prev: Row[] | null): Omit<SourceData, "loading"> {
   const rows = field(result, ["rows"]);
+  const items = field(result, ["items"]);
+  if (!Array.isArray(rows) && Array.isArray(items)) {
+    const page = items.filter((r): r is Row => !!r && typeof r === "object" && !Array.isArray(r));
+    const all = prev ? [...prev, ...page] : page;
+    const next = field(result, ["next_cursor"]);
+    return {
+      rows: all,
+      record: all[0] ?? null,
+      more: next != null && next !== "",
+      cursor: next ?? null,
+    };
+  }
   if (Array.isArray(rows)) {
     const page = rows.filter((r): r is Row => !!r && typeof r === "object" && !Array.isArray(r));
     const all = prev ? [...prev, ...page] : page;

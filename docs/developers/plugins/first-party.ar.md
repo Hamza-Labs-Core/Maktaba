@@ -799,6 +799,42 @@ owns       = ["correction_rules", "eval_items", "eval_runs", "eval_sets",
   وعلامة صارت المفردات تعرفها تُقبل، والاستكمال يُخطَّط ويُشغَّل، ومكتبة استكمالها معطّل تلغي
   مهمتها المنتظرة.
 
+### شاشاتها وعمليات الخادم (القصة 62.08)
+
+صارت صفحات المراجعة شاشاتِ الإضافة، بالعناوين نفسها والمفاتيح نفسها: `queue` (`/review`)،
+و`studio` و`studio_video` (`/review/studio` و`/review/studio/:videoId`)، و`eval`
+(`/review/eval/:setId`)، و`similar` (`/review/similar`)، و`rules` و`history` و`vocabulary`،
+و`settings` (`/review/settings`، للمسؤولين فقط). وعباراتها في مجلد `i18n/` الخاص بالإضافة،
+بالعربية والإنجليزية.
+
+- **عمليات الخادم.** انتقلت معالجات المراجعة إلى `api/internal/plugins/hostops/review/`
+  بوصفها 32 عملية خادم (`review.flags` و`review.similar_apply` و`review.rule_create`
+  وغيرها)، مسرودة في `host_ops` في البيان وفي `shared/plugins/hostops.json`. وكل عملية تكتب
+  تفعل ذلك، مع سطر التدقيق الخاص بها، في معاملة واحدة. وتقرأ `review.vocabulary_import`
+  ملفًا مرفوعًا (حتى 8 ميبيبايت)، وتجيب `review.corrections_export` و`review.vocabulary_export`
+  برابط تنزيل يُستعمل مرة واحدة.
+- **من يحق له ماذا.** يعمل المراجع في المكتبات التي يحق له الكتابة فيها. وقواعد المراجع هي
+  قواعد `library` لتلك المكتبات؛ أما قواعد `global` و`channel` و`speaker` فللمسؤولين (تخلو
+  منها قائمة المراجع، والكتابة فيها تجيب `403 plugin_action_library`). وإنشاء مجموعة تقييم
+  وإعدادات مراجعة الكلمات لمكتبة للمسؤولين.
+- **تصحيح المحدَّد.** تطبّق شاشة `similar` التصحيح على المواضع التي حدّدتموها (500 على الأكثر)
+  في معاملة واحدة، دفعةً واحدة يتراجع عنها المفتاح U. وحفظه قاعدةً في المعاملة نفسها: إن فشلت
+  القاعدة لم يُطبَّق شيء.
+- **لـPostgres فقط.** يبحث «البحث عن المتشابه» بفهرس الثلاثيات في Postgres، فتعلن
+  `similar.search` و`similar.apply` القيمة `db = "postgres"`. وعلى جهاز رئيسي يعمل بـSQLite
+  لا تُسرد شاشة `similar`، وتجيب الشاشة وإجراءاتها `409 plugin_action_needs_postgres`. ولا يظهر
+  زر «صحّح في كل مكان» في شاشة إلا حين يستطيع الجهاز الرئيسي تشغيل `fix.start`.
+- **المسارات القديمة أسماء بديلة.** تبقى `/api/review/*` و`/api/vocabulary`
+  و`/api/libraries/{id}/word-review` للتطبيقات، وكلٌّ منها إجراء من إجراءات الإضافة
+  (`Door.Alias` في `api/internal/plugins/actions/alias.go`): الفحوص نفسها والتدقيق نفسه والجواب
+  نفسه، و`409 plugin_off` ما دامت الإضافة متوقفة.
+- **ما يبقى في النواة.** يعمل تصحيح الكلمة في صفحة الفيديو (`POST
+  /api/videos/{id}/transcript/words`)، والتراجع عنه (`POST /api/review/edits/{id}/undo`
+  و`POST /api/review/batches/{id}/undo`)، وسجل تعديلات الفيديو، ومقطع الجملة الصوتي،
+  و`GET /api/language-packs` والإضافة متوقفة. وتصل إليها الشاشات عبر عمليات خادم رقيقة
+  (`transcript.undo` و`transcript.undo_batch` و`transcript.history` و`transcript.fix_word`
+  و`clip.segment`)، فيُدقَّق التصحيح المصنوع من شاشة أيضًا.
+
 ## تنظيم المستودع
 
 ```

@@ -1,0 +1,21 @@
+{
+  "$comment": "the input of the host op transcript.undo (api/internal/plugins/hostops/review)",
+  "additionalProperties": false,
+  "properties": {
+    "batch_id": {
+      "maxLength": 20000,
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "edit_id": {
+      "maxLength": 20000,
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "type": "object"
+}

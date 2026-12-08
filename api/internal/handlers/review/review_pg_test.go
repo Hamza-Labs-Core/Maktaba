@@ -13,6 +13,7 @@ import (
 
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/auth/principal"
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/cluster/clustertest"
+	rops "github.com/Hamza-Labs-Core/Maktaba/api/internal/plugins/hostops/review"
 	tt "github.com/Hamza-Labs-Core/Maktaba/api/internal/transcript/transcripttest"
 )
 
@@ -33,7 +34,7 @@ func newPG(t *testing.T, sentences ...tt.Sentence) *pgf {
 	db, _ := clustertest.ScratchDB(t)
 	f := &pgf{t: t, db: db, r: chi.NewRouter()}
 	f.w = tt.Seed(t, db, sentences...)
-	(&Handler{DB: db, Signer: fakeSigner{}}).Mount(f.r)
+	(&Handler{DB: db, Service: &rops.Service{Signer: fakeSigner{}}}).Mount(f.r)
 	return f
 }
 
@@ -66,8 +67,8 @@ func TestListLockResolveUndo(t *testing.T) {
 	low := tt.Flag(t, f.db, f.w, 1, 0, 3, "thw", "thw", "en", 0.55)
 	high := tt.Flag(t, f.db, f.w, 0, 4, 6, "الصلوة", "الصلوه", "ar", 0.9, "quran_mismatch")
 	var page struct {
-		Items      []Flag  `json:"items"`
-		NextCursor *string `json:"next_cursor"`
+		Items      []rops.Flag `json:"items"`
+		NextCursor *string     `json:"next_cursor"`
 	}
 	f.json(f.do("GET", "/api/review/flags?limit=1", "", f.w.AdminID), 200, &page)
 	if len(page.Items) != 1 || page.Items[0].ID != high || page.NextCursor == nil || page.Items[0].Direction != "rtl" {
@@ -77,7 +78,7 @@ func TestListLockResolveUndo(t *testing.T) {
 	if len(page.Items) != 1 || page.Items[0].ID != low {
 		t.Fatalf("second page %+v", page)
 	}
-	var d Detail
+	var d rops.Detail
 	f.json(f.do("GET", "/api/review/flags/"+high, "", f.w.AdminID), 200, &d)
 	if d.LockedBy == nil || *d.LockedBy != f.w.AdminID || d.After != "thw sky" {
 		t.Fatalf("detail %+v", d)
@@ -101,7 +102,7 @@ func TestListLockResolveUndo(t *testing.T) {
 	if text != "قال الصلاة خير" {
 		t.Fatalf("text %q", text)
 	}
-	var hist struct{ Items []EditRow }
+	var hist struct{ Items []rops.EditRow }
 	f.json(f.do("GET", "/api/videos/"+f.w.VideoID+"/transcript/edits", "", f.w.OtherAdminID), 200, &hist)
 	if len(hist.Items) != 1 || hist.Items[0].After != "الصلاة" {
 		t.Fatalf("history %+v", hist)
@@ -139,7 +140,7 @@ func TestSameKeyBatchAndLearning(t *testing.T) {
 	first := tt.Flag(t, f.db, f.w, 0, 2, 3, "thw", "thw", "en", 0.8)
 	tt.Flag(t, f.db, f.w, 1, 0, 3, "thw", "thw", "en", 0.7)
 	tt.Flag(t, f.db, f.w, 2, 2, 3, "thw", "thw", "en", 0.6)
-	var d Detail
+	var d rops.Detail
 	f.json(f.do("GET", "/api/review/flags/"+first, "", f.w.AdminID), 200, &d)
 	if d.SameKeyOpen != 2 || len(d.SameKeyPreview) != 2 {
 		t.Fatalf("same key %d %v", d.SameKeyOpen, d.SameKeyPreview)
@@ -271,7 +272,7 @@ func TestNameFixSettingsAndImport(t *testing.T) {
 
 // WordReviewView and LanguagePacksBody are the tests' reading of the answers.
 type WordReviewView struct {
-	Settings Settings `json:"settings"`
+	Settings rops.Settings `json:"settings"`
 	Backfill struct {
 		Transcripts int `json:"transcripts"`
 	} `json:"backfill"`

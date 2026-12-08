@@ -1,0 +1,33 @@
+{
+  "$comment": "the input of the host op review.eval_items (api/internal/plugins/hostops/review)",
+  "additionalProperties": false,
+  "properties": {
+    "limit": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "pending_first": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "set": {
+      "maxLength": 20000,
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "status": {
+      "maxLength": 20000,
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "type": "object"
+}

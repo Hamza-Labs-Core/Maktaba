@@ -24,7 +24,7 @@ var (
 	}
 )
 
-func in(list []string, s string) bool {
+func oneOf(list []string, s string) bool {
 	for _, x := range list {
 		if x == s {
 			return true

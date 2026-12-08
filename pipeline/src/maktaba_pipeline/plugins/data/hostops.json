@@ -1,4 +1,165 @@
 {
   "schema": 1,
-  "ops": []
+  "ops": [
+    {
+      "name": "clip.segment",
+      "writes": false,
+      "runner": false
+    },
+    {
+      "name": "review.corrections_export",
+      "writes": false,
+      "runner": false
+    },
+    {
+      "name": "review.eval_items",
+      "writes": false,
+      "runner": false
+    },
+    {
+      "name": "review.eval_set_create",
+      "writes": true,
+      "runner": false
+    },
+    {
+      "name": "review.eval_sets",
+      "writes": false,
+      "runner": false
+    },
+    {
+      "name": "review.eval_undo",
+      "writes": true,
+      "runner": false
+    },
+    {
+      "name": "review.eval_verify",
+      "writes": true,
+      "runner": false
+    },
+    {
+      "name": "review.flag",
+      "writes": false,
+      "runner": false
+    },
+    {
+      "name": "review.flag_clip",
+      "writes": false,
+      "runner": false
+    },
+    {
+      "name": "review.flags",
+      "writes": false,
+      "runner": false
+    },
+    {
+      "name": "review.library_settings_get",
+      "writes": false,
+      "runner": false
+    },
+    {
+      "name": "review.library_settings_put",
+      "writes": true,
+      "runner": false
+    },
+    {
+      "name": "review.resolve_flag",
+      "writes": true,
+      "runner": false
+    },
+    {
+      "name": "review.rule_create",
+      "writes": true,
+      "runner": false
+    },
+    {
+      "name": "review.rule_delete",
+      "writes": true,
+      "runner": false
+    },
+    {
+      "name": "review.rule_update",
+      "writes": true,
+      "runner": false
+    },
+    {
+      "name": "review.rules_list",
+      "writes": false,
+      "runner": false
+    },
+    {
+      "name": "review.similar_apply",
+      "writes": true,
+      "runner": false
+    },
+    {
+      "name": "review.similar_search",
+      "writes": false,
+      "runner": false
+    },
+    {
+      "name": "review.skip_flag",
+      "writes": true,
+      "runner": false
+    },
+    {
+      "name": "review.summary",
+      "writes": false,
+      "runner": false
+    },
+    {
+      "name": "review.vocabulary_add",
+      "writes": true,
+      "runner": false
+    },
+    {
+      "name": "review.vocabulary_delete",
+      "writes": true,
+      "runner": false
+    },
+    {
+      "name": "review.vocabulary_edit",
+      "writes": true,
+      "runner": false
+    },
+    {
+      "name": "review.vocabulary_export",
+      "writes": false,
+      "runner": false
+    },
+    {
+      "name": "review.vocabulary_import",
+      "writes": true,
+      "runner": false
+    },
+    {
+      "name": "review.vocabulary_list",
+      "writes": false,
+      "runner": false
+    },
+    {
+      "name": "transcript.fix_word",
+      "writes": true,
+      "runner": false
+    },
+    {
+      "name": "transcript.history",
+      "writes": false,
+      "runner": false
+    },
+    {
+      "name": "transcript.segments",
+      "writes": false,
+      "runner": false
+    },
+    {
+      "name": "transcript.undo",
+      "writes": true,
+      "runner": false
+    },
+    {
+      "name": "transcript.undo_batch",
+      "writes": true,
+      "runner": false
+    }
+  ]
 }

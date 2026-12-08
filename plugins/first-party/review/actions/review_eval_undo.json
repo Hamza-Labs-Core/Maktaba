@@ -1,0 +1,21 @@
+{
+  "$comment": "the input of the host op review.eval_undo (api/internal/plugins/hostops/review)",
+  "additionalProperties": false,
+  "properties": {
+    "item": {
+      "maxLength": 20000,
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "set": {
+      "maxLength": 20000,
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "type": "object"
+}

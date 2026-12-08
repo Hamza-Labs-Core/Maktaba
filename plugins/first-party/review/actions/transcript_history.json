@@ -1,0 +1,20 @@
+{
+  "$comment": "the input of the host op transcript.history (api/internal/plugins/hostops/review)",
+  "additionalProperties": false,
+  "properties": {
+    "blank_ok": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "video": {
+      "maxLength": 20000,
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "type": "object"
+}

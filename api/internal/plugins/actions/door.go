@@ -25,6 +25,10 @@
 //     category data, action plugin.action, target the plugin, ids and counts only, in the
 //     op's transaction where it has one.
 //
+// An action marked db = "postgres" answers 409 plugin_action_needs_postgres on a SQLite
+// home (postgres.go). An old route of a feature that became a plugin's is an alias of one
+// of its actions, through the same checks and audit (alias.go).
+//
 // Limits: a body of 64 KiB, an answer of 1 MiB, 200 rows a page, 20 actions a second per
 // person (a burst of 40), 429 beyond.
 package actions
@@ -66,6 +70,7 @@ const (
 	CodeInvalid       = "plugin_action_invalid"
 	CodeUnknown       = "plugin_action_unknown"
 	CodeUploadInvalid = "plugin_upload_invalid"
+	CodeNeedsPostgres = "plugin_action_needs_postgres"
 )
 
 // Roles of screens and actions.
@@ -112,6 +117,8 @@ type Door struct {
 	// Writable answers the libraries a person may change (nil: library_acl, role write or
 	// admin).
 	Writable func(ctx context.Context, userID string) ([]string, error)
+	// SQLite reports whether the home is a SQLite one (nil: store.IsSQLite(DB)).
+	SQLite func() bool
 	// DataDir is <data>: uploads are kept under <data>/plugins/uploads ("": no uploads).
 	DataDir string
 	Logger  *slog.Logger
@@ -366,11 +373,8 @@ func (d *Door) action(w http.ResponseWriter, r *http.Request) {
 		httperror.Write(w, r, offProblem(fp, reason))
 		return
 	}
-	if ok, err := d.hasRole(ctx, p, a.Role); err != nil {
-		httperror.Write(w, r, httperror.Internal("rights").Wrap(err))
-		return
-	} else if !ok {
-		httperror.Write(w, r, problem(http.StatusForbidden, CodeForbidden, name+" needs the "+a.Role+" role"))
+	if ref := d.allowed(ctx, p, a); ref != nil {
+		httperror.Write(w, r, ref)
 		return
 	}
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, MaxBody))
@@ -378,38 +382,7 @@ func (d *Door) action(w http.ResponseWriter, r *http.Request) {
 		httperror.Write(w, r, problem(http.StatusRequestEntityTooLarge, CodeInvalid, "the body is larger than 64 KiB"))
 		return
 	}
-	if len(bytes.TrimSpace(body)) == 0 {
-		body = []byte("{}")
-	}
-	var input map[string]any
-	if err := json.Unmarshal(body, &input); err != nil || input == nil {
-		httperror.Write(w, r, problem(http.StatusUnprocessableEntity, CodeInvalid, "the body is a JSON object"))
-		return
-	}
-	sch, err := d.inputSchema(fp, a)
-	if err != nil {
-		httperror.Write(w, r, httperror.Internal("the action's input schema").Wrap(err))
-		return
-	}
-	if msg := sch.check(input, ""); msg != "" {
-		httperror.Write(w, r, problem(http.StatusUnprocessableEntity, CodeInvalid, msg))
-		return
-	}
-	libs, err := d.writable(ctx, p)
-	if err != nil {
-		httperror.Write(w, r, httperror.Internal("libraries").Wrap(err))
-		return
-	}
-	var ans *Answer
-	var ref *httperror.Error
-	switch a.Kind {
-	case "statement":
-		ans, ref = d.runStatement(r, p, fp, a, sch, input, body, libs)
-	case "host":
-		ans, ref = d.runHost(r, p, fp, a, body, libs)
-	default:
-		ref = problem(http.StatusNotFound, CodeUnknown, "action kind "+a.Kind)
-	}
+	ans, ref := d.run(r, p, fp, a, body, nil)
 	if ref != nil {
 		httperror.Write(w, r, ref)
 		return
@@ -429,6 +402,50 @@ func (d *Door) action(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(out)
+}
+
+// allowed is check 3, and an action a SQLite home cannot run.
+func (d *Door) allowed(ctx context.Context, p *principal.Principal, a *firstparty.Action) *httperror.Error {
+	if ok, err := d.hasRole(ctx, p, a.Role); err != nil {
+		return httperror.Internal("rights").Wrap(err)
+	} else if !ok {
+		return problem(http.StatusForbidden, CodeForbidden, a.Name+" needs the "+a.Role+" role")
+	}
+	if a.DB == DBPostgres && d.sqlite() {
+		return problem(http.StatusConflict, CodeNeedsPostgres, a.Name+" needs a Postgres home")
+	}
+	return nil
+}
+
+// run is checks 4 to 6 of an action whose body is read: the input, the libraries, the run.
+// al is an alias's call (nil for an action).
+func (d *Door) run(r *http.Request, p *principal.Principal, fp *firstparty.FirstParty, a *firstparty.Action,
+	body []byte, al *aliasCall) (*Answer, *httperror.Error) {
+	if len(bytes.TrimSpace(body)) == 0 {
+		body = []byte("{}")
+	}
+	var input map[string]any
+	if err := json.Unmarshal(body, &input); err != nil || input == nil {
+		return nil, problem(http.StatusUnprocessableEntity, CodeInvalid, "the body is a JSON object")
+	}
+	sch, err := d.inputSchema(fp, a)
+	if err != nil {
+		return nil, httperror.Internal("the action's input schema").Wrap(err)
+	}
+	if msg := sch.check(input, ""); msg != "" {
+		return nil, problem(http.StatusUnprocessableEntity, CodeInvalid, msg)
+	}
+	libs, err := d.writable(r.Context(), p)
+	if err != nil {
+		return nil, httperror.Internal("libraries").Wrap(err)
+	}
+	switch a.Kind {
+	case "statement":
+		return d.runStatement(r, p, fp, a, sch, input, body, libs)
+	case "host":
+		return d.runHost(r, p, fp, a, body, libs, al)
+	}
+	return nil, problem(http.StatusNotFound, CodeUnknown, "action kind "+a.Kind)
 }
 
 // runStatement runs a statement action with the person's session scope.
@@ -584,7 +601,7 @@ func idsOf(input map[string]any) []string {
 
 // runHost runs a host op.
 func (d *Door) runHost(r *http.Request, p *principal.Principal, fp *firstparty.FirstParty, a *firstparty.Action,
-	body []byte, libs []string) (*Answer, *httperror.Error) {
+	body []byte, libs []string, al *aliasCall) (*Answer, *httperror.Error) {
 	ctx := r.Context()
 	op, ok := d.ops()[a.Op]
 	if !ok {
@@ -615,9 +632,16 @@ func (d *Door) runHost(r *http.Request, p *principal.Principal, fp *firstparty.F
 	}
 	c := &hostops.Caller{UserID: p.UserID, IsAdmin: p.IsAdmin, PluginID: fp.ID, Action: a.Name, Libraries: libs, DB: d.DB,
 		Upload: func(id string) ([]byte, error) {
+			if al != nil && al.upload != nil {
+				return al.upload, nil
+			}
 			return d.files.take(id, p.UserID, fp.ID, d.now())
 		},
 		Download: func(name, contentType string, b []byte) (string, error) {
+			if al != nil && al.stream {
+				al.file = &download{name: name, contentType: contentType, body: b}
+				return "", nil
+			}
 			t, err := d.files.offer(p.UserID, fp.ID, name, contentType, b, d.now())
 			if err != nil {
 				return "", err
@@ -636,11 +660,15 @@ func (d *Door) runHost(r *http.Request, p *principal.Principal, fp *firstparty.F
 	res, undo, err := op.Run(ctx, c, in)
 	if err != nil {
 		var ref *hostops.Refusal
+		var herr *httperror.Error
 		switch {
 		case errors.Is(err, hostops.ErrUpload):
 			return nil, problem(http.StatusUnprocessableEntity, CodeUploadInvalid, "no such upload for you: it expired, was used, or is another person's")
 		case errors.As(err, &ref):
 			return nil, problem(ref.Status, ref.Code, ref.Detail)
+		case errors.As(err, &herr):
+			// the op's own problem (the review ops keep the answers of the routes they were)
+			return nil, herr
 		}
 		return nil, httperror.Internal("the op failed").Wrap(err)
 	}

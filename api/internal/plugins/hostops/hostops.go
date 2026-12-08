@@ -9,9 +9,11 @@
 // who may not change one of them; an op with no Libraries is an admin's alone.
 //
 // The registry's names are exported to shared/plugins/hostops.json (api/cmd/hostops-export,
-// checked by TestHostOpsJSONIsCurrent), which the four manifest validators read: a
-// manifest's [trusted] host_ops may list only ops this file names. This story ships the
-// registry with no op of its own; the review ops come in stories 62.08 and 62.09.
+// checked by TestTheRepositorysHostOpsJSONIsCurrent), which the four manifest validators read: a
+// manifest's [trusted] host_ops may list only ops this file names. The ops are the API's
+// own packages', added when they load (Register, from an init of this release's code:
+// api/internal/plugins/hostops/review has the review plugin's, story 62.08); the binaries
+// that serve or export them import those packages.
 package hostops
 
 import (
@@ -109,6 +111,16 @@ var ops = Registry{}
 
 // Default is the release's registry.
 func Default() Registry { return ops }
+
+// Register adds an op to the release's registry. Only this release's packages call it, from
+// an init (so the registry is whole before the API serves); a name twice is a programming
+// error.
+func Register(name string, op Op) {
+	if _, dup := ops[name]; dup {
+		panic("hostops: " + name + " is registered twice")
+	}
+	ops[name] = op
+}
 
 // Names are the registry's op names, sorted.
 func (r Registry) Names() []string {

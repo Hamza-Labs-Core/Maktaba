@@ -8182,7 +8182,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ProblemDetails'
         '409':
-          description: '`plugin_off`: the plugin is turned off (`reason` is `component_off:<component>`). An admin still gets a screen, with `state` `off`.'
+          description: '`plugin_off`: the plugin is turned off (`reason` is `component_off:<component>`). An admin still gets a screen, with `state` `off`. `plugin_action_needs_postgres`: the screen needs a Postgres home and this one runs on SQLite.'
           content:
             application/problem+json:
               schema:
@@ -8251,7 +8251,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ProblemDetails'
         '409':
-          description: '`plugin_off`: the plugin is turned off (`reason` is `component_off:<component>`). Nothing was written.'
+          description: '`plugin_off`: the plugin is turned off (`reason` is `component_off:<component>`). Nothing was written. `plugin_action_needs_postgres`: the action needs a Postgres home and this one runs on SQLite.'
           content:
             application/problem+json:
               schema:
@@ -15492,9 +15492,8 @@ paths:
     get:
       tags:
         - Review
-      summary: List ML evaluation sets (admin)
-      description: Admin only. Lists held-out and training evaluation sets with verification progress counts (Epic 61).
-      x-maktaba-role: admin
+      summary: List ML evaluation sets
+      description: 'Reviewers and admins. Lists held-out and training evaluation sets with verification progress counts (Epic 61). Since story 62.08 an alias of the review plugin''s eval.sets action: 409 plugin_off while the plugin is off, 403 plugin_action_library for a library the caller cannot write.'
       operationId: listReviewEvalSets
       responses:
         '200':
@@ -15505,8 +15504,7 @@ paths:
       tags:
         - Review
       summary: Create an evaluation set (admin)
-      description: Admin only. Creates a new evaluation set for human verification in Listen-and-Correct Studio (Epic 61).
-      x-maktaba-role: admin
+      description: 'Admin only. Creates a new evaluation set for human verification in Listen-and-Correct Studio (Epic 61). Since story 62.08 an alias of the review plugin''s eval.create action: 409 plugin_off while the plugin is off, 403 plugin_action_library for a library the caller cannot write.'
       operationId: createReviewEvalSet
       responses:
         '201':
@@ -15517,9 +15515,8 @@ paths:
     get:
       tags:
         - Review
-      summary: List evaluation set items (admin)
-      description: Admin only. Lists segments in an evaluation set for Listen-and-Correct review (Epic 61).
-      x-maktaba-role: admin
+      summary: List evaluation set items
+      description: 'Reviewers and admins. Lists segments in an evaluation set for Listen-and-Correct review (Epic 61). Since story 62.08 an alias of the review plugin''s eval.items action: 409 plugin_off while the plugin is off, 403 plugin_action_library for a library the caller cannot write.'
       operationId: listReviewEvalItems
       parameters:
         - name: id
@@ -15537,9 +15534,8 @@ paths:
     post:
       tags:
         - Review
-      summary: Verify or correct an evaluation item (admin)
-      description: Admin only. Marks an evaluation segment verified or skipped and persists any text correction via transcript_edits (Epic 61).
-      x-maktaba-role: admin
+      summary: Verify or correct an evaluation item
+      description: 'Reviewers in the item''s library and admins. Marks an evaluation segment verified or skipped and persists any text correction via transcript_edits (Epic 61). Since story 62.08 an alias of the review plugin''s eval.verify action: 409 plugin_off while the plugin is off, 403 plugin_action_library for a library the caller cannot write.'
       operationId: verifyReviewEvalItem
       parameters:
         - name: id
@@ -15563,9 +15559,8 @@ paths:
     post:
       tags:
         - Review
-      summary: Undo verification of an evaluation item (admin)
-      description: Admin only. Undoes any linked transcript edit and resets an evaluation item back to pending (Epic 61).
-      x-maktaba-role: admin
+      summary: Undo verification of an evaluation item
+      description: 'Reviewers in the item''s library and admins. Undoes any linked transcript edit and resets an evaluation item back to pending (Epic 61). Since story 62.08 an alias of the review plugin''s eval.undo action: 409 plugin_off while the plugin is off, 403 plugin_action_library for a library the caller cannot write.'
       operationId: undoReviewEvalItem
       parameters:
         - name: id
@@ -15674,9 +15669,8 @@ paths:
     post:
       tags:
         - Review
-      summary: Find similar transcript spans across libraries (admin)
-      description: Admin only. Searches exact, Arabic-normalized, and fuzzy occurrences of a phrase plus open word flags across active transcripts (Epic 61).
-      x-maktaba-role: admin
+      summary: Find similar transcript spans
+      description: 'Reviewers (in their libraries) and admins (across libraries), on a Postgres home. Searches exact, Arabic-normalized, and fuzzy occurrences of a phrase plus open word flags across active transcripts (Epic 61). Since story 62.08 an alias of the review plugin''s similar.search action: 409 plugin_off while the plugin is off, 403 plugin_action_library for a library the caller cannot write.'
       operationId: searchSimilarTranscriptSpans
       responses:
         '200':
@@ -15687,9 +15681,8 @@ paths:
     post:
       tags:
         - Review
-      summary: Bulk-apply a correction across similar occurrences (admin)
-      description: Admin only. Applies a correction across selected occurrences under one undoable batch_id and optionally saves a correction rule (Epic 61).
-      x-maktaba-role: admin
+      summary: Bulk-apply a correction across similar occurrences
+      description: 'Reviewers (in their libraries) and admins, on a Postgres home. Applies a correction across selected occurrences in one transaction under one undoable batch_id and optionally saves a correction rule (Epic 61). Since story 62.08 an alias of the review plugin''s similar.apply action: 409 plugin_off while the plugin is off, 403 plugin_action_library for a library the caller cannot write.'
       operationId: applySimilarTranscriptSpans
       responses:
         '200':
@@ -15700,9 +15693,8 @@ paths:
     get:
       tags:
         - Review
-      summary: List learned correction rules (admin)
-      description: Admin only. Lists scoped wrong-to-right Arabic correction rules (Epic 61).
-      x-maktaba-role: admin
+      summary: List learned correction rules
+      description: 'Reviewers see their libraries'' rules, admins every rule. Lists scoped wrong-to-right Arabic correction rules (Epic 61). Since story 62.08 an alias of the review plugin''s rules.list action: 409 plugin_off while the plugin is off, 403 plugin_action_library for a library the caller cannot write.'
       operationId: listCorrectionRules
       responses:
         '200':
@@ -15712,9 +15704,8 @@ paths:
     post:
       tags:
         - Review
-      summary: Create a learned correction rule (admin)
-      description: Admin only. Creates a scoped wrong-to-right correction rule applied to future transcripts (Epic 61).
-      x-maktaba-role: admin
+      summary: Create a learned correction rule
+      description: 'Reviewers create library rules for their libraries; global, channel and speaker rules are admin only. Creates a scoped wrong-to-right correction rule applied to future transcripts (Epic 61). Since story 62.08 an alias of the review plugin''s rules.create action: 409 plugin_off while the plugin is off, 403 plugin_action_library for a library the caller cannot write.'
       operationId: createCorrectionRule
       responses:
         '201':
@@ -15725,9 +15716,8 @@ paths:
     put:
       tags:
         - Review
-      summary: Update a learned correction rule (admin)
-      description: Admin only. Updates a correction rule's mode, scope, replacement, or enabled state (Epic 61).
-      x-maktaba-role: admin
+      summary: Update a learned correction rule
+      description: 'Reviewers for their libraries'' rules, admins for every rule. Updates a correction rule''s mode, scope, replacement, or enabled state (Epic 61). Since story 62.08 an alias of the review plugin''s rules.update action: 409 plugin_off while the plugin is off, 403 plugin_action_library for a library the caller cannot write.'
       operationId: updateCorrectionRule
       parameters:
         - name: id
@@ -15744,9 +15734,8 @@ paths:
     delete:
       tags:
         - Review
-      summary: Delete a learned correction rule (admin)
-      description: Admin only. Removes a learned correction rule (Epic 61).
-      x-maktaba-role: admin
+      summary: Delete a learned correction rule
+      description: 'Reviewers for their libraries'' rules, admins for every rule. Removes a learned correction rule (Epic 61). Since story 62.08 an alias of the review plugin''s rules.delete action: 409 plugin_off while the plugin is off, 403 plugin_action_library for a library the caller cannot write.'
       operationId: deleteCorrectionRule
       parameters:
         - name: id

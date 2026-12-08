@@ -97,7 +97,7 @@ func FoldKey(s string) string {
 // vocabulary; a correction is a "heard X, meant Y" pair, and after PairsToWord of them the
 // spelling joins the vocabulary too. Every new vocabulary key re-checks the transcripts
 // with an open flag of that key (never the whole library).
-func (h *Handler) learn(ctx context.Context, tx *sql.Tx, f Flag, body ResolveBody, user, editID string) error {
+func (s *Service) learn(ctx context.Context, tx *sql.Tx, f Flag, body ResolveBody, user, editID string) error {
 	switch body.Action {
 	case "name", "dictionary":
 		term := body.Text

@@ -33,7 +33,7 @@ func loadFoldFixture(t *testing.T) foldFixture {
 	if !ok {
 		t.Fatal("cannot locate test file")
 	}
-	raw, err := os.ReadFile(filepath.Join(filepath.Dir(file), "..", "..", "..", "..", "shared", "testdata", "review_fold.json"))
+	raw, err := os.ReadFile(filepath.Join(filepath.Dir(file), "..", "..", "..", "..", "..", "shared", "testdata", "review_fold.json"))
 	if err != nil {
 		t.Fatal(err)
 	}

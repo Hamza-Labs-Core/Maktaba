@@ -7773,6 +7773,7 @@
   "plugins.error.plugin_action_invalid": "The plugin did not accept what was sent. Check the fields and try again.",
   "plugins.error.plugin_action_unknown": "This plugin has no such action. It may have been updated: reload the page.",
   "plugins.error.plugin_upload_invalid": "The file was not accepted: send a CSV file of at most 8 MiB, within 10 minutes of choosing it.",
+  "plugins.error.plugin_action_needs_postgres": "This needs a home that runs on Postgres; this home runs on SQLite.",
   "pluginScreen.loading": "Loading…",
   "pluginScreen.loadFailed": "This screen could not be loaded.",
   "pluginScreen.empty": "Nothing here.",

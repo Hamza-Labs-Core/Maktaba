@@ -2481,6 +2481,29 @@
       "install": null
     },
     {
+      "slug": "plugin-action-needs-postgres",
+      "status": 409,
+      "area": "plugins",
+      "audience": "person",
+      "codes": [
+        "plugin_action_needs_postgres"
+      ],
+      "title": {
+        "en": "This needs a home that runs on Postgres",
+        "ar": "هذا يحتاج إلى بيت يعمل بـPostgres"
+      },
+      "means": {
+        "en": "This screen or step of the plugin searches in a way only a Postgres database can, and this home runs on SQLite. Nothing was changed.",
+        "ar": "هذه الشاشة أو الخطوة من الإضافة تبحث بطريقة لا تقدر عليها إلا قاعدة بيانات Postgres، وهذا البيت يعمل بـSQLite. ولم يتغيّر شيء."
+      },
+      "do": {
+        "en": "Use the plugin's other screens. Your home's admin can move the home to Postgres to use this one.",
+        "ar": "استعملوا شاشات الإضافة الأخرى. ويستطيع المسؤول نقل البيت إلى Postgres لاستعمال هذه الشاشة."
+      },
+      "help": null,
+      "install": null
+    },
+    {
       "slug": "plugin-action-unknown",
       "status": 404,
       "area": "plugins",

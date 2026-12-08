@@ -1,0 +1,14 @@
+{
+  "$comment": "the input of the host op review.vocabulary_delete (api/internal/plugins/hostops/review)",
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "maxLength": 20000,
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "type": "object"
+}
