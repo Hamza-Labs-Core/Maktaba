@@ -1,0 +1,37 @@
+# The shared pipeline modules whose statements tv.maktaba.review's stage runs (story 62.07,
+# as 54.24 §1): the checks of word_check stay the pipeline's (maktaba_pipeline.word_review)
+modules = [
+    "maktaba_pipeline.engine.stages._analysis:library_setting",
+    "maktaba_pipeline.rules:read",
+    # the language packs this machine has and wants (the report it writes is the worker's)
+    "maktaba_pipeline.language_packs.registry:load",
+    "maktaba_pipeline.components.store:revision,desired",
+    "maktaba_pipeline.word_review.vocabulary:load,version",
+    "maktaba_pipeline.word_review.gazetteer:load_names",
+    "maktaba_pipeline.word_review.store:write",
+]
+
+# The functions that run in the worker, never in the runner: the stage's refresh, which plans
+# every library's backfill before each stage selection (its statements use the worker's own
+# connection)
+worker = ["refresh"]
+
+# The tables the manifest grants before the statements that use them (story 62.07): the role
+# is made in slot 0247, and the screens and actions of story 62.08 take no slot of their own.
+# Each entry fails the check once a statement uses the table that way: remove it then.
+[ahead]
+language_packs = "the languages the review screens offer (story 62.08) read which packs each machine loaded"
+search_terms = "Find Similar (story 62.08, api/internal/handlers/review/similar.go) reads the terms dictionary"
+video_search_docs = "Find Similar (story 62.08) reads each video's keyword search document"
+transcripts = "a correction from the review screens (story 62.08) writes the transcript's text and revision; word_check only reads it"
+transcript_segments = "a correction from the review screens (story 62.08) writes the line it changes; word_check only reads it"
+transcript_edits = "a correction from the review screens (story 62.08) records the edit and its undo"
+
+# Scope checks set by hand where the parse tree cannot (README §15.12)
+[scope."store.write.4"]
+checks = "transcript $3"
+reason = "a flag of the transcript being written, read by its id from the transcript's own flags (store.write.2, transcript $1); the WHERE ties the row to that transcript ($3), which the API checks"
+
+[scope."store.write.5"]
+checks = "transcript $2"
+reason = "a flag of the transcript being written, read by its id from the transcript's own flags (store.write.2, transcript $1); the WHERE ties the row to that transcript ($2), which the API checks"

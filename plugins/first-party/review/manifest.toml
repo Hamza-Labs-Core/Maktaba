@@ -1,0 +1,95 @@
+# tv.maktaba.review ("Review & correct"): a first-party plugin of Maktaba (Epic 62, story
+# 62.07). It owns the review.words component and its stage word_check, each transcript's
+# suspect words saved for review, moved here from the core (the same name: its queued jobs
+# carry over), and the data review keeps: suspect words, correction rules, vocabulary and
+# eval sets, each listed with its exact count and deletable on its own in Settings (the
+# data inventory, story 62.05). Screens and actions come with 62.08, fix runs with 62.09.
+schema     = 1
+id         = "tv.maktaba.review"
+version    = "0.0.0-dev"
+plugin_api = "1.0"
+maktaba    = ">=0.0.0"
+licence    = "AGPL-3.0-only"
+runtime    = "native-python"
+
+[strings]
+name    = "fp.review.name"
+summary = "fp.review.summary"
+
+[trusted]
+runner    = "light"
+component = "review.words"
+# README §8.4, with the tables the screens and actions of story 62.08 read and write already
+# granted (statements.toml [ahead]); and what word_check reads beside them: the component
+# tables its language packs' registry reads (which packs this machine wants), and the series
+# and YouTube channel names of its gazetteer
+db.read   = ["app_settings", "component_meta", "component_overrides", "components", "language_packs", "libraries", "processing_done_subjects", "processing_jobs", "search_terms", "series", "speakers", "transcript_segments", "transcripts", "video_search_docs", "videos", "youtube_channels"]
+db.write  = ["correction_rules", "eval_items", "eval_runs", "eval_sets", "transcript_edits", "transcript_segments", "transcripts", "vocab_pairs", "vocabulary", "word_flags"]
+owns      = ["correction_rules", "eval_items", "eval_runs", "eval_sets", "vocab_pairs", "vocabulary", "word_flags"]
+settings  = ["word_review"]
+# the language packs' dictionaries and data (and CAMeL Tools' morphology data)
+files.read = ["models"]
+
+[[trusted.data]]
+id        = "suspect_words"
+label     = "data.suspect_words.title"
+what      = "data.suspect_words.what"
+on_delete = "data.suspect_words.on_delete"
+tables    = ["word_flags"]
+estimate  = ["word_flags"]
+count     = "review.data_suspect_words_count"
+examples  = "review.data_suspect_words_examples"
+delete    = ["review.data_word_flags_delete"]
+batch     = 5000
+
+[[trusted.data]]
+id        = "correction_rules"
+label     = "data.correction_rules.title"
+what      = "data.correction_rules.what"
+on_delete = "data.correction_rules.on_delete"
+tables    = ["correction_rules"]
+estimate  = ["correction_rules"]
+count     = "review.data_correction_rules_count"
+examples  = "review.data_correction_rules_examples"
+delete    = ["review.data_correction_rules_delete"]
+batch     = 5000
+
+[[trusted.data]]
+id        = "vocabulary"
+label     = "data.vocabulary.title"
+what      = "data.vocabulary.what"
+on_delete = "data.vocabulary.on_delete"
+tables    = ["vocab_pairs", "vocabulary"]
+estimate  = ["vocab_pairs", "vocabulary"]
+count     = "review.data_vocabulary_count"
+examples  = "review.data_vocabulary_examples"
+delete    = ["review.data_vocab_pairs_delete", "review.data_vocabulary_delete"]
+batch     = 5000
+
+[[trusted.data]]
+id        = "eval_sets"
+label     = "data.eval_sets.title"
+what      = "data.eval_sets.what"
+on_delete = "data.eval_sets.on_delete"
+tables    = ["eval_items", "eval_runs", "eval_sets"]
+estimate  = ["eval_sets", "eval_items", "eval_runs"]
+groups    = "review.data_eval_sets_groups"
+group_key = "eval_sets.id"
+count     = "review.data_eval_sets_count"
+examples  = "review.data_eval_sets_examples"
+delete    = ["review.data_eval_items_delete", "review.data_eval_runs_delete", "review.data_eval_sets_delete"]
+batch     = 5000
+
+[[stage]]
+name          = "word_check"
+subject       = "video"
+export        = "word-check"
+version       = 1
+label         = "Word review"
+subject_kinds = ["video", "library"]
+pool          = "cpu"
+lane          = "speech"
+lane_order    = 4
+max_attempts  = 3
+entry         = "maktaba_fp_review.stages.word_check:IMPL"
+fingerprint   = { input = true, output = false }

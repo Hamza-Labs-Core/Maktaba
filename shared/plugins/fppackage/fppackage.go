@@ -56,6 +56,9 @@ type Embedded struct {
 	Component  string
 	Strings    map[string]map[string]string
 	Statements []any
+	// Files are the files its manifest's trusted keys name (BundleFiles): a package carries
+	// none of them, its statements.json and manifest being the bundle's.
+	Files map[string]string
 }
 
 // Dist is the name of its package's wheel distribution: maktaba_fp_<folder>.
@@ -110,7 +113,7 @@ func parseBundle(raw []byte) ([]*Embedded, error) {
 				return nil, fmt.Errorf("fppackage: first-party %s statements: expected array", p.Folder)
 			}
 		}
-		e := &Embedded{ID: id, Folder: p.Folder, Manifest: m, Strings: p.Strings, Statements: sts}
+		e := &Embedded{ID: id, Folder: p.Folder, Manifest: m, Strings: p.Strings, Statements: sts, Files: p.Files}
 		if t, ok := m["trusted"].(map[string]any); ok {
 			e.Component, _ = t["component"].(string)
 		}
@@ -194,7 +197,16 @@ func (u Unpacked) read(rel string) ([]byte, bool) {
 // statements; and a wheel that is its plugin's code (CheckWheel, against pipeline's RECORD
 // when the caller has the release's pipeline wheel). It answers the manifest read.
 func CheckContents(u Unpacked, e *Embedded, version string, pipeline map[string]string) (map[string]any, error) {
-	m, errs := pluginmanifest.ValidateTrusted(u.Manifest, u.read)
+	// the files the manifest's trusted keys name (a data category's statements, a screen) are
+	// not in a package: they are the bundle's, as its manifest must be (Epic 62 story 62.07)
+	bundled := BundleFiles(nil, e.Files)
+	read := func(rel string) ([]byte, bool) {
+		if b, ok := u.read(rel); ok {
+			return b, true
+		}
+		return bundled(rel)
+	}
+	m, errs := pluginmanifest.ValidateTrusted(u.Manifest, read)
 	if len(errs) > 0 {
 		return nil, errs
 	}

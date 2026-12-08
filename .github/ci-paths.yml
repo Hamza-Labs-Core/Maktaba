@@ -396,6 +396,7 @@ plugins:
   - 'pipeline/src/maktaba_pipeline/extensions/**'
   - 'pipeline/src/maktaba_pipeline/identity/**'
   - 'pipeline/src/maktaba_pipeline/integrations/**'
+  - 'pipeline/src/maktaba_pipeline/language_packs/**'
   - 'pipeline/src/maktaba_pipeline/library_mgmt/**'
   - 'pipeline/src/maktaba_pipeline/log/**'
   - 'pipeline/src/maktaba_pipeline/pipeline/**'

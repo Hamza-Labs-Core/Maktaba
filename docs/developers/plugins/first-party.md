@@ -694,6 +694,7 @@ against the job before it writes it with its own database connection:
 | `service_request` (a Plex call on a joined machine) | the service is one the stage's plugin lists; the worker forwards it through its channel to the home's service door |
 | `advance` (a video's state, from `advance_after_stage`) | only `probe`, `thumbnail` and `extract` may ask, each by its own trigger, and only for the job's own video; the state machine checks the outcome |
 | `requeue_failed` (a video's failed stages queued again) | `access_check` for the job's own video, `scan` for a video of the job's library |
+| `cancel_backfill` (a library's waiting word-review backfill jobs cancelled) | only `word_check` may ask, for the job's own library, from that library's plan |
 | `storage_canonicalize` (the home's path conversion) | only that stage's job may ask; the worker runs the conversion with its own mounts, and the plugin sends nothing else |
 
 The same code runs in-process, where these calls write directly. Writes go only to the
@@ -830,6 +831,39 @@ settings    = ["queue_health"]
   cannot read), links a video from its yt-dlp sidecar, then runs each video's identity,
   fingerprint, style sample and access check; the video's state is written by the engine on
   both sides. Rows, the queue and the job log are compared, then N16.
+
+## Word review: `tv.maktaba.review`
+
+Story 62.07 moves `word_check`, the stage of the `review.words` component, into
+`tv.maktaba.review`. The stage keeps its name, so its queued jobs carry over when the
+release's graph sync switches it to the plugin.
+
+```toml
+[trusted]
+runner     = "light"
+component  = "review.words"
+settings   = ["word_review"]
+files.read = ["models"]         # the language packs (lang.*) are in this area
+owns       = ["correction_rules", "eval_items", "eval_runs", "eval_sets",
+              "vocab_pairs", "vocabulary", "word_flags"]
+```
+
+- **Its data stays where it is.** The plugin owns the review tables, but none moves or is
+  rewritten: word flags, rules, vocabulary and evaluation sets keep their rows. Settings lists
+  them as four categories (suspect words, correction rules, vocabulary, evaluation sets) and
+  the action records.
+- **The backfill plan.** A library job of `word_check` queues the library's unchecked
+  transcripts, or, with the backfill off, cancels the backfill jobs still waiting. In a runner
+  the cancel is the worker's (`cancel_backfill` above).
+- **Tables granted ahead.** `statements.toml` may list under `[ahead]` a table the manifest
+  grants before any statement uses it, each with its reason (the next story's statements).
+  `statements_build.py check` refuses an entry with no reason, one the manifest does not grant,
+  and one a statement now uses.
+- **The language packs.** In a plugin database `language_packs.registry.load` reads the packs
+  but does not write their report to `language_packs`: that stays the worker's.
+- **Parity** checks two libraries' transcripts: new flags, a resolved flag kept, a gone flag
+  deleted, a flag the vocabulary now knows accepted, the backfill planned and run, and a
+  library with its backfill off cancelling its waiting job.
 
 ## The repo layout
 

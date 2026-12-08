@@ -742,6 +742,8 @@ def engine_handler(db: Any, ctx: Any, plugin_id: str = "") -> EngineHandler:
             return await _relayed_advance(db, ctx, a)
         if op == "requeue_failed":
             return await _relayed_requeue_failed(db, ctx, a)
+        if op == "cancel_backfill":
+            return await _relayed_cancel_backfill(db, ctx, a)
         if op == "storage_canonicalize":
             return await _relayed_storage_canonicalize(db, ctx)
         if op == "service_request":
@@ -920,6 +922,26 @@ async def _relayed_requeue_failed(db: Any, ctx: Any, a: dict[str, Any]) -> list[
         raise EnqueueRefused(f"plugin_scope: {stage} may not queue video {vid} again")
     # checked above: the job's own video, or a row of its library, so a valid id
     return await requeue_failed(db, UUID(vid), str(a.get("why") or "requeued"))
+
+
+async def _relayed_cancel_backfill(db: Any, ctx: Any, a: dict[str, Any]) -> int:
+    """A library's ``word_check`` backfill jobs not started yet, cancelled by the worker for
+    ``word_check``'s planning job (tv.maktaba.review, story 62.07): only that stage, only on a
+    library subject, and only the job's own library."""
+    from ..word_review.backfill import cancel_backfill
+
+    job = ctx.job
+    lib = str(a.get("library_id") or "")
+    own = getattr(job, "library_id", None) or job.subject.id
+    ok = (
+        str(job.stage) == "word_check"
+        and job.subject.kind == "library"
+        and _same_id(own, lib)
+        and _same_id(job.subject.id, lib)
+    )
+    if not ok:
+        raise EnqueueRefused(f"plugin_scope: {job.stage} may not cancel library {lib}'s jobs")
+    return await cancel_backfill(db, UUID(lib))
 
 
 def _path_map_frame(pm: Any) -> dict[str, Any]:
@@ -1353,14 +1375,32 @@ async def _channel_art_folders(db: Any) -> list[str]:
     return sorted(os.path.realpath(os.path.expanduser(x)) for x in out if x)
 
 
+def _language_pack_folders() -> list[str]:
+    """The language packs' folders under ``MAKTABA_COMPONENTS_DIR`` (``runtime.lang`` and each
+    ``lang.*``: their dictionaries and data), which ``word_check`` reads in tv.maktaba.review's
+    runner (story 62.07). Only those that exist: a pack installed later changes the areas, and
+    the runner starts again on them."""
+    from ..components import packs as component_packs
+
+    root = component_packs.root()
+    if root is None or not root.is_dir():
+        return []
+    return [
+        str(d)
+        for d in sorted(root.iterdir())
+        if d.is_dir() and (d.name == "runtime.lang" or d.name.startswith("lang."))
+    ]
+
+
 def _model_folders() -> list[str]:
     """Where this machine's models are: the Hugging Face cache (``HF_HOME``, else its
-    default), CAMeL Tools' data, the model cache root and the share's models folder."""
+    default), CAMeL Tools' data, the model cache root, the share's models folder and the
+    language packs installed on this machine (:func:`_language_pack_folders`)."""
     env = os.environ
     hf = env.get("HF_HOME") or os.path.join(
         env.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"), "huggingface"
     )
-    out = {hf}
+    out = {hf, *_language_pack_folders()}
     for k in ("CAMELTOOLS_DATA", "MAKTABA_MODEL_CACHE_DIR", "MAKTABA_MODELS_DIR"):
         if (env.get(k) or "").strip():
             out.add(env[k].strip())

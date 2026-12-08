@@ -1,0 +1,16 @@
+{
+ "data.correction_rules.on_delete": "New transcripts are no longer corrected by these rules. Corrections already made to the transcripts stay.",
+ "data.correction_rules.title": "Correction rules",
+ "data.correction_rules.what": "The corrections learned from your fixes (wrong → right), which correct new transcripts or suggest a fix.",
+ "data.eval_sets.on_delete": "Its clips' verified text and the model comparisons run on it go with it. Corrections already made to the transcripts stay.",
+ "data.eval_sets.title": "Eval sets",
+ "data.eval_sets.what": "Clips set aside to check transcription against, with their verified text and the model comparisons run on them.",
+ "data.suspect_words.on_delete": "The words stay in the transcripts as they are. Only the list of words to check goes. A recheck finds them again while Review & correct is on.",
+ "data.suspect_words.title": "Suspect words",
+ "data.suspect_words.what": "The words of each transcript that may be wrong, saved for review, with what was decided about each.",
+ "data.vocabulary.on_delete": "Transcription stops being primed with these words, and suggestions stop putting them first.",
+ "data.vocabulary.title": "Vocabulary",
+ "data.vocabulary.what": "The words and names you taught, and the pairs of a word heard and the word meant.",
+ "fp.review.name": "Review & correct",
+ "fp.review.summary": "Finds the words of each transcript that may be wrong, and keeps what you correct: rules, vocabulary and eval sets."
+}

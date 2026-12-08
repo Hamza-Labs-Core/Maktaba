@@ -80,3 +80,40 @@ func TestABundlePluginWithScreensReads(t *testing.T) {
 		t.Fatalf("a bundle without a screen's file: %v", err)
 	}
 }
+
+// Epic 62 story 62.07: a release package carries its manifest, strings, statements.json and
+// wheel, never the queries/ files its data categories name. CheckContents reads those from
+// the embedded bundle, so tv.maktaba.review's package (four data categories) is trusted, and
+// a bundle that lacks one of the category's statements still fails the manifest's rules.
+func TestCheckContentsReadsADataCategorysStatementsFromTheBundle(t *testing.T) {
+	const review = "tv.maktaba.review"
+	e := ByID(review)
+	if e == nil {
+		t.Fatalf("no %s in the embedded bundle", review)
+	}
+	const del = "queries/review.data_word_flags_delete.sql"
+	if _, ok := e.Files[del]; !ok {
+		t.Fatalf("the bundle carries no %s: %v", del, e.Files)
+	}
+	f := plugin(t, review, serverVersion)
+	for p := range f {
+		if strings.HasPrefix(p, "queries/") {
+			t.Fatalf("the package carries %s", p)
+		}
+	}
+	if _, err := CheckContents(f.unpacked(t), e, serverVersion, nil); err != nil {
+		t.Fatalf("the review package: %v", err)
+	}
+
+	missing := *e
+	missing.Files = map[string]string{}
+	for p, s := range e.Files {
+		if p != del {
+			missing.Files[p] = s
+		}
+	}
+	_, err := CheckContents(f.unpacked(t), &missing, serverVersion, nil)
+	if err == nil || !strings.Contains(err.Error(), "manifest_bad_data") || !strings.Contains(err.Error(), "review.data_word_flags_delete") {
+		t.Fatalf("a bundle without a category's delete: %v", err)
+	}
+}

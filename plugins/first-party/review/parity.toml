@@ -1,0 +1,9 @@
+# The parity proof of tv.maktaba.review (story 62.07, as 54.26): the word flags word_check
+# writes, keyed by their place in the transcript, with only the time of the write masked.
+tables = ["word_flags"]
+
+[ignore]
+word_flags = ["created_at"]
+
+[[cases]]
+name = "two libraries' transcripts checked: new flags, a resolved flag kept, a gone one deleted, one the vocabulary knows accepted, the backfill planned and run, and a library with its backfill off cancelling its waiting job"

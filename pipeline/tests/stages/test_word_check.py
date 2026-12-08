@@ -13,13 +13,13 @@ from typing import Any
 from uuid import uuid4
 
 import pytest
+from maktaba_fp_review.stages import word_check as wc
 from maktaba_fp_transcription.stages import transcribe as tr
 
 from maktaba_pipeline.components import packs as component_packs
 from maktaba_pipeline.engine.enqueue import enqueue_job
 from maktaba_pipeline.engine.graph import GRAPH, Subject
 from maktaba_pipeline.engine.sql import dumps, is_pg, loads
-from maktaba_pipeline.engine.stages import word_check as wc
 from maktaba_pipeline.language_packs import registry
 from maktaba_pipeline.language_packs.ar import morphology
 from maktaba_pipeline.runtime import Database
