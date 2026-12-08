@@ -1,5 +1,6 @@
 """``store.write`` (Epic 52, story 52.6): a transcript's flags go in one batch, and a flag a
-person resolved is left alone. On a recording fake database: no SQL runs."""
+person resolved is left alone. On a recording fake database (no SQL runs), and on a real
+one for the writes that must stay within the run's transcript."""
 
 from __future__ import annotations
 
@@ -10,8 +11,12 @@ from uuid import uuid4
 
 import pytest
 
+from maktaba_pipeline.engine.sql import loads
+from maktaba_pipeline.runtime import Database
 from maktaba_pipeline.word_review import store
+from maktaba_pipeline.word_review.db import array_param
 from maktaba_pipeline.word_review.signals import Flag
+from maktaba_pipeline.word_review.vocabulary import Vocabulary
 
 pytestmark = pytest.mark.integration  # an event loop opens a socket pair
 
@@ -82,3 +87,60 @@ async def test_no_flags_runs_no_insert() -> None:
                   "audio_track_id": None}  # fmt: skip
     assert (await store.write(db, transcript, [], check_version=1))["written"] == 0
     assert db.batches == []
+
+
+async def _stored_flag(db: Database, tid: str, vid: Any, lib: Any, cs: int, word: str) -> str:
+    fid = store.flag_id(tid, 0, cs)
+    await db.execute(
+        "INSERT INTO word_flags (id, transcript_id, video_id, library_id, segment_seq,"
+        " char_start, char_len, original, language, key, status, reasons)"
+        " VALUES ($1, $2, $3, $4, 0, $5, $6, $7, 'ar', $7, 'open', $8)",
+        fid, tid, str(vid), str(lib), cs, len(word), word,
+        array_param(db, ["not_in_dictionary"]),
+    )  # fmt: skip
+    return fid
+
+
+@pytest.mark.asyncio
+async def test_a_runs_update_and_delete_touch_only_its_own_transcripts_flags(
+    db: Database,
+) -> None:
+    """Epic 62 story 62.07: the UPDATE (a flag the vocabulary now knows, accepted) and the
+    DELETE (an open flag the run no longer finds) match the flag's transcript too, so a
+    plugin's statement is tied to the job's transcript. They change exactly the rows they
+    changed before: the run's transcript's, never those of another transcript of the same
+    video at the same places."""
+    from tests.engine.factory import make_library, make_video
+
+    lib = await make_library(db, "دروس")
+    vid = await make_video(db, lib, title="درس", duration=60.0)
+    await db.execute("INSERT INTO audio_tracks (video_id, track_index) VALUES ($1, 0)", str(vid))
+    track = await db.fetchval("SELECT id FROM audio_tracks WHERE video_id = $1", str(vid))
+    tids = [str(uuid4()), str(uuid4())]
+    for n, tid in enumerate(tids):
+        await db.execute(
+            "INSERT INTO transcripts (id, video_id, audio_track_id, language, backend, model,"
+            " word_level, diarized, is_active, metadata)"
+            " VALUES ($1, $2, $3, 'ar', 'mlx-batched', 'w', true, false, $4, '{}')",
+            tid, str(vid), track, n == 0,
+        )  # fmt: skip
+    # each transcript: a flag on a word the vocabulary knows, and one the run will not find
+    for tid in tids:
+        await _stored_flag(db, tid, vid, lib, 0, "رب")
+        await _stored_flag(db, tid, vid, lib, 4, "زيد")
+    vocab = Vocabulary(terms={"ar": {"رب": "رب"}})
+    run = {"id": tids[0], "video_id": str(vid), "library_id": str(lib), "audio_track_id": None}
+
+    done = await store.write(db, run, [], check_version=1, vocabulary=vocab)
+
+    assert done == {"written": 0, "removed": 1, "accepted": 1, "kept": 0}
+    rows = await db.fetch(
+        "SELECT transcript_id, char_start, status, scores FROM word_flags"
+        " ORDER BY transcript_id, char_start"
+    )
+    got = {(str(r["transcript_id"]), int(r["char_start"])): r for r in rows}
+    assert set(got) == {(tids[0], 0), (tids[1], 0), (tids[1], 4)}
+    assert got[(tids[0], 0)]["status"] == "accepted"
+    assert loads(got[(tids[0], 0)]["scores"]) == {"source": "vocabulary"}
+    # the other transcript's flags at the same places are as they were
+    assert got[(tids[1], 0)]["status"] == "open" and got[(tids[1], 4)]["status"] == "open"
