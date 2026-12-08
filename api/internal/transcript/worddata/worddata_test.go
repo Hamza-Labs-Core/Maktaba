@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
+	"math"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -52,7 +54,7 @@ func TestGoldenFixtures(t *testing.T) {
 		if !reflect.DeepEqual(got, g.Slots) {
 			t.Fatalf("%s: decoded %+v, want %+v", f, got, g.Slots)
 		}
-		if !bytes.Equal(Encode(got), bin) {
+		if enc, err := Encode(got); err != nil || !bytes.Equal(enc, bin) {
 			t.Fatalf("%s: encode differs", f)
 		}
 		rs := []rune(g.Text)
@@ -72,8 +74,44 @@ func TestDecodeRefusesBadData(t *testing.T) {
 	}
 }
 
+// A field past its width (or negative) is refused, never wrapped into another value: a
+// sentence past 65535 code points, a word longer than 255, a time past 655.35 s.
+func TestEncodeRefusesAFieldOutOfRange(t *testing.T) {
+	for _, s := range []Slot{
+		{CharStart: math.MaxUint16 + 1, CharLen: 1},
+		{CharStart: -1, CharLen: 1},
+		{CharLen: math.MaxUint8 + 1},
+		{CharLen: 1, StartCS: math.MaxUint16 + 1},
+		{CharLen: 1, DurCS: -5},
+		{CharLen: 1, Prob: 256},
+		{CharLen: 1, Flags: 1 << 8},
+	} {
+		if _, err := Encode([]Slot{s}); !errors.Is(err, ErrRange) {
+			t.Errorf("%+v: %v", s, err)
+		}
+	}
+	if _, err := Encode(make([]Slot, math.MaxUint16+1)); !errors.Is(err, ErrRange) {
+		t.Errorf("65536 words: %v", err)
+	}
+	edge := Slot{CharStart: math.MaxUint16, CharLen: math.MaxUint8, StartCS: math.MaxUint16, DurCS: math.MaxUint16, Prob: 255, Flags: 255}
+	data, err := Encode([]Slot{edge})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := Decode(data); err != nil || got[0] != edge {
+		t.Fatalf("the widest fields: %+v %v", got, err)
+	}
+	// a shift that pushes a word past the layout is an error, not a wrapped offset
+	if _, err := ShiftAfter(data, 0, 1); !errors.Is(err, ErrRange) {
+		t.Fatalf("shift past 65535: %v", err)
+	}
+}
+
 func TestShiftAfter(t *testing.T) {
-	data := Encode([]Slot{{CharStart: 0, CharLen: 3}, {CharStart: 4, CharLen: 2}, {CharStart: 7, CharLen: 5}})
+	data, err := Encode([]Slot{{CharStart: 0, CharLen: 3}, {CharStart: 4, CharLen: 2}, {CharStart: 7, CharLen: 5}})
+	if err != nil {
+		t.Fatal(err)
+	}
 	got, err := ShiftAfter(data, 4, 3)
 	if err != nil {
 		t.Fatal(err)

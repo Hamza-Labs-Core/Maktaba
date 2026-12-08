@@ -21,6 +21,7 @@ import (
 
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/auth/principal"
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/components"
+	"github.com/Hamza-Labs-Core/Maktaba/api/internal/httperror"
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/plugins/firstparty"
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/plugins/hostops"
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/plugins/statements"
@@ -109,6 +110,7 @@ func fixture(t testing.TB) *firstparty.FirstParty {
 				host("upload.read", "test.upload", "actions/upload.json", RoleReviewer),
 				host("export.words", "test.export", "actions/any.json", RoleReviewer),
 				host("refused", "test.refuse", "actions/any.json", RoleReviewer),
+				host("problem", "test.problem", "actions/any.json", RoleReviewer),
 			}},
 		Files: map[string]string{
 			"ui/screens/queue.json":  corpusFile(t, "ui/screens/queue.json"),
@@ -178,6 +180,10 @@ func testOps(ran *[]string) hostops.Registry {
 			Run: func(_ context.Context, c *hostops.Caller, _ any) (any, any, error) {
 				u, err := c.Download("words.csv", "text/csv", []byte("before,after\nا,ب\n"))
 				return map[string]any{"url": u}, nil, err
+			}},
+		"test.problem": {Libraries: func(context.Context, *sql.DB, any) ([]uuid.UUID, error) { return nil, nil },
+			Run: func(context.Context, *hostops.Caller, any) (any, any, error) {
+				return nil, nil, httperror.BadRequest("a correction needs its text").With("code", "text_required")
 			}},
 		"test.refuse": {Libraries: func(context.Context, *sql.DB, any) ([]uuid.UUID, error) { return nil, nil },
 			Run: func(context.Context, *hostops.Caller, any) (any, any, error) {

@@ -6,15 +6,31 @@ import (
 	"testing"
 )
 
-// The release's registry ships no op of its own yet (the review ops come in 62.08 and 62.09),
-// and its export is the file the validators read.
+// This package registers no op of its own (the review plugin's are in hostops/review, story
+// 62.08, registered when a binary imports it), and its export is the file the validators read.
 func TestTheReleaseRegistryIsClosedAndExported(t *testing.T) {
 	if n := len(Default()); n != 0 {
-		t.Fatalf("the registry has %d ops before story 62.08", n)
+		t.Fatalf("the registry has %d ops of this package's own", n)
 	}
 	if string(Default().JSON()) != "{\n  \"schema\": 1,\n  \"ops\": []\n}\n" {
 		t.Fatalf("export: %s", Default().JSON())
 	}
+}
+
+// Register adds an op to the release's registry, once: a name registered twice is a
+// programming error, found when the binary starts.
+func TestRegisterAddsAnOpOnce(t *testing.T) {
+	t.Cleanup(func() { delete(ops, "test.registered") })
+	Register("test.registered", Op{Writes: true})
+	if op, ok := Default()["test.registered"]; !ok || !op.Writes {
+		t.Fatalf("registered: %v %v", op, ok)
+	}
+	defer func() {
+		if recover() == nil {
+			t.Fatal("a name registered twice did not panic")
+		}
+	}()
+	Register("test.registered", Op{})
 }
 
 // A registry exports its ops sorted, each with whether it writes and whether a runner may

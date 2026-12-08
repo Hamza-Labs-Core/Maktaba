@@ -3,7 +3,8 @@
 # suspect words saved for review, moved here from the core (the same name: its queued jobs
 # carry over), and the data review keeps: suspect words, correction rules, vocabulary and
 # eval sets, each listed with its exact count and deletable on its own in Settings (the
-# data inventory, story 62.05). Screens and actions come with 62.08, fix runs with 62.09.
+# data inventory, story 62.05). Its screens and actions (62.08) are the review pages, at
+# the same URLs; fix runs come with 62.09.
 schema     = 1
 id         = "tv.maktaba.review"
 version    = "0.0.0-dev"
@@ -29,6 +30,8 @@ owns      = ["correction_rules", "eval_items", "eval_runs", "eval_sets", "vocab_
 settings  = ["word_review"]
 # the language packs' dictionaries and data (and CAMeL Tools' morphology data)
 files.read = ["models"]
+# story 62.08: the host operations its actions call (api/internal/plugins/hostops/review)
+host_ops  = ["clip.segment", "review.corrections_export", "review.eval_items", "review.eval_set_create", "review.eval_sets", "review.eval_undo", "review.eval_verify", "review.flag", "review.flag_clip", "review.flags", "review.library_settings_get", "review.library_settings_put", "review.resolve_flag", "review.rule_create", "review.rule_delete", "review.rule_update", "review.rules_list", "review.similar_apply", "review.similar_search", "review.skip_flag", "review.summary", "review.vocabulary_add", "review.vocabulary_delete", "review.vocabulary_edit", "review.vocabulary_export", "review.vocabulary_import", "review.vocabulary_list", "transcript.fix_word", "transcript.history", "transcript.segments", "transcript.undo", "transcript.undo_batch"]
 
 [[trusted.data]]
 id        = "suspect_words"
@@ -79,6 +82,309 @@ count     = "review.data_eval_sets_count"
 examples  = "review.data_eval_sets_examples"
 delete    = ["review.data_eval_items_delete", "review.data_eval_runs_delete", "review.data_eval_sets_delete"]
 batch     = 5000
+
+# story 62.08: the review screens, at the URLs of the pages they replace
+
+[[trusted.screen]]
+id   = "queue"
+path = "/review"
+file = "ui/screens/queue.json"
+role = "reviewer"
+apps = ["web"]
+nav  = { section = "manage", label = "screen.queue.nav", icon = "check", order = 10 }
+
+[[trusted.screen]]
+id   = "studio"
+path = "/review/studio"
+file = "ui/screens/studio.json"
+role = "reviewer"
+apps = ["web"]
+
+[[trusted.screen]]
+id   = "studio_video"
+path = "/review/studio/:videoId"
+file = "ui/screens/studio_video.json"
+role = "reviewer"
+apps = ["web"]
+
+[[trusted.screen]]
+id   = "eval"
+path = "/review/eval/:setId"
+file = "ui/screens/eval.json"
+role = "reviewer"
+apps = ["web"]
+
+[[trusted.screen]]
+id   = "similar"
+path = "/review/similar"
+file = "ui/screens/similar.json"
+role = "reviewer"
+apps = ["web"]
+db   = "postgres"
+
+[[trusted.screen]]
+id   = "rules"
+path = "/review/rules"
+file = "ui/screens/rules.json"
+role = "reviewer"
+apps = ["web"]
+
+[[trusted.screen]]
+id   = "history"
+path = "/review/history"
+file = "ui/screens/history.json"
+role = "reviewer"
+apps = ["web"]
+
+[[trusted.screen]]
+id   = "vocabulary"
+path = "/review/vocabulary"
+file = "ui/screens/vocabulary.json"
+role = "reviewer"
+apps = ["web"]
+
+[[trusted.screen]]
+id   = "settings"
+path = "/review/settings"
+file = "ui/screens/settings.json"
+role = "admin"
+apps = ["web"]
+
+# the screens' actions: each a host operation of this release (the input it takes is the
+# op's, actions/<op>.json); the old /api/review/* routes are aliases of them
+
+[[trusted.action]]
+name  = "flags.list"
+kind  = "host"
+op    = "review.flags"
+role  = "reviewer"
+input = "actions/review_flags.json"
+
+[[trusted.action]]
+name  = "flags.get"
+kind  = "host"
+op    = "review.flag"
+role  = "reviewer"
+input = "actions/review_flag.json"
+
+[[trusted.action]]
+name  = "flags.clip"
+kind  = "host"
+op    = "review.flag_clip"
+role  = "reviewer"
+input = "actions/review_flag_clip.json"
+
+[[trusted.action]]
+name  = "flags.resolve"
+kind  = "host"
+op    = "review.resolve_flag"
+role  = "reviewer"
+input = "actions/review_resolve_flag.json"
+undo  = "transcript.undo"
+
+[[trusted.action]]
+name  = "flags.skip"
+kind  = "host"
+op    = "review.skip_flag"
+role  = "reviewer"
+input = "actions/review_skip_flag.json"
+
+[[trusted.action]]
+name  = "summary"
+kind  = "host"
+op    = "review.summary"
+role  = "reviewer"
+input = "actions/review_summary.json"
+
+[[trusted.action]]
+name  = "similar.search"
+kind  = "host"
+op    = "review.similar_search"
+role  = "reviewer"
+input = "actions/review_similar_search.json"
+db    = "postgres"
+
+[[trusted.action]]
+name  = "similar.apply"
+kind  = "host"
+op    = "review.similar_apply"
+role  = "reviewer"
+input = "actions/review_similar_apply.json"
+undo  = "transcript.undo_batch"
+confirm = "confirm.similar_apply"
+db    = "postgres"
+
+[[trusted.action]]
+name  = "eval.sets"
+kind  = "host"
+op    = "review.eval_sets"
+role  = "reviewer"
+input = "actions/review_eval_sets.json"
+
+[[trusted.action]]
+name  = "eval.create"
+kind  = "host"
+op    = "review.eval_set_create"
+role  = "admin"
+input = "actions/review_eval_set_create.json"
+
+[[trusted.action]]
+name  = "eval.items"
+kind  = "host"
+op    = "review.eval_items"
+role  = "reviewer"
+input = "actions/review_eval_items.json"
+
+[[trusted.action]]
+name  = "eval.verify"
+kind  = "host"
+op    = "review.eval_verify"
+role  = "reviewer"
+input = "actions/review_eval_verify.json"
+undo  = "eval.undo"
+
+[[trusted.action]]
+name  = "eval.undo"
+kind  = "host"
+op    = "review.eval_undo"
+role  = "reviewer"
+input = "actions/review_eval_undo.json"
+
+[[trusted.action]]
+name  = "rules.list"
+kind  = "host"
+op    = "review.rules_list"
+role  = "reviewer"
+input = "actions/review_rules_list.json"
+
+[[trusted.action]]
+name  = "rules.create"
+kind  = "host"
+op    = "review.rule_create"
+role  = "reviewer"
+input = "actions/review_rule_create.json"
+undo  = "rules.delete"
+
+[[trusted.action]]
+name  = "rules.update"
+kind  = "host"
+op    = "review.rule_update"
+role  = "reviewer"
+input = "actions/review_rule_update.json"
+
+[[trusted.action]]
+name  = "rules.delete"
+kind  = "host"
+op    = "review.rule_delete"
+role  = "reviewer"
+input = "actions/review_rule_delete.json"
+
+[[trusted.action]]
+name  = "settings.get"
+kind  = "host"
+op    = "review.library_settings_get"
+role  = "admin"
+input = "actions/review_library_settings_get.json"
+
+[[trusted.action]]
+name  = "settings.put"
+kind  = "host"
+op    = "review.library_settings_put"
+role  = "admin"
+input = "actions/review_library_settings_put.json"
+
+[[trusted.action]]
+name  = "vocabulary.list"
+kind  = "host"
+op    = "review.vocabulary_list"
+role  = "reviewer"
+input = "actions/review_vocabulary_list.json"
+
+[[trusted.action]]
+name  = "vocabulary.add"
+kind  = "host"
+op    = "review.vocabulary_add"
+role  = "reviewer"
+input = "actions/review_vocabulary_add.json"
+undo  = "vocabulary.delete"
+
+[[trusted.action]]
+name  = "vocabulary.edit"
+kind  = "host"
+op    = "review.vocabulary_edit"
+role  = "reviewer"
+input = "actions/review_vocabulary_edit.json"
+
+[[trusted.action]]
+name  = "vocabulary.delete"
+kind  = "host"
+op    = "review.vocabulary_delete"
+role  = "reviewer"
+input = "actions/review_vocabulary_delete.json"
+
+[[trusted.action]]
+name  = "vocabulary.import"
+kind  = "host"
+op    = "review.vocabulary_import"
+role  = "reviewer"
+input = "actions/review_vocabulary_import.json"
+
+[[trusted.action]]
+name  = "vocabulary.export"
+kind  = "host"
+op    = "review.vocabulary_export"
+role  = "reviewer"
+input = "actions/review_vocabulary_export.json"
+
+[[trusted.action]]
+name  = "corrections.export"
+kind  = "host"
+op    = "review.corrections_export"
+role  = "reviewer"
+input = "actions/review_corrections_export.json"
+
+[[trusted.action]]
+name  = "transcript.undo"
+kind  = "host"
+op    = "transcript.undo"
+role  = "reviewer"
+input = "actions/transcript_undo.json"
+
+[[trusted.action]]
+name  = "transcript.undo_batch"
+kind  = "host"
+op    = "transcript.undo_batch"
+role  = "reviewer"
+input = "actions/transcript_undo_batch.json"
+
+[[trusted.action]]
+name  = "history"
+kind  = "host"
+op    = "transcript.history"
+role  = "reviewer"
+input = "actions/transcript_history.json"
+
+[[trusted.action]]
+name  = "transcript.fix"
+kind  = "host"
+op    = "transcript.fix_word"
+role  = "reviewer"
+input = "actions/transcript_fix_word.json"
+undo  = "transcript.undo"
+
+[[trusted.action]]
+name  = "segments"
+kind  = "host"
+op    = "transcript.segments"
+role  = "reviewer"
+input = "actions/transcript_segments.json"
+
+[[trusted.action]]
+name  = "clip.segment"
+kind  = "host"
+op    = "clip.segment"
+role  = "reviewer"
+input = "actions/clip_segment.json"
 
 [[stage]]
 name          = "word_check"

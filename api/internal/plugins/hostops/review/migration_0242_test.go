@@ -14,7 +14,7 @@ import (
 
 func slot0242MigrationsDir(t *testing.T) string {
 	t.Helper()
-	return filepath.Join("..", "..", "..", "..", "shared", "db", "migrations")
+	return filepath.Join("..", "..", "..", "..", "..", "shared", "db", "migrations")
 }
 
 func splitGooseBlocks(t *testing.T, name string) (up, down []string) {

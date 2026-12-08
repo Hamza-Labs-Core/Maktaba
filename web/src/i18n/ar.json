@@ -7801,6 +7801,7 @@
   "plugins.error.plugin_action_invalid": "لم تقبل الإضافة ما أُرسل. راجع الحقول وحاول مجددًا.",
   "plugins.error.plugin_action_unknown": "ليس لهذه الإضافة إجراء بهذا الاسم. ربما حُدّثت: أعد تحميل الصفحة.",
   "plugins.error.plugin_upload_invalid": "لم يُقبل الملف: أرسل ملف CSV لا يزيد على 8 ميبيبايت، خلال 10 دقائق من اختياره.",
+  "plugins.error.plugin_action_needs_postgres": "هذا يحتاج إلى جهاز رئيسي يعمل بـPostgres، وهذا الجهاز يعمل بـSQLite.",
   "pluginScreen.loading": "جارٍ التحميل…",
   "pluginScreen.loadFailed": "تعذّر تحميل هذه الشاشة.",
   "pluginScreen.empty": "لا شيء هنا.",

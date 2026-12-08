@@ -1,0 +1,191 @@
+{
+  "screen": 1,
+  "title": "screen.vocabulary.title",
+  "layout": "list",
+  "sources": {
+    "words": {
+      "action": "vocabulary.list",
+      "args": {
+        "q": "$filter.q",
+        "kind": "$filter.kind",
+        "library": "$filter.library"
+      }
+    }
+  },
+  "blocks": [
+    {
+      "type": "filters",
+      "id": "f",
+      "fields": [
+        {
+          "key": "library",
+          "kind": "library-picker",
+          "label": "filter.library"
+        },
+        {
+          "key": "q",
+          "kind": "search",
+          "label": "filter.query"
+        },
+        {
+          "key": "kind",
+          "kind": "select",
+          "label": "field.kind",
+          "options": [
+            [
+              "word",
+              "option.word"
+            ],
+            [
+              "name",
+              "option.name"
+            ],
+            [
+              "term",
+              "option.term"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "type": "table",
+      "id": "t",
+      "source": "words",
+      "columns": [
+        {
+          "label": "column.term",
+          "kind": "text",
+          "value": "$row.term"
+        },
+        {
+          "label": "column.kind",
+          "kind": "badge",
+          "value": "$row.kind"
+        },
+        {
+          "label": "column.language",
+          "kind": "text",
+          "value": "$row.language"
+        },
+        {
+          "label": "column.uses",
+          "kind": "number",
+          "value": "$row.uses"
+        }
+      ],
+      "buttons": [
+        {
+          "label": "action.delete",
+          "action": "vocabulary.delete",
+          "args": {
+            "id": "$row.id"
+          },
+          "confirm": "confirm.vocab_delete"
+        }
+      ]
+    },
+    {
+      "type": "form",
+      "id": "add",
+      "fields": [
+        {
+          "key": "term",
+          "kind": "text",
+          "label": "field.term",
+          "required": true
+        },
+        {
+          "key": "kind",
+          "kind": "select",
+          "label": "field.kind",
+          "value": "word",
+          "options": [
+            [
+              "word",
+              "option.word"
+            ],
+            [
+              "name",
+              "option.name"
+            ],
+            [
+              "term",
+              "option.term"
+            ]
+          ]
+        },
+        {
+          "key": "language",
+          "kind": "language-picker",
+          "label": "field.language",
+          "required": true
+        },
+        {
+          "key": "scope",
+          "kind": "scope-picker",
+          "label": "field.scope",
+          "required": true,
+          "value": "library"
+        },
+        {
+          "key": "library_id",
+          "kind": "library-picker",
+          "label": "field.library"
+        }
+      ],
+      "submit": {
+        "label": "action.vocab_add",
+        "action": "vocabulary.add",
+        "then": "refresh",
+        "args": {
+          "form": "$value.add"
+        }
+      }
+    },
+    {
+      "type": "form",
+      "id": "import",
+      "fields": [
+        {
+          "key": "upload_id",
+          "kind": "file",
+          "label": "field.file",
+          "required": true
+        },
+        {
+          "key": "library",
+          "kind": "library-picker",
+          "label": "field.library"
+        }
+      ],
+      "submit": {
+        "label": "action.vocab_import",
+        "action": "vocabulary.import",
+        "then": "refresh",
+        "args": {
+          "form": "$value.import"
+        }
+      }
+    },
+    {
+      "type": "actions",
+      "id": "a",
+      "buttons": [
+        {
+          "label": "action.vocab_export",
+          "action": "vocabulary.export",
+          "then": "download"
+        },
+        {
+          "label": "action.corrections_export",
+          "action": "corrections.export",
+          "then": "download",
+          "args": {
+            "library": "$filter.library"
+          }
+        }
+      ]
+    }
+  ]
+}

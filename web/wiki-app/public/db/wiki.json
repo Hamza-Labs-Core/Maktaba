@@ -12528,7 +12528,7 @@
       "id": "ep-get-review-eval-sets",
       "type": "endpoint",
       "title": "GET /review/eval-sets",
-      "content": "List ML evaluation sets (admin)",
+      "content": "List ML evaluation sets",
       "tags": [
         "api",
         "Review",
@@ -12574,7 +12574,7 @@
       "id": "ep-get-review-eval-sets-id-items",
       "type": "endpoint",
       "title": "GET /review/eval-sets/{id}/items",
-      "content": "List evaluation set items (admin)",
+      "content": "List evaluation set items",
       "tags": [
         "api",
         "Review",
@@ -12597,7 +12597,7 @@
       "id": "ep-post-review-eval-sets-id-items-itemId-verify",
       "type": "endpoint",
       "title": "POST /review/eval-sets/{id}/items/{itemId}/verify",
-      "content": "Verify or correct an evaluation item (admin)",
+      "content": "Verify or correct an evaluation item",
       "tags": [
         "api",
         "Review",
@@ -12620,7 +12620,7 @@
       "id": "ep-post-review-eval-sets-id-items-itemId-undo",
       "type": "endpoint",
       "title": "POST /review/eval-sets/{id}/items/{itemId}/undo",
-      "content": "Undo verification of an evaluation item (admin)",
+      "content": "Undo verification of an evaluation item",
       "tags": [
         "api",
         "Review",
@@ -12757,7 +12757,7 @@
       "id": "ep-post-review-similar-search",
       "type": "endpoint",
       "title": "POST /review/similar/search",
-      "content": "Find similar transcript spans across libraries (admin)",
+      "content": "Find similar transcript spans",
       "tags": [
         "api",
         "Review",
@@ -12780,7 +12780,7 @@
       "id": "ep-post-review-similar-apply",
       "type": "endpoint",
       "title": "POST /review/similar/apply",
-      "content": "Bulk-apply a correction across similar occurrences (admin)",
+      "content": "Bulk-apply a correction across similar occurrences",
       "tags": [
         "api",
         "Review",
@@ -12803,7 +12803,7 @@
       "id": "ep-get-review-rules",
       "type": "endpoint",
       "title": "GET /review/rules",
-      "content": "List learned correction rules (admin)",
+      "content": "List learned correction rules",
       "tags": [
         "api",
         "Review",
@@ -12827,7 +12827,7 @@
       "id": "ep-post-review-rules",
       "type": "endpoint",
       "title": "POST /review/rules",
-      "content": "Create a learned correction rule (admin)",
+      "content": "Create a learned correction rule",
       "tags": [
         "api",
         "Review",
@@ -12851,7 +12851,7 @@
       "id": "ep-put-review-rules-id",
       "type": "endpoint",
       "title": "PUT /review/rules/{id}",
-      "content": "Update a learned correction rule (admin)",
+      "content": "Update a learned correction rule",
       "tags": [
         "api",
         "Review",
@@ -12872,7 +12872,7 @@
       "id": "ep-delete-review-rules-id",
       "type": "endpoint",
       "title": "DELETE /review/rules/{id}",
-      "content": "Delete a learned correction rule (admin)",
+      "content": "Delete a learned correction rule",
       "tags": [
         "api",
         "Review",

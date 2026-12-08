@@ -8,12 +8,12 @@ from pathlib import Path
 from maktaba_pipeline.word_review.settings import REASONS, SOURCES, STATUSES
 
 ROOT = Path(__file__).resolve().parents[3]
+# the review plugin's host ops (story 62.08 moved them from api/internal/handlers/review)
+GO_CODES = ROOT / "api" / "internal" / "plugins" / "hostops" / "review" / "codes.go"
 
 
 def _go(name: str) -> list[str]:
-    src = (ROOT / "api" / "internal" / "handlers" / "review" / "codes.go").read_text(
-        encoding="utf-8"
-    )
+    src = GO_CODES.read_text(encoding="utf-8")
     m = re.search(name + r"\s*=\s*\[\]string\{(.*?)\}", src, re.S)
     assert m, name
     return re.findall(r'"([a-z_]+)"', m.group(1))

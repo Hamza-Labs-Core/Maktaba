@@ -15417,7 +15417,7 @@
       "id": "ep-get-review-eval-sets",
       "type": "endpoint",
       "title": "GET /review/eval-sets",
-      "content": "سرد مجموعات تقييم التعلم الآلي (للمسؤول)",
+      "content": "سرد مجموعات تقييم التعلم الآلي",
       "tags": [
         "api",
         "Review",
@@ -15438,7 +15438,7 @@
       "i18n": {
         "lang": "ar",
         "source": {
-          "content": "11d9805431177e8e"
+          "content": "a5bfb7be55fc7b0a"
         }
       }
     },
@@ -15475,7 +15475,7 @@
       "id": "ep-get-review-eval-sets-id-items",
       "type": "endpoint",
       "title": "GET /review/eval-sets/{id}/items",
-      "content": "سرد عناصر مجموعة التقييم (للمسؤول)",
+      "content": "سرد عناصر مجموعة التقييم",
       "tags": [
         "api",
         "Review",
@@ -15496,7 +15496,7 @@
       "i18n": {
         "lang": "ar",
         "source": {
-          "content": "a49b49dce1f32df3"
+          "content": "7aee0c9de4b8b1f0"
         }
       }
     },
@@ -15504,7 +15504,7 @@
       "id": "ep-post-review-eval-sets-id-items-itemId-verify",
       "type": "endpoint",
       "title": "POST /review/eval-sets/{id}/items/{itemId}/verify",
-      "content": "التحقق من عنصر تقييم أو تصحيحه (للمسؤول)",
+      "content": "التحقق من عنصر تقييم أو تصحيحه",
       "tags": [
         "api",
         "Review",
@@ -15525,7 +15525,7 @@
       "i18n": {
         "lang": "ar",
         "source": {
-          "content": "abafff59f248093a"
+          "content": "7bc8983c456d265a"
         }
       }
     },
@@ -15533,7 +15533,7 @@
       "id": "ep-post-review-eval-sets-id-items-itemId-undo",
       "type": "endpoint",
       "title": "POST /review/eval-sets/{id}/items/{itemId}/undo",
-      "content": "التراجع عن التحقق من عنصر تقييم (للمسؤول)",
+      "content": "التراجع عن التحقق من عنصر تقييم",
       "tags": [
         "api",
         "Review",
@@ -15552,7 +15552,7 @@
       "i18n": {
         "lang": "ar",
         "source": {
-          "content": "9c805cde0b2fd7e4"
+          "content": "f22d107324aeb8bb"
         }
       }
     },
@@ -15706,7 +15706,7 @@
       "id": "ep-post-review-similar-search",
       "type": "endpoint",
       "title": "POST /review/similar/search",
-      "content": "البحث عن مواضع متشابهة في النصوص عبر المكتبات (للمسؤول)",
+      "content": "البحث عن مواضع متشابهة في النصوص",
       "tags": [
         "api",
         "Review",
@@ -15727,7 +15727,7 @@
       "i18n": {
         "lang": "ar",
         "source": {
-          "content": "e4500626ec0ec157"
+          "content": "a6ebde30ee6aa454"
         }
       }
     },
@@ -15735,7 +15735,7 @@
       "id": "ep-post-review-similar-apply",
       "type": "endpoint",
       "title": "POST /review/similar/apply",
-      "content": "تطبيق تصحيح جماعي على المواضع المتشابهة (للمسؤول)",
+      "content": "تطبيق تصحيح جماعي على المواضع المتشابهة",
       "tags": [
         "api",
         "Review",
@@ -15756,7 +15756,7 @@
       "i18n": {
         "lang": "ar",
         "source": {
-          "content": "4bd505ad2bd433cf"
+          "content": "88e6a75906be1cec"
         }
       }
     },
@@ -15764,7 +15764,7 @@
       "id": "ep-get-review-rules",
       "type": "endpoint",
       "title": "GET /review/rules",
-      "content": "سرد قواعد التصحيح المتعلّمة (للمسؤول)",
+      "content": "سرد قواعد التصحيح المتعلّمة",
       "tags": [
         "api",
         "Review",
@@ -15786,7 +15786,7 @@
       "i18n": {
         "lang": "ar",
         "source": {
-          "content": "a5fb0a6758f71ce6"
+          "content": "1e0636750ac8aa0b"
         }
       }
     },
@@ -15794,7 +15794,7 @@
       "id": "ep-post-review-rules",
       "type": "endpoint",
       "title": "POST /review/rules",
-      "content": "إنشاء قاعدة تصحيح متعلّمة (للمسؤول)",
+      "content": "إنشاء قاعدة تصحيح متعلّمة",
       "tags": [
         "api",
         "Review",
@@ -15816,7 +15816,7 @@
       "i18n": {
         "lang": "ar",
         "source": {
-          "content": "df21365db34d9c9e"
+          "content": "80f6ca2696ded550"
         }
       }
     },
@@ -15824,7 +15824,7 @@
       "id": "ep-put-review-rules-id",
       "type": "endpoint",
       "title": "PUT /review/rules/{id}",
-      "content": "تحديث قاعدة تصحيح متعلّمة (للمسؤول)",
+      "content": "تحديث قاعدة تصحيح متعلّمة",
       "tags": [
         "api",
         "Review",
@@ -15843,7 +15843,7 @@
       "i18n": {
         "lang": "ar",
         "source": {
-          "content": "9d3efc17cbe2d657"
+          "content": "2f60a0555d7331b1"
         }
       }
     },
@@ -15851,7 +15851,7 @@
       "id": "ep-delete-review-rules-id",
       "type": "endpoint",
       "title": "DELETE /review/rules/{id}",
-      "content": "حذف قاعدة تصحيح متعلّمة (للمسؤول)",
+      "content": "حذف قاعدة تصحيح متعلّمة",
       "tags": [
         "api",
         "Review",
@@ -15870,7 +15870,7 @@
       "i18n": {
         "lang": "ar",
         "source": {
-          "content": "aa2b7f855cf5243f"
+          "content": "df8cebc0011f464b"
         }
       }
     },

@@ -97,7 +97,9 @@ var CoreRoutes = componentTable{
 	// after their admin check (middleware.RequireComponent, story 51.05).
 	{Prefix: "/api/channels"}, {Prefix: "/api/filler/"}, {Prefix: "/api/tv/"}, {Prefix: "/api/extensions"},
 	// Epic 52: word review never answers component_off: fixes are the API's own edits and
-	// work while review.words is off; the pages read its phase from /api/components
+	// work while review.words is off; the pages read its phase from /api/components. Since
+	// story 62.08 /api/review/* and /api/vocabulary are aliases of the review plugin's
+	// actions, which answer 409 plugin_off themselves; /api/language-packs stays core.
 	{Prefix: "/api/review/"}, {Prefix: "/api/vocabulary"}, {Prefix: "/api/language-packs"},
 	// Epic 61: custom ML models and eval runs stay reachable regardless of component toggles
 	{Prefix: "/api/ml/"},

@@ -1,0 +1,166 @@
+{
+  "screen": 1,
+  "title": "screen.rules.title",
+  "layout": "list",
+  "sources": {
+    "rules": {
+      "action": "rules.list",
+      "args": {
+        "q": "$filter.q",
+        "language": "$filter.language"
+      }
+    }
+  },
+  "blocks": [
+    {
+      "type": "filters",
+      "id": "f",
+      "fields": [
+        {
+          "key": "q",
+          "kind": "search",
+          "label": "filter.query"
+        },
+        {
+          "key": "language",
+          "kind": "language-picker",
+          "label": "filter.language"
+        }
+      ]
+    },
+    {
+      "type": "table",
+      "id": "t",
+      "source": "rules",
+      "columns": [
+        {
+          "label": "column.wrong",
+          "kind": "text",
+          "value": "$row.wrong"
+        },
+        {
+          "label": "column.right",
+          "kind": "text",
+          "value": "$row.right_text"
+        },
+        {
+          "label": "column.scope",
+          "kind": "badge",
+          "value": "$row.scope"
+        },
+        {
+          "label": "column.rule_action",
+          "kind": "badge",
+          "value": "$row.action"
+        },
+        {
+          "label": "column.hits",
+          "kind": "number",
+          "value": "$row.hits"
+        }
+      ],
+      "buttons": [
+        {
+          "label": "action.rule_disable",
+          "action": "rules.update",
+          "args": {
+            "id": "$row.id",
+            "enabled": false
+          }
+        },
+        {
+          "label": "action.rule_enable",
+          "action": "rules.update",
+          "args": {
+            "id": "$row.id",
+            "enabled": true
+          }
+        },
+        {
+          "label": "action.delete",
+          "action": "rules.delete",
+          "args": {
+            "id": "$row.id"
+          },
+          "confirm": "confirm.rule_delete"
+        }
+      ]
+    },
+    {
+      "type": "form",
+      "id": "add",
+      "fields": [
+        {
+          "key": "wrong",
+          "kind": "text",
+          "label": "field.wrong",
+          "required": true
+        },
+        {
+          "key": "right_text",
+          "kind": "text",
+          "label": "field.right",
+          "required": true
+        },
+        {
+          "key": "scope",
+          "kind": "scope-picker",
+          "label": "field.scope",
+          "required": true,
+          "value": "library"
+        },
+        {
+          "key": "scope_id",
+          "kind": "library-picker",
+          "label": "field.library"
+        },
+        {
+          "key": "language",
+          "kind": "language-picker",
+          "label": "field.language",
+          "required": true
+        },
+        {
+          "key": "match_mode",
+          "kind": "select",
+          "label": "field.match_mode",
+          "value": "folded",
+          "options": [
+            [
+              "folded",
+              "option.folded"
+            ],
+            [
+              "exact",
+              "option.exact"
+            ]
+          ]
+        },
+        {
+          "key": "action",
+          "kind": "select",
+          "label": "field.rule_action",
+          "value": "suggest",
+          "options": [
+            [
+              "suggest",
+              "option.suggest"
+            ],
+            [
+              "auto_apply",
+              "option.auto_apply"
+            ]
+          ]
+        }
+      ],
+      "submit": {
+        "label": "action.rule_add",
+        "action": "rules.create",
+        "then": "refresh",
+        "args": {
+          "form": "$value.add"
+        }
+      }
+    }
+  ]
+}

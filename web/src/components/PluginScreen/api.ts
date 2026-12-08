@@ -68,6 +68,7 @@ export const SCREEN_CODES = [
   "plugin_action_invalid",
   "plugin_action_unknown",
   "plugin_upload_invalid",
+  "plugin_action_needs_postgres",
 ] as const;
 
 /** A refusal's screens-API code, or null. */

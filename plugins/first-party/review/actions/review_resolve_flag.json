@@ -1,0 +1,54 @@
+{
+  "$comment": "the input of the host op review.resolve_flag (api/internal/plugins/hostops/review)",
+  "additionalProperties": false,
+  "properties": {
+    "action": {
+      "maxLength": 20000,
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "apply_to_same_key": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "force": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "id": {
+      "maxLength": 20000,
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "line": {
+      "maxLength": 20000,
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "scope": {
+      "maxLength": 20000,
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "text": {
+      "maxLength": 20000,
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "type": "object"
+}

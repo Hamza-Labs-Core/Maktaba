@@ -16,8 +16,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/lib/pq"
 
-	"github.com/Hamza-Labs-Core/Maktaba/api/internal/handlers/common"
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/httperror"
+	"github.com/Hamza-Labs-Core/Maktaba/api/internal/plugins/hostops"
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/searchindex"
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/textnorm"
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/transcript"
@@ -35,10 +35,6 @@ const (
 	// maxVideoSegmentScan bounds how many active segments of narrowed videos one page inspects.
 	maxVideoSegmentScan = 20000
 )
-
-// applySimilarChunkSize bounds how many edits run in a single DB transaction; all chunks
-// share one batch_id and monotonic batch_seq. (A var so tests can exercise multi-chunk errors.)
-var applySimilarChunkSize = 50
 
 // SpanMatch is one matched substring within a segment, with code-point offsets.
 type SpanMatch struct {
@@ -185,6 +181,8 @@ type SimilarSearchBody struct {
 	LibraryID  string   `json:"library_id"`
 	Limit      int      `json:"limit"`
 	Cursor     string   `json:"cursor"`
+	// BlankOK: no query answers no matches (a screen before its search), not 400.
+	BlankOK bool `json:"blank_ok"`
 }
 
 type similarCursor struct {
@@ -203,6 +201,8 @@ func encodeSimilarCursor(c similarCursor) *string {
 
 // SimilarMatch is one candidate match returned for bulk review with audio.
 type SimilarMatch struct {
+	// ID is the match's key (matchKey), which Fix checked sends back.
+	ID           string  `json:"id"`
 	TranscriptID string  `json:"transcript_id"`
 	VideoID      string  `json:"video_id"`
 	VideoTitle   string  `json:"video_title"`
@@ -664,56 +664,56 @@ func buildSimilarSegmentsSQL(opts similarSegQueryOpts) (string, []any) {
 		fmt.Sprintf(`) u ORDER BY u.id ASC LIMIT $%d`, limitParam), args
 }
 
-// SearchSimilar implements POST /api/review/similar/search with indexed candidate narrowing,
+// SearchSimilar is review.similar_search (POST /api/review/similar/search), with indexed candidate narrowing,
 // phased (word_flags -> segments) keyset pagination, and SET LOCAL statement_timeout.
-func (h *Handler) SearchSimilar(w http.ResponseWriter, r *http.Request) {
-	p, ok := gate(w, r)
-	if !ok {
-		return
-	}
-	var b SimilarSearchBody
-	if err := json.NewDecoder(r.Body).Decode(&b); err != nil {
-		httperror.Write(w, r, httperror.BadRequest("a JSON body").With("code", "bad_body"))
-		return
-	}
+func (s *Service) SearchSimilar(ctx context.Context, c *hostops.Caller, b *SimilarSearchBody) (any, error) {
 	b.Query = strings.TrimSpace(b.Query)
+	if b.Query == "" && b.BlankOK {
+		return map[string]any{"items": []SimilarMatch{}, "total": 0, "next_cursor": nil}, nil
+	}
 	if b.Query == "" {
-		httperror.Write(w, r, httperror.BadRequest("query is required").With("code", "invalid").With("field", "query"))
-		return
+		return nil, httperror.BadRequest("query is required").With("code", "invalid").With("field", "query")
 	}
 	qKey := FoldKey(b.Query)
 	if qKey == "" {
-		httperror.Write(w, r, httperror.BadRequest("query must contain at least one letter or digit").With("code", "invalid").With("field", "query"))
-		return
+		return nil, httperror.BadRequest("query must contain at least one letter or digit").With("code", "invalid").With("field", "query")
 	}
 	if b.LibraryID != "" {
 		if _, err := uuid.Parse(b.LibraryID); err != nil {
-			httperror.Write(w, r, httperror.BadRequest("library_id must be a UUID"))
-			return
+			return nil, httperror.BadRequest("library_id must be a UUID")
+		}
+	}
+	// a reviewer searches one library of theirs (theirs alone, when they have one)
+	if c.Libraries != nil {
+		if b.LibraryID == "" && len(c.Libraries) == 1 {
+			b.LibraryID = c.Libraries[0]
+		}
+		if b.LibraryID == "" {
+			return nil, httperror.BadRequest("library_id is required").With("code", "invalid").With("field", "library_id")
+		}
+		if !mayTouch(c, b.LibraryID) {
+			return nil, &hostops.Refusal{Status: http.StatusForbidden, Code: "plugin_action_library",
+				Detail: "this library is not one you review"}
 		}
 	}
 	var cur similarCursor
 	if b.Cursor != "" {
 		raw, err := base64.RawURLEncoding.DecodeString(b.Cursor)
 		if err != nil || json.Unmarshal(raw, &cur) != nil {
-			httperror.Write(w, r, httperror.BadRequest("bad cursor").With("code", "invalid").With("field", "cursor"))
-			return
+			return nil, httperror.BadRequest("bad cursor").With("code", "invalid").With("field", "cursor")
 		}
 		switch cur.Phase {
 		case "f":
 			if _, err := uuid.Parse(cur.FlagID); err != nil || cur.SegID != 0 || cur.SpanIdx != 0 {
-				httperror.Write(w, r, httperror.BadRequest("bad cursor").With("code", "invalid").With("field", "cursor"))
-				return
+				return nil, httperror.BadRequest("bad cursor").With("code", "invalid").With("field", "cursor")
 			}
 		case "s", "":
 			cur.Phase = "s"
 			if cur.SegID < 0 || cur.SpanIdx < 0 || (cur.SpanIdx > 0 && cur.SegID == 0) {
-				httperror.Write(w, r, httperror.BadRequest("bad cursor").With("code", "invalid").With("field", "cursor"))
-				return
+				return nil, httperror.BadRequest("bad cursor").With("code", "invalid").With("field", "cursor")
 			}
 		default:
-			httperror.Write(w, r, httperror.BadRequest("bad cursor").With("code", "invalid").With("field", "cursor"))
-			return
+			return nil, httperror.BadRequest("bad cursor").With("code", "invalid").With("field", "cursor")
 		}
 	}
 	limit := b.Limit
@@ -740,16 +740,13 @@ func (h *Handler) SearchSimilar(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	ctx := r.Context()
-	tx, err := h.DB.BeginTx(ctx, &sql.TxOptions{ReadOnly: true, Isolation: sql.LevelRepeatableRead})
+	tx, err := c.DB.BeginTx(ctx, &sql.TxOptions{ReadOnly: true, Isolation: sql.LevelRepeatableRead})
 	if err != nil {
-		httperror.Write(w, r, httperror.Internal("begin similar search").Wrap(err))
-		return
+		return nil, httperror.Internal("begin similar search").Wrap(err)
 	}
 	defer func() { _ = tx.Rollback() }()
 	if _, err := tx.ExecContext(ctx, "SET LOCAL statement_timeout = '"+similarSearchTimeout+"'"); err != nil {
-		httperror.Write(w, r, httperror.Internal("set timeout").Wrap(err))
-		return
+		return nil, httperror.Internal("set timeout").Wrap(err)
 	}
 
 	// Match word_flags by FoldKey (Arabic pack) as well as legacy punctuation-preserving Key
@@ -786,13 +783,13 @@ func (h *Handler) SearchSimilar(w http.ResponseWriter, r *http.Request) {
 	flagsAllLoadedInSeen := false
 
 	signClip := func(vid, lib string, track int, start, end float64) string {
-		if h.Signer == nil {
+		if s.Signer == nil {
 			return ""
 		}
-		a, c := SegmentClipWindow(start, end, nil, nil)
+		a, z := SegmentClipWindow(start, end, nil, nil)
 		raw := fmt.Sprintf("/stream/clip/%s?track=%d&start=%s&end=%s&mode=segment", vid, track,
-			strconv.FormatFloat(a, 'f', 2, 64), strconv.FormatFloat(c, 'f', 2, 64))
-		u, _, err := h.Signer.SignStreamURL(raw, vid, p.UserID, lib, ClipTTL)
+			strconv.FormatFloat(a, 'f', 2, 64), strconv.FormatFloat(z, 'f', 2, 64))
+		u, _, err := s.Signer.SignStreamURL(raw, vid, c.UserID, lib, ClipTTL)
 		if err != nil {
 			return ""
 		}
@@ -823,11 +820,9 @@ func (h *Handler) SearchSimilar(w http.ResponseWriter, r *http.Request) {
 			WHERE `+strings.Join(where, " AND ")+fmt.Sprintf(` ORDER BY f.priority DESC, f.id ASC LIMIT $%d`, len(args)), args...)
 		if err != nil {
 			if isStatementTimeout(err) {
-				httperror.Write(w, r, httperror.Unavailable(5).With("code", "timeout"))
-				return
+				return nil, httperror.Unavailable(5).With("code", "timeout")
 			}
-			httperror.Write(w, r, httperror.Internal("similar word flags").Wrap(err))
-			return
+			return nil, httperror.Internal("similar word flags").Wrap(err)
 		}
 		hasMoreFlags := false
 		var lastFlagID string
@@ -839,8 +834,7 @@ func (h *Handler) SearchSimilar(w http.ResponseWriter, r *http.Request) {
 			var st, en float64
 			if err := rows.Scan(&fid, &prio, &tid, &vid, &title, &lib, &seq, &cs, &cl, &orig, &ctxText, &st, &en, &lang, &track); err != nil {
 				_ = rows.Close()
-				httperror.Write(w, r, httperror.Internal("scan similar word flag").Wrap(err))
-				return
+				return nil, httperror.Internal("scan similar word flag").Wrap(err)
 			}
 			k := fmt.Sprintf("%s:%d:%d", tid, seq, cs)
 			if _, dup := seen[k]; dup {
@@ -865,11 +859,9 @@ func (h *Handler) SearchSimilar(w http.ResponseWriter, r *http.Request) {
 		if err := rows.Err(); err != nil {
 			_ = rows.Close()
 			if isStatementTimeout(err) {
-				httperror.Write(w, r, httperror.Unavailable(5).With("code", "timeout"))
-				return
+				return nil, httperror.Unavailable(5).With("code", "timeout")
 			}
-			httperror.Write(w, r, httperror.Internal("similar word flags").Wrap(err))
-			return
+			return nil, httperror.Internal("similar word flags").Wrap(err)
 		}
 		_ = rows.Close()
 		if hasMoreFlags {
@@ -902,38 +894,32 @@ func (h *Handler) SearchSimilar(w http.ResponseWriter, r *http.Request) {
 				FROM word_flags f WHERE `+strings.Join(fWhere, " AND "), fArgs...)
 			if err != nil {
 				if isStatementTimeout(err) {
-					httperror.Write(w, r, httperror.Unavailable(5).With("code", "timeout"))
-					return
+					return nil, httperror.Unavailable(5).With("code", "timeout")
 				}
-				httperror.Write(w, r, httperror.Internal("similar flag dedupe").Wrap(err))
-				return
+				return nil, httperror.Internal("similar flag dedupe").Wrap(err)
 			}
 			for fRows.Next() {
 				var tid string
 				var seq, cs int
 				if err := fRows.Scan(&tid, &seq, &cs); err != nil {
 					_ = fRows.Close()
-					httperror.Write(w, r, httperror.Internal("scan similar flag dedupe").Wrap(err))
-					return
+					return nil, httperror.Internal("scan similar flag dedupe").Wrap(err)
 				}
 				seen[fmt.Sprintf("%s:%d:%d", tid, seq, cs)] = struct{}{}
 			}
 			if err := fRows.Err(); err != nil {
 				_ = fRows.Close()
 				if isStatementTimeout(err) {
-					httperror.Write(w, r, httperror.Unavailable(5).With("code", "timeout"))
-					return
+					return nil, httperror.Unavailable(5).With("code", "timeout")
 				}
-				httperror.Write(w, r, httperror.Internal("similar flag dedupe").Wrap(err))
-				return
+				return nil, httperror.Internal("similar flag dedupe").Wrap(err)
 			}
 			_ = fRows.Close()
 		}
 
 		bm25Ready, err := searchindex.Ready(ctx, tx)
 		if err != nil {
-			httperror.Write(w, r, httperror.Internal("similar index check").Wrap(err))
-			return
+			return nil, httperror.Internal("similar index check").Wrap(err)
 		}
 		rawWords := strings.Fields(b.Query)
 		normWords := strings.Fields(textnorm.Normalize(b.Query))
@@ -945,8 +931,7 @@ func (h *Handler) SearchSimilar(w http.ResponseWriter, r *http.Request) {
 				return lerr
 			})
 			if err != nil {
-				httperror.Write(w, r, httperror.Internal("similar fuzzy terms").Wrap(err))
-				return
+				return nil, httperror.Internal("similar fuzzy terms").Wrap(err)
 			}
 		}
 
@@ -959,11 +944,9 @@ func (h *Handler) SearchSimilar(w http.ResponseWriter, r *http.Request) {
 			videoIDs, hasMissingDocs, err = lookupSimilarVideoIDs(ctx, tx, strings.Join(bm25Terms, " "), b.LibraryID, b.Language, maxSimilarVideos)
 			if err != nil {
 				if isStatementTimeout(err) {
-					httperror.Write(w, r, httperror.Unavailable(5).With("code", "timeout"))
-					return
+					return nil, httperror.Unavailable(5).With("code", "timeout")
 				}
-				httperror.Write(w, r, httperror.Internal("similar video search").Wrap(err))
-				return
+				return nil, httperror.Internal("similar video search").Wrap(err)
 			}
 			candCap = maxVideoSegmentScan
 		}
@@ -985,8 +968,7 @@ func (h *Handler) SearchSimilar(w http.ResponseWriter, r *http.Request) {
 					return lerr
 				})
 				if err != nil {
-					httperror.Write(w, r, httperror.Internal("similar folded terms").Wrap(err))
-					return
+					return nil, httperror.Internal("similar folded terms").Wrap(err)
 				}
 			}
 			expandFolded := wantFolded || wantFuzzy
@@ -1009,11 +991,9 @@ func (h *Handler) SearchSimilar(w http.ResponseWriter, r *http.Request) {
 			rows, err := tx.QueryContext(ctx, segSQL, segArgs...)
 			if err != nil {
 				if isStatementTimeout(err) {
-					httperror.Write(w, r, httperror.Unavailable(5).With("code", "timeout"))
-					return
+					return nil, httperror.Unavailable(5).With("code", "timeout")
 				}
-				httperror.Write(w, r, httperror.Internal("similar search").Wrap(err))
-				return
+				return nil, httperror.Internal("similar search").Wrap(err)
 			}
 			var lastCompletedSegID int64
 			var nextCur similarCursor
@@ -1026,8 +1006,7 @@ func (h *Handler) SearchSimilar(w http.ResponseWriter, r *http.Request) {
 				var st, en float64
 				if err := rows.Scan(&segID, &tid, &vid, &title, &lib, &seq, &text, &st, &en, &lang, &track); err != nil {
 					_ = rows.Close()
-					httperror.Write(w, r, httperror.Internal("scan similar segment").Wrap(err))
-					return
+					return nil, httperror.Internal("scan similar segment").Wrap(err)
 				}
 				scanned++
 				if scanned > candCap || len(out) >= limit {
@@ -1072,11 +1051,9 @@ func (h *Handler) SearchSimilar(w http.ResponseWriter, r *http.Request) {
 			if err := rows.Err(); err != nil {
 				_ = rows.Close()
 				if isStatementTimeout(err) {
-					httperror.Write(w, r, httperror.Unavailable(5).With("code", "timeout"))
-					return
+					return nil, httperror.Unavailable(5).With("code", "timeout")
 				}
-				httperror.Write(w, r, httperror.Internal("similar search").Wrap(err))
-				return
+				return nil, httperror.Internal("similar search").Wrap(err)
 			}
 			_ = rows.Close()
 			if moreRows && nextCur.SegID > 0 {
@@ -1085,11 +1062,24 @@ func (h *Handler) SearchSimilar(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	common.WriteJSON(w, r, http.StatusOK, map[string]any{
+	for i := range out {
+		out[i].ID = matchKey(out[i])
+	}
+	return map[string]any{
 		"items":       out,
 		"total":       len(out),
 		"next_cursor": nextCursor,
-	})
+	}, nil
+}
+
+// matchKey is a match's key on a screen: where it is (transcript, sentence, span) and its
+// flag, which Fix checked reads back (SimilarApplyIn.Keys).
+func matchKey(m SimilarMatch) string {
+	k := fmt.Sprintf("%s:%d:%d:%d", m.TranscriptID, m.SegmentSeq, m.CharStart, m.CharLen)
+	if m.FlagID != nil {
+		k += ":" + *m.FlagID
+	}
+	return k
 }
 
 // ApplySimilarItem is one selected span in ApplySimilarBody.
@@ -1109,41 +1099,182 @@ type ApplySimilarBody struct {
 	CreateRule  *RuleBody          `json:"create_rule"`
 }
 
-// ApplySimilar implements POST /api/review/similar/apply: bounds item count, sorts by
-// (transcript_id ASC, segment_seq ASC, char_start DESC) for deadlock-free locking and safe
-// multi-match segment edits, commits in chunks sharing one batch_id and monotonic batch_seq,
-// verifies any flag_id belongs to the target segment, and returns the real rule_id on upsert.
-func (h *Handler) ApplySimilar(w http.ResponseWriter, r *http.Request) {
-	p, ok := gate(w, r)
-	if !ok {
-		return
+// SimilarFix is the similar screen's fix form: the replacement, and whether to save the
+// search as a rule too (suggested in review, for the library searched, else the home).
+type SimilarFix struct {
+	Replacement string `json:"replacement"`
+	SaveRule    bool   `json:"save_rule"`
+}
+
+// SimilarApplyIn is review.similar_apply's input: the old route's body, or, from the similar
+// screen (Fix checked), the keys of the checked matches with the search they came from.
+type SimilarApplyIn struct {
+	ApplySimilarBody
+	Keys     []string    `json:"keys"`
+	Query    string      `json:"query"`
+	Library  string      `json:"library"`
+	Language string      `json:"language"`
+	Fix      *SimilarFix `json:"fix"`
+}
+
+// similarApplyLibraries are the libraries of the transcripts a Fix checked touches, and the
+// library of the rule it saves.
+func similarApplyLibraries(ctx context.Context, db *sql.DB, in *SimilarApplyIn) ([]uuid.UUID, error) {
+	var tids []string
+	for _, it := range in.Items {
+		if _, err := uuid.Parse(it.TranscriptID); err == nil {
+			tids = append(tids, it.TranscriptID)
+		}
 	}
-	var b ApplySimilarBody
-	if err := json.NewDecoder(r.Body).Decode(&b); err != nil {
-		httperror.Write(w, r, httperror.BadRequest("a JSON body").With("code", "bad_body"))
-		return
+	for _, k := range in.Keys {
+		if it, ok := itemOfKey(k); ok {
+			tids = append(tids, it.TranscriptID)
+		}
+	}
+	out := []uuid.UUID{}
+	if len(tids) > 0 {
+		libs, err := librariesOf(ctx, db, `SELECT DISTINCT v.library_id::text FROM transcripts t
+			JOIN videos v ON v.id = t.video_id WHERE t.id::text = ANY($1)`, pq.StringArray(tids))
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, libs...)
+	}
+	if r := in.CreateRule; r != nil {
+		out = append(out, ruleLibrary(r.Scope, r.ScopeID)...)
+	}
+	if in.Fix != nil && in.Fix.SaveRule {
+		out = append(out, ruleLibrary(screenRuleScope(in.Library), in.Library)...)
+	}
+	return out, nil
+}
+
+// screenRuleScope is the scope of the rule the similar screen saves: the library searched,
+// else the home.
+func screenRuleScope(lib string) string {
+	if lib != "" {
+		return "library"
+	}
+	return "global"
+}
+
+// itemOfKey reads a match's key back.
+func itemOfKey(k string) (ApplySimilarItem, bool) {
+	parts := strings.Split(k, ":")
+	if len(parts) != 4 && len(parts) != 5 {
+		return ApplySimilarItem{}, false
+	}
+	if _, err := uuid.Parse(parts[0]); err != nil {
+		return ApplySimilarItem{}, false
+	}
+	seq, e1 := strconv.Atoi(parts[1])
+	cs, e2 := strconv.Atoi(parts[2])
+	cl, e3 := strconv.Atoi(parts[3])
+	if e1 != nil || e2 != nil || e3 != nil || seq < 0 || cs < 0 || cl <= 0 {
+		return ApplySimilarItem{}, false
+	}
+	it := ApplySimilarItem{TranscriptID: parts[0], SegmentSeq: seq, CharStart: cs, CharLen: cl}
+	if len(parts) == 5 {
+		if _, err := uuid.Parse(parts[4]); err != nil {
+			return ApplySimilarItem{}, false
+		}
+		it.FlagID = parts[4]
+	}
+	return it, true
+}
+
+// itemsOfKeys reads the checked matches back: each one's words as the sentence has them
+// now, and, when the search no longer finds them there, stale (skipped, as an edit whose
+// words changed is).
+func itemsOfKeys(ctx context.Context, tx *sql.Tx, keys []string, query string) ([]ApplySimilarItem, int, error) {
+	var out []ApplySimilarItem
+	stale := 0
+	for _, k := range keys {
+		it, ok := itemOfKey(k)
+		if !ok {
+			stale++
+			continue
+		}
+		var text string
+		err := tx.QueryRowContext(ctx, `SELECT text FROM transcript_segments WHERE transcript_id = $1 AND seq = $2`,
+			it.TranscriptID, it.SegmentSeq).Scan(&text)
+		if errors.Is(err, sql.ErrNoRows) {
+			stale++
+			continue
+		}
+		if err != nil {
+			return nil, 0, err
+		}
+		rs := []rune(text)
+		if it.CharStart+it.CharLen > len(rs) {
+			stale++
+			continue
+		}
+		it.Before = string(rs[it.CharStart : it.CharStart+it.CharLen])
+		found := it.FlagID != ""
+		for _, sp := range FindSpans(text, query, true, true, true) {
+			found = found || sp.CharStart == it.CharStart && sp.CharLen == it.CharLen
+		}
+		if !found {
+			stale++
+			continue
+		}
+		out = append(out, it)
+	}
+	return out, stale, nil
+}
+
+// ApplySimilar is review.similar_apply (POST /api/review/similar/apply), Find Similar's Fix
+// checked: at most 500 matches, applied in one transaction as one batch (one batch_id,
+// monotonic batch_seq) with the op's audit row, sorted by (transcript_id ASC, segment_seq
+// ASC, char_start DESC) for deadlock-free locking and safe multi-match segment edits. A
+// match whose words changed meanwhile is skipped (skipped_stale); any flag_id must belong
+// to the target segment. Its undo reverses the batch.
+func (s *Service) ApplySimilar(ctx context.Context, c *hostops.Caller, in *SimilarApplyIn) (any, any, error) {
+	b := in.ApplySimilarBody
+	tx := c.Tx
+	stale := 0
+	if in.Fix != nil {
+		b.Replacement = in.Fix.Replacement
+		if in.Fix.SaveRule {
+			b.CreateRule = &RuleBody{Scope: screenRuleScope(in.Library), ScopeID: in.Library, Language: in.Language,
+				Wrong: in.Query, RightText: in.Fix.Replacement, MatchMode: "folded", Action: "suggest"}
+		}
+	}
+	if len(in.Keys) > MaxApplySimilarItems {
+		return nil, nil, httperror.BadRequest(fmt.Sprintf("at most %d items per request", MaxApplySimilarItems)).
+			With("code", "invalid").With("field", "items")
+	}
+	if len(in.Keys) > 0 {
+		if strings.TrimSpace(in.Query) == "" {
+			return nil, nil, httperror.BadRequest("query is required").With("code", "invalid").With("field", "query")
+		}
+		items, n, err := itemsOfKeys(ctx, tx, in.Keys, strings.TrimSpace(in.Query))
+		if err != nil {
+			return nil, nil, httperror.Internal("checked matches").Wrap(err)
+		}
+		b.Items, stale = append(b.Items, items...), n
+		if len(b.Items) == 0 && stale > 0 {
+			return map[string]any{"batch_id": nil, "applied": 0, "skipped_stale": stale, "failed": 0, "rule_id": nil}, nil, nil
+		}
 	}
 	b.Replacement = strings.TrimSpace(b.Replacement)
 	if b.Replacement == "" {
-		httperror.Write(w, r, httperror.BadRequest("replacement is required").With("code", "text_required"))
-		return
+		return nil, nil, httperror.BadRequest("replacement is required").With("code", "text_required")
 	}
 	if len(b.Items) == 0 {
-		httperror.Write(w, r, httperror.BadRequest("items cannot be empty").With("code", "invalid").With("field", "items"))
-		return
+		return nil, nil, httperror.BadRequest("items cannot be empty").With("code", "invalid").With("field", "items")
 	}
 	if len(b.Items) > MaxApplySimilarItems {
-		httperror.Write(w, r, httperror.BadRequest(fmt.Sprintf("at most %d items per request", MaxApplySimilarItems)).
-			With("code", "invalid").With("field", "items"))
-		return
+		return nil, nil, httperror.BadRequest(fmt.Sprintf("at most %d items per request", MaxApplySimilarItems)).
+			With("code", "invalid").With("field", "items")
 	}
 	if b.CreateRule != nil {
 		if b.CreateRule.RightText == "" {
 			b.CreateRule.RightText = b.Replacement
 		}
 		if field, why := b.CreateRule.validate(); field != "" {
-			httperror.Write(w, r, httperror.BadRequest(field+": "+why).With("code", "invalid").With("field", field))
-			return
+			return nil, nil, httperror.BadRequest(field+": "+why).With("code", "invalid").With("field", field)
 		}
 	}
 
@@ -1164,149 +1295,95 @@ func (h *Handler) ApplySimilar(w http.ResponseWriter, r *http.Request) {
 		return items[i].CharLen > items[j].CharLen
 	})
 
-	// Split into chunks without breaking up items that belong to the same (transcript, segment).
-	var chunks [][]ApplySimilarItem
-	for i := 0; i < len(items); {
-		end := min(i+applySimilarChunkSize, len(items))
-		for end < len(items) &&
-			items[end].TranscriptID == items[end-1].TranscriptID &&
-			items[end].SegmentSeq == items[end-1].SegmentSeq {
-			end++
-		}
-		chunks = append(chunks, items[i:end])
-		i = end
-	}
-
-	ctx := r.Context()
 	batchID := uuid.NewString()
 	batchSeq := 0
-	applied, skipped := 0, 0
-	now := h.now()
-
-	runChunk := func(chunkIdx int, chunk []ApplySimilarItem) (chunkApplied, chunkSkipped, nextSeq int, op string, err error) {
-		tx, err := h.DB.BeginTx(ctx, nil)
+	applied, skipped := 0, stale
+	now := s.now()
+	var prevSegKey string
+	lastStart := -1
+	// each match in a savepoint: a stale one is skipped, the rest go on
+	for i, it := range items {
+		if ctx.Err() != nil {
+			return nil, nil, httperror.Internal("cancelled").Wrap(ctx.Err())
+		}
+		if _, err := uuid.Parse(it.TranscriptID); err != nil || it.CharStart < 0 || it.CharLen <= 0 {
+			skipped++
+			continue
+		}
+		if it.FlagID != "" {
+			if _, err := uuid.Parse(it.FlagID); err != nil {
+				skipped++
+				continue
+			}
+		}
+		segKey := fmt.Sprintf("%s:%d", it.TranscriptID, it.SegmentSeq)
+		if segKey == prevSegKey && lastStart >= 0 && it.CharStart+it.CharLen > lastStart {
+			// Overlapping or duplicate span within the same segment (iterating right-to-left).
+			skipped++
+			continue
+		}
+		sp := fmt.Sprintf("sp_sim_%d", i)
+		if _, err := tx.ExecContext(ctx, "SAVEPOINT "+sp); err != nil {
+			return nil, nil, httperror.Internal("savepoint").Wrap(err)
+		}
+		undo := func() {
+			_, _ = tx.ExecContext(ctx, "ROLLBACK TO SAVEPOINT "+sp)
+			_, _ = tx.ExecContext(ctx, "RELEASE SAVEPOINT "+sp)
+			skipped++
+		}
+		if it.FlagID != "" {
+			var belongs bool
+			err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM word_flags
+				WHERE id = $1 AND transcript_id = $2 AND segment_seq = $3 AND status IN ('open', 'skipped'))`,
+				it.FlagID, it.TranscriptID, it.SegmentSeq).Scan(&belongs)
+			if err != nil || !belongs {
+				undo()
+				continue
+			}
+		}
+		_, err := transcript.ApplyEdit(ctx, tx, transcript.Edit{
+			TranscriptID: it.TranscriptID,
+			SegmentSeq:   it.SegmentSeq,
+			CharStart:    it.CharStart,
+			CharLen:      it.CharLen,
+			Before:       it.Before,
+			After:        b.Replacement,
+			FlagID:       it.FlagID,
+			UserID:       c.UserID,
+			BatchID:      batchID,
+			BatchSeq:     batchSeq + 1,
+		})
 		if err != nil {
-			return 0, 0, batchSeq, "begin", err
+			undo()
+			continue
 		}
-		defer func() { _ = tx.Rollback() }()
-		nextSeq = batchSeq
-		var prevSegKey string
-		lastStart := -1
-		for i, it := range chunk {
-			if ctx.Err() != nil {
-				return 0, 0, batchSeq, "cancelled", ctx.Err()
+		if it.FlagID != "" {
+			res, err := tx.ExecContext(ctx, `UPDATE word_flags SET status = 'corrected', resolution = $2,
+				resolved_by = $3, resolved_at = $4, locked_by = NULL, locked_until = NULL
+				WHERE id = $1 AND transcript_id = $5 AND segment_seq = $6`,
+				it.FlagID, b.Replacement, nullable(c.UserID), now, it.TranscriptID, it.SegmentSeq)
+			var n int64
+			if err == nil {
+				n, err = res.RowsAffected()
 			}
-			if _, err := uuid.Parse(it.TranscriptID); err != nil || it.CharStart < 0 || it.CharLen <= 0 {
-				chunkSkipped++
+			if err != nil || n != 1 {
+				undo()
 				continue
 			}
-			if it.FlagID != "" {
-				if _, err := uuid.Parse(it.FlagID); err != nil {
-					chunkSkipped++
-					continue
-				}
-			}
-			segKey := fmt.Sprintf("%s:%d", it.TranscriptID, it.SegmentSeq)
-			if segKey == prevSegKey && lastStart >= 0 && it.CharStart+it.CharLen > lastStart {
-				// Overlapping or duplicate span within the same segment (iterating right-to-left).
-				chunkSkipped++
-				continue
-			}
-			sp := fmt.Sprintf("sp_sim_%d_%d", chunkIdx, i)
-			if _, err := tx.ExecContext(ctx, "SAVEPOINT "+sp); err != nil {
-				return 0, 0, batchSeq, "savepoint", err
-			}
-			if it.FlagID != "" {
-				var belongs bool
-				err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM word_flags
-					WHERE id = $1 AND transcript_id = $2 AND segment_seq = $3 AND status IN ('open', 'skipped'))`,
-					it.FlagID, it.TranscriptID, it.SegmentSeq).Scan(&belongs)
-				if ctx.Err() != nil {
-					return 0, 0, batchSeq, "cancelled", ctx.Err()
-				}
-				if err != nil || !belongs {
-					_, _ = tx.ExecContext(ctx, "ROLLBACK TO SAVEPOINT "+sp)
-					_, _ = tx.ExecContext(ctx, "RELEASE SAVEPOINT "+sp)
-					chunkSkipped++
-					continue
-				}
-			}
-			nextSeq++
-			_, err := transcript.ApplyEdit(ctx, tx, transcript.Edit{
-				TranscriptID: it.TranscriptID,
-				SegmentSeq:   it.SegmentSeq,
-				CharStart:    it.CharStart,
-				CharLen:      it.CharLen,
-				Before:       it.Before,
-				After:        b.Replacement,
-				FlagID:       it.FlagID,
-				UserID:       p.UserID,
-				BatchID:      batchID,
-				BatchSeq:     nextSeq,
-			})
-			if err != nil {
-				if ctx.Err() != nil {
-					return 0, 0, batchSeq, "cancelled", ctx.Err()
-				}
-				_, _ = tx.ExecContext(ctx, "ROLLBACK TO SAVEPOINT "+sp)
-				_, _ = tx.ExecContext(ctx, "RELEASE SAVEPOINT "+sp)
-				nextSeq--
-				chunkSkipped++
-				continue
-			}
-			if it.FlagID != "" {
-				res, err := tx.ExecContext(ctx, `UPDATE word_flags SET status = 'corrected', resolution = $2,
-					resolved_by = $3, resolved_at = $4, locked_by = NULL, locked_until = NULL
-					WHERE id = $1 AND transcript_id = $5 AND segment_seq = $6`,
-					it.FlagID, b.Replacement, nullable(p.UserID), now, it.TranscriptID, it.SegmentSeq)
-				if ctx.Err() != nil {
-					return 0, 0, batchSeq, "cancelled", ctx.Err()
-				}
-				var n int64
-				if err == nil {
-					n, err = res.RowsAffected()
-				}
-				if err != nil || n != 1 {
-					_, _ = tx.ExecContext(ctx, "ROLLBACK TO SAVEPOINT "+sp)
-					_, _ = tx.ExecContext(ctx, "RELEASE SAVEPOINT "+sp)
-					nextSeq--
-					chunkSkipped++
-					continue
-				}
-			}
-			if _, err := tx.ExecContext(ctx, "RELEASE SAVEPOINT "+sp); err != nil {
-				return 0, 0, batchSeq, "savepoint", err
-			}
-			prevSegKey = segKey
-			lastStart = it.CharStart
-			chunkApplied++
 		}
-		if err := tx.Commit(); err != nil {
-			return 0, 0, batchSeq, "commit", err
+		if _, err := tx.ExecContext(ctx, "RELEASE SAVEPOINT "+sp); err != nil {
+			return nil, nil, httperror.Internal("savepoint").Wrap(err)
 		}
-		return chunkApplied, chunkSkipped, nextSeq, "", nil
-	}
-
-	for chunkIdx, chunk := range chunks {
-		ca, cs, nextSeq, op, err := runChunk(chunkIdx, chunk)
-		if err != nil {
-			failed := len(items) - applied - skipped
-			httperror.Write(w, r, httperror.Internal(op).Wrap(err).
-				With("batch_id", batchID).
-				With("applied", applied).
-				With("skipped_stale", skipped).
-				With("failed", failed))
-			return
-		}
-		applied += ca
-		skipped += cs
-		batchSeq = nextSeq
+		batchSeq++
+		prevSegKey = segKey
+		lastStart = it.CharStart
+		applied++
 	}
 
 	var ruleID any
 	if b.CreateRule != nil {
 		var savedID string
-		if err := h.DB.QueryRowContext(ctx, `INSERT INTO correction_rules
+		if err := tx.QueryRowContext(ctx, `INSERT INTO correction_rules
 			(id, scope, scope_id, language, wrong, wrong_key, right_text, match_mode, action, enabled, created_by)
 			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, true, $10)
 			ON CONFLICT (scope, owner, language, wrong_key, match_mode)
@@ -1314,23 +1391,22 @@ func (h *Handler) ApplySimilar(w http.ResponseWriter, r *http.Request) {
 			RETURNING id::text`,
 			uuid.NewString(), b.CreateRule.Scope, b.CreateRule.scopeIDParam(), b.CreateRule.Language,
 			b.CreateRule.Wrong, FoldKey(b.CreateRule.Wrong), b.CreateRule.RightText,
-			b.CreateRule.MatchMode, b.CreateRule.Action, nullable(p.UserID)).Scan(&savedID); err != nil {
-			httperror.Write(w, r, httperror.Internal("save rule").Wrap(err).
-				With("batch_id", batchID).
-				With("applied", applied).
-				With("skipped_stale", skipped).
-				With("failed", 0).
-				With("rule_failed", true))
-			return
+			b.CreateRule.MatchMode, b.CreateRule.Action, nullable(c.UserID)).Scan(&savedID); err != nil {
+			// one transaction: nothing of the fix is kept
+			return nil, nil, httperror.Internal("save rule").Wrap(err).With("rule_failed", true)
 		}
 		ruleID = savedID
 	}
-
-	common.WriteJSON(w, r, http.StatusOK, map[string]any{
+	c.Note([]string{batchID}, map[string]int{"applied": applied, "skipped": skipped})
+	var undo any
+	if applied > 0 {
+		undo = map[string]any{"batch_id": batchID}
+	}
+	return map[string]any{
 		"batch_id":      batchID,
 		"applied":       applied,
 		"skipped_stale": skipped,
 		"failed":        0,
 		"rule_id":       ruleID,
-	})
+	}, undo, nil
 }

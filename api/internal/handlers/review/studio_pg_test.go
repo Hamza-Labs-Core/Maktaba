@@ -7,6 +7,7 @@ import (
 
 	"github.com/google/uuid"
 
+	rops "github.com/Hamza-Labs-Core/Maktaba/api/internal/plugins/hostops/review"
 	tt "github.com/Hamza-Labs-Core/Maktaba/api/internal/transcript/transcripttest"
 )
 
@@ -44,7 +45,7 @@ func TestSegmentClipAndEvalVerificationFlow(t *testing.T) {
 
 	// 3. List items and verify segment 0 with an edit and segment 1 without an edit.
 	var list struct {
-		Items []EvalItemRow `json:"items"`
+		Items []rops.EvalItemRow `json:"items"`
 	}
 	f.json(f.do(http.MethodGet, "/api/review/eval-sets/"+created.ID+"/items", "", admin), http.StatusOK, &list)
 	if len(list.Items) != 2 || list.Items[0].Direction != "rtl" {
@@ -99,7 +100,7 @@ func TestSegmentClipAndEvalVerificationFlow(t *testing.T) {
 
 	// 6. Eval set summary reflects 0 verified, 2 pending items.
 	var sets struct {
-		Items []EvalSetRow `json:"items"`
+		Items []rops.EvalSetRow `json:"items"`
 	}
 	f.json(f.do(http.MethodGet, "/api/review/eval-sets", "", admin), http.StatusOK, &sets)
 	if len(sets.Items) != 1 || sets.Items[0].VerifiedItems != 0 || sets.Items[0].PendingItems != 2 {
@@ -164,7 +165,7 @@ func TestEvalSetValidationFrozenAndRetranscription(t *testing.T) {
 	}
 
 	var list struct {
-		Items []EvalItemRow `json:"items"`
+		Items []rops.EvalItemRow `json:"items"`
 	}
 	f.json(f.do(http.MethodGet, "/api/review/eval-sets/"+created.ID+"/items", "", admin), http.StatusOK, &list)
 	if len(list.Items) != 2 {
@@ -241,7 +242,7 @@ func TestUndoEvalItemResetsPendingOnNotActiveAndChangedSince(t *testing.T) {
 			f.w.VideoID, f.w.TranscriptID, f.w.VideoID, f.w.TranscriptID), admin), http.StatusCreated, &created)
 
 	var list struct {
-		Items []EvalItemRow `json:"items"`
+		Items []rops.EvalItemRow `json:"items"`
 	}
 	f.json(f.do(http.MethodGet, "/api/review/eval-sets/"+created.ID+"/items", "", admin), http.StatusOK, &list)
 	item0, item1 := list.Items[0].ID, list.Items[1].ID

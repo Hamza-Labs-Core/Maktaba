@@ -14,7 +14,7 @@
 //   GET/PUT /api/libraries/{id}/word-review, GET /api/language-packs, /api/vocabulary...
 import { api, apiUrl } from "./api";
 
-// The shared codes: the Go API (api/internal/handlers/review/codes.go) and the pipeline
+// The shared codes: the Go API (api/internal/plugins/hostops/review/codes.go) and the pipeline
 // (word_review/settings.py) name the same lists, and a test in each fails on a difference.
 export const REASONS = [
   "low_confidence",

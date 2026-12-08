@@ -55,6 +55,7 @@ import (
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/libpaths"
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/parental"
 	perfpkg "github.com/Hamza-Labs-Core/Maktaba/api/internal/perf"
+	reviewops "github.com/Hamza-Labs-Core/Maktaba/api/internal/plugins/hostops/review"
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/runtimecfg"
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/secrets"
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/tvchange"
@@ -451,11 +452,15 @@ func MountP6(r chi.Router, d P6Deps) {
 	// rides the same /ws/queues + jobs streams for liveness, and gives
 	// the Transcribe card its time left.
 	transcriptionHandler := &transcription.Handler{DB: d.DB}
-	// Epic 52: word review (home admins only)
-	reviewHandler := &review.Handler{DB: d.DB}
+	// Epic 52: word review, the review plugin's since Epic 62 story 62.08: the core keeps its
+	// own routes (a home admin's); the rest are aliases of the plugin's actions, through the
+	// same door as its screens (reviewers in their libraries, the plugin on)
+	reviewService := &reviewops.Service{}
 	if d.URLSigner != nil {
-		reviewHandler.Signer = d.URLSigner
+		reviewService.Signer = d.URLSigner
 	}
+	reviewHandler := &review.Handler{DB: d.DB, Service: reviewService,
+		Door: pluginDoor(d.DB, nil, d.Capabilities, "", nil)}
 	reviewHandler.Components = func(ctx context.Context) ([]map[string]any, error) {
 		v, err := components.NewService(d.DB).List(ctx)
 		if err != nil {

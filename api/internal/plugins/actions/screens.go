@@ -130,6 +130,9 @@ func (d *Door) listScreens(w http.ResponseWriter, r *http.Request) {
 			state = "off"
 		}
 		for _, s := range fp.Trusted.Screens {
+			if s.DB == DBPostgres && d.sqlite() {
+				continue
+			}
 			ok, err := d.sees(r.Context(), p, fp, s)
 			if err != nil {
 				httperror.Write(w, r, httperror.Internal("rights").Wrap(err))
@@ -228,6 +231,10 @@ func (d *Door) screen(w http.ResponseWriter, r *http.Request) {
 		httperror.Write(w, r, problem(http.StatusForbidden, CodeForbidden, "screen "+sid+" needs the "+s.Role+" role"))
 		return
 	}
+	if s.DB == DBPostgres && d.sqlite() {
+		httperror.Write(w, r, problem(http.StatusConflict, CodeNeedsPostgres, "screen "+sid+" needs a Postgres home"))
+		return
+	}
 	ps, err := d.parse(fp, *s)
 	if err != nil {
 		httperror.Write(w, r, httperror.Internal("the screen does not read").Wrap(err))
@@ -238,8 +245,9 @@ func (d *Door) screen(w http.ResponseWriter, r *http.Request) {
 	keys := append([]string{}, ps.screen.Keys...)
 	acts := map[string]ActionView{}
 	called := ps.screen.Actions()
-	// a fix button (Fix everywhere) is the app's own dialog: it calls these two
-	if hasFix(ps.screen) {
+	// a fix button (Fix everywhere) is the app's own dialog: it calls these two (a home
+	// that cannot run them shows no fix button)
+	if hasFix(ps.screen) && d.fixes(fp) {
 		called = append(called, FixPreview, FixStart)
 	}
 	for _, name := range called {
@@ -263,7 +271,7 @@ func (d *Door) screen(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"plugin": fp.ID, "name": pluginName(fp, language), "id": s.ID, "path": s.Path, "role": s.Role, "apps": s.Apps, "version": fp.Version,
-		"state": state, "lang": language, "dir": dir, "document": rawJSON(ps.raw), "strings": words,
+		"state": state, "lang": language, "dir": dir, "document": rawJSON(d.shown(fp, ps.raw)), "strings": words,
 		"actions": acts,
 	})
 }

@@ -865,6 +865,43 @@ owns       = ["correction_rules", "eval_items", "eval_runs", "eval_sets",
   deleted, a flag the vocabulary now knows accepted, the backfill planned and run, and a
   library with its backfill off cancelling its waiting job.
 
+### Its screens and host operations (story 62.08)
+
+The review pages are the plugin's screens now, at the same URLs and with the same keys:
+`queue` (`/review`), `studio` and `studio_video` (`/review/studio`, `/review/studio/:videoId`),
+`eval` (`/review/eval/:setId`), `similar` (`/review/similar`), `rules`, `history`,
+`vocabulary` and `settings` (`/review/settings`, admins only). Their words are in the plugin's
+`i18n/`, in English and Arabic.
+
+- **Host operations.** The review handlers moved to `api/internal/plugins/hostops/review/` as
+  32 host operations (`review.flags`, `review.similar_apply`, `review.rule_create` and the
+  rest), listed in the manifest's `host_ops` and in `shared/plugins/hostops.json`. Each one
+  that writes does it, and its audit row, in one transaction. `review.vocabulary_import`
+  reads an upload (up to 8 MiB) and `review.corrections_export` and
+  `review.vocabulary_export` answer a one-use download.
+- **Who may do what.** A reviewer works in the libraries they may write to. A reviewer's
+  rules are `library` rules of those libraries; `global`, `channel` and `speaker` rules are
+  for admins (a reviewer's list leaves them out, and a write answers
+  `403 plugin_action_library`). Creating an evaluation set and a library's word review
+  settings are for admins.
+- **Fix checked.** The `similar` screen applies a correction to the matches you checked (at
+  most 500) in one transaction, as one batch that U undoes. Saving it as a rule is in the same
+  transaction: if the rule fails, nothing is applied.
+- **Postgres only.** Find Similar searches with Postgres' trigram index, so `similar.search`
+  and `similar.apply` declare `db = "postgres"`. On a SQLite home the `similar` screen is not
+  listed, and the screen and its actions answer `409 plugin_action_needs_postgres`. A screen's
+  Fix everywhere button shows only once the home can run `fix.start`.
+- **The old routes are aliases.** `/api/review/*`, `/api/vocabulary` and
+  `/api/libraries/{id}/word-review` stay for the apps, each one the plugin's action
+  (`Door.Alias` in `api/internal/plugins/actions/alias.go`): the same checks, audit and
+  answer, and `409 plugin_off` while the plugin is off.
+- **What stays in the core.** The video page's word fix (`POST
+  /api/videos/{id}/transcript/words`), its undo (`POST /api/review/edits/{id}/undo`,
+  `POST /api/review/batches/{id}/undo`), a video's edit history, the segment clip and
+  `GET /api/language-packs` work with the plugin off. The screens reach them through thin
+  host operations (`transcript.undo`, `transcript.undo_batch`, `transcript.history`,
+  `transcript.fix_word`, `clip.segment`), so a fix made from a screen is audited too.
+
 ## The repo layout
 
 ```

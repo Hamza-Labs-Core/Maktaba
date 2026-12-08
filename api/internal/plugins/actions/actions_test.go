@@ -409,7 +409,11 @@ func TestRoleMatrixOverEveryFirstPartyAction(t *testing.T) {
 	w := newWorld(t, fps...)
 	w.door.Caps = nil // every plugin on
 	n := 0
-	for _, fp := range fps {
+	for i, fp := range fps {
+		if i > 0 && fp.ID == fps[0].ID {
+			// the test plugin stands in for the review plugin (its own matrix is below)
+			continue
+		}
 		for _, a := range fp.Trusted.Actions {
 			n++
 			for _, as := range []string{"", "viewer", "reviewer", "outside", "admin"} {
@@ -451,6 +455,45 @@ func TestRoleMatrixOverEveryFirstPartyAction(t *testing.T) {
 	}
 	if n < len(fixture(t).Trusted.Actions) {
 		t.Fatalf("only %d actions", n)
+	}
+}
+
+// The review plugin's own actions (story 62.08): each refuses no session, a viewer, and a
+// reviewer for an admin's action, before its op runs.
+func TestRoleMatrixOfTheReviewPlugin(t *testing.T) {
+	embedded, err := firstparty.Plugins()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var review *firstparty.FirstParty
+	for _, fp := range embedded {
+		if fp.ID == pluginID {
+			review = fp
+		}
+	}
+	if review == nil || len(review.Trusted.Actions) < 30 {
+		t.Fatal("the bundle has no review actions")
+	}
+	w := newWorld(t, review)
+	w.door.Caps = nil
+	for _, a := range review.Trusted.Actions {
+		if a.Kind != "host" || a.Op == "" {
+			t.Errorf("%s: not a host op", a.Name)
+		}
+		for _, as := range []string{"", "viewer", "reviewer"} {
+			if as == "reviewer" && a.Role != RoleAdmin {
+				continue
+			}
+			w.now = w.now.Add(time.Minute)
+			got, out, _ := w.do(t, as, http.MethodPost, "/api/plugins/"+pluginID+"/actions/"+a.Name, strings.NewReader(`{}`), "")
+			want := http.StatusForbidden
+			if as == "" {
+				want = http.StatusUnauthorized
+			}
+			if got != want || (as != "" && code(out) != CodeForbidden) {
+				t.Errorf("%s as %q: %d %v", a.Name, as, got, out)
+			}
+		}
 	}
 }
 

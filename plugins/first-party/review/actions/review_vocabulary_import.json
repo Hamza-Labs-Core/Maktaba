@@ -1,0 +1,51 @@
+{
+  "$comment": "the input of the host op review.vocabulary_import (api/internal/plugins/hostops/review)",
+  "additionalProperties": false,
+  "properties": {
+    "form": {
+      "additionalProperties": false,
+      "properties": {
+        "library": {
+          "maxLength": 20000,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "upload_id": {
+          "maxLength": 20000,
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "library": {
+      "maxLength": 20000,
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "scope": {
+      "maxLength": 20000,
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "upload_id": {
+      "maxLength": 20000,
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "type": "object"
+}

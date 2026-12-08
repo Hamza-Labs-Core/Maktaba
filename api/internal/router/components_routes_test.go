@@ -14,6 +14,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/components"
+	"github.com/Hamza-Labs-Core/Maktaba/api/internal/handlers/review"
 	catalog "github.com/Hamza-Labs-Core/Maktaba/shared/components"
 	"github.com/Hamza-Labs-Core/Maktaba/shared/components/store"
 )
@@ -168,5 +169,21 @@ func TestBroadcastAnalyticsRouteIsBroadcastAndAdminOnly(t *testing.T) {
 		if rec.Code != c.want {
 			t.Errorf("broadcasting off, %s: %d %s, want %d", c.who, rec.Code, rec.Body, c.want)
 		}
+	}
+}
+
+// Story 62.08: the routes the core keeps of word review (the video page's fix, undo and
+// history, the segment clip, the language packs) never answer component_off: they work
+// with the review plugin off. Its other routes, the plugin's aliases, are exempt from the
+// middleware too, because the plugin's door answers 409 plugin_off itself.
+func TestReviewsCoreRoutesStayExempt(t *testing.T) {
+	for _, rt := range review.Routes {
+		comp, listed := ComponentOf(rt.Method, rt.Path)
+		if !listed || comp != "" {
+			t.Errorf("%s %s: component %q, listed %v", rt.Method, rt.Path, comp, listed)
+		}
+	}
+	if len(review.Core) != 6 {
+		t.Fatalf("%d core routes", len(review.Core))
 	}
 }
