@@ -37,7 +37,6 @@ import {
 } from "../../components/libdash/useLibraryBoard";
 import { YouTubeSourcesPanel } from "../../components/queue/YouTubeSourcesDialog";
 import { AgeTierControl } from "../../components/parental/AgeTierControl";
-import { WordReviewSettings } from "../review/WordReviewSettings";
 import {
   OfflineActionDialog,
   type OfflineActionTarget,
@@ -334,8 +333,17 @@ function LibraryAdminInner() {
           readOnly={readOnly}
         />
       </Section>
-      {/* Epic 52: the library's word review settings */}
-      <WordReviewSettings libraryId={lib.id} />
+      {/* Epic 52: the library's word review settings, a screen of Review & correct since
+          Epic 62 (story 62.11 retired the embedded form): a link to it, on this library */}
+      <Section
+        id="word-review"
+        title={t("wordReview.settings.title")}
+        desc={t("libpage.wordReview.desc")}
+      >
+        <Link to={`/review/settings?library=${encodeURIComponent(lib.id)}`}>
+          {t("libpage.wordReview.open")}
+        </Link>
+      </Section>
       <ConvertSection
         lib={lib}
         summary={summary}

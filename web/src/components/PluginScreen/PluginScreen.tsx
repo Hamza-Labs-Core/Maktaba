@@ -677,7 +677,7 @@ export function PluginScreen({
 
   // ---- the states before a screen ------------------------------------------------------------
   const pluginName = answer?.name || name || plugin;
-  if (status === "off") return <ScreenOffPage name={pluginName} admin={admin} />;
+  if (status === "off") return <ScreenOffPage name={pluginName} admin={admin} plugin={plugin} />;
   if (status === "missing") return <NotFound />;
   if (status === "forbidden")
     return (

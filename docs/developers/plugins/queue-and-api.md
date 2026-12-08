@@ -223,6 +223,10 @@ your own data, unchecked.
 - **Apps learn** from `GET /api/capabilities`: `plugin_panels: "on"` while the plugin host
   runs. An app reads a missing key as off, so it never asks an older server.
 - The store gives every first version, and every version that adds a panel, a human review.
+- **Screens are first-party only.** A panel is read-only. Interactive pages, with buttons
+  that call actions, are screens, and only Maktaba's own plugins may declare them (`[trusted]`
+  `screen` and `action`, [Maktaba's own plugins](first-party.md)). Your manifest is refused
+  with `plugin_trusted_field` if it has them.
 
 ## Local compute (plugin API 1.1)
 

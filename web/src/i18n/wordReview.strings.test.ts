@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import en from "../../i18n/en.json";
-import ar from "../../i18n/ar.json";
-import { REASONS, SOURCES } from "../../lib/reviewApi";
+import en from "./en.json";
+import ar from "./ar.json";
+import { REASONS, SOURCES } from "../lib/reviewApi";
 
 const PREFIXES = [
   "review.",

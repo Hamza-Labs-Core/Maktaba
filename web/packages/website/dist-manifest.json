@@ -4181,7 +4181,8 @@
       "twitter:image",
       "twitter:title",
       "viewport",
-      "what-it-is"
+      "what-it-is",
+      "where-it-lives"
     ],
     "/ar/index.html": [
       "announce",
@@ -14531,7 +14532,8 @@
       "twitter:image",
       "twitter:title",
       "viewport",
-      "what-it-is"
+      "what-it-is",
+      "where-it-lives"
     ],
     "/index.html": [
       "announce",

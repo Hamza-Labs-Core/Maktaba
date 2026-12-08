@@ -548,7 +548,9 @@ func (h *Admin) apply(w http.ResponseWriter, r *http.Request, ch svc.Change) {
 // removePublished is a Maktaba plugin's removal (story 54.46 §3): its component's want is
 // absent. Its running jobs drain and its queued ones wait, parked with component_off, never
 // dropped; a plugin other components on need is refused with what needs it
-// (component_required_by). The data it wrote stays (the remove route refuses purge).
+// (component_required_by). The data it wrote stays (the remove route refuses purge), and the
+// answer names its data page, where each part is seen and may be deleted on its own (Epic 62
+// story 62.11), as a third-party plugin's removal does.
 func (h *Admin) removePublished(w http.ResponseWriter, r *http.Request, id string) {
 	fp := pl.Published(id)
 	req := svc.Request{Changes: []svc.Change{{ID: fp.Trusted.Component, Want: components.WantAbsent}}}
@@ -559,7 +561,8 @@ func (h *Admin) removePublished(w http.ResponseWriter, r *http.Request, id strin
 		h.fail(w, r, err)
 		return
 	}
-	common.WriteJSON(w, r, http.StatusAccepted, map[string]any{"id": id, "want": components.WantAbsent, "queued_jobs_parked": parked})
+	common.WriteJSON(w, r, http.StatusAccepted, map[string]any{"id": id, "want": components.WantAbsent,
+		"queued_jobs_parked": parked, "data_page": inventory.DataPage(id)})
 }
 
 // installFromRelease installs a Maktaba plugin again from this release (story 54.46 §2): its

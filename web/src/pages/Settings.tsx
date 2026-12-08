@@ -28,6 +28,7 @@ import { useI18n } from "../lib/i18n";
 import { ModelsSection } from "./Settings/ModelsSection";
 import { RulesSection } from "./Settings/RulesSection";
 import { ComponentsSection } from "./Settings/ComponentsSection";
+import { LanguagePacks } from "./Settings/LanguagePacks";
 import { PluginsSection } from "./Settings/PluginsSection";
 import { AppUpdateSettings } from "./Settings/AppUpdateSettings";
 import { AboutPanel } from "./Settings/AboutPanel";
@@ -101,6 +102,7 @@ export function Settings() {
         <Route path="models" element={<ModelsSection />} />
         <Route path="rules" element={<RulesSection />} />
         <Route path="components" element={<ComponentsSection />} />
+        <Route path="components/languages" element={<LanguagePacks />} />
         <Route path="plugins/*" element={<PluginsSection />} />
         <Route path="advanced" element={<AdvancedTab />} />
         <Route path="storage" element={<StorageSettings />} />

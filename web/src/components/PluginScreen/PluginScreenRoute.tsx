@@ -58,7 +58,11 @@ export function PluginScreenOrNotFound() {
   if (!found) return <NotFound />;
   if (found.entry.state !== "on")
     return user?.is_admin ? (
-      <ScreenOffPage name={found.entry.name || found.entry.plugin} admin />
+      <ScreenOffPage
+        name={found.entry.name || found.entry.plugin}
+        admin
+        plugin={found.entry.plugin}
+      />
     ) : (
       <NotFound />
     );

@@ -15,6 +15,7 @@ import (
 
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/components"
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/handlers/review"
+	"github.com/Hamza-Labs-Core/Maktaba/api/internal/plugins/actions"
 	catalog "github.com/Hamza-Labs-Core/Maktaba/shared/components"
 	"github.com/Hamza-Labs-Core/Maktaba/shared/components/store"
 )
@@ -174,16 +175,72 @@ func TestBroadcastAnalyticsRouteIsBroadcastAndAdminOnly(t *testing.T) {
 
 // Story 62.08: the routes the core keeps of word review (the video page's fix, undo and
 // history, the segment clip, the language packs) never answer component_off: they work
-// with the review plugin off. Its other routes, the plugin's aliases, are exempt from the
-// middleware too, because the plugin's door answers 409 plugin_off itself.
+// with the review plugin off. Story 62.11: the exemption is only theirs. The plugin's
+// aliases are listed as the plugin's (its door answers 409 plugin_off itself), and a new
+// /api/review/ route is in neither list until it is put in one.
 func TestReviewsCoreRoutesStayExempt(t *testing.T) {
+	if len(review.Core) != 6 {
+		t.Fatalf("%d core routes", len(review.Core))
+	}
+	core := map[string]bool{}
+	for _, c := range review.Core {
+		core[c.Method+" "+c.Path] = true
+	}
+	aliases := 0
 	for _, rt := range review.Routes {
 		comp, listed := ComponentOf(rt.Method, rt.Path)
 		if !listed || comp != "" {
 			t.Errorf("%s %s: component %q, listed %v", rt.Method, rt.Path, comp, listed)
 		}
+		want := "tv.maktaba.review"
+		if core[rt.Method+" "+rt.Path] {
+			want = ""
+		} else {
+			aliases++
+		}
+		if got := PluginOf(rt.Method, rt.Path); got != want {
+			t.Errorf("%s %s: plugin %q, want %q", rt.Method, rt.Path, got, want)
+		}
 	}
-	if len(review.Core) != 6 {
-		t.Fatalf("%d core routes", len(review.Core))
+	if aliases < 25 || len(PluginRoutes) != aliases {
+		t.Fatalf("%d aliases, %d plugin routes", aliases, len(PluginRoutes))
+	}
+	for _, rt := range [][2]string{{"GET", "/api/review/something-new"}, {"POST", "/api/vocabulary/x/y"}} {
+		if _, listed := ComponentOf(rt[0], rt[1]); listed {
+			t.Errorf("%s %s is listed: the review exemption is not narrowed", rt[0], rt[1])
+		}
+	}
+}
+
+// Story 62.11: with the review plugin off or removed, behind the component_off middleware,
+// every alias answers 409 plugin_off (never component_off) and no core route answers a 409
+// at all: a viewer gets the core route's own 403, as with the plugin on.
+func TestReviewOffPluginRoutesAnswerPluginOff(t *testing.T) {
+	for _, want := range []string{catalog.WantInstalled, catalog.WantAbsent} {
+		caps := components.NewCapabilities(components.CapabilitiesOptions{})
+		caps.Apply(map[string]store.Desired{"review.words": {ID: "review.words", Want: want, Generation: 2}}, 9)
+		r := chi.NewRouter()
+		r.Use(ComponentOff(caps))
+		(&review.Handler{Door: &actions.Door{Caps: caps}}).Mount(r)
+		fill := strings.NewReplacer("{id}", "22222222-2222-4222-8222-222222222222",
+			"{itemId}", "22222222-2222-4222-8222-222222222222", "{seq}", "0")
+		for _, rt := range review.Routes {
+			plugin := PluginOf(rt.Method, rt.Path) != ""
+			who := adminP()
+			if !plugin {
+				who = viewerP()
+			}
+			rec := httptest.NewRecorder()
+			r.ServeHTTP(rec, as(httptest.NewRequest(rt.Method, fill.Replace(rt.Path), strings.NewReader(`{}`)), who))
+			var b map[string]any
+			_ = json.Unmarshal(rec.Body.Bytes(), &b)
+			switch {
+			case plugin && (rec.Code != http.StatusConflict || b["code"] != actions.CodeOff ||
+				b["reason"] != "component_off:review.words"):
+				t.Errorf("%s: %s %s: %d %v, want 409 plugin_off", want, rt.Method, rt.Path, rec.Code, b)
+			case !plugin && rec.Code != http.StatusForbidden:
+				t.Errorf("%s: core %s %s: %d %v, want its own 403", want, rt.Method, rt.Path, rec.Code, b)
+			}
+		}
 	}
 }

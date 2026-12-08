@@ -17,8 +17,10 @@ import (
 
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/auth/principal"
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/components"
+	"github.com/Hamza-Labs-Core/Maktaba/api/internal/handlers/review"
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/httperror"
 	mw "github.com/Hamza-Labs-Core/Maktaba/api/internal/middleware"
+	rops "github.com/Hamza-Labs-Core/Maktaba/api/internal/plugins/hostops/review"
 )
 
 // componentRule maps routes to a component: Exact is "METHOD /pattern", Prefix every
@@ -30,6 +32,10 @@ type componentRule struct {
 	Prefix    string
 	Component string
 	Admin     bool
+	// Plugin marks a route a first-party plugin's actions answer (Epic 62 story 62.11):
+	// the plugin's door answers 409 plugin_off itself, naming the plugin's component, after
+	// its sign-in and role checks, so the middleware passes it as it passes a core route.
+	Plugin string
 }
 
 type componentTable []componentRule
@@ -96,11 +102,14 @@ var CoreRoutes = componentTable{
 	// /api/tv/changes, rollback, slots and releases answer component_off themselves,
 	// after their admin check (middleware.RequireComponent, story 51.05).
 	{Prefix: "/api/channels"}, {Prefix: "/api/filler/"}, {Prefix: "/api/tv/"}, {Prefix: "/api/extensions"},
-	// Epic 52: word review never answers component_off: fixes are the API's own edits and
-	// work while review.words is off; the pages read its phase from /api/components. Since
-	// story 62.08 /api/review/* and /api/vocabulary are aliases of the review plugin's
-	// actions, which answer 409 plugin_off themselves; /api/language-packs stays core.
-	{Prefix: "/api/review/"}, {Prefix: "/api/vocabulary"}, {Prefix: "/api/language-packs"},
+	// Epic 52 and 62: of word review only the routes the core keeps (story 62.08) never
+	// answer component_off: a transcript edit's undo and a batch's (the video page's fix;
+	// its other routes are under /api/videos) and the language packs. Every other
+	// /api/review/*, /api/vocabulary and /api/libraries/{id}/word-review route is the review
+	// plugin's (PluginRoutes), and a new one is in neither list until it is put in one
+	// (story 62.11 narrowed the /api/review/ exemption to these).
+	{Exact: "POST /api/review/edits/{id}/undo"}, {Exact: "POST /api/review/batches/{id}/undo"},
+	{Exact: "GET /api/language-packs"},
 	// Epic 61: custom ML models and eval runs stay reachable regardless of component toggles
 	{Prefix: "/api/ml/"},
 	// Epic 54: the plugins' admin routes switch the components themselves; Epic 62 story
@@ -109,6 +118,32 @@ var CoreRoutes = componentTable{
 	{Prefix: "/api/plugins"}, {Prefix: "/api/plugin-screens"},
 	// Epic 57: the parental controls are never switched off with a component
 	{Prefix: "/api/parental/"},
+}
+
+// PluginRoutes are the old routes of a first-party plugin's actions (Epic 62 story 62.08's
+// aliases of the review plugin, for the Remote apps): with the plugin off or removed they
+// answer 409 plugin_off from the plugin's door (actions.Door.Alias), never component_off.
+var PluginRoutes = reviewAliases()
+
+// reviewAliases are the review plugin's aliases: every word review route but the core's.
+func reviewAliases() componentTable {
+	core := map[string]bool{}
+	for _, c := range review.Core {
+		core[c.Method+" "+c.Path] = true
+	}
+	var out componentTable
+	for _, rt := range review.Routes {
+		if key := rt.Method + " " + rt.Path; !core[key] {
+			out = append(out, componentRule{Exact: key, Plugin: rops.PluginID})
+		}
+	}
+	return out
+}
+
+// PluginOf is the first-party plugin whose door answers a route ("" for any other route).
+func PluginOf(method, pattern string) string {
+	r, _ := ruleOf(method, pattern)
+	return r.Plugin
 }
 
 func (r componentRule) matches(method, pattern string) bool {
@@ -127,7 +162,7 @@ func ComponentOf(method, pattern string) (string, bool) {
 
 // ruleOf is the rule that names a route (exact rules first) and whether there is one.
 func ruleOf(method, pattern string) (componentRule, bool) {
-	for _, t := range []componentTable{ComponentRoutes, CoreRoutes} {
+	for _, t := range []componentTable{ComponentRoutes, PluginRoutes, CoreRoutes} {
 		for _, r := range t {
 			if r.Exact != "" && r.matches(method, pattern) {
 				return r, true

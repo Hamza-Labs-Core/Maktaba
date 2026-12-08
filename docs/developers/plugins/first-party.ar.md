@@ -113,7 +113,7 @@ entry      = "maktaba_fp_classify.stages.promo_links:IMPL"
 [trusted]
 owns     = ["word_flags"]                       # الجداول التي تغطيها فئات بياناتها
 host_ops = []                                   # عمليات المضيف التي يجوز لإجراءاتها استدعاؤها
-catchup  = { word_check = "review.fix_catchup_libraries" }  # قراءة لكل مرحلة تلحق بها
+catchup  = { review_fix = "review.fix_catchup_libraries" }  # قراءة لكل مرحلة تلحق بها
 
 [[trusted.screen]]
 id   = "queue"
@@ -922,6 +922,41 @@ owns       = ["correction_rules", "eval_items", "eval_runs", "eval_sets",
   مكتبة، وقاعدة المتحدث عملية على مقاطع ذلك المتحدث؛ وكلتاهما للمسؤول. وتجيب قاعدة القناة
   بـ`422`.
 - **لـPostgres فقط.** تعلن الإجراءات الثلاثة `db = "postgres"`، مثل سائر إجراءات عمليات التصحيح.
+
+### الإيقاف والإزالة والتثبيت من جديد (القصة 62.11)
+
+إيقاف «المراجعة والتصحيح» (`POST /api/plugins/tv.maktaba.review/disable`) أو إزالتها
+(`DELETE /api/plugins/tv.maktaba.review`، أي رغبة مكوّنها `absent`) يخفيها ويوقف عملها مؤقتًا. ولا
+يحذف أيّ صف أو ملف، ولا يشغّل أيّ ترحيل.
+
+- **الشاشات والإجراءات.** يعرض `GET /api/plugin-screens` شاشاتها للمسؤول بـ`state: "off"` ولا
+  يعرضها لغيره، فيختفي مدخلها في الإدارة. وتجيب إجراءاتها والمسارات القديمة `/api/review/*`
+  و`/api/vocabulary` و`/api/libraries/{id}/word-review` بـ`409 plugin_off` من باب الإضافة. ويعدّ
+  الموجّه هذه المسارات مسارات الإضافة (`PluginRoutes` في `api/internal/router/components_routes.go`).
+  ولا يشمل استثناء `component_off` إلا مسارات النواة: التراجع عن تعديل وعن دفعة، ومسارات المقطع،
+  و`GET /api/language-packs`. وأيّ مسار جديد تحت `/api/review/` ليس في أيّ القائمتين حتى يضعه
+  أحد في إحداهما.
+- **المهام.** تبقى مهام `word_check` و`review_fix` معلّقة بـ`component_off:review.words`، وتتوقف
+  المهمة الجارية مؤقتًا مع نقطة استئنافها. ويتوقف تطبيق القواعد في حفظ التفريغ (القصة 62.10).
+- **ما يبقى عاملًا.** تصحيح الكلمة في صفحة المقطع، والتراجع عنه، وسجله. وانتقلت حزم اللغات إلى
+  الإعدادات ← المكوّنات (`/settings/components/languages`)، و`/review/languages` يقود إليها.
+  ويسمّي جواب الإزالة صفحة البيانات (`/settings/plugins/tv.maktaba.review/data`) التي تعرض كل فئة
+  وتبقى متاحة بعد الإزالة.
+- **التثبيت من جديد.** `POST /api/plugins/tv.maktaba.review/install` مع `{"enable": true}` يشغّل
+  المكوّن. ويضع قائد المكوّنات `component_catchup` في الطابور كلما انفتح `review.words` من جديد،
+  أيًّا كان ما فتحه: مفتاحه، أو رفع الإيقاف، أو عودة `runtime.lang`. وليس لـ`review_fix` حافة في
+  المخطط، فالإدراج الذي جرى وهي متوقفة لم يصنع مهمة (`skipped_component_off`). وبعد المرور على
+  الحواف يشغّل اللحاق عبارة `catchup` الخاصة بالمرحلة، `review.fix_catchup_libraries`. يقرأ
+  العبارة من حزمة الإصدار ويشغّلها بدور `maktaba_fp_review`، أو بصفة العامل حين لا يحق للجهاز
+  اتخاذ ذلك الدور، كما تفعل المرحلة التي تعمل داخل العملية. ويُدرج `review_fix` لكل مكتبة فيها عملية
+  بحالة `queued` أو `running` أو `undo_queued` أو `undoing`. والمكتبة التي بقيت مهمتها تندمج معها.
+  وتستأنف العمليات من مؤشرها.
+- **الصفحات القديمة.** حُذفت صفحات المراجعة المكتوبة يدويًا. وتبقى `/review` و`/review/studio`
+  و`/review/studio/:videoId` و`/review/eval/:setId` و`/review/similar` و`/review/rules`
+  و`/review/history` و`/review/vocabulary` مسارات في النواة تفتح شاشة الإضافة. وحين تكون الإضافة
+  متوقفة يُقال للمسؤول إنها متوقفة ويُعطى صفحة البيانات، ويرى غيره صفحة 404. ويُبقيها
+  `screen-routes.json` في `replaces_core`، فتظل الإشارات المرجعية القديمة تعمل. وتربط صفحة المكتبة
+  بـ`/review/settings?library=<id>`.
 
 ## تنظيم المستودع
 
