@@ -164,7 +164,7 @@ async def test_a_component_with_no_catchup_key_is_caught_up_as_before(
         return real(stage)
 
     monkeypatch.setattr(component_catchup, "catchup_statement", spy)
-    got = await catch_up(db, STAGES, {"media.thumbnails": None})  # type: ignore[arg-type]
+    got = await catch_up(db, STAGES, {"media.thumbnails": None})
     assert got["media.thumbnails"] == {"queued": 0, "coalesced": 0, "upstream": 0, "skipped": 0}
     assert asked, "the catch-up asks each stage for its statement"
     assert all(catchup_statement(s) is None for s in asked)

@@ -93,14 +93,14 @@ def test_review_fix_names_its_statement_and_a_core_stage_none() -> None:
 async def test_each_library_with_an_unfinished_run_is_queued_once(db: Database) -> None:
     await sync_graph(db, GRAPH, gates={})
     libs = await _libraries(db)
-    got = await catch_up(db, STAGES, {REVIEW: None})  # type: ignore[arg-type]
+    got = await catch_up(db, STAGES, {REVIEW: None})
     jobs = await _fix_jobs(db)
     want = {libs[s] for s in ("queued", "running", "undo_queued", "undoing")}
     assert set(jobs) == want
     assert all(n == 1 for n in jobs.values())
     assert got[REVIEW]["queued"] == 4
     # a second catch-up adds nothing: the jobs are live, so the enqueue coalesces
-    again = await catch_up(db, STAGES, {REVIEW: None})  # type: ignore[arg-type]
+    again = await catch_up(db, STAGES, {REVIEW: None})
     assert await _fix_jobs(db) == jobs
     assert again[REVIEW]["queued"] == 0 and again[REVIEW]["coalesced"] == 4
 
@@ -112,7 +112,7 @@ async def test_a_library_whose_pending_job_survived_gets_no_second_job(db: Datab
     await _run(db, lib, "queued")
     kept = await enqueue_job(db, subject_kind="library", subject_id=lib, stage="review_fix")
     assert kept.outcome == "inserted"
-    got = await catch_up(db, STAGES, {REVIEW: None})  # type: ignore[arg-type]
+    got = await catch_up(db, STAGES, {REVIEW: None})
     assert await _fix_jobs(db) == {lib: 1}
     assert got[REVIEW]["queued"] == 0 and got[REVIEW]["coalesced"] == 1
     state = await db.fetchval("SELECT state FROM processing_jobs WHERE id = $1", kept.job_id)
@@ -125,7 +125,7 @@ async def test_a_stage_off_again_stops_the_statement_catchup(db: Database) -> No
     lib = str(await make_library(db))
     await _run(db, lib, "queued")
     await set_stage(db, "review_fix", False, "component_off")
-    got = await catch_up(db, STAGES, {REVIEW: None})  # type: ignore[arg-type]
+    got = await catch_up(db, STAGES, {REVIEW: None})
     assert got[REVIEW]["skipped"] == 1
     assert await _fix_jobs(db) == {}
 
@@ -196,7 +196,7 @@ async def test_opened_again_however_queues_the_libraries_runs(db: Database, how:
         loads(row["payload"]) if isinstance(row["payload"], str) else row["payload"]
     )
     assert REVIEW in entries
-    got = await catch_up(db, STAGES, entries)  # type: ignore[arg-type]
+    got = await catch_up(db, STAGES, entries)
     assert got[REVIEW]["queued"] == 1
     assert await _fix_jobs(db) == {lib: 1}
     if how == "hold":
