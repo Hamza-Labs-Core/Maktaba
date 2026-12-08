@@ -15,6 +15,10 @@ that already fed S (an S job with ``triggered_by`` it) is passed over, and the e
 "already queued" rule coalesces the rest, so a second catch-up adds nothing. An edge that
 answers ``skipped_component_off`` (the component went off again) ends that component's
 walk: the next enable starts a new catch-up.
+
+When ``review.words`` is among them (Epic 62 story 62.10), the transcripts committed while
+review was off carry ``rules_skipped`` marks: those no enabled automatic correction rule
+covers are cleared, in batches, since no catch-up run would ever clear them.
 """
 
 from __future__ import annotations
@@ -32,7 +36,7 @@ from ..propagate import SKIPPED_COMPONENT_OFF, enqueue_dependents
 from ..sql import parse_ts, to_ts
 from .registry import StageImpl
 
-__all__ = ["BATCH", "IMPL", "PRIORITY", "catch_up", "entries_of"]
+__all__ = ["BATCH", "IMPL", "PRIORITY", "catch_up", "clear_review_marks", "entries_of"]
 
 BATCH = 500
 #: bulk work: behind new media (100) and a library conversion (150)
@@ -171,11 +175,29 @@ async def catch_up(
     return out
 
 
+async def clear_review_marks(db: Any, entries: Mapping[str, datetime | None]) -> int | None:
+    """Review on again (Epic 62 story 62.10): the transcripts committed while it was off are
+    marked ``rules_skipped``; those no enabled automatic rule covers are cleared now, in
+    batches, so no mark waits for a catch-up that will never come. None when ``review.words``
+    is not among ``entries``."""
+    from ...components.stages import REVIEW_COMPONENT
+    from ...transcript.rules import clear_uncovered_marks
+
+    if REVIEW_COMPONENT not in entries:
+        return None
+    return await clear_uncovered_marks(db)
+
+
 async def run(db: Any, job: Job, ctx: StageContext) -> StageResult:
-    out = await catch_up(db, ctx.graph, entries_of(job.payload), job=job, ctx=ctx)
+    entries = entries_of(job.payload)
+    out = await catch_up(db, ctx.graph, entries, job=job, ctx=ctx)
+    summary: dict[str, Any] = {"components": out}
+    cleared = await clear_review_marks(db, entries)
+    if cleared is not None:
+        summary["rules_skipped_cleared"] = cleared
     return StageResult(
         output_hash=canonical_hash(["component_catchup", job.id, out]),
-        summary={"components": out},
+        summary=summary,
     )
 
 

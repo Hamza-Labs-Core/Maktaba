@@ -944,6 +944,17 @@ async def _relayed_cancel_backfill(db: Any, ctx: Any, a: dict[str, Any]) -> int:
     return await cancel_backfill(db, UUID(lib))
 
 
+def _review_frame(stage: str, ctx: Any) -> dict[str, Any]:
+    """``review_on`` for a stage whose commit applies the correction rules (Epic 62 story
+    62.10): the worker read it from the home's ``components`` row (``engine/run.py``); the
+    runner has only its job's frame."""
+    from ..components.stages import REVIEW_GATED_STAGES
+
+    if stage not in REVIEW_GATED_STAGES:
+        return {}
+    return {"review_on": bool(getattr(ctx, "review_on", True))}
+
+
 def _path_map_frame(pm: Any) -> dict[str, Any]:
     """The worker's path map for the runner: its entries, and on a resolver the shares
     and character maps too, so the runner maps a converted path (``smb://nas/Movies/...``)
@@ -1142,6 +1153,8 @@ async def run_native(db: Any, job: Any, ctx: Any, *, connect: Any = None) -> Sta
                     # story 54.35: the extensions' settings without secrets or a service's
                     # address, and which way the job's service calls go
                     **_service_frame(stage, ctx),
+                    # story 62.10: the home's review state, for the commit's correction rules
+                    **_review_frame(stage, ctx),
                     **_path_map_frame(getattr(ctx, "path_map", None)),
                 },
             )

@@ -538,6 +538,40 @@ describe("the rules screen (Rules.test.tsx, ported)", () => {
     );
   });
 
+  it("applies a rule to existing transcripts after asking (story 62.10)", async () => {
+    const home = show("rules", "/review/rules", (name) => {
+      if (name === "rules.list")
+        return ok({
+          items: [
+            {
+              id: "r1",
+              scope: "library",
+              scope_id: LIB,
+              language: "ar",
+              wrong: "البخارى",
+              right_text: "البخاري",
+              match_mode: "exact",
+              action: "auto_apply",
+              enabled: true,
+              hits: 4,
+            },
+          ],
+        });
+      if (name === "rules.apply_existing")
+        return ok({ group_id: "g1", runs: [] }, { group_id: "g1" });
+      return undefined;
+    });
+    expect(await screen.findByText("البخارى")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Apply to existing transcripts" }));
+    expect(await screen.findByText(WORDS.en["confirm.rule_apply"]!)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Yes, go ahead" }));
+    await waitFor(() =>
+      expect(home.actions().find((a) => a.name === "rules.apply_existing")?.args).toEqual({
+        id: "r1",
+      })
+    );
+  });
+
   it("answers 403 when a reviewer's rule is not their library's", async () => {
     show("rules", "/review/rules", (name) => {
       if (name === "rules.list") return ok({ items: [] });
@@ -630,6 +664,41 @@ describe("the runs screen (story 62.09)", () => {
       await waitFor(() => expect(reads).toBe(before + 1), { timeout: 3000 });
       // done: no longer followed
       await waitFor(() => expect(jobs.listeners.length).toBe(0));
+    }
+  );
+
+  it.each(["en", "ar"] as const)(
+    "in %s, offers the rules catch-up per library and starts it after asking (story 62.10)",
+    async (lang) => {
+      const home = show(
+        "runs",
+        "/review/runs",
+        (name) => {
+          if (name === "runs.list") return ok({ items: [], next_cursor: null });
+          if (name === "rules.catchup_offer")
+            return ok({ items: [{ library_id: LIB, library: "Lessons", marked: 30 }] });
+          if (name === "rules.catchup")
+            return ok({ group_id: "g1", runs: [], rule_ids: [] }, { group_id: "g1" });
+          return undefined;
+        },
+        { lang }
+      );
+      const words = WORDS[lang];
+      expect(await screen.findByText(words["notice.rules_catchup"]!)).toBeInTheDocument();
+      const row = within(
+        (await screen.findAllByText("Lessons")).find((e) => e.closest("tr"))!.closest("tr")!
+      );
+      expect(row.getByText("30")).toBeInTheDocument();
+      fireEvent.click(row.getByRole("button", { name: words["action.rules_catchup"]! }));
+      expect(await screen.findByText(words["confirm.rules_catchup"]!)).toBeInTheDocument();
+      fireEvent.click(
+        screen.getByRole("button", { name: lang === "ar" ? /نعم/ : "Yes, go ahead" })
+      );
+      await waitFor(() =>
+        expect(home.actions().find((a) => a.name === "rules.catchup")?.args).toEqual({
+          library: LIB,
+        })
+      );
     }
   );
 

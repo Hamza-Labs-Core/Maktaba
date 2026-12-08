@@ -203,7 +203,7 @@ async def test_apply_rules_exact_auto_apply_downgrades_folded_and_preserves_punc
 
 @pytest.mark.integration
 @pytest.mark.asyncio
-async def test_commit_transcript_applies_rules_queues_followups_and_no_double_apply_on_retranscribe(
+async def test_commit_transcript_applies_rules_and_no_double_apply_on_retranscribe(
     db: Database,
 ) -> None:
     w = await make_show(db, episodes=1, loose=0)
@@ -255,16 +255,15 @@ async def test_commit_transcript_applies_rules_queues_followups_and_no_double_ap
     assert edit1["before"] == "البخارى" and edit1["after"] == "البخاري"
     assert int(await db.fetchval("SELECT hits FROM correction_rules WHERE id = $1", rule_id)) == 1
 
-    # Follow-up jobs (subtitle_gen + index with seqs=[0]) were queued just like Go's followUps.
+    # The commit queues no follow-up job itself: it is a stage's (transcribe, second_listen),
+    # whose graph edges queue subtitle_gen and index, in-process as in the runner (story 62.10's
+    # parity proof with rules on).
     jobs = await db.fetch(
         "SELECT stage, payload FROM processing_jobs"
         " WHERE subject_id = $1 AND stage IN ('subtitle_gen', 'index')",
         str(vid),
     )
-    stages = {r["stage"] for r in jobs}
-    assert stages == {"subtitle_gen", "index"}
-    idx_job = next(r for r in jobs if r["stage"] == "index")
-    assert '"seqs"' in str(idx_job["payload"]) and "0" in str(idx_job["payload"])
+    assert jobs == []
 
     # Re-transcribe the same video: carry_over re-applies the edit (carrying batch_id + batch_seq)
     # and apply_rules skips the already-edited span so hits stays 1 with no duplicate edit.

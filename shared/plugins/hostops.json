@@ -107,6 +107,11 @@
       "runner": false
     },
     {
+      "name": "review.rule_apply",
+      "writes": true,
+      "runner": false
+    },
+    {
       "name": "review.rule_create",
       "writes": true,
       "runner": false
@@ -119,6 +124,16 @@
     {
       "name": "review.rule_update",
       "writes": true,
+      "runner": false
+    },
+    {
+      "name": "review.rules_catchup",
+      "writes": true,
+      "runner": false
+    },
+    {
+      "name": "review.rules_catchup_offer",
+      "writes": false,
       "runner": false
     },
     {

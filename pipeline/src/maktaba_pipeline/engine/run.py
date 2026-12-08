@@ -158,6 +158,7 @@ async def _execute(
             kind="claimed",
             message=f"started by {job.claimed_by or 'worker'}",
         )
+        await _review_gate(db, stage.name, ctx)
         result: StageResult = await impl.run(db, job, ctx)
         for level, message, data in result.log:
             await ctx.log(level, message, data)
@@ -259,6 +260,16 @@ async def _execute(
             "failed",
             outcome=job_events.failure(type(exc).__name__, str(exc), retryable=True),
         )
+
+
+async def _review_gate(db: Any, stage: str, ctx: StageContext) -> None:
+    """The home's review state for a stage whose commit applies the correction rules (Epic 62
+    story 62.10): read here, by the worker, and carried in the job's frame to the plugin
+    runner (only the frame reaches it, no process-wide state)."""
+    from ..components.stages import REVIEW_GATED_STAGES, review_on
+
+    if stage in REVIEW_GATED_STAGES:
+        ctx.review_on = await review_on(db)
 
 
 async def _write_refused(db: Any, job: Job, path: str, *, expected: bool) -> None:

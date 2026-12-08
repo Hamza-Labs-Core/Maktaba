@@ -74,7 +74,8 @@ const (
 )
 
 // fixSizes are the sizes the ops use (tests make them small).
-var fixSizes = struct{ list, page, undo, preview int }{FixListBatch, FixPageVideos, FixUndoPage, FixPreviewVideos}
+var fixSizes = struct{ list, page, undo, preview, marks int }{FixListBatch, FixPageVideos, FixUndoPage,
+	FixPreviewVideos, MarkBatch}
 
 // The states of a run.
 const (
@@ -518,10 +519,7 @@ func (s *Service) FixStart(ctx context.Context, c *hostops.Caller, in *FixStartI
 		}
 		source = u.String()
 	}
-	creator := uuid.Nil.String()
-	if u, err := uuid.Parse(c.UserID); err == nil {
-		creator = u.String()
-	}
+	creator := creatorOf(c)
 	group := uuid.NewString()
 	rules := map[string]string{} // library ("" for the global rule) -> rule id
 	if future {
@@ -556,20 +554,10 @@ func (s *Service) FixStart(ctx context.Context, c *hostops.Caller, in *FixStartI
 		if scope == "global" {
 			rule = rules[""]
 		}
-		id := uuid.NewString()
-		if _, err := c.Tx.ExecContext(ctx, `INSERT INTO review_fix_runs
-			(id, group_id, library_id, language, before_text, after_text, match_mode, source_edit, rule_id,
-			 batch_id, state, created_by)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'queued', $11)`,
-			id, group, l, in.Language, in.Before, in.After, in.MatchMode, source, nullable(rule),
-			uuid.NewString(), creator); err != nil {
+		id, err := queueRun(ctx, c.Tx, runSpec{group: group, library: l, words: &in.FixWords, source: source,
+			rule: rule, creator: creator})
+		if err != nil {
 			return nil, nil, err
-		}
-		// in the same transaction: a drainer that is finishing gets rerun_requested, and the
-		// engine runs one follow-up job when it ends (no lost wake-up, no schedule)
-		if _, err := queues.Enqueue(ctx, c.Tx, queues.EnqueueParams{SubjectKind: "library", SubjectID: l, Stage: FixStage,
-			Reason: queues.ReasonFor(ctx, "fix_run", map[string]any{"group_id": group})}); err != nil {
-			return nil, nil, fmt.Errorf("enqueue %s: %w", FixStage, err)
 		}
 		runs = append(runs, FixRunRef{ID: id, LibraryID: l, State: RunQueued})
 		runIDs = append(runIDs, id)
@@ -590,6 +578,50 @@ func (s *Service) FixStart(ctx context.Context, c *hostops.Caller, in *FixStartI
 		res["rule_action"] = ruleAction(in.MatchMode)
 	}
 	return res, map[string]any{"group_id": group}, nil
+}
+
+// creatorOf is who starts a run: the caller, or no one (uuid.Nil) when not a user.
+func creatorOf(c *hostops.Caller) string {
+	if u, err := uuid.Parse(c.UserID); err == nil {
+		return u.String()
+	}
+	return uuid.Nil.String()
+}
+
+// runSpec is one run to queue.
+type runSpec struct {
+	group, library string
+	words          *FixWords
+	source         any
+	// rule is the rule a start's "also fix future transcripts" made, or the rule a catch-up
+	// run applies (story 62.10); empty for none
+	rule string
+	// onlySkipped: a catch-up run (story 62.10), over the transcripts marked rules_skipped
+	onlySkipped bool
+	// scope and scopeID are the rule's scope a run's listing keeps to (a catch-up run's, or
+	// a speaker rule's "Apply to existing transcripts")
+	scope, scopeID string
+	creator        string
+}
+
+// queueRun inserts a queued run and enqueues the stage review_fix for its library, in the
+// caller's transaction: a drainer that is finishing gets rerun_requested, and the engine runs
+// one follow-up job when it ends (no lost wake-up, no schedule).
+func queueRun(ctx context.Context, tx *sql.Tx, s runSpec) (string, error) {
+	id := uuid.NewString()
+	if _, err := tx.ExecContext(ctx, `INSERT INTO review_fix_runs
+		(id, group_id, library_id, language, before_text, after_text, match_mode, source_edit, rule_id,
+		 only_rules_skipped, rule_scope, rule_scope_id, batch_id, state, created_by)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, 'queued', $14)`,
+		id, s.group, s.library, s.words.Language, s.words.Before, s.words.After, s.words.MatchMode, s.source,
+		nullable(s.rule), s.onlySkipped, nullable(s.scope), nullable(s.scopeID), uuid.NewString(), s.creator); err != nil {
+		return "", err
+	}
+	if _, err := queues.Enqueue(ctx, tx, queues.EnqueueParams{SubjectKind: "library", SubjectID: s.library, Stage: FixStage,
+		Reason: queues.ReasonFor(ctx, "fix_run", map[string]any{"group_id": s.group})}); err != nil {
+		return "", fmt.Errorf("enqueue %s: %w", FixStage, err)
+	}
+	return id, nil
 }
 
 // saveRule writes a correction rule (one for the scope, owner, language, words and mode: the
@@ -638,6 +670,8 @@ func fixRunLibraries(ctx context.Context, db *sql.DB, in *FixRunIn) ([]uuid.UUID
 
 type lockedRun struct {
 	id, library, state, rule string
+	// catchUp: a catch-up run (story 62.10), whose rule it applied but did not make
+	catchUp bool
 }
 
 // lockRuns locks the runs named, oldest first.
@@ -645,7 +679,8 @@ func lockRuns(ctx context.Context, c *hostops.Caller, in *FixRunIn) ([]lockedRun
 	if err := in.check(); err != nil {
 		return nil, err
 	}
-	rows, err := c.Tx.QueryContext(ctx, `SELECT id::text, library_id::text, state, COALESCE(rule_id::text, '')
+	rows, err := c.Tx.QueryContext(ctx, `SELECT id::text, library_id::text, state, COALESCE(rule_id::text, ''),
+		only_rules_skipped
 		FROM review_fix_runs WHERE ($1 <> '' AND id::text = $1) OR ($2 <> '' AND group_id::text = $2)
 		ORDER BY created_at, id FOR UPDATE`, in.RunID, in.GroupID)
 	if err != nil {
@@ -655,7 +690,7 @@ func lockRuns(ctx context.Context, c *hostops.Caller, in *FixRunIn) ([]lockedRun
 	var out []lockedRun
 	for rows.Next() {
 		var r lockedRun
-		if err := rows.Scan(&r.id, &r.library, &r.state, &r.rule); err != nil {
+		if err := rows.Scan(&r.id, &r.library, &r.state, &r.rule, &r.catchUp); err != nil {
 			return nil, err
 		}
 		if !mayTouch(c, r.library) {
@@ -692,7 +727,7 @@ func enqueueFix(ctx context.Context, tx *sql.Tx, lib, why string) error {
 // FixUndo is review.fix_undo: a finished run (done, failed or cancelled) is undone by the
 // stage, a waiting one is simply cancelled, a running one is undone after its page (the
 // page holds the run's row; the stage then takes it as undo_queued). The rule it made is
-// disabled at once.
+// disabled at once (not a catch-up run's: it applied a rule a person made, story 62.10).
 func (s *Service) FixUndo(ctx context.Context, c *hostops.Caller, in *FixRunIn) (any, any, error) {
 	runs, err := lockRuns(ctx, c, in)
 	if err != nil {
@@ -720,7 +755,7 @@ func (s *Service) FixUndo(ctx context.Context, c *hostops.Caller, in *FixRunIn) 
 		if state != r.state {
 			n++
 		}
-		if r.rule != "" {
+		if r.rule != "" && !r.catchUp {
 			if _, err := c.Tx.ExecContext(ctx, `UPDATE correction_rules SET enabled = false, updated_at = now()
 				WHERE id = $1 AND enabled`, r.rule); err != nil {
 				return nil, nil, err
@@ -957,6 +992,7 @@ type FixFailIn struct {
 // pageRun is a run as a page reads it, locked.
 type pageRun struct {
 	id, library, language, before, after, mode, batch, state string
+	group, scope, scopeID                                    string
 	listed, onlySkipped                                      bool
 	cursor                                                   sql.NullString
 	videosDone, applied, stale, undone, undoSkipped          int
@@ -973,11 +1009,11 @@ func lockPageRun(ctx context.Context, c *hostops.Caller, id string) (*pageRun, e
 	}
 	var r pageRun
 	err := c.Tx.QueryRowContext(ctx, `SELECT id::text, library_id::text, language, before_text, after_text,
-		match_mode, batch_id::text, state, listed, only_rules_skipped, cursor::text, videos_done, videos_total,
-		applied, skipped_stale, undone, undo_skipped
+		match_mode, batch_id::text, state, group_id::text, COALESCE(rule_scope, ''), COALESCE(rule_scope_id::text, ''),
+		listed, only_rules_skipped, cursor::text, videos_done, videos_total, applied, skipped_stale, undone, undo_skipped
 		FROM review_fix_runs WHERE id = $1 FOR UPDATE`, id).Scan(&r.id, &r.library, &r.language, &r.before,
-		&r.after, &r.mode, &r.batch, &r.state, &r.listed, &r.onlySkipped, &r.cursor, &r.videosDone, &r.total,
-		&r.applied, &r.stale, &r.undone, &r.undoSkipped)
+		&r.after, &r.mode, &r.batch, &r.state, &r.group, &r.scope, &r.scopeID, &r.listed, &r.onlySkipped, &r.cursor,
+		&r.videosDone, &r.total, &r.applied, &r.stale, &r.undone, &r.undoSkipped)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, &hostops.Refusal{Status: http.StatusNotFound, Code: codeNotFound, Detail: "no such run (deleted?)"}
 	}
@@ -1004,6 +1040,9 @@ func (r *pageRun) answer(done bool) map[string]any {
 
 // FixPage is review.fix_page: one listing batch while the run is not listed, else one page of
 // fixes. A run that is no longer waiting or running (cancelled, or to be undone) answers done.
+// A catch-up run (story 62.10) answers not done when it finishes: the next calls clear, a
+// batch a call, the marks of the transcripts its group listed once every run of the group is
+// done (clearGroupMarks).
 func (s *Service) FixPage(ctx context.Context, c *hostops.Caller, in *FixPageIn) (any, any, error) {
 	r, err := lockPageRun(ctx, c, in.RunID)
 	if err != nil {
@@ -1016,6 +1055,15 @@ func (s *Service) FixPage(ctx context.Context, c *hostops.Caller, in *FixPageIn)
 			return nil, nil, err
 		}
 	case RunRunning:
+	case RunDone:
+		if !r.onlySkipped {
+			return r.answer(true), nil, nil
+		}
+		more, err := clearGroupMarks(ctx, c.Tx, r.group, fixSizes.marks)
+		if err != nil {
+			return nil, nil, err
+		}
+		return r.answer(!more), nil, nil
 	default:
 		return r.answer(true), nil, nil
 	}
@@ -1028,7 +1076,8 @@ func (s *Service) FixPage(ctx context.Context, c *hostops.Caller, in *FixPageIn)
 	if err := s.fixVideos(ctx, c, r); err != nil {
 		return nil, nil, err
 	}
-	return r.answer(r.state != RunRunning), nil, nil
+	// a catch-up run that just finished is called once more, to clear its group's marks
+	return r.answer(r.state != RunRunning && (r.state != RunDone || !r.onlySkipped)), nil, nil
 }
 
 // minUUID starts a keyset walk.
@@ -1041,7 +1090,8 @@ const minUUID = "00000000-0000-0000-0000-000000000000"
 // batch ends at the lower of the two passes' last ids, so both cover the same range of ids and
 // a document written, rewritten or removed meanwhile never hides a video. Without the BM25
 // index (still building, or not on this server) every video with an active transcript is
-// listed; a catch-up run (62.10) lists the active transcripts marked rules_skipped.
+// listed; a catch-up run (62.10) lists the active transcripts marked rules_skipped in its
+// rule's scope, and a speaker rule's "Apply to existing transcripts" the speaker's videos.
 func listBatch(ctx context.Context, tx *sql.Tx, r *pageRun) error {
 	cursor := minUUID
 	if r.cursor.Valid {
@@ -1114,15 +1164,31 @@ const bm25Score = `d.search_text OPERATOR(textsearch.<@>) textsearch.to_bm25quer
 
 // listSQL is one listing batch's statement: (pass, video_id) rows, pass 1 the documents that
 // match, pass 2 the videos with no document; $1 the library, $2 the language ("" every one),
-// $3 the cursor, $4 the words, $5 the batch.
+// $3 the cursor, $4 the words, $5 the batch ($6 a speaker rule's speaker).
+//
+// A catch-up run (story 62.10) lists only the videos whose active transcript is marked
+// rules_skipped (the partial index of slot 0248), and a run that keeps to a rule's scope only
+// that scope's videos: the library's (the run's own), the speaker's (speakers are a video's),
+// or, for a channel rule, none: the transcript commit resolves no channel, so a channel rule
+// never applied to a new transcript, and no video can be found by one.
 func listSQL(r *pageRun, cursor string, ready bool) (string, []any) {
 	args := []any{r.library, r.language, cursor, textnorm.Normalize(r.before), fixSizes.list}
 	lang := `($2 = '' OR t.language = $2)`
-	if r.onlySkipped {
-		return `SELECT DISTINCT 2, t.video_id::text FROM transcripts t JOIN videos v ON v.id = t.video_id
-			WHERE t.metadata->>'rules_skipped' = 'true' AND t.is_active AND v.library_id = $1 AND ` + lang + `
-			AND v.deleted_at IS NULL AND t.video_id > $3::uuid AND $4 <> ''
-			ORDER BY 2 LIMIT $5`, args
+	if r.onlySkipped || r.scope == "speaker" || r.scope == "channel" {
+		q := `SELECT DISTINCT 2, t.video_id::text FROM transcripts t JOIN videos v ON v.id = t.video_id
+			WHERE t.is_active AND v.library_id = $1 AND ` + lang + `
+			AND v.deleted_at IS NULL AND t.video_id > $3::uuid AND $4 <> ''`
+		if r.onlySkipped {
+			q += ` AND t.metadata->>'rules_skipped' = 'true'`
+		}
+		switch r.scope {
+		case "speaker":
+			args = append(args, r.scopeID)
+			q += ` AND EXISTS (SELECT 1 FROM speakers s WHERE s.video_id = t.video_id AND s.id = $6::uuid)`
+		case "channel":
+			q += ` AND false`
+		}
+		return q + ` ORDER BY 2 LIMIT $5`, args
 	}
 	bare := `p2 AS MATERIALIZED (SELECT DISTINCT t.video_id FROM transcripts t JOIN videos v ON v.id = t.video_id
 			WHERE t.is_active AND v.library_id = $1 AND ` + lang + ` AND v.deleted_at IS NULL

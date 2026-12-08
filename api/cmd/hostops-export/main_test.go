@@ -71,12 +71,14 @@ func TestTheExportHasTheReviewOps(t *testing.T) {
 	for name, want := range map[string]bool{
 		"review.fix_page": true, "review.undo_page": true, "review.fix_fail": true,
 		"review.fix_start": false, "review.fix_preview": false, "review.similar_apply": false,
+		// story 62.10: a person's, never a runner's
+		"review.rules_catchup": false, "review.rules_catchup_offer": false, "review.rule_apply": false,
 	} {
 		if runner[name] != want {
 			t.Errorf("%s: runner %v, want %v", name, runner[name], want)
 		}
 	}
-	if len(doc.Ops) != 41 {
-		t.Errorf("%d ops exported, want the review plugin's 41", len(doc.Ops))
+	if len(doc.Ops) != 44 {
+		t.Errorf("%d ops exported, want the review plugin's 44", len(doc.Ops))
 	}
 }

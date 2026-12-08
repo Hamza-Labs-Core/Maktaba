@@ -48,7 +48,9 @@ __all__ = [
     "SCOPE_PRECEDENCE",
     "AppliedRules",
     "CorrectionRule",
+    "MARK_BATCH",
     "apply_rules",
+    "clear_uncovered_marks",
     "find_rule_spans",
     "load_rules",
 ]
@@ -555,3 +557,51 @@ async def apply_rules(
             ts,
         )
     return res
+
+
+# --- rules_skipped marks (Epic 62 story 62.10) ---------------------------------------------
+
+#: how many marks one clearing batch takes, each batch its own transaction
+MARK_BATCH = 5000
+
+#: One batch of the marks nothing will ever catch up: a transcript marked
+#: ``rules_skipped`` (made while review was off) that no enabled automatic rule covers (none
+#: for its library, its speakers, or globally, in its language: what the commit would have
+#: applied), or that a catch-up never visits (no longer active, or its video deleted). No
+#: cursor: each batch takes the next marks still there, since a cleared row leaves the
+#: partial index ``transcripts_rules_skipped_idx`` (slot 0248). A folded ``auto_apply`` rule
+#: only suggests (:func:`apply_rules`), so it covers nothing; a channel rule names no video
+#: the commit resolves (it passes no channel). The same statement as the Go host op's
+#: (``api/internal/plugins/hostops/review/catchup.go``).
+_CLEAR_UNCOVERED = """
+UPDATE transcripts SET metadata = metadata - 'rules_skipped'
+ WHERE id IN (
+   SELECT t.id FROM transcripts t JOIN videos v ON v.id = t.video_id
+    WHERE t.metadata->>'rules_skipped' = 'true'
+      AND (NOT t.is_active OR v.deleted_at IS NOT NULL OR NOT EXISTS (
+        SELECT 1 FROM correction_rules r
+         WHERE r.enabled AND r.action = 'auto_apply' AND r.match_mode = 'exact'
+           AND r.language = t.language
+           AND (r.scope = 'global'
+                OR (r.scope = 'library' AND r.scope_id = v.library_id)
+                OR (r.scope = 'speaker' AND r.scope_id IN (
+                      SELECT s.id FROM speakers s WHERE s.video_id = t.video_id)))))
+    LIMIT $1)
+RETURNING id
+"""
+
+
+async def clear_uncovered_marks(db: Any, *, batch: int = MARK_BATCH) -> int:
+    """Clear, in batches of ``batch`` (each its own transaction, so no long lock on
+    ``transcripts``), the ``rules_skipped`` marks no catch-up run would ever clear (see
+    :data:`_CLEAR_UNCOVERED`); with no enabled automatic rule at all, every mark. Postgres
+    only: a SQLite home marks nothing. Answers how many were cleared."""
+    if getattr(db, "dialect", "") != "postgres":
+        return 0
+    total = 0
+    while True:
+        async with db.transaction():
+            rows = await db.fetch(_CLEAR_UNCOVERED, batch)
+        total += len(rows)
+        if len(rows) < batch:
+            return total

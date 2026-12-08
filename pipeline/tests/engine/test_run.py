@@ -516,3 +516,30 @@ async def test_scan_is_an_engine_stage_whose_edge_names_only_its_new_videos() ->
     named = await resolve_edge(None, edge, job, [("video", v1), ("video", v2), ("season", lib)])  # type: ignore[arg-type]
     assert named == [("video", v1), ("video", v2)]
     assert await resolve_edge(None, edge, job, []) == []  # type: ignore[arg-type]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("want", [None, "installed"], ids=["review_on", "review_off"])
+async def test_the_commit_stages_get_the_homes_review_switch(
+    db: Database, want: str | None
+) -> None:
+    """Story 62.10: ``transcribe`` and ``second_listen`` read review.words before they run."""
+    from types import SimpleNamespace
+    from typing import Any, cast
+
+    from maktaba_pipeline.components.stages import REVIEW_COMPONENT
+    from maktaba_pipeline.engine.run import _review_gate
+    from tests.components._helpers import set_want
+
+    if want is not None:
+        await set_want(db, REVIEW_COMPONENT, want)
+    on = want is None
+    assert StageContext.__dataclass_fields__["review_on"].default is True
+    for stage in ("transcribe", "second_listen"):
+        ctx = SimpleNamespace(review_on=not on)
+        await _review_gate(db, stage, cast(Any, ctx))
+        assert ctx.review_on is on
+    # the other stages do not read it
+    other = SimpleNamespace(review_on="unread")
+    await _review_gate(db, "subtitle_gen", cast(Any, other))
+    assert other.review_on == "unread"

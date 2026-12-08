@@ -63,6 +63,10 @@ class StageContext:
     review_digests: list[str] = field(default_factory=list)
     #: the worker's whole stage graph (a stage that walks edges: component_catchup)
     graph: Mapping[str, StageDef] = field(default_factory=dict)
+    #: whether review is on at the home (Epic 62 story 62.10): the worker reads it for the
+    #: stages whose commit applies the correction rules (``transcribe``, ``second_listen``)
+    #: and sends it in their job frame; off, the commit applies no rule
+    review_on: bool = True
     _last_progress: float = field(default=float("-inf"), repr=False)
     _rules: dict[str, Any] = field(default_factory=dict, repr=False)
 

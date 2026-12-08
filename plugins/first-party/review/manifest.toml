@@ -7,6 +7,8 @@
 # the same URLs. Story 62.09: Fix everywhere, a correction applied across a library as a
 # fix run (its stage review_fix drains a library's runs page by page through the Go host
 # ops review.fix_page and review.undo_page), with its runs screen and its data category.
+# Story 62.10: the transcript commit applies the correction rules only while review is on;
+# the runs screen offers to catch up the transcripts made while it was off.
 schema     = 1
 id         = "tv.maktaba.review"
 version    = "0.0.0-dev"
@@ -34,8 +36,10 @@ settings  = ["word_review"]
 files.read = ["models"]
 # story 62.08: the host operations its actions call (api/internal/plugins/hostops/review);
 # story 62.09: Fix everywhere's, and the runner ops its stage review_fix calls through
-# trusted/hostop (review.fix_page, review.undo_page, review.fix_fail)
-host_ops  = ["clip.segment", "review.corrections_export", "review.eval_items", "review.eval_set_create", "review.eval_sets", "review.eval_undo", "review.eval_verify", "review.fix_cancel", "review.fix_fail", "review.fix_page", "review.fix_preview", "review.fix_run", "review.fix_runs", "review.fix_start", "review.fix_undo", "review.flag", "review.flag_clip", "review.flags", "review.library_settings_get", "review.library_settings_put", "review.resolve_flag", "review.rule_create", "review.rule_delete", "review.rule_update", "review.rules_list", "review.similar_apply", "review.similar_search", "review.skip_flag", "review.summary", "review.undo_page", "review.vocabulary_add", "review.vocabulary_delete", "review.vocabulary_edit", "review.vocabulary_export", "review.vocabulary_import", "review.vocabulary_list", "transcript.fix_word", "transcript.history", "transcript.segments", "transcript.undo", "transcript.undo_batch"]
+# trusted/hostop (review.fix_page, review.undo_page, review.fix_fail); story 62.10: the rules
+# while review was off (review.rules_catchup_offer, review.rules_catchup) and the rules
+# screen's "Apply to existing transcripts" (review.rule_apply)
+host_ops  = ["clip.segment", "review.corrections_export", "review.eval_items", "review.eval_set_create", "review.eval_sets", "review.eval_undo", "review.eval_verify", "review.fix_cancel", "review.fix_fail", "review.fix_page", "review.fix_preview", "review.fix_run", "review.fix_runs", "review.fix_start", "review.fix_undo", "review.flag", "review.flag_clip", "review.flags", "review.library_settings_get", "review.library_settings_put", "review.resolve_flag", "review.rule_apply", "review.rule_create", "review.rule_delete", "review.rule_update", "review.rules_catchup", "review.rules_catchup_offer", "review.rules_list", "review.similar_apply", "review.similar_search", "review.skip_flag", "review.summary", "review.undo_page", "review.vocabulary_add", "review.vocabulary_delete", "review.vocabulary_edit", "review.vocabulary_export", "review.vocabulary_import", "review.vocabulary_list", "transcript.fix_word", "transcript.history", "transcript.segments", "transcript.undo", "transcript.undo_batch"]
 # story 62.09: when review.words opens again, the libraries with a fix run still to do
 # (component_catchup reads it once story 62.11 lands)
 catchup   = { review_fix = "review.fix_catchup_libraries" }
@@ -295,6 +299,36 @@ kind  = "host"
 op    = "review.fix_run"
 role  = "reviewer"
 input = "actions/review_fix_run.json"
+db    = "postgres"
+
+# story 62.10: the transcripts made while review was off (marked rules_skipped), caught up by
+# runs of the automatic rules that apply to them; and a rule applied to existing transcripts
+[[trusted.action]]
+name  = "rules.catchup_offer"
+kind  = "host"
+op    = "review.rules_catchup_offer"
+role  = "reviewer"
+input = "actions/review_rules_catchup_offer.json"
+db    = "postgres"
+
+[[trusted.action]]
+name  = "rules.catchup"
+kind  = "host"
+op    = "review.rules_catchup"
+role  = "reviewer"
+input = "actions/review_rules_catchup.json"
+undo  = "fix.undo_run"
+confirm = "confirm.rules_catchup"
+db    = "postgres"
+
+[[trusted.action]]
+name  = "rules.apply_existing"
+kind  = "host"
+op    = "review.rule_apply"
+role  = "reviewer"
+input = "actions/review_rule_apply.json"
+undo  = "fix.undo_run"
+confirm = "confirm.rule_apply"
 db    = "postgres"
 
 [[trusted.action]]

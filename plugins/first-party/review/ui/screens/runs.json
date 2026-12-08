@@ -16,6 +16,10 @@
         "id": "$sel.t.id",
         "blank_ok": true
       }
+    },
+    "catchup": {
+      "action": "rules.catchup_offer",
+      "args": {}
     }
   },
   "blocks": [
@@ -141,6 +145,40 @@
       "id": "n",
       "text": "notice.runs",
       "tone": "info"
+    },
+    {
+      "type": "notice",
+      "id": "catchup-note",
+      "text": "notice.rules_catchup",
+      "tone": "info"
+    },
+    {
+      "type": "table",
+      "id": "c",
+      "source": "catchup",
+      "columns": [
+        {
+          "label": "column.library",
+          "kind": "text",
+          "value": "$row.library"
+        },
+        {
+          "label": "column.marked",
+          "kind": "number",
+          "value": "$row.marked"
+        }
+      ],
+      "buttons": [
+        {
+          "label": "action.rules_catchup",
+          "action": "rules.catchup",
+          "args": {
+            "library": "$row.library_id"
+          },
+          "then": "refresh",
+          "tone": "primary"
+        }
+      ]
     }
   ]
 }
