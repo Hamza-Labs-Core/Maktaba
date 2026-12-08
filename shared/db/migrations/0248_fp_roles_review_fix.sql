@@ -25,7 +25,10 @@
 --
 -- Then the roles: maktaba_fp_review gains SELECT, INSERT, UPDATE, DELETE on the two tables
 -- (its data category deletes them; the API's host ops write them); every other role matches
--- slot 0247. The grants come after the tables they name.
+-- slot 0247. The grants come after the tables they name. Each role's block first takes
+-- cluster_nodes in EXCLUSIVE mode: a machine logging in during the update grants its copy
+-- the new tables (cluster_copy_publication, under a share lock on cluster_nodes), and a
+-- GRANT and a REVOKE on one table at once fail with "tuple concurrently updated".
 --
 -- Additive: two tables, four indexes, one stage row, roles and grants.
 --
@@ -110,6 +113,11 @@ DECLARE
     t text;
     sq text;
 BEGIN
+    -- machines' copy grants (cluster_copy_publication, under a share lock on
+    -- cluster_nodes) wait: two grants on one table at once fail
+    IF to_regclass('public.cluster_nodes') IS NOT NULL THEN
+        LOCK TABLE cluster_nodes IN EXCLUSIVE MODE;
+    END IF;
     IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'maktaba_fp_classify') THEN
         -- a home whose role may not create roles (Maktaba.app before its cluster
         -- bootstrap) has none: its stages run in-process (native.choose)
@@ -164,6 +172,11 @@ DECLARE
     t text;
     sq text;
 BEGIN
+    -- machines' copy grants (cluster_copy_publication, under a share lock on
+    -- cluster_nodes) wait: two grants on one table at once fail
+    IF to_regclass('public.cluster_nodes') IS NOT NULL THEN
+        LOCK TABLE cluster_nodes IN EXCLUSIVE MODE;
+    END IF;
     IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'maktaba_fp_convert') THEN
         -- a home whose role may not create roles (Maktaba.app before its cluster
         -- bootstrap) has none: its stages run in-process (native.choose)
@@ -218,6 +231,11 @@ DECLARE
     t text;
     sq text;
 BEGIN
+    -- machines' copy grants (cluster_copy_publication, under a share lock on
+    -- cluster_nodes) wait: two grants on one table at once fail
+    IF to_regclass('public.cluster_nodes') IS NOT NULL THEN
+        LOCK TABLE cluster_nodes IN EXCLUSIVE MODE;
+    END IF;
     IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'maktaba_fp_core_media') THEN
         -- a home whose role may not create roles (Maktaba.app before its cluster
         -- bootstrap) has none: its stages run in-process (native.choose)
@@ -272,6 +290,11 @@ DECLARE
     t text;
     sq text;
 BEGIN
+    -- machines' copy grants (cluster_copy_publication, under a share lock on
+    -- cluster_nodes) wait: two grants on one table at once fail
+    IF to_regclass('public.cluster_nodes') IS NOT NULL THEN
+        LOCK TABLE cluster_nodes IN EXCLUSIVE MODE;
+    END IF;
     IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'maktaba_fp_dedup') THEN
         -- a home whose role may not create roles (Maktaba.app before its cluster
         -- bootstrap) has none: its stages run in-process (native.choose)
@@ -326,6 +349,11 @@ DECLARE
     t text;
     sq text;
 BEGIN
+    -- machines' copy grants (cluster_copy_publication, under a share lock on
+    -- cluster_nodes) wait: two grants on one table at once fail
+    IF to_regclass('public.cluster_nodes') IS NOT NULL THEN
+        LOCK TABLE cluster_nodes IN EXCLUSIVE MODE;
+    END IF;
     IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'maktaba_fp_livetv') THEN
         -- a home whose role may not create roles (Maktaba.app before its cluster
         -- bootstrap) has none: its stages run in-process (native.choose)
@@ -380,6 +408,11 @@ DECLARE
     t text;
     sq text;
 BEGIN
+    -- machines' copy grants (cluster_copy_publication, under a share lock on
+    -- cluster_nodes) wait: two grants on one table at once fail
+    IF to_regclass('public.cluster_nodes') IS NOT NULL THEN
+        LOCK TABLE cluster_nodes IN EXCLUSIVE MODE;
+    END IF;
     IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'maktaba_fp_livetv_slots') THEN
         -- a home whose role may not create roles (Maktaba.app before its cluster
         -- bootstrap) has none: its stages run in-process (native.choose)
@@ -434,6 +467,11 @@ DECLARE
     t text;
     sq text;
 BEGIN
+    -- machines' copy grants (cluster_copy_publication, under a share lock on
+    -- cluster_nodes) wait: two grants on one table at once fail
+    IF to_regclass('public.cluster_nodes') IS NOT NULL THEN
+        LOCK TABLE cluster_nodes IN EXCLUSIVE MODE;
+    END IF;
     IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'maktaba_fp_plex') THEN
         -- a home whose role may not create roles (Maktaba.app before its cluster
         -- bootstrap) has none: its stages run in-process (native.choose)
@@ -488,6 +526,11 @@ DECLARE
     t text;
     sq text;
 BEGIN
+    -- machines' copy grants (cluster_copy_publication, under a share lock on
+    -- cluster_nodes) wait: two grants on one table at once fail
+    IF to_regclass('public.cluster_nodes') IS NOT NULL THEN
+        LOCK TABLE cluster_nodes IN EXCLUSIVE MODE;
+    END IF;
     IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'maktaba_fp_repair') THEN
         -- a home whose role may not create roles (Maktaba.app before its cluster
         -- bootstrap) has none: its stages run in-process (native.choose)
@@ -542,6 +585,11 @@ DECLARE
     t text;
     sq text;
 BEGIN
+    -- machines' copy grants (cluster_copy_publication, under a share lock on
+    -- cluster_nodes) wait: two grants on one table at once fail
+    IF to_regclass('public.cluster_nodes') IS NOT NULL THEN
+        LOCK TABLE cluster_nodes IN EXCLUSIVE MODE;
+    END IF;
     IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'maktaba_fp_review') THEN
         -- a home whose role may not create roles (Maktaba.app before its cluster
         -- bootstrap) has none: its stages run in-process (native.choose)
@@ -596,6 +644,11 @@ DECLARE
     t text;
     sq text;
 BEGIN
+    -- machines' copy grants (cluster_copy_publication, under a share lock on
+    -- cluster_nodes) wait: two grants on one table at once fail
+    IF to_regclass('public.cluster_nodes') IS NOT NULL THEN
+        LOCK TABLE cluster_nodes IN EXCLUSIVE MODE;
+    END IF;
     IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'maktaba_fp_semantic_search') THEN
         -- a home whose role may not create roles (Maktaba.app before its cluster
         -- bootstrap) has none: its stages run in-process (native.choose)
@@ -650,6 +703,11 @@ DECLARE
     t text;
     sq text;
 BEGIN
+    -- machines' copy grants (cluster_copy_publication, under a share lock on
+    -- cluster_nodes) wait: two grants on one table at once fail
+    IF to_regclass('public.cluster_nodes') IS NOT NULL THEN
+        LOCK TABLE cluster_nodes IN EXCLUSIVE MODE;
+    END IF;
     IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'maktaba_fp_subtitles') THEN
         -- a home whose role may not create roles (Maktaba.app before its cluster
         -- bootstrap) has none: its stages run in-process (native.choose)
@@ -704,6 +762,11 @@ DECLARE
     t text;
     sq text;
 BEGIN
+    -- machines' copy grants (cluster_copy_publication, under a share lock on
+    -- cluster_nodes) wait: two grants on one table at once fail
+    IF to_regclass('public.cluster_nodes') IS NOT NULL THEN
+        LOCK TABLE cluster_nodes IN EXCLUSIVE MODE;
+    END IF;
     IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'maktaba_fp_thumbnails') THEN
         -- a home whose role may not create roles (Maktaba.app before its cluster
         -- bootstrap) has none: its stages run in-process (native.choose)
@@ -758,6 +821,11 @@ DECLARE
     t text;
     sq text;
 BEGIN
+    -- machines' copy grants (cluster_copy_publication, under a share lock on
+    -- cluster_nodes) wait: two grants on one table at once fail
+    IF to_regclass('public.cluster_nodes') IS NOT NULL THEN
+        LOCK TABLE cluster_nodes IN EXCLUSIVE MODE;
+    END IF;
     IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'maktaba_fp_transcription') THEN
         -- a home whose role may not create roles (Maktaba.app before its cluster
         -- bootstrap) has none: its stages run in-process (native.choose)
@@ -815,6 +883,11 @@ DECLARE
     t text;
     sq text;
 BEGIN
+    -- machines' copy grants (cluster_copy_publication, under a share lock on
+    -- cluster_nodes) wait: two grants on one table at once fail
+    IF to_regclass('public.cluster_nodes') IS NOT NULL THEN
+        LOCK TABLE cluster_nodes IN EXCLUSIVE MODE;
+    END IF;
     IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'maktaba_fp_youtube') THEN
         -- a home whose role may not create roles (Maktaba.app before its cluster
         -- bootstrap) has none: its stages run in-process (native.choose)
@@ -871,6 +944,10 @@ BEGIN
     -- this slot's grants: the role keeps its rights on every other table. Each table is
     -- revoked on its own, since a partial Up may have made the first and not the second.
     IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'maktaba_fp_review') THEN
+        -- machines' copy grants wait, as in the Up's role blocks
+        IF to_regclass('public.cluster_nodes') IS NOT NULL THEN
+            LOCK TABLE cluster_nodes IN EXCLUSIVE MODE;
+        END IF;
         FOREACH t IN ARRAY ARRAY['review_fix_run_videos', 'review_fix_runs'] LOOP
             IF to_regclass('public.' || t) IS NOT NULL THEN
                 BEGIN

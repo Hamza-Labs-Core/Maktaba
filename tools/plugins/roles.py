@@ -88,7 +88,7 @@ def role_sql(m: dict[str, object]) -> str:
     reads = sorted(set(db.get("read") or ()) - set(all_writes))
     narrowed = [(t, TABLE_PRIVILEGES[(pid, t)]) for t in all_writes if (pid, t) in TABLE_PRIVILEGES]
     writes = [t for t in all_writes if (pid, t) not in TABLE_PRIVILEGES]
-    return _role_block(pid, role, reads, writes, narrowed)
+    return _role_block(pid, role, reads, writes, narrowed, hold_copies=True)
 
 
 def stage_role_of(stage: str) -> str:
@@ -107,13 +107,36 @@ def stage_body() -> str:
     return "\n".join(stage_role_sql(s) for s in sorted(STAGE_ROLES))
 
 
+#: The lines that hold off machines' copy grants for the rest of a role's block.
+_HOLD_COPIES = (
+    "    -- machines' copy grants (cluster_copy_publication, under a share lock on",
+    "    -- cluster_nodes) wait: two grants on one table at once fail",
+    "    IF to_regclass('public.cluster_nodes') IS NOT NULL THEN",
+    "        LOCK TABLE cluster_nodes IN EXCLUSIVE MODE;",
+    "    END IF;",
+)
+
+
 def _role_block(
     pid: str,
     role: str,
     reads: list[str],
     writes: list[str],
     narrowed: tuple[tuple[str, str], ...] | list[tuple[str, str]] = (),
+    *,
+    hold_copies: bool = False,
 ) -> str:
+    """One role's DO block.
+
+    ``hold_copies`` (every plugin role from slot 0248 on; a stage role's shipped migration
+    stays as it is): the block first takes ``cluster_nodes`` in EXCLUSIVE mode. A machine
+    logging in runs ``cluster_node_replica_grant``, which holds a share lock on
+    ``cluster_nodes`` while ``cluster_copy_publication`` grants its copy every table it
+    lacks. Postgres takes no lock for a GRANT or REVOKE, so two of them writing one table's
+    ACL at once fail with "tuple concurrently updated": an update's migration failed that
+    way while machines logged in. The lock makes the block wait for those grants and holds
+    off new ones until it commits.
+    """
     for t in [*reads, *writes, *(tbl for tbl, _ in narrowed)]:
         if not _IDENT.match(t):
             raise SystemExit(f"{pid}: table name {t!r}")
@@ -125,6 +148,7 @@ def _role_block(
         "    t text;",
         "    sq text;",
         "BEGIN",
+        *(_HOLD_COPIES if hold_copies else ()),
         f"    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '{role}') THEN",
         "        -- a home whose role may not create roles (Maktaba.app before its cluster",
         "        -- bootstrap) has none: its stages run in-process (native.choose)",
