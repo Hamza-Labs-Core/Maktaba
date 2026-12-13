@@ -181,6 +181,40 @@
   background: var(--color-subtle);
 }
 
+.mkt-libadmin__shares {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-2);
+}
+.mkt-libadmin__share,
+.mkt-libadmin__share-form {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  padding: var(--space-2);
+  display: grid;
+  gap: var(--space-2);
+  overflow-wrap: anywhere;
+}
+.mkt-libadmin__share p,
+.mkt-libadmin__share-form p {
+  margin: 0;
+}
+.mkt-libadmin__share-cmd {
+  margin: 0;
+  padding: var(--space-2);
+  white-space: pre-wrap;
+  word-break: break-all;
+  background: var(--color-subtle);
+  border-radius: var(--radius-sm);
+}
+.mkt-libadmin__network {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-2);
+}
+
 .mkt-libadmin__impact {
   margin: 0;
   padding-inline-start: var(--space-4);

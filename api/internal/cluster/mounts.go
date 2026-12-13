@@ -9,10 +9,16 @@ package cluster
 //	storage.mounts.<machine>   {"mounts": [MountDef, ...]}  learnt from the live
 //	                           mount by the machine's storage check, or written by an admin
 //	storage.remount.<machine>  RemountRequest              the latest request
+//	storage.auto_remount       {"on": false}               an admin turned the machines'
+//	                           automatic reconnect off (absent: on)
 //
 // The machine's worker that checks the storage takes a request within 30 s,
 // mounts with the stored definition and writes the outcome. Only NFS without
 // credentials is stored: an SMB share needs its password, never kept here.
+//
+// It mounts only a folder of its path map, or a network folder: one an admin added
+// in the folder picker, always <network root>/<name>/ (the machine's storage report
+// says where its root is).
 
 import (
 	"context"
@@ -21,6 +27,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"regexp"
 	"sort"
 	"strings"
@@ -138,6 +145,169 @@ func NormaliseMount(d MountDef) (MountDef, error) {
 	return d, nil
 }
 
+// MountCommand is what to run on the machine to mount d by hand: the command the
+// pipeline would run, each argument quoted for the shell. A definition that fails
+// NormaliseMount (a stored row is data, not trusted) gives no command.
+func MountCommand(d *MountDef, root bool) string {
+	if d == nil || d.Protocol != "nfs" {
+		return ""
+	}
+	n, err := NormaliseMount(*d)
+	if err != nil {
+		return ""
+	}
+	cmd := "mount -t nfs -o " + shellQuote(MountOptions(n)) + " " +
+		shellQuote(n.Host+":"+n.Export) + " " + shellQuote(mountPoint(n.Local))
+	if root {
+		cmd = "sudo " + cmd
+	}
+	return cmd
+}
+
+// MkdirCommand makes d's mount point, for a folder that is not there yet.
+func MkdirCommand(d *MountDef, root bool) string {
+	if d == nil {
+		return ""
+	}
+	n, err := NormaliseMount(*d)
+	if err != nil {
+		return ""
+	}
+	cmd := "mkdir -p " + shellQuote(mountPoint(n.Local))
+	if root {
+		cmd = "sudo " + cmd
+	}
+	return cmd
+}
+
+func mountPoint(local string) string {
+	if p := strings.TrimSuffix(local, "/"); p != "" {
+		return p
+	}
+	return "/"
+}
+
+// shellQuote leaves a plain word as it is and single-quotes anything else.
+func shellQuote(s string) string {
+	if s != "" && strings.Trim(s, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789=,._/:-@") == "" {
+		return s
+	}
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
+}
+
+// HomeMounting is what the home's storage report (instance_identity.storage) says of
+// mounting: whether its worker mounts by itself (Code says why not), and where its
+// network folders go ("": none can be added).
+type HomeMounting struct {
+	Supported bool   `json:"supported"`
+	Code      string `json:"code"`
+	Root      string `json:"root"`
+}
+
+// CodeNotReady: the machine's worker has not said yet what it can mount.
+const CodeNotReady = "not_ready"
+
+// ParseMounting reads a storage report's mounting and path map.
+func ParseMounting(report []byte) (HomeMounting, map[string]string) {
+	var doc struct {
+		Mounting *HomeMounting     `json:"mounting"`
+		PathMap  map[string]string `json:"path_map"`
+	}
+	if len(report) == 0 || json.Unmarshal(report, &doc) != nil || doc.Mounting == nil {
+		return HomeMounting{Code: CodeNotReady}, doc.PathMap
+	}
+	return *doc.Mounting, doc.PathMap
+}
+
+var networkNameRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._\-]{0,63}$`)
+
+// IsNetworkFolder says local is one named folder directly under root
+// (remount.is_network_folder).
+func IsNetworkFolder(local, root string) bool {
+	name, ok := strings.CutPrefix(mountDir(local), root)
+	return ok && root != "" && networkNameRE.MatchString(strings.TrimSuffix(name, "/"))
+}
+
+var notNameRE = regexp.MustCompile(`[^A-Za-z0-9._\-]+`)
+
+// NetworkFolder is the definition of an export an admin adds: the one this machine
+// already has for the export (found), else a new folder under root named after it.
+func NetworkFolder(defs []MountDef, root string, d MountDef) (def MountDef, found bool) {
+	export := strings.TrimRight(d.Export, "/")
+	for _, x := range defs {
+		if strings.EqualFold(x.Host, d.Host) && strings.TrimRight(x.Export, "/") == export {
+			return x, true
+		}
+	}
+	base := notNameRE.ReplaceAllString(export[strings.LastIndex(export, "/")+1:], "-")
+	if base = strings.TrimLeft(base, "._-"); base == "" {
+		base = "share"
+	}
+	base = base[:min(len(base), 60)]
+	name := base
+	for i := 2; findMount(defs, root+name); i++ {
+		name = fmt.Sprintf("%s-%d", base, i)
+	}
+	d.Local = root + name + "/"
+	return d, false
+}
+
+// AutoRemountKey holds {"on": bool}: the machines mount their dropped shares again by
+// themselves unless it is false.
+const AutoRemountKey = "storage.auto_remount"
+
+type autoDoc struct {
+	On *bool `json:"on"`
+}
+
+func (a autoDoc) enabled() bool { return a.On == nil || *a.On }
+
+// Shares is what the folder picker needs of a machine's mounts, read at once. It
+// reads on SQLite too.
+type Shares struct {
+	Mounts  []MountDef
+	Request *RemountRequest
+	Auto    bool
+}
+
+// ReadShares reads a machine's Shares.
+func ReadShares(ctx context.Context, db *sql.DB, machine string) (Shares, error) {
+	out := Shares{Auto: true}
+	rows, err := db.QueryContext(ctx, `SELECT key, value FROM app_settings WHERE key IN ($1, $2, $3)`,
+		MountsKey(machine), RemountKey(machine), AutoRemountKey)
+	if err != nil {
+		return out, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var key, raw string
+		if err := rows.Scan(&key, &raw); err != nil {
+			return out, err
+		}
+		switch key {
+		case MountsKey(machine):
+			var doc mountsDoc
+			if json.Unmarshal([]byte(raw), &doc) == nil {
+				out.Mounts = doc.Mounts
+			}
+		case RemountKey(machine):
+			var r RemountRequest
+			if json.Unmarshal([]byte(raw), &r) == nil && r.ID != "" {
+				out.Request = &r
+			}
+		case AutoRemountKey:
+			var doc autoDoc
+			if json.Unmarshal([]byte(raw), &doc) == nil {
+				out.Auto = doc.enabled()
+			}
+		}
+	}
+	return out, rows.Err()
+}
+
+// HomeMachine is the home's own name among the machines.
+const HomeMachine = "home"
+
 // MountsKey and RemountKey are the app_settings keys of a machine.
 func MountsKey(machine string) string  { return "storage.mounts." + machine }
 func RemountKey(machine string) string { return "storage.remount." + machine }
@@ -147,6 +317,10 @@ type MountStore interface {
 	Mounts(ctx context.Context, machine string) ([]MountDef, error)
 	// PutMount stores an admin's definition (it replaces the folder's learnt one).
 	PutMount(ctx context.Context, machine string, d MountDef) ([]MountDef, error)
+	// DeleteMount forgets a folder's definition (ErrNoMount); it unmounts nothing.
+	DeleteMount(ctx context.Context, machine, local string) error
+	// SetAutoRemount turns the machines' automatic reconnect on or off.
+	SetAutoRemount(ctx context.Context, on bool) error
 	Remount(ctx context.Context, machine string) (*RemountRequest, error)
 	// RequestRemount asks the machine to remount local (ErrNoMount,
 	// ErrRemountPending).
@@ -169,14 +343,18 @@ func findMount(defs []MountDef, local string) bool {
 	return false
 }
 
-func withMount(defs []MountDef, d MountDef) []MountDef {
+func withoutMount(defs []MountDef, local string) []MountDef {
 	out := []MountDef{}
 	for _, x := range defs {
-		if !strings.EqualFold(x.Local, d.Local) {
+		if !strings.EqualFold(x.Local, mountDir(local)) {
 			out = append(out, x)
 		}
 	}
-	out = append(out, d)
+	return out
+}
+
+func withMount(defs []MountDef, d MountDef) []MountDef {
+	out := append(withoutMount(defs, d.Local), d)
 	sort.Slice(out, func(i, j int) bool { return out[i].Local < out[j].Local })
 	return out
 }
@@ -253,6 +431,38 @@ func (p *PGMounts) PutMount(ctx context.Context, machine string, d MountDef) ([]
 	return doc.Mounts, tx.Commit()
 }
 
+func (p *PGMounts) DeleteMount(ctx context.Context, machine, local string) error {
+	tx, err := p.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	var doc mountsDoc
+	if _, err := p.get(ctx, tx, MountsKey(machine), true, &doc); err != nil {
+		return err
+	}
+	if !findMount(doc.Mounts, local) {
+		return ErrNoMount
+	}
+	doc.Mounts = withoutMount(doc.Mounts, local)
+	if err := putSetting(ctx, tx, MountsKey(machine), doc); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func (p *PGMounts) SetAutoRemount(ctx context.Context, on bool) error {
+	tx, err := p.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := putSetting(ctx, tx, AutoRemountKey, autoDoc{On: &on}); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
 func (p *PGMounts) Remount(ctx context.Context, machine string) (*RemountRequest, error) {
 	var r RemountRequest
 	ok, err := p.get(ctx, p.DB, RemountKey(machine), false, &r)
@@ -295,6 +505,7 @@ type MemoryMounts struct {
 	mu      sync.Mutex
 	Defs    map[string][]MountDef
 	Request map[string]*RemountRequest
+	AutoOff bool
 }
 
 var _ MountStore = (*MemoryMounts)(nil)
@@ -318,6 +529,23 @@ func (m *MemoryMounts) PutMount(_ context.Context, machine string, d MountDef) (
 	}
 	m.Defs[machine] = withMount(m.Defs[machine], d)
 	return append([]MountDef{}, m.Defs[machine]...), nil
+}
+
+func (m *MemoryMounts) DeleteMount(_ context.Context, machine, local string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if !findMount(m.Defs[machine], local) {
+		return ErrNoMount
+	}
+	m.Defs[machine] = withoutMount(m.Defs[machine], local)
+	return nil
+}
+
+func (m *MemoryMounts) SetAutoRemount(_ context.Context, on bool) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.AutoOff = !on
+	return nil
 }
 
 func (m *MemoryMounts) Remount(_ context.Context, machine string) (*RemountRequest, error) {

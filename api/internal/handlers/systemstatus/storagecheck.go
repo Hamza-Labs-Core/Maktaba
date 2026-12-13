@@ -125,37 +125,6 @@ func remountRequests(ctx context.Context, db *sql.DB) map[string]*cluster.Remoun
 	return out
 }
 
-// mountCommand is what to run on the machine to mount d by hand: the command the
-// pipeline would run, each argument quoted for the shell. A definition that fails the
-// API's own check (a stored row is data, not trusted) gives no command.
-func mountCommand(d *cluster.MountDef, root bool) string {
-	if d == nil || d.Protocol != "nfs" {
-		return ""
-	}
-	n, err := cluster.NormaliseMount(*d)
-	if err != nil {
-		return ""
-	}
-	local := strings.TrimSuffix(n.Local, "/")
-	if local == "" {
-		local = "/"
-	}
-	cmd := "mount -t nfs -o " + shellQuote(cluster.MountOptions(n)) + " " +
-		shellQuote(n.Host+":"+n.Export) + " " + shellQuote(local)
-	if root {
-		cmd = "sudo " + cmd
-	}
-	return cmd
-}
-
-// shellQuote leaves a plain word as it is and single-quotes anything else.
-func shellQuote(s string) string {
-	if s != "" && strings.Trim(s, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789=,._/:-@") == "" {
-		return s
-	}
-	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
-}
-
 // storageItem is one machine whose check fails.
 func storageItem(m storageMachine, req *cluster.RemountRequest) Item {
 	name := m.name
@@ -195,8 +164,8 @@ func storageItem(m storageMachine, req *cluster.RemountRequest) Item {
 			fmt.Sprintf("%s cannot read its libraries through %s.", name, first.Local))
 		return it
 	}
-	root := first.Remount != nil && first.Remount.Code == "needs_root"
-	if c := mountCommand(first.Mount, root); c != "" {
+	root := first.Remount != nil && (first.Remount.Code == "needs_root" || first.Remount.Code == "container")
+	if c := cluster.MountCommand(first.Mount, root); c != "" {
 		d["command"] = c
 	}
 	if first.Remount != nil {
@@ -226,6 +195,8 @@ func checkStorage(ctx context.Context, e *env) []Item {
 		return one(sum)
 	}
 	reqs := remountRequests(ctx, e.h.DB)
+	shares, _ := cluster.ReadShares(ctx, e.h.DB, cluster.HomeMachine)
+	auto := shares.Auto
 	out := []Item{}
 	checked := 0
 	for _, m := range machines {
@@ -234,7 +205,9 @@ func checkStorage(ctx context.Context, e *env) []Item {
 		}
 		checked++
 		if m.report.Read == "error" {
-			out = append(out, storageItem(m, reqs[m.id]))
+			it := storageItem(m, reqs[m.id])
+			it.Details["auto_remount"] = auto
+			out = append(out, it)
 		}
 	}
 	if len(out) > 0 {
