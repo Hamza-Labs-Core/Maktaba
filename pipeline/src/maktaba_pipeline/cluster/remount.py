@@ -343,12 +343,18 @@ def _in_table(path: str, table: str) -> bool:
     return any(want in line.lower() for line in table.splitlines())
 
 
+def _left_over(name: str) -> bool:
+    """A file that does not make an empty mount point a folder with files: Finder's, and
+    the storage check's own write probe (the API's ``leftOver``)."""
+    return name == ".DS_Store" or (name.startswith(".maktaba-") and name.endswith(".tmp"))
+
+
 def _look(path: str) -> tuple[str, str]:
     if os.path.ismount(path):
         return "mounted", ""
     try:
         with os.scandir(path) as it:
-            first = next(it, None)
+            first = next((e for e in it if not _left_over(e.name)), None)
     except FileNotFoundError:
         return "missing", ""
     except (PermissionError, NotADirectoryError) as exc:

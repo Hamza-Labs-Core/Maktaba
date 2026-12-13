@@ -182,6 +182,23 @@ def test_the_remount_never_hides_files_nor_mounts_twice(
 
 
 @pytest.mark.unit
+@posix_only
+def test_a_file_the_system_left_does_not_stop_the_remount(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(remount, "_platform", lambda: "darwin")
+    (tmp_path / ".DS_Store").write_text("x")  # Finder opened the empty mount point
+    (tmp_path / ".maktaba-1a2b3c4d.tmp").write_text("x")  # the storage check's write probe
+
+    def ok(cmd: list[str], **_kw: Any) -> subprocess.CompletedProcess[str]:
+        return subprocess.CompletedProcess(cmd, 0, "", "")
+
+    assert remount.perform(_at(tmp_path), run=ok) == (True, "mounted", "")
+    (tmp_path / ".hidden").write_text("x")  # a person's own hidden file still does
+    assert remount.perform(_at(tmp_path), run=_no_run) == (False, "not_empty", ".hidden")
+
+
+@pytest.mark.unit
 def test_a_platform_that_cannot_remount_runs_nothing(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
