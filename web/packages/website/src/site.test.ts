@@ -10,7 +10,6 @@ import * as b from "../scripts/build.mjs";
 // @ts-ignore
 import { cardPath, woffToSfnt } from "../scripts/cards.mjs";
 // @ts-ignore
-import { icoOf } from "../scripts/icons.mjs";
 // @ts-ignore
 import { manifestOf } from "../scripts/links.mjs";
 
@@ -164,10 +163,12 @@ describe("T11: sitemap.xml and robots.txt", () => {
 });
 
 describe("the icons and the manifest", () => {
-  it("favicon.ico holds the 32 px app icon; the manifest's icons are served", () => {
+  it("favicon.ico holds the app icon at 16, 32 and 48 px; the manifest's icons are served", () => {
     const ico = fs.readFileSync(path.join(DIST, "favicon.ico"));
     expect(ico.readUInt16LE(2)).toBe(1);
-    expect(ico.readUInt8(6)).toBe(32);
+    const sizes = Array.from({ length: ico.readUInt16LE(4) }, (_, i) => ico.readUInt8(6 + 16 * i));
+    expect(sizes).toEqual([16, 32, 48]);
+    expect(read("index.html")).toContain('<link rel="icon" href="/favicon.ico" sizes="48x48" />');
     const m = JSON.parse(read("manifest.webmanifest"));
     expect(m.icons.map((i: { purpose: string }) => i.purpose)).toEqual(["any", "any", "maskable"]);
     for (const i of m.icons) expect(fs.existsSync(path.join(DIST, i.src)), i.src).toBe(true);
@@ -179,8 +180,7 @@ describe("the icons and the manifest", () => {
     expect([m.background_color, m.theme_color]).toEqual([bg, bg]);
   });
 
-  it("icoOf refuses what is not a PNG; woffToSfnt refuses what is not WOFF 1.0", () => {
-    expect(() => icoOf(Buffer.from("not a png at all, really"))).toThrow(/not a PNG/);
+  it("woffToSfnt refuses what is not WOFF 1.0", () => {
     expect(() => woffToSfnt(Buffer.from("wOF2xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"))).toThrow(
       /not a WOFF 1.0/
     );

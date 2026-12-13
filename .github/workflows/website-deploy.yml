@@ -68,6 +68,7 @@ on:
       - 'api/internal/security/disclosure.go'
       - 'web/design-system/tokens/**'
       - 'web/public/icons/**'
+      - 'web/public/favicon.ico'
       - 'tools/ci/website_nightly_state.sh'
       - 'tools/cloudflare/smoke.mjs'
       - 'tools/cloudflare/token-check.mjs'

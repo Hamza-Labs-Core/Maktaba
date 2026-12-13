@@ -32,6 +32,7 @@ on:
       - 'web/packages/website/static/fonts/**'
       - 'web/packages/website/design/fonts.css'
       - 'web/packages/website/design/site-tokens.css'
+      - 'web/public/favicon.ico'
       - 'web/vite.cloud.config.ts'
       - 'web/vite.admin.config.ts'
       - 'web/package.json'
