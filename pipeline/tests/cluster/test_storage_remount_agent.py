@@ -5,6 +5,7 @@ is carried out at the next refresh, followed by a check at once."""
 from __future__ import annotations
 
 import asyncio
+import sys
 import uuid
 from pathlib import Path
 from typing import Any
@@ -110,6 +111,7 @@ async def test_a_dropped_mount_is_named_parked_on_and_remounted(
 
 
 @pytest.mark.asyncio
+@pytest.mark.skipif(sys.platform == "win32", reason="a mount point is a POSIX path")
 async def test_a_share_that_is_not_mounted_at_the_start_comes_back_before_the_check(
     db: Database, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
