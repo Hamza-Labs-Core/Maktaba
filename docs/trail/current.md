@@ -1,11 +1,11 @@
 ---
 schema: 1
-tag: v0.3.182
-up_to_commit: fb205e51f
-built_from: v0.3.181
+tag: v0.3.183
+up_to_commit: b5e33e5f5
+built_from: v0.3.182
 ---
 
-# Trail snapshot: v0.3.182
+# Trail snapshot: v0.3.183
 
 ## Keep doing
 
@@ -93,6 +93,7 @@ built_from: v0.3.181
 - Inspect every demo and store image at full size before shipping it. (#1565, #1566)
 - Start the packaged desktop app in CI so runtime failures cannot pass. (#1568)
 - Read the live home's logs before reasoning about updater behaviour from code. (d20261124-stale-catalog-step-down)
+- Read a failed rehearsal's full home log (`rehearsal-logs-NN` artifact) before calling it a flake; the job log's tail is too short to show the cause. (#1889)
 
 ## Stop doing
 
@@ -252,6 +253,10 @@ built_from: v0.3.181
 
 - Summaries that repeat details go stale; link instead. (#1549)
 - A 8 MiB release-list cap froze update catalogs. Paginate and gate on a fresh catalog. (d20261124-stale-catalog-step-down)
+- Postgres takes no lock for GRANT/REVOKE: a migration changing a table's ACL while a machine logs in fails with `tuple concurrently updated`. Take `LOCK TABLE cluster_nodes IN EXCLUSIVE MODE` first; the migration-lint rule `acl-lock` requires it from slot 0245. (#1889)
+- Merged is not released: check `git tag --contains` before treating a migration as frozen. (#1889)
+- A new pipeline stage needs help entries and `queue.stage.*` strings in both languages, and a rebuilt website `dist-manifest.json`. `TestMigrationsDownAfterPartialUp` needs every Down to tolerate missing objects. (#1889)
+- First-party plugins may have trusted screens and host operations that third-party ones may not. Removing a plugin never deletes its data; deleting is optional and lists exactly what goes. (#1889)
 
 ## Open
 
@@ -290,6 +295,7 @@ built_from: v0.3.181
 - Epic 61: story 61.09 (live embedder activation through `segment_embeddings_next`) is not built. Find Similar's GIN fallback has no inner limit (common words 503 before BM25 is ready), its dedupe preload is unbounded, and its EXPLAIN tests need one run on real data. Confirm the Cohere and Gemini terms before training on their outputs; correct the 3-5 hour test set in the studio first. (#1878)
 - OpenAPI omits 374 older routes. (#1142)
 - Flaky on CI: `TestReplaceSelf`, the StreamProxy cut-body test. (#1278, #1407)
+- Epic 62: the Playwright screens walk does not run in CI, and a statement action's audit write (62.02) is not in the statement's transaction. The old `/api/review/*` routes stay for one release. (#1889)
 
 ## Missing events
 
@@ -313,19 +319,8 @@ built_from: v0.3.181
 | #1832 | 2026-11-30 | feat(cloud/mail): the account mails in maktaba.tv's brand |
 | #1859 | 2026-12-01 | fix(web): react-router 7.18.5 for two high-severity advisories |
 | #1861 | 2026-12-01 | ci(mobile): build the iOS archive for iOS 15, which Xcode 27 needs |
-| #1889 | 2026-12-07 | docs(spec): Epic 62, Review & correct, Maktaba's own review plugin |
-| #1890 | 2026-12-07 | feat(plugins): trusted screens, actions and data in the first-party manifest (story 62.01) |
-| #1891 | 2026-12-07 | feat(plugins): the screens and actions API, host ops and session scopes (story 62.02) |
-| #1892 | 2026-12-07 | feat(review): the review right, user_rights and authz.CanReview (story 62.03) |
-| #1893 | 2026-12-07 | feat(web): plugin screens drawn by the web app (story 62.04) |
-| #1894 | 2026-12-07 | fix(plugind): wasmtime 50.0.4 for the RUSTSEC-2026-0633..0646 advisories |
-| #1895 | 2026-12-07 | feat(plugins): the declared data inventory and its itemised delete (story 62.05) |
-| #1896 | 2026-12-07 | feat(plugins): itemised data for every plugin, no purge on removal (story 62.06) |
-| #1897 | 2026-12-07 | feat(review): the review plugin package, word_check moves (story 62.07) |
-| #1898 | 2026-12-07 | feat(review): review host operations and screens (story 62.08) |
-| #1899 | 2026-12-08 | feat(review): Fix everywhere and fix runs (story 62.09) |
-| #1900 | 2026-12-08 | feat(review): correction rules follow the review switch (story 62.10) |
-| #1901 | 2026-12-08 | feat(review): off, removed and installed again keep everything (story 62.11) |
+| #1904 | 2026-12-13 | feat(storage): connect and reconnect a NAS share from the folder picker |
+| #1905 | 2026-12-13 | build: Go 1.26.12 and x/net v0.64.0; the Windows build needs no unzip |
 
 ## Index
 
@@ -1259,4 +1254,5 @@ built_from: v0.3.181
 | 1876-snapshot-compressed | 2026-12-03 | pr | The v0.3.180 snapshot compressed under the 40,000 budget; budget = 0 removed |
 | 1878-epic-61-training-pipeline | 2026-12-04 | pr | Epic 61: tools to correct transcripts, build datasets and train speech and search models on Colab |
 | d20261204-1873-event-covers | 2026-12-04 | correction | The #1873 event also covers #1872 and Dependabot's #1865-#1868 |
+| 1889-epic-62-review-plugin | 2026-12-08 | pr | Epic 62: Review & correct, Maktaba's own review plugin |
 
