@@ -7788,6 +7788,98 @@
     "/paths/~1plugins~1data-kept/get/responses/403/description": {
       "en": "Only an admin can do this.",
       "ar": "لا يستطيع هذا إلا المسؤول."
+    },
+    "/paths/~1cluster~1storage~1auto-remount/put/summary": {
+      "en": "Turn the automatic reconnect on or off (admin)",
+      "ar": "تشغيل إعادة الوصل التلقائية أو إيقافها (للمشرف)"
+    },
+    "/paths/~1cluster~1storage~1auto-remount/put/description": {
+      "en": "Admin only. On by default: each machine mounts its dropped NFS shares again by itself, at its start and later with a growing wait (a minute, doubling up to half an hour), where it can mount as its own user. Off, only Remount does.",
+      "ar": "للمشرف فقط. مفعّلة افتراضيًا: يعيد كل جهاز ربط مشاركات NFS المنقطعة من تلقاء نفسه، عند بدئه ثم بانتظار متزايد (دقيقة تتضاعف حتى نصف ساعة)، حيث يستطيع الربط بمستخدمه. وحين تُوقف لا يعيد الربط إلا زر إعادة الربط."
+    },
+    "/paths/~1cluster~1storage~1auto-remount/put/requestBody/description": {
+      "en": "Whether dropped shares are connected again by themselves.",
+      "ar": "هل تُوصل المشاركات المنقطعة من تلقاء نفسها."
+    },
+    "/paths/~1cluster~1storage~1auto-remount/put/responses/200/description": {
+      "en": "The switch as saved.",
+      "ar": "حالة المفتاح كما حُفظت."
+    },
+    "/paths/~1cluster~1storage~1auto-remount/put/responses/400/description": {
+      "en": "The on field is missing.",
+      "ar": "الحقل on ناقص."
+    },
+    "/paths/~1cluster~1storage~1auto-remount/put/responses/401/description": {
+      "en": "Not signed in.",
+      "ar": "لم يُسجَّل الدخول."
+    },
+    "/paths/~1cluster~1storage~1auto-remount/put/responses/403/description": {
+      "en": "Admin only.",
+      "ar": "للمشرف فقط."
+    },
+    "/paths/~1cluster~1storage~1network-folders/post/summary": {
+      "en": "Add an NFS share as a folder of the home (admin)",
+      "ar": "إضافة مشاركة NFS مجلدًا على الجهاز الرئيسي (للمشرف)"
+    },
+    "/paths/~1cluster~1storage~1network-folders/post/description": {
+      "en": "Admin only. Keeps the NFS export (no credentials) and asks the home to mount it as a new folder, named after the export, under the one folder it mounts such shares in; the caller does not choose the place. An export the home already has is asked for again. Where the home cannot mount as its own user (Linux without root) `remount` is null and the folder picker shows the command to run.",
+      "ar": "للمشرف فقط. يحفظ تصدير NFS (دون بيانات دخول) ويطلب من الجهاز الرئيسي ربطه مجلدًا جديدًا باسم التصدير، داخل المجلد الوحيد الذي يربط فيه هذه المشاركات؛ ولا يختار صاحب الطلب المكان. والتصدير الموجود لدى الجهاز يُطلب ربطه من جديد. وحيث لا يستطيع الجهاز الربط بمستخدمه (لينكس دون صلاحيات الجذر) تكون `remount` فارغة ويعرض منتقي المجلدات الأمر الذي يُشغَّل."
+    },
+    "/paths/~1cluster~1storage~1network-folders/post/requestBody/description": {
+      "en": "The NFS server, its export path and, optionally, the mount options (letters, digits and =,._- only).",
+      "ar": "خادم NFS ومسار التصدير، وخيارات الربط إن لزمت (حروف لاتينية وأرقام و=,._- فقط)."
+    },
+    "/paths/~1cluster~1storage~1network-folders/post/responses/202/description": {
+      "en": "The folder, and the request waiting for the home.",
+      "ar": "المجلد، والطلب الذي ينتظر الجهاز الرئيسي."
+    },
+    "/paths/~1cluster~1storage~1network-folders/post/responses/400/description": {
+      "en": "The address, the export or the options cannot be used.",
+      "ar": "لا يمكن استخدام العنوان أو التصدير أو الخيارات."
+    },
+    "/paths/~1cluster~1storage~1network-folders/post/responses/401/description": {
+      "en": "Not signed in.",
+      "ar": "لم يُسجَّل الدخول."
+    },
+    "/paths/~1cluster~1storage~1network-folders/post/responses/403/description": {
+      "en": "Admin only.",
+      "ar": "للمشرف فقط."
+    },
+    "/paths/~1cluster~1storage~1network-folders/post/responses/409/description": {
+      "en": "Another share is being mounted (reason `pending`), or no network folder can be added here (reason `container`, `unsupported_platform`, or `not_ready` before the first storage check).",
+      "ar": "تُربط مشاركة أخرى الآن (السبب `pending`)، أو لا يمكن إضافة مجلد شبكة هنا (السبب `container` أو `unsupported_platform`، أو `not_ready` قبل أول فحص للتخزين)."
+    },
+    "/paths/~1cluster~1storage~1network-folders/delete/summary": {
+      "en": "Forget an added network folder (admin)",
+      "ar": "نسيان مجلد شبكة مُضاف (للمشرف)"
+    },
+    "/paths/~1cluster~1storage~1network-folders/delete/description": {
+      "en": "Admin only. The home no longer mounts the share by itself, and the folder leaves the folder picker. Nothing is unmounted and no file is touched.",
+      "ar": "للمشرف فقط. لا يعود الجهاز الرئيسي يربط المشاركة من تلقاء نفسه، ويخرج المجلد من منتقي المجلدات. لا يُفكّ أي ربط ولا يُمسّ أي ملف."
+    },
+    "/paths/~1cluster~1storage~1network-folders/delete/parameters/0/description": {
+      "en": "The folder, as the home reaches it.",
+      "ar": "المجلد كما يصل إليه الجهاز الرئيسي."
+    },
+    "/paths/~1cluster~1storage~1network-folders/delete/responses/204/description": {
+      "en": "Forgotten.",
+      "ar": "نُسي المجلد."
+    },
+    "/paths/~1cluster~1storage~1network-folders/delete/responses/401/description": {
+      "en": "Not signed in.",
+      "ar": "لم يُسجَّل الدخول."
+    },
+    "/paths/~1cluster~1storage~1network-folders/delete/responses/403/description": {
+      "en": "Admin only.",
+      "ar": "للمشرف فقط."
+    },
+    "/paths/~1cluster~1storage~1network-folders/delete/responses/404/description": {
+      "en": "Not an added network folder.",
+      "ar": "ليس مجلد شبكة مُضافًا."
+    },
+    "/paths/~1cluster~1storage~1network-folders/delete/responses/409/description": {
+      "en": "A library is in this folder (reason `in_use`).",
+      "ar": "في هذا المجلد مكتبة (السبب `in_use`)."
     }
   }
 }

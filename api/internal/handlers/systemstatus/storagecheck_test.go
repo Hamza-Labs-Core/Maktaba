@@ -131,7 +131,7 @@ func TestDependenciesLeaveStorageToItsTile(t *testing.T) {
 // definition the API would refuse gives no command at all.
 func TestMountCommandIsSafeToPaste(t *testing.T) {
 	d := &cluster.MountDef{Local: "/Users/x/nas nfs/", Protocol: "nfs", Host: "nas", Export: "/v", Options: "rw"}
-	if got := mountCommand(d, false); got != "mount -t nfs -o rw,nosuid,nodev nas:/v '/Users/x/nas nfs'" {
+	if got := cluster.MountCommand(d, false); got != "mount -t nfs -o rw,nosuid,nodev nas:/v '/Users/x/nas nfs'" {
 		t.Fatalf("command %q", got)
 	}
 	for _, bad := range []cluster.MountDef{
@@ -139,7 +139,7 @@ func TestMountCommandIsSafeToPaste(t *testing.T) {
 		{Local: "/a/", Protocol: "nfs", Host: "nas;reboot", Export: "/v"},
 		{Local: "/a/", Protocol: "nfs", Host: "nas", Export: "/v", Options: "rw,suid"},
 	} {
-		if got := mountCommand(&bad, true); got != "" {
+		if got := cluster.MountCommand(&bad, true); got != "" {
 			t.Errorf("%+v gave %q", bad, got)
 		}
 	}

@@ -418,6 +418,16 @@ export const clusterApi = {
       machine,
       local,
     }),
+  // the folder picker's network folders: an NFS export the home mounts by itself
+  addNetworkFolder: (body: { host: string; export: string }) =>
+    api.post<{ local: string; remount: RemountRequest | null; code: string }>(
+      "/api/cluster/storage/network-folders",
+      body
+    ),
+  forgetNetworkFolder: (local: string) =>
+    api.delete<void>(`/api/cluster/storage/network-folders?local=${q(local)}`),
+  setAutoRemount: (on: boolean) =>
+    api.put<{ on: boolean }>("/api/cluster/storage/auto-remount", { on }),
   // Epic 59 story 59.13: a NAS home's own folders and the SMB share each one is
   getHomeShares: () => api.get<HomeShares>("/api/cluster/storage/home-shares"),
   putHomeShares: (body: {

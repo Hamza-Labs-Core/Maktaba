@@ -6983,6 +6983,174 @@ paths:
               schema:
                 $ref: '#/components/schemas/ProblemDetails'
       operationId: postStorageRemount
+  /cluster/storage/auto-remount:
+    put:
+      tags:
+      - System
+      summary: Turn the automatic reconnect on or off (admin)
+      description: 'Admin only. On by default: each machine mounts its dropped NFS shares again by itself, at its start and later with a growing wait (a minute, doubling up to half an hour), where it can mount as its own user. Off, only Remount does.'
+      x-maktaba-role: admin
+      requestBody:
+        required: true
+        description: Whether dropped shares are connected again by themselves.
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - 'on'
+              properties:
+                'on':
+                  type: boolean
+      responses:
+        '200':
+          description: The switch as saved.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  'on':
+                    type: boolean
+        '400':
+          description: The on field is missing.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '401':
+          description: Not signed in.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '403':
+          description: Admin only.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+      operationId: putStorageAutoRemount
+  /cluster/storage/network-folders:
+    post:
+      tags:
+      - System
+      summary: Add an NFS share as a folder of the home (admin)
+      description: Admin only. Keeps the NFS export (no credentials) and asks the home to mount it as a new folder, named after the export, under the one folder it mounts such shares in; the caller does not choose the place. An export the home already has is asked for again. Where the home cannot mount as its own user (Linux without root) `remount` is null and the folder picker shows the command to run.
+      x-maktaba-role: admin
+      requestBody:
+        required: true
+        description: The NFS server, its export path and, optionally, the mount options (letters, digits and =,._- only).
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - host
+              - export
+              properties:
+                host:
+                  type: string
+                export:
+                  type: string
+                options:
+                  type: string
+      responses:
+        '202':
+          description: The folder, and the request waiting for the home.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  machine:
+                    type: string
+                  local:
+                    type: string
+                  code:
+                    type: string
+                  remount:
+                    type:
+                    - object
+                    - 'null'
+                    properties:
+                      id:
+                        type: string
+                      local:
+                        type: string
+                      state:
+                        type: string
+                      requested_by:
+                        type: string
+                      requested_at:
+                        type: string
+                        format: date-time
+        '400':
+          description: The address, the export or the options cannot be used.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '401':
+          description: Not signed in.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '403':
+          description: Admin only.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '409':
+          description: Another share is being mounted (reason `pending`), or no network folder can be added here (reason `container`, `unsupported_platform`, or `not_ready` before the first storage check).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+      operationId: postNetworkFolder
+    delete:
+      tags:
+      - System
+      summary: Forget an added network folder (admin)
+      description: Admin only. The home no longer mounts the share by itself, and the folder leaves the folder picker. Nothing is unmounted and no file is touched.
+      x-maktaba-role: admin
+      parameters:
+      - name: local
+        in: query
+        required: true
+        description: The folder, as the home reaches it.
+        schema:
+          type: string
+      responses:
+        '204':
+          description: Forgotten.
+        '401':
+          description: Not signed in.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '403':
+          description: Admin only.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '404':
+          description: Not an added network folder.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '409':
+          description: A library is in this folder (reason `in_use`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+      operationId: deleteNetworkFolder
   /server/settings:
     get:
       tags:

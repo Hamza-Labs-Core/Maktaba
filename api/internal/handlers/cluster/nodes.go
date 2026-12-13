@@ -296,7 +296,7 @@ func (h *Handler) OfflineMachines(ctx context.Context) ([]string, error) {
 
 // HomeMachine is the machine id the home's own lines carry on the dashboards
 // (shared/components/store.Home).
-const HomeMachine = "home"
+const HomeMachine = cluster.HomeMachine
 
 // MachineNames are the names the Machines page shows for the machine ids asked (the home's
 // own name for HomeMachine, each joined machine's name for its node id); an id it has no

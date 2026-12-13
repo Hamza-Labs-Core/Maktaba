@@ -122,4 +122,25 @@ func TestPGMounts(t *testing.T) {
 	if err != nil || len(defs) != 1 || defs[0].Origin != "admin" || defs[0].Host != "nas.local" {
 		t.Fatalf("put %+v %v", defs, err)
 	}
+
+	// the picker reads them at once, with the automatic reconnect's switch
+	sh, err := cluster.ReadShares(ctx, db, "home")
+	if err != nil || len(sh.Mounts) != 1 || sh.Request == nil || !sh.Auto {
+		t.Fatalf("shares %+v %v", sh, err)
+	}
+	if err := st.SetAutoRemount(ctx, false); err != nil {
+		t.Fatal(err)
+	}
+	if sh, err = cluster.ReadShares(ctx, db, "home"); err != nil || sh.Auto {
+		t.Fatalf("switched off: %+v %v", sh, err)
+	}
+	if err := st.DeleteMount(ctx, "home", "/Volumes/Gone"); !errors.Is(err, cluster.ErrNoMount) {
+		t.Fatalf("delete an unknown one: %v", err)
+	}
+	if err := st.DeleteMount(ctx, "home", "/Users/x/nas-nfs"); err != nil {
+		t.Fatal(err)
+	}
+	if defs, err = st.Mounts(ctx, "home"); err != nil || len(defs) != 0 {
+		t.Fatalf("after delete %+v %v", defs, err)
+	}
 }

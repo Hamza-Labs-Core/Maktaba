@@ -11,6 +11,8 @@ import { Button } from "@ds/components/Button/Button";
 import { ApiError } from "../../lib/api";
 import { clusterApi, type MountDef, type RemountRequest } from "../../lib/clusterApi";
 import { useI18n } from "../../lib/i18n";
+import { remountCodeText } from "../../lib/remountText";
+import { AutoRemountSwitch } from "../../components/AutoRemountSwitch";
 import type { StatusItem } from "../../lib/systemStatus";
 import { useFmt } from "../../components/queue/format";
 
@@ -24,18 +26,10 @@ interface Diag {
 }
 
 const CAUSES = new Set(["mount_missing", "empty_mount_point", "permission", "files_missing"]);
-const CODES = new Set([
-  "mounted",
-  "already_mounted",
-  "not_empty",
-  "mount_failed",
-  "no_definition",
-  "not_in_path_map",
-  "invalid_definition",
-  "needs_root",
-  "unsupported_platform",
-  "smb",
-]);
+const RUN_KEYS: Record<string, string> = {
+  needs_root: "health.storage.runAsRoot",
+  container: "health.storage.runOnHost",
+};
 /** a dropped mount: what a definition and a remount can fix */
 const MOUNT_CAUSES = new Set(["mount_missing", "empty_mount_point"]);
 
@@ -96,12 +90,7 @@ export function StorageProblem({ it }: { it: StatusItem }) {
       .finally(() => setBusy(false));
   };
 
-  const codeText = (c?: string, message?: string | null) => {
-    if (!c) return "";
-    return CODES.has(c)
-      ? t(`health.storage.code.${c}`, { message: message ?? "", machine })
-      : `${c}${message ? `: ${message}` : ""}`;
-  };
+  const codeText = (c?: string, message?: string | null) => remountCodeText(t, c, machine, message);
 
   return (
     <div className="mkt-health-storage" data-testid={`storage-problem-${machineId}`}>
@@ -158,13 +147,13 @@ export function StorageProblem({ it }: { it: StatusItem }) {
         </div>
       )}
 
+      {canRemount && typeof d.auto_remount === "boolean" && (
+        <AutoRemountSwitch on={d.auto_remount} />
+      )}
+
       {!canRemount && command && (
         <div>
-          <p>
-            {t(code === "needs_root" ? "health.storage.runAsRoot" : "health.storage.runThis", {
-              machine,
-            })}
-          </p>
+          <p>{t(RUN_KEYS[code ?? ""] ?? "health.storage.runThis", { machine })}</p>
           <pre className="mkt-health-storage__cmd" dir="ltr">
             <code>{command}</code>
           </pre>

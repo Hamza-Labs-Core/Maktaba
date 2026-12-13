@@ -13,7 +13,7 @@
   ],
   "counts": {
     "diagram": 14,
-    "endpoint": 316,
+    "endpoint": 319,
     "entity": 42,
     "epic": 62,
     "feature": 3,
@@ -12156,6 +12156,87 @@
         "lang": "ar",
         "source": {
           "content": "33cc40273e8d2544"
+        }
+      }
+    },
+    {
+      "id": "ep-put-cluster-storage-auto-remount",
+      "type": "endpoint",
+      "title": "PUT /cluster/storage/auto-remount",
+      "content": "تشغيل إعادة الوصل التلقائية أو إيقافها (للمشرف)",
+      "tags": [
+        "api",
+        "System",
+        "put"
+      ],
+      "related": [],
+      "files": {
+        "openapi": "shared/api/openapi.yaml"
+      },
+      "metadata": {
+        "method": "PUT",
+        "path": "/cluster/storage/auto-remount",
+        "tag": "System",
+        "operationId": "putStorageAutoRemount"
+      },
+      "i18n": {
+        "lang": "ar",
+        "source": {
+          "content": "abf9a20edae24038"
+        }
+      }
+    },
+    {
+      "id": "ep-post-cluster-storage-network-folders",
+      "type": "endpoint",
+      "title": "POST /cluster/storage/network-folders",
+      "content": "إضافة مشاركة NFS مجلدًا على الجهاز الرئيسي (للمشرف)",
+      "tags": [
+        "api",
+        "System",
+        "post"
+      ],
+      "related": [],
+      "files": {
+        "openapi": "shared/api/openapi.yaml"
+      },
+      "metadata": {
+        "method": "POST",
+        "path": "/cluster/storage/network-folders",
+        "tag": "System",
+        "operationId": "postNetworkFolder"
+      },
+      "i18n": {
+        "lang": "ar",
+        "source": {
+          "content": "e56113e13f1385bd"
+        }
+      }
+    },
+    {
+      "id": "ep-delete-cluster-storage-network-folders",
+      "type": "endpoint",
+      "title": "DELETE /cluster/storage/network-folders",
+      "content": "نسيان مجلد شبكة مُضاف (للمشرف)",
+      "tags": [
+        "api",
+        "System",
+        "delete"
+      ],
+      "related": [],
+      "files": {
+        "openapi": "shared/api/openapi.yaml"
+      },
+      "metadata": {
+        "method": "DELETE",
+        "path": "/cluster/storage/network-folders",
+        "tag": "System",
+        "operationId": "deleteNetworkFolder"
+      },
+      "i18n": {
+        "lang": "ar",
+        "source": {
+          "content": "2d98a732d17427fc"
         }
       }
     },

@@ -40,7 +40,7 @@ from typing import Any, Protocol
 from ..db import schema_compat
 from ..engine.failure_policy import set_storage_report
 from ..engine.graph import StageDef
-from ..engine.paths import PathMap, set_active_path_map
+from ..engine.paths import PathMap, forget_listings, set_active_path_map
 from ..engine.sql import is_pg, loads
 from ..engine.sync import stages_ahead
 from ..engine.workers import update_worker_stages
@@ -137,6 +137,10 @@ def path_map_from_json(data: dict[str, str] | None) -> PathMap:
 #: on the machine, not even those that never touch the share (the search index).
 STORAGE_CHECK_TIMEOUT_SEC = 30.0
 
+#: How long a start waits for a dropped share to be mounted again before it checks the
+#: storage: a NAS that answers mounts in a second or two; one that is off must not hold it.
+AUTO_REMOUNT_START_WAIT_SEC = 10.0
+
 
 @dataclass
 class WorkerAgent:
@@ -188,6 +192,8 @@ class WorkerAgent:
     _storage_dirty: bool = False
     #: story 59.13: a NAS home's own record and folders as shares (None elsewhere)
     home_shares: Any = None
+    #: the automatic reconnect under way (:meth:`_auto_remount`): never awaited for long
+    _auto_task: asyncio.Task[None] | None = None
 
     @property
     def is_node(self) -> bool:
@@ -249,6 +255,7 @@ class WorkerAgent:
             if beat is None:
                 return
         await self._resolve_paths(beat)
+        await self._auto_remount(wait=AUTO_REMOUNT_START_WAIT_SEC)
         storage = await self._check_storage()
         await nodes_db.report(
             self.db,
@@ -345,6 +352,7 @@ class WorkerAgent:
         self.servers = await load_servers(self.db)
         self.admin_map = await _home_admin_map(self.db)
         await asyncio.to_thread(self._rebuild)
+        await self._auto_remount(wait=AUTO_REMOUNT_START_WAIT_SEC)
         await self._report_home()
         if not self.explicit_path_map:
             from ..sharepath.auto import AutoEnv, set_stage_env
@@ -489,8 +497,15 @@ class WorkerAgent:
         except Exception as exc:  # noqa: BLE001 - an older schema, a busy database
             schema_compat.fallback(_log, "storage_mounts_unavailable", exc)
         by_local = {d.local.lower(): d for d in defs}
+        result["mounting"] = remount.facility()
         for row in result.get("diagnosis") or []:
-            d = by_local.get(str(row.get("local") or "").lower())
+            at = str(row.get("local") or "")
+            d = by_local.get(at.lower())
+            if d is None and row.get("prefix") is None:
+                # a library in a network folder: no path map, its share is the folder to mount
+                d = next((x for x in defs if at.lower().startswith(x.local.lower())), None)
+                if d is not None and row.get("cause") in ("mount_missing", "empty_mount_point"):
+                    row["local"] = d.local
             ok, why = remount.support(d)
             row["mount"] = d.as_json() if d is not None else None
             row["remount"] = {"supported": ok, "code": why}
@@ -504,9 +519,31 @@ class WorkerAgent:
             schema_compat.fallback(_log, "storage_remount_unavailable", exc)
             return
         if done is not None:
-            self._storage_dirty = True
-            if self.is_node:
-                self._last_storage = 0.0
+            self._remounted()
+
+    def _remounted(self) -> None:
+        """A share may be back: forget its cached listings, check at the next refresh."""
+        forget_listings()
+        self._storage_dirty = True
+        if self.is_node:
+            self._last_storage = 0.0
+
+    async def _auto_remount(self, *, wait: float = 0.0) -> None:
+        """Mount the dropped shares again (:func:`.remount.auto`) beside the refresh: a NAS
+        that is off holds ``mount`` for a minute, and must not hold the worker."""
+        if self._auto_task is None or self._auto_task.done():
+            self._auto_task = asyncio.create_task(self._auto_remount_once())
+        if wait > 0:
+            await asyncio.wait({self._auto_task}, timeout=wait)
+
+    async def _auto_remount_once(self) -> None:
+        try:
+            tried = await remount.auto(self.db, self.machine, self.path_map.as_json().values())
+        except Exception as exc:  # noqa: BLE001 - an older schema, a busy database
+            schema_compat.fallback(_log, "storage_auto_remount_unavailable", exc)
+            return
+        if tried:
+            self._remounted()
 
     # -- while running ---------------------------------------------------------
 
@@ -546,6 +583,7 @@ class WorkerAgent:
             self.selector.switches = await nodes_db.stage_switches(self.db, self.node_id)
             self.selector.lifted = await lifted_placements(self.db, self.graph)
             await self._serve_remount()
+            await self._auto_remount()
             if time.monotonic() - self._last_storage >= self.storage_check_sec:
                 await self._refresh_resolver()
                 storage = await self._check_storage()
@@ -554,6 +592,7 @@ class WorkerAgent:
         if self._last_storage:
             # this process checks the home's storage: it also serves its Remount
             await self._serve_remount()
+            await self._auto_remount()
         if self._last_storage and (
             self._storage_dirty or time.monotonic() - self._last_storage >= self.storage_check_sec
         ):

@@ -224,6 +224,63 @@ describe("StorageProblem", () => {
     expect(screen.getByText(/as an administrator set it/)).toBeInTheDocument();
   });
 
+  it("says why the NAS refused, and what to change on it", () => {
+    show(
+      item(
+        {},
+        {
+          remount_request: {
+            id: "r1",
+            local: NFS.local,
+            state: "failed",
+            code: "mount_failed",
+            message: "mount_nfs: can't mount: Permission denied",
+            requested_by: "auto",
+            requested_at: new Date().toISOString(),
+          },
+        }
+      )
+    );
+    expect(screen.getByTestId("storage-remount-state")).toHaveTextContent(
+      /Permission denied.*allow this computer's address, and connections from ports above 1024/
+    );
+  });
+
+  it("turns the automatic reconnect off, and keeps it as it was when that fails", async () => {
+    show(item({}, { auto_remount: true }));
+    const box = screen.getByRole("checkbox", {
+      name: "Connect dropped shares again by themselves",
+    });
+    expect(box).toBeChecked();
+    put.mockRejectedValueOnce(new ApiError({ type: "about:blank", title: "no", status: 500 }));
+    await userEvent.click(box);
+    expect(await screen.findByRole("alert")).toHaveTextContent("no");
+    expect(box).toBeChecked();
+    put.mockResolvedValueOnce({ on: false });
+    await userEvent.click(box);
+    await waitFor(() => expect(box).not.toBeChecked());
+    expect(put).toHaveBeenLastCalledWith("/api/cluster/storage/auto-remount", { on: false });
+  });
+
+  it("tells a container's owner to mount on the computer that runs it", () => {
+    show(
+      item(
+        { name: "NAS box" },
+        {
+          remount_supported: false,
+          remount_code: "container",
+          command: "sudo mount -t nfs -o rw nas:/v /media",
+          auto_remount: true,
+        }
+      )
+    );
+    expect(
+      screen.getByText(/Mount it on the computer that runs the container/)
+    ).toBeInTheDocument();
+    expect(screen.getByText("sudo mount -t nfs -o rw nas:/v /media")).toBeInTheDocument();
+    expect(screen.queryByRole("checkbox")).toBeNull(); // it never mounts by itself
+  });
+
   it("speaks Arabic", async () => {
     localStorage.setItem("mkt:locale", "ar");
     show(item());
