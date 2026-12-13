@@ -68,7 +68,7 @@ case "$(uname -s)" in
     *) die "the Windows app payload is built on Windows, in Git Bash (cygpath, PowerShell, the Visual C++ runtime)" ;;
 esac
 [ "$(uname -m)" = x86_64 ] || die "the Windows app payload is x86_64; this is $(uname -m)"
-for t in go uv pnpm curl unzip tar sha256sum cygpath powershell.exe; do
+for t in go uv pnpm curl tar sha256sum cygpath powershell.exe; do
     command -v "$t" >/dev/null 2>&1 || die "$t is required"
 done
 # The Makefile builds the Go binaries. Git for Windows has no make: windows-latest has
@@ -99,6 +99,18 @@ mkdir -p "$OUT"/{bin,postgres/bin,postgres-18/bin,ffmpeg,pipeline,licenses} "$WO
 sha256() { sha256sum "$1" | awk '{print $1}'; }
 # win PATH...: the Windows form of each path, for the native programs given a path
 win() { cygpath -w "$@"; }
+
+# unzip_to DIR ZIP [PATTERN...]: ZIP (or its files PATTERN names) into DIR, by Windows' own
+# tar.exe (bsdtar, which reads zip; Git Bash's tar is GNU's and does not). Git for Windows
+# need not have an unzip: the runner image of 2026-12-07 has none.
+BSDTAR="$(cygpath -u "${SYSTEMROOT:?}")/System32/tar.exe"
+[ -x "$BSDTAR" ] || die "$BSDTAR is required (Windows 10 1803 or later has it)"
+unzip_to() {
+    local dir="$1" zip="$2"
+    shift 2
+    mkdir -p "$dir"
+    "$BSDTAR" -xf "$(win "$zip")" -C "$(win "$dir")" "$@"
+}
 
 # fetch URL SHA256 NAME: the file in the cache, downloaded once, always checked
 # (tools/release/fetch-pinned.sh: retried with backoff, a github.com release asset by the
@@ -192,7 +204,8 @@ MSVC_RUNTIME="$(cygpath -u "$MSVC_RUNTIME")"
 
 # --- PostgreSQL ----------------------------------------------------------------------------------
 log "PostgreSQL $POSTGRES_VERSION"
-unzip -q "$(fetch "$POSTGRES_URL" "$POSTGRES_SHA256" "postgresql-$POSTGRES_VERSION.zip")" -d "$WORK"
+zip="$(fetch "$POSTGRES_URL" "$POSTGRES_SHA256" "postgresql-$POSTGRES_VERSION.zip")"
+unzip_to "$WORK" "$zip"
 pg="$WORK/postgresql-$POSTGRES_VERSION-x86_64-pc-windows-msvc"
 [ -f "$pg/bin/postgres.exe" ] || die "unexpected PostgreSQL archive layout"
 # what the supervisor runs (36.1, 38.10) and what a backup, a restore, an upgrade, a copy
@@ -321,7 +334,8 @@ EOF
 # for 16, under the same rule (WIN_APP_REQUIRE_PGVECTOR=1: both or the build stops).
 log "PostgreSQL $POSTGRES18_VERSION"
 mkdir -p "$WORK/pg18"
-unzip -q "$(fetch "$POSTGRES18_URL" "$POSTGRES18_SHA256" "postgresql-$POSTGRES18_VERSION.zip")" -d "$WORK/pg18"
+zip="$(fetch "$POSTGRES18_URL" "$POSTGRES18_SHA256" "postgresql-$POSTGRES18_VERSION.zip")"
+unzip_to "$WORK/pg18" "$zip"
 pg18="$WORK/pg18/postgresql-$POSTGRES18_VERSION-x86_64-pc-windows-msvc"
 if ! { [ -f "$pg18/bin/postgres.exe" ] && [ -f "$pg18/lib/postgres.lib" ]; }; then die "unexpected PostgreSQL $POSTGRES18_VERSION archive layout"; fi
 for b in postgres initdb pg_ctl pg_dump pg_dumpall pg_restore psql pg_isready pg_upgrade pg_controldata pg_resetwal pg_basebackup vacuumdb; do
@@ -421,8 +435,8 @@ log "PostgreSQL $POSTGRES18_VERSION: ${#pg18_dlls[@]} DLLs beside it"
 
 # --- ffmpeg --------------------------------------------------------------------------------------
 log "ffmpeg $FFMPEG_VERSION"
-unzip -q "$(fetch "$FFMPEG_URL" "$FFMPEG_SHA256" "ffmpeg-$FFMPEG_VERSION.zip")" \
-    '*/bin/ffmpeg.exe' '*/bin/ffprobe.exe' '*/LICENSE' '*/README.txt' -d "$WORK/ffmpeg"
+zip="$(fetch "$FFMPEG_URL" "$FFMPEG_SHA256" "ffmpeg-$FFMPEG_VERSION.zip")"
+unzip_to "$WORK/ffmpeg" "$zip" '*/bin/ffmpeg.exe' '*/bin/ffprobe.exe' '*/LICENSE' '*/README.txt'
 ff=("$WORK"/ffmpeg/ffmpeg-"$FFMPEG_VERSION"-*)
 if [ ! -f "${ff[0]}/bin/ffmpeg.exe" ] || [ ! -f "${ff[0]}/bin/ffprobe.exe" ]; then die "unexpected ffmpeg archive layout"; fi
 cp "${ff[0]}/bin/ffmpeg.exe" "${ff[0]}/bin/ffprobe.exe" "$OUT/ffmpeg/"
