@@ -207,7 +207,8 @@ jobs:
             echo "tauri's NSIS is already in $tools/NSIS: tauri checks it"
           else
             mkdir -p "$tools"
-            unzip -q "$zip" -d "$tools"
+            # Windows' own tar (it reads zip): the image's Git Bash has no unzip
+            "$(cygpath -u "$SYSTEMROOT")/System32/tar.exe" -xf "$(cygpath -w "$zip")" -C "$(cygpath -w "$tools")"
             mv "$tools/nsis-3.13" "$tools/NSIS"
             mkdir -p "$tools/NSIS/Plugins/x86-unicode/additional"
             cp "$dll" "$tools/NSIS/Plugins/x86-unicode/additional/nsis_tauri_utils.dll"

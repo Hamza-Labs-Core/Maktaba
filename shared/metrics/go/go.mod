@@ -2,7 +2,7 @@ module github.com/Hamza-Labs-Core/Maktaba/shared/metrics/go
 
 go 1.25
 
-toolchain go1.26.11
+toolchain go1.26.12
 
 require github.com/prometheus/client_golang v1.20.5
 
