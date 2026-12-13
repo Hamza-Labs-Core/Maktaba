@@ -8,6 +8,7 @@
 //   brand/fonts/*     Maktaba Text 400 and 600 and Maktaba Display 700, Latin and Arabic files
 //                     (static/fonts) with their OFL licences, self-hosted so the pages' CSP stays 'self'
 //   brand/icon.svg    the app icon (static/icon.svg): the wordmark's mark and the favicon
+//   favicon.ico       the app icon at 16, 32 and 48 px (web/public), for what asks for /favicon.ico
 //   brand/card-*.png  the social cards (made by scripts/cards.mjs here, committed)
 //
 // Dark is the default as on maktaba.tv; light follows the system. The console's theme button
@@ -85,7 +86,7 @@ export function brandCss(): string {
   );
 }
 
-/** Every file under /brand/, as { fileName, source } (fileName relative to the console's dist). */
+/** Every file under /brand/, and /favicon.ico, as { fileName, source } (fileName relative to the console's dist). */
 export function brandFiles(): { fileName: string; source: string | Uint8Array }[] {
   return [
     { fileName: "brand/brand.css", source: brandCss() },
@@ -95,6 +96,7 @@ export function brandFiles(): { fileName: string; source: string | Uint8Array }[
       source: fs.readFileSync(path.join(WEBSITE, `static/fonts/${f}`)),
     })),
     { fileName: "brand/icon.svg", source: fs.readFileSync(path.join(WEBSITE, "static/icon.svg")) },
+    { fileName: "favicon.ico", source: fs.readFileSync(path.resolve(WEBSITE, "../../public/favicon.ico")) },
     ...["en", "ar"].map((l) => ({ fileName: `brand/card-${l}.png`, source: fs.readFileSync(path.join(HERE, `card-${l}.png`)) })),
   ];
 }

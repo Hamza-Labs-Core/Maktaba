@@ -18,7 +18,7 @@ describe("the store's brand files", () => {
     }
     for (const f of FONTS) expect(names).toContain(`brand/fonts/${f}.woff2`);
     expect(names).toContain("brand/fonts/OFL.txt");
-    expect(names).toEqual(expect.arrayContaining(["brand/icon.svg", "brand/card-en.png", "brand/card-ar.png"]));
+    expect(names).toEqual(expect.arrayContaining(["favicon.ico", "brand/icon.svg", "brand/card-en.png", "brand/card-ar.png"]));
   });
 
   it("is the site's tokens and shell: brass accent, Maktaba Text and the display face, dark on :root", () => {
