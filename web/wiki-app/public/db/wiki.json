@@ -13,7 +13,7 @@
   ],
   "counts": {
     "diagram": 14,
-    "endpoint": 316,
+    "endpoint": 319,
     "entity": 42,
     "epic": 62,
     "feature": 3,
@@ -9922,6 +9922,69 @@
         "path": "/cluster/storage/remount",
         "tag": "System",
         "operationId": "postStorageRemount"
+      }
+    },
+    {
+      "id": "ep-put-cluster-storage-auto-remount",
+      "type": "endpoint",
+      "title": "PUT /cluster/storage/auto-remount",
+      "content": "Turn the automatic reconnect on or off (admin)",
+      "tags": [
+        "api",
+        "System",
+        "put"
+      ],
+      "related": [],
+      "files": {
+        "openapi": "shared/api/openapi.yaml"
+      },
+      "metadata": {
+        "method": "PUT",
+        "path": "/cluster/storage/auto-remount",
+        "tag": "System",
+        "operationId": "putStorageAutoRemount"
+      }
+    },
+    {
+      "id": "ep-post-cluster-storage-network-folders",
+      "type": "endpoint",
+      "title": "POST /cluster/storage/network-folders",
+      "content": "Add an NFS share as a folder of the home (admin)",
+      "tags": [
+        "api",
+        "System",
+        "post"
+      ],
+      "related": [],
+      "files": {
+        "openapi": "shared/api/openapi.yaml"
+      },
+      "metadata": {
+        "method": "POST",
+        "path": "/cluster/storage/network-folders",
+        "tag": "System",
+        "operationId": "postNetworkFolder"
+      }
+    },
+    {
+      "id": "ep-delete-cluster-storage-network-folders",
+      "type": "endpoint",
+      "title": "DELETE /cluster/storage/network-folders",
+      "content": "Forget an added network folder (admin)",
+      "tags": [
+        "api",
+        "System",
+        "delete"
+      ],
+      "related": [],
+      "files": {
+        "openapi": "shared/api/openapi.yaml"
+      },
+      "metadata": {
+        "method": "DELETE",
+        "path": "/cluster/storage/network-folders",
+        "tag": "System",
+        "operationId": "deleteNetworkFolder"
       }
     },
     {

@@ -123,7 +123,21 @@ that still lists), `permission` or `files_missing`.
   (`cluster/remount.py`). `POST /api/cluster/storage/remount` (admin only) writes
   `storage.remount.<machine>`; one of the machine's workers takes it within 30 s and mounts as its
   own user, never over files and never unmounting. macOS remounts by itself; Linux needs root, so
-  the item shows the command; SMB needs a password, which is never stored.
+  the item shows the command; SMB needs a password, which is never stored. The folder is looked
+  at with a time limit and under a lock of the computer that the `mount` program holds too, so a
+  dead mount never holds a worker and two mounts never race. `resvport` needs root: a worker that
+  is not root leaves it out, and a definition learned with it never replaces one without it.
+- **Automatic reconnect:** the same worker mounts a missing share by itself at its start and at
+  its 30 s refresh, waiting 1 minute after a failure and up to 30 (`remount.auto`; the waits are
+  in `storage.remount_backoff.<machine>`). `PUT /api/cluster/storage/auto-remount` turns it off
+  for every machine (`storage.auto_remount`).
+- **The folder picker** (`handlers/libraries/shares.go`) marks a path-map folder that is empty or
+  missing and not mounted as disconnected, and answers `409` (`reason: share_disconnected`)
+  for a folder inside it. `POST /api/cluster/storage/network-folders` adds an NFS export as a
+  network folder: the server names it, always `<network root>/<name>/`, and the worker mounts
+  only an admin's definition there. The root (`~/maktaba-network` on a Mac, `/mnt/maktaba` on
+  Linux, none in a container or on Windows) is outside the data folder, which is moved and
+  deleted as a whole; the worker reports it in its storage check (`mounting`).
 
 ## The install files and the guides
 

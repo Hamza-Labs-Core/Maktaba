@@ -167,7 +167,9 @@ Whether each machine can read its libraries through its path map. Every machine'
 
 While a machine cannot read its libraries, the jobs that open their files on it (thumbnails, fingerprints, content hashes) wait instead of failing, and resume by themselves once the check passes again.
 
-**Remount**: while an NFS share is mounted, the machine learns how (the server, the export and the options). When the mount drops, **Remount** asks the machine to mount it again the same way; it takes the request within 30 seconds and the tile shows the outcome. Only administrators can remount, and Maktaba never mounts over a folder that has files and never unmounts anything. A Mac remounts by itself. On Linux mounting needs an administrator: the tile shows the command to run. An SMB share needs its password, which Maktaba does not keep: connect to it again on that machine. If the machine never saw the share mounted, give the NFS server and export on the tile.
+**Remount**: while an NFS share is mounted, the machine learns how (the server, the export and the options). When the mount drops, **Remount** asks the machine to mount it again the same way; it takes the request within 30 seconds and the tile shows the outcome. Only administrators can remount, and Maktaba never mounts over a folder that has files and never unmounts anything. A Mac can do it without an administrator. On Linux mounting needs one: the tile shows the command to run. An SMB share needs its password, which Maktaba does not keep: connect to it again on that machine. If the machine never saw the share mounted, give the NFS server and export on the tile.
+
+The machine also does this by itself when it starts and every so often after that, waiting longer after each failure. Turn off **Connect dropped shares again by themselves** on the tile if you would rather do it yourself. The same share can be connected from the folder picker: see [Folders on a NAS](/help/library-management#network-folders).
 
 ### Queues {#item-queues}
 
