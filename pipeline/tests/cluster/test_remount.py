@@ -302,7 +302,7 @@ async def test_a_learnt_root_only_definition_never_replaces_one_that_works(db: D
     assert await remount.save_learned(db, "home", [root]) is False
     assert await remount.load_defs(db, "home") == [NFS]
     # another NAS is another share: kept as it is mounted
-    other = MountDef(**{**root.as_json(), "host": "192.168.50.95"})
+    other = MountDef(**{**root.as_json(), "host": "192.168.1.11"})
     assert await remount.save_learned(db, "home", [other]) is True
     # and a stored root-only one is repaired by the first mount made without it
     repaired = MountDef(**{**other.as_json(), "options": "rw,nolocks"})
@@ -327,7 +327,7 @@ def test_the_mount_table_alone_is_enough_to_never_mount_twice(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(remount, "_platform", lambda: "darwin")
-    line = f"192.168.50.94:/volume1/Originals on {tmp_path.as_posix()} (nfs, nodev, nosuid)\n"
+    line = f"192.168.1.10:/volume1/Originals on {tmp_path.as_posix()} (nfs, nodev, nosuid)\n"
     monkeypatch.setattr(remount, "_mount_table", lambda: line)
     assert remount.perform(_at(tmp_path), run=_no_run) == (True, "already_mounted", "")
 
