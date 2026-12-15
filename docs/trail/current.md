@@ -1,11 +1,11 @@
 ---
 schema: 1
-tag: v0.3.183
-up_to_commit: b5e33e5f5
-built_from: v0.3.182
+tag: v0.3.184
+up_to_commit: 4addcafa4
+built_from: v0.3.183
 ---
 
-# Trail snapshot: v0.3.183
+# Trail snapshot: v0.3.184
 
 ## Keep doing
 
@@ -89,7 +89,7 @@ built_from: v0.3.182
 - Keep state a leader acts on in the database and decide from it at write time. (#659)
 - Maktaba replaces Plex (only Live TV stays); a removal takes two releases. (d20261108-remove-plex-sync)
 
-- Fix new dependency advisories by upgrading affected modules together, without suppressions. Merge Dependabot PRs like any other change (green `ci-success`, nothing auto-merges); a transitive dependency its parent pins needs a pnpm override plus `pnpm install --lockfile-only`. (#1554, #1864, #1873)
+- Fix new dependency advisories by upgrading affected modules together, without suppressions. Merge Dependabot PRs like any other change (green `ci-success`, nothing auto-merges); a transitive dependency its parent pins needs a pnpm override plus `pnpm install --lockfile-only`. Check a Go bump with `tools/security/cve-gate.sh --go-only` before the push. (#1554, #1864, #1873, #1905)
 - Inspect every demo and store image at full size before shipping it. (#1565, #1566)
 - Start the packaged desktop app in CI so runtime failures cannot pass. (#1568)
 - Read the live home's logs before reasoning about updater behaviour from code. (d20261124-stale-catalog-step-down)
@@ -99,7 +99,7 @@ built_from: v0.3.182
 
 - Reading a failed read as an empty answer: pipes into `tail`/`head`/`grep -q` hide exit codes, and a watcher that failed open merged PRs early. Never `gh pr merge --auto`. (#705, d20261107-watcher-merged-early, #1237)
 - Re-running a failed or flaky CI job, or shipping a CI fix, before reading which assertion failed and why. (#525, #1144, d20261122-xcode27-ui-failures)
-- Bare `git stash`, cleanup `git checkout -- .`, `git add -A` or `reset --soft origin/main` in a worktree; commit WIP early and stage named paths. (#698, #707, #701)
+- Bare `git stash`, cleanup `git checkout -- .`, `git add -A` or `reset --soft origin/main` in a worktree; commit WIP early and stage named paths (`go build ./...` in `tools/` leaves an untracked binary). (#698, #707, #701, #1905)
 - Plain `git merge origin/main`; use `tools/dev/merge-main.sh` and keep main's CHANGELOG entries. (#1025, #1263)
 - Killing processes or deleting temp files by name or pattern; act only on PIDs and paths the session recorded. (#1700, #1066, d20261107-orphaned-cpu-load)
 - Running heavy servers, UI tests or same-day fix stacks on the live home's Mac; use CI or CPU-limited Docker. (#1754, d20261031-standing-rules, #433)
@@ -148,6 +148,7 @@ built_from: v0.3.182
 - A `needs` on a skipped job skips unless `!cancelled()`; a cancelled job fails `ci-success` too: re-run or merge main. (#528, #1491)
 - PR workflows do not start while a PR conflicts with main, and a re-run uses the old merge ref: merge main and push. (#166, #1109)
 - No `cancel-in-progress` on checks two events can start on one head. (#1207)
+- `gh run rerun --job` is refused while the run is still in progress, and auto-merge is not available on this repository. (#1905)
 - Size timing gates by base-vs-head on one runner; runner spread is 15% or more. (#740, #1144)
 - A check that cannot see (empty `git status`, nil reference) must fail closed. (#1209, #1014)
 - Run `git ls-files` checks after `git add`. (#932)
@@ -184,8 +185,9 @@ built_from: v0.3.182
 
 **Platforms**
 - Windows: services cannot see mapped drives, `os.Rename` cannot cross drives, `psql` rows end in `\r\n`, and a venv `python.exe` is a launcher (start the base interpreter, hold its handle). (#175, #1445, #986)
+- Windows' own `tar.exe` is bsdtar and reads zip files (runner images can drop `unzip`); Git Bash's GNU `tar` does not. (#1905)
 - On Windows an atomic replace can still fail an open: readers retry. A file shim must cover every lookup path or a refusal reads as absence. (#684, #997)
-- macOS: use the system mDNS responder, never a second one; `/tmp` is `/private/tmp`, so Seatbelt rules name real paths and must allow `/` and system libraries for child processes. (#520, #842)
+- macOS: use the system mDNS responder, never a second one; `/tmp` is `/private/tmp`, so Seatbelt rules name real paths and must allow `/` and system libraries for child processes. "Operation not permitted" listing a mounted share is that app's privacy control, not the NAS. (#520, #842, #1904)
 - SQLite fsync is cheap on macOS and costly on Linux/Windows runners; serialize in-process writers in Go. (#521, #1426)
 - The log redactor rewrites IPs and the home folder; never assert on raw addresses in logs. (#705)
 - A health check answers from the last background result, not by doing the work. (#714)
@@ -242,6 +244,7 @@ built_from: v0.3.182
 - Ask the sandboxing component itself (`--sandbox-check`), not a lookalike probe. (#1109)
 - A port set by a `MAKTABA_*_PORT` variable is never moved; setup stops and names the holder. Only web, API and live TV ports fall back. (#1224, #1546)
 - A commented compose block works only if CI uncomments and runs it. (#1117)
+- NFS: `resvport` needs root, so a non-root worker mounts with `-o rw,nolocks`. An empty mount point is a dropped mount: ignore `.DS_Store` and Maktaba's `.maktaba-*.tmp` when judging it. A remount `local` must start with `/`, so tests that mount skip win32. (#1904)
 
 - A behaviour change updates the static guides too. Install pages must name the real platform (`qts`). (#1546, #1548)
 **maktaba.tv (Epic 60)**
@@ -261,7 +264,7 @@ built_from: v0.3.182
 ## Open
 
 - Find why Windows stopped reading seven table `COPY`s at once, using the per-worker wait events. (#1845)
-- Re-queue storage jobs that failed while the NFS mount was absent; validate remount folders in the API too. (#1796)
+- Re-queue storage jobs that failed while the NFS mount was absent; validate remount folders in the API too. NAS share connect and Reconnect are tested with fakes only (no real NFS mount by the new code); SMB is guidance only. (#1796, #1904)
 - Vector inserts still miss about 300 pages a row; start the live Mac's PostgreSQL with 20.6 GB shared buffers. (#1804, #1826)
 
 - Verify the `EINTR` panics stop after deployment; Linux and Windows payloads keep the unpatched server. (#1825, d20261130-postgres-eintr-panic)
@@ -319,8 +322,7 @@ built_from: v0.3.182
 | #1832 | 2026-11-30 | feat(cloud/mail): the account mails in maktaba.tv's brand |
 | #1859 | 2026-12-01 | fix(web): react-router 7.18.5 for two high-severity advisories |
 | #1861 | 2026-12-01 | ci(mobile): build the iOS archive for iOS 15, which Xcode 27 needs |
-| #1904 | 2026-12-13 | feat(storage): connect and reconnect a NAS share from the folder picker |
-| #1905 | 2026-12-13 | build: Go 1.26.12 and x/net v0.64.0; the Windows build needs no unzip |
+| #1908 | 2026-12-13 | fix(sites): a 48 px favicon.ico on maktaba.tv, and one on app and plugins.maktaba.tv |
 
 ## Index
 
@@ -1255,4 +1257,6 @@ built_from: v0.3.182
 | 1878-epic-61-training-pipeline | 2026-12-04 | pr | Epic 61: tools to correct transcripts, build datasets and train speech and search models on Colab |
 | d20261204-1873-event-covers | 2026-12-04 | correction | The #1873 event also covers #1872 and Dependabot's #1865-#1868 |
 | 1889-epic-62-review-plugin | 2026-12-08 | pr | Epic 62: Review & correct, Maktaba's own review plugin |
+| 1904-nas-connect | 2026-12-13 | pr | A NAS share is connected and reconnected from the folder picker |
+| 1905-go-1-26-12-and-no-unzip | 2026-12-13 | pr | Go 1.26.12 and x/net v0.64.0; the Windows build needs no unzip |
 
