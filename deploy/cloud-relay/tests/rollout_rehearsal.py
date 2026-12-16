@@ -247,7 +247,11 @@ def source(edit: Callable[[Path], None] | None = None) -> None:
 
 
 def env_for(release: str) -> dict[str, str]:
-    return {**NAMES, "MAKTABA_CLOUD_IMAGE": REGISTRY, "MAKTABA_CLOUD_TAG": IMAGES[release], "MAKTABA_CADDY_TAG": CADDY, **JOB_ENV}
+    return {**NAMES, "MAKTABA_CLOUD_IMAGE": REGISTRY, "MAKTABA_CLOUD_TAG": IMAGES[release], "MAKTABA_CADDY_TAG": CADDY, **JOB_ENV, **DIRECT}
+
+
+# the direct-name settings a deploy hands setup.sh (direct_names below); none: as a target without them
+DIRECT: dict[str, str] = {}
 
 
 # what begin's and the jobs' environment says; the watch looks every 15 s here
@@ -1581,6 +1585,75 @@ def config_only() -> str:
     return "a changed cloud.toml recreated its roles alone"
 
 
+def dns_a(ip: str, name: str) -> tuple[int, list[bytes]]:
+    """A question for name's A record to ip:53 over UDP: (rcode, the addresses), or (-1, []) for no answer."""
+    import socket
+    q = b"\x12\x34\x00\x00\x00\x01\x00\x00\x00\x00\x00\x00"
+    q += b"".join(bytes([len(l)]) + l.encode() for l in name.split(".")) + b"\x00\x00\x01\x00\x01"
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as c:
+        c.settimeout(3)
+        try:
+            c.sendto(q, (ip, 53))
+            r = c.recv(4096)
+        except OSError:
+            return -1, []
+    an = int.from_bytes(r[6:8], "big")
+
+    def skip(i: int) -> int:  # past a name (labels, or a pointer)
+        while r[i]:
+            if r[i] & 0xC0 == 0xC0:
+                return i + 2
+            i += r[i] + 1
+        return i + 1
+
+    i, addrs = skip(12) + 4, []
+    for _ in range(an):
+        i = skip(i)
+        rtype, rdlen = int.from_bytes(r[i:i + 2], "big"), int.from_bytes(r[i + 8:i + 10], "big")
+        if rtype == 1:
+            addrs.append(r[i + 10:i + 10 + rdlen])
+        i += 10 + rdlen
+    return r[3] & 0x0F, addrs
+
+
+def direct_names() -> str:
+    """A target with DIRECT_DOMAINS: the name server answers on the node's address, then a deploy
+    without them takes it away again."""
+    global DIRECT
+    ip = sh("ip -4 route get 1.1.1.1 | sed -n 's/.* src \\([0-9.]*\\).*/\\1/p' | head -1").strip()
+    home = "0123456789abcdef0123456789abcdef"
+    # the runner's address is a private one: a node's is public (setup.sh refuses a private one)
+    DIRECT = {"DIRECT_DOMAINS": "Direct-A.rehearsal.test,direct-b.rehearsal.test", "DIRECT_ALLOW_PRIVATE_NS": "yes"}
+    try:
+        code, out = deploy("a", "app a")
+        assert code == 0, out[-3000:]
+        commit()
+    finally:
+        DIRECT = {"DIRECT_DOMAINS": ""}
+    ready()
+    toml = (DEPLOY / "cloud.toml").read_text()
+    assert 'domains = ["direct-a.rehearsal.test", "direct-b.rehearsal.test"]' in toml and f'ns1 = "{ip}"' in toml, toml[-1500:]
+    assert "[direct.acme.zerossl]" not in toml, "an overflow CA without its account binding"
+    assert "COMPOSE_PROFILES=direct" in env_lines() and f"DIRECT_DNS_IP={ip}" in env_lines()
+    for ca in ("letsencrypt", "zerossl", "google"):
+        k = DEPLOY / f"secrets/acme-{ca}.key"
+        assert k.stat().st_mode & 0o777 == 0o600 and k.owner() == "maktaba" and "EC PRIVATE KEY" in k.read_text()
+    assert sh(f"cd {DEPLOY} && docker compose --env-file .env ps -q dns").strip(), "the dns role does not run"
+    rcode, addrs = dns_a(ip, f"81-2-3-4.{home}.direct-b.rehearsal.test")
+    assert rcode == 0 and bytes([81, 2, 3, 4]) in addrs, (rcode, addrs)
+    assert dns_a(ip, "example.com")[0] == 5, "a name outside the domains is not refused"
+    code, out = deploy("a", "app a")
+    assert code == 0, out[-3000:]
+    commit()
+    DIRECT = {}
+    assert "[direct]" not in (DEPLOY / "cloud.toml").read_text() and "COMPOSE_PROFILES=\n" in env_lines() + "\n"
+    assert not sh("docker ps -q --filter label=com.docker.compose.project=maktaba-relay --filter label=com.docker.compose.service=dns").strip(), \
+        "the dns role still runs with the names off"
+    assert dns_a(ip, f"81-2-3-4.{home}.direct-b.rehearsal.test")[0] == -1, "something still answers on 53"
+    ready()
+    return f"names answered on {ip}:53 (UDP), a name outside refused; off again: no dns role, nothing on 53"
+
+
 def new_release() -> str:
     with served_only("app a", "app b"):
         code, out = deploy("b", "app b")
@@ -1879,6 +1952,7 @@ def main() -> int:
         ("the disk fills after begin", disk_fills),
         ("migrated outside apply", migrated_outside_apply),
         ("a configuration change alone", config_only),
+        ("direct names on, then off", direct_names),
         ("a node nobody committed", node_nobody_committed),
         ("a node set up by hand, a reboot", by_hand_then_a_reboot),
         ("a node a person started", node_a_person_started),
