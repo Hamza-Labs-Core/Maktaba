@@ -1,7 +1,7 @@
 ---
 title: Privacy
 description: What Maktaba's website, apps and cloud do with your information, in plain words: no cookies, no analytics, and your library stays in your home.
-updated: 2026-12-16
+updated: 2026-11-25
 apps-source: sha256:6ebcdba4ac028f34effa5c713b5818a075eea1f4584538cb9e886ecce9942082
 ---
 
