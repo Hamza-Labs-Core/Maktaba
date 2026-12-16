@@ -120,7 +120,8 @@ public final class HomeBrowser {
     }
 
     /// The address to use for a home announced at `host`: its web port (TXT `web`), else
-    /// the announced port; https when it says `tls=1`; its web base `path` when not `/`.
+    /// the announced port; always https (story 35.17: every home's web port speaks it; one
+    /// that does not yet is said so when it is tried); its web base `path` when not `/`.
     nonisolated static func homeURL(host: String, apiPort: Int, txt: [String: String]) -> URL? {
         var bare = host.split(separator: "%").first.map(String.init) ?? host
         if bare.hasSuffix(".") { bare.removeLast() }
@@ -129,7 +130,7 @@ public final class HomeBrowser {
         while bare.lowercased().hasSuffix(".local.local") { bare.removeLast(".local".count) }
         guard !bare.isEmpty else { return nil }
         var c = URLComponents()
-        c.scheme = ["1", "true", "yes"].contains(txt["tls"]?.lowercased() ?? "") ? "https" : "http"
+        c.scheme = "https"
         c.host = bare
         c.port = txt["web"].flatMap(Int.init) ?? apiPort
         c.path = basePath(txt["path"]) ?? ""

@@ -34,13 +34,13 @@ import Testing
             Issue.record("an address")
             return
         }
-        #expect(urls.first?.absoluteString == "http://maktaba.local:8088")
+        #expect(urls.first?.absoluteString == "https://maktaba.local:8088")
         guard case let .link(link) = TVStart.typed("maktaba://connect?id=h&n=Den&u=http%3A%2F%2F198.51.100.2%3A8088") else {
             Issue.record("a link")
             return
         }
         #expect(link.name == "Den")
-        #expect(link.urls.map(\.absoluteString) == ["http://198.51.100.2:8088"])
+        #expect(link.urls.map(\.absoluteString) == ["https://198.51.100.2:8088"])
     }
 
     @Test func everyWordInBothLanguages() {

@@ -328,10 +328,12 @@ struct HomeScreen: View {
         return small ? url.appending(queryItems: [URLQueryItem(name: "size", value: "small")]) : url
     }
 
-    /// A picture's address: a path on the home (`/api/…`), or a URL as given.
+    /// A picture's address: a path on the home (`/api/…`), or an https URL as given (story
+    /// 35.17: nothing is fetched over plain HTTP).
     private func picture(_ path: String?) -> URL? {
         guard let path, !path.isEmpty else { return nil }
-        if path.hasPrefix("http://") || path.hasPrefix("https://") { return URL(string: path) }
+        if path.hasPrefix("http://") { return nil }
+        if path.hasPrefix("https://") { return URL(string: path) }
         return context.client.home.appending(path: String(path.drop { $0 == "/" }))
     }
 

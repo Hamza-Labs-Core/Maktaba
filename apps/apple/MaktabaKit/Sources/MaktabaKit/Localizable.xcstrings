@@ -13920,6 +13920,26 @@
           }
         }
       }
+    },
+    "This home does not speak HTTPS yet. Update the home to connect securely." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لا يتحدث هذا الجهاز الرئيسي HTTPS بعد. حدّث الجهاز الرئيسي ليتصل بأمان."
+          }
+        }
+      }
+    },
+    "The home's code was not confirmed, so the app did not connect." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لم يُؤكَّد رمز الجهاز الرئيسي، فلم يتصل التطبيق."
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

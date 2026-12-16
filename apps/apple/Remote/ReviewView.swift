@@ -119,6 +119,7 @@ struct ReviewWordView: View {
     @State private var applyAll = false
     @State private var busy = false
     @State private var player: AVPlayer?
+    @State private var clipProxy = ClipProxy()
     @State private var noAudio = false
     /// Spelling holds the keyboard. It lets go before this word is replaced by the next one
     /// (resolved, or Previous/Next word): a focused field taken away with the keyboard up
@@ -175,15 +176,20 @@ struct ReviewWordView: View {
         .task {
             if let d = try? await model.client.reviewFlag(flag.id) { detail = d }
             edit = f.original
-            if let url = try? await model.client.reviewClip(flag.id) {
-                let p = AVPlayer(url: url)
+            // through the stream proxy: AVPlayer's own loads don't use the pinned session, so
+            // the home's own certificate would refuse them (story 35.17)
+            if let url = try? await model.client.reviewClip(flag.id), let local = await clipProxy.local(url, client: model.client) {
+                let p = AVPlayer(url: local)
                 player = p
                 p.play() // the clip plays as the word opens
             } else {
                 noAudio = true
             }
         }
-        .onDisappear { player?.pause() }
+        .onDisappear {
+            player?.pause()
+            clipProxy.stop()
+        }
     }
 
     private var sentence: some View {

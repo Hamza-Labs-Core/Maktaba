@@ -14,7 +14,7 @@ extension AgainstAStubHome {
         @Test func connectionsInTheOrderAppsTry() throws {
             let h = try JSONDecoder().decode(CloudHomes.self, from: Data(Self.homesWithConnections.utf8)).homes[0]
             #expect(h.connections.map(\.kind) == ["direct", "relay"])
-            #expect(h.addresses == [URL(string: "http://cloudlan.test:8088")!, URL(string: "https://cloudrelay.test")!])
+            #expect(h.addresses == [URL(string: "https://cloudlan.test:8088")!, URL(string: "https://cloudrelay.test")!])
             let mixed = [CloudConnection(url: URL(string: "https://r.test")!, kind: "relay"),
                          CloudConnection(url: URL(string: "https://h.test")!, kind: "relay_hint"),
                          CloudConnection(url: URL(string: "https://d.test")!, kind: "direct"),
