@@ -97,8 +97,8 @@ func TestKeyHomes(t *testing.T) {
 	// a new key of s1's: the old row lets go
 	c := direct.KeyHomeID([]byte("key-c"))
 	_, _, _, _ = d.NameKeyHome(ctx, c, []byte("key-c"), pick, now)
-	if ok, _ := d.BindKeyHome(ctx, c, s1); !ok {
-		t.Fatal("a new key")
+	if ok, err := d.BindKeyHome(ctx, c, s1); !ok || err != nil {
+		t.Fatalf("a new key: %v %v", ok, err)
 	}
 	if h, _ := d.KeyHome(ctx, a); h.ServerID.Valid {
 		t.Fatalf("the old key's row is still bound: %+v", h)

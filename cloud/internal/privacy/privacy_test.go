@@ -124,6 +124,17 @@ func TestPolicyAndProcessingRecords(t *testing.T) {
 	if n := slices.IndexFunc(recs, func(a ProcessingActivity) bool { return a.Name == "Bot check (when it is on)" }); n < 0 || !strings.Contains(strings.Join(recs[n].Categories, " "), "IP address") {
 		t.Error("the record of processing has no bot check")
 	}
+	// Epic 50 story 50.37: a home's secure name, with or without an account, is said with how
+	// long it is kept, its certificate authorities, and its record of processing
+	if s := strings.Join(p.AccountData, "; "); !strings.Contains(s, "A home's secure name, with or without an account") || !strings.Contains(s, "120 days after its last request") {
+		t.Errorf("account data does not say the secure name: %s", s)
+	}
+	if s := strings.Join(p.Processors, "; "); !strings.Contains(s, "Let's Encrypt, ZeroSSL or Google Trust Services") || !strings.Contains(s, "Certificate Transparency") {
+		t.Errorf("processors do not say the certificate authorities: %s", s)
+	}
+	if n := slices.IndexFunc(recs, func(a ProcessingActivity) bool { return a.Name == "Secure names for homes" }); n < 0 || !strings.Contains(recs[n].Retention, "120 days") {
+		t.Error("the record of processing has no secure names")
+	}
 	// what an account holds is said, and "no IP addresses" of the analytics only
 	if !strings.Contains(strings.Join(p.AccountData, " "), "Email address") || !strings.Contains(strings.Join(p.AccountData, " "), "35 days") {
 		t.Errorf("account data: %v", p.AccountData)

@@ -145,16 +145,22 @@ func (d *Direct) BindKeyHome(ctx context.Context, homeID, serverID string) (bool
 		return false, err
 	}
 	defer func() { _ = tx.Rollback() }()
-	res, err := tx.ExecContext(ctx, `
-        UPDATE direct_homes SET server_id = $2, last_seen_at = now()
-         WHERE home_id = $1 AND (server_id IS NULL OR server_id = $2)`, homeID, serverID)
+	// the row, locked: free or already this server's (a row bound to another never moves)
+	var free bool
+	err = tx.QueryRowContext(ctx, `
+        SELECT server_id IS NULL OR server_id = $2 FROM direct_homes WHERE home_id = $1 FOR UPDATE`,
+		homeID, serverID).Scan(&free)
+	if errors.Is(err, sql.ErrNoRows) || (err == nil && !free) {
+		return false, nil
+	}
 	if err != nil {
 		return false, err
 	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return false, nil
-	}
+	// the server's old row lets go first: server_id is unique
 	if _, err := tx.ExecContext(ctx, `UPDATE direct_homes SET server_id = NULL WHERE server_id = $1 AND home_id <> $2`, serverID, homeID); err != nil {
+		return false, err
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE direct_homes SET server_id = $2, last_seen_at = now() WHERE home_id = $1`, homeID, serverID); err != nil {
 		return false, err
 	}
 	return true, tx.Commit()
