@@ -47,6 +47,7 @@ var parentalUnwalked = map[string]string{
 	"/api/cluster/link/local/agent":          "the cluster link's server, on a node",
 	"/api/cluster/link/local/fetch":          "the cluster link's server, on a node",
 	"/api/cluster/ca.crt":                    "the cluster link's server",
+	"/api/cluster/ca.json":                   "the cluster link's server",
 	"/internal/updates/restored":             "updates.Handler.Mount (needs the updater)",
 	"/internal/plugins/invocations":          "MountP54 (needs the components service)",
 	"/internal/plugins/invocations/{id}":     "MountP54",

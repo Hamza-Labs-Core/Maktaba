@@ -1468,8 +1468,8 @@ export const APPS = [
           {
             ul: [
               t(
-                "On the home's network: the home's address on port `8088`, in any modern browser.",
-                "على شبكة الجهاز الرئيسي: عنوان الجهاز الرئيسي على المنفذ `8088`، في أي متصفح حديث."
+                "On the home's network: `https://` and the home's address on port `8088`, in any modern browser. The browser does not know the home's own certificate, so it warns once: the first page over plain HTTP shows the home's code and offers its certificate, to install on the device after comparing the code with **Settings → Account → This home's code**.",
+                "على شبكة الجهاز الرئيسي: `https://` وعنوان الجهاز الرئيسي على المنفذ `8088`، في أي متصفح حديث. لا يعرف المتصفح شهادة الجهاز الرئيسي الخاصة، فيحذّر مرة واحدة: وتعرض الصفحة الأولى عبر HTTP العادي رمز الجهاز الرئيسي وتقدّم شهادته، لتثبيتها على الجهاز بعد مقارنة الرمز بما في **الإعدادات ← الحساب ← رمز هذا الجهاز الرئيسي**."
               ),
               t(
                 "From anywhere: through Maktaba Cloud, when the home is linked to it.",

@@ -5732,9 +5732,21 @@
      "name": "tls_web_https",
      "kind": "bool",
      "group": "Cluster link",
-     "label": "HTTPS on port 8443",
-     "help": "Every machine also serves its web pages on port 8443 over HTTPS, with a certificate from this home's cluster CA. Install the CA (Machines page) on a device to open them without a warning.",
+     "label": "HTTPS on port 8443 too",
+     "help": "Every machine's web port already speaks HTTPS with a certificate from this home's cluster CA. On: the same pages on port 8443 as well, for addresses saved with it. Install the CA (Machines page) on a device to open them without a warning.",
      "default": false
+    },
+    {
+     "name": "lan_http",
+     "kind": "str",
+     "group": "Cluster link",
+     "label": "Plain HTTP from the network",
+     "help": "The apps reach this home over HTTPS. apps: plain HTTP from another device still reaches the API and the streams, for apps released before HTTPS. off: plain HTTP gets only the page that leads to HTTPS, and the apps' requests are refused with 'update the app'. This machine itself, and a proxy that ended HTTPS, are always served.",
+     "default": "apps",
+     "choices": [
+      "apps",
+      "off"
+     ]
     }
    ]
   },

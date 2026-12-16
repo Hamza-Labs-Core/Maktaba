@@ -74,13 +74,36 @@ maktaba-server setup --pg-tls
 It issues that server's certificate from the cluster CA and prints the `postgresql.conf` and
 `pg_hba.conf` lines to apply there.
 
-## HTTPS in the browser (optional)
+## HTTPS to every machine (story 35.17)
 
-Turn on `tls_web_https` (Settings → Rules → Machines → Cluster link): every machine then also
-serves its pages on **port 8443** over HTTPS, with a certificate from the cluster CA. To open
-them without a warning, install the CA on each device once. Download it from the Machines
-page (or `http://<home>:8080/api/cluster/ca.crt`) and compare the fingerprint the Machines
-page shows with the one your system displays before you trust it.
+Every machine's **web port** (8088) speaks HTTPS, with a certificate from the cluster CA that
+covers its host names, its `.local` name and every LAN address (issued again within a minute
+when they change). The same port still answers plain HTTP, only where it is needed:
+
+| Plain HTTP from | Gets |
+|---|---|
+| this machine itself (loopback: the desktop app, the relay agent) | everything, as before |
+| a proxy that ended HTTPS (`X-Forwarded-Proto: https`) | everything, as before |
+| another device, `/api/cluster/ca.crt`, `/api/cluster/ca.json`, `/status.json`, `/xmltv.xml`, `/lineup.m3u` | the file (no sign-in in any of them) |
+| another device, `/api/`, `/stream/`, `/ws` | served while `lan_http` is `apps` (for apps from before HTTPS); `426 https_required` when it is `off` |
+| another device, any page | the first-contact page: the home's code, the CA's fingerprint and download, and *Continue securely* |
+
+`lan_http` is in Settings → Rules → Machines → Cluster link. The streaming port (8081) stays
+plain HTTP for HDHomeRun clients such as Plex.
+
+The apps trust the home on first use: when a person adds it, the app shows the **home's code**
+(the first 16 base32 characters of the CA certificate's SHA-256, `XXXX-XXXX-XXXX-XXXX`) and
+asks them to compare it with **Settings → Account → This home's code**; then it accepts only
+certificates from this CA for that home. `GET /api/cluster/ca.json` gives the code and the
+fingerprint.
+
+## HTTPS in the browser
+
+A browser does not know the cluster CA, so it warns on the first visit to
+`https://<home>:8088`. To open every machine without a warning, install the CA on each device
+once. Download it from Settings → Account, the Machines page or the first-contact page, and
+compare the code or the fingerprint before you trust it. With `tls_web_https` on (Settings →
+Rules → Machines → Cluster link), every machine also serves the same pages on **port 8443**.
 
 - **macOS:** open the file, add it to the *System* keychain in Keychain Access, open it there
   and set *When using this certificate* to **Always Trust**.

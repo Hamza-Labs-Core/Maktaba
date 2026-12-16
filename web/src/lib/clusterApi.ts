@@ -337,7 +337,11 @@ export interface ClusterLink {
   auto_require: boolean;
   ca_sha256: string;
   ca_url: string;
+  /** the home's code the apps ask a person to compare (story 35.17; absent from older homes) */
+  ca_code?: string;
   web_https: boolean;
+  /** cluster.lan_http (story 35.17): plain HTTP from the network for older apps, or off */
+  lan_http?: "apps" | "off";
   /** the approved machines that held their link for a day, of all of them */
   ready: number;
   machines: number;

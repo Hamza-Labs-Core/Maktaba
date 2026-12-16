@@ -1,0 +1,110 @@
+# Story 35.17 — HTTPS to the home: every app pins the home's own CA
+
+## Description
+
+*As a person using Maktaba at home, I want every connection from my apps to my home encrypted, on
+my own network too and whether or not the home is linked to Maktaba Cloud, so that nobody else on
+the network can read my sign-in, my library or what I watch.*
+
+Every home already has its own cluster CA (story 35.16 AC1), whose public certificate is served at
+`GET /api/cluster/ca.crt`, and the CA already signs a web certificate for the optional browser
+HTTPS of AC15. This story makes that certificate permanent and puts TLS on the web port the apps
+already use, then has each app pin the home's CA the first time the home is added (trust on first
+use), after the person confirms a short code that the home's own Settings page also shows. Cloud
+paths (relay, direct names, secure LAN names, `local_ip`; Epic 50 story 50.15) keep their public
+certificates and are unchanged.
+
+Design: [design.md](design.md) §18 (the CA, the machine certificates). Related: story 35.16 AC4
+(the API port sniffs TLS on the first byte) and AC15 (browser HTTPS on 8443); Epic 50 story 50.15
+(direct names, `tls_name`).
+
+## Decisions
+
+| # | Decision | Why |
+|---|---|---|
+| D1 | **TLS on the web port** (8088, or the port `web_listen` moved to): each connection's first byte decides between TLS and plain HTTP, as the API port does since story 35.16. 8443 keeps serving the same pages over HTTPS (bookmarks made under AC15). | The address and port the apps found by mDNS or a person typed stay valid; no new port, no firewall or router change; one origin for the pages, `/api` and `/stream/`. |
+| D2 | **Every machine keeps a web certificate**, whatever `cluster.tls.web_https` says: the home issues its own, a node asks for its own over the link (`cert.web`). | The web port can only speak TLS with a certificate in hand. |
+| D3 | **Plain HTTP on the web port is kept only where it is needed**: from loopback (the desktop app and the machine's own processes; that traffic never leaves the machine), behind a TLS-terminating proxy (`X-Forwarded-Proto: https`), for the browser's first-contact page (D4), and, while `cluster.lan_http` is `apps`, for `/api` and `/stream/` of apps released before this story. With `cluster.lan_http` `off`, `/api` and `/stream/` over plain HTTP from the LAN answer `426` `https_required`. The streaming port (8081) stays plain HTTP: HDHomeRun clients (Plex) speak no TLS, and the apps never use it. | Removes plain HTTP for everything that carries sign-ins or media, without breaking the desktop app, a reverse proxy, or the older apps during the overlap. |
+| D4 | **First-contact page**: a browser's plain-HTTP page request gets a small page (no sign-in, no data) in English and Arabic: the home's code, the CA's SHA-256, a link to download the CA, short steps to install it, and *Continue* to the same address over HTTPS. | A browser cannot pin a CA the way an app can, and the first visit needs somewhere to start. |
+| D5 | **The home's code** is the first 16 characters of the RFC 4648 base32 (`A`–`Z`, `2`–`7`, no padding) of the SHA-256 of the CA certificate's DER, shown as four groups of four: `K3F9-MZ7P-Q2XA-T6RD` (80 bits). Apps compute it themselves from the CA they downloaded; they never take the home's word for it. | Short enough to read aloud and compare, long enough that nobody can make a CA that matches a given code. Base32 without `0`, `1`, `8`, `9` avoids look-alike characters. |
+| D6 | **Pins are per home** (the CA's SHA-256 beside the home's saved address), and a pin makes a certificate acceptable only for that home's addresses; a certificate chained to a public root is accepted as before (cloud paths). The `local_ip` pins of story 50.15 §3 keep their own name check. | One home's CA must never vouch for another home's address (the lesson of the per-home `local_ip` pins). |
+
+## Acceptance criteria
+
+- **AC1** The home serves its web port over TLS with a certificate from its cluster CA, whose SANs
+  are its host names, `<host>.local` (its mDNS name), `localhost`, every IPv4 and IPv6 address of
+  its interfaces (link-local excepted) and the addresses its machines reach it at; it is issued
+  again within a minute when they change and 30 days before it ends. Plain HTTP and TLS share the
+  port (D1).
+- **AC2** A node keeps its own web certificate from the home (`cert.web`), whose SANs are the
+  address the home sees it at, `<name>.local` and its web address' host; the link's hello tells it
+  that address, and it asks again when its certificate does not cover it.
+- **AC3** `GET /api/cluster/ca.json` (public) answers `{sha256, code, url}`: the CA's SHA-256 (hex),
+  its code (D5) and `/api/cluster/ca.crt`. Settings → Account shows *This home's code* to every
+  signed-in person, and the Machines page shows it beside the fingerprint.
+- **AC4** Plain HTTP on the web port (D3): loopback and `X-Forwarded-Proto: https` are served as
+  before; from elsewhere, `/api/cluster/ca.crt` and `/api/cluster/ca.json` are served, `/api/*`,
+  `/stream/*` and `/ws` are served while `cluster.lan_http` is `apps` and answer `426`
+  `{"code":"https_required","https":"https://<host>/"}` when it is `off`, and every other path
+  answers the first-contact page (D4). `cluster.lan_http` reaches nodes over the link's hello.
+- **AC5** Adding a home (typed, found on the network, scanned): the app goes to
+  `https://<address>`, reads the certificate the home presents and the CA from `ca.crt`, checks
+  that the one chains to the other and is valid for the address, shows the code (D5) and asks the
+  person to compare it with the home's Settings, in English and Arabic. *It matches* stores the
+  pin with the home; *Cancel* adds nothing. A home whose certificate chains to a public root needs
+  no pin and no question.
+- **AC6** Every connection to a pinned home's addresses (the API, images, the player's streams,
+  downloads) accepts a certificate only when it chains to that home's CA and is valid for the
+  address or name dialled, or chains to a public root. Anything else fails the connection; the
+  app never falls back to plain HTTP.
+- **AC7** An already-added home (an `http://` address, no pin): on next contact the app moves its
+  address to `https://` on the same host and port, asks for the same confirmation once (*This home
+  now connects securely: check its code*), and stores the pin. Until it is confirmed the app does
+  not use that address; the home's cloud addresses keep working. A home that does not speak TLS on
+  its port yet is shown as *Update this home to connect securely*.
+- **AC8** No cleartext in the apps: Android drops `usesCleartextTraffic` (Player, Remote, TV), the
+  Apple apps drop `NSAllowsLocalNetworking` and `NSAllowsArbitraryLoads`, and no app builds an
+  `http://` address for a home (a typed address without a scheme becomes `https://`; an `http://`
+  one, a link's or a home list's, is moved to `https://` on the same host and port). A channel logo
+  given as a plain-HTTP URL elsewhere is not loaded (the home's own logo still is).
+- **AC9** If a pinned home's CA changes (a new home at the same address, a home rebuilt without
+  its backup), connections fail and the app says the home's identity changed, with *Check the code
+  again*; it never replaces a pin silently.
+
+## Test cases
+
+- **TC1** Go: `TestHomeCodeIsBase32OfTheCASHA256` (the code of a fixed certificate, the same value
+  the Android and Apple tests hold), `TestCAJSONIsPublic`.
+- **TC2** Go: `TestWebPortSpeaksTLSAndHTTP` (one port; TLS with the web certificate, plain HTTP
+  from loopback), `TestPlainHTTPFromTheLAN` (first-contact page, `ca.crt`, `/api` served in `apps`
+  and `426` in `off`, `X-Forwarded-Proto: https` served), `TestWebCertKeptWithoutTheRule`.
+- **TC3** Go: `TestNodeAsksAgainWhenItsAddressMoved` (the hello's address outside the certificate).
+- **TC4** Android (client, JVM): `HomeTrustTest`: a pinned home's certificate is accepted by
+  address and by name, another CA's is refused, an unpinned address falls back to the system's
+  roots; the code of the fixed certificate; `Home.normalize` gives `https://` for a local address.
+- **TC5** Android: the first-contact probe over real TLS on 127.0.0.1 (the presented chain and
+  `ca.crt` agree; a CA that does not sign the presented certificate is refused).
+- **TC6** Apple (MaktabaKit): `HomeTrustTests`, the same cases as TC4 and TC5 over `URLSession`.
+- **TC7** Web: `HomeCodeSection` shows the code from `ca.json`, in both languages.
+
+## Edge cases
+
+- **EC1** The home's address moves (DHCP): its certificate is issued again within a minute (AC1);
+  the app's pin is the CA, not the certificate, so nothing is asked again.
+- **EC2** Two homes on the same private address (each on its own LAN): pins are per home, so the
+  app checks the CA of the home it is connecting to, and the other home's certificate is refused.
+- **EC3** A home behind a reverse proxy with a public certificate: no pin is asked (AC5), and the
+  proxy's plain HTTP to the home is served (`X-Forwarded-Proto: https`).
+- **EC4** Cast and AirPlay receivers fetch media themselves and cannot pin the home's CA: they
+  reach a home over its cloud paths (public certificates) when it has them. LAN casting of an
+  unlinked home is outside this story.
+- **EC5** The Samsung and LG launcher and Roku open the home's `/tv/` or API themselves: they keep
+  using plain HTTP from the LAN while `cluster.lan_http` is `apps`, and each needs its own CA
+  handling before it is `off`.
+- **EC6** A restore from backup brings the CA key back (story 35.16 EC6), so every pin keeps
+  working.
+
+## Dependencies
+
+Story 35.16 (the cluster CA, the link's `cert.web`, the API port's TLS sniffing); Epic 50 story
+50.15 (cloud paths, `tls_name`); Epic 42 story 42.2 (adding a home by mDNS, link or address).

@@ -48,8 +48,12 @@ class ClusterMachinesConfig:
     link_stream_grace_seconds: int = 60
     #: a machine certificate's life (renewed when a third is left)
     tls_cert_days: int = 30
-    #: every machine also serves its web pages on 8443 with a cluster-CA certificate
+    #: every machine also serves its web pages on 8443 with a cluster-CA certificate (its
+    #: web port speaks HTTPS with it in any case, story 35.17)
     tls_web_https: bool = False
+    #: what plain HTTP from the network still gets on a machine's web port (story 35.17):
+    #: apps (the API and streams, for apps from before HTTPS) or off
+    lan_http: str = "apps"
 
 
 _C = "Machines"
@@ -131,8 +135,16 @@ settings.register(ClusterMachinesConfig, {
         "A machine's certificate from this home's cluster CA lasts this long; the "
         "machine renews it by itself when a third of it is left.", minimum=2, maximum=365),
     "tls_web_https": settings.Help(
-        _L, "HTTPS on port 8443",
-        "Every machine also serves its web pages on port 8443 over HTTPS, with a "
-        "certificate from this home's cluster CA. Install the CA (Machines page) on "
-        "a device to open them without a warning."),
+        _L, "HTTPS on port 8443 too",
+        "Every machine's web port already speaks HTTPS with a certificate from this "
+        "home's cluster CA. On: the same pages on port 8443 as well, for addresses "
+        "saved with it. Install the CA (Machines page) on a device to open them "
+        "without a warning."),
+    "lan_http": settings.Help(
+        _L, "Plain HTTP from the network",
+        "The apps reach this home over HTTPS. apps: plain HTTP from another device "
+        "still reaches the API and the streams, for apps released before HTTPS. off: "
+        "plain HTTP gets only the page that leads to HTTPS, and the apps' requests "
+        "are refused with 'update the app'. This machine itself, and a proxy that "
+        "ended HTTPS, are always served.", choices=("apps", "off")),
 })  # fmt: skip

@@ -67,6 +67,11 @@ export function LinkCard({ link, nodes }: { link: ClusterLink; nodes: ClusterNod
       <p className="mkt-mc-muted">
         {t("machines.link.ca")} <code dir="ltr">{fingerprint(link.ca_sha256)}</code>
       </p>
+      {link.ca_code && (
+        <p className="mkt-mc-muted">
+          {t("machines.link.code")} <code dir="ltr">{link.ca_code}</code>
+        </p>
+      )}
       <p>
         <a href={link.ca_url} download="maktaba-cluster-ca.crt">
           {t("machines.link.download")}
