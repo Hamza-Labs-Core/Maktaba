@@ -91,8 +91,10 @@ Design: [design.md](design.md) §18 (the CA, the machine certificates). Related:
 
 - **EC1** The home's address moves (DHCP): its certificate is issued again within a minute (AC1);
   the app's pin is the CA, not the certificate, so nothing is asked again.
-- **EC2** Two homes on the same private address (each on its own LAN): pins are per home, so the
-  app checks the CA of the home it is connecting to, and the other home's certificate is refused.
+- **EC2** Two homes on the same private address (each on its own LAN): pins are per address, and
+  the address holds the CA of each home the person confirmed there. A certificate from a CA no one
+  confirmed at that address is refused, and a CA that replaces the only one pinned there asks
+  again ("This home's identity changed").
 - **EC3** A home behind a reverse proxy with a public certificate: no pin is asked (AC5), and the
   proxy's plain HTTP to the home is served (`X-Forwarded-Proto: https`).
 - **EC4** Cast and AirPlay receivers fetch media themselves and cannot pin the home's CA: they
