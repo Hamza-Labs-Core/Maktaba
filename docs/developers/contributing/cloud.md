@@ -163,6 +163,35 @@ link it came through (scope `play`): unlinking the cloud account, on the home or
 it at once, and a refresh after the link is gone ends it too. The cloud caps each account's lookups and approvals (20,
 then one every 3 seconds).
 
+## A secure name for every home
+
+Every home, with or without a Maktaba Cloud account, can get a public name and a certificate the
+system trusts (Epic 50 story 50.37), so TVs and AirPlay receivers that can't pin the home's own
+CA reach it on the LAN: `https://192-168-1-20.<home id>.<direct domain>:8088`. The name server
+computes the address from the name, and the wildcard certificate proves only that home.
+
+A home is known by its key, not an account: its ID is the first 32 hex characters of
+`SHA-256("direct-key-v1" ‖ SubjectPublicKeyInfo DER)`, and every request that changes anything
+carries a CSR signed by the key. The cloud's api role answers:
+
+| Call | Answer |
+|---|---|
+| `POST /v1/direct/names {csr}` | `200 {home_id, domain, name}`: the first call picks the domain, every later one gives the same answer |
+| `POST /v1/direct/certificates {csr}` for exactly `*.<home id>.<domain>` | `202 {state: "pending"}`; `409 direct_not_due` (one waiting, less than 6 hours since the last, or more than a third of the certificate's life left); `400 direct_bad_csr` |
+| `GET /v1/direct/certificates/{home_id}` | `{state: none\|pending\|issued\|failed, chain, not_after, error}`; `404 direct_unknown` |
+
+An error is `{"error": "<code>", "message": "..."}`. All three answer `404 direct_off` unless
+`[direct]` is enabled with domains and `anonymous = true`. Each api process counts every source
+network (a /24, or a /56 for IPv6): 120 requests an hour and 5 new homes a day; across the cloud,
+`direct.anonymous_daily_new` (500) new homes a day. Past a limit: `429 direct_busy` with
+`Retry-After`. The worker issues these as it issues a linked home's, within the same weekly Let's
+Encrypt budget per domain, then ZeroSSL and Google Trust Services, and forgets a home that has no
+server and has asked nothing for 120 days.
+
+A linked home ties its key's name to its server: its `META_ENDPOINTS` report carries `key_csr`, a
+CSR from its key with `CN=bind:<server_id>`. The tunnel proves the server, the CSR the key; a
+name already bound to another server is never moved.
+
 ## The cloud rehearsal
 
 Every failure path is proven in CI before it reaches a machine with users on it. The cloud

@@ -34,6 +34,7 @@ import (
 	billingh "github.com/Hamza-Labs-Core/Maktaba/cloud/internal/handlers/billing"
 	broadcasth "github.com/Hamza-Labs-Core/Maktaba/cloud/internal/handlers/broadcast"
 	"github.com/Hamza-Labs-Core/Maktaba/cloud/internal/handlers/broadcastgate"
+	"github.com/Hamza-Labs-Core/Maktaba/cloud/internal/handlers/directnames"
 	edgeh "github.com/Hamza-Labs-Core/Maktaba/cloud/internal/handlers/edge"
 	healthh "github.com/Hamza-Labs-Core/Maktaba/cloud/internal/handlers/health"
 	homesh "github.com/Hamza-Labs-Core/Maktaba/cloud/internal/handlers/homes"
@@ -415,6 +416,9 @@ func newAPI(logger *slog.Logger, cfg config.Config, pool *db.Pool, mig *db.Migra
 		// code with its server secret
 		tvcodesh.MountPublic(app, tvCodes)
 		tvcodesh.MountAgent(app, tvCodes)
+		// every home's direct name and certificate, with or without an account (story 50.37):
+		// its key's CSR is the credential; limited per network and per day
+		directnames.Mount(app, directNames(cfg, pool, logger))
 
 		// Anonymous usage data from homes: no account, no server secret.
 		// The address is read for the rate limit only, never stored.

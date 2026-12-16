@@ -54,18 +54,20 @@ const POLICY = {
     "Security audit records, which may include an IP address or email address, expire after 90 days. Abuse signals, which can be tied to an account, home, or IP address, expire after 30 days. Deleting an account removes records linked directly to it or its homes. Records linked only to an IP address expire on schedule.",
     "Account email: its content sealed until it is sent; then the address as a keyed hash, with the kind, time and outcome, 35 days; the network that asked for it, as a keyed hash, a day",
     "Backups of the database: 14 days",
+    "A home's secure name, with or without an account: its ID, public key, domain, certificate and when it last asked; its certificate request until it is issued; until 120 days after its last request",
   ],
   processors: [
     "Resend (account email): sent from Ireland, stored in the United States; the address, the content and the delivery record, 30 days; an address that bounced or complained stays on its suppression list",
     "Hetzner (the cloud's servers): Finland",
     "Apple and Google (push notifications), for an app that asks for them",
     "Cloudflare (the bot check on the web app's sign-in, sign-up and reset pages, when it is on): the visitor's IP address and what their browser shows it",
+    "Let's Encrypt, ZeroSSL or Google Trust Services (a home's secure name): its certificate request; the name is published in public Certificate Transparency logs",
   ],
   lawful_basis:
     "Legitimate interest (Art. 6(1)(f)) in operating a reliable, abuse-resistant relay, balanced by collecting only anonymous aggregates; for an account and its email, the contract with its owner (Art. 6(1)(b)).",
   retention_days: 90,
   rights: ["Access", "Erasure", "Restriction", "Objection", "Portability"],
-  updated_at: "2026-11-26",
+  updated_at: "2026-12-16",
 };
 
 const sources = (over = {}) => ({
@@ -166,7 +168,7 @@ test("the page's date follows the policy's when the policy is newer", () => {
     legalDoc("privacy", "en", { sources: sources({ policy: later }) }).updated,
     "2099-01-02"
   );
-  assert.equal(legalDoc("privacy", "en", { sources: sources() }).updated, "2026-11-26");
+  assert.equal(legalDoc("privacy", "en", { sources: sources() }).updated, "2026-12-16");
 });
 
 test("T02: docs/app-privacy.md changed without the page fails the build, naming the section", () => {

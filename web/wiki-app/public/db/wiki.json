@@ -21,7 +21,7 @@
     "phase": 17,
     "plan": 373,
     "review": 15,
-    "story": 774
+    "story": 775
   },
   "parts": [
     "wiki-epics-01-09.json",
@@ -2643,13 +2643,14 @@
         "story-50.33",
         "story-50.34",
         "story-50.35",
-        "story-50.36"
+        "story-50.36",
+        "story-50.37"
       ],
       "files": {
         "readme": "specs/epics/50-cloud-no-downtime/README.md"
       },
       "metadata": {
-        "story_count": 36,
+        "story_count": 37,
         "plan_count": 0,
         "mockup_count": 0
       }
@@ -8271,6 +8272,7 @@
         "story-50.19",
         "story-50.22",
         "story-50.35",
+        "story-50.37",
         "story-51.1",
         "story-51.2",
         "story-51.3",
@@ -9298,6 +9300,7 @@
         "story-50.19",
         "story-50.21",
         "story-50.35",
+        "story-50.37",
         "story-51.9",
         "story-51.11",
         "story-51.16",
@@ -11903,6 +11906,7 @@
         "story-42.2",
         "story-42.5",
         "story-42.10",
+        "story-50.37",
         "story-58.1",
         "story-58.7",
         "story-58.9",

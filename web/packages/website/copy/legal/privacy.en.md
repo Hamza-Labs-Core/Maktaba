@@ -1,7 +1,7 @@
 ---
 title: Privacy
 description: What Maktaba's website, apps and cloud do with your information, in plain words: no cookies, no analytics, and your library stays in your home.
-updated: 2026-11-25
+updated: 2026-12-16
 apps-source: sha256:6ebcdba4ac028f34effa5c713b5818a075eea1f4584538cb9e886ecce9942082
 ---
 
@@ -43,6 +43,15 @@ Maktaba Cloud lets you reach your home from outside it, through the relay. This 
 {{policy}}
 
 To use any of these rights, write to the contact above.
+
+## A secure name for your home {#home-name}
+
+So that TVs and AirPlay can reach your home on your own network with a certificate they trust, your home gets a secure name from us, with or without an account. It is on until your home's admin turns it off (Settings → Storage & discovery, **A secure name for this home**); then your home sends us nothing for it.
+
+- **What your home sends us:** its public key and a certificate request signed with it. Nothing else: no account, email, library, titles, addresses or device names.
+- **What we keep:** your home's ID (made from its public key), its name, its certificate, and when it last asked, until 120 days after its last request. The network a request comes from is counted in memory for our limits, and never stored.
+- **Who else sees it:** the certificate authority that issues the certificate (Let's Encrypt, ZeroSSL or Google Trust Services) gets the request, and the name is published in public Certificate Transparency logs, as every certificate is. The name is a random-looking code: it names no person and no address.
+- **When a device looks the name up** on your network, its DNS asks our name server for it. Our name server answers from the name alone and keeps no record of the names asked.
 
 ## Your Maktaba Cloud account {#account}
 
