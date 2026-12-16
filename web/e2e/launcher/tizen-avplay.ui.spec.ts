@@ -23,7 +23,9 @@ import { pathToFileURL } from "node:url";
 
 const SHOTS = path.resolve(process.cwd(), "test-results/launcher/shots");
 const LAUNCHER = pathToFileURL(path.resolve(process.cwd(), "dist-launcher/index.html")).href;
-const HOME = "http://10.0.0.7:8088";
+// the home's direct HTTPS name for its LAN address: the launcher loads a home only by an
+// HTTPS name (story 35.17 EC5)
+const HOME = "https://10-0-0-7.h-test.direct.example:8443";
 const UA =
   "Mozilla/5.0 (SMART-TV; LINUX; Tizen 6.5) AppleWebKit/537.36 (KHTML, like Gecko) 85.0.4183.93/6.5 TV Safari/537.36";
 
@@ -127,22 +129,25 @@ async function lanHome(page: Page, log: string[]) {
     route.abort("connectionrefused")
   );
   const cors = { "Access-Control-Allow-Origin": "*" };
-  await page.route(`${HOME}/api/discovery/home`, (route: Route) =>
-    route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      headers: cors,
-      body: JSON.stringify({
-        id: "h-test",
-        name: "Test home",
-        version: "1.0.0",
-        urls: [HOME],
-        sign_in: { password: true, code: true },
-        api_level: 1,
-        api_level_oldest: 1,
-        client_floor: null,
-      }),
-    })
+  // found on the LAN over plain HTTP, the home names its HTTPS name for that address
+  await page.route(
+    /^(http:\/\/10\.0\.0\.7:8088|https:\/\/10-0-0-7\.h-test\.direct\.example:8443)\/api\/discovery\/home$/,
+    (route: Route) =>
+      route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        headers: cors,
+        body: JSON.stringify({
+          id: "h-test",
+          name: "Test home",
+          version: "1.0.0",
+          urls: [HOME],
+          sign_in: { password: true, code: true },
+          api_level: 1,
+          api_level_oldest: 1,
+          client_floor: null,
+        }),
+      })
   );
   await page.route(`${HOME}/tv/**`, (route) =>
     route.fulfill({ status: 200, contentType: "text/html", body: TV_PAGE })
