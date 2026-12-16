@@ -1,11 +1,11 @@
 ---
 schema: 1
-tag: v0.3.185
-up_to_commit: b2800d231
-built_from: v0.3.184
+tag: v0.3.186
+up_to_commit: 321bee35e
+built_from: v0.3.185
 ---
 
-# Trail snapshot: v0.3.185
+# Trail snapshot: v0.3.186
 
 ## Keep doing
 
@@ -328,6 +328,10 @@ built_from: v0.3.184
 | #1859 | 2026-12-01 | fix(web): react-router 7.18.5 for two high-severity advisories |
 | #1861 | 2026-12-01 | ci(mobile): build the iOS archive for iOS 15, which Xcode 27 needs |
 | #1914 | 2026-12-16 | feat(play): Maktaba Remote's demo screenshots, as its Google Play phone shots |
+| #1917 | 2026-12-16 | feat(https): every machine's web port speaks HTTPS with its cluster-CA certificate (story 35.17, server) |
+| #1918 | 2026-12-16 | feat(android): every home over HTTPS, its CA pinned on first contact (story 35.17) |
+| #1919 | 2026-12-16 | feat(apple): every home over HTTPS, its CA pinned on first contact (story 35.17) |
+| #1922 | 2026-12-16 | feat(cloud-relay): the single node can run the direct-name domains' name server |
 
 ## Index
 
