@@ -54,12 +54,14 @@ func CurrentPolicy() Policy {
 			fmt.Sprintf("Security audit records, which may include an IP address or email address, expire after %d days. Abuse signals, which can be tied to an account, home, or IP address, expire after %d days. Deleting an account removes records linked directly to it or its homes. Records linked only to an IP address expire on schedule.", AuditRetentionDays, AbuseRetentionDays),
 			"Account email: its content sealed until it is sent; then the address as a keyed hash, with the kind, time and outcome, 35 days; the network that asked for it, as a keyed hash, a day",
 			"Backups of the database: 14 days",
+			"A home's secure name, with or without an account: its ID, public key, domain, certificate and when it last asked; its certificate request until it is issued; until 120 days after its last request",
 		},
 		Processors: []string{
 			"Resend (account email): sent from Ireland, stored in the United States; the address, the content and the delivery record, 30 days; an address that bounced or complained stays on its suppression list",
 			"Hetzner (the cloud's servers): Finland",
 			"Apple and Google (push notifications), for an app that asks for them",
 			"Cloudflare (the bot check on the web app's sign-in, sign-up and reset pages, when it is on): the visitor's IP address and what their browser shows it",
+			"Let's Encrypt, ZeroSSL or Google Trust Services (a home's secure name): its certificate request; the name is published in public Certificate Transparency logs",
 		},
 		LawfulBasis: "Legitimate interest (Art. 6(1)(f)) in operating a reliable, abuse-resistant relay, balanced by collecting only anonymous aggregates; " +
 			"for an account and its email, the contract with its owner (Art. 6(1)(b)).",
@@ -67,7 +69,7 @@ func CurrentPolicy() Policy {
 		Rights: []string{
 			"Access", "Erasure", "Restriction", "Objection", "Portability",
 		},
-		UpdatedAt: "2026-11-26",
+		UpdatedAt: "2026-12-16",
 	}
 }
 
@@ -131,6 +133,24 @@ func ProcessingRecords() []ProcessingActivity {
 			Retention:  "Nothing here: the answer is used once. At Cloudflare: its Turnstile privacy addendum.",
 			Safeguards: []string{
 				"Off without both its keys; no cookie of ours; never asked of the apps",
+			},
+		},
+		{
+			Name:    "Secure names for homes",
+			Purpose: "Give every home, with or without an account, a public name and certificate, so TVs and AirPlay can reach it on its network.",
+			Categories: []string{
+				"The home's ID, public key, domain, certificate request and certificate",
+				"When it was issued and renewed, and when the home last asked",
+			},
+			Recipients: []string{
+				"The certificate authority that issues it: Let's Encrypt, ZeroSSL or Google Trust Services",
+				"Public Certificate Transparency logs (the name only)",
+			},
+			Retention: "Until 120 days after the home's last request; a home linked to an account until it is removed. The request's source network is counted in memory for the rate limits, never stored.",
+			Safeguards: []string{
+				"No account, email, server id, library or address is sent; the name is a hash of the home's key",
+				"Every change is a request signed by the home's key",
+				"The name server answers from the name alone and logs no names",
 			},
 		},
 		{

@@ -65,6 +65,26 @@ app keeps its own panics under its logs folder's `crashes/` and sends them throu
 in its window, only when the switch there is on. An Android crash report holds the
 exception's class and its frames, never its message (it can name a path or a person).
 
+## What the home sends for its secure name
+
+Not an app, but the home itself: so that TVs and AirPlay receivers can reach it on the LAN with
+a certificate they trust, every home asks `api.maktaba.tv` for a public name and certificate,
+with or without an account (Epic 50 story 50.37). It is on by default, and the home's admin
+turns it off on **Settings → Storage & discovery**; off, the home sends nothing for it.
+
+- **Sent:** the home's public key and a CSR signed with it (for `*.<home id>.<domain>`); on a
+  home linked to an account, a CSR naming its server ID, over its tunnel. No account, email,
+  library, title, LAN address or device name. The connection's source address is counted in
+  memory for the rate limits, never stored.
+- **Kept by Maktaba:** the home ID (a hash of its public key), the public key, the domain, the
+  CA, the CSR until it is issued, the chain, and the times of issuing, renewing and the last
+  request, until 120 days after the last request.
+- **Third parties:** the CA (Let's Encrypt, ZeroSSL or Google Trust Services) gets the CSR, and
+  public Certificate Transparency logs list the name. A device resolving the LAN name asks
+  Maktaba's name server, which answers from the name alone and logs no names.
+
+None of it is app data, so the App Store and Google Play answers below don't change.
+
 ## App Store Connect: App Privacy
 
 | Data type | Collected | Linked to the user | Used for tracking | Purpose |

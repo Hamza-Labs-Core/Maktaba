@@ -13,6 +13,7 @@ import (
 	"github.com/Hamza-Labs-Core/Maktaba/cloud/internal/db"
 	"github.com/Hamza-Labs-Core/Maktaba/cloud/internal/direct"
 	"github.com/Hamza-Labs-Core/Maktaba/cloud/internal/directjobs"
+	"github.com/Hamza-Labs-Core/Maktaba/cloud/internal/handlers/directnames"
 	relaypkg "github.com/Hamza-Labs-Core/Maktaba/cloud/internal/relay"
 	"github.com/Hamza-Labs-Core/Maktaba/cloud/internal/server"
 	"github.com/Hamza-Labs-Core/Maktaba/cloud/internal/stores"
@@ -99,6 +100,19 @@ func directHandler(cfg config.Config, pool *db.Pool, logger *slog.Logger) relayp
 			logger.Warn("direct: every domain's weekly budget is used: an overflow CA", "domain", domain, "ca", ca, "event", "direct_overflow")
 		},
 	}
+}
+
+// directNames is the api's routes for every home's name (story 50.37). They answer direct_off
+// unless direct names are on, homes with no account are allowed and a domain is set.
+func directNames(cfg config.Config, pool *db.Pool, logger *slog.Logger) *directnames.Deps {
+	on := cfg.Direct.Enabled && cfg.Direct.Anonymous && len(cfg.Direct.Domains) > 0
+	domains := cfg.Direct.Domains
+	d := directnames.NewDeps(stores.NewDirect(pool.DB), func() bool { return on }, func() []string { return domains },
+		cfg.Direct.Budget, cfg.Direct.AnonymousDailyNew, logger)
+	d.Overflow = func(domain, ca string) {
+		logger.Warn("direct: every domain's weekly budget is used: an overflow CA", "domain", domain, "ca", ca, "event", "direct_overflow")
+	}
+	return d
 }
 
 // directJobs is the worker's certificates and checks, or nil when direct access is off.

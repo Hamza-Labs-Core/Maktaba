@@ -213,6 +213,9 @@ var apiRouteClassification = map[routeKey]bool{
 	{"user", "POST", "/v1/tv/codes"}:                                               false,
 	{"user", "POST", "/v1/tv/codes/poll"}:                                          false,
 	{"user", "GET", "/v1/tv/codes/{code}"}:                                         false,
+	{"user", "POST", "/v1/direct/names"}:                                           false,
+	{"user", "POST", "/v1/direct/certificates"}:                                    false,
+	{"user", "GET", "/v1/direct/certificates/{home_id}"}:                           false,
 	{"user", "POST", "/v1/tv/codes/{code}/approve"}:                                false,
 }
 

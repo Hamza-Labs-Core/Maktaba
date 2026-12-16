@@ -40,6 +40,8 @@
     "Erasure": "المحو",
     "Restriction": "تقييد المعالجة",
     "Objection": "الاعتراض",
-    "Portability": "نقل البيانات"
+    "Portability": "نقل البيانات",
+    "A home's secure name, with or without an account: its ID, public key, domain, certificate and when it last asked; its certificate request until it is issued; until 120 days after its last request": "الاسم الآمن للجهاز الرئيسي، بحساب أو دونه: معرّفه ومفتاحه العام ونطاقه وشهادته ووقت آخر طلب له؛ وطلب شهادته إلى أن تصدر؛ حتى 120 يومًا بعد آخر طلب له",
+    "Let's Encrypt, ZeroSSL or Google Trust Services (a home's secure name): its certificate request; the name is published in public Certificate Transparency logs": "Let's Encrypt أو ZeroSSL أو Google Trust Services (الاسم الآمن للجهاز الرئيسي): طلب شهادته؛ ويُنشر الاسم في سجلات شفافية الشهادات العامة"
   }
 }

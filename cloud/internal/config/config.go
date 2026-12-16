@@ -123,6 +123,11 @@ type DirectConfig struct {
 	NS1, NS2   string        // direct.ns1, direct.ns2: nodes A's and B's primary IPs
 	Budget     int           // direct.weekly_budget, default 45 new certificates a domain a week
 	CheckEvery time.Duration // direct.check_every, default 15m
+	// Anonymous: homes with no account get their names by their key (story 50.37,
+	// /v1/direct/*); direct.anonymous, default true. AnonymousDailyNew caps the new homes named
+	// that way each day (direct.anonymous_daily_new, default 500).
+	Anonymous         bool
+	AnonymousDailyNew int
 	// ACME is each CA's settings by name (letsencrypt, zerossl, google): [direct.acme.<ca>].
 	ACME map[string]DirectACME
 }
@@ -443,7 +448,7 @@ func (r RelayConfig) PoolPrivate() string {
 // keys absent from the TOML file so the file stays minimal.
 func defaultConfig() Config {
 	return Config{
-		Direct: DirectConfig{DNSListen: ":53", Budget: 45, CheckEvery: 15 * time.Minute},
+		Direct: DirectConfig{DNSListen: ":53", Budget: 45, CheckEvery: 15 * time.Minute, Anonymous: true, AnonymousDailyNew: 500},
 		Server: ServerConfig{
 			ListenAddr:    "0.0.0.0:8080",
 			OriginMode:    OriginTunnel,
@@ -714,6 +719,10 @@ func assign(c *Config, section, key, val string) error {
 		return setInt(&c.Direct.Budget, val)
 	case "direct.check_every":
 		return setDur(&c.Direct.CheckEvery, val)
+	case "direct.anonymous":
+		return setBool(&c.Direct.Anonymous, val)
+	case "direct.anonymous_daily_new":
+		return setInt(&c.Direct.AnonymousDailyNew, val)
 	case "server.listen_addr":
 		c.Server.ListenAddr = val
 	case "server.public_url":
