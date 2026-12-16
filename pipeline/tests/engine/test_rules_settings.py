@@ -159,3 +159,16 @@ def test_search_has_ai_mode_rules() -> None:
         assert field in bad, (field, value)
     section = next(s for s in rules.schema()["sections"] if s["key"] == "search")
     assert section["version"] == [1, 1]
+
+
+def test_public_name_is_a_section_of_core_api() -> None:
+    """Story 50.37: every home's secure name is the rules section ``public_name``, on by
+    default, owned by core.api (every bundle), not by cloud.direct."""
+    from maktaba_pipeline.public_name_settings import PublicNameConfig
+
+    assert rules.SECTIONS["public_name"][0] is PublicNameConfig
+    assert PublicNameConfig().enabled is True
+    schema = {s["key"]: s for s in rules.schema()["sections"]}
+    fields = {f["name"]: f for f in schema["public_name"]["fields"]}
+    assert fields["enabled"]["default"] is True
+    assert fields["enabled"]["group"] == "A secure name for this home"

@@ -180,7 +180,7 @@ func newPublic(t *testing.T, cloud string, on *bool, now *clock) *Public {
 		Cloud:   cloud,
 		Enabled: func(context.Context) bool { return *on },
 		WebPort: 8088,
-		LAN:     func(port int) []string { return []string{"192.168.1.20:8088"} },
+		LAN:     func(int) []string { return []string{"192.168.1.20:8088"} },
 		Now:     now.now,
 	}
 }
