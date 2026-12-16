@@ -119,8 +119,11 @@ loops      = ["api:process_recorder", "api:license_refresher", "api:license_relo
               "api:search_index",
               # the home's web certificate from its cluster CA (story 35.17): the apps reach
               # every home over HTTPS, with or without the cluster component
-              "api:home_web_cert"]
-settings   = ["rules.storage", "rules.system_health", "rules.search"]
+              "api:home_web_cert",
+              # the home's secure name from Maktaba Cloud, with no account (story 50.37): TVs
+              # and AirPlay reach it on the LAN with a certificate the system trusts
+              "api:public_name"]
+settings   = ["rules.storage", "rules.system_health", "rules.search", "rules.public_name"]
 platforms  = ["darwin-arm64", "windows-amd64", "linux-amd64", "linux-arm64"]
 bundles    = ["full", "core", "worker"]
 since      = "0.3.66"

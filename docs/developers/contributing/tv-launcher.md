@@ -113,6 +113,25 @@ launcher has answered `hello`, `/tv/` sends nothing but `ready` and `hello`.
   (`POST /api/pairing/device`) is not answered, so the `--bundle-ui` copy signs in by the
   cloud code (a grant it redeems at the token route).
 
+## The home's secure name
+
+Every home, linked to Maktaba Cloud or not, gets a public name and a certificate the system
+trusts from the cloud, unless its admin turns it off (Epic 50 story 50.37, **Settings → Storage
+& discovery**, `rules.public_name`). That is what lets a TV that can't pin the home's own CA
+reach it over HTTPS on the LAN.
+
+- The home is known by its key (`api/internal/directaccess/public.go`): its name is
+  `*.<name id>.<domain>`, where the name id is
+  `SHA-256("direct-key-v1" ‖ SubjectPublicKeyInfo)`'s first 32 hex characters. The loop
+  `api:public_name` (core.api) asks the cloud with CSRs signed by the key and nothing else.
+- The web port picks its certificate by SNI (`cmd/maktaba-server/serve_https.go`): a name
+  under `.<name id>.<domain>` gets the public chain, anything else the home's own.
+- `GET /api/discovery/home` lists `https://<ip label>.<name id>.<domain>:8088` in `urls`, one
+  for each private IPv4 address, while the certificate is good for another day, and says the
+  name id as `name_id`.
+- `GET /api/public-name` (admins) is the settings page's view: `state` (`off`, `asking`,
+  `pending`, `ok`, `failed`, `busy`), `name`, `not_after` and `lan_urls`.
+
 ## Playing through the launcher
 
 When `hello` lists `play`, `/tv/` does not play the video itself. The TV's own player plays it

@@ -63,7 +63,7 @@ func webDir(t *testing.T, dir string, pol *webPolicy) *x509.Certificate {
 func TestWebPortSpeaksTLSAndHTTP(t *testing.T) {
 	dir := t.TempDir()
 	ca := webDir(t, dir, &webPolicy{})
-	wt := newWebTLS([]string{dir})
+	wt := newWebTLS([]string{dir}, "")
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -178,12 +178,56 @@ func TestPlainRedirectStaysOnTheHost(t *testing.T) {
 func TestWebTLSWithoutAPolicy(t *testing.T) {
 	dir := t.TempDir()
 	webDir(t, dir, nil)
-	cert, pol := newWebTLS([]string{dir}).current()
+	cert, pol := newWebTLS([]string{dir}, "").current()
 	if cert == nil || !pol.HTTPS8443 {
 		t.Fatalf("cert %v, policy %+v", cert != nil, pol)
 	}
-	cert, pol = newWebTLS([]string{t.TempDir()}).current()
+	cert, pol = newWebTLS([]string{t.TempDir()}, "").current()
 	if cert != nil || pol.HTTPS8443 {
 		t.Fatalf("no files: cert %v, policy %+v", cert != nil, pol)
+	}
+}
+
+// Epic 50 story 50.37 §4: the web port presents the public name's chain to a handshake for a
+// name under it, and the home's own certificate to any other (an address, no name, another
+// name); with the public chain gone, every handshake gets the home's own.
+func TestWebPortPicksThePublicNameBySNI(t *testing.T) {
+	dir, pub := t.TempDir(), t.TempDir()
+	webDir(t, dir, &webPolicy{})
+	key, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	tmpl := &x509.Certificate{SerialNumber: big.NewInt(9), Subject: pkix.Name{CommonName: "*.0123abcd.direct.example"},
+		NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(90 * 24 * time.Hour),
+		DNSNames: []string{"*.0123abcd.direct.example"}, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	kder, _ := x509.MarshalPKCS8PrivateKey(key)
+	_ = os.WriteFile(filepath.Join(pub, publicKeyFile), pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: kder}), 0o600)
+	_ = os.WriteFile(filepath.Join(pub, publicWebFile), pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), 0o600)
+
+	wt := newWebTLS([]string{dir}, pub)
+	cfg := wt.config()
+	leafFor := func(name string) string {
+		t.Helper()
+		c, err := cfg.GetCertificate(&tls.ClientHelloInfo{ServerName: name})
+		if err != nil {
+			t.Fatal(err)
+		}
+		leaf, _ := x509.ParseCertificate(c.Certificate[0])
+		return leaf.Subject.CommonName
+	}
+	if got := leafFor("192-168-1-20.0123abcd.direct.example"); got != "*.0123abcd.direct.example" {
+		t.Fatalf("the public name got %q", got)
+	}
+	for _, name := range []string{"", "localhost", "192-168-1-20.ffff0000.direct.example", "a.b.0123abcd.direct.example"} {
+		if got := leafFor(name); got != "web" {
+			t.Fatalf("%q got %q, want the home's own", name, got)
+		}
+	}
+	_ = os.Remove(filepath.Join(pub, publicWebFile))
+	wt.load()
+	if got := leafFor("192-168-1-20.0123abcd.direct.example"); got != "web" {
+		t.Fatalf("with the public name off: %q", got)
 	}
 }

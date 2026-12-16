@@ -66,6 +66,19 @@ func TestTheRelayRunsOnTheHomeWithItsCredentials(t *testing.T) {
 	if m := envMap(childEnvOK(RoleAPI, cfg)); m["MAKTABA_DIRECT_LISTEN"] != ":9444" {
 		t.Fatalf("[direct] listen: %q", m["MAKTABA_DIRECT_LISTEN"])
 	}
+	// Epic 50 story 50.37: the public name's directory and the web port with no relay too,
+	// and no listener; a joined machine has none
+	cfg.Cloud.Enabled = false
+	m = envMap(childEnvOK(RoleAPI, cfg))
+	if m["MAKTABA_DIRECT_DIR"] != filepath.Join(config.KeysDir(), "direct") || m["MAKTABA_DIRECT_UPSTREAM"] == "" ||
+		m["MAKTABA_DIRECT_LISTEN"] != "" {
+		t.Fatalf("public name env without the relay: %q %q %q", m["MAKTABA_DIRECT_DIR"], m["MAKTABA_DIRECT_UPSTREAM"], m["MAKTABA_DIRECT_LISTEN"])
+	}
+	nodeConfig = func() config.NodeConfig { return config.NodeConfig{DatabaseURL: "postgres://n@home/maktaba"} }
+	if m := envMap(childEnvOK(RoleAPI, cfg)); m["MAKTABA_DIRECT_DIR"] != "" {
+		t.Fatalf("a joined machine's public name: %q", m["MAKTABA_DIRECT_DIR"])
+	}
+	nodeConfig = func() config.NodeConfig { return config.NodeConfig{} }
 }
 
 // Story 51.04: a home with its credentials and [cloud] off builds the agent dormant, so

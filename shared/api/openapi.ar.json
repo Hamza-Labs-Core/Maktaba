@@ -5593,6 +5593,10 @@
       "en": "The home's base URLs: the LAN ones first, then the relay one; the request's own origin when the home knows none.",
       "ar": "عناوين المنزل الأساسية: عناوين الشبكة المحلية أولًا ثم عنوان المُرحِّل، وأصل الطلب نفسه حين لا يعرف المنزل أي عنوان."
     },
+    "/components/schemas/DiscoveryHome/properties/name_id/description": {
+      "en": "The second label of the home's public LAN names among `urls` (`https://<ip label>.<name id>.<domain>`), while it has a secure name; absent otherwise.",
+      "ar": "الجزء الثاني من أسماء المنزل العامة على الشبكة المحلية بين `urls` (`https://<ip label>.<name id>.<domain>`)، ما دام له اسم آمن؛ ولا يظهر في غير ذلك."
+    },
     "/components/schemas/DiscoveryHome/properties/sign_in/description": {
       "en": "How one signs in here: a password, and a code approved from a phone when the home can hand out tokens.",
       "ar": "طرق تسجيل الدخول هنا: كلمة مرور، ورمز يُعتمد من هاتف حين يستطيع المنزل إصدار الرموز المميزة."

@@ -727,12 +727,19 @@ func runServe() error {
 				gate := p9.Cloud.Gate.Middleware
 				cookie := p9.CookieAuth
 				cookieAuth = func(next http.Handler) http.Handler { return cookie(gate(next)) }
+				// Epic 50 story 50.37: the home's secure name (core.api), with or without the link
+				publicNames := publicName(appDB, logger)
+				if publicNames != nil {
+					loops.Declare("public_name", runner.Func(publicNames.RunPublic))
+					(&directaccess.PublicRoutes{Public: publicNames}).Mount(r)
+					homeDir.setPublic(publicNames)
+				}
 				if agent := os.Getenv("MAKTABA_CLOUDLINK_ADMIN"); agent != "" {
 					rep := cloudlink.NewReporter(agent, p9.Cloud.Store, logger)
 					p9.Cloud.Store.Changed = rep.Kick
 					loops.Declare("cloudlink_reporter", runner.Func(func(ctx context.Context) { rep.Run(ctx, 30*time.Minute) }))
 					// Epic 50 story 50.15: direct remote access (cloud.direct), through the same agent
-					if direct := directService(appDB, agent, logger); direct != nil {
+					if direct := directService(appDB, agent, publicNames, logger); direct != nil {
 						loops.Declare("direct_listener", runner.Func(direct.RunListener))
 						loops.Declare("direct_portmap", runner.Func(direct.RunPortmap))
 						loops.Declare("direct_cert", runner.Func(direct.RunCert))

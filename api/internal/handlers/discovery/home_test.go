@@ -169,3 +169,25 @@ func TestDiscoveryHomeCompatibilityContract(t *testing.T) {
 		t.Fatalf("client_floor = %v", got["client_floor"])
 	}
 }
+
+// Epic 50 story 50.37: a home with a secure name says its name id beside the names, so the TV
+// launchers take https://<ip label>.<name id>.<domain>; without one there is no name_id.
+func TestDiscoveryHomeNameID(t *testing.T) {
+	info := HomeInfo{ID: "0a1b2c3d-0000-4000-8000-000000000000", Name: "Den",
+		URLs:   []string{"http://192.168.1.5:8088", "https://192-168-1-5.706f72dd6f5b9c89e59d881815bef9f8.direct-a.example:8088"},
+		NameID: "706f72dd6f5b9c89e59d881815bef9f8"}
+	h := &Handler{Home: func(context.Context, *http.Request) HomeInfo { return info }}
+	var got map[string]any
+	if err := json.Unmarshal(getHome(homeRouter(h, -1), nil).Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got["name_id"] != "706f72dd6f5b9c89e59d881815bef9f8" || len(got["urls"].([]any)) != 2 {
+		t.Fatalf("with a secure name: %v", got)
+	}
+	info.NameID, info.URLs = "", info.URLs[:1]
+	got = nil
+	_ = json.Unmarshal(getHome(homeRouter(h, -1), nil).Body.Bytes(), &got)
+	if _, ok := got["name_id"]; ok {
+		t.Fatalf("name_id without a secure name: %v", got)
+	}
+}

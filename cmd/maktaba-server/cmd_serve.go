@@ -248,7 +248,7 @@ func runServe(cfg config.Config, opts serveOptions) (err error) {
 	// Start the in-process web server (and mDNS) when web is in scope.
 	var webSrv *http.Server
 	if serveWeb && !opts.noWeb {
-		wt := newWebTLS(webCertDirs())
+		wt := newWebTLS(webCertDirs(), publicNameDir())
 		webSrv, err = startWebServer(cfg, node, wt)
 		if err != nil {
 			return err
