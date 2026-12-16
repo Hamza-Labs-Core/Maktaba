@@ -88,7 +88,6 @@ import org.jetbrains.jewel.window.styling.DecoratedWindowColors
 import org.jetbrains.jewel.window.styling.DecoratedWindowStyle
 import org.jetbrains.jewel.window.styling.TitleBarColors
 import org.jetbrains.jewel.window.styling.TitleBarMetrics
-
 import org.jetbrains.jewel.window.styling.TitleBarStyle
 
 /** The bar's icon, drawn at 18 dp: the flat mark (icons/, tools/icons/make-icons.py), which
