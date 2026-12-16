@@ -107,7 +107,10 @@ class DemoScreenshotTest {
     private fun machinesScreen() {
         open("Machines")
         val homeName = DemoLibrary.load(lang()).homeName
-        compose.settledUntil { showing(homeName) && showing(MACHINES.getValue(lang()).first()) }
+        // the processes load on their own after the machines: wait for them, or a slower machine
+        // (CI) shoots "Loading…" under Processes
+        val loading = RuntimeEnvironment.getApplication().getString(com.hamzalabs.maktaba.remote.R.string.loading)
+        compose.settledUntil { showing(homeName) && showing(MACHINES.getValue(lang()).first()) && !showing(loading) }
         shoot("machines")
     }
 
