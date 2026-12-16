@@ -24,10 +24,11 @@ Design: [design.md](design.md) §18 (the CA, the machine certificates). Related:
 |---|---|---|
 | D1 | **TLS on the web port** (8088, or the port `web_listen` moved to): each connection's first byte decides between TLS and plain HTTP, as the API port does since story 35.16. 8443 keeps serving the same pages over HTTPS (bookmarks made under AC15). | The address and port the apps found by mDNS or a person typed stay valid; no new port, no firewall or router change; one origin for the pages, `/api` and `/stream/`. |
 | D2 | **Every machine keeps a web certificate**, whatever `cluster.tls.web_https` says: the home issues its own, a node asks for its own over the link (`cert.web`). | The web port can only speak TLS with a certificate in hand. |
-| D3 | **Plain HTTP on the web port is kept only where it is needed**: from loopback (the desktop app and the machine's own processes; that traffic never leaves the machine), behind a TLS-terminating proxy (`X-Forwarded-Proto: https`), for the browser's first-contact page (D4), and, while `cluster.lan_http` is `apps`, for `/api` and `/stream/` of apps released before this story. With `cluster.lan_http` `off`, `/api` and `/stream/` over plain HTTP from the LAN answer `426` `https_required`. The streaming port (8081) stays plain HTTP: HDHomeRun clients (Plex) speak no TLS, and the apps never use it. | Removes plain HTTP for everything that carries sign-ins or media, without breaking the desktop app, a reverse proxy, or the older apps during the overlap. |
-| D4 | **First-contact page**: a browser's plain-HTTP page request gets a small page (no sign-in, no data) in English and Arabic: the home's code, the CA's SHA-256, a link to download the CA, short steps to install it, and *Continue* to the same address over HTTPS. | A browser cannot pin a CA the way an app can, and the first visit needs somewhere to start. |
+| D3 | **Plain HTTP on the web port is kept only where it is needed**: from loopback (the desktop app and the machine's own processes; that traffic never leaves the machine), behind a TLS-terminating proxy (`X-Forwarded-Proto: https`), and for public files that carry no sign-in and no person's data (AC4). Everything else an app asks over plain HTTP from the LAN (`/api/*`, `/stream/*`, `/ws`) answers `426` `https_required`, apps released before this story included: there is no overlap and no rule to keep it. The streaming port (8081) stays plain HTTP: HDHomeRun clients (Plex) speak no TLS, and the apps never use it. | Removes plain HTTP for everything that carries sign-ins or media, without breaking the desktop app or a reverse proxy. An older app's sign-in in the clear is what the story exists to stop, so it is refused rather than served for a release. |
+| D4 | **A browser on the LAN is redirected**: a plain-HTTP page request gets `307` to the same host, port, path and query over `https://`, with no page of its own. The home's code stays in Settings → Account (AC3) for whoever installs the CA in a browser. `307`, not a permanent redirect, so a browser keeps nothing that would outlive a change of the home. | The browser's own certificate warning is the one step a person meets; a page before it adds a step without adding trust. |
 | D5 | **The home's code** is the first 16 characters of the RFC 4648 base32 (`A`–`Z`, `2`–`7`, no padding) of the SHA-256 of the CA certificate's DER, shown as four groups of four: `K3F9-MZ7P-Q2XA-T6RD` (80 bits). Apps compute it themselves from the CA they downloaded; they never take the home's word for it. | Short enough to read aloud and compare, long enough that nobody can make a CA that matches a given code. Base32 without `0`, `1`, `8`, `9` avoids look-alike characters. |
 | D6 | **Pins are per home** (the CA's SHA-256 beside the home's saved address), and a pin makes a certificate acceptable only for that home's addresses; a certificate chained to a public root is accepted as before (cloud paths). The `local_ip` pins of story 50.15 §3 keep their own name check. | One home's CA must never vouch for another home's address (the lesson of the per-home `local_ip` pins). |
+| D7 | **No media over plain HTTP from the home**: a cast receiver that cannot pin the home's CA is never handed the home's local address. A Cast receiver reaches the home by its public HTTPS names only (the sender already keeps only those, with its grant); an AirPlay receiver at home reads the stream from the sending app's own proxy on the device's LAN address (as live channels already do, story 48.24), which reaches the home over the pinned connection; away, it gets the session's signed URL on a public name. | Every receiver keeps playing with nothing at the home served in the clear; the device's proxy serves one stream under a random path, and only while that stream plays. |
 
 ## Acceptance criteria
 
@@ -43,10 +44,15 @@ Design: [design.md](design.md) §18 (the CA, the machine certificates). Related:
   its code (D5) and `/api/cluster/ca.crt`. Settings → Account shows *This home's code* to every
   signed-in person, and the Machines page shows it beside the fingerprint.
 - **AC4** Plain HTTP on the web port (D3): loopback and `X-Forwarded-Proto: https` are served as
-  before; from elsewhere, `/api/cluster/ca.crt` and `/api/cluster/ca.json` are served, `/api/*`,
-  `/stream/*` and `/ws` are served while `cluster.lan_http` is `apps` and answer `426`
-  `{"code":"https_required","https":"https://<host>/"}` when it is `off`, and every other path
-  answers the first-contact page (D4). `cluster.lan_http` reaches nodes over the link's hello.
+  before; from elsewhere, only these public files are served: `/api/cluster/ca.crt` and
+  `/api/cluster/ca.json` (a person installs the CA after checking its code),
+  `/api/discovery/home` (the TV launchers scan the LAN over plain HTTP for it and move to the
+  HTTPS name it lists; an older app reads it before signing in, so what it meets next is the
+  refusal below), `/status.json`, `/xmltv.xml` and `/lineup.m3u` (Plex, monitors). Every other
+  `/api/*`, `/stream/*` (signed or not) and `/ws` answers `426`
+  `{"code":"https_required","title":"Update this app","https":"https://<host>/"}`, and every
+  other path answers `307` to the same address over HTTPS (D4). An app released before this
+  story says *Update this app* for a `426` at sign-in and on restore.
 - **AC5** Adding a home (typed, found on the network, scanned): the app goes to
   `https://<address>`, reads the certificate the home presents and the CA from `ca.crt`, checks
   that the one chains to the other and is valid for the address, shows the code (D5) and asks the
@@ -70,14 +76,19 @@ Design: [design.md](design.md) §18 (the CA, the machine certificates). Related:
 - **AC9** If a pinned home's CA changes (a new home at the same address, a home rebuilt without
   its backup), connections fail and the app says the home's identity changed, with *Check the code
   again*; it never replaces a pin silently.
+- **AC10** Media a person plays never leaves the pinned connection for the home's own address:
+  the Remote's review clips play through the stream proxy (Apple) or are read through the
+  pinned client (Android) rather than handed to the platform player as a URL; an AirPlay
+  receiver at home plays from the device's LAN proxy (D7).
 
 ## Test cases
 
 - **TC1** Go: `TestHomeCodeIsBase32OfTheCASHA256` (the code of a fixed certificate, the same value
   the Android and Apple tests hold), `TestCAJSONIsPublic`.
 - **TC2** Go: `TestWebPortSpeaksTLSAndHTTP` (one port; TLS with the web certificate, plain HTTP
-  from loopback), `TestPlainHTTPFromTheLAN` (first-contact page, `ca.crt`, `/api` served in `apps`
-  and `426` in `off`, `X-Forwarded-Proto: https` served), `TestWebCertKeptWithoutTheRule`.
+  from loopback), `TestPlainHTTPFromTheLAN` (a page redirected with its path and query, the public
+  files served, `/api`, `/ws` and streams, signed or not, answering `426`, `X-Forwarded-Proto:
+  https` served), `TestPlainRedirectStaysOnTheHost`, `TestWebCertKeptWithoutTheRule`.
 - **TC3** Go: `TestNodeAsksAgainWhenItsAddressMoved` (the hello's address outside the certificate).
 - **TC4** Android (client, JVM): `HomeTrustTest`: a pinned home's certificate is accepted by
   address and by name, another CA's is refused, an unpinned address falls back to the system's
@@ -86,6 +97,10 @@ Design: [design.md](design.md) §18 (the CA, the machine certificates). Related:
   `ca.crt` agree; a CA that does not sign the presented certificate is refused).
 - **TC6** Apple (MaktabaKit): `HomeTrustTests`, the same cases as TC4 and TC5 over `URLSession`.
 - **TC7** Web: `HomeCodeSection` shows the code from `ca.json`, in both languages.
+- **TC8** Apple (MaktabaKit): `AirPlayRoutes` (a video at the pinned home goes to the LAN proxy on
+  a receiver, a cloud path's signed URL does not; the video's proxy scope), `Proxy` (a review clip
+  through `ClipProxy`). Android (client): `ReviewApiTest` (the clip read through the app's
+  client).
 
 ## Edge cases
 
@@ -97,14 +112,26 @@ Design: [design.md](design.md) §18 (the CA, the machine certificates). Related:
   again ("This home's identity changed").
 - **EC3** A home behind a reverse proxy with a public certificate: no pin is asked (AC5), and the
   proxy's plain HTTP to the home is served (`X-Forwarded-Proto: https`).
-- **EC4** Cast and AirPlay receivers fetch media themselves and cannot pin the home's CA: they
-  reach a home over its cloud paths (public certificates) when it has them. LAN casting of an
-  unlinked home is outside this story.
-- **EC5** The Samsung and LG launcher and Roku open the home's `/tv/` or API themselves: they keep
-  using plain HTTP from the LAN while `cluster.lan_http` is `apps`, and each needs its own CA
-  handling before it is `off`.
+- **EC4** Cast and AirPlay receivers fetch media themselves and cannot pin the home's CA (D7).
+  Cast reaches a home by its public HTTPS names only, so casting from an unlinked home is outside
+  this story (as it was). AirPlay at home plays from the device's LAN proxy, so the device keeps
+  the stream going while the receiver plays; a device with no LAN address cannot hand it over,
+  and the player says the receiver failed. A browser's own AirPlay or Cast of a page opened at
+  the home's LAN address is not covered.
+- **EC5** *Open.* The Samsung and LG launcher and the Roku channel find a home by
+  `/api/discovery/home` over plain HTTP (still served, AC4) and then use its direct HTTPS name
+  (Epic 50 story 50.15) when it has one: that path keeps working. Without one (a home not linked
+  to Maktaba Cloud), they fall back to the home's API and `/tv/` over plain HTTP, which this
+  story refuses, and they cannot pin a CA as the apps do: Tizen and webOS web apps trust only
+  the system's roots. Roku's `roUrlTransfer` and `roHttpAgent` can take a certificate file, so
+  the Roku channel can pin the home's CA after the same code check in its own story. For Samsung
+  and LG on an unlinked home, a decision is needed: the direct HTTPS name only (link the home),
+  or a separate, narrower allowance for them.
 - **EC6** A restore from backup brings the CA key back (story 35.16 EC6), so every pin keeps
   working.
+- **EC7** An app released before this story, at the home's LAN address: adding the home finds it
+  (`/api/discovery/home`), and signing in or a kept sign-in meets `426`, said as *Update this
+  app*. At the home's cloud addresses it keeps working as before.
 
 ## Dependencies
 

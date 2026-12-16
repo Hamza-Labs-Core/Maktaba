@@ -48,13 +48,10 @@ type linkRules struct {
 	GraceSeconds int
 	CertDays     int
 	WebHTTPS     bool
-	// LANHTTP is cluster.lan_http (story 35.17 D3): link.LANHTTPApps or link.LANHTTPOff.
-	LANHTTP string
 }
 
 func defaultLinkRules() linkRules {
-	return linkRules{Mode: linkctx.ModePrefer, AutoRequire: true, MaxStreams: 32, GraceSeconds: 60, CertDays: ca.LeafDays,
-		LANHTTP: link.LANHTTPApps}
+	return linkRules{Mode: linkctx.ModePrefer, AutoRequire: true, MaxStreams: 32, GraceSeconds: 60, CertDays: ca.LeafDays}
 }
 
 func linkRulesFrom(m map[string]any) linkRules {
@@ -82,9 +79,6 @@ func linkRulesFrom(m map[string]any) linkRules {
 	num("tls_cert_days", &lr.CertDays)
 	if b, ok := m["tls_web_https"].(bool); ok {
 		lr.WebHTTPS = b
-	}
-	if s, ok := m["lan_http"].(string); ok && (s == link.LANHTTPApps || s == link.LANHTTPOff) {
-		lr.LANHTTP = s
 	}
 	return lr
 }
@@ -181,7 +175,7 @@ func (hl *homeLink) linkRules() linkRules {
 func (hl *homeLink) settings() link.Settings {
 	lr := hl.linkRules()
 	return link.Settings{Mode: lr.Mode, MaxStreams: lr.MaxStreams, StreamGrace: time.Duration(lr.GraceSeconds) * time.Second,
-		WebHTTPS: lr.WebHTTPS, LANHTTP: lr.LANHTTP}
+		WebHTTPS: lr.WebHTTPS}
 }
 
 // keepWebCert keeps the home's own web certificate beside the CA, issued again when its
@@ -191,7 +185,7 @@ func (hl *homeLink) settings() link.Settings {
 func (hl *homeLink) keepWebCert(ctx context.Context) {
 	files := link.CertFiles{Dir: ca.Dir(os.Getenv)}
 	lr := hl.linkRules()
-	if err := files.SaveWebPolicy(link.WebPolicy{LANHTTP: lr.LANHTTP, HTTPS8443: lr.WebHTTPS}); err != nil {
+	if err := files.SaveWebPolicy(link.WebPolicy{HTTPS8443: lr.WebHTTPS}); err != nil {
 		hl.logger.Warn("link: the web port's policy could not be kept", "err", err, "event", "link_web_policy_failed")
 	}
 	sans := hl.homeSANs(ctx)
@@ -476,8 +470,6 @@ type LinkInfo struct {
 	// CACode is the home's code the apps ask the person to compare (story 35.17 D5).
 	CACode   string `json:"ca_code"`
 	WebHTTPS bool   `json:"web_https"`
-	// LANHTTP is cluster.lan_http (story 35.17 D3).
-	LANHTTP string `json:"lan_http"`
 	// Ready / Machines: the approved machines that held their link a day, of all.
 	Ready    int                 `json:"ready"`
 	Machines int                 `json:"machines"`
@@ -526,7 +518,7 @@ func blocks(n LinkNode, full bool, skew time.Duration, now time.Time) string {
 func (hl *homeLink) info(ctx context.Context) any {
 	lr := hl.linkRules()
 	out := LinkInfo{Mode: lr.Mode, AutoRequire: lr.AutoRequire, CASHA256: hl.ca.SHA256, CAURL: link.PathCACert,
-		CACode: hl.ca.Code(), WebHTTPS: lr.WebHTTPS, LANHTTP: lr.LANHTTP, Nodes: map[string]LinkNode{}}
+		CACode: hl.ca.Code(), WebHTTPS: lr.WebHTTPS, Nodes: map[string]LinkNode{}}
 	out.Ready, out.Machines, _ = hl.linkReady(ctx)
 	var skews map[string]time.Duration
 	if hl.skews != nil {

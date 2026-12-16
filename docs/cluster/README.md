@@ -94,8 +94,8 @@ machine is talking:
 - **Media** is never read through the link: every machine reads the library from the NAS itself.
 - **HTTPS on every machine's web port** (story 35.17): a certificate from the cluster CA, which
   the apps pin when a home is added (the home's code on Settings → Account and the Machines
-  page); `rules.cluster.lan_http` says what plain HTTP from the network still gets, and
-  `rules.cluster.tls_web_https` adds the same pages on port 8443.
+  page); plain HTTP from the network gets only public files, a refusal for the apps and a
+  redirect for a browser, and `rules.cluster.tls_web_https` adds the same pages on port 8443.
 
 Certificates on each operating system, the database (`setup --pg-tls`), the modes and the
 optional HTTPS are in [The cluster link](tls.md).

@@ -827,13 +827,9 @@ func (s *csess) renewWhenDue() {
 // it (story 35.17), and 8443 serves with it too while the home's rule says so. It asks
 // again when the certificate is missing, near its end, or does not cover the address the
 // home sees this machine at (AC2: the machine's address moved). It also keeps the web
-// port's policy (cluster.lan_http, 8443) where the supervisor reads it.
+// port's policy (whether 8443 is on) where the supervisor reads it.
 func (s *csess) keepWebCert(hello Hello) {
-	pol := WebPolicy{LANHTTP: LANHTTPApps, HTTPS8443: hello.WebHTTPS}
-	if hello.LANHTTP == LANHTTPOff {
-		pol.LANHTTP = LANHTTPOff
-	}
-	if err := s.cl.Files.SaveWebPolicy(pol); err != nil {
+	if err := s.cl.Files.SaveWebPolicy(WebPolicy{HTTPS8443: hello.WebHTTPS}); err != nil {
 		s.cl.log().Warn("node: the web port's policy could not be kept", "err", err, "event", "node_web_policy_failed")
 	}
 	if !s.cl.Files.webDue(s.cl.now()) && s.cl.Files.webCovers(hello.Addr) {

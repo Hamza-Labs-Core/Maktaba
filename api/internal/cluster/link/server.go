@@ -88,24 +88,11 @@ type Settings struct {
 	// its web certificate (cert.web) whatever it says: its web port speaks TLS with it
 	// (story 35.17).
 	WebHTTPS bool `json:"web_https"`
-	// LANHTTP is what plain HTTP from the LAN is still served on a machine's web port
-	// (rules cluster.lan_http, story 35.17 D3): LANHTTPApps or LANHTTPOff.
-	LANHTTP string `json:"lan_http"`
 }
-
-// The values of cluster.lan_http (story 35.17 D3).
-const (
-	// LANHTTPApps: /api and /stream/ are still served over plain HTTP from the LAN, for
-	// the apps released before HTTPS.
-	LANHTTPApps = "apps"
-	// LANHTTPOff: plain HTTP from the LAN answers only the first-contact page, the CA and
-	// 426 https_required.
-	LANHTTPOff = "off"
-)
 
 // DefaultSettings: prefer, 32 streams, 60 s grace.
 func DefaultSettings() Settings {
-	return Settings{Mode: linkctx.ModePrefer, MaxStreams: 32, StreamGrace: 60 * time.Second, LANHTTP: LANHTTPApps}
+	return Settings{Mode: linkctx.ModePrefer, MaxStreams: 32, StreamGrace: 60 * time.Second}
 }
 
 // Server is the home's end of the link.
@@ -169,9 +156,6 @@ func (s *Server) settings() Settings {
 			st.StreamGrace = got.StreamGrace
 		}
 		st.WebHTTPS = got.WebHTTPS
-		if got.LANHTTP == LANHTTPOff {
-			st.LANHTTP = LANHTTPOff
-		}
 	}
 	return st
 }
@@ -271,7 +255,7 @@ type CAInfo struct {
 }
 
 // ServeCAJSON is GET /api/cluster/ca.json (public): the CA's SHA-256 and the home's code,
-// which Settings and the first-contact page show and an app's person compares.
+// which Settings shows and an app's person compares.
 func (s *Server) ServeCAJSON(w http.ResponseWriter, _ *http.Request) {
 	if s.CA == nil {
 		refuse(w, http.StatusNotFound, "no_ca", "this home has no cluster CA")
@@ -332,8 +316,6 @@ type Hello struct {
 	Mode       string `json:"mode"`
 	MaxStreams int    `json:"max_streams"`
 	WebHTTPS   bool   `json:"web_https,omitempty"`
-	// LANHTTP is cluster.lan_http (story 35.17 D3; "" from an older home: apps).
-	LANHTTP string `json:"lan_http,omitempty"`
 	// Addr is the address the home sees the machine at, which its web certificate must
 	// cover (story 35.17 AC2; "" from an older home).
 	Addr string    `json:"addr,omitempty"`
@@ -375,7 +357,7 @@ func (s *Server) ServeLink(w http.ResponseWriter, r *http.Request) {
 	sess := &ctrl{id: newID(), node: node, serial: serial, remote: r.RemoteAddr, srv: s, conn: c, out: newSender(),
 		ctx: ctx, cancel: cancel, reqs: map[uint32]*inflight{}}
 	hello, _ := json.Marshal(Hello{T: "hello", Session: sess.id, Mode: st.Mode, MaxStreams: st.MaxStreams,
-		WebHTTPS: st.WebHTTPS, LANHTTP: st.LANHTTP, Addr: remoteHost(r.RemoteAddr), At: s.now().UTC()})
+		WebHTTPS: st.WebHTTPS, Addr: remoteHost(r.RemoteAddr), At: s.now().UTC()})
 	wctx, wcancel := context.WithTimeout(r.Context(), writeTimeout)
 	err = c.Write(wctx, websocket.MessageText, hello)
 	wcancel()

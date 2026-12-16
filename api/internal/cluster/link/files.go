@@ -40,10 +40,8 @@ const (
 	WebPolicyFile = "cluster-web.json"
 )
 
-// WebPolicy is what the supervisor's web port does beside TLS (story 35.17 D3).
+// WebPolicy is what the supervisor's web port does beside TLS (story 35.17).
 type WebPolicy struct {
-	// LANHTTP is cluster.lan_http: LANHTTPApps or LANHTTPOff.
-	LANHTTP string `json:"lan_http"`
 	// HTTPS8443: the pages on 8443 too (cluster.tls_web_https, AC15).
 	HTTPS8443 bool `json:"https_8443"`
 }

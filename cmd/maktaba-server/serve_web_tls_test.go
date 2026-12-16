@@ -21,13 +21,6 @@ import (
 	"time"
 )
 
-// The same value as the API's ca.TestHomeCode and the apps' tests.
-func TestHomeCode(t *testing.T) {
-	if got, want := homeCode([]byte("maktaba")), "22HB-YLOG-GPXP-PURU"; got != want {
-		t.Fatalf("homeCode = %s, want %s", got, want)
-	}
-}
-
 // webDir writes a CA, a web certificate it signed for 127.0.0.1 and localhost, and (when
 // pol is not nil) the web port's policy, as the API keeps them; it returns the CA.
 func webDir(t *testing.T, dir string, pol *webPolicy) *x509.Certificate {
@@ -58,7 +51,6 @@ func webDir(t *testing.T, dir string, pol *webPolicy) *x509.Certificate {
 	}
 	write(webKeyFile, pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: kder}))
 	write(webCertFile, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}))
-	write(caCertFile, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: caDER}))
 	if pol != nil {
 		b, _ := json.Marshal(pol)
 		write(webPolicyFile, b)
@@ -70,7 +62,7 @@ func webDir(t *testing.T, dir string, pol *webPolicy) *x509.Certificate {
 // address, and plain HTTP from loopback (story 35.17 AC1, D1).
 func TestWebPortSpeaksTLSAndHTTP(t *testing.T) {
 	dir := t.TempDir()
-	ca := webDir(t, dir, &webPolicy{LANHTTP: lanHTTPOff})
+	ca := webDir(t, dir, &webPolicy{})
 	wt := newWebTLS([]string{dir})
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -79,7 +71,7 @@ func TestWebPortSpeaksTLSAndHTTP(t *testing.T) {
 	h := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = io.WriteString(w, map[bool]string{true: "tls", false: "plain"}[r.TLS != nil])
 	})
-	srv := &http.Server{Handler: plainGate(h, wt), ReadHeaderTimeout: 5 * time.Second}
+	srv := &http.Server{Handler: plainGate(h), ReadHeaderTimeout: 5 * time.Second}
 	go func() { _ = srv.Serve(newSniffListener(ln, wt.config())) }()
 	t.Cleanup(func() { _ = srv.Close() })
 	addr := ln.Addr().String()
@@ -100,7 +92,7 @@ func TestWebPortSpeaksTLSAndHTTP(t *testing.T) {
 	if got := get(pinned, "https://"+addr+"/api/x"); got != "tls" {
 		t.Fatalf("https answered %q", got)
 	}
-	// loopback keeps plain HTTP whatever cluster.lan_http says (the desktop app, the relay agent)
+	// loopback keeps plain HTTP (the desktop app, the relay agent)
 	if got := get(&http.Client{Timeout: 3 * time.Second}, "http://"+addr+"/api/x"); got != "plain" {
 		t.Fatalf("plain HTTP from loopback answered %q", got)
 	}
@@ -110,18 +102,15 @@ func TestWebPortSpeaksTLSAndHTTP(t *testing.T) {
 	}
 }
 
-// Plain HTTP from the LAN (story 35.17 AC4): the first-contact page with the home's code,
-// the CA and the public files, /api while cluster.lan_http is apps and 426 when it is off;
-// TLS and a proxy that ended TLS pass.
+// Plain HTTP from the LAN (story 35.17 AC4): the public files, 426 https_required for
+// everything an app asks (signed streams too: no client is handed one on plain HTTP), and a
+// redirect to the same address over HTTPS for a page; TLS and a proxy that ended TLS pass.
 func TestPlainHTTPFromTheLAN(t *testing.T) {
-	dir := t.TempDir()
-	ca := webDir(t, dir, &webPolicy{LANHTTP: lanHTTPApps})
-	wt := newWebTLS([]string{dir})
 	gate := plainGate(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = io.WriteString(w, "served")
-	}), wt)
-	do := func(path string, edit func(*http.Request)) *httptest.ResponseRecorder {
-		r := httptest.NewRequest(http.MethodGet, "http://192.168.1.20:8088"+path, nil)
+	}))
+	do := func(method, target string, edit func(*http.Request)) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(method, "http://192.168.1.20:8088"+target, nil)
 		r.RemoteAddr = "192.168.1.30:51000"
 		if edit != nil {
 			edit(r)
@@ -130,60 +119,71 @@ func TestPlainHTTPFromTheLAN(t *testing.T) {
 		gate.ServeHTTP(w, r)
 		return w
 	}
-	page := do("/library?x=1", nil)
-	body := page.Body.String()
-	if page.Code != http.StatusOK || !strings.Contains(body, homeCode(ca.Raw)) ||
-		!strings.Contains(body, `href="https://192.168.1.20:8088/library?x=1"`) || strings.Contains(body, "served") {
-		t.Fatalf("first-contact page: %d %s", page.Code, body)
+	get := func(target string, edit func(*http.Request)) *httptest.ResponseRecorder {
+		return do(http.MethodGet, target, edit)
 	}
-	if !strings.Contains(body, `href="/api/cluster/ca.crt"`) || !strings.Contains(page.Header().Get("Content-Security-Policy"), "default-src 'none'") {
-		t.Fatal("the page does not offer the CA, or has no CSP")
+
+	// a page: straight to HTTPS, same host, port, path and query; not kept by the browser
+	page := get("/library?x=1", nil)
+	if page.Code != http.StatusTemporaryRedirect || page.Header().Get("Location") != "https://192.168.1.20:8088/library?x=1" ||
+		strings.Contains(page.Body.String(), "served") {
+		t.Fatalf("a page: %d %q %s", page.Code, page.Header().Get("Location"), page.Body.String())
 	}
-	if ar := do("/", func(r *http.Request) { r.Header.Set("Accept-Language", "ar-EG,ar;q=0.9") }).Body.String(); !strings.Contains(ar, `lang="ar" dir="rtl"`) {
-		t.Fatalf("an Arabic browser got %s", ar)
+	if loc := get("/tv/", nil).Header().Get("Location"); loc != "https://192.168.1.20:8088/tv/" {
+		t.Fatalf("/tv/ went to %q", loc)
 	}
-	for _, p := range []string{"/api/cluster/ca.crt", "/api/cluster/ca.json", "/status.json", "/xmltv.xml", "/api/videos", "/stream/x/index.m3u8"} {
-		if got := do(p, nil).Body.String(); got != "served" {
-			t.Fatalf("%s in apps answered %q", p, got)
+
+	// the public files
+	for _, p := range []string{"/api/cluster/ca.crt", "/api/cluster/ca.json", "/api/discovery/home", "/status.json", "/xmltv.xml", "/lineup.m3u"} {
+		if got := get(p, nil).Body.String(); got != "served" {
+			t.Fatalf("%s answered %q", p, got)
 		}
 	}
 
-	// off: the apps' paths answer 426 https_required; the public files still answer
-	b, _ := json.Marshal(webPolicy{LANHTTP: lanHTTPOff})
-	if err := os.WriteFile(filepath.Join(dir, webPolicyFile), b, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	wt.load()
-	for _, p := range []string{"/api/videos", "/stream/x/index.m3u8", "/ws"} {
-		w := do(p, nil)
-		var pr map[string]string
+	// everything an app asks: 426 https_required, said as "update the app"
+	const sid = "/stream/2b7c1f9e-0a4d-4c55-9d9e-2f1a3b4c5d6e"
+	for _, p := range []string{"/api/videos", "/api/auth/login", "/api/discovery/home/x", "/ws", sid + "/manifest.m3u8",
+		sid + "/manifest.m3u8?sig=a.b.c", "/stream/direct/2b7c1f9e-0a4d-4c55-9d9e-2f1a3b4c5d6e?sig=a.b.c"} {
+		w := get(p, nil)
+		var pr map[string]any
 		if w.Code != http.StatusUpgradeRequired || json.Unmarshal(w.Body.Bytes(), &pr) != nil ||
-			pr["code"] != "https_required" || pr["https"] != "https://192.168.1.20:8088/" {
-			t.Fatalf("%s in off: %d %s", p, w.Code, w.Body.String())
+			pr["code"] != "https_required" || pr["https"] != "https://192.168.1.20:8088/" || pr["title"] != "Update this app" {
+			t.Fatalf("%s: %d %s", p, w.Code, w.Body.String())
 		}
 	}
-	if got := do("/api/cluster/ca.crt", nil).Body.String(); got != "served" {
-		t.Fatalf("ca.crt in off answered %q", got)
+	if got := do(http.MethodPost, "/api/auth/login", nil).Code; got != http.StatusUpgradeRequired {
+		t.Fatalf("a POST sign-in: %d", got)
 	}
-	if got := do("/api/videos", func(r *http.Request) { r.Header.Set("X-Forwarded-Proto", "https") }).Body.String(); got != "served" {
+
+	// TLS, and a proxy that ended TLS, pass
+	if got := get("/api/videos", func(r *http.Request) { r.Header.Set("X-Forwarded-Proto", "https") }).Body.String(); got != "served" {
 		t.Fatalf("behind a TLS proxy: %q", got)
 	}
-	if got := do("/api/videos", func(r *http.Request) { r.TLS = &tls.ConnectionState{} }).Body.String(); got != "served" {
+	if got := get("/api/videos", func(r *http.Request) { r.TLS = &tls.ConnectionState{} }).Body.String(); got != "served" {
 		t.Fatalf("over TLS: %q", got)
 	}
 }
 
-// An API from before story 35.17 writes no policy: apps, and 8443 follows the
-// certificate as it did.
+// A redirect never leaves the request's own host: a path that starts with // is not taken
+// as another host.
+func TestPlainRedirectStaysOnTheHost(t *testing.T) {
+	r := httptest.NewRequest(http.MethodGet, "http://192.168.1.20:8088/", nil)
+	r.URL.Path = "//evil.example/x"
+	if got := httpsURL(r, r.URL.RequestURI()); got != "https://192.168.1.20:8088/" {
+		t.Fatalf("redirect to %q", got)
+	}
+}
+
+// An API from before story 35.17 writes no policy: 8443 follows the certificate as it did.
 func TestWebTLSWithoutAPolicy(t *testing.T) {
 	dir := t.TempDir()
 	webDir(t, dir, nil)
-	cert, pol, ca := newWebTLS([]string{dir}).current()
-	if cert == nil || ca == nil || pol.LANHTTP != lanHTTPApps || !pol.HTTPS8443 {
-		t.Fatalf("cert %v, ca %v, policy %+v", cert != nil, ca != nil, pol)
+	cert, pol := newWebTLS([]string{dir}).current()
+	if cert == nil || !pol.HTTPS8443 {
+		t.Fatalf("cert %v, policy %+v", cert != nil, pol)
 	}
-	cert, pol, _ = newWebTLS([]string{t.TempDir()}).current()
-	if cert != nil || pol.HTTPS8443 || pol.LANHTTP != lanHTTPApps {
+	cert, pol = newWebTLS([]string{t.TempDir()}).current()
+	if cert != nil || pol.HTTPS8443 {
 		t.Fatalf("no files: cert %v, policy %+v", cert != nil, pol)
 	}
 }

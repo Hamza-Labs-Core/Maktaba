@@ -2151,7 +2151,9 @@
       ],
       "related": [
         "epic-35-cluster-full-nodes-and-updates",
-        "ep-get-ws"
+        "ep-get-ws",
+        "ep-get-home",
+        "ep-get-discovery-home"
       ],
       "files": {
         "story": "specs/epics/35-cluster-full-nodes-and-updates/story-35-17-https-to-the-home.md",
@@ -2159,7 +2161,9 @@
         "mockups": []
       },
       "api_endpoints": [
-        "GET /ws"
+        "GET /ws",
+        "GET /home",
+        "GET /discovery/home"
       ],
       "db_tables": [],
       "metadata": {

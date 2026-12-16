@@ -497,7 +497,7 @@ func TestAShortBodyIsUnexpectedEOF(t *testing.T) {
 // whatever the 8443 rule says (AC15 only adds 8443).
 func TestWebCertKeptWithoutTheRule(t *testing.T) {
 	h := newHarness(t, nil)
-	h.srv.Settings = func() Settings { return Settings{WebHTTPS: false, LANHTTP: LANHTTPOff} }
+	h.srv.Settings = func() Settings { return Settings{WebHTTPS: false} }
 	var asked string
 	h.srv.WebCert = func(ctx context.Context, node, remote, csr string) (string, error) {
 		asked = remote
@@ -524,7 +524,7 @@ func TestWebCertKeptWithoutTheRule(t *testing.T) {
 	var pol WebPolicy
 	h.waitFor(func() bool {
 		b, err := os.ReadFile(filepath.Join(h.dir, WebPolicyFile))
-		return err == nil && json.Unmarshal(b, &pol) == nil && pol.LANHTTP == LANHTTPOff
+		return err == nil && json.Unmarshal(b, &pol) == nil
 	}, "the web port's policy")
 	if pol.HTTPS8443 {
 		t.Fatal("8443 on while the rule is off")

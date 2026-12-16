@@ -84,12 +84,18 @@ when they change). The same port still answers plain HTTP, only where it is need
 |---|---|
 | this machine itself (loopback: the desktop app, the relay agent) | everything, as before |
 | a proxy that ended HTTPS (`X-Forwarded-Proto: https`) | everything, as before |
-| another device, `/api/cluster/ca.crt`, `/api/cluster/ca.json`, `/status.json`, `/xmltv.xml`, `/lineup.m3u` | the file (no sign-in in any of them) |
-| another device, `/api/`, `/stream/`, `/ws` | served while `lan_http` is `apps` (for apps from before HTTPS); `426 https_required` when it is `off` |
-| another device, any page | the first-contact page: the home's code, the CA's fingerprint and download, and *Continue securely* |
+| another device, `/api/cluster/ca.crt`, `/api/cluster/ca.json`, `/api/discovery/home`, `/status.json`, `/xmltv.xml`, `/lineup.m3u` | the file (no sign-in and no person's data in any of them) |
+| another device, any other `/api/`, `/stream/` (signed or not), `/ws` | `426 https_required`, which apps from before HTTPS show as *Update this app* |
+| another device, any page | `307` to the same address over `https://` |
 
-`lan_http` is in Settings → Rules → Machines → Cluster link. The streaming port (8081) stays
-plain HTTP for HDHomeRun clients such as Plex.
+There is no setting to serve more: the apps from before HTTPS are refused rather than served in
+the clear. A Cast or AirPlay receiver is never handed the home's local address (a Cast receiver
+uses the home's public HTTPS names; an AirPlay receiver at home plays from the sending app's own
+proxy). The streaming port (8081) stays plain HTTP for HDHomeRun clients such as Plex.
+
+The Samsung and LG launcher and the Roku channel use the home's direct HTTPS name when it is
+linked to Maktaba Cloud; on a home that is not linked they cannot connect from the network yet
+(story 35.17 EC5).
 
 The apps trust the home on first use: when a person adds it, the app shows the **home's code**
 (the first 16 base32 characters of the CA certificate's SHA-256, `XXXX-XXXX-XXXX-XXXX`) and
@@ -101,7 +107,8 @@ fingerprint.
 
 A browser does not know the cluster CA, so it warns on the first visit to
 `https://<home>:8088`. To open every machine without a warning, install the CA on each device
-once. Download it from Settings → Account, the Machines page or the first-contact page, and
+once. Download it from Settings → Account or the Machines page (a plain `http://` address goes
+straight to `https://`, so accept the warning once to reach them), and
 compare the code or the fingerprint before you trust it. With `tls_web_https` on (Settings →
 Rules → Machines → Cluster link), every machine also serves the same pages on **port 8443**.
 

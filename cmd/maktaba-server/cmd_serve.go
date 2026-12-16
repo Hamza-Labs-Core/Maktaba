@@ -679,7 +679,7 @@ func containsRole(roles []supervisor.Role, want supervisor.Role) bool {
 func startWebServer(cfg config.Config, node *nodeServices, wt *webTLS) (*http.Server, error) {
 	srv := &http.Server{
 		Addr:              cfg.Server.WebListen,
-		Handler:           plainGate(webHandler(cfg, node), wt),
+		Handler:           plainGate(webHandler(cfg, node)),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 	// Bind before returning: a web port that cannot be bound stops serve with the

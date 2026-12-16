@@ -1,6 +1,7 @@
 // Settings → Account (everyone signed in): this home's code (Epic 35 story 35.17). An app
 // adding the home shows the code of the certificate it received and asks the person to
-// compare it with this one before it trusts the home; the first-contact page shows it too.
+// compare it with this one before it trusts the home; a person installing the CA in a
+// browser downloads it here.
 //
 //   GET /api/cluster/ca.json   { sha256, code, url }  (public; 404 on a home without a CA)
 import { useEffect, useState } from "react";
