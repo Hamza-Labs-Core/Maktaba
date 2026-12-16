@@ -194,6 +194,15 @@ func ChildEnv(role Role, cfg config.Config) ([]string, error) {
 		}
 	}
 
+	// Epic 50 story 50.37: every home's public name (core.api's public_name loop), linked to
+	// Maktaba Cloud or not, keeps its key and chain in the keys directory, and names this
+	// machine's web port; the direct listener (story 50.15) uses the same two. Only the
+	// home: a machine joined to it has no name of its own.
+	if n := nodeConfig(); role == RoleAPI && ((!n.Joined() && n.Err == nil) || forcedHome(cfg)) {
+		add("MAKTABA_DIRECT_DIR", filepath.Join(config.KeysDir(), "direct"))
+		add("MAKTABA_DIRECT_UPSTREAM", relayLocal(cfg))
+	}
+
 	// Linked accounts (Epic 42 story 42.7): on the home that runs the relay
 	// agent, the api reads the agent's identity file (the cloud's pinned
 	// assertion key) and reports its linked cloud accounts through the agent.
@@ -204,8 +213,6 @@ func ChildEnv(role Role, cfg config.Config) ([]string, error) {
 		// machine's web port on its own listener, with its key and certificate beside the
 		// agent's credentials
 		add("MAKTABA_DIRECT_LISTEN", orDefault(strings.TrimSpace(cfg.Direct.Listen), ports.DirectHTTPS.Every()))
-		add("MAKTABA_DIRECT_DIR", filepath.Join(config.KeysDir(), "direct"))
-		add("MAKTABA_DIRECT_UPSTREAM", relayLocal(cfg))
 		// Epic 42 story 42.2: the home's relay address (https://<slug>.<relay host>) is
 		// on the tunnel's host; the api assumes Maktaba Cloud's own unless told
 		if v := strings.TrimSpace(cfg.Cloud.RelayWS); v != "" {

@@ -220,6 +220,13 @@ Lets apps outside the home reach it directly over HTTPS, without Maktaba Cloud's
 - **Open the port on the router** (on): off, forward a port by hand on the router to this home's direct port (8444) and give it as **Public port**.
 - If your internet provider shares your address with others (CGNAT), direct access isn't possible; remote access uses the relay.
 
+### A secure name for this home {#public-name}
+
+Gives the home a public name and a certificate every device trusts, from Maktaba Cloud, with no account, so TVs (Samsung, LG, Roku) and AirPlay can reach it on your network. Free on every plan, and on unless you turn it off. **Storage & discovery** shows the name and until when its certificate is good.
+
+- **Get a secure name for this home from Maktaba, so TVs and AirPlay can reach it on your network** (on): the home sends Maktaba its public key and a certificate request, and nothing else: no account, library or addresses. Off, the home asks Maktaba nothing for it, and TVs that can't check the home's own code don't reach it on your network.
+- Some routers block such names (DNS rebinding protection); the page says so, and apps then use the home's address.
+
 ## What the states and messages mean {#states}
 
 - **changed**: the saved value differs from the built-in default.

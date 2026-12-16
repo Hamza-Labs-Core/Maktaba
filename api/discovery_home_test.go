@@ -2,11 +2,20 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
+	"crypto/x509"
+	"encoding/pem"
 	"errors"
+	"io"
+	"math/big"
+	"net/http"
+	"net/http/httptest"
 	"reflect"
 	"testing"
+	"time"
 
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/cluster"
+	"github.com/Hamza-Labs-Core/Maktaba/api/internal/directaccess"
 	subh "github.com/Hamza-Labs-Core/Maktaba/api/internal/handlers/subscriptions"
 )
 
@@ -91,5 +100,65 @@ func TestHomeDirectoryStreamPort(t *testing.T) {
 		if got := d.Info(context.Background(), nil).StreamPort; got != want {
 			t.Errorf("%q: stream port %d, want %d", in, got, want)
 		}
+	}
+}
+
+// Epic 50 story 50.37 (T09): the public LAN names come after the LAN addresses and before
+// the relay, only while the setting is on and the chain is good for another day.
+func TestHomeDirectoryPublicNames(t *testing.T) {
+	cloud := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNotFound)
+		_, _ = io.WriteString(w, `{"error":"direct_off"}`)
+	}))
+	defer cloud.Close()
+	files := &directaccess.Files{Dir: t.TempDir()}
+	id, err := files.KeyID()
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := directaccess.Name{Domain: "direct.example", HomeID: id}
+	key, _ := files.Key()
+	life := 90 * 24 * time.Hour
+	chain := func() []byte {
+		tmpl := &x509.Certificate{SerialNumber: big.NewInt(time.Now().UnixNano()), DNSNames: []string{n.Wildcard()},
+			NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(life)}
+		der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, key.Public(), key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})
+	}
+	if err := files.SetPublicName(n); err != nil {
+		t.Fatal(err)
+	}
+	if err := files.SetPublicChain(chain(), n); err != nil {
+		t.Fatal(err)
+	}
+	on := true
+	pub := &directaccess.Public{Files: files, Cloud: cloud.URL, WebPort: 8088,
+		Enabled: func(context.Context) bool { return on },
+		LAN:     func(int) []string { return []string{"192.168.1.20:8088"} }}
+	pub.Once(context.Background())
+	d := &homeDirectory{WebURL: "https://192.168.1.20:8088", RelayWS: "wss://relay.example.org/v1/relay/ws",
+		Cloud: func() subh.CloudLink { return subh.CloudLink{Claimed: true, Slug: "den"} }}
+	d.setPublic(pub)
+	want := []string{"https://192.168.1.20:8088", "https://192-168-1-20." + id + ".direct.example:8088", "https://den.relay.example.org"}
+	if got := d.urls(); !reflect.DeepEqual(got, want) {
+		t.Fatalf("urls = %v, want %v", got, want)
+	}
+	if got := d.Info(context.Background(), nil).NameID; got != id {
+		t.Fatalf("name_id %q, want %q", got, id)
+	}
+	on = false
+	pub.Once(context.Background())
+	if got := d.urls(); len(got) != 2 || d.Info(context.Background(), nil).NameID != "" {
+		t.Fatalf("off: %v", got)
+	}
+	// on, but the chain ends within a day
+	on, life = true, 12*time.Hour
+	_ = files.SetPublicChain(chain(), n)
+	pub.Once(context.Background())
+	if got := d.urls(); len(got) != 2 {
+		t.Fatalf("a chain ending today listed: %v", got)
 	}
 }

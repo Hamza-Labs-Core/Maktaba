@@ -24877,6 +24877,10 @@
             },
             "description": "The home's base URLs: the LAN ones first, then the relay one; the request's own origin when the home knows none."
           },
+          "name_id": {
+            "type": "string",
+            "description": "The second label of the home's public LAN names among `urls` (`https://<ip label>.<name id>.<domain>`), while it has a secure name; absent otherwise."
+          },
           "sign_in": {
             "type": "object",
             "required": [

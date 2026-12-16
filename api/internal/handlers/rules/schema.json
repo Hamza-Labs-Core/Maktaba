@@ -6171,6 +6171,25 @@
      "maximum": 65535
     }
    ]
+  },
+  {
+   "key": "public_name",
+   "title": "A secure name for this home",
+   "what": "a public name and certificate from Maktaba Cloud, with no account, so TVs and AirPlay reach the home on its network",
+   "version": [
+    1,
+    0
+   ],
+   "fields": [
+    {
+     "name": "enabled",
+     "kind": "bool",
+     "group": "A secure name for this home",
+     "label": "Get a secure name for this home from Maktaba, so TVs and AirPlay can reach it on your network",
+     "help": "The home sends Maktaba its public key and a certificate request, with no account. Maktaba never sees your library or your addresses.",
+     "default": true
+    }
+   ]
   }
  ]
 }

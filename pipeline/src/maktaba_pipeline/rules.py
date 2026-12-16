@@ -38,6 +38,7 @@ from .classify.tag_check import TagCheckConfig
 from .classify.topic_tags import TaggerConfig
 from .cluster.machines_settings import ClusterMachinesConfig
 from .direct_settings import DirectConfig
+from .public_name_settings import PublicNameConfig
 from .engine.failure_classes import QueueHealthConfig
 from .enrich.config import EnrichConfig
 from .plugins.compute_settings import PluginComputeConfig
@@ -227,6 +228,9 @@ SECTIONS: dict[str, tuple[type, str, str]] = {
     "direct": (DirectConfig, "Direct access", "apps outside the home reach it directly over "
                "HTTPS, without the relay, when the router allows it: the port on the router "
                "and a port forwarded by hand"),
+    "public_name": (PublicNameConfig, "A secure name for this home", "a public name and "
+                    "certificate from Maktaba Cloud, with no account, so TVs and AirPlay "
+                    "reach the home on its network"),
 }  # fmt: skip
 
 

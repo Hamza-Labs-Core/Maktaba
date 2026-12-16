@@ -16,6 +16,9 @@ type Endpoints struct {
 	State    string   `json:"state"` // on, off, cgnat, mapping_failed
 	LAN      []string `json:"lan,omitempty"`
 	External string   `json:"external,omitempty"`
+	// KeyCSR ties the public name to this server (story 50.37 §5): a CSR from the home's key
+	// whose subject is CN=bind:<server_id>.
+	KeyCSR []byte `json:"key_csr,omitempty"`
 }
 
 // Check is the outside check's result as the cloud sent it.

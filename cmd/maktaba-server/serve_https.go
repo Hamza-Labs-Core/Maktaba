@@ -12,6 +12,7 @@ package main
 import (
 	"context"
 	"crypto/tls"
+	"crypto/x509"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -43,6 +44,16 @@ func webCertDirs() []string {
 	return []string{config.KeysDir(), filepath.Dir(config.LocalNodeConfigPath())}
 }
 
+// The public name's chain and key (Epic 50 story 50.37), as the API leaves them while the
+// home's public name is on (api/internal/directaccess: PublicWebFile, KeyFile).
+const (
+	publicWebFile = "public-web.pem"
+	publicKeyFile = "key.pem"
+)
+
+// publicNameDir is where the API keeps the public name (MAKTABA_DIRECT_DIR).
+func publicNameDir() string { return filepath.Join(config.KeysDir(), "direct") }
+
 // webPolicy is cluster-web.json.
 type webPolicy struct {
 	HTTPS8443 bool `json:"https_8443"`
@@ -52,14 +63,18 @@ type webPolicy struct {
 // load reads them again.
 type webTLS struct {
 	dirs []string
+	// pubDir holds the public name's chain ("": none): a handshake for a name under it gets
+	// that chain, any other the home's own certificate (story 50.37 §4)
+	pubDir string
 
 	mu   sync.Mutex
 	cert *tls.Certificate
+	pub  *tls.Certificate
 	pol  webPolicy
 }
 
-func newWebTLS(dirs []string) *webTLS {
-	w := &webTLS{dirs: dirs}
+func newWebTLS(dirs []string, pubDir string) *webTLS {
+	w := &webTLS{dirs: dirs, pubDir: pubDir}
 	w.load()
 	return w
 }
@@ -85,9 +100,29 @@ func (w *webTLS) load() {
 		}
 		break
 	}
+	var pub *tls.Certificate
+	if w.pubDir != "" {
+		if pair, err := tls.LoadX509KeyPair(filepath.Join(w.pubDir, publicWebFile), filepath.Join(w.pubDir, publicKeyFile)); err == nil {
+			if leaf, err := x509.ParseCertificate(pair.Certificate[0]); err == nil {
+				pair.Leaf = leaf
+				pub = &pair
+			}
+		}
+	}
 	w.mu.Lock()
-	w.cert, w.pol = cert, pol
+	w.cert, w.pub, w.pol = cert, pub, pol
 	w.mu.Unlock()
+}
+
+// forName is the certificate for a handshake's server name: the public name's when it
+// covers the name, else the home's own (nil: none yet).
+func (w *webTLS) forName(serverName string) *tls.Certificate {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.pub != nil && serverName != "" && w.pub.Leaf.VerifyHostname(serverName) == nil {
+		return w.pub
+	}
+	return w.cert
 }
 
 // current is the certificate (nil: none yet) and the policy.
@@ -99,8 +134,8 @@ func (w *webTLS) current() (*tls.Certificate, webPolicy) {
 
 // config is the web port's TLS: the certificate in hand at each handshake.
 func (w *webTLS) config() *tls.Config {
-	return &tls.Config{MinVersion: tls.VersionTLS12, GetCertificate: func(*tls.ClientHelloInfo) (*tls.Certificate, error) {
-		if c, _ := w.current(); c != nil {
+	return &tls.Config{MinVersion: tls.VersionTLS12, GetCertificate: func(h *tls.ClientHelloInfo) (*tls.Certificate, error) {
+		if c := w.forName(h.ServerName); c != nil {
 			return c, nil
 		}
 		return nil, errors.New("no web certificate yet")
