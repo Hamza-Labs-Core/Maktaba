@@ -6,4 +6,5 @@
   trust only that home's own certificates at its addresses, and the cloud's public ones. A home
   you added before is moved to `https://` with your sign-in and asks for its code once, on the
   next connection. A home that does not speak HTTPS yet is said so, with Update the home; plain
-  HTTP is no longer allowed.
+  HTTP is no longer allowed. The Remote's review clips are read over the same secure connection
+  as everything else.

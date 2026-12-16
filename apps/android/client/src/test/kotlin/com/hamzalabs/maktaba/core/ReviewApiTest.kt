@@ -8,6 +8,7 @@ import com.hamzalabs.maktaba.core.api.ReviewReason
 import com.hamzalabs.maktaba.core.api.ReviewStatus
 import com.hamzalabs.maktaba.core.api.isReviewForbidden
 import com.hamzalabs.maktaba.core.api.resolveFlag
+import com.hamzalabs.maktaba.core.api.reviewClipBytes
 import com.hamzalabs.maktaba.core.api.reviewConflict
 import com.hamzalabs.maktaba.core.api.reviewFlags
 import kotlinx.coroutines.runBlocking
@@ -17,7 +18,9 @@ import mockwebserver3.MockWebServer
 import mockwebserver3.RecordedRequest
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import org.junit.After
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Before
@@ -95,5 +98,19 @@ class ReviewApiTest {
     fun theClipResolvesAgainstTheHome() {
         val clip = ReviewClip(url = "/stream/clip/v?track=1&sig=x")
         assertEquals("https://h.local/maktaba/stream/clip/v?track=1&sig=x", clip.absolute("https://h.local/maktaba/".toHttpUrl()))
+    }
+
+    // Story 35.17: the clip is read through the app's own client (the home's pinned CA, the
+    // user's token), not handed to MediaPlayer as a URL its own HTTP would fetch.
+    @Test
+    fun theClipIsReadThroughTheAppsClient() = runBlocking {
+        answer = { MockResponse.Builder().code(200).setHeader("Content-Type", "audio/mp4").body(okio.Buffer().write(byteArrayOf(1, 2, 3))).build() }
+        val bytes = client().reviewClipBytes(ReviewClip(url = "/stream/clip/v?track=1&sig=x"))
+        assertArrayEquals(byteArrayOf(1, 2, 3), bytes)
+        val r = seen.last()
+        assertEquals("/stream/clip/v?track=1&sig=x", r.url.encodedPath + "?" + r.url.encodedQuery)
+
+        answer = { json(410, """{"code":"expired"}""") }
+        assertNull(client().reviewClipBytes(ReviewClip(url = "/stream/clip/v?sig=old")))
     }
 }
