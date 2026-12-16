@@ -184,6 +184,23 @@ import Testing
         }
     }
 
+    // Story 35.17: the Remote's review clip plays through the proxy (AVPlayer's own loads
+    // don't use the pinned session): its signed path is served, nothing else is.
+    @MainActor @Test func aClipPlaysThroughTheProxy() async throws {
+        let home = URL(string: "https://192.168.1.20:8088")!
+        let client = APIClient(home: home, tokens: TokenStore(app: "test.clip", home: home))
+        let clips = ClipProxy()
+        let clip = URL(string: "https://192.168.1.20:8088/stream/clip/3f1c7a0e-0000-4000-8000-000000000001?track=1&start=2&end=5&sig=x")!
+        let local = try #require(await clips.local(clip, client: client))
+        defer { clips.stop() }
+        #expect(local.scheme == "http" && local.host() == "127.0.0.1")
+        let target = local.path(percentEncoded: true) + "?" + (local.query(percentEncoded: true) ?? "")
+        let secret = String(target.dropFirst().prefix { $0 != "/" })
+        let p = try StreamProxy(client: client)
+        // the same mapping the clip's proxy makes: back to the home, query and all
+        #expect(p.remote(forTarget: target.replacingOccurrences(of: secret, with: p.secret))?.absoluteString == clip.absoluteString)
+    }
+
     @Test func parsesARequestHead() {
         let r = Request(Data("GET /a/stream/x?sig=1 HTTP/1.1\r\nHost: 127.0.0.1\r\nRange: bytes=0-1\r\n\r\n".utf8))
         #expect(r?.method == "GET" && r?.target == "/a/stream/x?sig=1" && r?.headers["range"] == "bytes=0-1")

@@ -6,7 +6,10 @@ import SwiftUI
 // AirPlay (Epic 48 story 48.24, FR-38). A receiver (an Apple TV) is handed the URL and
 // fetches the stream itself, so it can't read the app's loopback proxy:
 // - a video gets the session's signed URL, which the home's web port lets through without a
-//   token (story 48.12) and whose `?sig=` the streaming service copies onto every child URI;
+//   token (story 48.12) and whose `?sig=` the streaming service copies onto every child URI,
+//   when its certificate chains to a public root (the cloud's paths); at the home's own
+//   address, whose CA only this app pinned (story 35.17), it gets the proxy on the device's
+//   LAN address instead, serving that stream only, as a live channel does;
 // - a live channel at home gets the proxy on the device's LAN address (`StreamProxy.Reach`),
 //   serving that channel only: the web port opens channel paths to a signed-in caller only;
 // - a live channel away gets the remote session's signed Cloudflare URL itself (the relay
@@ -44,9 +47,25 @@ public struct RouteSwitch: Sendable, Equatable {
 
 /// The URL an item opens, for where it plays.
 public enum RouteURL {
-    /// A video: the proxy's loopback address on the device; the signed URL on a receiver.
-    public static func video(signed: URL, proxied: URL, route: PlaybackRoute) -> URL {
-        route == .receiver ? signed : proxied
+    /// A video: the proxy's loopback address on the device; on a receiver the LAN proxy when
+    /// there is one (`needsLANProxy`), else the signed URL.
+    public static func video(signed: URL, proxied: URL, lanProxied: URL? = nil, route: PlaybackRoute) -> URL {
+        route == .receiver ? (lanProxied ?? signed) : proxied
+    }
+
+    /// Whether a receiver must be handed the LAN proxy for `url` rather than `url` itself: an
+    /// https address whose certificate this app trusts by the home's pinned CA (story 35.17),
+    /// which a receiver cannot check. A public certificate (the cloud's paths) it reads itself.
+    public static func needsLANProxy(_ url: URL, trust: HomeTrust = .shared) -> Bool {
+        url.scheme?.lowercased() == "https" && !trust.pinned(url).isEmpty
+    }
+
+    /// The home path a video's LAN proxy serves: a session's directory (`/stream/{sid}/`: its
+    /// playlists, segments and subtitles), or a direct play's or a clip's own path.
+    public static func videoScope(_ url: URL) -> String {
+        let path = url.path(percentEncoded: true)
+        if path.contains("/stream/direct/") || path.contains("/stream/clip/") { return path }
+        return channelScope(url)
     }
 
     /// What a live channel's item opens.
