@@ -30,6 +30,7 @@ import tarfile
 import tempfile
 import threading
 import time
+import traceback
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Callable, Iterator
@@ -419,6 +420,9 @@ def case(name: str, fn: Callable[[], str | None]) -> None:
         ok = True
     except Exception as e:  # noqa: BLE001 - every case reports; a broken node fails the rest too
         detail, ok = str(e)[-3500:], False
+        if not detail:  # an assert without a message: which one, and where
+            last = traceback.extract_tb(e.__traceback__)[-1]
+            detail = f"{type(e).__name__} at line {last.lineno}: {last.line}"
     results.append({"case": name, "ok": ok, "sec": round(time.monotonic() - t0), "detail": detail})
     print(f"{'ok  ' if ok else 'FAIL'} {name} ({results[-1]['sec']} s) {detail}", flush=True)
 
@@ -1832,6 +1836,35 @@ def this_over_the_last_for_good() -> str:
 LAST = ""
 
 
+def free_web_ports() -> None:
+    """Caddy publishes 80 and 443 (TCP, and 443/UDP), and some runners start with one of them taken
+    before any case ran ("failed to bind host port for 0.0.0.0:443 ... address already in use"):
+    say what holds it, and stop that, so every case starts from a node that can serve."""
+    probe = "ss -Hlntup '( sport = :80 or sport = :443 )'"
+    held = sh(f"{probe} || true").strip()
+    if not held:
+        return
+    print(f"the runner holds a web port before the cases:\n{held}", flush=True)
+    (OUT / "ports-before.txt").write_text(held + "\n" + sh("docker ps -a --format '{{.Names}} {{.Image}} {{.Ports}}' || true"))
+    # a container's published port: the container goes
+    for cid in sorted(set(sh("{ docker ps -q --filter publish=80; docker ps -q --filter publish=443; } 2>/dev/null || true").split())):
+        print(f"  removing container {sh(f'docker inspect --format {{{{.Name}}}} {cid} || true').strip()} ({cid})", flush=True)
+        sh(f"docker rm -f {cid} || true")
+    # a process: its systemd unit stops (and is not started again), or the process alone
+    for pid in sorted(set(re.findall(r"pid=(\d+)", sh(f"{probe} || true")))):
+        unit = sh(f"ps -o unit= -p {pid} || true").strip()
+        print(f"  stopping pid {pid} ({sh(f'ps -o comm= -p {pid} || true').strip()}, unit {unit or 'none'})", flush=True)
+        if unit.endswith((".service", ".socket")) and unit not in ("docker.service", "containerd.service"):
+            sh(f"systemctl stop {unit} || true; systemctl mask --runtime {unit} || true")
+        else:
+            sh(f"kill {pid} || true")
+    for _ in range(20):
+        if not sh(f"{probe} || true").strip():
+            return
+        time.sleep(1)
+    raise SystemExit(f"80 or 443 still held:\n{sh(probe + ' || true')}")
+
+
 def main() -> int:
     global LAST
     OUT.mkdir(parents=True, exist_ok=True)
@@ -1946,6 +1979,7 @@ def main() -> int:
         else:
             base = "a first deploy that fails" if set(names) <= {n for n, _ in first} - {"the first deploy"} else "the first deploy"
         first = [c for c in first if c[0] in names or c[0] == base]
+    free_web_ports()  # the last thing before the first case: the releases' builds are done
     for name, fn in first + todo:
         case(name, fn)
     (OUT / "results.json").write_text(json.dumps(results, indent=2))
