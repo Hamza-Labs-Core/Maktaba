@@ -55,7 +55,9 @@ LOCK_WAIT="${LOCK_WAIT:-60}"
 # how long a single docker daemon probe waits before assuming docker is frozen (SIGSTOP)
 DOCKER_INFO_TIMEOUT="${DOCKER_INFO_TIMEOUT:-15}"
 DOCKER_READY_SECONDS="${DOCKER_READY_SECONDS:-120}"
-APP=(maktaba-cloud api worker)
+# the roles that run the release's image, which each migrate the database as they start: dns, the
+# direct-name domains' name server, only with the direct profile on (setup.sh, DIRECT_DOMAINS)
+APP=(maktaba-cloud api worker dns)
 SET=(.env docker-compose.yml Caddyfile cloud.toml cloud.toml.template secrets ops)
 
 log() { printf '[rollout] %s\n' "$*"; }
@@ -92,6 +94,8 @@ containers() { # containers [-a] SERVICE
 	timeout -k 5 "$DOCKER_INFO_TIMEOUT" docker ps -q ${all[@]+"${all[@]}"} --filter "label=com.docker.compose.project=$PROJECT" --filter "label=com.docker.compose.service=$1"
 }
 running() { local ids; ids="$(containers "$1" 2>/dev/null)" && [ -n "$ids" ]; }
+# the set turns the name server on (setup.sh writes COMPOSE_PROFILES=direct with DIRECT_DOMAINS)
+direct_on() { [ "$(env_of COMPOSE_PROFILES)" = direct ]; }
 # stop_all SERVICE...: stopped and gone, and seen to be. Gone: docker starts at boot what it had not
 # been told to stop (a container that had failed at that moment). Their last lines are kept.
 stop_all() {
@@ -488,7 +492,8 @@ probe() { probe_one "$1" "$2/healthz" && probe_one "$1" "$2/readyz"; } # probe S
 verify() {
 	local end=$((SECONDS + WATCH_SECONDS)) ok=0 tries=0
 	while :; do
-		if probe maktaba-cloud 127.0.0.1:8443 && probe api 172.30.77.10:8090 && running worker && running caddy; then
+		if probe maktaba-cloud 127.0.0.1:8443 && probe api 172.30.77.10:8090 && running worker && running caddy \
+			&& { ! direct_on || running dns; }; then
 			ok=1
 		elif [ "$ok" = 1 ] || [ "$tries" -ge 12 ]; then
 			# it was ready and is not any more, or never was: which, for whoever reads the log
@@ -498,12 +503,19 @@ verify() {
 			probe_one api 172.30.77.10:8090/readyz || err "the api's /readyz does not answer 200"
 			running worker || err "the worker does not run"
 			running caddy || err "caddy does not run"
+			! direct_on || running dns || err "the name server (dns) does not run"
 			return 1
 		fi
 		tries=$((tries + 1))
 		[ "$ok" = 0 ] || [ "$SECONDS" -lt "$end" ] || return 0
 		sleep 5
 	done
+}
+
+# the name server as the set says: up with the direct profile, else stopped and gone (a service
+# its profile leaves out is no orphan to compose, so `up --remove-orphans` would leave it running)
+dns_as_set() {
+	if direct_on; then dc up -d --wait dns </dev/null; else stop_all dns; fi
 }
 
 fail() { # fail WHY: restore, and the deploy failed
@@ -524,6 +536,7 @@ cmd_apply() {
 	sync # its container's removal (heal_docker)
 	log "the stack"
 	dc up -d --wait --remove-orphans </dev/null || fail "the stack does not come up healthy"
+	dns_as_set || fail "the name server (dns) is not as the set says"
 	log "its health, for ${WATCH_SECONDS} s"
 	verify || fail "the new release is not healthy and ready"
 	if [ -s "$STATE/pending/web-next" ]; then
@@ -635,7 +648,8 @@ restore_once() {
 	fi
 	put_back || { not_now "the saved files can't be put back"; return 1; }
 	dc up -d --wait --remove-orphans postgres redis </dev/null || { not_now "the previous database or cache does not come up"; return 1; }
-	dc up -d --wait --force-recreate "${APP[@]}" caddy </dev/null || { not_now "the previous release does not come up"; return 1; }
+	dc up -d --wait --force-recreate maktaba-cloud api worker caddy </dev/null || { not_now "the previous release does not come up"; return 1; }
+	dns_as_set || { not_now "the previous name server (dns) is not as its set says"; return 1; }
 	WATCH_SECONDS=10 verify || { not_now "the previous release is not healthy"; return 1; }
 }
 

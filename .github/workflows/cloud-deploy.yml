@@ -28,7 +28,10 @@
 # and maktaba.dev; without it QA runs on Caddy's own CA and production does not deploy unless
 # the CLOUD_TLS variable is "http" with the records made by hand), MAKTABA_LICENSE_SIGNING_KEY
 # (the licence signing seed whose public half releases embed, docs/licensing.md: without it a
-# node signs with its own key, which no released home trusts), MAKTABA_SYMBOLS_TOKEN.
+# node signs with its own key, which no released home trusts), MAKTABA_SYMBOLS_TOKEN, and for
+# direct names (a target's DIRECT_DOMAINS; docs/cloud-dns.md) the overflow CAs' account bindings
+# DIRECT_ZEROSSL_EAB_KID, DIRECT_ZEROSSL_EAB_HMAC, DIRECT_GOOGLE_EAB_KID and DIRECT_GOOGLE_EAB_HMAC
+# (each environment's own; without a pair that CA is left out).
 # Each environment's own secrets (qa, prod): NODE_HOST and NODE_KNOWN_HOSTS, the node's address and its
 # pinned host key. Each target's names are in deploy/cloud-relay/targets/<target>.env.
 name: Cloud deploy
@@ -377,6 +380,10 @@ jobs:
           RESEND_WEBHOOK_SECRET: ${{ secrets.RESEND_WEBHOOK_SECRET }}
           TURNSTILE_SECRET_KEY: ${{ secrets.TURNSTILE_SECRET_KEY }}
           TURNSTILE_SITE_KEY: ${{ secrets.TURNSTILE_SITE_KEY }}
+          DIRECT_ZEROSSL_EAB_KID: ${{ secrets.DIRECT_ZEROSSL_EAB_KID }}
+          DIRECT_ZEROSSL_EAB_HMAC: ${{ secrets.DIRECT_ZEROSSL_EAB_HMAC }}
+          DIRECT_GOOGLE_EAB_KID: ${{ secrets.DIRECT_GOOGLE_EAB_KID }}
+          DIRECT_GOOGLE_EAB_HMAC: ${{ secrets.DIRECT_GOOGLE_EAB_HMAC }}
           CLOUD_REF: ${{ needs.resolve.outputs.cloud_ref }}
           CADDY_REF: ${{ needs.resolve.outputs.caddy_ref }}
         run: |
@@ -386,12 +393,17 @@ jobs:
           [ -n "${RESEND_API_KEY:-}" ] || echo "::$level::the $TARGET environment has no RESEND_API_KEY: the node's mail driver is log (nothing is delivered)"
           [ -n "${RESEND_WEBHOOK_SECRET:-}" ] || echo "::notice::the $TARGET environment has no RESEND_WEBHOOK_SECRET: the Resend bounce/complaint webhook answers 404"
           { [ -n "${TURNSTILE_SECRET_KEY:-}" ] && [ -n "${TURNSTILE_SITE_KEY:-}" ]; } || echo "::$level::the $TARGET environment has not both TURNSTILE_SECRET_KEY and TURNSTILE_SITE_KEY: the bot check is off, and strangers' mails have a smaller share"
+          [ -z "${DIRECT_DOMAINS:-}" ] || echo "direct names: on for $DIRECT_DOMAINS"
           # the token on stdin, never on a command line; the names expand here, on purpose
           # shellcheck disable=SC2029
-          printf '%s\n' "${CF_API_TOKEN:-}" "${LICENSE_SIGNING_KEY:-}" "${RESEND_API_KEY:-}" "${RESEND_WEBHOOK_SECRET:-}" "${TURNSTILE_SECRET_KEY:-}" "${TURNSTILE_SITE_KEY:-}" | \
-            ssh node "read -r t; read -r k; read -r m; read -r mw; read -r ts; read -r tk; \
+          printf '%s\n' "${CF_API_TOKEN:-}" "${LICENSE_SIGNING_KEY:-}" "${RESEND_API_KEY:-}" "${RESEND_WEBHOOK_SECRET:-}" "${TURNSTILE_SECRET_KEY:-}" "${TURNSTILE_SITE_KEY:-}" \
+            "${DIRECT_ZEROSSL_EAB_KID:-}" "${DIRECT_ZEROSSL_EAB_HMAC:-}" "${DIRECT_GOOGLE_EAB_KID:-}" "${DIRECT_GOOGLE_EAB_HMAC:-}" | \
+            ssh node "read -r t; read -r k; read -r m; read -r mw; read -r ts; read -r tk; read -r zk; read -r zh; read -r gk; read -r gh; \
             [ -z \"\$t\" ] || export CF_API_TOKEN=\"\$t\"; [ -z \"\$k\" ] || export LICENSE_SIGNING_KEY=\"\$k\"; export RESEND_API_KEY=\"\$m\"; export RESEND_WEBHOOK_SECRET=\"\$mw\"; \
             export TURNSTILE_SECRET_KEY=\"\$ts\" TURNSTILE_SITE_KEY=\"\$tk\"; \
+            export DIRECT_ZEROSSL_EAB_KID=\"\$zk\" DIRECT_ZEROSSL_EAB_HMAC=\"\$zh\" DIRECT_GOOGLE_EAB_KID=\"\$gk\" DIRECT_GOOGLE_EAB_HMAC=\"\$gh\"; \
+            DIRECT_DOMAINS='${DIRECT_DOMAINS:-}' DIRECT_NS1='${DIRECT_NS1:-}' DIRECT_NS2='${DIRECT_NS2:-}' \
+            DIRECT_LETSENCRYPT='${DIRECT_LETSENCRYPT:-}' DIRECT_ANONYMOUS='${DIRECT_ANONYMOUS:-}' \
             MAIL_ALLOW='${MAIL_ALLOW:-}' MAIL_SUBJECT_PREFIX='${MAIL_SUBJECT_PREFIX:-}' MAIL_DAILY_LIMIT='${MAIL_DAILY_LIMIT:-}' MAIL_MONTHLY_LIMIT='${MAIL_MONTHLY_LIMIT:-}' \
             RELAY_DOMAIN='$RELAY_DOMAIN' API_DOMAIN='$API_DOMAIN' \
             APP_DOMAIN='$APP_DOMAIN' ACME_EMAIL='$ACME_EMAIL' RELAY_TLS='$RELAY_TLS' \

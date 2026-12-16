@@ -990,3 +990,123 @@ def test_rollout_begin_trap_cleans_pending_new_on_failure(tmp_path: Path) -> Non
     )
     assert code != 0
     assert not (tmp_path / "state/pending.new").exists(), out
+
+
+# ---- direct names (setup.sh's direct block; docs/cloud-dns.md, "The direct-name domains") ----
+
+NODE_ADDR = "81.2.3.7"
+HMAC = "zS3cr3t-hmac_value+/="
+
+
+def direct_block(tmp: Path, env: dict[str, str], dotenv: str = "") -> tuple[int, str, dict[str, Any], str]:
+    """setup.sh's settings loops and direct block, then its cloud.toml: (exit, what it said,
+    [direct] or {}, .env). The node's address is NODE_ADDR (a stand-in `ip`)."""
+    import tomllib
+
+    text = (NODE / "setup.sh").read_text()
+    block = text[text.index("# --- direct: begin") : text.index("# --- direct: end")]
+    helpers = text[text.index("# get_env KEY") : text.index("# is_placeholder VALUE")]
+    loop = re.search(r"^for k in RELAY_DOMAIN .*?^done$.*?^for k in MAIL_ALLOW .*?^done$", text, re.S | re.M)
+    render = re.search(r"^sed -e .*?cloud\.toml\.new\"$\n^printf .*?$", text, re.S | re.M)
+    assert loop and render
+    (tmp / "bin").mkdir(exist_ok=True)
+    (tmp / "bin/ip").write_text(
+        f'#!/bin/sh\ncase "$*" in\n*route*) echo "1.1.1.1 via 81.2.3.1 dev eth0 src {NODE_ADDR} uid 0" ;;\n'
+        f'*addr*) echo "2: eth0    inet {NODE_ADDR}/24 brd 81.2.3.255 scope global eth0" ;;\nesac\n')
+    (tmp / "bin/ip").chmod(0o755)
+    (tmp / "secrets").mkdir(exist_ok=True)
+    (tmp / "cloud.toml.template").write_text((NODE / "cloud.toml.template").read_text())
+    if dotenv or not (tmp / ".env").exists():
+        (tmp / ".env").write_text(dotenv)
+    script = "\n".join([
+        "set -euo pipefail", f"DEPLOY_DIR={tmp}", 'ENV_FILE="$DEPLOY_DIR/.env"',
+        'log() { echo "$*"; }', 'warn() { echo "!! $*" >&2; }', 'die() { echo "xx $*" >&2; exit 1; }',
+        helpers, loop[0], block, 'RELAY_PLANS_ENFORCE_V=false', 'MAIL_DRIVER=log', 'MAIL_ALLOW_TOML=""',
+        'mail_prefix=""', 'mail_day=80', 'mail_month=2700', 'TURNSTILE_ENABLED=false', 'turnstile_site=""',
+        render[0], 'mv "$DEPLOY_DIR/cloud.toml.new" "$DEPLOY_DIR/cloud.toml"'])
+    p = subprocess.run(["bash", "-c", script], env={"PATH": f"{tmp}/bin:{os.environ['PATH']}", **env}, capture_output=True, text=True)
+    direct = tomllib.loads((tmp / "cloud.toml").read_text()).get("direct", {}) if p.returncode == 0 else {}
+    return p.returncode, p.stdout + p.stderr, direct, (tmp / ".env").read_text()
+
+
+def test_without_direct_domains_nothing_of_it_is_written(tmp_path: Path) -> None:
+    code, said, direct, env = direct_block(tmp_path, {})
+    assert code == 0 and direct == {} and "direct names: off" in said
+    assert "COMPOSE_PROFILES=\n" in env and "DIRECT_DNS_IP=\n" in env
+    assert not list((tmp_path / "secrets").iterdir()), "an ACME key made with direct names off"
+
+
+def test_direct_domains_turn_on_the_name_server_and_the_names(tmp_path: Path) -> None:
+    code, said, direct, env = direct_block(tmp_path, {"DIRECT_DOMAINS": "Direct-A.example, direct-b.example", "ACME_EMAIL": "ops@maktaba.tv"},
+                                           dotenv="ACME_EMAIL=ops@maktaba.tv\n")
+    assert code == 0, said
+    assert direct["enabled"] is True and direct["anonymous"] is True
+    assert direct["domains"] == ["direct-a.example", "direct-b.example"]
+    assert direct["ns1"] == direct["ns2"] == NODE_ADDR and direct["dns_listen"] == ":5353"
+    le = direct["acme"]["letsencrypt"]
+    assert le["directory"] == "https://acme-v02.api.letsencrypt.org/directory" and le["contact"] == "mailto:ops@maktaba.tv"
+    assert set(direct["acme"]) == {"letsencrypt"}, "an overflow CA without its account binding"
+    assert "COMPOSE_PROFILES=direct\n" in env and f"DIRECT_DNS_IP={NODE_ADDR}\n" in env
+    for ca in ("letsencrypt", "zerossl", "google"):
+        k = tmp_path / f"secrets/acme-{ca}.key"
+        assert k.stat().st_mode & 0o777 == 0o600 and "BEGIN EC PRIVATE KEY" in k.read_text()
+    first = (tmp_path / "secrets/acme-letsencrypt.key").read_text()
+    assert direct_block(tmp_path, {"DIRECT_DOMAINS": "direct-a.example"})[0] == 0
+    assert (tmp_path / "secrets/acme-letsencrypt.key").read_text() == first, "the ACME account key was made again"
+    # handed in empty (taken out of the target): off again
+    code, said, direct, env = direct_block(tmp_path, {"DIRECT_DOMAINS": ""})
+    assert code == 0 and direct == {} and "COMPOSE_PROFILES=\n" in env
+
+
+def test_an_overflow_ca_needs_both_halves_of_its_binding_and_the_hmac_is_never_written_out(tmp_path: Path) -> None:
+    code, said, direct, env = direct_block(tmp_path, {
+        "DIRECT_DOMAINS": "direct-a.example", "DIRECT_ZEROSSL_EAB_KID": "kid_1", "DIRECT_ZEROSSL_EAB_HMAC": HMAC,
+        "DIRECT_GOOGLE_EAB_KID": "kid-2", "DIRECT_LETSENCRYPT": "staging", "DIRECT_ANONYMOUS": "false"})
+    assert code == 0, said
+    assert set(direct["acme"]) == {"letsencrypt", "zerossl"} and "google" in said and "left out" in said
+    assert direct["acme"]["zerossl"]["eab_kid"] == "kid_1" and "eab_hmac" not in direct["acme"]["zerossl"]
+    assert direct["acme"]["letsencrypt"]["directory"] == "https://acme-staging-v02.api.letsencrypt.org/directory"
+    assert direct["anonymous"] is False
+    assert f"MAKTABA_CLOUD_DIRECT_ZEROSSL_EAB_HMAC={HMAC}\n" in env
+    assert HMAC not in said + (tmp_path / "cloud.toml").read_text()
+    # the secret handed in empty: that CA has none any more
+    code, said, direct, env = direct_block(tmp_path, {"DIRECT_DOMAINS": "direct-a.example", "DIRECT_ZEROSSL_EAB_HMAC": ""})
+    assert code == 0 and set(direct["acme"]) == {"letsencrypt"} and HMAC not in env
+
+
+@pytest.mark.parametrize("bad", [
+    {"DIRECT_DOMAINS": "maktaba.tv"}, {"DIRECT_DOMAINS": "homes.maktaba.tv"}, {"DIRECT_DOMAINS": "x.maktaba.dev"},
+    {"DIRECT_DOMAINS": "direct-a"}, {"DIRECT_DOMAINS": 'a.example"]'}, {"DIRECT_DOMAINS": "a.example,"},
+    {"DIRECT_DOMAINS": "a.example", "DIRECT_NS1": "10.0.0.5"}, {"DIRECT_DOMAINS": "a.example", "DIRECT_NS1": "198.51.100.9"},
+    {"DIRECT_DOMAINS": "a.example", "DIRECT_NS2": "198.51.100.9"}, {"DIRECT_DOMAINS": "a.example", "DIRECT_LETSENCRYPT": "test"},
+    {"DIRECT_DOMAINS": "a.example", "DIRECT_ANONYMOUS": "yes"}, {"DIRECT_DOMAINS": "a.example", "DIRECT_ZEROSSL_EAB_KID": 'k"'},
+    {"DIRECT_DOMAINS": "a.example", "DIRECT_ZEROSSL_EAB_HMAC": "a|b"},
+])
+def test_a_direct_setting_that_is_none_is_refused(tmp_path: Path, bad: dict[str, str]) -> None:
+    code, said, _, _ = direct_block(tmp_path, bad)
+    assert code != 0 and "DIRECT_" in said
+
+
+def test_the_name_server_is_a_role_of_the_stack_only_with_the_direct_profile() -> None:
+    stack = yaml.safe_load((NODE / "docker-compose.yml").read_text())["services"]
+    dns = stack["dns"]
+    assert dns["profiles"] == ["direct"] and dns["command"][:3] == ["serve", "--role", "dns"]
+    assert dns["image"] == stack["worker"]["image"], "the name server runs the release's image"
+    # on the node's own address (systemd-resolved holds 127.0.0.53:53), never on every address
+    assert sorted(dns["ports"]) == ["${DIRECT_DNS_IP:-127.0.0.1}:53:5353/tcp", "${DIRECT_DNS_IP:-127.0.0.1}:53:5353/udp"]
+    assert not [s for s, v in stack.items() if s != "dns" and v.get("profiles")], "another role behind a profile"
+    for ca in ("ZEROSSL", "GOOGLE"):
+        assert f"MAKTABA_CLOUD_DIRECT_{ca}_EAB_HMAC" in stack["worker"]["environment"]
+    rollout = (NODE / "ops/rollout.sh").read_text()
+    assert "APP=(maktaba-cloud api worker dns)" in rollout, "a held or restored node leaves the name server migrating"
+    assert '"${APP[@]}" caddy </dev/null || { not_now' not in rollout, "a restore names dns, which starts it whatever its profile"
+
+
+def test_the_deploy_hands_setup_the_targets_direct_settings_and_the_bindings_on_stdin() -> None:
+    run = named("deploy", "Set up the node (setup.sh, idempotent)")["run"]
+    for k in ("DIRECT_DOMAINS", "DIRECT_NS1", "DIRECT_NS2", "DIRECT_LETSENCRYPT", "DIRECT_ANONYMOUS"):
+        assert f"{k}='${{{k}:-}}'" in run, k
+    for k in ("DIRECT_ZEROSSL_EAB_KID", "DIRECT_ZEROSSL_EAB_HMAC", "DIRECT_GOOGLE_EAB_KID", "DIRECT_GOOGLE_EAB_HMAC"):
+        assert f'"${{{k}:-}}"' in run and f"{k}=\\\"" in run, k
+    for t in ("qa", "prod"):
+        assert "DIRECT_DOMAINS" not in target_env(t), "a target names direct domains before they are delegated"
