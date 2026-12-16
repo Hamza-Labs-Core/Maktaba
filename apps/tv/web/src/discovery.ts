@@ -26,6 +26,8 @@ export interface HomeAnswer {
   api_level?: number;
   api_level_oldest?: number;
   client_floor?: Record<string, string> | null;
+  /** The second label of the home's secure LAN names (story 50.37: its key's id), when it has them. */
+  name_id?: string;
 }
 
 /** How the launcher reaches a home. */
@@ -35,6 +37,8 @@ export interface Connection {
   /** Plain HTTP on the LAN: say so on Account, sign in by code only. */
   plain: boolean;
   home: HomeAnswer;
+  /** Plain, though the home named an HTTPS name for this address: none answered (a router blocking DNS rebinding). */
+  named?: boolean;
 }
 
 /** A base URL from what a person typed ("192.168.1.20", "home.local:8088", a full URL). */
@@ -93,10 +97,11 @@ export async function readHome(
  * Whether an HTTPS URL a home named is its direct name for the address it was found at.
  * Story 50.15's names are `1-2-3-4.<home-id>.<direct-domain>`, resolving to 1.2.3.4: the
  * launcher takes a name only when its first label is the found address and its second the
- * home's id, so an answer on the LAN cannot send the TV to any other site (it can only name
- * the address it answered from, for the home it says it is).
+ * home's id or its name id (story 50.37's secure name), so an answer on the LAN cannot send
+ * the TV to any other site (it can only name the address it answered from, for the home it
+ * says it is, and the name must answer as that home again).
  */
-export function directNameOf(url: string, foundAt: string, homeId: string): boolean {
+export function directNameOf(url: string, foundAt: string, homeId: string, nameId = ""): boolean {
   let host: string;
   let found: string;
   try {
@@ -107,12 +112,8 @@ export function directNameOf(url: string, foundAt: string, homeId: string): bool
   }
   if (!/^\d{1,3}(\.\d{1,3}){3}$/.test(found)) return false;
   const labels = host.split(".");
-  return (
-    labels.length >= 3 &&
-    labels[0] === found.replace(/\./g, "-") &&
-    !!homeId &&
-    labels[1] === homeId.toLowerCase()
-  );
+  const ids = [homeId, nameId].filter((x) => !!x).map((x) => x.toLowerCase());
+  return labels.length >= 3 && labels[0] === found.replace(/\./g, "-") && ids.includes(labels[1]!);
 }
 
 /** How long an HTTPS name gets to answer before the next is tried. */
@@ -129,9 +130,12 @@ export async function chooseConnection(
   timeoutMs = NAME_TIMEOUT_MS
 ): Promise<Connection> {
   if (foundAt.startsWith("https:")) return { base: foundAt, plain: false, home: answer };
+  let named = false;
   for (const url of answer.urls) {
     const base = url.replace(/\/+$/, "");
-    if (!base.startsWith("https:") || !directNameOf(base, foundAt, answer.id)) continue;
+    if (!base.startsWith("https:") || !directNameOf(base, foundAt, answer.id, answer.name_id))
+      continue;
+    named = true;
     const again = await readHome(base, fetchFn, timeoutMs);
     if (again && again.id === answer.id) {
       log("launcher", `home ${answer.id}: reached by its HTTPS name ${originOf(base)}`);
@@ -140,5 +144,5 @@ export async function chooseConnection(
     log("launcher", `home ${answer.id}: ${originOf(base)} did not answer`);
   }
   log("launcher", `home ${answer.id}: plain HTTP on the LAN at ${foundAt}`);
-  return { base: foundAt, plain: true, home: answer };
+  return { base: foundAt, plain: true, home: answer, named };
 }

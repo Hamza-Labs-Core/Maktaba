@@ -51,8 +51,11 @@ export const CONNECT_TIMEOUT_MS = 5000;
 /** How long /tv/ gets to say it listens before the launcher calls it unreachable. */
 export const READY_TIMEOUT_MS = 20000;
 
-/** Why a home is not loaded: compat.ts's verdict, or no HTTPS name to reach it by. */
-type Refusal = Exclude<Verdict, "ok"> | "link_cloud";
+/**
+ * Why a home is not loaded: compat.ts's verdict, or no HTTPS name to reach it by (story 35.17
+ * EC5): the home has no secure name (story 50.37), or it has one the router won't resolve.
+ */
+type Refusal = Exclude<Verdict, "ok"> | "secure_name" | "router_blocks";
 
 export interface LauncherDeps {
   window: Window;
@@ -201,10 +204,11 @@ export class Launcher {
     log("launcher", `home ${conn.home.id} level ${conn.home.api_level ?? 0}: ${verdict}`);
     if (verdict === "ok" && conn.plain) {
       // the home answers its apps over HTTPS only, and a TV's web app trusts only public
-      // certificates: it is reached by its Maktaba Cloud names (story 35.17 EC5)
-      log("launcher", `home ${conn.home.id}: no HTTPS name, link it to Maktaba Cloud`);
+      // certificates: it is reached by its secure name (story 35.17 EC5, story 50.37)
+      const why = conn.named ? "router_blocks" : "secure_name";
+      log("launcher", `home ${conn.home.id}: no HTTPS name answered (${why})`);
       this.grant = null;
-      this.show({ kind: "compat", verdict: "link_cloud", home: conn.home, at });
+      this.show({ kind: "compat", verdict: why, home: conn.home, at });
       return;
     }
     if (verdict !== "ok") {
@@ -793,14 +797,17 @@ export class Launcher {
 
   private compatView(verdict: Refusal, home: HomeAnswer, at: string): HTMLElement {
     const name = home.name || home.id;
-    const key = { update_home: "updateHome", update_app: "updateApp", link_cloud: "linkCloud" }[
-      verdict
-    ];
+    const key = {
+      update_home: "updateHome",
+      update_app: "updateApp",
+      secure_name: "secureName",
+      router_blocks: "routerBlocks",
+    }[verdict];
     const body =
-      verdict === "link_cloud"
+      verdict === "secure_name" || verdict === "router_blocks"
         ? [
-            h("p", { class: "ml-lead", text: t("compat.linkCloud.why", name) }),
-            h("p", { text: t("compat.linkCloud.how") }),
+            h("p", { class: "ml-lead", text: t(`compat.${key}.why`, name) }),
+            h("p", { text: t(`compat.${key}.how`) }),
           ]
         : verdict === "update_home"
         ? [

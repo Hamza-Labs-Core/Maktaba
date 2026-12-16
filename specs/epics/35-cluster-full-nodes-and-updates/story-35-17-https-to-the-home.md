@@ -28,7 +28,7 @@ Design: [design.md](design.md) §18 (the CA, the machine certificates). Related:
 | D4 | **A browser on the LAN is redirected**: a plain-HTTP page request gets `307` to the same host, port, path and query over `https://`, with no page of its own. The home's code stays in Settings → Account (AC3) for whoever installs the CA in a browser. `307`, not a permanent redirect, so a browser keeps nothing that would outlive a change of the home. | The browser's own certificate warning is the one step a person meets; a page before it adds a step without adding trust. |
 | D5 | **The home's code** is the first 16 characters of the RFC 4648 base32 (`A`–`Z`, `2`–`7`, no padding) of the SHA-256 of the CA certificate's DER, shown as four groups of four: `K3F9-MZ7P-Q2XA-T6RD` (80 bits). Apps compute it themselves from the CA they downloaded; they never take the home's word for it. | Short enough to read aloud and compare, long enough that nobody can make a CA that matches a given code. Base32 without `0`, `1`, `8`, `9` avoids look-alike characters. |
 | D6 | **Pins are per home** (the CA's SHA-256 beside the home's saved address), and a pin makes a certificate acceptable only for that home's addresses; a certificate chained to a public root is accepted as before (cloud paths). The `local_ip` pins of story 50.15 §3 keep their own name check. | One home's CA must never vouch for another home's address (the lesson of the per-home `local_ip` pins). |
-| D7 | **No media over plain HTTP from the home**: a cast receiver that cannot pin the home's CA is never handed the home's local address. A Cast receiver reaches the home by its public HTTPS names only (the sender already keeps only those, with its grant); an AirPlay receiver at home reads the stream from the sending app's own proxy on the device's LAN address (as live channels already do, story 48.24), which reaches the home over the pinned connection; away, it gets the session's signed URL on a public name. | Every receiver keeps playing with nothing at the home served in the clear; the device's proxy serves one stream under a random path, and only while that stream plays. |
+| D7 | **No media over plain HTTP from the home**: a cast receiver that cannot pin the home's CA is never handed the home's local address. A Cast receiver reaches the home by its public HTTPS names only (the sender already keeps only those, with its grant); an AirPlay receiver at home gets the session's signed URL on the home's secure LAN name (Epic 50 story 50.37, a public certificate) when the sending device reaches the home there with the public roots alone, and otherwise reads the stream from the sending app's own proxy on the device's LAN address (as live channels already do, story 48.24), which reaches the home over the pinned connection; away, it gets the session's signed URL on a public name. | Every receiver keeps playing with nothing at the home served in the clear; the device's proxy serves one stream under a random path, and only while that stream plays. |
 
 ## Acceptance criteria
 
@@ -79,7 +79,8 @@ Design: [design.md](design.md) §18 (the CA, the machine certificates). Related:
 - **AC10** Media a person plays never leaves the pinned connection for the home's own address:
   the Remote's review clips play through the stream proxy (Apple) or are read through the
   pinned client (Android) rather than handed to the platform player as a URL; an AirPlay
-  receiver at home plays from the device's LAN proxy (D7).
+  receiver at home plays from the home's secure LAN name, or from the device's LAN proxy
+  when that name doesn't answer (D7).
 
 ## Test cases
 
@@ -98,15 +99,19 @@ Design: [design.md](design.md) §18 (the CA, the machine certificates). Related:
 - **TC6** Apple (MaktabaKit): `HomeTrustTests`, the same cases as TC4 and TC5 over `URLSession`.
 - **TC7** Web: `HomeCodeSection` shows the code from `ca.json`, in both languages.
 - **TC8** Apple (MaktabaKit): `AirPlayRoutes` (a video at the pinned home goes to the LAN proxy on
-  a receiver, a cloud path's signed URL does not; the video's proxy scope), `Proxy` (a review clip
+  a receiver, a cloud path's signed URL does not; the video's proxy scope; a home with a secure
+  name hands the receiver the signed URL on that name when the home answers there, and the proxy
+  when nothing does, another home does, or it has no name), `Proxy` (a review clip
   through `ClipProxy`). Android (client): `ReviewApiTest` (the clip read through the app's
   client).
 - **TC9** TV launchers (EC5): the web launcher's `app.test.ts` (a home with no HTTPS name shows
-  *Link this home to Maktaba Cloud* in English and Arabic and loads no frame; a saved direct
-  name that stops answering does not fall back to plain HTTP); Roku's `channel_test.brs`
-  (`426` `https_required` against `client_too_old`, on refresh and on a call;
-  `NetReachVerdict`) and `screens.test.mjs` (a home found on the network with no HTTPS name
-  opens the link screen).
+  *Turn on this home's secure name* in English and Arabic and loads no frame; a home with no
+  account loads by its secure name, whose second label is the discovery `name_id`; a name that
+  doesn't answer shows *Your router blocks this home's name*; a saved direct name that stops
+  answering does not fall back to plain HTTP) and `support.test.ts` (`directNameOf` with the
+  name id); Roku's `channel_test.brs` (`426` `https_required` against `client_too_old`, on
+  refresh and on a call; `NetReachVerdict` with and without a name) and `screens.test.mjs` (a
+  home found on the network with no HTTPS name opens the secure-name screen).
 
 ## Edge cases
 
@@ -120,20 +125,30 @@ Design: [design.md](design.md) §18 (the CA, the machine certificates). Related:
   proxy's plain HTTP to the home is served (`X-Forwarded-Proto: https`).
 - **EC4** Cast and AirPlay receivers fetch media themselves and cannot pin the home's CA (D7).
   Cast reaches a home by its public HTTPS names only, so casting from an unlinked home is outside
-  this story (as it was). AirPlay at home plays from the device's LAN proxy, so the device keeps
-  the stream going while the receiver plays; a device with no LAN address cannot hand it over,
-  and the player says the receiver failed. A browser's own AirPlay or Cast of a page opened at
+  this story (as it was). AirPlay at home plays from the home's secure LAN name (Epic 50 story
+  50.37) when the device finds the same home there (its `/api/discovery/home` answering with the
+  home's id, checked with the public roots alone), so the receiver reads the stream from the
+  home itself; otherwise (no name yet, the setting off, a router that refuses names answering
+  with a private address) it plays from the device's LAN proxy, and the device keeps the stream
+  going while the receiver plays. A device with no LAN address and no answering name cannot hand
+  it over, and the player says the receiver failed. A browser's own AirPlay or Cast of a page opened at
   the home's LAN address is not covered.
 - **EC5** *Decided 2026-12-16.* The Samsung and LG launcher (`apps/tv/web`) and the Roku
-  channel (`apps/tv/roku`) work only with a home that has a Maktaba Cloud HTTPS address: its
-  direct name (Epic 50 story 50.15) or the relay. They find a home by `/api/discovery/home` over
-  plain HTTP (still served, AC4) and then move to its direct name, or reach it through the
-  cloud code. A home with no cloud address is not supported on them: Tizen and webOS web apps
-  trust only the system's roots and cannot pin the home's CA, and the channel and the launcher
-  never fall back to the home's API over plain HTTP, which this story refuses. Such a home, and
-  a `426` `https_required` from it, shows *Link this home to Maktaba Cloud*: link it in the
-  home's Settings, or play from Maktaba on the phone with AirPlay where the TV supports it
-  (Cast reaches only a linked home, EC4). A `426` with another code (`client_too_old`, story
+  channel (`apps/tv/roku`) work only with a home that has an HTTPS name with a public
+  certificate: its secure LAN name (Epic 50 story 50.37, on by default and needing no Maktaba
+  Cloud account), its direct name (story 50.15) or the relay. They find a home by
+  `/api/discovery/home` over plain HTTP (still served, AC4) and then move to a name it lists
+  for the address it answered from whose second label is its `id` (story 50.15) or its
+  `name_id` (story 50.37), and which answers there as the same home; or they reach it through
+  the cloud code. Tizen and webOS web apps trust only the system's roots and cannot pin the
+  home's CA, and the channel and the launcher never fall back to the home's API over plain
+  HTTP, which this story refuses. A home that lists no such name (the setting off, or no name
+  yet), and a `426` `https_required` from it, shows *Turn on this home's secure name*: turn on
+  *A secure name for this home* in the home's Settings, or play from Maktaba on the phone with
+  AirPlay where the TV supports it. A home that lists a name that doesn't answer (a router that
+  refuses names answering with a private address, DNS rebinding protection) shows *Your router
+  blocks this home's name*: allow the name in the router, or use AirPlay. Cast still reaches
+  only a linked home (EC4). A `426` with another code (`client_too_old`, story
   58.01) still says *Update this app*. Roku pinning the home's CA after the same code check is
   Epic 58 story 58.19.
 - **EC6** A restore from backup brings the CA key back (story 35.16 EC6), so every pin keeps

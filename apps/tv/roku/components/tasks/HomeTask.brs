@@ -45,15 +45,17 @@ function home_Read(base as String) as Object
     return home_Choose(base, a)
 end function
 
-' The connection for a home found at foundAt: its direct HTTPS name for that address when it
-' answers as the same home. Without one (a home not linked to Maktaba Cloud), foundAt with the
-' verdict link_cloud: the home refuses its API over plain HTTP (story 35.17 EC5).
+' The connection for a home found at foundAt: its HTTPS name for that address when it answers as
+' the same home. Without one, foundAt with the verdict secure_name (the home has no secure name,
+' story 50.37), or router_blocks when it named one that didn't answer: the home refuses its API
+' over plain HTTP (story 35.17 EC5).
 function home_Choose(foundAt as String, answer as Object) as Object
     verdict = CompatDecide(answer, CompatApp())
     if LCase(Left(foundAt, 8)) = "https://" then
         return {ok: true, verdict: verdict, base: foundAt, plain: false, answer: answer}
     end if
-    for each name in NetDirectNames(answer, foundAt)
+    names = NetDirectNames(answer, foundAt)
+    for each name in names
         again = home_Discover(name, 2500)
         if again <> invalid and again.id = answer.id then
             print "[home] "; answer.id; ": its HTTPS name answers"
@@ -61,8 +63,8 @@ function home_Choose(foundAt as String, answer as Object) as Object
         end if
         print "[home] "; answer.id; ": "; NetHost(name); " did not answer"
     end for
-    print "[home] "; answer.id; ": no HTTPS name at "; foundAt; ", link it to Maktaba Cloud"
-    return {ok: true, verdict: NetReachVerdict(verdict, foundAt), base: foundAt, plain: true, answer: answer}
+    print "[home] "; answer.id; ": no HTTPS name answered at "; foundAt
+    return {ok: true, verdict: NetReachVerdict(verdict, foundAt, names.Count() > 0), base: foundAt, plain: true, answer: answer}
 end function
 
 ' Find on this network (story 58.09): GET http://<ip>:8088/api/discovery/home on every other

@@ -910,12 +910,18 @@ final class Playback {
         }
     }
 
-    /// The video through a proxy on this device's LAN address, serving this stream only: an
-    /// AirPlay receiver can't check the home's own certificate (story 35.17). nil when the
-    /// receiver can read the signed URL itself (a public certificate) or the device has no
-    /// LAN address (the receiver then fails the signed URL, which the player says).
+    /// The video at an address a receiver reads itself: an AirPlay receiver can't check the
+    /// home's own certificate (story 35.17). The signed URL on the home's secure LAN name when
+    /// this device reaches the home there with the public roots alone (story 50.37), else a
+    /// proxy on this device's LAN address, serving this stream only. nil when the receiver can
+    /// read the signed URL itself (a public certificate) or the device has no LAN address (the
+    /// receiver then fails the signed URL, which the player says).
     private func lanProxied(_ url: URL) async -> URL? {
         guard RouteURL.needsLANProxy(url) else { return nil }
+        if let home = try? await client.discovery(), let named = await SecureName.reach(url, home: home) {
+            dropLANProxy()
+            return named
+        }
         let scope = RouteURL.videoScope(url)
         if let p = lanProxy, p.onlyUnder == scope { return p.local(url) }
         dropLANProxy()

@@ -81,27 +81,52 @@ describe("the launcher", () => {
     expect(m.frame()).toBeNull();
   });
 
-  it("asks to link a home with no HTTPS name to Maktaba Cloud, and never loads the iframe", async () => {
+  it("asks to turn on the secure name of a home with no HTTPS name, and never loads the iframe", async () => {
     const m = mount(async () => json(HOME));
     await m.l.start();
     await m.l.connectAddress("http://10.0.0.7:8088");
-    expect(m.app().querySelector('[data-testid="screen-link-cloud"]')).not.toBeNull();
-    expect(m.app().textContent).toContain("Link this home to Maktaba Cloud");
-    expect(m.app().textContent).toContain("To watch Den on this TV, link it to Maktaba Cloud");
+    expect(m.app().querySelector('[data-testid="screen-secure-name"]')).not.toBeNull();
+    expect(m.app().textContent).toContain("Turn on this home's secure name");
+    expect(m.app().textContent).toContain("turn on A secure name for this home in the home's Settings");
     expect(m.app().textContent).toContain("AirPlay");
+    expect(m.app().textContent).not.toContain("Maktaba Cloud");
     expect(m.app().textContent).not.toContain("Update this app");
     expect(m.frame()).toBeNull();
     expect(savedHomes()).toEqual([]);
-    expect(logText()).toContain("no HTTPS name");
+    expect(logText()).toContain("no HTTPS name answered (secure_name)");
   });
 
-  it("asks to link the home in Arabic too", async () => {
+  it("asks to turn on the secure name in Arabic too", async () => {
     setLang("ar");
     const m = mount(async () => json(HOME));
     await m.l.start();
     await m.l.connectAddress("http://10.0.0.7:8088");
-    expect(m.app().querySelector('[data-testid="screen-link-cloud"]')).not.toBeNull();
-    expect(m.app().textContent).toContain("اربط هذا الجهاز الرئيسي بـ Maktaba Cloud");
+    expect(m.app().querySelector('[data-testid="screen-secure-name"]')).not.toBeNull();
+    expect(m.app().textContent).toContain("فعّل الاسم الآمن لهذا الجهاز الرئيسي");
+  });
+
+  it("loads a home with no account by its secure name (story 50.37: the name id, not the home id)", async () => {
+    const name = "https://10-0-0-7.706f72dd6f5b9c89e59d881815bef9f8.direct-a.example:8088";
+    const answer = { ...HOME, urls: ["http://10.0.0.7:8088", name], name_id: "706f72dd6f5b9c89e59d881815bef9f8" };
+    const m = mount(async () => json(answer));
+    await m.l.start();
+    await m.l.connectAddress("http://10.0.0.7:8088");
+    expect(m.frame()!.src).toBe(`${name}/tv/?bridge=1&lang=en`);
+    expect(savedHomes()[0]).toMatchObject({ id: "h1", base: name, plain: false });
+  });
+
+  it("says the router blocks the name when the home names one and it doesn't answer", async () => {
+    const name = "https://10-0-0-7.706f72dd6f5b9c89e59d881815bef9f8.direct-a.example:8088";
+    const answer = { ...HOME, urls: [name], name_id: "706f72dd6f5b9c89e59d881815bef9f8" };
+    const m = mount(async (url) =>
+      url.startsWith(name) ? Promise.reject(new TypeError("blocked")) : json(answer)
+    );
+    await m.l.start();
+    await m.l.connectAddress("http://10.0.0.7:8088");
+    expect(m.app().querySelector('[data-testid="screen-router-blocks"]')).not.toBeNull();
+    expect(m.app().textContent).toContain("Your router blocks this home's name");
+    expect(m.app().textContent).toContain("DNS rebinding");
+    expect(m.frame()).toBeNull();
   });
 
   it("loads a home by its HTTPS name when it answers", async () => {
@@ -116,7 +141,7 @@ describe("the launcher", () => {
     expect(savedHomes()[0]).toMatchObject({ id: "h1", base: name, plain: false, lan: "http://10.0.0.7:8088" });
   });
 
-  it("keeps a saved HTTPS address when the name fails, and asks to link instead of plain HTTP", async () => {
+  it("keeps a saved HTTPS address when the name fails, and says the router blocks it instead of plain HTTP", async () => {
     const name = "https://10-0-0-7.h1.direct-a.example:8443";
     const answer = { ...HOME, urls: [name, "http://10.0.0.7:8088"] };
     let nameUp = true;
@@ -127,7 +152,7 @@ describe("the launcher", () => {
     await m.l.connectAddress("http://10.0.0.7:8088");
     nameUp = false;
     await m.l.connectSaved(savedHomes()[0]!);
-    expect(m.app().querySelector('[data-testid="screen-link-cloud"]')).not.toBeNull();
+    expect(m.app().querySelector('[data-testid="screen-router-blocks"]')).not.toBeNull();
     expect(savedHomes()[0]).toMatchObject({
       base: name,
       plain: false,
