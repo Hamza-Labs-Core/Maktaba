@@ -93,12 +93,30 @@ class StringsTest {
 
     @Test
     fun readsWhatThePersonTyped() {
-        assertEquals(listOf("http://192.168.1.5:8088"), linkFor("192.168.1.5:8088")?.urls)
+        assertEquals(listOf("https://192.168.1.5:8088"), linkFor("192.168.1.5:8088")?.urls)
         assertEquals(
-            listOf("http://10.0.0.2:8088"),
+            listOf("https://10.0.0.2:8088"),
             linkFor("maktaba://connect?id=x&n=Kitchen&u=http%3A%2F%2F10.0.0.2%3A8088")?.urls,
         )
         assertEquals(null, linkFor("   "))
+    }
+
+    // story 35.17: why no home was reached says a home without HTTPS, or a code not confirmed
+    @Test
+    fun aHomeNotReachedSaysWhy() {
+        val at = listOf("https://192.0.2.9:8088")
+        for (lang in Lang.entries) {
+            val t = Texts(lang)
+            val https = t.notAHome(com.hamzalabs.maktaba.core.session.NotAHome(at, "no TLS", com.hamzalabs.maktaba.core.session.FailReason.NeedsHttps))
+            val code = t.notAHome(com.hamzalabs.maktaba.core.session.NotAHome(at, "no", com.hamzalabs.maktaba.core.session.FailReason.Untrusted))
+            val none = t.notAHome(com.hamzalabs.maktaba.core.session.NotAHome(at, "nothing"))
+            assertTrue(https, https.contains("HTTPS") && https.contains("192.0.2.9:8088"))
+            assertTrue(code, code.contains("192.0.2.9:8088") && code != none && code != https)
+        }
+        for (key in listOf("picker.needsHttps", "picker.untrusted", "trust.title", "trust.titleChanged", "trust.body", "trust.bodyChanged", "trust.where", "trust.matches")) {
+            assertTrue("$key in English", key in Strings.EN)
+            assertTrue("$key in Arabic", key in Strings.AR)
+        }
     }
 
     // story 13.18: the notice when libmpv did not load names why, in both languages

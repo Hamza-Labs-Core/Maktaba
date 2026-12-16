@@ -1,6 +1,7 @@
 package com.hamzalabs.maktaba.remote
 
 import android.media.AudioAttributes
+import android.media.MediaDataSource
 import android.media.MediaPlayer
 import android.media.PlaybackParams
 import androidx.activity.compose.BackHandler
@@ -65,13 +66,13 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.hamzalabs.maktaba.core.api.ApiException
 import com.hamzalabs.maktaba.core.api.ReviewAction
-import com.hamzalabs.maktaba.core.api.ReviewClip
 import com.hamzalabs.maktaba.core.api.ReviewFlag
 import com.hamzalabs.maktaba.core.api.ReviewReason
 import com.hamzalabs.maktaba.core.api.ReviewResult
 import com.hamzalabs.maktaba.core.api.isReviewForbidden
 import com.hamzalabs.maktaba.core.api.resolveFlag
 import com.hamzalabs.maktaba.core.api.reviewClip
+import com.hamzalabs.maktaba.core.api.reviewClipBytes
 import com.hamzalabs.maktaba.core.api.reviewConflict
 import com.hamzalabs.maktaba.core.api.reviewFlag
 import com.hamzalabs.maktaba.core.api.reviewFlags
@@ -196,7 +197,7 @@ private fun ReviewWord(
     onFailed: () -> Unit,
 ) {
     var detail by remember(flag.id) { mutableStateOf(flag) }
-    var clip by remember(flag.id) { mutableStateOf<ReviewClip?>(null) }
+    var audio by remember(flag.id) { mutableStateOf<ByteArray?>(null) }
     var edit by remember(flag.id) { mutableStateOf(flag.original) }
     var applyAll by remember(flag.id) { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
@@ -205,10 +206,10 @@ private fun ReviewWord(
     val ui = LocalLayoutDirection.current
     LaunchedEffect(flag.id) {
         safe { remote.client.reviewFlag(flag.id) }?.let { detail = it; edit = it.original }
-        clip = safe { remote.client.reviewClip(flag.id) }
+        audio = safe { remote.client.reviewClip(flag.id) }?.let { c -> safe { remote.client.reviewClipBytes(c) } }
         runCatching { focus.requestFocus() }
     }
-    val player = rememberClipPlayer(clip?.absolute(remote.client.home))
+    val player = rememberClipPlayer(audio)
     val doneWords = mapOf(
         ReviewAction.Accept to stringResource(R.string.review_done_accept, detail.original),
         ReviewAction.Name to stringResource(R.string.review_done_name, detail.original),
@@ -289,7 +290,7 @@ private fun ReviewWord(
                 if (detail.after.isNotBlank()) Text(detail.after, style = MaterialTheme.typography.bodySmall)
             }
         }
-        if (clip == null) Text(stringResource(R.string.review_no_audio))
+        if (audio == null) Text(stringResource(R.string.review_no_audio))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = { player.toggle(1f) }) { Text(stringResource(R.string.review_play)) }
             OutlinedButton(onClick = { player.toggle(0.75f) }) { Text(stringResource(R.string.review_slow)) }
@@ -345,7 +346,10 @@ internal fun reasonText(r: ReviewReason): Int = when (r) {
     ReviewReason.Unknown -> R.string.review_reason_unknown
 }
 
-/** The clip, played with the platform's MediaPlayer (the signed URL needs no session). */
+/**
+ * The clip, played with the platform's MediaPlayer from its bytes, which the app read over the
+ * home's pinned connection (story 35.17; MediaPlayer's own HTTP does not know the home's CA).
+ */
 internal class ClipPlayer {
     var player: MediaPlayer? = null
     fun toggle(rate: Float) {
@@ -364,13 +368,13 @@ internal class ClipPlayer {
 }
 
 @Composable
-private fun rememberClipPlayer(url: String?): ClipPlayer {
+private fun rememberClipPlayer(audio: ByteArray?): ClipPlayer {
     val clip = remember { ClipPlayer() }
-    DisposableEffect(url) {
-        val p = if (url == null) null else runCatching {
+    DisposableEffect(audio) {
+        val p = if (audio == null) null else runCatching {
             MediaPlayer().apply {
                 setAudioAttributes(AudioAttributes.Builder().setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
-                setDataSource(url)
+                setDataSource(BytesSource(audio))
                 setOnPreparedListener { it.start() } // the clip plays as the word opens
                 prepareAsync()
             }
@@ -382,4 +386,18 @@ private fun rememberClipPlayer(url: String?): ClipPlayer {
         }
     }
     return clip
+}
+
+/** A clip already in memory, for MediaPlayer. */
+private class BytesSource(private val bytes: ByteArray) : MediaDataSource() {
+    override fun readAt(position: Long, buffer: ByteArray, offset: Int, size: Int): Int {
+        if (position >= bytes.size) return -1
+        val n = minOf(size.toLong(), bytes.size - position).toInt()
+        System.arraycopy(bytes, position.toInt(), buffer, offset, n)
+        return n
+    }
+
+    override fun getSize(): Long = bytes.size.toLong()
+
+    override fun close() = Unit
 }

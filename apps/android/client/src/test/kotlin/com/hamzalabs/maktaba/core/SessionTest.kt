@@ -26,13 +26,13 @@ class FakeBox : SecretBox {
 class SessionTest {
     @Test
     fun normalizesAHomesAddress() {
-        assertEquals("http://192.168.0.10:8088", Home.normalize(" 192.168.0.10:8088/library?x=1 "))
-        assertEquals("http://maktaba.local:8088", Home.normalize("maktaba.local:8088"))
-        assertEquals("http://10.1.2.3", Home.normalize("10.1.2.3/"))
-        assertEquals("http://172.20.1.1:8088", Home.normalize("172.20.1.1:8088"))
+        assertEquals("https://192.168.0.10:8088", Home.normalize(" 192.168.0.10:8088/library?x=1 "))
+        assertEquals("https://maktaba.local:8088", Home.normalize("maktaba.local:8088"))
+        assertEquals("https://10.1.2.3", Home.normalize("10.1.2.3/"))
+        assertEquals("https://172.20.1.1:8088", Home.normalize("172.20.1.1:8088"))
         assertEquals("https://home.example.com", Home.normalize("home.example.com"))
         assertEquals("https://172.40.1.1", Home.normalize("172.40.1.1"))
-        assertEquals("http://home.example.com:8088", Home.normalize("http://home.example.com:8088/"))
+        assertEquals("https://home.example.com:8088", Home.normalize("https://home.example.com:8088/"))
         assertNull(Home.normalize("   "))
         assertNull(Home.normalize("ftp://home"))
     }
@@ -41,8 +41,8 @@ class SessionTest {
     fun tokensAreSealedAndKeptPerHome() {
         val store = MapStore()
         val box = FakeBox()
-        val a = SealedTokenStore(store, box, "http://a:8088")
-        val b = SealedTokenStore(store, box, "http://b:8088")
+        val a = SealedTokenStore(store, box, "https://a:8088")
+        val b = SealedTokenStore(store, box, "https://b:8088")
         a.save(AuthTokens("access-a", "refresh-a"))
         b.save(AuthTokens("access-b", "refresh-b"))
         assertEquals("access-a", a.access)
@@ -63,7 +63,7 @@ class SessionTest {
 
         val s = session()
         assertEquals(AppSession.Phase.ChoosingHome, s.phase.value)
-        s.use(Home("http://203.0.113.177:8088", "203.0.113.177:8088"))
+        s.use(Home("https://203.0.113.177:8088", "203.0.113.177:8088"))
         assertEquals(AppSession.Phase.SigningIn, s.phase.value)
         s.named("Maktaba Home")
         assertEquals("Maktaba Home", s.current.value?.name)
@@ -74,10 +74,10 @@ class SessionTest {
         again.named(null)
         assertEquals("a home that does not say its name keeps it", "Maktaba Home", again.current.value?.name)
 
-        tokens.getValue("http://203.0.113.177:8088").save(AuthTokens("a", "r"))
+        tokens.getValue("https://203.0.113.177:8088").save(AuthTokens("a", "r"))
         again.forget(again.current.value!!)
         assertTrue(again.homes.value.isEmpty())
-        assertNull("forgetting a home drops its tokens", tokens.getValue("http://203.0.113.177:8088").access)
+        assertNull("forgetting a home drops its tokens", tokens.getValue("https://203.0.113.177:8088").access)
         assertEquals(AppSession.Phase.ChoosingHome, again.phase.value)
     }
 }

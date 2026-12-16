@@ -74,8 +74,15 @@ Maktaba names the home, not the person who sent it, and holds no name.
 |---|---|---|---|---|
 | App info and performance → **Crash logs** | Yes | No | Yes (off until the person opts in) | App functionality |
 | App info and performance → **Diagnostics** | Yes | No | Yes (only in a report the person sends) | App functionality |
+| Personal info → **Email address** | Yes | No | Yes (only to sign in to Maktaba Cloud) | Account management |
 
-Data is encrypted in transit when the home is reached over HTTPS (the cloud relay, or a home
-with its own certificate); on a home's local network address it travels as the home serves
-it. The person can turn crash reports off at any time; **My reports** shows what they sent and
+The email is the one a person types to sign in to a Maktaba Cloud account; the apps reach
+their homes without one.
+
+**Is all of the user data collected by your app encrypted in transit?** Yes. The apps reach
+every home over HTTPS (Epic 35 story 35.17): the cloud's paths with their public certificates,
+and a home on the local network with the certificate of its own CA, which the app pins when
+the person adds the home after comparing its code. The apps never speak plain HTTP to a home;
+the one exception is this device itself (`localhost`), whose traffic never leaves it. The
+person can turn crash reports off at any time; **My reports** shows what they sent and
 the admin's reply.
