@@ -30,6 +30,7 @@ import tarfile
 import tempfile
 import threading
 import time
+import traceback
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Callable, Iterator
@@ -423,6 +424,9 @@ def case(name: str, fn: Callable[[], str | None]) -> None:
         ok = True
     except Exception as e:  # noqa: BLE001 - every case reports; a broken node fails the rest too
         detail, ok = str(e)[-3500:], False
+        if not detail:  # an assert without a message: which one, and where
+            last = traceback.extract_tb(e.__traceback__)[-1]
+            detail = f"{type(e).__name__} at line {last.lineno}: {last.line}"
     results.append({"case": name, "ok": ok, "sec": round(time.monotonic() - t0), "detail": detail})
     print(f"{'ok  ' if ok else 'FAIL'} {name} ({results[-1]['sec']} s) {detail}", flush=True)
 
@@ -1634,10 +1638,14 @@ def direct_names() -> str:
     toml = (DEPLOY / "cloud.toml").read_text()
     assert 'domains = ["direct-a.rehearsal.test", "direct-b.rehearsal.test"]' in toml and f'ns1 = "{ip}"' in toml, toml[-1500:]
     assert "[direct.acme.zerossl]" not in toml, "an overflow CA without its account binding"
-    assert "COMPOSE_PROFILES=direct" in env_lines() and f"DIRECT_DNS_IP={ip}" in env_lines()
+    env = env_lines().splitlines()
+    assert "COMPOSE_PROFILES=direct" in env, f"no COMPOSE_PROFILES=direct in .env: {[l for l in env if l.startswith('COMPOSE_PROFILES')]}"
+    assert f"DIRECT_DNS_IP={ip}" in env, f"no DIRECT_DNS_IP={ip} in .env: {[l for l in env if l.startswith('DIRECT_DNS_IP')]}"
     for ca in ("letsencrypt", "zerossl", "google"):
         k = DEPLOY / f"secrets/acme-{ca}.key"
-        assert k.stat().st_mode & 0o777 == 0o600 and k.owner() == "maktaba" and "EC PRIVATE KEY" in k.read_text()
+        mode, owner = k.stat().st_mode & 0o777, k.owner()
+        assert mode == 0o600 and owner == "maktaba", f"{k.name}: mode {mode:o}, owner {owner} (0600, maktaba)"
+        assert "EC PRIVATE KEY" in k.read_text(), f"{k.name} is no SEC1 EC key"
     assert sh(f"cd {DEPLOY} && docker compose --env-file .env ps -q dns").strip(), "the dns role does not run"
     rcode, addrs = dns_a(ip, f"81-2-3-4.{home}.direct-b.rehearsal.test")
     assert rcode == 0 and bytes([81, 2, 3, 4]) in addrs, (rcode, addrs)
@@ -1646,7 +1654,12 @@ def direct_names() -> str:
     assert code == 0, out[-3000:]
     commit()
     DIRECT = {}
-    assert "[direct]" not in (DEPLOY / "cloud.toml").read_text() and "COMPOSE_PROFILES=\n" in env_lines() + "\n"
+    # a table, not the word: the template's own comment names [direct]
+    tables = [l.strip() for l in (DEPLOY / "cloud.toml").read_text().splitlines() if l.strip().startswith("[direct")]
+    assert not tables, f"cloud.toml still has {tables} with the names off"
+    env = env_lines().splitlines()
+    assert "COMPOSE_PROFILES=" in env and not [l for l in env if l.startswith("DIRECT_DNS_IP=") and l != "DIRECT_DNS_IP="], \
+        f".env with the names off: {[l for l in env if l.startswith(('COMPOSE_PROFILES', 'DIRECT_DNS_IP'))]}"
     assert not sh("docker ps -q --filter label=com.docker.compose.project=maktaba-relay --filter label=com.docker.compose.service=dns").strip(), \
         "the dns role still runs with the names off"
     assert dns_a(ip, f"81-2-3-4.{home}.direct-b.rehearsal.test")[0] == -1, "something still answers on 53"
@@ -1905,6 +1918,35 @@ def this_over_the_last_for_good() -> str:
 LAST = ""
 
 
+def free_web_ports() -> None:
+    """Caddy publishes 80 and 443 (TCP, and 443/UDP), and some runners start with one of them taken
+    before any case ran ("failed to bind host port for 0.0.0.0:443 ... address already in use"):
+    say what holds it, and stop that, so every case starts from a node that can serve."""
+    probe = "ss -Hlntup '( sport = :80 or sport = :443 )'"
+    held = sh(f"{probe} || true").strip()
+    if not held:
+        return
+    print(f"the runner holds a web port before the cases:\n{held}", flush=True)
+    (OUT / "ports-before.txt").write_text(held + "\n" + sh("docker ps -a --format '{{.Names}} {{.Image}} {{.Ports}}' || true"))
+    # a container's published port: the container goes
+    for cid in sorted(set(sh("{ docker ps -q --filter publish=80; docker ps -q --filter publish=443; } 2>/dev/null || true").split())):
+        print(f"  removing container {sh(f'docker inspect --format {{{{.Name}}}} {cid} || true').strip()} ({cid})", flush=True)
+        sh(f"docker rm -f {cid} || true")
+    # a process: its systemd unit stops (and is not started again), or the process alone
+    for pid in sorted(set(re.findall(r"pid=(\d+)", sh(f"{probe} || true")))):
+        unit = sh(f"ps -o unit= -p {pid} || true").strip()
+        print(f"  stopping pid {pid} ({sh(f'ps -o comm= -p {pid} || true').strip()}, unit {unit or 'none'})", flush=True)
+        if unit.endswith((".service", ".socket")) and unit not in ("docker.service", "containerd.service"):
+            sh(f"systemctl stop {unit} || true; systemctl mask --runtime {unit} || true")
+        else:
+            sh(f"kill {pid} || true")
+    for _ in range(20):
+        if not sh(f"{probe} || true").strip():
+            return
+        time.sleep(1)
+    raise SystemExit(f"80 or 443 still held:\n{sh(probe + ' || true')}")
+
+
 def main() -> int:
     global LAST
     OUT.mkdir(parents=True, exist_ok=True)
@@ -2020,6 +2062,7 @@ def main() -> int:
         else:
             base = "a first deploy that fails" if set(names) <= {n for n, _ in first} - {"the first deploy"} else "the first deploy"
         first = [c for c in first if c[0] in names or c[0] == base]
+    free_web_ports()  # the last thing before the first case: the releases' builds are done
     for name, fn in first + todo:
         case(name, fn)
     (OUT / "results.json").write_text(json.dumps(results, indent=2))

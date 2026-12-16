@@ -137,7 +137,8 @@ country TLDs, such as `.de`, require two networks), or run the two-node deploy.
 
 **On one node** (`deploy/cloud-relay`, production today): the target's `DIRECT_DOMAINS`
 (`deploy/cloud-relay/targets/<target>.env`) turns it all on: the stack's `dns` role (the compose
-profile `direct`) published on the node's public IPv4 as 53/udp and 53/tcp, `[direct]` in its
+profile `direct`) published on the node's public IPv4 as 53/udp and 53/tcp (that address only,
+so systemd-resolved's stub on 127.0.0.53:53 stays as it is, unlike on the two nodes), `[direct]` in its
 `cloud.toml`, and UFW's 53. That one address is both `ns1` and `ns2`, so both glue records name
 it. The steps are in [`cloud-single-node.md`](cloud-single-node.md), "Direct names".
 
