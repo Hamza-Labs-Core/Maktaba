@@ -21,7 +21,7 @@
     "phase": 17,
     "plan": 373,
     "review": 15,
-    "story": 773
+    "story": 774
   },
   "parts": [
     "wiki-epics-01-09.json",
@@ -3000,13 +3000,14 @@
         "story-58.15",
         "story-58.16",
         "story-58.17",
-        "story-58.18"
+        "story-58.18",
+        "story-58.19"
       ],
       "files": {
         "readme": "specs/epics/58-smart-tv-platforms/README.md"
       },
       "metadata": {
-        "story_count": 18,
+        "story_count": 19,
         "plan_count": 0,
         "mockup_count": 0
       }

@@ -93,9 +93,10 @@ the clear. A Cast or AirPlay receiver is never handed the home's local address (
 uses the home's public HTTPS names; an AirPlay receiver at home plays from the sending app's own
 proxy). The streaming port (8081) stays plain HTTP for HDHomeRun clients such as Plex.
 
-The Samsung and LG launcher and the Roku channel use the home's direct HTTPS name when it is
-linked to Maktaba Cloud; on a home that is not linked they cannot connect from the network yet
-(story 35.17 EC5).
+The Samsung and LG launcher and the Roku channel work only with a home linked to Maktaba Cloud:
+they use its direct HTTPS name, or the relay. A home that is not linked shows **Link this home
+to Maktaba Cloud** on them, and AirPlay from the phone works meanwhile where the TV supports it
+(story 35.17 EC5). Roku pinning the home's CA is a later story (Epic 58 story 58.19).
 
 The apps trust the home on first use: when a person adds it, the app shows the **home's code**
 (the first 16 base32 characters of the CA certificate's SHA-256, `XXXX-XXXX-XXXX-XXXX`) and

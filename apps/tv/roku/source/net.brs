@@ -21,6 +21,9 @@ function ApiClientNew(session as Object, transport as Object) as Object
         changed: false
         signedOut: false
         tooOld: false
+        ' a 426 https_required: the home answers its apps over HTTPS only (story 35.17), and this
+        ' channel reaches it by plain HTTP (no Maktaba Cloud name)
+        httpsRequired: false
         ' a 401 is answered as it is: no refresh, no sign-out (AI mode's following Task; two
         ' refreshes of one token at once would be a replay, and the home revokes the family)
         noRefresh: false
@@ -42,6 +45,7 @@ end function
 function api_Request(method as String, path as String, body as Dynamic) as Object
     gen = m.generation
     r = api_Send(m, method, path, body, true)
+    if NetHttpsRequired(r.status, r.data) then m.httpsRequired = true
     if r.status <> 401 then return r
     if m.generation <> gen then return api_Send(m, method, path, body, true)
     if m.noRefresh then return r
@@ -70,7 +74,11 @@ function api_Refresh() as Boolean
         m.changed = true
         return true
     end if
-    if r.status = 426 then m.tooOld = true
+    if NetHttpsRequired(r.status, r.data) then
+        m.httpsRequired = true
+    else if r.status = 426 then
+        m.tooOld = true
+    end if
     if r.status = 400 or r.status = 401 or r.status = 403 then
         m.session.access = ""
         m.session.refresh = ""
@@ -94,6 +102,24 @@ function api_Send(client as Object, method as String, path as String, body as Dy
         if first = "{" or first = "[" then data = ParseJson(res.body)
     end if
     return {status: res.status, data: data, body: res.body}
+end function
+
+' Whether an answer is the home's refusal of plain HTTP (story 35.17): 426 with the code
+' https_required. Any other 426 is this channel below the home's floor (client_too_old).
+function NetHttpsRequired(status as Integer, data as Dynamic) as Boolean
+    if status <> 426 or type(data) <> "roAssociativeArray" then return false
+    c = data.code
+    if type(c) <> "roString" and type(c) <> "String" then return false
+    return c = "https_required"
+end function
+
+' The verdict for a home the channel would reach at base: a fitting home (CompatDecide's "ok")
+' at a plain http address is "link_cloud". The channel reaches a home only by an HTTPS name its
+' certificate check proves, the direct name or the relay of a home linked to Maktaba Cloud
+' (story 35.17 EC5); the home refuses its API over plain HTTP.
+function NetReachVerdict(verdict as String, base as String) as String
+    if verdict = "ok" and LCase(Left(base.Trim(), 7)) = "http://" then return "link_cloud"
+    return verdict
 end function
 
 ' base + path, with exactly one slash between them.

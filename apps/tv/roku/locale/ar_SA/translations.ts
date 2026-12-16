@@ -113,6 +113,15 @@
 .ﻥﻵﺍ ﺚﻳﺪﺤﺘﻟﺍ</translation>
     </message>
     <message>
+        <source>compat.linkCloud.title</source>
+        <translation>ﺔﺒﺘﻜﻣ ﺔﺑﺎﺤﺴﺑ ﻲﺴﻴﺋﺮﻟﺍ ﺯﺎﻬﺠﻟﺍ ﺍﺬﻫ ﻂﺑﺭﺍ</translation>
+    </message>
+    <message>
+        <source>compat.linkCloud.how</source>
+        <translation>ﺍﺬﻫ ﻥﺎﻛ ﻥﺇ ،ﻚﻔﺗﺎﻫ ﻰﻠﻋ ﺔﺒﺘﻜﻣ ﻦﻣ AirPlay ﺮﺒﻋ ﺎﻨﻫ ﻪﻠﻐﺷ ﻭﺃ
+.AirPlay ﻢﻋﺪﻳ ﺯﺎﻔﻠﺘﻟﺍ</translation>
+    </message>
+    <message>
         <source>roku.notAvailable</source>
         <translation>.ﺡﺎﺘﻣ ﺮﻴﻏ ﻮﻳﺪﻴﻔﻟﺍ ﺍﺬﻫ</translation>
     </message>

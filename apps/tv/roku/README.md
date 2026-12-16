@@ -19,7 +19,7 @@ not-available line. Nothing is sold in the channel.
 | Path | What |
 |---|---|
 | `manifest`, `source/main.brs` | the channel; Main forwards launch and input (ECP) deep links to the scene |
-| `source/net.brs`, `source/http.brs` | the home's API client: the client header, one refresh and one retry on 401, sign-out on a refused refresh; reaching a home (direct HTTPS names, plain HTTP on the LAN, the cloud's connections) and the /24 probe |
+| `source/net.brs`, `source/http.brs` | the home's API client: the client header, one refresh and one retry on 401, sign-out on a refused refresh; reaching a home (direct HTTPS names, the cloud's connections; a plain-HTTP home is asked to link to Maktaba Cloud, `NetReachVerdict`, `NetHttpsRequired`) and the /24 probe |
 | `source/compat.brs`, `source/deeplink.brs`, `source/nav.brs`, `source/store.brs` | the compat check (58.01), the deep-link router, Back's steps, the grid's memory window, the registry (homes, tokens, language) |
 | `components/MainScene.*` | the screen stack, the session (the scene's HTTP agent carries the bearer for posters), deep links, the leave dialog |
 | `components/tasks/` | `ApiTask` (one thread for the API), `HomeTask` (connect, probe, read an address), `CodeTask` (the cloud code and the home's own code) |

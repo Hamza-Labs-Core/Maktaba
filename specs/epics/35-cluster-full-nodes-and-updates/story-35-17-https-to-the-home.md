@@ -101,6 +101,12 @@ Design: [design.md](design.md) §18 (the CA, the machine certificates). Related:
   a receiver, a cloud path's signed URL does not; the video's proxy scope), `Proxy` (a review clip
   through `ClipProxy`). Android (client): `ReviewApiTest` (the clip read through the app's
   client).
+- **TC9** TV launchers (EC5): the web launcher's `app.test.ts` (a home with no HTTPS name shows
+  *Link this home to Maktaba Cloud* in English and Arabic and loads no frame; a saved direct
+  name that stops answering does not fall back to plain HTTP); Roku's `channel_test.brs`
+  (`426` `https_required` against `client_too_old`, on refresh and on a call;
+  `NetReachVerdict`) and `screens.test.mjs` (a home found on the network with no HTTPS name
+  opens the link screen).
 
 ## Edge cases
 
@@ -118,15 +124,18 @@ Design: [design.md](design.md) §18 (the CA, the machine certificates). Related:
   the stream going while the receiver plays; a device with no LAN address cannot hand it over,
   and the player says the receiver failed. A browser's own AirPlay or Cast of a page opened at
   the home's LAN address is not covered.
-- **EC5** *Open.* The Samsung and LG launcher and the Roku channel find a home by
-  `/api/discovery/home` over plain HTTP (still served, AC4) and then use its direct HTTPS name
-  (Epic 50 story 50.15) when it has one: that path keeps working. Without one (a home not linked
-  to Maktaba Cloud), they fall back to the home's API and `/tv/` over plain HTTP, which this
-  story refuses, and they cannot pin a CA as the apps do: Tizen and webOS web apps trust only
-  the system's roots. Roku's `roUrlTransfer` and `roHttpAgent` can take a certificate file, so
-  the Roku channel can pin the home's CA after the same code check in its own story. For Samsung
-  and LG on an unlinked home, a decision is needed: the direct HTTPS name only (link the home),
-  or a separate, narrower allowance for them.
+- **EC5** *Decided 2026-12-16.* The Samsung and LG launcher (`apps/tv/web`) and the Roku
+  channel (`apps/tv/roku`) work only with a home that has a Maktaba Cloud HTTPS address: its
+  direct name (Epic 50 story 50.15) or the relay. They find a home by `/api/discovery/home` over
+  plain HTTP (still served, AC4) and then move to its direct name, or reach it through the
+  cloud code. A home with no cloud address is not supported on them: Tizen and webOS web apps
+  trust only the system's roots and cannot pin the home's CA, and the channel and the launcher
+  never fall back to the home's API over plain HTTP, which this story refuses. Such a home, and
+  a `426` `https_required` from it, shows *Link this home to Maktaba Cloud*: link it in the
+  home's Settings, or play from Maktaba on the phone with AirPlay where the TV supports it
+  (Cast reaches only a linked home, EC4). A `426` with another code (`client_too_old`, story
+  58.01) still says *Update this app*. Roku pinning the home's CA after the same code check is
+  Epic 58 story 58.19.
 - **EC6** A restore from backup brings the CA key back (story 35.16 EC6), so every pin keeps
   working.
 - **EC7** An app released before this story, at the home's LAN address: adding the home finds it

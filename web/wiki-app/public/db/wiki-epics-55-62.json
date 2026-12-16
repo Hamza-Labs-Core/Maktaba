@@ -2197,6 +2197,32 @@
       }
     },
     {
+      "id": "story-58.19",
+      "type": "story",
+      "title": "Roku: reaching an unlinked home by pinning its CA",
+      "epic": "58-smart-tv-platforms",
+      "phase": 5,
+      "content": "# Story 58.19 — Roku: reaching an unlinked home by pinning its CA\n\n> Epic 58 · Phase 4 · Depends on: 58.12, Epic 35 story 35.17 · Needed by: —\n>\n> **Status:** stub, not started.\n\n## Why\n\nSince Epic 35 story 35.17, a home answers its API over HTTPS only, with a certificate from its\nown cluster CA. The Roku channel trusts only the system's roots, so it reaches a home only by a\nMaktaba Cloud HTTPS address (the direct name of Epic 50 story 50.15, or the relay). A home not\nlinked to Maktaba Cloud shows *Link this home to Maktaba Cloud* (story 35.17 EC5).\n\nUnlike Tizen and webOS web apps, a Roku cha",
+      "tags": [
+        "story",
+        "58-smart-tv-platforms",
+        "phase-5"
+      ],
+      "related": [
+        "epic-58-smart-tv-platforms"
+      ],
+      "files": {
+        "story": "specs/epics/58-smart-tv-platforms/story-58-19-roku-pins-home-ca.md",
+        "plan": null,
+        "mockups": []
+      },
+      "api_endpoints": [],
+      "db_tables": [],
+      "metadata": {
+        "slug": "roku-pins-home-ca"
+      }
+    },
+    {
       "id": "story-59.1",
       "type": "story",
       "title": "One image for every NAS: any user, never root, first start offline",

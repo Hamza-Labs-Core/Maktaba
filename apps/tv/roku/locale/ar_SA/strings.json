@@ -28,6 +28,8 @@
     "compat.updateHome.title": "ﺚﻳﺪﺤﺗ ﻰﻟﺇ ﻲﺴﻴﺋﺮﻟﺍ ﺯﺎﻬﺠﻟﺍ ﺍﺬﻫ ﺝﺎﺘﺤﻳ",
     "compat.updateApp.title": "ﻖﻴﺒﻄﺘﻟﺍ ﺍﺬﻫ ﺙﺪﺣ",
     "compat.updateApp.roku": "ﻰﻠﻋ ﻞﺼﺤﺘﻟ Roku ﺯﺎﻬﺟ ﻞﻴﻐﺸﺗ ﺪﻋﺃ .ﺎﻴﺋﺎﻘﻠﺗ ﺕﺍﻮﻨﻘﻟﺍ Roku ﺙﺪﺤﻳ\n.ﻥﻵﺍ ﺚﻳﺪﺤﺘﻟﺍ",
+    "compat.linkCloud.title": "ﺔﺒﺘﻜﻣ ﺔﺑﺎﺤﺴﺑ ﻲﺴﻴﺋﺮﻟﺍ ﺯﺎﻬﺠﻟﺍ ﺍﺬﻫ ﻂﺑﺭﺍ",
+    "compat.linkCloud.how": "ﺍﺬﻫ ﻥﺎﻛ ﻥﺇ ،ﻚﻔﺗﺎﻫ ﻰﻠﻋ ﺔﺒﺘﻜﻣ ﻦﻣ AirPlay ﺮﺒﻋ ﺎﻨﻫ ﻪﻠﻐﺷ ﻭﺃ\n.AirPlay ﻢﻋﺪﻳ ﺯﺎﻔﻠﺘﻟﺍ",
     "roku.notAvailable": ".ﺡﺎﺘﻣ ﺮﻴﻏ ﻮﻳﺪﻴﻔﻟﺍ ﺍﺬﻫ",
     "roku.exitConfirm": "؟ﺔﺒﺘﻜﻣ ﺞﻣﺎﻧﺮﺑ ﻦﻣ ﺝﻭﺮﺨﻟﺍ",
     "roku.options": "ﺪﻳﺰﻤﻠﻟ * ﻂﻐﺿﺍ",
@@ -171,6 +173,11 @@
     },
     "compat.updateApp.why": {
       "text": "لم يعد %1$s يعمل مع هذا الإصدار من التطبيق.",
+      "widthChars": 60,
+      "lines": 2
+    },
+    "compat.linkCloud.why": {
+      "text": "لمشاهدة %1$s على هذا التلفاز، اربطه بسحابة مكتبة من إعدادات الجهاز الرئيسي.",
       "widthChars": 60,
       "lines": 2
     },

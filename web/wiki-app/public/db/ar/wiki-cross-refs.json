@@ -3,7 +3,7 @@
   "generated_for": "Maktaba",
   "totals": {
     "epics": 62,
-    "stories": 773,
+    "stories": 774,
     "plans": 373,
     "diagrams": 14,
     "mockups": 63
@@ -7690,6 +7690,15 @@
       "slug": "vega-os",
       "title": "أمازون فيغا أو إس: تطبيق React Native، يُبنى حين تصبح أجهزة فيغا حصة حقيقية",
       "story_file": "specs/epics/58-smart-tv-platforms/story-58-18-vega-os.md",
+      "plan_files": []
+    },
+    {
+      "id": "58.19",
+      "epic": 58,
+      "num": "19",
+      "slug": "roku-pins-home-ca",
+      "title": "Roku: الوصول إلى جهاز رئيسي غير مرتبط بتثبيت سلطة شهاداته",
+      "story_file": "specs/epics/58-smart-tv-platforms/story-58-19-roku-pins-home-ca.md",
       "plan_files": []
     },
     {

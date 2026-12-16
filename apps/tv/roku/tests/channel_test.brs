@@ -69,10 +69,35 @@ sub t_Client()
     ck_Eq("503 on refresh: tokens kept", c.session.refresh, "R1")
 
     ' 426 on refresh: this app is below the home's floor
-    tr = ck_FakeTransport([{status: 401, body: ""}, {status: 426, body: "{}"}])
+    tr = ck_FakeTransport([{status: 401, body: ""}, {status: 426, body: "{""code"":""client_too_old""}"}])
     c = ApiClientNew(t_Session(), tr)
     c.Request("GET", "/api/home", invalid)
     ck_Eq("426 on refresh", c.tooOld, true)
+    ck_Eq("426 client_too_old is not https_required", c.httpsRequired, false)
+
+    ' 426 https_required (story 35.17 EC5): the home refuses plain HTTP, the app is not too old
+    refused = "{""status"":426,""code"":""https_required"",""title"":""Update this app""}"
+    tr = ck_FakeTransport([{status: 401, body: ""}, {status: 426, body: refused}])
+    c = ApiClientNew(t_Session(), tr)
+    c.Request("GET", "/api/home", invalid)
+    ck_Eq("https_required on refresh", c.httpsRequired, true)
+    ck_Eq("https_required on refresh is not too old", c.tooOld, false)
+    tr = ck_FakeTransport([{status: 426, body: refused}])
+    c = ApiClientNew(t_Session(), tr)
+    r = c.Request("GET", "/api/home", invalid)
+    ck_Eq("https_required on a call", c.httpsRequired, true)
+    ck_Eq("https_required on a call: no refresh", tr.sent.Count(), 1)
+    ck_Eq("https_required on a call: signed in", c.signedOut, false)
+    ck_Eq("NetHttpsRequired: another 426", NetHttpsRequired(426, {code: "client_too_old"}), false)
+    ck_Eq("NetHttpsRequired: no body", NetHttpsRequired(426, invalid), false)
+    ck_Eq("NetHttpsRequired: no code", NetHttpsRequired(426, {}), false)
+    ck_Eq("NetHttpsRequired: another status", NetHttpsRequired(400, {code: "https_required"}), false)
+
+    ' a home reached at a plain http address (no Maktaba Cloud name): link it (story 35.17 EC5)
+    ck_Eq("plain http: link_cloud", NetReachVerdict("ok", "http://10.0.0.2:8088"), "link_cloud")
+    ck_Eq("https name: ok", NetReachVerdict("ok", "https://10-0-0-2.h1.direct.example"), "ok")
+    ck_Eq("plain http, home too old: update_home first", NetReachVerdict("update_home", "http://10.0.0.2:8088"), "update_home")
+    ck_Eq("plain http, app too old: update_app first", NetReachVerdict("update_app", "http://10.0.0.2:8088"), "update_app")
 
     ' no refresh token: a 401 signs out at once
     s = t_Session()
