@@ -51,12 +51,48 @@
     ],
     "sha256": "d4bf614055196bbb37d509d41f751aa808065768cfecaad25b74ae5bec75bb6c"
   },
+  "remote/images/ar/phone-1.jpg": {
+    "from": [
+      "apps/android/remote/src/test/screenshots/demo/android-remote-queue-ar.png"
+    ],
+    "sha256": "b990c3905d221eacaa0a7e46f00494b1d7f7f80ed1d91acff7828d9fdce68e87"
+  },
+  "remote/images/ar/phone-2.jpg": {
+    "from": [
+      "apps/android/remote/src/test/screenshots/demo/android-remote-attention-ar.png"
+    ],
+    "sha256": "ef949b1561142493bfeba410c6fda62cb7144d370e596f1defc05bdcf77643ae"
+  },
+  "remote/images/ar/phone-3.jpg": {
+    "from": [
+      "apps/android/remote/src/test/screenshots/demo/android-remote-machines-ar.png"
+    ],
+    "sha256": "a89b894b49ad93bbbefaedea793420b0e176108c27c257b66d732f3edd3ad140"
+  },
   "remote/images/en-US/feature.png": {
     "from": [
       "apps/play-store/graphics.html",
       "apps/play-store/art.png"
     ],
     "sha256": "d4bf614055196bbb37d509d41f751aa808065768cfecaad25b74ae5bec75bb6c"
+  },
+  "remote/images/en-US/phone-1.jpg": {
+    "from": [
+      "apps/android/remote/src/test/screenshots/demo/android-remote-queue-en.png"
+    ],
+    "sha256": "ff1731a2956dbba689ac4f076cf0d093600ddfc0eefc68e6e1744304b87634f5"
+  },
+  "remote/images/en-US/phone-2.jpg": {
+    "from": [
+      "apps/android/remote/src/test/screenshots/demo/android-remote-attention-en.png"
+    ],
+    "sha256": "369dd5f868e47c82701b64f4fd3daef9ae0b01334f9f97480297df2f8440c492"
+  },
+  "remote/images/en-US/phone-3.jpg": {
+    "from": [
+      "apps/android/remote/src/test/screenshots/demo/android-remote-machines-en.png"
+    ],
+    "sha256": "e5c62a30f5770273c421bd6dbfda0be8bf2e6c191ec87a5063f0200194da3c84"
   },
   "remote/images/icon.png": {
     "from": [

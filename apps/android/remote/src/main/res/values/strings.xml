@@ -474,7 +474,7 @@
         <item quantity="one">Backlog %1$d job waiting</item>
         <item quantity="other">Backlog %1$d jobs waiting</item>
     </plurals>
-    <string name="health_oldest"> (oldest %1$s)</string>
+    <string name="health_oldest">\u0020(oldest %1$s)</string>
     <string name="health_nas" tools:ignore="PluralsCandidate">NAS reads %1$d of %2$d slots busy</string>
     <string name="health_nas_timeouts">%1$d NAS timeouts in 10 min</string>
     <string name="running_now">Running now</string>
