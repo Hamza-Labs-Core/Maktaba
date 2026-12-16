@@ -295,7 +295,7 @@ func (c *Client) session(ctx context.Context) error {
 		}
 	}()
 	safego.Go(c.log(), "link_renew_cert", s.renewWhenDue)
-	safego.Go(c.log(), "link_keep_web_cert", func() { s.keepWebCert(hello.WebHTTPS) })
+	safego.Go(c.log(), "link_keep_web_cert", func() { s.keepWebCert(hello) })
 	err = s.readLoop()
 	cancel()
 	s.out.close()
@@ -823,14 +823,16 @@ func (s *csess) renewWhenDue() {
 	}
 }
 
-// keepWebCert keeps the machine's web certificate for browser HTTPS while the home says
-// so (cert.web), and removes it when it does not (the supervisor then closes 8443).
-func (s *csess) keepWebCert(on bool) {
-	if !on {
-		_ = s.cl.Files.SaveWeb(nil, nil)
-		return
+// keepWebCert keeps the machine's web certificate (cert.web): its web port speaks TLS with
+// it (story 35.17), and 8443 serves with it too while the home's rule says so. It asks
+// again when the certificate is missing, near its end, or does not cover the address the
+// home sees this machine at (AC2: the machine's address moved). It also keeps the web
+// port's policy (whether 8443 is on) where the supervisor reads it.
+func (s *csess) keepWebCert(hello Hello) {
+	if err := s.cl.Files.SaveWebPolicy(WebPolicy{HTTPS8443: hello.WebHTTPS}); err != nil {
+		s.cl.log().Warn("node: the web port's policy could not be kept", "err", err, "event", "node_web_policy_failed")
 	}
-	if !s.cl.Files.webDue(s.cl.now()) {
+	if !s.cl.Files.webDue(s.cl.now()) && s.cl.Files.webCovers(hello.Addr) {
 		return
 	}
 	keyPEM, csrPEM, err := NewKeyAndCSR(s.cl.NodeID)
@@ -852,7 +854,7 @@ func (s *csess) keepWebCert(on bool) {
 		s.cl.log().Warn("node: the web certificate could not be kept", "err", err, "event", "node_web_cert_failed")
 		return
 	}
-	s.cl.log().Info("node: web certificate for HTTPS on 8443 received", "event", "node_web_cert")
+	s.cl.log().Info("node: web certificate for HTTPS received", "event", "node_web_cert")
 }
 
 // Renew asks the home for a new certificate (cert.renew) with a new key and saves it;

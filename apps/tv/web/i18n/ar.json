@@ -45,5 +45,8 @@
   "compat.updateApp.tizen": "على تلفاز Samsung هذا، افتح التطبيقات، وابحث عن مكتبة واختر «تحديث».",
   "compat.updateApp.webos": "على تلفاز LG هذا، افتح متجر محتوى LG، وابحث عن مكتبة واختر «تحديث».",
   "compat.updateApp.browser": "حدِّث مكتبة من متجر تطبيقات تلفازك، ثم افتحه مرة أخرى.",
+  "compat.linkCloud.title": "اربط هذا الجهاز الرئيسي بـ Maktaba Cloud",
+  "compat.linkCloud.why": "لمشاهدة %1$s على هذا التلفاز، اربطه بـ Maktaba Cloud من إعدادات الجهاز الرئيسي.",
+  "compat.linkCloud.how": "أو شغّله هنا عبر AirPlay من مكتبة على هاتفك، إن كان هذا التلفاز يدعم AirPlay.",
   "tizen.error.playback": "تعذّر على التلفاز تشغيل هذا. جارٍ تجربة نسخة محوّلة…"
 }

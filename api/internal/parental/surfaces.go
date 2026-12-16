@@ -681,6 +681,7 @@ var DatabaseDown = []DownRoute{
 	{"/api/cluster/link/local/agent", "this machine's own processes on its cluster link, over loopback: the local token"},
 	{"/api/cluster/link/local/fetch", "as /api/cluster/link/local/agent"},
 	{"/api/cluster/ca.crt", "the cluster CA's public certificate"},
+	{"/api/cluster/ca.json", "the cluster CA's fingerprint and the home's code (public, as ca.crt)"},
 	{"/api/cluster/delegate/introspect", "a node's question to the home about a sign-in: the handler refuses any request without a verified node signature"},
 	{"/api/cluster/delegate/signout", "as /api/cluster/delegate/introspect"},
 	{"/api/cluster/sso/start", "the removed cluster sign-in: 404 for everyone"},

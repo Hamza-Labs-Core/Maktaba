@@ -21,7 +21,7 @@
     "phase": 17,
     "plan": 373,
     "review": 15,
-    "story": 772
+    "story": 774
   },
   "parts": [
     "wiki-epics-01-09.json",
@@ -2089,6 +2089,7 @@
         "story-35.14",
         "story-35.15",
         "story-35.16",
+        "story-35.17",
         "plan-35.01-release-manifest-verification",
         "plan-35.02-layout-launcher",
         "plan-35.03-policy-discovery-scheduling",
@@ -2110,7 +2111,7 @@
         "readme": "specs/epics/35-cluster-full-nodes-and-updates/README.md"
       },
       "metadata": {
-        "story_count": 16,
+        "story_count": 17,
         "plan_count": 16,
         "mockup_count": 0
       }
@@ -2999,13 +3000,14 @@
         "story-58.15",
         "story-58.16",
         "story-58.17",
-        "story-58.18"
+        "story-58.18",
+        "story-58.19"
       ],
       "files": {
         "readme": "specs/epics/58-smart-tv-platforms/README.md"
       },
       "metadata": {
-        "story_count": 18,
+        "story_count": 19,
         "plan_count": 0,
         "mockup_count": 0
       }
@@ -6837,6 +6839,7 @@
         "story-25.25",
         "story-34.4",
         "story-35.10",
+        "story-35.17",
         "story-50.1",
         "story-50.3",
         "story-50.16",
@@ -9284,6 +9287,7 @@
         "story-16.2",
         "story-25.27",
         "story-31.3",
+        "story-35.17",
         "story-42.2",
         "story-42.5",
         "story-42.7",
@@ -11895,6 +11899,7 @@
         "get"
       ],
       "related": [
+        "story-35.17",
         "story-42.2",
         "story-42.5",
         "story-42.10",

@@ -200,7 +200,8 @@ func RequireAuth(next http.Handler) http.Handler {
 //   - /api/cluster/link and /api/cluster/link/stream (Epic 35 story 35.16) — a
 //     machine's mutual-TLS link: the handler requires the machine's current
 //     certificate from the home's cluster CA (and a single-use ticket for a
-//     stream); /api/cluster/ca.crt is the CA's public certificate.
+//     stream); /api/cluster/ca.crt is the CA's public certificate, and
+//     /api/cluster/ca.json (story 35.17) its fingerprint and the home's code.
 //   - /api/cluster/link/pull (35.16) — the home's front door on loopback; the
 //     handler refuses any request without this machine's local token.
 //   - /api/cluster/link/local/* (35.16) — a full node's own processes on
@@ -254,9 +255,12 @@ func DefaultPublicAllowlist() map[string]struct{} {
 		// Epic 35 story 35.16 — the cluster link: mutual TLS + tickets, the CA's
 		// public certificate, the front door's loopback pulls (local token), a
 		// node's loopback routes for its own processes.
-		"/api/cluster/link":         {},
-		"/api/cluster/link/stream":  {},
-		"/api/cluster/ca.crt":       {},
+		"/api/cluster/link":        {},
+		"/api/cluster/link/stream": {},
+		"/api/cluster/ca.crt":      {},
+		// story 35.17: the CA's fingerprint and the home's code, which an app's person
+		// compares before the app pins the CA
+		"/api/cluster/ca.json":      {},
 		"/api/cluster/link/pull":    {},
 		"/api/cluster/link/local/*": {},
 		// Epic 57 story 57.10 — the streaming service's parental question about a

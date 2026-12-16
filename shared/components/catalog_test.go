@@ -381,3 +381,20 @@ func mustRead(t *testing.T, name string) []byte {
 	}
 	return b
 }
+
+// story 35.17: the home's web certificate is kept by a loop no bundle can leave out, so
+// the apps reach a home over HTTPS with or without its cluster component
+func TestTheWebCertificateLoopIsAlwaysOn(t *testing.T) {
+	comp, ok := Default().ByLoop("api", "home_web_cert")
+	if !ok {
+		t.Fatal("api:home_web_cert is not in the catalog")
+	}
+	if comp.ID != "core.api" || comp.Switchable {
+		t.Fatalf("api:home_web_cert belongs to %s (switchable %v), want core.api", comp.ID, comp.Switchable)
+	}
+	for _, b := range Bundles {
+		if !slices.Contains(comp.Bundles, b) {
+			t.Fatalf("api:home_web_cert is not in bundle %s", b)
+		}
+	}
+}

@@ -32,6 +32,8 @@ const (
 	PathLink   = "/api/cluster/link"
 	PathStream = "/api/cluster/link/stream"
 	PathCACert = "/api/cluster/ca.crt"
+	// PathCAJSON is the CA's fingerprint and code (story 35.17 AC3), public like ca.crt.
+	PathCAJSON = "/api/cluster/ca.json"
 	// PathPull is the home's loopback route its front door reads a machine's channel from
 	// (tv_pull, relay_pull over that machine's link).
 	PathPull = "/api/cluster/link/pull"
@@ -82,8 +84,9 @@ type Settings struct {
 	Mode        string        `json:"mode"`
 	MaxStreams  int           `json:"max_streams"`
 	StreamGrace time.Duration `json:"-"`
-	// WebHTTPS: every machine serves its pages on 8443 too (AC15): a machine asks for
-	// its web certificate (cert.web) while it is on.
+	// WebHTTPS: every machine serves its pages on 8443 too (AC15). Every machine keeps
+	// its web certificate (cert.web) whatever it says: its web port speaks TLS with it
+	// (story 35.17).
 	WebHTTPS bool `json:"web_https"`
 }
 
@@ -244,6 +247,25 @@ func (s *Server) ServeCACert(w http.ResponseWriter, _ *http.Request) {
 	_, _ = w.Write(s.CA.CertPEM)
 }
 
+// CAInfo is GET /api/cluster/ca.json (story 35.17 AC3).
+type CAInfo struct {
+	SHA256 string `json:"sha256"`
+	Code   string `json:"code"`
+	URL    string `json:"url"`
+}
+
+// ServeCAJSON is GET /api/cluster/ca.json (public): the CA's SHA-256 and the home's code,
+// which Settings shows and an app's person compares.
+func (s *Server) ServeCAJSON(w http.ResponseWriter, _ *http.Request) {
+	if s.CA == nil {
+		refuse(w, http.StatusNotFound, "no_ca", "this home has no cluster CA")
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	_ = json.NewEncoder(w).Encode(CAInfo{SHA256: s.CA.SHA256, Code: s.CA.Code(), URL: PathCACert})
+}
+
 // ---------- the control channel ----------
 
 // ctrl is one machine's control session on the home.
@@ -289,12 +311,23 @@ func (c *ctrl) event(v any) error {
 
 // Hello is the first (text) message of a control session.
 type Hello struct {
-	T          string    `json:"t"`
-	Session    string    `json:"session"`
-	Mode       string    `json:"mode"`
-	MaxStreams int       `json:"max_streams"`
-	WebHTTPS   bool      `json:"web_https,omitempty"`
-	At         time.Time `json:"at"`
+	T          string `json:"t"`
+	Session    string `json:"session"`
+	Mode       string `json:"mode"`
+	MaxStreams int    `json:"max_streams"`
+	WebHTTPS   bool   `json:"web_https,omitempty"`
+	// Addr is the address the home sees the machine at, which its web certificate must
+	// cover (story 35.17 AC2; "" from an older home).
+	Addr string    `json:"addr,omitempty"`
+	At   time.Time `json:"at"`
+}
+
+// remoteHost is a request's remote address without its port.
+func remoteHost(remote string) string {
+	if h, _, err := net.SplitHostPort(remote); err == nil {
+		return h
+	}
+	return remote
 }
 
 // ServeLink is GET /api/cluster/link: a machine's control channel.
@@ -324,7 +357,7 @@ func (s *Server) ServeLink(w http.ResponseWriter, r *http.Request) {
 	sess := &ctrl{id: newID(), node: node, serial: serial, remote: r.RemoteAddr, srv: s, conn: c, out: newSender(),
 		ctx: ctx, cancel: cancel, reqs: map[uint32]*inflight{}}
 	hello, _ := json.Marshal(Hello{T: "hello", Session: sess.id, Mode: st.Mode, MaxStreams: st.MaxStreams,
-		WebHTTPS: st.WebHTTPS, At: s.now().UTC()})
+		WebHTTPS: st.WebHTTPS, Addr: remoteHost(r.RemoteAddr), At: s.now().UTC()})
 	wctx, wcancel := context.WithTimeout(r.Context(), writeTimeout)
 	err = c.Write(wctx, websocket.MessageText, hello)
 	wcancel()
@@ -501,11 +534,7 @@ func (c *ctrl) onEvent(b []byte) {
 				_ = c.event(CertIssued{T: "cert.refused", ID: cr.ID, Reason: "no web certificates"})
 				return
 			}
-			host, _, err := net.SplitHostPort(c.remote)
-			if err != nil {
-				host = c.remote
-			}
-			cert, err := c.srv.WebCert(c.ctx, c.node, host, cr.CSR)
+			cert, err := c.srv.WebCert(c.ctx, c.node, remoteHost(c.remote), cr.CSR)
 			if err != nil {
 				_ = c.event(CertIssued{T: "cert.refused", ID: cr.ID, Reason: err.Error()})
 				return

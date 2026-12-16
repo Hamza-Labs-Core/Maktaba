@@ -116,7 +116,10 @@ loops      = ["api:process_recorder", "api:license_refresher", "api:license_relo
               "api:parental_activity",
               # keyword search's BM25 indexes (stories 49.5, 49.6): built after the start, with
               # no time limit, and looked at again every hour
-              "api:search_index"]
+              "api:search_index",
+              # the home's web certificate from its cluster CA (story 35.17): the apps reach
+              # every home over HTTPS, with or without the cluster component
+              "api:home_web_cert"]
 settings   = ["rules.storage", "rules.system_health", "rules.search"]
 platforms  = ["darwin-arm64", "windows-amd64", "linux-amd64", "linux-arm64"]
 bundles    = ["full", "core", "worker"]

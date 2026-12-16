@@ -28,6 +28,8 @@
     "compat.updateHome.title": "This home needs an update",
     "compat.updateApp.title": "Update this app",
     "compat.updateApp.roku": "Roku updates channels by itself. Restart the Roku to get the update now.",
+    "compat.linkCloud.title": "Link this home to Maktaba Cloud",
+    "compat.linkCloud.how": "Or play it here with AirPlay from Maktaba on your phone, if this TV supports AirPlay.",
     "roku.notAvailable": "That video isn't available.",
     "roku.exitConfirm": "Leave Maktaba?",
     "roku.options": "Press * for more",
@@ -171,6 +173,11 @@
     },
     "compat.updateApp.why": {
       "text": "%1$s no longer works with this version of the app.",
+      "widthChars": 60,
+      "lines": 2
+    },
+    "compat.linkCloud.why": {
+      "text": "To watch %1$s on this TV, link it to Maktaba Cloud in the home's Settings.",
       "widthChars": 60,
       "lines": 2
     },

@@ -9,6 +9,7 @@ const link: ClusterLink = {
   auto_require: true,
   ca_sha256: "ab12cd34",
   ca_url: "/api/cluster/ca.crt",
+  ca_code: "22HB-YLOG-GPXP-PURU",
   web_https: false,
   ready: 1,
   machines: 2,
@@ -36,6 +37,7 @@ describe("LinkCard", () => {
     expect(screen.getByText(/1 of 2 machines/)).toBeInTheDocument();
     expect(screen.getByText("studio")).toBeInTheDocument();
     expect(screen.getByText("AB:12:CD:34")).toBeInTheDocument();
+    expect(screen.getByText("22HB-YLOG-GPXP-PURU")).toBeInTheDocument();
     expect(screen.getByRole("link")).toHaveAttribute("href", "/api/cluster/ca.crt");
   });
 

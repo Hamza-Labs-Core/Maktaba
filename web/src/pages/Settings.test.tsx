@@ -519,9 +519,17 @@ describe("Settings account (test-cases/settings-account.md)", () => {
 
   it("SAC-13: a deep link to each sub-route renders that tab and only its calls", async () => {
     const cases: [string, () => Promise<unknown>, string[]][] = [
-      // an admin's Account tab reads the home's name
-      ["/settings", () => screen.findByText(/Signed in as/), ["/api/auth/me"]],
-      ["/settings/", () => screen.findByText(/Signed in as/), ["/api/auth/me"]],
+      // an admin's Account tab reads the home's name, and the home's code (story 35.17)
+      [
+        "/settings",
+        () => screen.findByText(/Signed in as/),
+        ["/api/auth/me", "/api/cluster/ca.json"],
+      ],
+      [
+        "/settings/",
+        () => screen.findByText(/Signed in as/),
+        ["/api/auth/me", "/api/cluster/ca.json"],
+      ],
       ["/settings/sessions", () => screen.findByRole("link", { name: "Manage sessions" }), []],
       ["/settings/appearance", () => screen.findByRole("radiogroup", { name: "Theme" }), []],
       [

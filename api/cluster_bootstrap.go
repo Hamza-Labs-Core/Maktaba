@@ -132,6 +132,7 @@ func mountCluster(r chi.Router, db *sql.DB, dsn, publicAddr string, store secret
 			h.JoinTLS, h.Link = hl.JoinTLS, hl.info
 			hl.mount(r)
 			loops.Declare("home_link", runner.Bound(ctx, runner.Func(hl.run)))
+			loops.Declare("home_web_cert", runner.Bound(ctx, runner.Func(hl.runWebCert)))
 		}
 	}
 	hub := mountClusterHub(r, h, db, driver, store, keys, certs, logger)

@@ -298,7 +298,7 @@ The styling is dark Ink & Brass (Epic 48's tokens), with a 1.08 focus scale and 
 | 1. Groundwork | 58.01 compat, 58.02 playback, 58.03 cloud code, 58.04 review home, 58.15 catalog check, 58.16 jobs and logs | yes, all four home/cloud stories in parallel |
 | 2. Fire TV and Cast | 58.05 Fire TV; 58.07 receiver, then 58.06 senders | Fire TV beside Cast |
 | 3. Samsung and LG | 58.08 `/tv/`, 58.09 launcher, then 58.10 Tizen and 58.11 webOS | 58.10 and 58.11 in parallel; LG submits first (no partner contract, worldwide) |
-| 4. Roku | 58.15 Roku shaping, 58.12 channel, 58.13 player and certification | 58.15's shaping first |
+| 4. Roku | 58.15 Roku shaping, 58.12 channel, 58.13 player and certification; 58.19 pinning the home's CA, later | 58.15's shaping first |
 | 5. Parental and roles | 58.14, 58.17 (each route's role rows land with its story; the rehearsal last) | — |
 | 6. Vega | 58.18, when its start condition is met (§12 Q8); waiting, not started | — |
 
@@ -324,6 +324,7 @@ The styling is dark Ink & Brass (Epic 48's tokens), with a 1.08 focus scale and 
 | 58.16 | [CI for each TV: emulators where they exist, real-device checklists where they don't, logs kept](story-58-16-ci-per-platform.md) | CI |
 | 58.17 | [OpenAPI, role tests and the new-clients rehearsal](story-58-17-openapi-roles-rehearsal.md) | API, cloud, CI |
 | 58.18 | [Amazon Vega OS: a React Native app, built when Vega devices are a real share](story-58-18-vega-os.md) | Vega; **waiting** on its start condition (§12 Q8), not started |
+| 58.19 | [Roku: reaching an unlinked home by pinning its CA](story-58-19-roku-pins-home-ca.md) | Roku; stub, not started (Epic 35 story 35.17 EC5) |
 
 ## 9. Test and rehearsal plan
 

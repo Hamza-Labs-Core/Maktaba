@@ -45,5 +45,8 @@
   "compat.updateApp.tizen": "On this Samsung TV, open Apps, find Maktaba and choose Update.",
   "compat.updateApp.webos": "On this LG TV, open the LG Content Store, find Maktaba and choose Update.",
   "compat.updateApp.browser": "Update Maktaba from your TV's app store, then open it again.",
+  "compat.linkCloud.title": "Link this home to Maktaba Cloud",
+  "compat.linkCloud.why": "To watch %1$s on this TV, link it to Maktaba Cloud in the home's Settings.",
+  "compat.linkCloud.how": "Or play it here with AirPlay from Maktaba on your phone, if this TV supports AirPlay.",
   "tizen.error.playback": "The TV couldn't play this. Trying a converted version…"
 }

@@ -3,7 +3,7 @@
   "generated_for": "Maktaba",
   "totals": {
     "epics": 62,
-    "stories": 772,
+    "stories": 774,
     "plans": 373,
     "diagrams": 14,
     "mockups": 63
@@ -4570,6 +4570,15 @@
       ]
     },
     {
+      "id": "35.17",
+      "epic": 35,
+      "num": "17",
+      "slug": "https-to-the-home",
+      "title": "HTTPS إلى الجهاز الرئيسي: كل تطبيق يثبّت سلطة الشهادات الخاصة بالجهاز الرئيسي",
+      "story_file": "specs/epics/35-cluster-full-nodes-and-updates/story-35-17-https-to-the-home.md",
+      "plan_files": []
+    },
+    {
       "id": "36.01",
       "epic": 36,
       "num": "01",
@@ -7681,6 +7690,15 @@
       "slug": "vega-os",
       "title": "أمازون فيغا أو إس: تطبيق React Native، يُبنى حين تصبح أجهزة فيغا حصة حقيقية",
       "story_file": "specs/epics/58-smart-tv-platforms/story-58-18-vega-os.md",
+      "plan_files": []
+    },
+    {
+      "id": "58.19",
+      "epic": 58,
+      "num": "19",
+      "slug": "roku-pins-home-ca",
+      "title": "Roku: الوصول إلى جهاز رئيسي غير مرتبط بتثبيت سلطة شهاداته",
+      "story_file": "specs/epics/58-smart-tv-platforms/story-58-19-roku-pins-home-ca.md",
       "plan_files": []
     },
     {

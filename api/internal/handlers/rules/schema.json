@@ -5732,8 +5732,8 @@
      "name": "tls_web_https",
      "kind": "bool",
      "group": "Cluster link",
-     "label": "HTTPS on port 8443",
-     "help": "Every machine also serves its web pages on port 8443 over HTTPS, with a certificate from this home's cluster CA. Install the CA (Machines page) on a device to open them without a warning.",
+     "label": "HTTPS on port 8443 too",
+     "help": "Every machine's web port already speaks HTTPS with a certificate from this home's cluster CA. On: the same pages on port 8443 as well, for addresses saved with it. Install the CA (Machines page) on a device to open them without a warning.",
      "default": false
     }
    ]

@@ -1,6 +1,7 @@
 package link
 
 import (
+	"bytes"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -9,6 +10,7 @@ import (
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/hex"
+	"encoding/json"
 	"encoding/pem"
 	"errors"
 	"fmt"
@@ -28,12 +30,50 @@ const (
 	NodeCAFile   = "cluster-ca.crt"
 )
 
-// WebCertFile and WebKeyFile are the machine's certificate for browser HTTPS on 8443
-// (AC15), kept while the home's rule says so (the supervisor serves 8443 while they are).
+// WebCertFile and WebKeyFile are the machine's web certificate: its web port speaks TLS
+// with it (story 35.17), and 8443 too while the home's rule says so (AC15).
+// WebPolicyFile is the web port's policy (WebPolicy) beside them. The supervisor reads all
+// three (cmd/maktaba-server serve_https.go keeps the same names).
 const (
-	WebCertFile = "cluster-web.crt"
-	WebKeyFile  = "cluster-web.key"
+	WebCertFile   = "cluster-web.crt"
+	WebKeyFile    = "cluster-web.key"
+	WebPolicyFile = "cluster-web.json"
 )
+
+// WebPolicy is what the supervisor's web port does beside TLS (story 35.17).
+type WebPolicy struct {
+	// HTTPS8443: the pages on 8443 too (cluster.tls_web_https, AC15).
+	HTTPS8443 bool `json:"https_8443"`
+}
+
+// SaveWebPolicy keeps the web port's policy (unchanged files are left alone).
+func (f CertFiles) SaveWebPolicy(p WebPolicy) error {
+	b, err := json.Marshal(p)
+	if err != nil {
+		return err
+	}
+	if cur, err := os.ReadFile(f.path(WebPolicyFile)); err == nil && bytes.Equal(cur, b) {
+		return nil
+	}
+	tmp := f.path(WebPolicyFile) + ".tmp"
+	if err := os.WriteFile(tmp, b, 0o600); err != nil {
+		return err
+	}
+	return os.Rename(tmp, f.path(WebPolicyFile))
+}
+
+// webCovers reports whether the web certificate is valid for addr ("" : nothing to check).
+func (f CertFiles) webCovers(addr string) bool {
+	if addr == "" {
+		return true
+	}
+	pair, err := tls.LoadX509KeyPair(f.path(WebCertFile), f.path(WebKeyFile))
+	if err != nil {
+		return false
+	}
+	leaf, err := x509.ParseCertificate(pair.Certificate[0])
+	return err == nil && leaf.VerifyHostname(addr) == nil
+}
 
 // SaveWeb keeps a web certificate with its key, or (nil) removes them.
 func (f CertFiles) SaveWeb(certPEM, keyPEM []byte) error {

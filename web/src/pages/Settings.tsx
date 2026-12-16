@@ -33,6 +33,7 @@ import { PluginsSection } from "./Settings/PluginsSection";
 import { AppUpdateSettings } from "./Settings/AppUpdateSettings";
 import { AboutPanel } from "./Settings/AboutPanel";
 import { HomeNameSettings } from "./Settings/HomeNameSettings";
+import { HomeCodeSection } from "./Settings/HomeCodeSection";
 import { ExperimentsSection } from "./Settings/ExperimentsSection";
 import { ServerUsageData } from "./Settings/ServerUsageData";
 import { ReportsToMaktaba } from "./Settings/ReportsToMaktaba";
@@ -118,7 +119,7 @@ export function Settings() {
 
 // Account and Privacy are the viewer's panels (Profile/Preferences, which the player
 // shows too) with the admins' parts added here: the home's name, the server's usage
-// data. The API refuses non-admins on both whatever the page shows.
+// data. Everyone sees the home's code (story 35.17), which the apps ask them to compare. The API refuses non-admins on both whatever the page shows.
 function AccountTab() {
   const { user } = useAuth();
   return (
@@ -129,6 +130,8 @@ function AccountTab() {
           <HomeNameSettings />
         </>
       )}
+      <hr />
+      <HomeCodeSection />
     </AccountPanel>
   );
 }

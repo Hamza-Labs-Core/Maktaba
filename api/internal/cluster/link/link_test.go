@@ -5,11 +5,13 @@ import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net"
 	"net/http"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
@@ -55,6 +57,24 @@ func TestTLSSnifferServesBothOnOnePort(t *testing.T) {
 	resp.Body.Close()
 	if !bytes.Equal(b, h.ca.CertPEM) || bytes.Contains(b, []byte("PRIVATE KEY")) {
 		t.Fatalf("ca.crt: %q", b)
+	}
+}
+
+// GET /api/cluster/ca.json (public) gives the CA's SHA-256 and the home's code, the code
+// of the very certificate ca.crt serves (story 35.17 AC3).
+func TestCAJSONIsPublic(t *testing.T) {
+	h := newHarness(t, nil)
+	resp, err := http.Get(h.home + PathCAJSON)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	var got CAInfo
+	if resp.StatusCode != http.StatusOK || json.NewDecoder(resp.Body).Decode(&got) != nil {
+		t.Fatalf("ca.json answered %d", resp.StatusCode)
+	}
+	if got.SHA256 != h.ca.SHA256 || got.Code != ca.Code(h.ca.Cert.Raw) || got.URL != PathCACert {
+		t.Fatalf("ca.json = %+v", got)
 	}
 }
 
@@ -472,11 +492,12 @@ func TestAShortBodyIsUnexpectedEOF(t *testing.T) {
 	}
 }
 
-// With browser HTTPS on, a machine asks for its web certificate on the control channel
-// and keeps it (its supervisor serves 8443 with it); off, it removes it (AC15).
-func TestWebCertificateWhileHTTPSIsOn(t *testing.T) {
+// A machine always asks for its web certificate on the control channel and keeps it (its
+// web port speaks TLS with it, story 35.17 AC2), with the web port's policy beside it,
+// whatever the 8443 rule says (AC15 only adds 8443).
+func TestWebCertKeptWithoutTheRule(t *testing.T) {
 	h := newHarness(t, nil)
-	h.srv.Settings = func() Settings { return Settings{WebHTTPS: true} }
+	h.srv.Settings = func() Settings { return Settings{WebHTTPS: false} }
 	var asked string
 	h.srv.WebCert = func(ctx context.Context, node, remote, csr string) (string, error) {
 		asked = remote
@@ -500,4 +521,55 @@ func TestWebCertificateWhileHTTPSIsOn(t *testing.T) {
 	if _, err := leaf.Verify(x509.VerifyOptions{Roots: h.ca.Pool(), DNSName: "studio.local"}); err != nil {
 		t.Fatal(err)
 	}
+	var pol WebPolicy
+	h.waitFor(func() bool {
+		b, err := os.ReadFile(filepath.Join(h.dir, WebPolicyFile))
+		return err == nil && json.Unmarshal(b, &pol) == nil
+	}, "the web port's policy")
+	if pol.HTTPS8443 {
+		t.Fatal("8443 on while the rule is off")
+	}
+}
+
+// A machine whose web certificate does not cover the address the home sees it at (its
+// address moved) asks for a new one, though the old one is far from its end (AC2).
+func TestNodeAsksAgainWhenItsAddressMoved(t *testing.T) {
+	h := newHarness(t, nil)
+	keyPEM, csrPEM, err := NewKeyAndCSR("old")
+	if err != nil {
+		t.Fatal(err)
+	}
+	old, err := h.ca.SignWeb(context.Background(), csrPEM, "old", []string{"10.9.9.9"}, 90)
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := CertFiles{Dir: h.dir}
+	if err := files.SaveWeb(old.PEM, keyPEM); err != nil {
+		t.Fatal(err)
+	}
+	if files.webDue(time.Now()) || files.webCovers("127.0.0.1") || !files.webCovers("10.9.9.9") {
+		t.Fatal("the starting certificate is not what the test needs")
+	}
+	asked := make(chan string, 1)
+	h.srv.WebCert = func(ctx context.Context, node, remote, csr string) (string, error) {
+		is, err := h.ca.SignWeb(ctx, []byte(csr), node, []string{remote}, 90)
+		if err != nil {
+			return "", err
+		}
+		select {
+		case asked <- remote:
+		default:
+		}
+		return string(is.PEM), nil
+	}
+	h.connect(nil)
+	select {
+	case got := <-asked:
+		if got != "127.0.0.1" {
+			t.Fatalf("asked for %q", got)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the machine kept a certificate for an address it left")
+	}
+	h.waitFor(func() bool { return files.webCovers("127.0.0.1") }, "the new web certificate")
 }

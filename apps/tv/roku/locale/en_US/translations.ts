@@ -108,6 +108,14 @@
         <translation>Roku updates channels by itself. Restart the Roku to get the update now.</translation>
     </message>
     <message>
+        <source>compat.linkCloud.title</source>
+        <translation>Link this home to Maktaba Cloud</translation>
+    </message>
+    <message>
+        <source>compat.linkCloud.how</source>
+        <translation>Or play it here with AirPlay from Maktaba on your phone, if this TV supports AirPlay.</translation>
+    </message>
+    <message>
         <source>roku.notAvailable</source>
         <translation>That video isn't available.</translation>
     </message>
