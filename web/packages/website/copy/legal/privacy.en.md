@@ -1,8 +1,8 @@
 ---
 title: Privacy
 description: What Maktaba's website, apps and cloud do with your information, in plain words: no cookies, no analytics, and your library stays in your home.
-updated: 2026-11-25
-apps-source: sha256:6d98c3e79a72a048ec8242de8c65017e7e693f8a8ec901b1ee9590b5e68298c3
+updated: 2026-12-16
+apps-source: sha256:6ebcdba4ac028f34effa5c713b5818a075eea1f4584538cb9e886ecce9942082
 ---
 
 Maktaba runs in your home, and your films, series and recordings stay there. This website sets no cookies and counts no visitors. The apps send nothing to us unless you use Maktaba Cloud or choose to send us a problem report. The cloud's statistics are only anonymous totals, deleted after 90 days. A Maktaba Cloud account, if you make one, holds what it needs to work, and its emails go through Resend, a company in the United States.
@@ -29,6 +29,7 @@ What Maktaba's apps send, and to whom:
 - **Problem reports to Maktaba.** A problem report reaches us, through your home, only when both of these are true:
   - your home's admin turned on **Let people send problem reports to Maktaba** (it is off until they do);
   - you ticked **Also send to Maktaba** on the form (it is unticked until you do).
+- **To your TV, when you cast.** A Cast or AirPlay receiver you choose gets the stream of what you play, and nothing else. It is never given your home's local address: a Cast receiver reaches your home by its public secure name, with a permission that lets it play and nothing more, for at most 6 hours; an AirPlay receiver at home plays from the app on your device, which fetches the stream from your home over its secure connection.
 - **To anyone else.** Nothing. No analytics or crash-reporting service is built into the apps.
 
 When a problem report does come to us: before it leaves your home, names, titles, file names, folders and network addresses are removed, and you appear only as `user-1`. We see which home sent it, so we can answer, never who you are. We keep it for 90 days, and your home's admin can delete every report of the home at any time, with **Delete what Maktaba has**.

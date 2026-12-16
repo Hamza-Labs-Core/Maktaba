@@ -941,7 +941,9 @@ final class Playback {
         observe(item, of: p)
         p.replaceCurrentItem(with: item)
         openedAt = .now
-        if at.isFinite, at > 0 { p.seek(to: CMTime(seconds: at, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero) }
+        if at.isFinite, at > 0 {
+            p.seek(to: CMTime(seconds: at, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero) { _ in }
+        }
         if wasPlaying { p.play() }
         Log.ui.info("playback: route change reopened at \(at, privacy: .public) s, playing \(wasPlaying, privacy: .public)")
         let to = route.rawValue
