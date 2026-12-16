@@ -45,9 +45,12 @@ what an app collects or sends changes this file in the same pull request.
   the home's own certificate (Epic 35 story 35.17), so it is never handed the home's local
   address: a Cast receiver reaches the home only by its public HTTPS names (the cloud's
   certificate), with a grant that lets it play and nothing else, for at most 6 hours; an
-  AirPlay receiver at home reads the stream from the app's own proxy on the device's local
+  AirPlay receiver at home gets the session's signed URL on the home's secure name (Epic 50
+  story 50.37: a public certificate, for the home's local address) when the device reaches the
+  home there, and otherwise reads the stream from the app's own proxy on the device's local
   address, which serves that one stream under a random path and reaches the home over the
-  pinned HTTPS connection, and away from home the session's signed URL on a public HTTPS name.
+  pinned HTTPS connection; away from home it gets the session's signed URL on a public HTTPS
+  name.
   The home itself never serves the stream over plain HTTP to another device.
 - **No third party** receives crash or diagnostic data: no analytics or crash-reporting
   service is built in. The Apple TV app uses PLCrashReporter (MIT), a library that runs on the

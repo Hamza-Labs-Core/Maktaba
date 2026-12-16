@@ -148,11 +148,11 @@ sub onTooOld()
     scene_Reset("CompatScreen", {verdict: "update_app", home: s})
 end sub
 
-' The home refused plain HTTP (story 35.17): the channel reaches a home only by its Maktaba Cloud
-' name, so the person links the home to Maktaba Cloud or casts from the phone.
+' The home refused plain HTTP (story 35.17): the channel reaches a home only by an HTTPS name, so
+' the person turns on the home's secure name (story 50.37) or casts from the phone.
 sub onHttpsRequired()
     s = m.global.session
-    scene_Reset("CompatScreen", {verdict: "link_cloud", home: s})
+    scene_Reset("CompatScreen", {verdict: "secure_name", home: s})
 end sub
 
 ' A deep link: the video is read through the home's own filtered routes; one the person

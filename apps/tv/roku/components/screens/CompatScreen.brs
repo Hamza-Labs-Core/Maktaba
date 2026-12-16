@@ -19,9 +19,11 @@ sub onParams()
     p = m.top.params
     name = ""
     if p.home <> invalid and p.home.name <> invalid then name = ui_Arg(p.home.name)
-    if p.verdict = "link_cloud" then
-        m.title.text = ui_Tr("compat.linkCloud.title")
-        m.body.text = m.i18n.Format("compat.linkCloud.why", [name]) + Chr(10) + ui_Tr("compat.linkCloud.how")
+    if p.verdict = "secure_name" or p.verdict = "router_blocks" then
+        key = "compat.secureName"
+        if p.verdict = "router_blocks" then key = "compat.routerBlocks"
+        m.title.text = ui_Tr(key + ".title")
+        m.body.text = m.i18n.Format(key + ".why", [name]) + Chr(10) + ui_Tr(key + ".how")
     else if p.verdict = "update_home" then
         m.title.text = ui_Tr("compat.updateHome.title")
         m.body.text = m.i18n.Format("compat.updateHome.viewer", [name])

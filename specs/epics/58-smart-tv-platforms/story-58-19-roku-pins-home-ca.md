@@ -7,9 +7,10 @@
 ## Why
 
 Since Epic 35 story 35.17, a home answers its API over HTTPS only, with a certificate from its
-own cluster CA. The Roku channel trusts only the system's roots, so it reaches a home only by a
-Maktaba Cloud HTTPS address (the direct name of Epic 50 story 50.15, or the relay). A home not
-linked to Maktaba Cloud shows *Link this home to Maktaba Cloud* (story 35.17 EC5).
+own cluster CA. The Roku channel trusts only the system's roots, so it reaches a home only by an
+HTTPS name with a public certificate (the secure name of Epic 50 story 50.37, the direct name of
+story 50.15, or the relay). A home with no such name shows *Turn on this home's secure name*, and
+one whose name the router refuses shows *Your router blocks this home's name* (story 35.17 EC5).
 
 Unlike Tizen and webOS web apps, a Roku channel can choose the certificates it trusts:
 `roUrlTransfer.SetCertificatesFile` and `roHttpAgent.SetCertificatesFile` take a PEM file, which
@@ -26,8 +27,7 @@ CA as the Android and Apple apps do.
   certificates file that holds the stock bundle and that CA, for its API Task, the Poster agent
   and the Video node.
 - A CA that changes at a pinned address asks again, as story 35.17 EC2 says.
-- The link screen of story 35.17 EC5 then offers this as its first way, before linking to
-  Maktaba Cloud.
+- The secure-name and router screens of story 35.17 EC5 then offer this as their first way.
 
 ## Open questions
 

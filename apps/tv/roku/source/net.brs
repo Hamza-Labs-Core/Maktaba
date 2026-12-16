@@ -114,12 +114,14 @@ function NetHttpsRequired(status as Integer, data as Dynamic) as Boolean
 end function
 
 ' The verdict for a home the channel would reach at base: a fitting home (CompatDecide's "ok")
-' at a plain http address is "link_cloud". The channel reaches a home only by an HTTPS name its
-' certificate check proves, the direct name or the relay of a home linked to Maktaba Cloud
+' at a plain http address is "secure_name", or "router_blocks" when the home named an HTTPS name
+' for that address and none answered. The channel reaches a home only by an HTTPS name its
+' certificate check proves: its secure name (story 50.37), the direct name or the relay
 ' (story 35.17 EC5); the home refuses its API over plain HTTP.
-function NetReachVerdict(verdict as String, base as String) as String
-    if verdict = "ok" and LCase(Left(base.Trim(), 7)) = "http://" then return "link_cloud"
-    return verdict
+function NetReachVerdict(verdict as String, base as String, named = false as Boolean) as String
+    if verdict <> "ok" or LCase(Left(base.Trim(), 7)) <> "http://" then return verdict
+    if named then return "router_blocks"
+    return "secure_name"
 end function
 
 ' base + path, with exactly one slash between them.
@@ -241,14 +243,15 @@ end function
 
 ' Whether an HTTPS URL a home named is its direct name for the address it was found at
 ' (story 50.15's 1-2-3-4.<home-id>.<domain>): the first label is the found address and the
-' second the home's id, so an answer on the LAN can only name itself.
-function NetDirectNameOf(url as String, foundAt as String, homeId as String) as Boolean
-    if LCase(Left(url, 8)) <> "https://" or homeId = "" then return false
+' second the home's id or its name id (story 50.37's secure name), so an answer on the LAN can
+' only name itself.
+function NetDirectNameOf(url as String, foundAt as String, homeId as String, nameId = "" as String) as Boolean
+    if LCase(Left(url, 8)) <> "https://" or (homeId = "" and nameId = "") then return false
     found = NetHost(foundAt)
     if not NetIsIPv4(found) then return false
     labels = NetHost(url).Split(".")
-    if labels.Count() < 3 then return false
-    return labels[0] = found.Replace(".", "-") and labels[1] = LCase(homeId)
+    if labels.Count() < 3 or labels[0] <> found.Replace(".", "-") then return false
+    return (homeId <> "" and labels[1] = LCase(homeId)) or (nameId <> "" and labels[1] = LCase(nameId))
 end function
 
 ' The HTTPS names to try, in order, for a home answering at foundAt.
@@ -260,7 +263,9 @@ function NetDirectNames(answer as Object, foundAt as String) as Object
             while Right(b, 1) = "/"
                 b = Left(b, Len(b) - 1)
             end while
-            if NetDirectNameOf(b, foundAt, answer.id) then out.Push(b)
+            nameId = ""
+            if type(answer.name_id) = "roString" or type(answer.name_id) = "String" then nameId = answer.name_id
+            if NetDirectNameOf(b, foundAt, answer.id, nameId) then out.Push(b)
         end if
     end for
     return out

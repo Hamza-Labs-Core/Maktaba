@@ -85,6 +85,10 @@ describe("discovery", () => {
     expect(directNameOf("https://192-168-1-7.h1.direct-a.example", at, "")).toBe(false);
     expect(directNameOf("https://evil.example", at, "h1")).toBe(false);
     expect(directNameOf("https://h1.relay.maktaba.tv", at, "h1")).toBe(false);
+    // story 50.37: the secure name's label is the home's name id
+    expect(directNameOf("https://192-168-1-7.k9.direct-a.example", at, "h1", "K9")).toBe(true);
+    expect(directNameOf("https://192-168-1-7.k8.direct-a.example", at, "h1", "k9")).toBe(false);
+    expect(directNameOf("https://192-168-1-8.k9.direct-a.example", at, "h1", "k9")).toBe(false);
     const f: FetchLike = vi.fn(async () => json({ ...answer, id: "h1" }));
     const c = await chooseConnection(
       "http://192.168.1.7:8088",

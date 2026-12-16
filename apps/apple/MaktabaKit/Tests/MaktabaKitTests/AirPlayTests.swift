@@ -57,6 +57,38 @@ import UIKit
         #expect(RouteURL.video(signed: home, proxied: proxied, lanProxied: nil, route: .receiver) == home)
     }
 
+    // Story 50.37: a home with a secure name hands a receiver the same signed URL on its LAN
+    // name (a public certificate), when this device finds the same home there with the public
+    // roots alone; otherwise (no name, another home, a router that refuses the name) the proxy.
+    @Test func aVideoAtAHomeWithASecureNameGoesToItsLANName() async throws {
+        let home = URL(string: "https://192.168.1.20:8088/stream/3f1c7a0e-0000-4000-8000-000000000001/manifest.m3u8?sig=abc")!
+        let id = "706f72dd6f5b9c89e59d881815bef9f8"
+        let urls = ["https://192.168.1.20:8088", "https://kitchen.local:8088",
+                    "https://10-0-0-5.\(id).direct-a.example:8088",
+                    "https://192-168-1-20.\(id).direct-a.example:8443",
+                    "https://192-168-1-20.\(id).direct-a.example:8088"]
+        let names = RouteURL.secureNames(for: home, among: urls).map(\.absoluteString)
+        #expect(names == ["https://192-168-1-20.\(id).direct-a.example:8088", "https://10-0-0-5.\(id).direct-a.example:8088",
+                          "https://192-168-1-20.\(id).direct-a.example:8443"],
+                "its own address and port first, then its port; never an IP or a .local name")
+        let answer = try JSONDecoder().decode(HomeDiscovery.self, from: Data(#"{"id":"h1","urls":[]}"#.utf8))
+        let discovery = try JSONDecoder().decode(HomeDiscovery.self, from: JSONSerialization.data(withJSONObject: ["id": "h1", "urls": urls]))
+        let body = try JSONSerialization.data(withJSONObject: ["id": answer.id!, "urls": [String]()])
+        let named = await SecureName.reach(home, home: discovery) { probe in
+            probe.absoluteString == "https://192-168-1-20.\(id).direct-a.example:8088/api/discovery/home" ? body : nil
+        }
+        #expect(named?.absoluteString == "https://192-168-1-20.\(id).direct-a.example:8088/stream/3f1c7a0e-0000-4000-8000-000000000001/manifest.m3u8?sig=abc",
+                "the path and the signature kept")
+        // the router refuses the name (DNS rebinding protection): nothing answers there
+        #expect(await SecureName.reach(home, home: discovery) { _ in nil } == nil)
+        // another home answers at the name
+        let other = try JSONSerialization.data(withJSONObject: ["id": "h2", "urls": [String]()])
+        #expect(await SecureName.reach(home, home: discovery) { _ in other } == nil)
+        // a home with no name
+        let plain = try JSONDecoder().decode(HomeDiscovery.self, from: Data(#"{"id":"h1","urls":["https://192.168.1.20:8088"]}"#.utf8))
+        #expect(await SecureName.reach(home, home: plain) { _ in body } == nil)
+    }
+
     @Test func aVideosScopeIsItsSessionOrItsOwnPath() {
         #expect(RouteURL.videoScope(URL(string: "https://h:8088/stream/3f1c/manifest.m3u8?sig=a")!) == "/stream/3f1c/")
         #expect(RouteURL.videoScope(URL(string: "https://h:8088/stream/direct/3f1c?sig=a")!) == "/stream/direct/3f1c")
