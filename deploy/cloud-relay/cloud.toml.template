@@ -1,5 +1,5 @@
 # Maktaba Cloud, one node: the cloud.toml every role reads (relay, api, worker).
-# setup.sh writes /opt/maktaba-relay/cloud.toml from this file, putting in RELAY_DOMAIN,
+# setup.sh writes /opt/maktaba-relay/cloud.toml from this file (and [direct], at its end), putting in RELAY_DOMAIN,
 # API_DOMAIN, APP_DOMAIN, RELAY_PLANS_ENFORCE, the MAIL_ settings and the bot check's from .env; edit this template, not the copy.
 # Secrets never go here: they come from .env (MAKTABA_CLOUD_*) and the read-only secrets/
 # mount.
@@ -70,3 +70,10 @@ enabled = false
 [relay.plans]
 # each home's plan limits, enforced by the relay (Epic 50 story 50.19)
 enforce = ${RELAY_PLANS_ENFORCE}
+
+# [direct], the direct-name domains (Epic 50 stories 50.15 and 50.37; docs/cloud-dns.md, "The
+# direct-name domains"), is not in this file: setup.sh appends it below when the target sets
+# DIRECT_DOMAINS, and leaves it out otherwise (direct names off: no dns role, no names listed,
+# no certificates ordered). Its values come from .env: DIRECT_DOMAINS, DIRECT_NS1, DIRECT_NS2,
+# DIRECT_LETSENCRYPT and ACME_EMAIL; each overflow CA is in it only with its account binding
+# (DIRECT_ZEROSSL_EAB_KID, DIRECT_GOOGLE_EAB_KID, with their HMACs from the secrets).

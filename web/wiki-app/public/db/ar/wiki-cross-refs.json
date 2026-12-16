@@ -3,7 +3,7 @@
   "generated_for": "Maktaba",
   "totals": {
     "epics": 62,
-    "stories": 774,
+    "stories": 775,
     "plans": 373,
     "diagrams": 14,
     "mockups": 63
@@ -6205,6 +6205,15 @@
       "slug": "close-open-links",
       "title": "البث بالدعوة فقط: إغلاق الروابط المفتوحة",
       "story_file": "specs/epics/50-cloud-no-downtime/story-50-36-close-open-links.md",
+      "plan_files": []
+    },
+    {
+      "id": "50.37",
+      "epic": 50,
+      "num": "37",
+      "slug": "public-names-without-account",
+      "title": "اسم عام وشهادة لكل بيت، دون حساب",
+      "story_file": "specs/epics/50-cloud-no-downtime/story-50-37-public-names-without-account.md",
       "plan_files": []
     },
     {

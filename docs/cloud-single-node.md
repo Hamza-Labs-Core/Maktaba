@@ -32,6 +32,7 @@ One Docker Compose stack in `/opt/maktaba-relay`, started at boot by `maktaba-re
 | `worker` | bandwidth roll-ups, expiries, account purges (`--role worker`) | nobody |
 | `postgres` 16 | every account, home and meter | the stack's network only |
 | `redis` 7 | a cache, nothing kept | the stack's network only |
+| `dns` | the direct-name domains' name server (`--role dns`), only with direct names on (below) | the internet, on 53 (UDP and TCP) at the node's address |
 
 The images are pinned by digest and verified with cosign before each deploy: `maktaba-cloud`
 and `maktaba-server` (the test home) as `release.yml` signed them at the release's tag,
@@ -62,6 +63,45 @@ only, TTL 300, `ops/dns-records.py`) and Caddy holds one wildcard certificate fo
 plus the apex, the api's and the app's, by DNS-01. Without the token, `http` (records made by
 hand; HTTP-01, and each home's name on its first use) or, on QA only, `internal` (Caddy's own
 CA, which the tests trust).
+
+### Direct names
+
+Off until the target sets `DIRECT_DOMAINS` (stories 50.15 and 50.37,
+[`cloud-dns.md`](cloud-dns.md), "The direct-name domains"). With it, every home gets
+`<ip label>.<home id>.<domain>` and a wildcard certificate for it, whether or not it has an
+account. The TVs and AirPlay receivers that can't check the home's own code reach it on the LAN
+that way. On the node the deploy then adds the `dns` role, published as 53 (UDP and TCP) on the
+node's public IPv4, and UFW's 53. It writes `[direct]` into `cloud.toml`, with an ACME account
+key for each CA in `secrets/`. Without `DIRECT_DOMAINS` none of this exists, and a deploy that
+takes it out removes it all again.
+
+**What the owner does, once** (nothing here is done by a pull request or a workflow):
+
+1. **Buy the domains**, N of them, never under `maktaba.tv`. Let's Encrypt gives each one 45 new
+   homes a week (`direct.weekly_budget`), and the overflow CAs take the rest. Buy them at a
+   registrar that allows custom name servers with glue (not Cloudflare Registrar), on a TLD that
+   takes one address for both name servers (`.com`, `.net`, `.app` and most generic ones).
+2. **Delegate each domain** at its registrar:
+   - make the "child" name servers `ns1.<domain>` and `ns2.<domain>`, both with the production
+     node's public IPv4 (the environment's `NODE_HOST`) as their glue;
+   - set the domain's name servers to `ns1.<domain>` and `ns2.<domain>`.
+
+   Nothing in Cloudflare changes. The node answers `NS`, `SOA` and `CAA` for each domain itself.
+3. **Optional, for the overflow** (`docs/cloud-dns.md`): in the `prod` environment's secrets, set
+   `DIRECT_ZEROSSL_EAB_KID` and `DIRECT_ZEROSSL_EAB_HMAC` (ZeroSSL's dashboard, Developer → EAB
+   credentials) and `DIRECT_GOOGLE_EAB_KID` and `DIRECT_GOOGLE_EAB_HMAC` (Google Cloud:
+   `gcloud publicca external-account-keys create`). Without a pair that CA is left out, and a
+   week past every domain's budget makes new homes wait.
+4. **Set the target:** add `DIRECT_DOMAINS=<domain>,<domain>,...` to
+   `deploy/cloud-relay/targets/prod.env` in a pull request. For a first try, do the same on QA
+   with one domain of its own and `DIRECT_LETSENCRYPT=staging`.
+5. **Deploy** (Actions → Cloud deploy, `qa` then `prod`). The e2e's `direct-dns` check asks the
+   node for a name in each domain, over UDP and TCP, from outside.
+6. **Check from anywhere:** `dig +short 81-2-3-4.0123456789abcdef0123456789abcdef.<domain>`
+   answers `81.2.3.4` once the registry has the delegation (minutes to a day).
+
+`DIRECT_ANONYMOUS=false` in the target names only linked homes (story 50.37's off switch).
+Adding a domain later is steps 1, 2 and 4 again, with the new one appended.
 
 ### Differences from the Phase 1 design
 
@@ -185,10 +225,11 @@ production (no relay restart, no load):
 |---|---|
 | tls | the relay's apex, the api and the app answer HTTPS with a valid certificate; later a home's name (the wildcard) |
 | health | `/healthz` and `/readyz` on the relay and the api, and how mails go (QA that sends with no recipients' list fails); the web app's page |
-| firewall | from outside, of 1,040 TCP ports only 22, 80 and 443 answer; UFW is active and denies incoming; only Caddy publishes a port |
+| firewall | from outside, of 1,040 TCP ports only 22, 80 and 443 answer (and 53 with direct names on); UFW is active and denies incoming; only Caddy publishes a port on every address |
+| direct-dns | with the target's `DIRECT_DOMAINS`: a name in each domain answered from the name alone over UDP and TCP, `ns1` the node's address, a name outside refused; without them nothing answers on 53 |
 | backup | the timer is on; a backup taken now restores into a scratch database, every table's rows equal to those recorded in the dump's own snapshot, and its keys into a scratch folder, every file whole and the password good for the database |
 | account | a new account is refused sign-in until confirmed; the operator tool confirms it and gives it Basic |
-| broadcast-off | broadcasting is off: every public broadcast and moderation route answers 404, with and without an account; the providers and plans lists offer none; no home is a test publisher; `broadcast.enabled` is false; only the node's six services run (no broadcast edge) |
+| broadcast-off | broadcasting is off: every public broadcast and moderation route answers 404, with and without an account; the providers and plans lists offer none; no home is a test publisher; `broadcast.enabled` is false; only the node's six services run, seven with direct names on (no broadcast edge) |
 | home | the release's `maktaba-server` image on the runner, set up headlessly with a test video; its claim code minted by the account; online in the account's homes |
 | licence | the home holds the cloud's licence for its owner's plan, signed with the key its release embeds, and serves the relay |
 | link | the home's admin linked to the account (the Linked accounts flow, the web app's step by API), and the cloud lists the home as linked |

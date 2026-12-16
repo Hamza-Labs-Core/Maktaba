@@ -208,6 +208,11 @@ ns2 = "203.0.113.12"          # node B's primary IP
 dns_listen = ":53"
 weekly_budget = 45
 check_every = "15m"
+# Story 50.37: homes with no account ask for their name and certificate themselves, proving their
+# key with each CSR (POST /v1/direct/names, /v1/direct/certificates). false: only linked homes,
+# over their tunnels. At most anonymous_daily_new new homes a day are named that way.
+anonymous = true
+anonymous_daily_new = 500
 
 [direct.acme.letsencrypt]
 directory = "https://acme-v02.api.letsencrypt.org/directory"

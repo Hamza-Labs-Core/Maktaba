@@ -41,6 +41,15 @@ func (d *Direct) SetEndpoints(ctx context.Context, serverID string, public netip
 	return nil
 }
 
+// serverCerts is each server's certificate with a chain: the key row a linked home bound
+// (direct_homes, story 50.37) before the one its tunnel was given (direct_certs, story 50.15).
+const serverCerts = `(SELECT DISTINCT ON (server_id) server_id, home_id, domain FROM (
+            SELECT server_id, home_id, domain, 0 AS pref FROM direct_homes
+             WHERE server_id IS NOT NULL AND cert_pem IS NOT NULL
+            UNION ALL
+            SELECT server_id, home_id, domain, 1 FROM direct_certs WHERE cert_pem IS NOT NULL
+          ) x ORDER BY server_id, pref)`
+
 // MaxLAN is how many LAN addresses a home's report keeps.
 const MaxLAN = 4
 
@@ -81,7 +90,7 @@ func (d *Direct) LANFor(ctx context.Context, ids []string) (map[string]LANHome, 
 	rows, err := d.DB.QueryContext(ctx, `
         SELECT s.id, c.home_id, c.domain, s.direct_lan
           FROM servers s
-          JOIN direct_certs c ON c.server_id = s.id AND c.cert_pem IS NOT NULL
+          JOIN `+serverCerts+` c ON c.server_id = s.id
          WHERE s.id = ANY($1::uuid[]) AND s.direct_state IN ('on', 'cgnat', 'mapping_failed')
            AND cardinality(s.direct_lan) > 0`, pq.Array(ids))
 	if err != nil {
@@ -107,11 +116,14 @@ func (d *Direct) LANFor(ctx context.Context, ids []string) (map[string]LANHome, 
 
 // DomainUse is each domain's new certificates in the last 7 days and its homes.
 func (d *Direct) DomainUse(ctx context.Context, now time.Time) ([]direct.DomainUse, error) {
+	// both ways of being named count (story 50.37): homes over the tunnel and homes by their key
 	rows, err := d.DB.QueryContext(ctx, `
         SELECT domain,
                count(*) FILTER (WHERE issued_at > $1)::int,
                count(*)::int
-          FROM direct_certs GROUP BY domain`, now.Add(-7*24*time.Hour))
+          FROM (SELECT domain, issued_at FROM direct_certs
+                UNION ALL SELECT domain, issued_at FROM direct_homes) x
+         GROUP BY domain`, now.Add(-7*24*time.Hour))
 	if err != nil {
 		return nil, err
 	}
@@ -261,7 +273,7 @@ func (d *Direct) DueChecks(ctx context.Context, every time.Duration, limit int) 
 	rows, err := d.DB.QueryContext(ctx, `
         SELECT s.id, c.home_id, c.domain, host(s.direct_ip), s.direct_port
           FROM servers s
-          JOIN direct_certs c ON c.server_id = s.id AND c.cert_pem IS NOT NULL
+          JOIN `+serverCerts+` c ON c.server_id = s.id
           LEFT JOIN direct_checks k ON k.server_id = s.id
          WHERE s.direct_state = 'on' AND s.direct_ip IS NOT NULL AND s.direct_port IS NOT NULL
            AND (k.checked_at IS NULL OR k.checked_at < now() - $1::interval
@@ -330,7 +342,7 @@ func (d *Direct) ReachableFor(ctx context.Context, ids []string) (map[string]Rea
 	rows, err := d.DB.QueryContext(ctx, `
         SELECT s.id, c.home_id, c.domain, host(s.direct_ip), s.direct_port
           FROM servers s
-          JOIN direct_certs c ON c.server_id = s.id AND c.cert_pem IS NOT NULL
+          JOIN `+serverCerts+` c ON c.server_id = s.id
           JOIN direct_checks k ON k.server_id = s.id AND k.result = 'ok' AND k.port = s.direct_port
          WHERE s.id = ANY($1::uuid[]) AND s.direct_state = 'on'`, pq.Array(ids))
 	if err != nil {
