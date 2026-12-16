@@ -12,7 +12,7 @@
 //  - captioned: gallery.css's shot (make.mjs's captioned()), the beat's capture as its screen;
 //  - plain: the capture, resized to the store's size (cover; never stretched);
 //  - tile, art, feature: make.mjs's tile(), art() and feature();
-//  - icon: tools/icons/source/maktaba-icon.png, resized.
+//  - icon: tools/icons/source/maktaba-art.png (the app icon's master), resized.
 // Every image is rendered by Playwright at the store's exact size. It is written as PNG where
 // the store takes PNG and it fits the store's limit, otherwise as JPEG at the highest quality
 // that fits. Where the store refuses alpha, the image is flattened onto the ink. It carries no
@@ -51,7 +51,7 @@ import { measure, MAX_CAPTION_SHARE } from "./render.mjs";
 import { SPRITE } from "../mockups/shell.mjs";
 
 const REPO = resolve(here, "..", "..", "..", "..", "..");
-const ICON = join(REPO, "tools", "icons", "source", "maktaba-icon.png");
+const ICON = join(REPO, "tools", "icons", "source", "maktaba-art.png");
 const INK = "#0B111C";
 
 const TYPES = {

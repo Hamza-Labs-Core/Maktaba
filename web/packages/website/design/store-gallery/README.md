@@ -79,7 +79,7 @@ Every length is a share of the unit `u`:
 - **Art** (Fire TV background, Samsung detail background, LG launcher background): the apps'
   own library hall at 150%, shifted so the lamp sits right of centre. It has no text, no person
   and no device.
-- **Icon:** `tools/icons/source/maktaba-icon.png`, resized.
+- **Icon:** `tools/icons/source/maktaba-art.png`, the app icon's master, resized.
 
 ## Captions
 

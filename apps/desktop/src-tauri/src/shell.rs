@@ -1833,10 +1833,11 @@ pub fn init(app: &AppHandle) -> tauri::Result<()> {
         .menu(&build_tray_menu(app, &entries)?)
         .tooltip(sh.lang.words().brand)
         .on_menu_event(|app, event| on_tray_event(app, event.id().as_ref()));
-    if let Some(icon) = app.default_window_icon() {
-        *sh.plain_icon.locked() = Some((icon.rgba().to_vec(), icon.width(), icon.height()));
-        tray = tray.icon(icon.clone());
-    }
+    // the tray's own icon (icons/tray.png, tools/icons/make-icons.py): the flat mark, which
+    // reads at menu-bar size where the app icon's thin lines do not
+    let icon = tauri::include_image!("icons/tray.png");
+    *sh.plain_icon.locked() = Some((icon.rgba().to_vec(), icon.width(), icon.height()));
+    tray = tray.icon(icon);
     // Windows: a left click opens the window (the menu is on the right
     // button), as Windows tray icons do
     #[cfg(windows)]

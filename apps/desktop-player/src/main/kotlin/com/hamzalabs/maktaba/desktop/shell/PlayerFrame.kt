@@ -252,7 +252,7 @@ fun FrameBar(
             FrameMenuButton(texts, menu, menuOpen)
             Spacer(Modifier.width(6.dp))
             Icon(
-                painterResource("maktaba-player.png"),
+                painterResource("maktaba-player-frame.png"),
                 contentDescription = null,
                 tint = Color.Unspecified,
                 modifier = Modifier.size(18.dp),

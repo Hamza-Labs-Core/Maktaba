@@ -361,11 +361,14 @@ The app icon beside the name in the display face (`wordmark()` in `mockups/shell
 - **Never:** recolour the icon or set it on a light tile; stretch, rotate or mirror it; set
   the name in another face, or letter-space the Arabic; put both names on one line without
   the rule.
-- **The icon as SVG:** `../static/icon.svg` (3 KB) is traced from `web/public/icons/icon-512.png`
-  (the arch, the open book and the lamp, symmetrised; the gradients sampled from the PNG). It
-  matches the PNG at every size the site uses (16 to 72 px). At 512 px one difference shows:
-  the tops of the book's pages next to the spine are slightly flatter under the lamp. The
-  PNGs stay the source for the app; the site draws the SVG through one `<symbol>`.
+- **The icon as SVG:** `../static/icon.svg` (3 KB) is traced from the flat mark,
+  `tools/icons/source/maktaba-icon.png` (the arch, the open book and the lamp, symmetrised; the
+  gradients sampled from the PNG). The app icon is now the realistic art
+  (`tools/icons/source/maktaba-art.png`: a thin brass arch over an open book, lit from above),
+  whose lines vanish at small sizes. The site draws the icon at 16 to 72 px, so it keeps the
+  flat mark's SVG through one `<symbol>`; the PNGs (`web/public/icons/`, written by
+  `tools/icons/make-icons.py`) carry the art: 64 px and up the art, 32 and 48 px a crop of it
+  zoomed in on the arch and book, 16 and 24 px the flat mark.
 
 ## Display face (Q9): Amiri Bold, as "Maktaba Display"
 
