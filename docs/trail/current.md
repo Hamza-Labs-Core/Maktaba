@@ -1,11 +1,11 @@
 ---
 schema: 1
-tag: v0.3.184
-up_to_commit: 4addcafa4
-built_from: v0.3.183
+tag: v0.3.185
+up_to_commit: b2800d231
+built_from: v0.3.184
 ---
 
-# Trail snapshot: v0.3.184
+# Trail snapshot: v0.3.185
 
 ## Keep doing
 
@@ -207,6 +207,7 @@ built_from: v0.3.183
 - TV emulators cannot run in CI; Playwright shims stand in, playing VP9. (#1290)
 - Build media fixtures from a real header plus seeded junk. (#526)
 - Re-run a test with the old behaviour to prove it checks the wiring. (#907)
+- Google Play listings live in `apps/play-store` (en-US and ar); `play-listing.yml` writes only what differs. Privacy policy, Data safety, content rating, category, audience and app access are outside the edits API. Play takes no alpha in screenshots, feature graphics or TV banners, and nothing over 2:1. macOS `sips --cropOffset` is silently ignored: crop with ffmpeg. CI fails until `render.sh` re-runs after a demo shot, `graphics.html` or `art.png` changes. In an RTL flex container `justify-content: flex-end` already means the left side. (#1912)
 
 **Apps and UI tests**
 - Read OkHttp bodies (including non-2xx) on OkHttp's thread, never main. Under Robolectric use settling waits and v2 Compose rules. (#1743, #1738, #508)
@@ -253,6 +254,8 @@ built_from: v0.3.183
 - The link check reads every tracked file: run `links.mjs` before merging. Green PRs broke main together. (#1169)
 - Faces are `font-display: optional` with metric twins, plus `blocking="render"` on the header. Stops layout shifts. (#1192, #1204)
 - Screenshot tests wait on a condition with a deadline, never a delay. (#1186, #1215)
+- app.maktaba.tv's DNS record is not proxied: the node's Caddy serves it, the `maktaba-cloud-web` Worker gets no traffic, and "Cloud web deploy" passes without changing it. The live app changes only with a hand-run "Cloud deploy" of a release, QA then production. (#1908)
+- plugins.maktaba.tv deploys only on a `store-v*` tag, maktaba.tv on a push to main. The store's gradual deploy can serve the old version just after its run passes: check again before calling it failed. Google's faviconV2 service shows whether Google has a site's icon; an icon shows only beside an indexed page. (#1908)
 
 - Summaries that repeat details go stale; link instead. (#1549)
 - A 8 MiB release-list cap froze update catalogs. Paginate and gate on a fresh catalog. (d20261124-stale-catalog-step-down)
@@ -299,6 +302,8 @@ built_from: v0.3.183
 - OpenAPI omits 374 older routes. (#1142)
 - Flaky on CI: `TestReplaceSelf`, the StreamProxy cut-body test. (#1278, #1407)
 - Epic 62: the Playwright screens walk does not run in CI, and a statement action's audit write (62.02) is not in the statement's transaction. The old `/api/review/*` routes stay for one release. (#1889)
+- app.maktaba.tv serves the new `favicon.ico` only after the next hand-run cloud deploy of a release (production last had v0.3.174). (#1908)
+- Play's public review needs `review.maktaba.tv` deployed (no DNS record yet) and a reviewer admin account for the Remote; the realistic icon is not yet rolled out beyond the Play listings. (#1912)
 
 ## Missing events
 
@@ -322,7 +327,7 @@ built_from: v0.3.183
 | #1832 | 2026-11-30 | feat(cloud/mail): the account mails in maktaba.tv's brand |
 | #1859 | 2026-12-01 | fix(web): react-router 7.18.5 for two high-severity advisories |
 | #1861 | 2026-12-01 | ci(mobile): build the iOS archive for iOS 15, which Xcode 27 needs |
-| #1908 | 2026-12-13 | fix(sites): a 48 px favicon.ico on maktaba.tv, and one on app and plugins.maktaba.tv |
+| #1914 | 2026-12-16 | feat(play): Maktaba Remote's demo screenshots, as its Google Play phone shots |
 
 ## Index
 
@@ -1259,4 +1264,7 @@ built_from: v0.3.183
 | 1889-epic-62-review-plugin | 2026-12-08 | pr | Epic 62: Review & correct, Maktaba's own review plugin |
 | 1904-nas-connect | 2026-12-13 | pr | A NAS share is connected and reconnected from the folder picker |
 | 1905-go-1-26-12-and-no-unzip | 2026-12-13 | pr | Go 1.26.12 and x/net v0.64.0; the Windows build needs no unzip |
+| 1908-after-deploy | 2026-12-13 | correction | app.maktaba.tv is served by the cloud node, not by its Worker |
+| 1908-favicons | 2026-12-13 | pr | A 48 px favicon.ico on maktaba.tv, and one on app and plugins.maktaba.tv |
+| 1912-play-store-listing | 2026-12-16 | pr | The Android apps' Google Play listings, kept in the repository |
 
