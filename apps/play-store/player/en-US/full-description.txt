@@ -1,0 +1,14 @@
+Maktaba Player plays the films, series, lectures and recordings you keep in your own Maktaba home, on your phone, foldable or tablet. Pick up where you stopped, on any screen in the house.
+
+• Home: Continue Watching, what's new, and what's on your home's channels now.
+• Libraries, collections and search. AI mode answers a question from your library's own passages, and each answer plays the video from the moment it cites.
+• Live TV, for the channels you may watch.
+• Subtitles, in Arabic and English.
+• Keeps playing with the screen off, and in picture in picture when you go Home.
+• Cast to a TV on the same network.
+• The layout follows the window: one pane on a phone, a list beside the page on a tablet, split at the hinge on a half-folded foldable.
+• English and Arabic, with the whole app mirrored in Arabic.
+
+Find your home on your network, type its address, or scan its QR code, then sign in with your username and password or with a code another device approves. Away from home, open it through Maktaba Cloud.
+
+Maktaba Player needs a Maktaba home: Maktaba running on a computer or a NAS in your house (free and open source, from maktaba.tv). The app has no videos of its own and sells nothing.

@@ -1,0 +1,10 @@
+Maktaba TV plays your family's videos from your own Maktaba home on Android TV and Google TV: the films, series, lectures and recordings you keep, with the places you stopped, on the big screen.
+
+• Find your home on the network, or type its address, and sign in with a code your phone approves.
+• Continue Watching, libraries, collections, search and the live TV guide, with the remote's D-pad.
+• Plays 4K, HDR10 and Dolby Vision where your TV and screen do, and Dolby audio to your receiver.
+• Subtitles, in Arabic and English.
+• English and Arabic, with the whole app mirrored in Arabic.
+• Parental limits set on your home apply here too.
+
+Maktaba TV needs a Maktaba home: Maktaba running on a computer or a NAS in your house (free and open source, from maktaba.tv). The app has no videos of its own and sells nothing.
