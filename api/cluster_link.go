@@ -150,7 +150,24 @@ func (hl *homeLink) run(ctx context.Context) {
 		if n%10 == 0 {
 			hl.refreshServerCert(ctx) // every 5 minutes: the home's addresses may move (EC1)
 		}
+	}
+}
+
+// runWebCert keeps the home's web certificate and the web port's policy (story 35.17),
+// at once and then every 30 seconds. It is a loop of core.api, not of the cluster
+// component: the apps reach every home over HTTPS, one with no cluster too (a core
+// bundle), so the certificate cannot wait for that component.
+func (hl *homeLink) runWebCert(ctx context.Context) {
+	t := time.NewTicker(30 * time.Second)
+	defer t.Stop()
+	for {
+		hl.refreshRules(ctx)
 		hl.keepWebCert(ctx)
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
 	}
 }
 
@@ -199,10 +216,12 @@ func (hl *homeLink) keepWebCert(ctx context.Context) {
 	// issued again 30 days before its end
 	pair, _, err := hl.ca.IssueHome(ctx, ca.KindWeb, sans, "", 90)
 	if err != nil {
+		hl.logger.Warn("link: the home's web certificate could not be issued", "err", err, "event", "link_web_cert_failed")
 		return
 	}
 	keyPEM, err := ca.KeyPEM(pair)
 	if err != nil {
+		hl.logger.Warn("link: the home's web certificate could not be kept", "err", err, "event", "link_web_cert_failed")
 		return
 	}
 	certPEM := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: pair.Certificate[0]})

@@ -132,6 +132,10 @@ Design: [design.md](design.md) §18 (the CA, the machine certificates). Related:
 - **EC7** An app released before this story, at the home's LAN address: adding the home finds it
   (`/api/discovery/home`), and signing in or a kept sign-in meets `426`, said as *Update this
   app*. At the home's cloud addresses it keeps working as before.
+- **EC8** A home with no cluster component (the core bundle, or the component switched off): its
+  web certificate is kept all the same, by a loop of `core.api` (`api:home_web_cert`) that no
+  bundle leaves out, issued at the API's start and checked every 30 seconds. Without it the web
+  port would refuse its apps over plain HTTP and have no certificate for HTTPS.
 
 ## Dependencies
 
