@@ -125,7 +125,7 @@ class ConnectProgressTest {
     fun connectingSaysFindingEachAddressThenFound() = runBlocking {
         val rec = Recording()
         val s = session(rec)
-        val link = ConnectLink("aaaa1111", null, listOf("http://198.51.100.1:8088", "http://198.51.100.2:8088", "http://198.51.100.3:8088"))
+        val link = ConnectLink("aaaa1111", null, listOf("https://198.51.100.1:8088", "https://198.51.100.2:8088", "https://198.51.100.3:8088"))
         val p = probe(
             mapOf(
                 // the first does not answer, the second is another home, the third is it
@@ -152,7 +152,7 @@ class ConnectProgressTest {
     fun noAnswerIsSaidWithTheAddressesTried() = runBlocking {
         val rec = Recording()
         val s = session(rec)
-        val link = ConnectLink(null, null, listOf("http://198.51.100.1:8088", "https://home.example.com"))
+        val link = ConnectLink(null, null, listOf("https://198.51.100.1:8088", "https://home.example.com"))
         try {
             s.connect(link, probe(emptyMap()))
             fail("nothing answered")
@@ -166,7 +166,7 @@ class ConnectProgressTest {
     fun somethingThatIsNotAHomeIsSaid() = runBlocking {
         val rec = Recording()
         val s = session(rec)
-        val link = ConnectLink(null, null, listOf("http://198.51.100.1:8088", "http://198.51.100.9"))
+        val link = ConnectLink(null, null, listOf("https://198.51.100.1:8088", "https://198.51.100.9"))
         // a router's page: it answers, but not as a home
         val p = probe(mapOf("198.51.100.9" to { 200 to "<html>router</html>" }))
         runCatching { s.connect(link, p) }
@@ -177,7 +177,7 @@ class ConnectProgressTest {
     fun aDifferentHomeIsSaid() = runBlocking {
         val rec = Recording()
         val s = session(rec)
-        val link = ConnectLink("aaaa1111", "Maktaba Home", listOf("http://192.0.2.20:8088"))
+        val link = ConnectLink("aaaa1111", "Maktaba Home", listOf("https://192.0.2.20:8088"))
         runCatching { s.connect(link, probe(mapOf("192.0.2.20" to { home("bbbb2222", "Neighbours") }))) }
         assertEquals(Failed(FailReason.OtherHome, listOf("192.0.2.20:8088"), ConnectStage.Connect, 1), s.progress.value)
         assertTrue("never moved to the other home", s.current.value == null)
@@ -188,7 +188,7 @@ class ConnectProgressTest {
         val rec = Recording()
         val s = session(rec)
         var up = false
-        val link = ConnectLink(null, null, listOf("http://198.51.100.1:8088"))
+        val link = ConnectLink(null, null, listOf("https://198.51.100.1:8088"))
         val p = HomeProbe { if (up) home("aaaa1111", "Maktaba Home") else throw ApiException.Transport("down") }
         runCatching { s.connect(link, p) }
         assertEquals(1, s.progress.value?.attempt)
@@ -221,7 +221,7 @@ class ConnectProgressTest {
                 else -> Answer(200, """{"id":"u1","username":"amina","home_name":"Maktaba Home"}""")
             }
         }
-        s.use(Home("http://192.0.2.20:8088", "Maktaba Home"))
+        s.use(Home("https://192.0.2.20:8088", "Maktaba Home"))
         assertEquals(Reconnecting("Maktaba Home", 1), rec.steps().first())
 
         // 503 with Retry-After: 7 → the countdown to the next try, on the fake clock
@@ -242,7 +242,7 @@ class ConnectProgressTest {
         val rec = Recording()
         // no Retry-After: the app's own wait; each one opens at once
         val s = session(rec, MemoryTokens("a", "r"), sleep = { clock += it }) { Answer(503) }
-        s.use(Home("http://192.0.2.20:8088", "Maktaba Home"))
+        s.use(Home("https://192.0.2.20:8088", "Maktaba Home"))
         val failed = s.awaitProgress { it is Failed } as Failed
         assertEquals(FailReason.Busy, failed.reason)
         assertEquals(ConnectStage.Restore, failed.stage)
@@ -256,7 +256,7 @@ class ConnectProgressTest {
         val rec = Recording()
         val busy = """{"type":"https://maktaba.tv/problems/transcode-busy","title":"Another video is being converted","status":503,"code":"transcode_busy"}"""
         val s = session(rec, MemoryTokens("a", "r"), sleep = { clock += it }) { Answer(503, busy, retryAfter = "10") }
-        s.use(Home("http://192.0.2.20:8088", "Maktaba Home"))
+        s.use(Home("https://192.0.2.20:8088", "Maktaba Home"))
         val failed = s.awaitProgress { it is Failed } as Failed
         assertEquals(FailReason.Busy, failed.reason)
         assertEquals("the first try and five waits", 6, failed.attempt)
@@ -268,7 +268,7 @@ class ConnectProgressTest {
         val rec = Recording()
         val s = session(rec, MemoryTokens("a", "r")) { throw IOException("unreachable") }
         s.probe = HomeProbe { throw ApiException.Transport("unreachable") }
-        s.use(Home("http://192.0.2.20:8088", "Maktaba Home", id = "aaaa1111", addresses = listOf("https://relay.example.com/h")))
+        s.use(Home("https://192.0.2.20:8088", "Maktaba Home", id = "aaaa1111", addresses = listOf("https://relay.example.com/h")))
         val failed = s.awaitProgress { it is Failed } as Failed
         assertEquals(Failed(FailReason.NoAnswer, listOf("192.0.2.20:8088", "relay.example.com/h"), ConnectStage.Restore, 1), failed)
         assertTrue(Trying("relay.example.com/h", 1, 1) in rec.steps())
@@ -292,7 +292,7 @@ class ConnectProgressTest {
                 else -> Answer(404)
             }
         }
-        s.use(Home("http://192.0.2.20:8088", "Maktaba Home"))
+        s.use(Home("https://192.0.2.20:8088", "Maktaba Home"))
         runCatching { s.signIn("amina", "nope") }
         assertEquals(
             listOf(SigningIn("Maktaba Home", ConnectStage.Password, 1), Failed(FailReason.WrongPassword, listOf("192.0.2.20:8088"), ConnectStage.Password, 1)),
@@ -318,7 +318,7 @@ class ConnectProgressTest {
                 else -> Answer(404)
             }
         }
-        s.use(Home("http://192.0.2.20:8088", "Maktaba Home"))
+        s.use(Home("https://192.0.2.20:8088", "Maktaba Home"))
         s.signInWithCode("Pixel", onCode = {}, renew = false)
         assertEquals(
             listOf(SigningIn("Maktaba Home", ConnectStage.Code, 1), AwaitingApproval("ABCD-1234", expires, 1), null),
@@ -339,7 +339,7 @@ class ConnectProgressTest {
                 else -> Answer(404)
             }
         }
-        s.use(Home("http://192.0.2.20:8088", "Maktaba Home"))
+        s.use(Home("https://192.0.2.20:8088", "Maktaba Home"))
         try {
             s.signInWithCode("Pixel", onCode = {}, renew = false)
             fail("the code ran out")

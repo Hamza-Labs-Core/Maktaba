@@ -247,6 +247,14 @@
     <string name="progress_fail_no_answer">The home didn\'t answer.</string>
     <string name="progress_fail_not_home">That address isn\'t a Maktaba home.</string>
     <string name="progress_fail_other_home">A different home answered there, not the one you chose.</string>
+    <string name="trust_title">Check this home\'s code</string>
+    <string name="trust_title_changed">This home\'s identity changed</string>
+    <string name="trust_body">Maktaba encrypts everything between this app and your home. Check that this code is the one your home shows, so you know you reached it and no other.</string>
+    <string name="trust_body_changed">The home at this address now has another identity. That happens after a new home was set up there without its backup; it can also mean another device is pretending to be your home. Trust it only if the code matches.</string>
+    <string name="trust_where">On the home: Settings → Account → This home\'s code.</string>
+    <string name="trust_matches">It matches</string>
+    <string name="progress_fail_needs_https">This home does not speak HTTPS yet. Update the home to connect securely.</string>
+    <string name="progress_fail_untrusted">The home\'s code was not confirmed, so the app did not connect.</string>
     <string name="progress_fail_wrong_password">Wrong username or password.</string>
     <string name="progress_fail_expired">The code expired before anyone approved it.</string>
     <string name="progress_fail_busy">The home stayed busy. It may still be starting.</string>

@@ -93,9 +93,9 @@ class StringsTest {
 
     @Test
     fun readsWhatThePersonTyped() {
-        assertEquals(listOf("http://192.168.1.5:8088"), linkFor("192.168.1.5:8088")?.urls)
+        assertEquals(listOf("https://192.168.1.5:8088"), linkFor("192.168.1.5:8088")?.urls)
         assertEquals(
-            listOf("http://10.0.0.2:8088"),
+            listOf("https://10.0.0.2:8088"),
             linkFor("maktaba://connect?id=x&n=Kitchen&u=http%3A%2F%2F10.0.0.2%3A8088")?.urls,
         )
         assertEquals(null, linkFor("   "))

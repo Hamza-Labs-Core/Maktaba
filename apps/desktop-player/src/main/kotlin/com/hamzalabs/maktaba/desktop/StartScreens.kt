@@ -44,6 +44,8 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hamzalabs.maktaba.core.api.ApiException
@@ -52,6 +54,7 @@ import com.hamzalabs.maktaba.core.api.DeviceSignIn
 import com.hamzalabs.maktaba.core.api.PairingCode
 import com.hamzalabs.maktaba.core.session.AppSession
 import com.hamzalabs.maktaba.core.session.ConnectLink
+import com.hamzalabs.maktaba.core.session.FailReason
 import com.hamzalabs.maktaba.core.session.FoundHome
 import com.hamzalabs.maktaba.core.session.Home
 import com.hamzalabs.maktaba.core.session.HomeProbe
@@ -104,7 +107,7 @@ fun HomePicker(session: AppSession, found: List<FoundHome>, probe: HomeProbe = r
             } catch (e: CancellationException) {
                 throw e
             } catch (e: NotAHome) {
-                problem = t["picker.notAHome", e.tried.joinToString(", ") { it.substringAfter("://") }]
+                problem = t.notAHome(e)
             } catch (e: Exception) {
                 problem = e.message ?: t["common.error"]
             } finally {
@@ -220,7 +223,7 @@ fun ConnectLinkDialog(session: AppSession, link: ConnectLink, probe: HomeProbe =
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: NotAHome) {
-                        problem = t["picker.notAHome", e.tried.joinToString(", ") { it.substringAfter("://") }]
+                        problem = t.notAHome(e)
                     } catch (e: Exception) {
                         problem = e.message ?: t["common.error"]
                     } finally {
@@ -231,6 +234,44 @@ fun ConnectLinkDialog(session: AppSession, link: ConnectLink, probe: HomeProbe =
         },
         // the safe choice first in reading order
         dismissButton = { TextButton(enabled = !busy, onClick = { session.dismissLink() }) { Text(t["common.cancel"]) } },
+    )
+}
+
+/** Why [e] found no home: not one, a home without HTTPS yet, or one whose code was not confirmed (story 35.17). */
+fun Texts.notAHome(e: NotAHome): String {
+    val at = e.tried.joinToString(", ") { it.substringAfter("://") }
+    return when (e.reason) {
+        FailReason.NeedsHttps -> this["picker.needsHttps", at]
+        FailReason.Untrusted -> this["picker.untrusted", at]
+        else -> this["picker.notAHome", at]
+    }
+}
+
+/**
+ * Check this home's code (Epic 35 story 35.17): the player received the home's own
+ * certificate authority and asks the person to compare its code with the home's Settings →
+ * Account before it trusts it; the Android apps' `HomeTrustDialog`. Shown over every screen
+ * while the question waits.
+ */
+@Composable
+fun HomeTrustDialog(session: AppSession) {
+    val t = LocalTexts.current
+    val q by session.trustQuestion.collectAsState()
+    val question = q ?: return
+    MaktabaAlertDialog(
+        onDismissRequest = { session.answerTrust(false) },
+        title = { Text(t[if (question.changed) "trust.titleChanged" else "trust.title"]) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(t[if (question.changed) "trust.bodyChanged" else "trust.body"])
+                // the code and the address read left to right in either language
+                Text("\u2066${question.code}\u2069", style = MaterialTheme.typography.headlineSmall, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold)
+                Text("\u2066${question.address}\u2069", style = MaterialTheme.typography.bodySmall)
+                Text(t["trust.where"], style = MaterialTheme.typography.bodySmall)
+            }
+        },
+        confirmButton = { Button(onClick = { session.answerTrust(true) }) { Text(t["trust.matches"]) } },
+        dismissButton = { TextButton(onClick = { session.answerTrust(false) }) { Text(t["common.cancel"]) } },
     )
 }
 

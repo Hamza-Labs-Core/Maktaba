@@ -34,7 +34,14 @@ import kotlin.coroutines.resumeWithException
  * screen shows the sentence for [errorKind]; the body is kept for the error screen's Details).
  */
 sealed class ApiException(message: String) : Exception(message) {
-    class Transport(why: String) : ApiException("Could not reach the home: $why")
+    class Transport(why: String, cause: Throwable? = null) : ApiException("Could not reach the home: $why") {
+        init {
+            if (cause != null) initCause(cause)
+        }
+
+        /** The home's certificate is from no CA this app trusts there (story 35.17: not pinned yet, or changed). */
+        val untrusted: Boolean get() = HomeTrust.untrusted(cause)
+    }
 
     /** The home answered [code]; [body] is its answer (problem JSON, at most [BODY_KEPT] chars). */
     class Status(val code: Int, val body: String, val retryAfterSec: Long? = null) :
@@ -63,7 +70,7 @@ suspend fun OkHttpClient.exchange(r: Request): HttpAnswer = suspendCancellableCo
     cont.invokeOnCancellation { call.cancel() }
     call.enqueue(object : Callback {
         override fun onFailure(call: Call, e: IOException) {
-            cont.resumeWithException(ApiException.Transport(e.message ?: e.toString()))
+            cont.resumeWithException(ApiException.Transport(e.message ?: e.toString(), e))
         }
 
         override fun onResponse(call: Call, response: Response) {
@@ -87,7 +94,7 @@ suspend fun OkHttpClient.opened(r: Request): Opened = suspendCancellableCoroutin
     cont.invokeOnCancellation { call.cancel() }
     call.enqueue(object : Callback {
         override fun onFailure(call: Call, e: IOException) {
-            cont.resumeWithException(ApiException.Transport(e.message ?: e.toString()))
+            cont.resumeWithException(ApiException.Transport(e.message ?: e.toString(), e))
         }
 
         override fun onResponse(call: Call, response: Response) {
@@ -686,6 +693,8 @@ class ApiClient(
         }
 
         val defaultHttp: OkHttpClient = OkHttpClient.Builder()
+            // a home's own CA, pinned when the person added it (story 35.17), beside the system's roots
+            .sslSocketFactory(HomeTrust.socketFactory, HomeTrust.trustManager)
             .hostnameVerifier(PinnedHostnameVerifier) // a home reached by IP: its own name (50.15 §3)
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(60, TimeUnit.SECONDS)

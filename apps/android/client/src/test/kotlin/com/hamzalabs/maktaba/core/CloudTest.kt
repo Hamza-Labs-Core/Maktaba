@@ -72,7 +72,7 @@ class CloudTest {
                 "/v1/homes" ->
                     if (r.headers["Authorization"] == "Bearer cloud-tok") {
                         json(200, """{"homes":[
-                            {"server_id":"$homeId","name":"Kitchen","slug":"kitchen","relay_url":"$relayUrl","direct_url":"http://192.0.2.1:9","online":true,"linked":true,"owned":true},
+                            {"server_id":"$homeId","name":"Kitchen","slug":"kitchen","relay_url":"$relayUrl","direct_url":"https://192.0.2.1:9","online":true,"linked":true,"owned":true},
                             {"server_id":"s2","name":"Cabin","slug":"cabin","relay_url":"https://cabin.relay.example","online":false,"linked":false,"owned":true}]}""")
                     } else {
                         json(401, """{"error":"unauthorized","message":"sign in"}""")
@@ -84,7 +84,7 @@ class CloudTest {
         }
         relay = server("relay") { r ->
             when (r.url.encodedPath) {
-                "/api/discovery/home" -> json(200, """{"id":"$homeId","name":"Kitchen","urls":["http://192.0.2.1:9","$relayUrl"]}""")
+                "/api/discovery/home" -> json(200, """{"id":"$homeId","name":"Kitchen","urls":["https://192.0.2.1:9","$relayUrl"]}""")
                 "/api/auth/cloud" -> json(200, """{"access_token":"$fresh","refresh_token":"r1","user":{"id":"u1","username":"sara"},"cloud_scope":"play"}""")
                 "/api/auth/me" ->
                     if (r.headers["Authorization"] == "Bearer $fresh") json(200, """{"id":"u1","username":"sara","home_name":"Kitchen"}""")
@@ -113,7 +113,7 @@ class CloudTest {
         assertEquals(listOf("Kitchen", "Cabin"), homes.map { it.name })
         assertTrue(homes[0].linked)
         assertFalse("owning a home is no account in it", homes[1].linked)
-        assertEquals("its own address first, then the relay", listOf("http://192.0.2.1:9", relayUrl), homes[0].addresses)
+        assertEquals("its own address first, then the relay", listOf("https://192.0.2.1:9", relayUrl), homes[0].addresses)
         assertEquals("mkha1.p.s", c.assertion(homeId))
         assertEquals("""{"purpose":"signin"}""", seenNow().last { it.second.url.encodedPath.endsWith("/assertion") }.second.body!!.utf8())
     }
@@ -153,14 +153,14 @@ class CloudTest {
         // its own address (192.0.2.1, a test address nothing answers at) did not answer: the relay
         assertEquals(relayUrl, s.current.value?.url)
         assertEquals(homeId, s.current.value?.cloudServer)
-        assertTrue("both addresses kept", "http://192.0.2.1:9" in s.current.value!!.addresses)
+        assertTrue("both addresses kept", "https://192.0.2.1:9" in s.current.value!!.addresses)
         val signedIn = s.phase.value as AppSession.Phase.SignedIn
         assertEquals("sara", signedIn.user.username)
         val asked = seenNow().single { it.second.url.encodedPath == "/api/auth/cloud" }.second
         assertEquals("""{"assertion":"mkha1.p.s"}""", asked.body!!.utf8())
         assertNull("a cloud sign-in sends no token of its own", asked.headers["Authorization"])
         assertEquals("the home's tokens, under the relay's address only", fresh, tokens.getValue(relayUrl).access)
-        assertNull(tokens["http://192.0.2.1:9"]?.access)
+        assertNull(tokens["https://192.0.2.1:9"]?.access)
         assertFalse("the cloud's token is never kept", store.map.values.any { "cloud-tok" in it })
     }
 
@@ -169,7 +169,7 @@ class CloudTest {
         val tokens = mutableMapOf<String, MemoryTokens>()
         val s = AppSession(MapStore(), CoroutineScope(Dispatchers.Unconfined), { tokens.getOrPut(it) { MemoryTokens() } })
         // known at its local address (signed in there), the relay among its addresses
-        val local = "http://192.0.2.1:9"
+        val local = "https://192.0.2.1:9"
         tokens.getOrPut(local) { MemoryTokens() }.save(AuthTokens("local-token", "r0"))
         val c = cloudSession()
         c.signIn("sara@example.com", "pw")
@@ -196,7 +196,7 @@ class CloudTest {
         c.signIn("sara@example.com", "pw")
         s.cloud = c
         // the relay here is only an address the home announced, not one the cloud gave
-        s.use(Home("http://192.0.2.1:9", "Kitchen", homeId, addresses = listOf(relayUrl), cloudServer = homeId))
+        s.use(Home("https://192.0.2.1:9", "Kitchen", homeId, addresses = listOf(relayUrl), cloudServer = homeId))
         s.probe = HomeProbe()
         assertTrue(s.reachElsewhere())
         assertEquals(relayUrl, s.current.value?.url)
@@ -284,19 +284,19 @@ class CloudTest {
         s.use(Home(relayUrl, "Kitchen", homeId))
         s.discover(true)
         assertEquals(1, browses)
-        network.value = listOf(FoundHome("Studio", "http://studio.test:8088", homeId, "0.40.0"))
-        assertEquals(listOf("http://studio.test:8088"), s.nearby.value.map { it.url })
+        network.value = listOf(FoundHome("Studio", "https://studio.test:8088", homeId, "0.40.0"))
+        assertEquals(listOf("https://studio.test:8088"), s.nearby.value.map { it.url })
         s.discover(false)
         assertTrue("stopped in the background", s.nearby.value.isEmpty())
-        network.value = listOf(FoundHome("Other", "http://other.test:8088", "another-home-id", "0.40.0"))
+        network.value = listOf(FoundHome("Other", "https://other.test:8088", "another-home-id", "0.40.0"))
         assertTrue("nothing heard while stopped", s.nearby.value.isEmpty())
         s.discover(true)
         assertEquals("browsed afresh in front again", 2, browses)
-        network.value = listOf(FoundHome("Studio", "http://studio.test:8088", homeId, "0.40.0"))
-        assertEquals(listOf("http://studio.test:8088"), s.nearby.value.map { it.url })
+        network.value = listOf(FoundHome("Studio", "https://studio.test:8088", homeId, "0.40.0"))
+        assertEquals(listOf("https://studio.test:8088"), s.nearby.value.map { it.url })
         // a home that answers where it is stays there; the announced address is kept among its others
         assertEquals(relayUrl, s.current.value?.url)
-        assertEquals(listOf("http://studio.test:8088"), s.homes.value.single().addresses)
+        assertEquals(listOf("https://studio.test:8088"), s.homes.value.single().addresses)
         s.rediscover()
         assertEquals("another network: browsed afresh", 3, browses)
     }
@@ -304,13 +304,13 @@ class CloudTest {
     @Test
     fun anotherHomeAtAnAddressIsNotMovedTo() = runBlocking {
         val s = AppSession(MapStore(), CoroutineScope(Dispatchers.Unconfined), { MemoryTokens() })
-        s.use(Home("http://192.0.2.1:9", "Kitchen", "another-home-id", addresses = listOf(relayUrl)))
+        s.use(Home("https://192.0.2.1:9", "Kitchen", "another-home-id", addresses = listOf(relayUrl)))
         s.probe = HomeProbe()
         assertFalse("the relay answers as another home", s.reachElsewhere())
-        assertEquals("http://192.0.2.1:9", s.current.value?.url)
+        assertEquals("https://192.0.2.1:9", s.current.value?.url)
         // and a home whose id is unknown is never moved: an id proves nothing by itself
         val t = AppSession(MapStore(), CoroutineScope(Dispatchers.Unconfined), { MemoryTokens() })
-        t.use(Home("http://192.0.2.1:9", "Kitchen", null, addresses = listOf(relayUrl)))
+        t.use(Home("https://192.0.2.1:9", "Kitchen", null, addresses = listOf(relayUrl)))
         t.probe = HomeProbe()
         assertFalse(t.reachElsewhere())
     }
@@ -319,12 +319,12 @@ class CloudTest {
     fun aCloudHomeKeepsItsAddressesAcrossRestarts() {
         val store = MapStore()
         val s = AppSession(store, CoroutineScope(Dispatchers.Unconfined), { MemoryTokens() })
-        s.use(Home("https://kitchen.relay.example", "Kitchen", homeId, addresses = listOf("http://192.0.2.5:8088"), cloudServer = homeId))
+        s.use(Home("https://kitchen.relay.example", "Kitchen", homeId, addresses = listOf("https://192.0.2.5:8088"), cloudServer = homeId))
         val again = AppSession(store, CoroutineScope(Dispatchers.Unconfined), { MemoryTokens() }).homes.value.single()
-        assertEquals(listOf("http://192.0.2.5:8088"), again.addresses)
+        assertEquals(listOf("https://192.0.2.5:8088"), again.addresses)
         assertEquals(homeId, again.cloudServer)
         // a home saved before addresses existed still loads
-        store.put("homes", """[{"url":"http://a:8088","name":"Studio"}]""")
+        store.put("homes", """[{"url":"https://a:8088","name":"Studio"}]""")
         assertEquals(emptyList<String>(), AppSession(store, CoroutineScope(Dispatchers.Unconfined), { MemoryTokens() }).homes.value.single().addresses)
     }
 
@@ -335,15 +335,15 @@ class CloudTest {
     fun connectionsInTheOrderAppsTry() {
         val h = com.hamzalabs.maktaba.core.api.ApiClient.json.decodeFromString(
             CloudHome.serializer(),
-            """{"server_id":"s1","name":"Kitchen","relay_url":"https://kitchen.relay.example","direct_url":"http://192.0.2.1:9",
+            """{"server_id":"s1","name":"Kitchen","relay_url":"https://kitchen.relay.example","direct_url":"https://192.0.2.1:9",
                "connections":[{"url":"https://kitchen.relay.example","kind":"relay"},{"url":"https://h.example","kind":"relay_hint"},
-                              {"url":"http://192.0.2.1:9","kind":"direct"},{"url":"http://10.0.0.2:8080","kind":"local"},{"url":"x","kind":"pigeon"}]}""",
+                              {"url":"https://192.0.2.1:9","kind":"direct"},{"url":"https://10.0.0.2:8080","kind":"local"},{"url":"x","kind":"pigeon"}]}""",
         )
         assertEquals(listOf("local", "direct", "relay_hint", "relay"), h.ordered.map { it.kind })
-        assertEquals("http://10.0.0.2:8080", h.addresses.first())
-        val old = CloudHome("s2", relayUrl = "https://cabin.relay.example", directUrl = "http://192.0.2.2:9")
+        assertEquals("https://10.0.0.2:8080", h.addresses.first())
+        val old = CloudHome("s2", relayUrl = "https://cabin.relay.example", directUrl = "https://192.0.2.2:9")
         assertEquals(listOf("direct", "relay"), old.ordered.map { it.kind })
-        assertEquals(listOf(CloudConnection("http://192.0.2.2:9", "direct")), CloudConnection.ordered(old.ordered.take(1)))
+        assertEquals(listOf(CloudConnection("https://192.0.2.2:9", "direct")), CloudConnection.ordered(old.ordered.take(1)))
     }
 
     /** T02: a good list is kept; the cloud down, the saved one comes back with its time. */

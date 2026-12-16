@@ -83,14 +83,14 @@ class TvConnectTest {
 
     @Test
     fun aNearbyHomeIsListedOnceByItsExactAddress() {
-        val saved = listOf(Home("http://kitchen.local:8088", "Kitchen", "0a1b2c3d"))
+        val saved = listOf(Home("https://kitchen.local:8088", "Kitchen", "0a1b2c3d"))
         val found = listOf(
-            FoundHome("Kitchen", "http://kitchen.local:8088", "0a1b2c3d", "v1"),
+            FoundHome("Kitchen", "https://kitchen.local:8088", "0a1b2c3d", "v1"),
             // the same id at another address: a new home (its tokens are not the saved one's)
-            FoundHome("Kitchen", "http://192.0.2.9:8088", "0a1b2c3d", "v1"),
+            FoundHome("Kitchen", "https://192.0.2.9:8088", "0a1b2c3d", "v1"),
             FoundHome("Den", "https://den.local:8443/maktaba", null, null),
         )
-        assertEquals(listOf("http://192.0.2.9:8088", "https://den.local:8443/maktaba"), HomeChoices.nearby(found, saved).map { it.url })
+        assertEquals(listOf("https://192.0.2.9:8088", "https://den.local:8443/maktaba"), HomeChoices.nearby(found, saved).map { it.url })
         assertEquals(3, HomeChoices.nearby(found, emptyList()).size)
     }
 
@@ -98,7 +98,7 @@ class TvConnectTest {
     fun whatWasTypedIsALinkOrTheAddressesToTry() {
         assertNull(HomeChoices.typed("   "))
         assertNull(HomeChoices.typed("not an address"))
-        assertEquals(listOf("http://maktaba.local:8088"), HomeChoices.typed("maktaba.local:8088")!!.urls)
+        assertEquals(listOf("https://maktaba.local:8088"), HomeChoices.typed("maktaba.local:8088")!!.urls)
         // a page's path typed by mistake: as typed first, then the root
         assertEquals(
             listOf("https://nas.example.com/maktaba", "https://nas.example.com"),
@@ -107,7 +107,7 @@ class TvConnectTest {
         val link = HomeChoices.typed("maktaba://connect?id=h1&n=Den&u=http%3A%2F%2F198.51.100.2%3A8088&u=https%3A%2F%2Fden.relay.maktaba.tv")!!
         assertEquals("Den", link.name)
         assertEquals("h1", link.id)
-        assertEquals(listOf("http://198.51.100.2:8088", "https://den.relay.maktaba.tv"), link.urls)
+        assertEquals(listOf("https://198.51.100.2:8088", "https://den.relay.maktaba.tv"), link.urls)
     }
 
     @Test
@@ -138,11 +138,11 @@ class TvConnectTest {
     @Test
     fun aKnownIdAtANewAddressDoesNotTakeTheOldTokens() {
         val s = session()
-        tokens["http://kitchen.local:8088"] = MemoryTokens("old", "old-r")
-        s.use(Home("http://kitchen.local:8088", "Kitchen", "0a1b2c3d"))
+        tokens["https://kitchen.local:8088"] = MemoryTokens("old", "old-r")
+        s.use(Home("https://kitchen.local:8088", "Kitchen", "0a1b2c3d"))
         s.switchHome()
-        s.use(Home("http://192.0.2.9:8088", "Kitchen", "0a1b2c3d"))
-        assertNull(tokens.getValue("http://192.0.2.9:8088").access)
+        s.use(Home("https://192.0.2.9:8088", "Kitchen", "0a1b2c3d"))
+        assertNull(tokens.getValue("https://192.0.2.9:8088").access)
         assertEquals(2, s.homes.value.size)
     }
 
@@ -150,7 +150,7 @@ class TvConnectTest {
     fun aLinkFromOutsideWaitsForYes() {
         val s = session()
         assertTrue(s.openLink("maktaba://connect?n=Den&u=http%3A%2F%2F198.51.100.2%3A8088"))
-        assertEquals(ConnectLink(null, "Den", listOf("http://198.51.100.2:8088")), s.link.value)
+        assertEquals(ConnectLink(null, "Den", listOf("https://198.51.100.2:8088")), s.link.value)
         assertEquals("nothing is used before yes", AppSession.Phase.ChoosingHome, s.phase.value)
         s.dismissLink()
         assertNull(s.link.value)

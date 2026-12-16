@@ -143,6 +143,8 @@ private fun headline(p: ConnectProgress, left: String?): String = when (p) {
             FailReason.NoAnswer -> R.string.progress_fail_no_answer
             FailReason.NotAHome -> R.string.progress_fail_not_home
             FailReason.OtherHome -> R.string.progress_fail_other_home
+            FailReason.NeedsHttps -> R.string.progress_fail_needs_https
+            FailReason.Untrusted -> R.string.progress_fail_untrusted
             FailReason.WrongPassword -> R.string.progress_fail_wrong_password
             FailReason.ApprovalExpired -> R.string.progress_fail_expired
             FailReason.Busy -> R.string.progress_fail_busy
