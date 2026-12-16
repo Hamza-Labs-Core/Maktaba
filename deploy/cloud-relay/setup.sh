@@ -362,13 +362,15 @@ if [ -n "$direct_domains" ]; then
 	done
 	# the name server's address: the node's own public IPv4 by default. One node is both ns1 and
 	# ns2 (the same glue twice); two addresses are the two-node deploy's (deploy/cloud-ha)
-	node_ip="$(ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p' | head -1)"
+	route="$(ip -4 route get 1.1.1.1 2>/dev/null || true)"
+	node_ip="$(printf '%s\n' "$route" | sed -n '1s/.* src \([0-9.]*\).*/\1/p')"
 	ns1="$(get_env DIRECT_NS1)"; ns1="${ns1:-$node_ip}"
 	ns2="$(get_env DIRECT_NS2)"; ns2="${ns2:-$ns1}"
 	[ "$ns2" = "$ns1" ] || die "DIRECT_NS2 ($ns2) is not DIRECT_NS1 ($ns1): one node answers on one address (two are deploy/cloud-ha's)"
 	python3 -c 'import ipaddress, sys; a = ipaddress.ip_address(sys.argv[1]); sys.exit(a.is_private or a.is_loopback or a.is_unspecified)' "$ns1" 2>/dev/null \
 		|| [ "${DIRECT_ALLOW_PRIVATE_NS:-no}" = yes ] || die "DIRECT_NS1: '$ns1' is not a public IP address (the node's own, its glue at the registrar)"
-	ip -o addr show | grep -qF " $ns1/" || die "DIRECT_NS1: $ns1 is not an address of this node"
+	addrs="$(ip -o addr show)"
+	case "$addrs" in *" $ns1/"*) ;; *) die "DIRECT_NS1: $ns1 is not an address of this node" ;; esac
 	le="$(get_env DIRECT_LETSENCRYPT)"; le="${le:-production}"
 	case "$le" in
 		production) le_dir="https://acme-v02.api.letsencrypt.org/directory" ;;
