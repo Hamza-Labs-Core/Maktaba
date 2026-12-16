@@ -37,3 +37,21 @@ func TestLinkBlockers(t *testing.T) {
 		t.Fatal("a bad mode is not prefer")
 	}
 }
+
+// cluster.lan_http (story 35.17 D3): apps by default and for anything it does not know,
+// off when it says so; the link's settings carry it to the machines.
+func TestLinkRulesLANHTTP(t *testing.T) {
+	for in, want := range map[any]string{nil: "apps", "apps": "apps", "off": "off", "bogus": "apps", true: "apps"} {
+		m := map[string]any{}
+		if in != nil {
+			m["lan_http"] = in
+		}
+		if got := linkRulesFrom(m).LANHTTP; got != want {
+			t.Errorf("lan_http %v: %q, want %q", in, got, want)
+		}
+	}
+	hl := &homeLink{rules: linkRulesFrom(map[string]any{"lan_http": "off", "tls_web_https": true})}
+	if st := hl.settings(); st.LANHTTP != "off" || !st.WebHTTPS {
+		t.Fatalf("settings: %+v", st)
+	}
+}
