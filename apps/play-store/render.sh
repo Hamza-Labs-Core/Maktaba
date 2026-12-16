@@ -7,6 +7,8 @@
 #   player/images/<lang>/phone-N.jpg   the Player's demo shots (DemoScreenshotTest), the top
 #                                      207 rows cut so the shot is 2:1 (Play's limit), as JPEG
 #                                      (Play wants no alpha)
+#   remote/images/<lang>/phone-N.jpg   the Remote's demo shots (its DemoScreenshotTest), already
+#                                      2:1 (1233x2466), as JPEG, uncut
 #   tv/images/<lang>/tv-N.jpg          the TV app's demo shots, as JPEG
 #
 # and sources.json: each image's source and its sha256, which tools/ci/tests checks, so a
@@ -72,6 +74,11 @@ for lang in en ar; do
   for screen in home film; do
     shot "player/images/$dir/phone-$n.jpg" \
       "apps/android/player/src/test/screenshots/demo/android-phone-$screen-$lang.png" 207 2466
+    n=$((n + 1))
+  done
+  n=1
+  for screen in queue attention machines; do
+    shot "remote/images/$dir/phone-$n.jpg" "apps/android/remote/src/test/screenshots/demo/android-remote-$screen-$lang.png"
     n=$((n + 1))
   done
   n=1

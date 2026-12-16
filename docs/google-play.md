@@ -261,11 +261,10 @@ size, format or count, a gap in the numbering, or languages with different image
 Google Chrome and ffmpeg) renders the icon, the feature graphics and the TV banner from
 `apps/play-store/graphics.html`, drawn on `apps/play-store/art.png` (the arch and the open book,
 lit from above), and turns the apps' demo screenshots into store screenshots: the Player's
-(`DemoScreenshotTest`, cut to 2:1) and the TV app's. It writes `sources.json`, each image's
-sources and their sha256. When a demo screenshot, `graphics.html` or `art.png` changes, CI fails
-until `render.sh` is run again and its images committed. The Remote has no demo screenshots
-yet, so its listing has none; Play wants two phone screenshots before the app can be
-published beyond testing.
+(`DemoScreenshotTest`, cut to 2:1), the Remote's (its own `DemoScreenshotTest`: the Queue,
+Needs attention and Machines, already 2:1) and the TV app's. It writes `sources.json`, each
+image's sources and their sha256. When a demo screenshot, `graphics.html` or `art.png` changes,
+CI fails until `render.sh` is run again and its images committed.
 
 **Writing to Play.** A push to main that changes `apps/play-store` (or the tool) runs
 `play-listing.yml` once per app. It signs in keylessly, as the bundle upload does, and asks for an

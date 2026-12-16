@@ -482,7 +482,7 @@
         <item quantity="many">المتراكم %1$d مهمة في الانتظار</item>
         <item quantity="other">المتراكم %1$d مهمة في الانتظار</item>
     </plurals>
-    <string name="health_oldest"> (الأقدم %1$s)</string>
+    <string name="health_oldest">\u0020(الأقدم %1$s)</string>
     <string name="health_nas">قراءات NAS %1$d من %2$d خانات مشغولة</string>
     <string name="health_nas_timeouts">%1$d مهلة NAS في 10 دقائق</string>
     <string name="running_now">قيد التشغيل الآن</string>
