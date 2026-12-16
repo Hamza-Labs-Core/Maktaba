@@ -82,9 +82,9 @@ All three answer JSON. An error is `{"error": "<code>", "message": "..."}`.
 
 ### 4. The home
 
-- **The setting:** `rules.direct.public_name`, **on by default**, offline (#640) off. It is on
-  **Settings → Storage & discovery** as *A secure name for this home*, with the words below and
-  what it sends (§6). Turning it off stops every request to the cloud for it. The home then
+- **The setting:** `rules.public_name` (`enabled`), a section of `core.api`, so it is in every
+  bundle. It is **on by default** and off offline (#640). It is on **Settings → Storage &
+  discovery** as *A secure name for this home*, with the words below and what it sends (§6). Turning it off stops every request to the cloud for it. The home then
   presents only its own CA's certificate, takes the name out of `/api/discovery/home`, and
   keeps the key and the last chain on disk, so turning it back on needs no new name.
 - **The loop** `api:public_name` belongs to `core.api`, beside `api:home_web_cert` (35.17 EC8),
@@ -103,12 +103,13 @@ All three answer JSON. An error is `{"error": "<code>", "message": "..."}`.
   `https://<ip label>.<home id>.<domain>:<web port>` (8088 by default) for each private IPv4
   address of the home. The direct listener of 50.15 (`:8444`) presents the same chain.
 - **Discovery lists it.** `GET /api/discovery/home` adds each LAN name to `urls` while the
-  certificate is valid for at least another day. The launchers already move to a name in
-  `urls` whose first label is the address they found the home at and whose second is the
-  home's ID, once that name answers with the same `id` (35.17 EC5).
-- **Settings shows it:** `GET /api/direct` gains `public_name`:
+  certificate is valid for at least another day, and says the name's home ID as `name_id`
+  (the instance `id` is another ID). The launchers move to a name in `urls` whose first label
+  is the address they found the home at and whose second is `id` or `name_id`, once that name
+  answers with the same `id` (35.17 EC5).
+- **Settings shows it:** `GET /api/public-name` (admins):
   `{"enabled", "state": "off" | "asking" | "pending" | "ok" | "failed" | "busy", "name",
-  "not_after", "lan_urls"}`. The settings page tries the LAN names from the browser and
+  "not_after", "error", "lan_urls"}`. It exists with or without the cloud link. The settings page tries the LAN names from the browser and
   explains the router option (50.15 §3) when the name fails but the address works.
 
 ### 5. A home that is also linked
@@ -119,10 +120,11 @@ All three answer JSON. An error is `{"error": "<code>", "message": "..."}`.
   key. The cloud then attaches that home's certificate row to the server. That serves the
   outside check, the `direct` entry of the home list, and its `local` and `local_ip` entries.
   A row already attached to another server is never moved.
-- With the public name on, the direct-access loop (`api:direct_cert`) no longer asks for a
-  name or sends CSRs over the tunnel. The name comes from §4, and the tunnel carries only the
-  endpoints, the binding and the checks. With the public name off, it works as before, over
-  the tunnel.
+- Once the public name has its certificate, the direct-access loop (`api:direct_cert`) no
+  longer asks for a name or sends CSRs over the tunnel, and the direct listener presents the
+  public chain. The name comes from §4, and the tunnel carries only the endpoints, the binding
+  and the checks. With the public name off, or before its first certificate, it works as
+  before, over the tunnel.
 
 ### 6. Privacy: what the home sends, without an account
 
@@ -230,7 +232,8 @@ The privacy pages say this: `docs/app-privacy.md`, and the website's privacy pag
 | `cloud/internal/directjobs/` | Issue by home ID; the purge. |
 | `cloud/internal/config/` | `direct.anonymous` (default true), `direct.anonymous_daily_new` (default 500). |
 | `api/internal/directaccess/` | `KeyHomeID`; the public-name loop; `Status.PublicName`; the binding in the endpoints. |
-| `api/` (web port TLS, `discovery_home.go`, `direct.go`), `shared/components/catalog.toml` | SNI; the names in `urls`; `api:public_name` in `core.api`; `rules.direct.public_name`. |
+| `cmd/maktaba-server/` | The web port's SNI (`serve_https.go`); the key's directory for the home's API with or without the relay agent. |
+| `api/` (`discovery_home.go`, `direct.go`), `shared/components/catalog.toml`, `pipeline/…/public_name_settings.py` | The names and `name_id` in discovery; `api:public_name` and `rules.public_name` in `core.api`; `GET /api/public-name`. |
 | `web/src/` settings, `en.json`, `ar.json` | The section and its strings. |
 | `docs/app-privacy.md`, the website's privacy page | §6. |
 
