@@ -42,6 +42,12 @@ const SIGN_IN = [
   },
   {
     p: t(
+      "The Apple apps (Player, Remote and Apple TV) reach every home over HTTPS. The first time one reaches a home on the local network, it shows the home's code: compare it with **Settings → Account → This home's code** on the home, and tap **It matches**. From then on the app trusts only that home's own certificates at its addresses. A home added before is asked about once, on the next connection.",
+      "تصل تطبيقات آبل (المشغّل والريموت وApple TV) إلى كل جهاز رئيسي عبر HTTPS. في أول مرة يصل فيها أحدها إلى جهاز رئيسي على الشبكة المحلية يعرض رمز الجهاز الرئيسي: قارنه بـ **الإعدادات ← الحساب ← رمز هذا الجهاز الرئيسي** على الجهاز الرئيسي، ثم اضغط **إنه مطابق**. ومن بعدها لا يثق التطبيق إلا بشهادات ذلك الجهاز الرئيسي على عناوينه. والجهاز الرئيسي المضاف من قبل يُسأل عنه مرة واحدة عند الاتصال التالي."
+    ),
+  },
+  {
+    p: t(
       "Then sign in with a username and password, or **with a code**: the device shows a code such as `ABCD-1234` and a QR code, and someone already signed in approves it. In Maktaba Remote, **Approve a TV or device** is at the top of every screen; in Maktaba Player it is under **Profile** (on the Mac, in the **Account** menu); in the web app it is the **Sign in a device** page (`/pair`). The new device is signed in as the person who approved it, with that person's role.",
       "ثم سجّل الدخول باسم المستخدم وكلمة المرور، أو **برمز**: يعرض الجهاز رمزًا مثل `ABCD-1234` ورمز QR، فيوافق عليه شخص سجّل دخوله من قبل. في تطبيق الإدارة عن بُعد يوجد زر **الموافقة على تلفاز أو جهاز** أعلى كل شاشة، وفي المشغّل تجده في **الملف الشخصي** (وعلى الماك في قائمة **الحساب**)، وفي تطبيق الويب هو صفحة **تسجيل دخول جهاز** (`/pair`). ويُسجَّل دخول الجهاز الجديد باسم من وافق عليه، وبالدور نفسه."
     ),
@@ -512,7 +518,7 @@ export const APPS = [
           },
         ],
       },
-      { h: t("Signing in", "تسجيل الدخول"), blocks: SIGN_IN.slice(0, 2) },
+      { h: t("Signing in", "تسجيل الدخول"), blocks: SIGN_IN.slice(0, 3) },
       {
         h: t("A child's account on a TV", "حساب طفل على التلفاز"),
         blocks: [

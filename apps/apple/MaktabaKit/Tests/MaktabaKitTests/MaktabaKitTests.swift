@@ -4,11 +4,12 @@ import Testing
 
 @Suite struct HomeAddress {
     @Test(arguments: [
-        ("192.168.0.10:8088", "http://192.168.0.10:8088"),
-        ("mac.local:8088/library", "http://mac.local:8088"),
+        ("192.168.0.10:8088", "https://192.168.0.10:8088"),
+        ("mac.local:8088/library", "https://mac.local:8088"),
         ("home.example.com", "https://home.example.com"),
         ("https://home.example.com/x?y=1", "https://home.example.com"),
-        ("  http://198.51.100.5:8088  ", "http://198.51.100.5:8088"),
+        ("  http://198.51.100.5:8088  ", "https://198.51.100.5:8088"),
+        ("http://localhost:8080", "http://localhost:8080"),
     ])
     func normalizes(input: String, want: String) {
         #expect(Home.normalize(input)?.absoluteString == want)
@@ -226,10 +227,11 @@ import Testing
     }
 
     @Test(arguments: [
-        ("203.0.113.177", ["web": "8088", "role": "home"], "http://203.0.113.177:8088"),
-        ("MahmoudacStudio.local.", [:], "http://MahmoudacStudio.local:8080"),
-        ("Mahmouds-Mac-Studio.local.local.", ["web": "8088"], "http://Mahmouds-Mac-Studio.local:8088"),
-        ("box.LOCAL.local", [:], "http://box.LOCAL:8080"),
+        // story 35.17: an announced home is reached over HTTPS, tls in its TXT or not
+        ("203.0.113.177", ["web": "8088", "role": "home"], "https://203.0.113.177:8088"),
+        ("MahmoudacStudio.local.", [:], "https://MahmoudacStudio.local:8080"),
+        ("Mahmouds-Mac-Studio.local.local.", ["web": "8088"], "https://Mahmouds-Mac-Studio.local:8088"),
+        ("box.LOCAL.local", [:], "https://box.LOCAL:8080"),
         ("198.51.100.2", ["web": "443", "tls": "1"], "https://198.51.100.2:443"),
     ])
     func anAnnouncedHomesAddress(host: String, txt: [String: String], want: String) {

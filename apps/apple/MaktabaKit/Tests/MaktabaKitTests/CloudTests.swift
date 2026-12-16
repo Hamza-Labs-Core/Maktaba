@@ -10,7 +10,8 @@ import Testing
         let homes = try JSONDecoder().decode(CloudHomes.self, from: Data(json.utf8)).homes
         #expect(homes.map(\.name) == ["Kitchen", "cabin"])
         // the direct address first, then the relay; no trailing slash
-        #expect(homes[0].addresses.map(\.absoluteString) == ["http://203.0.113.5:8088", "https://kitchen.relay.test"])
+        // story 35.17: the direct address over HTTPS
+        #expect(homes[0].addresses.map(\.absoluteString) == ["https://203.0.113.5:8088", "https://kitchen.relay.test"])
         #expect(homes[0].canSignIn && homes[0].online)
         // owned but not linked: shown, not offered
         #expect(!homes[1].canSignIn && homes[1].owned && !homes[1].online)
@@ -55,10 +56,10 @@ extension AgainstAStubHome {
     @MainActor @Suite struct ThroughTheCloud {
         static let cloud = URL(string: "https://cloud.test")!
         static let relay = URL(string: "https://cloudrelay.test")!
-        static let lan = URL(string: "http://cloudlan.test:8088")!
+        static let lan = URL(string: "https://cloudlan.test:8088")!
         static let login = #"{"access_token":"cloud.access.token","expires_in":900,"user":{"id":"cu1","email":"sara@example.com","email_verified":true}}"#
         static let homes = #"{"homes":[{"server_id":"srv-1","name":"Kitchen","slug":"kitchen","relay_url":"https://cloudrelay.test","online":true,"linked":true,"owned":false},{"server_id":"srv-2","name":"Cabin","slug":"cabin","relay_url":"https://cabin.test","online":true,"linked":false,"owned":true}]}"#
-        static let discovery = #"{"id":"home-k","name":"Kitchen","urls":["http://cloudlan.test:8088","https://cloudrelay.test"],"sign_in":{"password":true,"code":true}}"#
+        static let discovery = #"{"id":"home-k","name":"Kitchen","urls":["https://cloudlan.test:8088","https://cloudrelay.test"],"sign_in":{"password":true,"code":true}}"#
         static let assertion = #"{"assertion":"one.use.assertion","expires_at":"2099-01-01T00:00:00Z","server_id":"srv-1","relay_url":"https://cloudrelay.test"}"#
         static let me = #"{"id":"u1","username":"sara","is_admin":false,"home_name":"Kitchen"}"#
 

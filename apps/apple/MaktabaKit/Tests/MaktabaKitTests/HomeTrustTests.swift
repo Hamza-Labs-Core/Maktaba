@@ -1,0 +1,237 @@
+import Foundation
+import Testing
+@testable import MaktabaKit
+
+// Epic 35 story 35.17 (TC6): a home's own CA, pinned on first contact once its code was
+// confirmed; every home address over HTTPS, this device's own excepted; a home added before
+// HTTPS moved to https:// with its sign-in.
+
+@Suite struct HomeCodes {
+    @Test func theCodeIsTheHomesOwn() {
+        // the vector the home's Go code (ca.Code) and the Android apps share
+        #expect(HomeTrust.code(Data("maktaba".utf8)) == "22HB-YLOG-GPXP-PURU")
+    }
+
+    @Test func aPEMIsReadAsItsCertificate() {
+        let der = Data([0x30, 0x03, 0x02, 0x01, 0x01])
+        let pem = "-----BEGIN CERTIFICATE-----\n\(der.base64EncodedString())\n-----END CERTIFICATE-----\n"
+        #expect(HomeTrust.pemDER(Data(pem.utf8)) == der)
+        #expect(HomeTrust.pemDER(Data("<html>not a certificate</html>".utf8)) == nil)
+    }
+
+    @Test func refusedTLSIsTold() {
+        #expect(HomeTrust.untrusted(URLError(.serverCertificateUntrusted)))
+        #expect(HomeTrust.untrusted(URLError(.serverCertificateHasUnknownRoot)))
+        #expect(HomeTrust.untrusted(URLError(.secureConnectionFailed)))
+        #expect(!HomeTrust.untrusted(URLError(.cannotConnectToHost)))
+        #expect(!HomeTrust.untrusted(URLError(.timedOut)))
+    }
+}
+
+@Suite struct HomePins {
+    let a = URL(string: "https://192.0.2.9:8088")!
+    let named = URL(string: "https://maktaba.local:8088")!
+
+    @Test func aPinIsPerAddressAndKeptBetweenLaunches() throws {
+        let defaults = try #require(UserDefaults(suiteName: "test.pins.\(UUID().uuidString)"))
+        let t = HomeTrust()
+        t.load(defaults)
+        let ca = Data("ca-1".utf8)
+        t.pin(a, ca)
+        #expect(t.pinned(a) == [ca] && t.pinned(named).isEmpty && t.known(ca))
+        #expect(t.pinned(host: "192.0.2.9", port: 8088) == [ca])
+        #expect(t.pinned(host: "192.0.2.9", port: 8443).isEmpty)
+        let again = HomeTrust()
+        again.load(defaults)
+        #expect(again.pinned(a) == [ca])
+    }
+
+    @Test func aChangedCaReplacesTheOld() {
+        let t = HomeTrust()
+        t.pin(a, Data("old".utf8))
+        t.pin(a, Data("other home on the same address".utf8))
+        #expect(t.pinned(a).count == 2)
+        t.pin(a, Data("new".utf8), replace: true)
+        #expect(t.pinned(a) == [Data("new".utf8)])
+    }
+
+    @Test func aRefusalIsNotedUntilTheAddressIsPinned() {
+        let t = HomeTrust()
+        #expect(!t.wasRefused(a))
+        t.refused(host: "192.0.2.9", port: 8088)
+        #expect(t.wasRefused(a) && !t.wasRefused(named))
+        t.pin(a, Data("ca".utf8))
+        #expect(!t.wasRefused(a))
+    }
+}
+
+@Suite struct SecureAddresses {
+    @Test func everyHomeAddressIsHTTPSButThisDevice() {
+        #expect(Home.secure(URL(string: "http://192.168.1.5:8088")!).absoluteString == "https://192.168.1.5:8088")
+        #expect(Home.secure(URL(string: "http://maktaba.local:8088/maktaba")!).absoluteString == "https://maktaba.local:8088/maktaba")
+        #expect(Home.secure(URL(string: "https://home.example.com")!).absoluteString == "https://home.example.com")
+        #expect(Home.secure(URL(string: "http://127.0.0.1:8080")!).absoluteString == "http://127.0.0.1:8080")
+        #expect(Home.secure(URL(string: "http://localhost:8080")!).absoluteString == "http://localhost:8080")
+        #expect(Home.normalize("http://[::1]:8080")?.absoluteString == "http://[::1]:8080")
+    }
+
+    @Test func aHomeAddedBeforeHTTPSMovesWithItsSignIn() {
+        let secrets = FakeSecrets()
+        let service = "test.\(UUID().uuidString)"
+        let tokens = { (u: URL) in TokenStore(service: service, home: u, primary: secrets, legacy: nil) }
+        let old = URL(string: "http://192.0.2.30:8088")!
+        tokens(old).save(AuthTokens(accessToken: "access", refreshToken: "refresh", user: nil))
+        let saved = [Home(url: old, name: "Maktaba Home", addresses: [URL(string: "http://192.0.2.31:8088")!, URL(string: "https://kitchen.relay.test")!])]
+        let moved = AppSession.secured(saved, tokens: tokens)
+        #expect(moved.first?.url.absoluteString == "https://192.0.2.30:8088")
+        #expect(moved.first?.addresses?.map(\.absoluteString) == ["https://192.0.2.31:8088", "https://kitchen.relay.test"])
+        #expect(moved.first?.name == "Maktaba Home")
+        #expect(tokens(URL(string: "https://192.0.2.30:8088")!).access == "access")
+        #expect(tokens(old).access == nil, "nothing is kept for the old address")
+        // a home already on HTTPS is left as it is
+        #expect(AppSession.secured(moved, tokens: tokens) == moved)
+    }
+}
+
+/// A home whose TLS is refused until its CA (`good`) is pinned in `trust` (what `PinnedTrust`
+/// does on a device): the first contact gives the CA, the person's answer decides.
+final class TLSStub: URLProtocol, @unchecked Sendable {
+    nonisolated(unsafe) static var trust: HomeTrust?
+    nonisolated(unsafe) static var plain = false
+    static let good = Data("the home's CA".utf8)
+    static let lock = NSLock()
+
+    static func session() -> URLSession {
+        let c = URLSessionConfiguration.ephemeral
+        c.protocolClasses = [TLSStub.self]
+        return URLSession(configuration: c)
+    }
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func stopLoading() {}
+
+    override func startLoading() {
+        let url = request.url!
+        let (trust, plain) = Self.lock.withLock { (Self.trust, Self.plain) }
+        if plain || trust?.pinned(url).contains(Self.good) != true {
+            client?.urlProtocol(self, didFailWithError: URLError(plain ? .secureConnectionFailed : .serverCertificateUntrusted))
+            return
+        }
+        let body = #"{"id":"home-1","name":"Maktaba Home","version":"1.0"}"#
+        client?.urlProtocol(self, didReceive: HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: nil)!,
+                            cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data(body.utf8))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+}
+
+@Suite(.serialized) struct FirstContactWithAHome {
+    let home = URL(string: "https://192.0.2.40:8088")!
+    let ca = Data("the home's CA".utf8)
+
+    func probe(_ trust: HomeTrust, noTLS: Bool = false) -> HomeProbe {
+        TLSStub.lock.withLock {
+            TLSStub.trust = trust
+            TLSStub.plain = noTLS
+        }
+        let ca = self.ca
+        return HomeProbe(session: TLSStub.session(), timeout: 2, trust: trust) { url in
+            if noTLS { throw HomeTrust.NoContact.noTLS("plain HTTP") }
+            return HomeTrust.FirstContact(url: url, caDER: ca)
+        }
+    }
+
+    @Test func onlyWhatThePersonConfirmedIsPinned() async {
+        let trust = HomeTrust()
+        let asked = Box<String?>(nil)
+        trust.ask = { contact, changed in
+            asked.value = contact.code
+            #expect(!changed)
+            return false
+        }
+        #expect(await probe(trust).check(home) == .failure(.untrusted))
+        #expect(asked.value == HomeTrust.code(ca))
+        #expect(trust.pinned(home).isEmpty)
+
+        trust.ask = { _, _ in true }
+        guard case let .success(r) = await probe(trust).check(home) else {
+            Issue.record("confirmed: a home")
+            return
+        }
+        #expect(r.id == "home-1")
+        #expect(trust.pinned(home) == [ca])
+    }
+
+    @Test func aCaConfirmedAtAnotherAddressIsNotAskedAgain() async {
+        let trust = HomeTrust()
+        trust.pin(URL(string: "https://maktaba.local:8088")!, ca)
+        trust.ask = { _, _ in
+            Issue.record("asked again")
+            return false
+        }
+        guard case .success = await probe(trust).check(home) else {
+            Issue.record("a home")
+            return
+        }
+        #expect(trust.pinned(home) == [ca])
+    }
+
+    @Test func aChangedCaIsAskedAboutAndReplacesTheOld() async {
+        let trust = HomeTrust()
+        trust.pin(home, Data("the CA before".utf8))
+        let changed = Box(false)
+        trust.ask = { _, c in
+            changed.value = c
+            return true
+        }
+        guard case .success = await probe(trust).check(home) else {
+            Issue.record("confirmed: a home")
+            return
+        }
+        #expect(changed.value)
+        #expect(trust.pinned(home) == [ca])
+    }
+
+    @Test func aHomeWithoutHTTPSIsSaidSo() async {
+        let trust = HomeTrust()
+        trust.ask = { _, _ in true }
+        #expect(await probe(trust, noTLS: true).check(home) == .failure(.needsHTTPS))
+        #expect(trust.pinned(home).isEmpty)
+    }
+}
+
+@MainActor @Suite struct TheCodeQuestion {
+    @Test func theQuestionWaitsForTheAnswer() async throws {
+        let defaults = try #require(UserDefaults(suiteName: "test.trust.\(UUID().uuidString)"))
+        let s = AppSession(app: "test.trust", defaults: defaults, asksHomes: false, discovery: NoDiscovery())
+        let contact = HomeTrust.FirstContact(url: URL(string: "https://192.0.2.50:8088")!, caDER: Data("ca".utf8))
+        let answer = Task { await s.askTrust(contact, changed: false) }
+        while s.trustQuestion == nil { await Task.yield() }
+        #expect(s.trustQuestion == AppSession.TrustQuestion(address: "https://192.0.2.50:8088", code: HomeTrust.code(Data("ca".utf8)), changed: false))
+        s.answerTrust(true)
+        #expect(await answer.value)
+        #expect(s.trustQuestion == nil)
+    }
+
+    @Test func theAlertSaysTheCodeAndWhereTheHomeShowsIt() {
+        let q = AppSession.TrustQuestion(address: "192.0.2.50:8088", code: "22HB-YLOG-GPXP-PURU", changed: true)
+        for lang in [ConnectStrings.Language.en, .ar] {
+            let words = ConnectStrings(lang)
+            let m = HomeTrustAlert.message(q, words)
+            #expect(m.contains("22HB-YLOG-GPXP-PURU") && m.contains("192.0.2.50:8088"))
+            #expect(m.contains(words.text(.trustBodyChanged)) && m.contains(words.text(.trustWhere)))
+        }
+        #expect(ConnectStrings(.ar).text(.trustTitle) != ConnectStrings(.en).text(.trustTitle))
+    }
+}
+
+final class Box<T>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var v: T
+    init(_ v: T) { self.v = v }
+    var value: T {
+        get { lock.withLock { v } }
+        set { lock.withLock { v = newValue } }
+    }
+}

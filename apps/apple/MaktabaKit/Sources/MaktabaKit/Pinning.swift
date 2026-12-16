@@ -91,12 +91,16 @@ public final class PinnedNames: @unchecked Sendable {
 /// (`PinnedNames`) is checked against its home's name instead of its IP. The API, the stream
 /// proxy (so the player too) and the address probe use it.
 public final class PinnedTrust: NSObject, URLSessionDelegate, Sendable {
-    public static let shared = PinnedTrust(names: .shared)
+    public static let shared = PinnedTrust(names: .shared, homes: .shared)
     /// The session every home request goes through by default.
     public static let session = URLSession(configuration: .default, delegate: PinnedTrust.shared, delegateQueue: nil)
 
     let names: PinnedNames
-    init(names: PinnedNames) { self.names = names }
+    let homes: HomeTrust
+    init(names: PinnedNames, homes: HomeTrust = HomeTrust()) {
+        self.names = names
+        self.homes = homes
+    }
 
     public func urlSession(_ session: URLSession, didReceive challenge: URLAuthenticationChallenge) async
         -> (URLSession.AuthChallengeDisposition, URLCredential?) {
@@ -104,11 +108,26 @@ public final class PinnedTrust: NSObject, URLSessionDelegate, Sendable {
     }
 
     /// Default handling unless the address is pinned; pinned, the chain must be valid for its
-    /// home's name, or the connection is refused.
+    /// home's name, or the connection is refused. An address with a home's own CA pinned
+    /// (`HomeTrust`, story 35.17): the system's trust first, else that CA's.
     func answer(_ space: URLProtectionSpace) -> (URLSession.AuthChallengeDisposition, URLCredential?) {
-        guard space.authenticationMethod == NSURLAuthenticationMethodServerTrust, let trust = space.serverTrust,
-              let ok = check(trust, host: space.host, port: space.port) else { return (.performDefaultHandling, nil) }
-        return ok ? (.useCredential, URLCredential(trust: trust)) : (.cancelAuthenticationChallenge, nil)
+        guard space.authenticationMethod == NSURLAuthenticationMethodServerTrust, let trust = space.serverTrust else {
+            return (.performDefaultHandling, nil)
+        }
+        if let ok = check(trust, host: space.host, port: space.port) {
+            return ok ? (.useCredential, URLCredential(trust: trust)) : (.cancelAuthenticationChallenge, nil)
+        }
+        let cas = homes.pinned(host: space.host, port: space.port)
+        SecTrustSetPolicies(trust, SecPolicyCreateSSL(true, space.host as CFString))
+        var error: CFError?
+        if SecTrustEvaluateWithError(trust, &error) { return (.useCredential, URLCredential(trust: trust)) }
+        if !cas.isEmpty, HomeTrust.evaluate(trust, host: space.host, anchors: cas) {
+            return (.useCredential, URLCredential(trust: trust))
+        }
+        // refused: noted, so a restore asks the person; the system's own handling then fails
+        // it with its own error (an untrusted certificate, not a cancellation)
+        homes.refused(host: space.host, port: space.port)
+        return (.performDefaultHandling, nil)
     }
 
     /// Whether `trust` is valid for `host`:`port`'s pinned name; nil when it isn't pinned.

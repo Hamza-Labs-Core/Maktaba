@@ -77,6 +77,8 @@ struct RootView: View {
             }
         }
         .onOpenURL { session.open($0) }
+        // story 35.17: a home's code, asked about whatever the screen
+        .homeTrust(session)
         // the homes on this network, the whole time the app is in front (browsed afresh
         // each time it comes back): a saved home is found again where it announces itself
         .onChange(of: scenePhase != .background, initial: true) { _, front in session.discover(front) }

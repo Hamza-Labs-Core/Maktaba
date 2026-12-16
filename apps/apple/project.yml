@@ -60,9 +60,8 @@ targetTemplates:
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.entertainment
     info:
       properties:
-        NSAppTransportSecurity:
-          NSAllowsArbitraryLoads: true
-          NSAllowsLocalNetworking: true
+        # no App Transport Security exception (story 35.17): every home is reached over HTTPS,
+        # its own CA pinned in the app; the player's stream proxy is on this device (127.0.0.1)
         # browsed by HomeBrowser and by the permissions walkthrough's Local Network check
         NSBonjourServices: ["_maktaba._tcp"]
         # the build settings' versions (CI sets them per upload: the tag's version and a new

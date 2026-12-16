@@ -48,8 +48,8 @@ public struct Home: Codable, Hashable, Identifiable, Sendable {
         renamed != true && (name.isEmpty || name == url.host() || name == url.absoluteString)
     }
 
-    /// The home's address from what a person types: a scheme added when missing
-    /// (http on a local address, else https), no path, no trailing slash.
+    /// The home's address from what a person types: https (story 35.17: the apps never speak
+    /// plain HTTP to a home, save this device itself), no path, no trailing slash.
     public static func normalize(_ text: String) -> URL? {
         guard var c = components(text) else { return nil }
         c.path = ""
@@ -67,18 +67,11 @@ public struct Home: Codable, Hashable, Identifiable, Sendable {
     }
 
     /// The addresses to try for what a person typed, in order: as typed (with its path: a
-    /// home under a base path), then the bare host; when no scheme was typed, the same with
-    /// the other scheme after (a home on the internet without TLS, a local one with it).
+    /// home under a base path), then the bare host, both over HTTPS.
     public static func candidates(for text: String) -> [URL] {
         let s = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let first = normalizeBase(s), let root = normalize(s) else { return [] }
-        var out = [first, root]
-        if !s.contains("://"), var c = URLComponents(url: first, resolvingAgainstBaseURL: false) {
-            c.scheme = c.scheme == "https" ? "http" : "https"
-            if let other = c.url { out.append(other) }
-            c.path = ""
-            if let otherRoot = c.url { out.append(otherRoot) }
-        }
+        let out = [first, root]
         var seen = Set<URL>()
         return out.filter { seen.insert($0).inserted }
     }
@@ -86,12 +79,10 @@ public struct Home: Codable, Hashable, Identifiable, Sendable {
     private static func components(_ text: String) -> URLComponents? {
         var s = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !s.isEmpty else { return nil }
-        if !s.contains("://") {
-            let host = s.split(separator: "/").first.map(String.init) ?? s
-            s = (isLocal(host) ? "http://" : "https://") + s
-        }
+        if !s.contains("://") { s = "https://" + s }
         guard var c = URLComponents(string: s), let host = c.host, !host.isEmpty,
               c.scheme == "http" || c.scheme == "https" else { return nil }
+        if c.scheme == "http", !isLoopback(host) { c.scheme = "https" }
         c.query = nil
         c.fragment = nil
         c.user = nil
@@ -99,11 +90,21 @@ public struct Home: Codable, Hashable, Identifiable, Sendable {
         return c
     }
 
-    static func isLocal(_ hostPort: String) -> Bool {
-        let host = hostPort.split(separator: ":").first.map(String.init) ?? hostPort
-        return host == "localhost" || host.hasSuffix(".local") || host.hasPrefix("192.168.")
-            || host.hasPrefix("10.") || host.hasPrefix("127.") || host.range(of: #"^172\.(1[6-9]|2\d|3[01])\."#, options: .regularExpression) != nil
+    /// This device itself (its traffic never leaves it): the one place plain HTTP stays.
+    public static func isLoopback(_ host: String) -> Bool {
+        let h = host.trimmingCharacters(in: CharacterSet(charactersIn: "[]")).lowercased()
+        return h == "localhost" || h.hasPrefix("127.") || h == "::1"
     }
+
+    /// `url` over HTTPS (story 35.17), on the same host and port; this device's own address
+    /// unchanged.
+    public static func secure(_ url: URL) -> URL {
+        guard url.scheme?.lowercased() == "http", let host = url.host(), !isLoopback(host),
+              var c = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return url }
+        c.scheme = "https"
+        return c.url ?? url
+    }
+
 }
 
 /// The app's state the screens bind to: the homes it knows, the one in use, who is signed
@@ -301,7 +302,20 @@ public final class AppSession {
             UITestSecrets.reset()
         }
         #endif
-        homes = Self.decodeHomes(defaults.data(forKey: "homes"), defaults: defaults)
+        // each home's own CA, pinned when the person confirmed its code (story 35.17)
+        HomeTrust.shared.load(defaults)
+        let saved = Self.decodeHomes(defaults.data(forKey: "homes"), defaults: defaults)
+        // story 35.17: a home saved at an http:// address moves to https:// on the same host and
+        // port, its kept sign-in with it; its CA is asked about on the next contact
+        homes = Self.secured(saved) { TokenStore(app: app, home: $0) }
+        if homes != saved {
+            save()
+            if let last = defaults.url(forKey: "home") { defaults.set(Home.secure(last), forKey: "home") }
+        }
+        HomeTrust.shared.ask = { [weak self] contact, changed in
+            guard let self else { return false }
+            return await self.askTrust(contact, changed: changed)
+        }
         // asked at each of its addresses, not only the saved one: a home whose name on the
         // network changed answers at another
         if let last = defaults.url(forKey: "home"), let h = homes.first(where: { $0.url == last }) {
@@ -702,6 +716,7 @@ public final class AppSession {
         restoreProblem = nil
         defer { if self.client === client { restoring = false } }
         let name = current?.name ?? client.home.progressAddress
+        var trustAsked = false
         while true {
             publish(.reconnecting(name: name))
             do {
@@ -720,6 +735,26 @@ public final class AppSession {
                 }
                 guard !Log.isCancellation(error) else { return publish(nil) }
                 if refusedAsTooOld(error) { return }
+                // story 35.17: a home whose CA is not pinned yet (one added before HTTPS, or
+                // whose CA changed) is asked about once, by the probe, then tried again
+                if !trustAsked, case APIError.transport = error, client.home.scheme == "https",
+                   HomeTrust.shared.wasRefused(client.home) || HomeTrust.shared.pinned(client.home).isEmpty,
+                   !(client.home.host().map(Home.isLoopback) ?? true) {
+                    trustAsked = true
+                    let answer = await probe.check(client.home)
+                    guard self.client === client else { return }
+                    switch answer {
+                    case .success:
+                        continue
+                    case .failure(.needsHTTPS), .failure(.untrusted):
+                        if case let .failure(r) = answer {
+                            publish(.failed(reason: ConnectProgress.failure(r), tried: [client.home.progressAddress]))
+                        }
+                        return
+                    case .failure:
+                        break
+                    }
+                }
                 let f = HomeFailure(error)
                 if case let .busy(after?) = f.kind {
                     publish(.homeBusy(retryAt: clock.now().addingTimeInterval(TimeInterval(after))))
@@ -970,6 +1005,71 @@ public final class AppSession {
         change(&homes[i])
         if current?.url == url { current = homes[i] }
         save()
+    }
+
+    /// `homes` with every address over HTTPS (story 35.17); a moved home's tokens move from
+    /// its old address's store (`tokens`) to its new one's.
+    nonisolated static func secured(_ homes: [Home], tokens: (URL) -> TokenStore) -> [Home] {
+        homes.map { h in
+            var m = h
+            m.url = Home.secure(h.url)
+            m.addresses = h.addresses.map { a in
+                var seen = Set<URL>()
+                return a.map(Home.secure).filter { seen.insert($0).inserted }
+            }
+            if m.url != h.url {
+                let old = tokens(h.url)
+                if let access = old.access, let refresh = old.refresh {
+                    let new = tokens(m.url)
+                    new.save(AuthTokens(accessToken: access, refreshToken: refresh, user: nil))
+                    if let pass = old.recoveryPass { new.saveRecoveryPass(pass) }
+                }
+                old.clear()
+            }
+            return m
+        }
+    }
+
+    // MARK: A home's code (story 35.17)
+
+    /// A home's certificate the person is asked about: its `code` (compared with the home's
+    /// Settings → Account), the `address` it was reached at, and whether another CA was trusted
+    /// there before (`changed`: the home's identity changed).
+    public struct TrustQuestion: Equatable, Sendable {
+        public let address: String
+        public let code: String
+        public let changed: Bool
+    }
+
+    /// The question the screens show while a home waits for the person to confirm its code.
+    public private(set) var trustQuestion: TrustQuestion?
+    private var trustAnswer: CheckedContinuation<Bool, Never>?
+    private var trustQueue: [(TrustQuestion, CheckedContinuation<Bool, Never>)] = []
+
+    /// The person's answer to `trustQuestion`: it matches, or Cancel.
+    public func answerTrust(_ matches: Bool) {
+        let answer = trustAnswer
+        trustAnswer = nil
+        trustQuestion = nil
+        answer?.resume(returning: matches)
+        if !trustQueue.isEmpty {
+            let (q, c) = trustQueue.removeFirst()
+            trustQuestion = q
+            trustAnswer = c
+        }
+    }
+
+    /// Asks the person (`trustQuestion`), one question at a time, and waits for the answer.
+    func askTrust(_ contact: HomeTrust.FirstContact, changed: Bool) async -> Bool {
+        let q = TrustQuestion(address: contact.url.progressAddress, code: contact.code, changed: changed)
+        return await withCheckedContinuation { c in
+            if trustAnswer == nil {
+                trustQuestion = q
+                trustAnswer = c
+            } else {
+                trustQueue.append((q, c))
+            }
+        }
     }
 
     private func save() {
