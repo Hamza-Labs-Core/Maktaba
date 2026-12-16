@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<!--
+  The Google Play graphics of the three Android apps (docs/google-play.md, "Store listing").
+  render.sh opens this page in headless Chrome once per graphic, with ?g=icon|feature|banner,
+  &app=player|remote|tv and &lang=en|ar, at the graphic's size, and saves the screenshot.
+  Every graphic is drawn on art.png, the arch and the open book lit from above.
+-->
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  @font-face { font-family: Display; src: url("../android/core/src/main/res/font/amiri_bold.ttf"); }
+  @font-face { font-family: Text; font-weight: 400; src: url("../android/core/src/main/res/font/ibm_plex_sans_arabic_regular.ttf"); }
+  @font-face { font-family: Text; font-weight: 600; src: url("../android/core/src/main/res/font/ibm_plex_sans_arabic_semibold.ttf"); }
+  html, body { margin: 0; padding: 0; overflow: hidden; height: 100%; }
+  html { background: #020E1F; }
+  body { color: #F3E9D2; font-family: Text, sans-serif; }
+  .stage { position: absolute; inset: 0; display: flex; align-items: center; }
+  .mark { flex: none; }
+  .words { display: flex; flex-direction: column; }
+  .name { font-family: Display, serif; font-weight: 700; color: #EDBB55; line-height: 1.1; white-space: nowrap; }
+  .line { font-weight: 400; color: #D9CCB0; line-height: 1.35; }
+  [dir=rtl] .name { line-height: 1.35; }
+
+  /* art.png: the arch and the open book, lit from above (1365x1024, background #020E1F). */
+  .art { position: absolute; background: url("art.png") no-repeat; background-size: cover; }
+  .icon .art { inset: 0; top: 0; background-size: 683px 512px; background-position: -86px 0; }
+  .feature .art, .banner .art { bottom: 0; aspect-ratio: 1365 / 1024;
+    -webkit-mask-image: linear-gradient(to right, transparent, #000 22%, #000 78%, transparent);
+            mask-image: linear-gradient(to right, transparent, #000 22%, #000 78%, transparent); }
+  .words, .badge { position: relative; z-index: 1; }
+  .feature .art { left: -130px; height: 450px; }
+  .banner .art { left: -110px; height: 650px; }
+  [dir=rtl] .feature .art { left: auto; right: -130px; }
+  [dir=rtl] .banner .art { left: auto; right: -110px; }
+  .badge { position: absolute; right: 34px; bottom: 34px; }
+  .icon .stage { justify-content: center; }
+  .feature .stage { justify-content: flex-end; padding: 0 56px; }
+  .feature .words { width: 520px; }
+  .feature .name { font-size: 78px; }
+  .feature .line { font-size: 28px; margin-top: 14px; }
+  .feature .name { font-size: 66px; }
+  .banner .stage { justify-content: flex-end; padding: 0 110px; }
+  .banner .name { font-size: 140px; }
+</style>
+</head>
+<body>
+<div class="stage" id="stage"></div>
+<script>
+  const COPY = {
+    en: {
+      player: ["Maktaba Player", "Your home's films and series, on your phone and tablet."],
+      remote: ["Maktaba Remote", "Run your Maktaba home from your phone."],
+      tv: ["Maktaba", "Your home's films and series, on the big screen."],
+    },
+    ar: {
+      player: ["مشغل مكتبة", "أفلام بيتك ومسلسلاته، على هاتفك وجهازك اللوحي."],
+      remote: ["ريموت مكتبة", "أدِر جهاز مكتبة في بيتك من هاتفك."],
+      tv: ["مكتبة", "أفلام بيتك ومسلسلاته، على الشاشة الكبيرة."],
+    },
+  };
+  // A remote control in a brass ring.
+  const BADGE = '<g><circle r="96" fill="#0B111C"/><circle r="82" fill="#E7B24A"/>' +
+    '<circle r="66" fill="#0B111C"/><rect x="-24" y="-46" width="48" height="92" rx="16" fill="#E7B24A"/>' +
+    '<circle cy="-22" r="10" fill="#0B111C"/><circle cx="-9" cy="12" r="5" fill="#0B111C"/>' +
+    '<circle cx="9" cy="12" r="5" fill="#0B111C"/><rect x="-10" y="26" width="20" height="7" rx="3.5" fill="#0B111C"/></g>';
+
+  const q = new URLSearchParams(location.search);
+  const g = q.get("g"), app = q.get("app"), lang = q.get("lang") || "en";
+  const [name, line] = COPY[lang][app];
+  document.body.className = g;
+  document.documentElement.lang = lang;
+  document.documentElement.dir = lang === "ar" ? "rtl" : "ltr";
+  const stage = document.getElementById("stage");
+  const art = '<div class="art"></div>';
+  // The Remote's badge sits on its icon and feature graphic, as on its launcher icon.
+  const badge = (size) => app === "remote"
+    ? '<svg class="badge" xmlns="http://www.w3.org/2000/svg" viewBox="-100 -100 200 200" width="' + size + '" height="' + size + '">' + BADGE + "</svg>"
+    : "";
+  if (g === "icon") stage.innerHTML = art + badge(170);
+  if (g === "feature") stage.innerHTML = art + '<div class="words"><div class="name">' + name + '</div><div class="line">' + line + "</div></div>";
+  if (g === "banner") stage.innerHTML = art + '<div class="words"><div class="name">' + name + "</div></div>";
+  document.fonts.ready.then(() => document.body.setAttribute("data-ready", "1"));
+</script>
+</body>
+</html>
