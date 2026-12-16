@@ -201,7 +201,9 @@ func (hl *homeLink) keepWebCert(ctx context.Context) {
 			return
 		}
 	}
-	pair, _, err := hl.ca.IssueHome(ctx, ca.KindWeb, sans, "", 365)
+	// 90 days, as a node's (Apple refuses a long-lived leaf even under the app's own anchor);
+	// issued again 30 days before its end
+	pair, _, err := hl.ca.IssueHome(ctx, ca.KindWeb, sans, "", 90)
 	if err != nil {
 		return
 	}
