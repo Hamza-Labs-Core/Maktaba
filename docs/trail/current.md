@@ -1,11 +1,11 @@
 ---
 schema: 1
-tag: v0.3.186
-up_to_commit: 321bee35e
-built_from: v0.3.185
+tag: v0.3.187
+up_to_commit: 738c9bd53
+built_from: v0.3.186
 ---
 
-# Trail snapshot: v0.3.186
+# Trail snapshot: v0.3.187
 
 ## Keep doing
 
@@ -332,6 +332,9 @@ built_from: v0.3.185
 | #1918 | 2026-12-16 | feat(android): every home over HTTPS, its CA pinned on first contact (story 35.17) |
 | #1919 | 2026-12-16 | feat(apple): every home over HTTPS, its CA pinned on first contact (story 35.17) |
 | #1922 | 2026-12-16 | feat(cloud-relay): the single node can run the direct-name domains' name server |
+| #1923 | 2026-12-16 | feat(cloud): a secure name for every home, with no account (50.37) |
+| #1924 | 2026-12-16 | feat(home): a secure name for every home, with no account (50.37) |
+| #1925 | 2026-12-16 | feat(apps): TVs and AirPlay reach a home by its secure name (35.17, 50.37) |
 
 ## Index
 
