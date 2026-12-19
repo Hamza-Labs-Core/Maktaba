@@ -90,6 +90,10 @@ import org.jetbrains.jewel.window.styling.TitleBarColors
 import org.jetbrains.jewel.window.styling.TitleBarMetrics
 import org.jetbrains.jewel.window.styling.TitleBarStyle
 
+/** The bar's icon, drawn at 18 dp: the flat mark (icons/, tools/icons/make-icons.py), which
+ * reads at that size where the app icon's thin lines do not. */
+internal const val FRAME_ICON = "maktaba-player-frame.png"
+
 /** The chrome's colours, from the token build (Tokens.kt: desktop.chrome, line, hover). */
 object FrameColors {
     val Chrome = Tokens.Desktop.chrome
@@ -252,7 +256,7 @@ fun FrameBar(
             FrameMenuButton(texts, menu, menuOpen)
             Spacer(Modifier.width(6.dp))
             Icon(
-                painterResource("maktaba-player.png"),
+                painterResource(FRAME_ICON),
                 contentDescription = null,
                 tint = Color.Unspecified,
                 modifier = Modifier.size(18.dp),

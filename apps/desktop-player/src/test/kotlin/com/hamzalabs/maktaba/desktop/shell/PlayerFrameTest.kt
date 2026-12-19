@@ -26,6 +26,22 @@ import org.junit.Test
 @OptIn(ExperimentalTestApi::class)
 class PlayerFrameTest {
     @Test
+    fun theBarsIconIsTheFlatMarkNotTheAppIconsArt() {
+        val url = checkNotNull(javaClass.classLoader.getResource(FRAME_ICON)) { FRAME_ICON }
+        val image = javax.imageio.ImageIO.read(url)
+        assertEquals(256, image.width)
+        assertEquals(256, image.height)
+        // the flat mark's solid gold, which the art (thin lines, soft light) has little of
+        var gold = 0
+        for (y in 0 until 256) for (x in 0 until 256) {
+            val p = image.getRGB(x, y)
+            val (a, r, g, b) = listOf(p ushr 24, (p shr 16) and 0xff, (p shr 8) and 0xff, p and 0xff)
+            if (a == 255 && r > 0xd0 && g > 0x98 && b < 0x70) gold++
+        }
+        assertTrue("$gold gold pixels", gold > 256 * 256 / 20)
+    }
+
+    @Test
     fun theDecoratedFrameNeedsTheJetBrainsRuntimeAndCanBeTurnedOff() {
         assertFalse(decoratedFrameAvailable(mapOf("MAKTABA_PLAIN_FRAME" to "1")))
         // on the build's JDK (Temurin in CI) the system's frame, with the bar as the page's

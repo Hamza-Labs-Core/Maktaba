@@ -1833,10 +1833,9 @@ pub fn init(app: &AppHandle) -> tauri::Result<()> {
         .menu(&build_tray_menu(app, &entries)?)
         .tooltip(sh.lang.words().brand)
         .on_menu_event(|app, event| on_tray_event(app, event.id().as_ref()));
-    if let Some(icon) = app.default_window_icon() {
-        *sh.plain_icon.locked() = Some((icon.rgba().to_vec(), icon.width(), icon.height()));
-        tray = tray.icon(icon.clone());
-    }
+    let icon = tray_icon();
+    *sh.plain_icon.locked() = Some((icon.rgba().to_vec(), icon.width(), icon.height()));
+    tray = tray.icon(icon);
     // Windows: a left click opens the window (the menu is on the right
     // button), as Windows tray icons do
     #[cfg(windows)]
@@ -2335,9 +2334,40 @@ pub fn open_external(url: String) -> Result<(), String> {
     agent::open_path(std::ffi::OsStr::new(&url))
 }
 
+/// The tray's own icon (icons/tray.png, tools/icons/make-icons.py): the flat mark, 32 px,
+/// which reads at menu-bar size where the app icon's thin lines do not. The status badges
+/// are drawn on it (tray::badge).
+fn tray_icon() -> Image<'static> {
+    tauri::include_image!("icons/tray.png")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_tray_icon_is_the_flat_mark_on_its_rounded_navy_tile() {
+        let icon = tray_icon();
+        assert_eq!((icon.width(), icon.height()), (32, 32));
+        let px = |x: u32, y: u32| {
+            let i = ((y * 32 + x) * 4) as usize;
+            &icon.rgba()[i..i + 4]
+        };
+        // a rounded tile: the corners are clear, the edges' middles opaque navy
+        assert_eq!(px(0, 0)[3], 0);
+        let edge = px(16, 1);
+        assert_eq!(edge[3], 255);
+        assert!(edge[0] < 0x20 && edge[2] < 0x40, "{edge:?}");
+        // and the gold mark in the middle
+        let gold = (0..32u32)
+            .flat_map(|y| (0..32u32).map(move |x| (x, y)))
+            .filter(|&(x, y)| {
+                let p = px(x, y);
+                p[3] == 255 && p[0] > 0xb0 && p[1] > 0x80 && p[2] < 0x80
+            })
+            .count();
+        assert!(gold >= 40, "{gold} gold pixels");
+    }
 
     #[test]
     fn a_refused_login_item_whose_job_started_is_no_update_failure() {
