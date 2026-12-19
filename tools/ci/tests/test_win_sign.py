@@ -59,30 +59,65 @@ RFC6238_SHA1 = [
     (20000000000, "65353130"),
 ]
 
+# RFC 6238 appendix B, the SHA-256 column: its key is the 32-byte ASCII seed
+RFC_KEY_256 = b"12345678901234567890123456789012"
+RFC6238_SHA256 = [
+    (59, "46119246"),
+    (1111111109, "68084774"),
+    (1111111111, "67062674"),
+    (1234567890, "91819424"),
+    (2000000000, "90698825"),
+    (20000000000, "77737706"),
+]
+
 # RFC 4226 appendix D: HOTP(counter), 6 digits
 RFC4226 = ["755224", "287082", "359152", "969429", "338314", "254676", "287922", "162583", "399871", "520489"]
 
 
 @pytest.mark.parametrize(("at", "code"), RFC6238_SHA1)
 def test_rfc6238_sha1_vectors(at: int, code: str) -> None:
-    assert totp_mod.totp(RFC_KEY, at, digits=8) == code
+    assert totp_mod.totp(RFC_KEY, at, digits=8, digest="sha1") == code
 
 
-@pytest.mark.parametrize(("at", "code"), RFC6238_SHA1)
-def test_six_digits_are_the_low_six(at: int, code: str) -> None:
-    # SimplySign's codes are 6 digits: the same value modulo 10^6
-    assert totp_mod.totp(RFC_KEY, at) == code[-6:]
+@pytest.mark.parametrize(("at", "code"), RFC6238_SHA256)
+def test_rfc6238_sha256_vectors(at: int, code: str) -> None:
+    assert totp_mod.totp(RFC_KEY_256, at, digits=8, digest="sha256") == code
+
+
+@pytest.mark.parametrize(("at", "code"), RFC6238_SHA256)
+def test_simplysign_codes_are_sha256_six_digits(at: int, code: str) -> None:
+    # SimplySign refuses SHA-1 codes: the default is HMAC-SHA256, 6 digits (the low six)
+    assert totp_mod.totp(RFC_KEY_256, at) == code[-6:]
+
+
+@pytest.mark.parametrize(
+    ("seed", "digest"),
+    [
+        (RFC_SEED, "sha256"),
+        (f"otpauth://totp/Certum:someone?secret={RFC_SEED}&issuer=Certum", "sha256"),
+        (f"otpauth://totp/Certum:someone?secret={RFC_SEED}&algorithm=SHA256", "sha256"),
+        (f"otpauth://totp/Certum:someone?secret={RFC_SEED}&algorithm=SHA1", "sha1"),
+        (f"otpauth://totp/Certum:someone?secret={RFC_SEED}&algorithm=sha512", "sha512"),
+    ],
+)
+def test_the_digest_comes_from_the_seed(seed: str, digest: str) -> None:
+    assert totp_mod.digest_of(seed) == digest
+
+
+def test_an_unknown_algorithm_is_refused() -> None:
+    with pytest.raises(ValueError):
+        totp_mod.digest_of(f"otpauth://totp/x?secret={RFC_SEED}&algorithm=MD5")
 
 
 @pytest.mark.parametrize(("counter", "code"), list(enumerate(RFC4226)))
 def test_rfc4226_hotp_vectors(counter: int, code: str) -> None:
-    assert totp_mod.hotp(RFC_KEY, counter) == code
+    assert totp_mod.hotp(RFC_KEY, counter, digest="sha1") == code
 
 
 def test_the_step_boundary() -> None:
     # 59 is in step 1, 60 starts step 2
-    assert totp_mod.totp(RFC_KEY, 59) == RFC4226[1]
-    assert totp_mod.totp(RFC_KEY, 60) == RFC4226[2]
+    assert totp_mod.totp(RFC_KEY, 59, digest="sha1") == RFC4226[1]
+    assert totp_mod.totp(RFC_KEY, 60, digest="sha1") == RFC4226[2]
 
 
 @pytest.mark.parametrize(

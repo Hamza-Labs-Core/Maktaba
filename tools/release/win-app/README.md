@@ -171,7 +171,7 @@ How a release job signs (`.github/actions/certum-sign`, `tools/release/win-sign/
 1. `connect.ps1` installs Certum's SimplySign Desktop, pinned (version, URL and SHA-256 in the
    script, the installer's Asseco/Certum signature checked), and signs in with the account's
    e-mail (`CERTUM_USERNAME`) and the one-time code of the SimplySign app, computed from its seed
-   (`CERTUM_TOTP_SECRET`) by `totp.py` (RFC 6238: SHA-1, 6 digits, 30 s). It tries the client's
+   (`CERTUM_TOTP_SECRET`) by `totp.py` (RFC 6238: HMAC-SHA256, 6 digits, 30 s). It tries the client's
    `/autologin <e-mail> <code>` first, then types into the login window. Each attempt uses a
    fresh code early in its 30 s step. SimplySign then registers the certificate in
    `Cert:\CurrentUser\My`, and its thumbprint goes to `MAKTABA_WIN_SIGN_THUMB`.
