@@ -2,8 +2,8 @@
 """The one-time code SimplySign's mobile app shows, computed from its seed (RFC 6238).
 
 SimplySign Desktop signs in with the account's e-mail and the current code from the
-SimplySign app. The app's codes are TOTP: HMAC-SHA1, 6 digits, 30-second steps, from a
-base32 seed (the secret behind the QR code the account was paired with). The release
+SimplySign app. The app's codes are TOTP: HMAC-SHA256 (not the usual SHA-1: SHA-1 codes are
+refused), 6 digits, 30-second steps, from a base32 seed (the secret behind the QR code the account was paired with). The release
 jobs keep that seed as the CERTUM_TOTP_SECRET secret and compute the code here, so no
 phone is involved.
 
@@ -28,6 +28,7 @@ import time
 
 STEP = 30
 DIGITS = 6
+DIGEST = "sha256"  # SimplySign's codes; an otpauth:// seed's algorithm= overrides it
 
 
 def decode_seed(seed: str) -> bytes:
@@ -52,7 +53,21 @@ def decode_seed(seed: str) -> bytes:
         raise ValueError("the seed is not base32") from e
 
 
-def hotp(key: bytes, counter: int, digits: int = DIGITS, digest: str = "sha1") -> str:
+def digest_of(seed: str) -> str:
+    """The HMAC an otpauth:// seed names (algorithm=SHA1/SHA256/SHA512), else SimplySign's SHA-256."""
+    s = seed.strip()
+    if s.lower().startswith("otpauth://"):
+        from urllib.parse import parse_qs, urlparse
+
+        algo = parse_qs(urlparse(s).query).get("algorithm", [""])[0].lower()
+        if algo:
+            if algo not in ("sha1", "sha256", "sha512"):
+                raise ValueError("the otpauth URI names an unsupported algorithm")
+            return algo
+    return DIGEST
+
+
+def hotp(key: bytes, counter: int, digits: int = DIGITS, digest: str = DIGEST) -> str:
     """RFC 4226: the dynamically truncated HMAC of the 8-byte big-endian counter."""
     mac = hmac.new(key, struct.pack(">Q", counter), getattr(hashlib, digest)).digest()
     off = mac[-1] & 0x0F
@@ -60,7 +75,7 @@ def hotp(key: bytes, counter: int, digits: int = DIGITS, digest: str = "sha1") -
     return str(code % 10**digits).zfill(digits)
 
 
-def totp(key: bytes, at: float, step: int = STEP, digits: int = DIGITS, digest: str = "sha1") -> str:
+def totp(key: bytes, at: float, step: int = STEP, digits: int = DIGITS, digest: str = DIGEST) -> str:
     """RFC 6238: HOTP over the number of whole steps since the Unix epoch."""
     return hotp(key, int(at // step), digits, digest)
 
@@ -79,10 +94,11 @@ def main(argv: list[str]) -> int:
         return 1
     try:
         key = decode_seed(seed)
+        digest = digest_of(seed)
     except ValueError as e:
         print(f"totp: {e}", file=sys.stderr)
         return 1
-    print(totp(key, now + (STEP if argv[1:] == ["--next"] else 0)))
+    print(totp(key, now + (STEP if argv[1:] == ["--next"] else 0), digest=digest))
     return 0
 
 
