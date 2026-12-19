@@ -3,7 +3,14 @@
 #   sign.ps1 <file> [<file> ...]
 #
 # With MAKTABA_WIN_SIGN_VERIFY_ONLY=1 it signs nothing and only checks each file is signed by the
-# certificate (the release jobs' check of what tauri signed).
+# certificate (the release jobs' check of what tauri signed). With MAKTABA_WIN_SIGN_DRY_RUN=1
+# (pull requests' Windows jobs: no secrets, no sign-in) it only resolves the files it was handed,
+# prints each and appends each full path to MAKTABA_WIN_SIGN_DRY_RUN_LOG when that is set, so a
+# job can count what a call form hands over.
+#
+# Each file is its own argument (`& sign.ps1 @list`, `-File sign.ps1 a b`). An array handed as
+# one argument (`& sign.ps1 @(...)` is an array expression, not splatting) is flattened here, so
+# its files are still separate: v0.3.188's release joined nine paths into one.
 #
 # connect.ps1 signs the runner in to SimplySign first and puts the certificate's thumbprint in
 # MAKTABA_WIN_SIGN_THUMB; this signs with it through signtool (SHA-256 digest, RFC 3161
@@ -18,11 +25,20 @@
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
-$files = @($args | ForEach-Object { "$_" } | Where-Object { $_ })
+# every argument, nested arrays flattened, a file object by its full path
+function Expand-SignArgs($items) {
+    foreach ($x in $items) {
+        if ($null -eq $x) { continue }
+        if ($x -is [IO.FileSystemInfo]) { $x.FullName }
+        elseif ($x -is [string]) { $x }
+        elseif ($x -is [Collections.IEnumerable]) { Expand-SignArgs $x }
+        else { "$x" }
+    }
+}
+$files = @(Expand-SignArgs $args | Where-Object { $_ })
 $verifyOnly = "$env:MAKTABA_WIN_SIGN_VERIFY_ONLY" -eq '1'
+$dryRun = "$env:MAKTABA_WIN_SIGN_DRY_RUN" -eq '1'
 if ($files.Count -eq 0) { throw 'usage: sign.ps1 <file> [<file> ...]' }
-$thumb = ("$env:MAKTABA_WIN_SIGN_THUMB" -replace '[^0-9A-Fa-f]', '').ToUpperInvariant()
-if ($thumb.Length -ne 40) { throw 'MAKTABA_WIN_SIGN_THUMB is not set: sign in with tools/release/win-sign/connect.ps1 first' }
 # tauri also hands over every unsigned .exe/.dll among the bundle's resources: the server
 # payload, whose third-party programs (Python, PostgreSQL, ffmpeg) are left as upstream ships
 # them. The payload's own programs (bin\maktaba-*.exe) are signed before tauri runs, so tauri
@@ -35,28 +51,42 @@ if ($env:MAKTABA_WIN_SIGN_SKIP_UNDER -and -not $verifyOnly) {
 $description = if ($env:MAKTABA_WIN_SIGN_DESCRIPTION) { $env:MAKTABA_WIN_SIGN_DESCRIPTION } else { 'Maktaba' }
 $timestamp = if ($env:MAKTABA_WIN_SIGN_TIMESTAMP) { $env:MAKTABA_WIN_SIGN_TIMESTAMP } else { 'http://time.certum.pl' }
 
+$mine = [System.Collections.Generic.List[string]]::new()
+foreach ($f in $files) {
+    $item = Get-Item -LiteralPath $f -ErrorAction SilentlyContinue
+    if (-not $item -or $item.PSIsContainer) { throw "no file to sign at $f" }
+    if ($skipUnder -and $item.FullName.StartsWith($skipUnder, [StringComparison]::OrdinalIgnoreCase)) {
+        Write-Host "not ours, left as shipped upstream: $($item.FullName)"
+        continue
+    }
+    $mine.Add($item.FullName)
+}
+
+if ($dryRun) {
+    foreach ($full in $mine) {
+        Write-Host "dry run, would sign: $full"
+        if ($env:MAKTABA_WIN_SIGN_DRY_RUN_LOG) { $full | Out-File -FilePath $env:MAKTABA_WIN_SIGN_DRY_RUN_LOG -Append -Encoding utf8 }
+    }
+    exit 0
+}
+
+$thumb = ("$env:MAKTABA_WIN_SIGN_THUMB" -replace '[^0-9A-Fa-f]', '').ToUpperInvariant()
+if ($thumb.Length -ne 40) { throw 'MAKTABA_WIN_SIGN_THUMB is not set: sign in with tools/release/win-sign/connect.ps1 first' }
+
 # the newest x64 signtool of the Windows SDK on the runner
 $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\10.*\x64\signtool.exe" -ErrorAction SilentlyContinue |
     Sort-Object { [version]$_.Directory.Parent.Name } -Descending | Select-Object -First 1
 if (-not $signtool) { throw 'signtool.exe (Windows SDK) not found' }
 $signtool = $signtool.FullName
 
-$mine = [System.Collections.Generic.List[string]]::new()
-$todo = foreach ($f in $files) {
-    $item = Get-Item -LiteralPath $f -ErrorAction SilentlyContinue
-    if (-not $item) { throw "no file to sign at $f" }
-    if ($skipUnder -and $item.FullName.StartsWith($skipUnder, [StringComparison]::OrdinalIgnoreCase)) {
-        Write-Host "not ours, left as shipped upstream: $($item.FullName)"
-        continue
-    }
-    $mine.Add($item.FullName)
+$todo = foreach ($full in $mine) {
     if ($verifyOnly) { continue }
-    $sig = Get-AuthenticodeSignature -LiteralPath $item.FullName
+    $sig = Get-AuthenticodeSignature -LiteralPath $full
     if ($sig.Status -eq 'Valid' -and $sig.SignerCertificate -and $sig.SignerCertificate.Thumbprint -eq $thumb) {
-        Write-Host "already signed: $($item.FullName)"
+        Write-Host "already signed: $full"
         continue
     }
-    $item.FullName
+    $full
 }
 
 # Certum's timestamp server and the cloud key are remote: each batch is tried up to four

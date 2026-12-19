@@ -18,6 +18,8 @@ import base64
 import importlib.util
 import json
 import os
+import re
+import shutil
 import subprocess
 import sys
 import zipfile
@@ -386,6 +388,8 @@ def test_the_player_leg_signs_the_msi_before_its_updater_signature() -> None:
         < names.index("Sign the installers for the updater")
     )
     assert "maktaba.winSign" in steps[names.index("Build and check the installers")]["run"]
+    # the .msi installs the signed launcher of the app image, checked before the updater signs it
+    assert "check-msi.ps1" in steps[names.index("Authenticode-sign the .msi")]["run"]
 
 
 def test_the_action_warns_and_goes_on_without_the_secrets() -> None:
@@ -408,3 +412,107 @@ def test_connect_pins_simplysign_and_masks_the_code() -> None:
     assert 'Write-Host "::add-mask::$code"' in text
     # each mask comes before the value's first other use
     assert text.index('"::add-mask::$seed"') < text.index("$totp = Join-Path")
+
+
+# --- sign.ps1's file lists (v0.3.188: nine paths reached it as one argument) --------------------
+
+# `& <sign.ps1> @(...)` is an array expression, which hands the script one argument: the jobs
+# splat a variable (`& $env:MAKTABA_WIN_SIGN @list`)
+ARRAY_EXPRESSION_CALL = re.compile(r"&\s*(\S*(MAKTABA_WIN_SIGN|sign(-files)?\.ps1)\S*|\$sign)\s+@\(")
+
+
+def signing_texts() -> list[Path]:
+    return [
+        *sorted(WORKFLOWS.glob("*.yml")),
+        ROOT / ".github/actions/certum-sign/action.yml",
+        *sorted(SIGN.glob("*.ps1")),
+        ROOT / "apps/desktop-player/check-msi.ps1",
+    ]
+
+
+def test_no_job_hands_sign_ps1_an_array_expression() -> None:
+    for p in signing_texts():
+        if p.name == "check-args.ps1":
+            continue  # it calls the old form on purpose, to prove sign.ps1 still flattens it
+        for n, line in enumerate(p.read_text(encoding="utf-8").splitlines(), 1):
+            if line.lstrip().startswith("#"):
+                continue  # a comment naming the form
+            assert not ARRAY_EXPRESSION_CALL.search(line), f"{p.name}:{n}: {line.strip()}"
+
+
+def test_the_pattern_catches_v0_3_188s_call() -> None:
+    assert ARRAY_EXPRESSION_CALL.search("& $env:MAKTABA_WIN_SIGN @($paths | Sort-Object -Unique)")
+    assert ARRAY_EXPRESSION_CALL.search("& $sign @($made)")
+    assert not ARRAY_EXPRESSION_CALL.search("& $env:MAKTABA_WIN_SIGN @list")
+
+
+def test_the_action_signs_through_sign_files() -> None:
+    action = yaml.safe_load((ROOT / ".github/actions/certum-sign/action.yml").read_text())
+    step = action["runs"]["steps"][1]
+    assert step["name"] == "Sign the files"
+    assert "sign-files.ps1" in step["run"] and step["env"]["FILES"] == "${{ inputs.files }}"
+    text = (SIGN / "sign-files.ps1").read_text(encoding="utf-8")
+    assert "& (Join-Path $PSScriptRoot 'sign.ps1') @list" in text
+
+
+def test_sign_ps1_flattens_its_arguments_and_has_a_dry_run() -> None:
+    text = (SIGN / "sign.ps1").read_text(encoding="utf-8")
+    assert "function Expand-SignArgs" in text and "Expand-SignArgs $args" in text
+    # a dry run stops before the certificate and signtool are needed
+    assert text.index("if ($dryRun)") < text.index("$thumb = ") < text.index("signtool.exe")
+
+
+def test_no_release_job_signs_as_a_dry_run() -> None:
+    for p in [*sorted(WORKFLOWS.glob("*.yml")), ROOT / ".github/actions/certum-sign/action.yml"]:
+        text = p.read_text(encoding="utf-8")
+        if "MAKTABA_WIN_SIGN_DRY_RUN" in text:
+            assert p.name == "_desktop-player.yml", p.name
+
+
+def test_a_pull_request_runs_the_windows_signing_paths_as_a_dry_run() -> None:
+    job = workflows()["_desktop-player.yml"]["jobs"]["desktop-player"]
+    assert {"label": "windows", "os": "windows-latest", "tasks": "packageMsi", "jbr": "windows-x64", "mpv": "windows-x64"} in job[
+        "strategy"
+    ]["matrix"]["include"]
+    steps = {s.get("name", ""): s for s in job["steps"]}
+    build = steps["Tests, installers"]
+    assert "-Pmaktaba.winSign=" in build["run"] and "win-sign/sign.ps1" in build["run"]
+    assert build["env"]["MAKTABA_WIN_SIGN_DRY_RUN"] == "${{ runner.os == 'Windows' && '1' || '' }}"
+    assert "MAKTABA_WIN_SIGN_DRY_RUN_LOG" in build["run"]
+    forms = steps["Signing's file lists (dry run)"]
+    assert forms["if"] == "runner.os == 'Windows'" and forms["env"]["MAKTABA_WIN_SIGN_DRY_RUN"] == "1"
+    assert "tools/release/win-sign/check-args.ps1" in forms["run"]
+    msi = steps["The .msi installs the app image's launcher, and it starts"]
+    assert msi["if"] == "runner.os == 'Windows'" and "check-msi.ps1" in msi["run"] and "-Launch" in msi["run"]
+    # no secret on a pull request's job
+    assert "secrets." not in (WORKFLOWS / "_desktop-player.yml").read_text(encoding="utf-8")
+
+
+def test_the_player_msi_is_packed_from_the_signed_app_image() -> None:
+    text = (ROOT / "apps/desktop-player/build.gradle.kts").read_text(encoding="utf-8")
+    msi = text.index('it.name == "packageMsi"')
+    assert "dependsOn(createDistributable)" in text[msi:] and "appImage.set(createDistributable" in text[msi:]
+    hook = text.index('providers.gradleProperty("maktaba.winSign")')
+    assert 'it.name == "createDistributable"' in text[hook:] and "doLast" in text[hook:]
+    # v0.3.188: packageMsi's appImage had no value (compose packs from the jars on Windows)
+    assert "appImage.get()" not in text
+
+
+@pytest.mark.skipif(
+    shutil.which("pwsh") is None and not os.environ.get("GITHUB_ACTIONS"),
+    reason="PowerShell 7 (pwsh) is not installed; the CI runners have it",
+)
+def test_sign_ps1_sees_each_file_of_every_call_form() -> None:
+    pwsh = shutil.which("pwsh")
+    assert pwsh, "pwsh not found on a CI runner"
+    env = {**os.environ, "MAKTABA_WIN_SIGN_DRY_RUN": "1"}
+    env.pop("MAKTABA_WIN_SIGN_THUMB", None)
+    out = subprocess.run(
+        [pwsh, "-NoProfile", "-NonInteractive", "-File", str(SIGN / "check-args.ps1")],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+    assert out.returncode == 0, out.stdout + out.stderr
+    assert "every call form handed sign.ps1 its files one by one" in out.stdout

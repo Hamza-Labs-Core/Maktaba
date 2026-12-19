@@ -83,13 +83,8 @@ runs:
       env:
         FILES: ${{ inputs.files }}
         MAKTABA_WIN_SIGN_DESCRIPTION: ${{ inputs.description }}
+      # each line resolved, every file its own argument to sign.ps1 (sign-files.ps1, which a pull
+      # request's Desktop Player (windows) job runs as a dry run)
       run: |
         $ErrorActionPreference = 'Stop'
-        $paths = foreach ($line in ($env:FILES -split "`r?`n")) {
-          $p = $line.Trim()
-          if (-not $p) { continue }
-          $found = @(Resolve-Path -Path $p -ErrorAction SilentlyContinue | ForEach-Object { $_.ProviderPath })
-          if ($found.Count -eq 0) { throw "nothing to sign matches $p" }
-          $found
-        }
-        & $env:MAKTABA_WIN_SIGN @($paths | Sort-Object -Unique)
+        & (Join-Path (Split-Path -Parent $env:MAKTABA_WIN_SIGN) 'sign-files.ps1')

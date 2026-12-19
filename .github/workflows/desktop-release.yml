@@ -562,7 +562,8 @@ jobs:
           $files = @(Get-ChildItem apps/desktop/src-tauri/target/release/bundle/nsis/*-setup.exe) +
             @(Get-Item apps/desktop/src-tauri/target/release/Maktaba.exe) +
             @(Get-ChildItem build/win-app/server/bin/maktaba-*.exe)
-          & $env:MAKTABA_WIN_SIGN @($files.FullName)
+          $list = @($files.FullName)
+          & $env:MAKTABA_WIN_SIGN @list
 
       # tauri notarizes the .app inside the .dmg; the .dmg itself is notarized
       # and stapled here (so it opens offline without a Gatekeeper prompt),
@@ -816,8 +817,9 @@ jobs:
           ls -l "resources/${{ matrix.mpv }}"
 
       # Authenticode (Windows): signed in to Certum's SimplySign here, the build signs the
-      # launcher in the app image before jpackage makes the .msi (build.gradle.kts,
-      # maktaba.winSign), and the .msi is signed below, before its updater signature. A tag's
+      # launcher in createDistributable's app image, which packageMsi packs into the .msi
+      # (jpackage --app-image; build.gradle.kts, maktaba.winSign), and the .msi is signed below,
+      # before its updater signature. A tag's
       # run only; without the CERTUM_* secrets the installer is unsigned, with a warning; with
       # them, a sign-in or a signing that fails fails the leg.
       - name: Sign in to SimplySign
@@ -886,16 +888,20 @@ jobs:
           ls -l out/player
 
       # the .msi (its launcher is signed already), then each file checked: Certum's certificate,
-      # a timestamp, a chain Windows trusts (signtool verify /pa)
+      # a timestamp, a chain Windows trusts (signtool verify /pa); and the launcher the .msi
+      # installs is the signed one of the app image (check-msi.ps1 compares their bytes)
       - name: Authenticode-sign the .msi
         if: steps.certum.outputs.signed == 'true'
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          & $env:MAKTABA_WIN_SIGN @((Get-ChildItem out/player/*.msi).FullName)
+          $msi = @((Get-ChildItem out/player/*.msi).FullName)
+          & $env:MAKTABA_WIN_SIGN @msi
           $env:MAKTABA_WIN_SIGN_VERIFY_ONLY = '1'
-          $app = Get-ChildItem apps/desktop-player/build/compose/binaries/main/app/*/*.exe
-          & $env:MAKTABA_WIN_SIGN @(@($app) + @(Get-ChildItem out/player/*.msi) | ForEach-Object FullName)
+          $image = 'apps/desktop-player/build/compose/binaries/main/app/maktaba-player'
+          $check = @((Get-Item "$image/maktaba-player.exe").FullName) + $msi
+          & $env:MAKTABA_WIN_SIGN @check
+          & apps/desktop-player/check-msi.ps1 -Msi $msi[0] -AppImage $image
 
       - name: Set up pnpm
         if: ${{ env.SIGN == 'true' }}
