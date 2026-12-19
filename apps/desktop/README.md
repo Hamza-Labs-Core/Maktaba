@@ -92,15 +92,17 @@ CI — so the workflow builds `web/dist` itself (install → design tokens →
 `--config {"build":{"beforeBuildCommand":""}}` so `tauri build` just
 bundles the already-built frontend.
 
-**Updates are signed; the installers are not yet.** The updater key is
+**Updates are signed, and so is the Windows app.** The updater key is
 set up: `TAURI_SIGNING_PRIVATE_KEY*` sign each updater bundle, and the
 public key, the repository variable `TAURI_UPDATER_PUBKEY`, is stamped
 into `tauri.conf.json` at build time (the committed file keeps the
 `REPLACE_WITH_PUBKEY` placeholder; [auto-update](../../docs/auto-update.md)).
-OS code signing is still deferred: when certificates are provisioned,
-wire them in via the secrets documented at the top of the workflow
-(`APPLE_*` for Developer ID + notarisation, `WINDOWS_CERTIFICATE*` for
-Authenticode).
+On Windows a release's `Maktaba.exe`, its NSIS installer and uninstaller,
+and the server payload's own programs are Authenticode-signed with
+Maktaba's Certum certificate (`CERTUM_*` secrets, `.github/actions/certum-sign`;
+tauri signs through `bundle.windows.signCommand` before it writes the
+updater `.sig`). The Mac app is signed and notarized when the `APPLE_*`
+secrets are set. A local build is unsigned.
 
 Build the same installers locally for the host OS with `make
 package-desktop` (= `scripts/build.sh`).

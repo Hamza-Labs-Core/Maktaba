@@ -7,8 +7,8 @@
 # win-app` runs it; so does CI's win-app gate. desktop-release.yml runs the same three steps around
 # tauri-action (which also publishes the updater feed).
 #
-# Unsigned: SmartScreen warns on the first run of a downloaded installer. Authenticode
-# signing is deferred (README.md, Signing).
+# Unsigned: SmartScreen warns on the first run of a downloaded installer. A release is
+# Authenticode-signed in desktop-release.yml (README.md, Signing).
 #
 # Usage: build-app.sh [--version VERSION]   (extra options go to payload.sh)
 # Output: <cargo target dir>/release/bundle/nsis/Maktaba_<version>_x64-setup.exe

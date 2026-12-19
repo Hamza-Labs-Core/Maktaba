@@ -1,0 +1,79 @@
+# Windows code signing, checked without a release: a tiny program built here is signed through
+# the same action every Windows release job uses (.github/actions/certum-sign: SimplySign
+# sign-in from the CERTUM_* secrets, signtool, Certum's timestamp), then verified, and the
+# signer's name is printed (`signtool verify /pa /v`).
+#
+# Run it by hand on main after a change to the signing (a new SimplySign Desktop pin, a renewed
+# certificate, a rotated seed) and before the next tag: `gh workflow run sign-check.yml --ref main`.
+# One sign-in uses one of the account's one-time codes; nothing is published.
+name: Windows signing check
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# one SimplySign sign-in at a time (a code is good for one sign-in)
+concurrency:
+  group: sign-check
+  cancel-in-progress: false
+
+jobs:
+  sign:
+    name: sign and verify a test program
+    # the secrets are for main's own code only
+    if: github.ref == 'refs/heads/main'
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6.0.2
+
+      # a console program from C# with Windows PowerShell's compiler: no toolchain to install
+      - name: Build a test program
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force -Path out | Out-Null
+          Add-Type -OutputType ConsoleApplication -OutputAssembly out\sign-check.exe -TypeDefinition @'
+          public static class Program { public static int Main() { System.Console.WriteLine("maktaba sign-check"); return 0; } }
+          '@
+          $sig = Get-AuthenticodeSignature -LiteralPath out\sign-check.exe
+          if ($sig.Status -ne 'NotSigned') { throw "the test program is already $($sig.Status)" }
+          & .\out\sign-check.exe
+
+      - name: Sign it
+        id: certum
+        uses: ./.github/actions/certum-sign
+        with:
+          username: ${{ secrets.CERTUM_USERNAME }}
+          totp-secret: ${{ secrets.CERTUM_TOTP_SECRET }}
+          thumbprint: ${{ vars.CERTUM_THUMBPRINT }}
+          description: Maktaba sign-check
+          files: out/sign-check.exe
+
+      - name: Verify it
+        shell: pwsh
+        env:
+          SIGNED: ${{ steps.certum.outputs.signed }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:SIGNED -ne 'true') { throw 'not signed: the CERTUM_USERNAME / CERTUM_TOTP_SECRET secrets are missing' }
+          $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\10.*\x64\signtool.exe" |
+            Sort-Object { [version]$_.Directory.Parent.Name } -Descending | Select-Object -First 1
+          & $signtool.FullName verify /pa /v out\sign-check.exe
+          if ($LASTEXITCODE -ne 0) { throw 'signtool verify /pa failed' }
+          $sig = Get-AuthenticodeSignature -LiteralPath out\sign-check.exe
+          & .\out\sign-check.exe
+          if ($LASTEXITCODE -ne 0) { throw 'the signed program does not run' }
+          $summary = @(
+            '### Windows signing check',
+            '',
+            "- signer: ``$($sig.SignerCertificate.Subject)``",
+            "- issuer: ``$($sig.SignerCertificate.Issuer)``",
+            "- thumbprint: ``$($sig.SignerCertificate.Thumbprint)``, valid to $($sig.SignerCertificate.NotAfter.ToString('yyyy-MM-dd'))",
+            "- timestamp: ``$($sig.TimeStamperCertificate.Subject)``",
+            "- status: $($sig.Status)"
+          )
+          $summary | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+          $summary | ForEach-Object { Write-Host $_ }

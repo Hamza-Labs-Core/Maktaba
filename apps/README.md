@@ -63,8 +63,11 @@ release exists ([docs/auto-update.md](../docs/auto-update.md)).
 The user guide for every app is in the web app at `/help` (Help → Apps), in English and Arabic.
 
 **Signing status.** The TestFlight builds are signed by Xcode's cloud signing, and the Play
-bundles with the upload key. The desktop installers are signed and notarized only when the
-Apple Developer ID and Windows Authenticode secrets are set; until then they are **unsigned**.
+bundles with the upload key. The Mac installers are signed and notarized when the Apple
+Developer ID secrets are set, and unsigned until then. The Windows releases (the desktop app's
+installer and `Maktaba.exe`, the Player's `.msi` and its launcher, the server's Windows archive)
+are **Authenticode-signed** with Maktaba's Certum Open Source Code Signing certificate, held in
+Certum's SimplySign cloud ([tools/release/win-app/README.md](../tools/release/win-app/README.md#signing)).
 The desktop apps' **updates are signed** with the Tauri updater key: the release workflow signs
 them with the repository's secret and stamps the public key (the `TAURI_UPDATER_PUBKEY`
 variable) into `tauri.conf.json` at build time, so the apps take only updates signed with it
