@@ -6,7 +6,8 @@
 # nothing from outside the payload but Windows, NVENC, Postgres initdb/start/extensions on
 # the payload's runtime, an offline venv, nothing written into the payload, the launcher's
 # app-bundle mode, and a silent install + uninstall that leaves the state beside it alone.
-# Unsigned: Authenticode signing is deferred (tools/release/win-app/README.md).
+# Unsigned: a pull request never signs. A release signs with Certum's certificate in
+# desktop-release.yml (tools/release/win-app/README.md, Signing).
 
 name: Windows app
 

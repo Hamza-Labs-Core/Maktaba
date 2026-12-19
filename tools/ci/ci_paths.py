@@ -76,6 +76,7 @@ NOT_IN_CI: dict[str, str] = {
     ".github/dependabot.yml": "Dependabot's config: no job reads it",
     ".github/workflows/labeler.yml": "its own workflow",
     ".github/workflows/release.yml": "runs on a tag",
+    ".github/workflows/sign-check.yml": "dispatched by hand on main (the Windows signing, before a tag); tools/ci/tests/test_win_sign.py checks its shape on every pull request",
     ".github/workflows/mobile-release.yml": "runs on a tag",
     ".github/workflows/tv-release.yml": "runs on a tag",
     ".github/workflows/tv-web-release.yml": "runs on a tag: the Samsung and LG launcher packages (stories 58.10, 58.11)",
