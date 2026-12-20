@@ -237,30 +237,30 @@ jobs:
         shell: msys2 {0}
         run: libmpv/test-media.sh build/test-media
 
-      # Windows: the release's signing hook runs too (-Pmaktaba.winSign), with sign.ps1 as a dry
-      # run (no secrets on a pull request): createDistributable hands it the app image's
-      # launcher, and packageMsi packs that image (jpackage --app-image), as a tag's run does
+      # Windows: a self-signed code-signing certificate, trusted on this runner only, so the
+      # release's signing runs for real with no secret (v0.3.189's launcher hook failed on a tag
+      # after passing every pull request as a dry run)
+      - name: A throwaway code-signing certificate
+        if: runner.os == 'Windows'
+        working-directory: .
+        shell: pwsh
+        run: ./tools/release/win-sign/test-cert.ps1
+
+      # Windows: the release's signing hook runs too (-Pmaktaba.winSign), signing with the
+      # throwaway certificate: createDistributable signs the app image's launcher, and packageMsi
+      # packs that image (jpackage --app-image), as a tag's run does
       - name: Tests, installers
         env:
           JBR: ${{ steps.jbr.outputs.home }}
           MAKTABA_LIBMPV_DIR: ${{ github.workspace }}/apps/desktop-player/build/libmpv
           MAKTABA_TEST_MEDIA: ${{ github.workspace }}/apps/desktop-player/build/test-media
-          MAKTABA_WIN_SIGN_DRY_RUN: ${{ runner.os == 'Windows' && '1' || '' }}
-          MAKTABA_WIN_SIGN_DRY_RUN_LOG: ${{ runner.temp }}/win-sign-gradle.log
+          MAKTABA_WIN_SIGN_DESCRIPTION: Maktaba Player
         run: |
           set -euo pipefail
           chmod +x ./gradlew
           sign=()
-          [ "$RUNNER_OS" != Windows ] || sign=("-Pmaktaba.winSign=$(cygpath -w "$PWD/../../tools/release/win-sign/sign.ps1")")
+          [ "$RUNNER_OS" != Windows ] || sign=("-Pmaktaba.winSign=${MAKTABA_WIN_SIGN}")
           ./gradlew --no-daemon --stacktrace :client:test test ${{ matrix.tasks }} -Pmaktaba.version=0.0.1 "-Pmaktaba.jbr=${JBR}" "${sign[@]}"
-          if [ "$RUNNER_OS" = Windows ]; then
-            # the hook handed sign.ps1 the app image's launcher, one file
-            log=$(tr -d '\r' <"$MAKTABA_WIN_SIGN_DRY_RUN_LOG" | sed 's/^\xEF\xBB\xBF//')
-            echo "the launcher hook's files:"; echo "$log"
-            if [ "$(grep -c . <<<"$log")" != 1 ] || ! grep -qiE '\\app\\maktaba-player\\maktaba-player\.exe$' <<<"$log"; then
-              echo "::error::createDistributable's signing hook did not hand sign.ps1 the app image's launcher alone"; exit 1
-            fi
-          fi
           # the real libmpv's tests ran, not skipped (story 13.18), and what they measured (13.19's
           # T04 and T05: the decoder probe's time and results, the audio device's channels)
           report=(build/test-results/test/TEST-*MpvRealTest.xml)
@@ -336,7 +336,18 @@ jobs:
               ;;
           esac
 
-      # The .msi carries the app image's launcher (the one a tag's run signs), and installs and
+      # The release's .msi signing and its checks (sign-msi.ps1): the .msi signed, it and the
+      # app image's launcher verified (signtool verify /pa), and the .msi's launcher is that one
+      - name: Sign the .msi as a release does
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $msi = @(Get-ChildItem build/compose/binaries/main/msi/*.msi)
+          if ($msi.Count -ne 1) { throw "expected one .msi, got $($msi.Count)" }
+          & ../../tools/release/win-sign/sign-msi.ps1 -Msi $msi[0].FullName -AppImage build/compose/binaries/main/app/maktaba-player
+
+      # The .msi carries the app image's launcher (the one signed above), and installs and
       # starts: still running 25 s after it was started, then uninstalled
       - name: The .msi installs the app image's launcher, and it starts
         if: runner.os == 'Windows'

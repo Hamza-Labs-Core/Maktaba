@@ -47,7 +47,13 @@ Test-Form 'file objects' { & $sign @(Get-ChildItem -LiteralPath $dir -File) } $m
 # a splatted list, the form the jobs use now
 Test-Form 'splatted list' { $list = @($made); & $sign @list } $made
 
-# Windows PowerShell's -File, as build.gradle.kts runs it for the Player's launcher
+# PowerShell 7's -File, as build.gradle.kts runs it for the Player's launcher
+Test-Form 'pwsh -File' {
+    & pwsh -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $sign @made
+    if ($LASTEXITCODE -ne 0) { throw "pwsh -File exited $LASTEXITCODE" }
+} $made
+
+# Windows PowerShell's -File, as tauri's signCommand runs it (tauri_sign.py)
 if (Get-Command powershell.exe -ErrorAction SilentlyContinue) {
     Test-Form 'powershell -File' {
         & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $sign @made

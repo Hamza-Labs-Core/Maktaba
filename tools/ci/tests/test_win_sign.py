@@ -374,7 +374,9 @@ def test_the_desktop_leg_signs_before_tauri_and_checks_after() -> None:
     stage = names.index("Stage the checked bundles")
     assert names.index("Build the server payload") < signin < tauri < build < check < stage
     assert "tauri_sign.py" in steps[tauri]["run"]
-    assert steps[check]["env"]["MAKTABA_WIN_SIGN_VERIFY_ONLY"] == "1"
+    assert "tools/release/win-sign/check-desktop.ps1" in steps[check]["run"]
+    text = (SIGN / "check-desktop.ps1").read_text(encoding="utf-8")
+    assert "$env:MAKTABA_WIN_SIGN_VERIFY_ONLY = '1'" in text
 
 
 def test_the_player_leg_signs_the_msi_before_its_updater_signature() -> None:
@@ -389,7 +391,8 @@ def test_the_player_leg_signs_the_msi_before_its_updater_signature() -> None:
     )
     assert "maktaba.winSign" in steps[names.index("Build and check the installers")]["run"]
     # the .msi installs the signed launcher of the app image, checked before the updater signs it
-    assert "check-msi.ps1" in steps[names.index("Authenticode-sign the .msi")]["run"]
+    assert "tools/release/win-sign/sign-msi.ps1" in steps[names.index("Authenticode-sign the .msi")]["run"]
+    assert "check-msi.ps1" in (SIGN / "sign-msi.ps1").read_text(encoding="utf-8")
 
 
 def test_the_action_warns_and_goes_on_without_the_secrets() -> None:
@@ -469,23 +472,70 @@ def test_no_release_job_signs_as_a_dry_run() -> None:
             assert p.name == "_desktop-player.yml", p.name
 
 
-def test_a_pull_request_runs_the_windows_signing_paths_as_a_dry_run() -> None:
+def test_a_pull_request_signs_the_player_with_a_throwaway_certificate() -> None:
+    # v0.3.189: the launcher hook failed on the tag after passing every pull request as a dry run
     job = workflows()["_desktop-player.yml"]["jobs"]["desktop-player"]
     assert {"label": "windows", "os": "windows-latest", "tasks": "packageMsi", "jbr": "windows-x64", "mpv": "windows-x64"} in job[
         "strategy"
     ]["matrix"]["include"]
+    names = [s.get("name", "") for s in job["steps"]]
     steps = {s.get("name", ""): s for s in job["steps"]}
+    cert = steps["A throwaway code-signing certificate"]
+    assert cert["if"] == "runner.os == 'Windows'" and "tools/release/win-sign/test-cert.ps1" in cert["run"]
     build = steps["Tests, installers"]
-    assert "-Pmaktaba.winSign=" in build["run"] and "win-sign/sign.ps1" in build["run"]
-    assert build["env"]["MAKTABA_WIN_SIGN_DRY_RUN"] == "${{ runner.os == 'Windows' && '1' || '' }}"
-    assert "MAKTABA_WIN_SIGN_DRY_RUN_LOG" in build["run"]
+    assert '-Pmaktaba.winSign=${MAKTABA_WIN_SIGN}' in build["run"]
+    assert "MAKTABA_WIN_SIGN_DRY_RUN" not in json.dumps(build)
+    msi = steps["Sign the .msi as a release does"]
+    assert msi["if"] == "runner.os == 'Windows'" and "tools/release/win-sign/sign-msi.ps1" in msi["run"]
+    launch = steps["The .msi installs the app image's launcher, and it starts"]
+    assert launch["if"] == "runner.os == 'Windows'" and "check-msi.ps1" in launch["run"] and "-Launch" in launch["run"]
+    assert (
+        names.index("A throwaway code-signing certificate")
+        < names.index("Tests, installers")
+        < names.index("Sign the .msi as a release does")
+        < names.index("The .msi installs the app image's launcher, and it starts")
+    )
     forms = steps["Signing's file lists (dry run)"]
     assert forms["if"] == "runner.os == 'Windows'" and forms["env"]["MAKTABA_WIN_SIGN_DRY_RUN"] == "1"
     assert "tools/release/win-sign/check-args.ps1" in forms["run"]
-    msi = steps["The .msi installs the app image's launcher, and it starts"]
-    assert msi["if"] == "runner.os == 'Windows'" and "check-msi.ps1" in msi["run"] and "-Launch" in msi["run"]
-    # no secret on a pull request's job
-    assert "secrets." not in (WORKFLOWS / "_desktop-player.yml").read_text(encoding="utf-8")
+
+
+def test_a_pull_request_signs_the_desktop_app_with_a_throwaway_certificate() -> None:
+    # v0.3.189: Maktaba.exe failed the tag's signature check after passing every pull request
+    job = workflows()["_win-app.yml"]["jobs"]["win-app"]
+    names = [s.get("name", "") for s in job["steps"]]
+    cert = names.index("A throwaway code-signing certificate")
+    build = names.index("Build the Windows app with the payload, sign it, and check it")
+    assert cert < build
+    assert "tools/release/win-sign/test-cert.ps1" in job["steps"][cert]["run"]
+    assert job["steps"][build]["run"] == "make win-app"
+    # build-app.sh signs as the release's desktop leg does, with the same scripts, in its order
+    text = (ROOT / "tools/release/win-app/build-app.sh").read_text(encoding="utf-8")
+    text = text[text.index("set -euo pipefail") :]  # the code, not the header's prose
+    order = ["MAKTABA_WIN_SIGN_THUMB", "sign-files.ps1", "tauri_sign.py", "MAKTABA_WIN_SIGN_SKIP_UNDER", "tauri build", "check.sh\" --installer", "check-desktop.ps1"]
+    at = [text.index(w) for w in order]
+    assert at == sorted(at), dict(zip(order, at))
+
+
+def test_the_throwaway_certificate_is_for_pull_requests_only() -> None:
+    for name in ("_desktop-player.yml", "_win-app.yml"):
+        assert "secrets." not in (WORKFLOWS / name).read_text(encoding="utf-8"), name
+    for p in sorted(WORKFLOWS.glob("*.yml")):
+        if p.name.startswith("_"):
+            continue
+        for n, line in enumerate(p.read_text(encoding="utf-8").splitlines(), 1):
+            if not line.lstrip().startswith("#"):
+                assert "test-cert.ps1" not in line, f"{p.name}:{n}: {line.strip()}"
+    text = (SIGN / "test-cert.ps1").read_text(encoding="utf-8")
+    assert "$env:GITHUB_ACTIONS -ne 'true'" in text and "New-SelfSignedCertificate -Type CodeSigningCert" in text
+    assert "Cert:\\CurrentUser\\My" in text
+
+
+def test_the_signing_gates_run_on_a_signing_change() -> None:
+    paths = yaml.safe_load((ROOT / ".github/ci-paths.yml").read_text(encoding="utf-8"))
+    for flt in ("win_app", "desktop_player"):
+        assert "tools/release/win-sign/**" in paths[flt], flt
+    assert ".github/actions/certum-sign/**" in paths["win_app"]
 
 
 def test_the_player_msi_is_packed_from_the_signed_app_image() -> None:
@@ -516,3 +566,39 @@ def test_sign_ps1_sees_each_file_of_every_call_form() -> None:
     )
     assert out.returncode == 0, out.stdout + out.stderr
     assert "every call form handed sign.ps1 its files one by one" in out.stdout
+
+
+# --- v0.3.189's two failures (Desktop Release run 50568647181) ---------------------------------
+
+
+def test_the_launcher_hook_runs_pwsh_and_logs_sign_ps1s_output() -> None:
+    text = (ROOT / "apps/desktop-player/build.gradle.kts").read_text(encoding="utf-8")
+    hook = text[text.index('providers.gradleProperty("maktaba.winSign")') :]
+    hook = "\n".join(line for line in hook.splitlines() if not line.lstrip().startswith("//"))
+    assert 'listOf("pwsh",' in hook and '"powershell.exe"' not in hook
+    # through inheritIO the output went to the Gradle daemon's streams, not the job's log
+    assert "inheritIO" not in hook and "redirectErrorStream(true)" in hook and "logger.lifecycle(" in hook
+    # jpackage's launcher is read-only: signtool's "Access is denied" (v0.3.189)
+    assert hook.index("setWritable(true)") < hook.index("ProcessBuilder(cmd)") < hook.index("setReadOnly()")
+
+
+def test_sign_ps1_always_prints_signtools_reason() -> None:
+    text = (SIGN / "sign.ps1").read_text(encoding="utf-8")
+    assert "function Invoke-Signtool" in text and "2>&1" in text
+    # every signtool run goes through it
+    assert len(re.findall(r"&\s*\$signtool\b", text)) == 1
+    assert "Invoke-Signtool (@('sign'" in text and "Invoke-Signtool @('verify', '/pa'" in text
+
+
+def test_the_desktop_check_reads_the_installers_own_files() -> None:
+    # tauri puts the unsigned build back in target\release after packing the signed copy
+    text = (SIGN / "check-desktop.ps1").read_text(encoding="utf-8")
+    assert "7z" in text and "'-ir!Maktaba.exe'" in text
+    assert "target" not in text.split("param(", 1)[1].split("$files = ", 1)[1].split("\n", 1)[0]
+    steps = workflows()["desktop-release.yml"]["jobs"]["desktop"]["steps"]
+    names = [s.get("name", "") for s in steps]
+    portable = names.index("Sign the portable Maktaba.exe")
+    assert names.index("Build the Tauri bundles") < portable < names.index("Check the Windows signatures")
+    assert portable < names.index("Package Windows portable .zip")
+    assert steps[portable]["if"] == "env.WIN_SIGNED == 'true'"
+    assert "-Portable apps/desktop/src-tauri/target/release/Maktaba.exe" in steps[names.index("Check the Windows signatures")]["run"]

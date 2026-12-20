@@ -193,10 +193,26 @@ providers.gradleProperty("maktaba.winSign").orNull?.let { sign ->
             val launchers = image.listFiles().orEmpty()
                 .filter { it.isFile && it.extension.equals("exe", ignoreCase = true) }
             require(launchers.isNotEmpty()) { "no launcher .exe at the top of the app image $image" }
-            val cmd = listOf("powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", sign) +
+            // PowerShell 7 (pwsh), as the release's steps run sign.ps1. Its output is read here and
+            // logged: through inheritIO it went to the Gradle daemon's own streams, and v0.3.189's
+            // failure left no reason in the job's log.
+            val cmd = listOf("pwsh", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", sign) +
                 launchers.map { it.absolutePath }
-            val p = ProcessBuilder(cmd).inheritIO().start()
-            check(p.waitFor() == 0) { "signing the launcher failed: ${launchers.joinToString()}" }
+            // jpackage makes the launcher read-only, and signtool writes the signature into the file:
+            // "SignTool Error: Access is denied." (v0.3.189). Writable while it is signed, then
+            // read-only again, as jpackage left it.
+            val readOnly = launchers.filter { !it.canWrite() }
+            logger.lifecycle("launchers: ${launchers.joinToString { "${it.name}${if (it in readOnly) " (read-only)" else ""}" }}")
+            readOnly.forEach { check(it.setWritable(true)) { "cannot make ${it.absolutePath} writable to sign it" } }
+            try {
+                val p = ProcessBuilder(cmd).redirectErrorStream(true).start()
+                val out = p.inputStream.bufferedReader().readText()
+                val code = p.waitFor()
+                logger.lifecycle(out.trimEnd())
+                check(code == 0) { "signing the launcher failed (sign.ps1 exited $code): ${launchers.joinToString()}\n$out" }
+            } finally {
+                readOnly.forEach { it.setReadOnly() }
+            }
         }
     }
 }
