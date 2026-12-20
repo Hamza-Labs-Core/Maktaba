@@ -1,11 +1,11 @@
 ---
 schema: 1
-tag: v0.3.190
-up_to_commit: cff01ebf0
-built_from: v0.3.189
+tag: v0.3.191
+up_to_commit: e113debee
+built_from: v0.3.190
 ---
 
-# Trail snapshot: v0.3.190
+# Trail snapshot: v0.3.191
 
 ## Keep doing
 
@@ -47,7 +47,7 @@ built_from: v0.3.189
 - Upload release assets one per call and verify each is `uploaded`. (d20261130-release-upload-504-then-422)
 - Prove deploy rollback by comparing the whole node before and after each injected failure, on a real VM for decisive cases. (d20261124-cloud-deploy-goes-back)
 - A failed update holds for a person instead of auto-restoring a dump. (#1601)
-- Prove a signing setup with a small manual check workflow on main before a release tag depends on it, and read working public implementations first. Run release-only scripts on pull requests as a dry run with the release's exact call forms and several files: a one-file check cannot catch a list bug. (#1930, #1935)
+- Prove a signing setup with a small manual check workflow on main before a release tag depends on it, and read working public implementations first. Run release-only scripts on pull requests as a dry run with the release's exact call forms and several files: a one-file check cannot catch a list bug. A dry run proves only the argument lists, so also sign for real in PR CI with a throwaway self-signed certificate (`tools/release/win-sign/test-cert.ps1`), and push the test alone first to see it fail as the release did. (#1930, #1935, #1938)
 
 **Tests and CI**
 - A code change ships with its tests in the same push; run the affected-tests gate locally before every push, and put a module's tests in its own test file so the gate maps them. (#516, #791, #1110)
@@ -163,6 +163,7 @@ built_from: v0.3.189
 - GitHub refuses `pull_request_target` on public repos by default, so the labeler runs on `pull_request` and skips fork and Dependabot PRs. A `startup_failure` with no jobs gives its reason only on the run's web page. (#1873)
 - Measure Actions minutes with the jobs API and the org billing usage API (a public repo's run timing reports 0); `xcode-27` is macOS. PRs skip the iPad UI test shards 1-6 but still build the iPad app and its `shots`, since the tag guard takes any passing CI run on the SHA. An iPad-only break first fails on main. (#1862)
 - Windows releases are Authenticode-signed through Certum SimplySign (`.github/actions/certum-sign`), with the secrets used only on tag runs and the manual `sign-check.yml`. SimplySign's TOTP is HMAC-SHA256 (most libraries default to SHA-1), and a failed sign-in prints nothing: the only symptom is no certificate in `CurrentUser\My`. In PowerShell, `& script @(...)` passes one array; only `@name` splats. Compose 1.12.2's `packageMsi` runs jpackage from the jars on Windows, so the signing hook is a `doLast` on `createDistributable` and `packageMsi` packs that image. (#1930, #1935)
+- tauri-bundler puts the unsigned build back in `target/release` after bundling: verify the files unpacked from the installer, and sign the portable `.exe` after the build. jpackage leaves its launcher read-only, so signtool fails with `Access is denied` until it is writable. `ProcessBuilder.inheritIO()` under Gradle loses output in CI: read it and log it. (#1938)
 - `uv run --with ...` in a worktree root writes a `uv.lock` that the ci-paths guard rejects; check `git status` before committing. (#1930)
 
 - Per-snapshot history reads hide on CI and explode on a Mac. (d20261122-trail-check-git-reads)
@@ -307,7 +308,7 @@ built_from: v0.3.189
 - Epic 62: the Playwright screens walk does not run in CI, and a statement action's audit write (62.02) is not in the statement's transaction. The old `/api/review/*` routes stay for one release. (#1889)
 - app.maktaba.tv serves the new `favicon.ico` only after the next hand-run cloud deploy of a release (production last had v0.3.174). (#1908)
 - Play's public review needs `review.maktaba.tv` deployed (no DNS record yet) and a reviewer admin account for the Remote; the realistic icon is not yet rolled out beyond the Play listings. (#1912)
-- Windows signing awaits a release tag to prove Tauri's `signCommand`, signing several files through the action, the signed launcher inside the signed `.msi`, and the updater signature of the signed `.msi`; three jobs signing in to one account at once worked on v0.3.188. `cloud/installers/windows/build.ps1` is built by no workflow and lacks `installer.wxs`. (#1930, #1935)
+- `cloud/installers/windows/build.ps1` is built by no workflow and lacks `installer.wxs`. The Windows signing paths are proven on a tag: v0.3.190 signed and checked the app, portable, `.msi` and updater signatures. (#1930, #1938)
 
 ## Missing events
 
@@ -340,7 +341,7 @@ built_from: v0.3.189
 | #1924 | 2026-12-16 | feat(home): a secure name for every home, with no account (50.37) |
 | #1925 | 2026-12-16 | feat(apps): TVs and AirPlay reach a home by its secure name (35.17, 50.37) |
 | #1937 | 2026-12-19 | test(desktop): each crashes test gets a folder of its own |
-| #1938 | 2026-12-19 | ci(win-sign): prove Windows signing in PR CI with a throwaway certificate; fix the v0.3.189 failures |
+| #1943 | 2026-12-20 | Fix open Dependabot alerts: vite, dompurify, minimatch, glob, filelock |
 
 ## Index
 
@@ -1282,4 +1283,5 @@ built_from: v0.3.189
 | 1912-play-store-listing | 2026-12-16 | pr | The Android apps' Google Play listings, kept in the repository |
 | 1930-windows-authenticode | 2026-12-19 | pr | Windows builds Authenticode-signed with Certum SimplySign |
 | 1935-windows-signing-fix | 2026-12-19 | pr | Windows signing after v0.3.188: each file its own argument; the Player's .msi packs the signed image |
+| 1938-windows-signing-ci-proof | 2026-12-19 | pr | Windows signing proven in PR CI with a throwaway certificate; v0.3.189's two failures fixed |
 
