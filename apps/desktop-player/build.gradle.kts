@@ -163,26 +163,40 @@ tasks.withType<org.jetbrains.compose.desktop.application.tasks.AbstractJPackageT
     }
 }
 
-// Authenticode (desktop-release.yml's Windows player leg, signed in to Certum's SimplySign):
-// with -Pmaktaba.winSign=<tools/release/win-sign/sign.ps1>, the launcher (maktaba-player.exe) in
-// the app image createDistributable made is signed before jpackage puts that image in the .msi;
-// the workflow then signs the .msi. The runtime's own programs are left as the JBR ships them.
-providers.gradleProperty("maktaba.winSign").orNull?.let { sign ->
-    tasks.withType<org.jetbrains.compose.desktop.application.tasks.AbstractJPackageTask>()
-        .matching { it.name == "packageMsi" }
+// The .msi is packed from createDistributable's app image (jpackage --app-image), as compose does
+// on macOS: on Windows compose's packageMsi otherwise runs jpackage from the jars, making an app
+// image of its own that nothing could sign before it goes into the .msi (v0.3.188's release
+// failed on that). The image's launcher config, runtime and resources are createDistributable's.
+// (compose registers its tasks after this script is evaluated: they are configured lazily)
+val jpackageTasks = tasks.withType<org.jetbrains.compose.desktop.application.tasks.AbstractJPackageTask>()
+if (OperatingSystem.current().isWindows) {
+    jpackageTasks.matching { it.name == "packageMsi" }
         .configureEach {
-            inputs.property("maktaba.winSign", sign)
-            outputs.cacheIf { false }
-            doFirst {
-                val image = appImage.get().asFile
-                val launchers = image.walkTopDown().maxDepth(2)
-                    .filter { it.isFile && it.extension.equals("exe", ignoreCase = true) }
-                    .toList()
-                require(launchers.isNotEmpty()) { "no launcher .exe in the app image $image" }
-                val cmd = listOf("powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", sign) +
-                    launchers.map { it.absolutePath }
-                val p = ProcessBuilder(cmd).inheritIO().start()
-                check(p.waitFor() == 0) { "signing the launcher failed: ${launchers.joinToString()}" }
-            }
+            val createDistributable = jpackageTasks.named("createDistributable")
+            dependsOn(createDistributable)
+            // jpackage writes the image to <destinationDir>/<packageName>
+            appImage.set(createDistributable.flatMap { t -> t.destinationDir.zip(t.packageName) { dir, name -> dir.dir(name) } })
         }
+}
+
+// Authenticode (desktop-release.yml's Windows player leg, signed in to Certum's SimplySign):
+// with -Pmaktaba.winSign=<tools/release/win-sign/sign.ps1>, createDistributable signs the
+// launcher (maktaba-player.exe) at the top of the app image it made, which packageMsi then packs
+// (above); the workflow signs the .msi. The runtime's own programs are left as the JBR ships them.
+// A pull request's Desktop Player (windows) job passes sign.ps1 with MAKTABA_WIN_SIGN_DRY_RUN=1.
+providers.gradleProperty("maktaba.winSign").orNull?.let { sign ->
+    jpackageTasks.matching { it.name == "createDistributable" }.configureEach {
+        inputs.property("maktaba.winSign", sign)
+        outputs.cacheIf { false }
+        doLast {
+            val image = destinationDir.get().dir(packageName.get()).asFile
+            val launchers = image.listFiles().orEmpty()
+                .filter { it.isFile && it.extension.equals("exe", ignoreCase = true) }
+            require(launchers.isNotEmpty()) { "no launcher .exe at the top of the app image $image" }
+            val cmd = listOf("powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", sign) +
+                launchers.map { it.absolutePath }
+            val p = ProcessBuilder(cmd).inheritIO().start()
+            check(p.waitFor() == 0) { "signing the launcher failed: ${launchers.joinToString()}" }
+        }
+    }
 }
