@@ -198,11 +198,21 @@ providers.gradleProperty("maktaba.winSign").orNull?.let { sign ->
             // failure left no reason in the job's log.
             val cmd = listOf("pwsh", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", sign) +
                 launchers.map { it.absolutePath }
-            val p = ProcessBuilder(cmd).redirectErrorStream(true).start()
-            val out = p.inputStream.bufferedReader().readText()
-            val code = p.waitFor()
-            logger.lifecycle(out.trimEnd())
-            check(code == 0) { "signing the launcher failed (sign.ps1 exited $code): ${launchers.joinToString()}\n$out" }
+            // jpackage makes the launcher read-only, and signtool writes the signature into the file:
+            // "SignTool Error: Access is denied." (v0.3.189). Writable while it is signed, then
+            // read-only again, as jpackage left it.
+            val readOnly = launchers.filter { !it.canWrite() }
+            logger.lifecycle("launchers: ${launchers.joinToString { "${it.name}${if (it in readOnly) " (read-only)" else ""}" }}")
+            readOnly.forEach { check(it.setWritable(true)) { "cannot make ${it.absolutePath} writable to sign it" } }
+            try {
+                val p = ProcessBuilder(cmd).redirectErrorStream(true).start()
+                val out = p.inputStream.bufferedReader().readText()
+                val code = p.waitFor()
+                logger.lifecycle(out.trimEnd())
+                check(code == 0) { "signing the launcher failed (sign.ps1 exited $code): ${launchers.joinToString()}\n$out" }
+            } finally {
+                readOnly.forEach { it.setReadOnly() }
+            }
         }
     }
 }

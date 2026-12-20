@@ -578,6 +578,8 @@ def test_the_launcher_hook_runs_pwsh_and_logs_sign_ps1s_output() -> None:
     assert 'listOf("pwsh",' in hook and '"powershell.exe"' not in hook
     # through inheritIO the output went to the Gradle daemon's streams, not the job's log
     assert "inheritIO" not in hook and "redirectErrorStream(true)" in hook and "logger.lifecycle(" in hook
+    # jpackage's launcher is read-only: signtool's "Access is denied" (v0.3.189)
+    assert hook.index("setWritable(true)") < hook.index("ProcessBuilder(cmd)") < hook.index("setReadOnly()")
 
 
 def test_sign_ps1_always_prints_signtools_reason() -> None:
