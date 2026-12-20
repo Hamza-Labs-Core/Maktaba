@@ -1,11 +1,11 @@
 ---
 schema: 1
-tag: v0.3.189
-up_to_commit: 5ec7fe489
-built_from: v0.3.188
+tag: v0.3.190
+up_to_commit: cff01ebf0
+built_from: v0.3.189
 ---
 
-# Trail snapshot: v0.3.189
+# Trail snapshot: v0.3.190
 
 ## Keep doing
 
@@ -47,7 +47,7 @@ built_from: v0.3.188
 - Upload release assets one per call and verify each is `uploaded`. (d20261130-release-upload-504-then-422)
 - Prove deploy rollback by comparing the whole node before and after each injected failure, on a real VM for decisive cases. (d20261124-cloud-deploy-goes-back)
 - A failed update holds for a person instead of auto-restoring a dump. (#1601)
-- Prove a signing setup with a small manual check workflow on main before a release tag depends on it, and read working public implementations first. (#1930)
+- Prove a signing setup with a small manual check workflow on main before a release tag depends on it, and read working public implementations first. Run release-only scripts on pull requests as a dry run with the release's exact call forms and several files: a one-file check hides list bugs. (#1930, #1935)
 
 **Tests and CI**
 - A code change ships with its tests in the same push; run the affected-tests gate locally before every push, and put a module's tests in its own test file so the gate maps them. (#516, #791, #1110)
@@ -163,6 +163,7 @@ built_from: v0.3.188
 - GitHub refuses `pull_request_target` on public repos by default, so the labeler runs on `pull_request` and skips fork and Dependabot PRs. A `startup_failure` with no jobs gives its reason only on the run's web page. (#1873)
 - Measure Actions minutes with the jobs API and the org billing usage API (a public repo's run timing reports 0); `xcode-27` is macOS. PRs skip the iPad UI test shards 1-6 but still build the iPad app and its `shots`, since the tag guard takes any passing CI run on the SHA. An iPad-only break first fails on main. (#1862)
 - Windows releases are Authenticode-signed through Certum SimplySign (`.github/actions/certum-sign`), with the secrets used only on tag runs and the manual `sign-check.yml`. SimplySign's TOTP is HMAC-SHA256 (most libraries default to SHA-1), and a failed sign-in prints nothing: the only symptom is no certificate in `CurrentUser\My`. (#1930)
+- In PowerShell, `& script @(...)` passes one array; only `@name` splats, so the signing scripts splat a list and `sign.ps1` flattens nested arrays. compose 1.12.2's `packageMsi` builds from the jars on Windows, so `packageMsi` gets `createDistributable`'s image as `appImage` and the `-Pmaktaba.winSign` hook is a `doLast` on `createDistributable`; read the plugin source for that version before hooking an OS-specific task property. (#1935)
 - `uv run --with ...` in a worktree root writes a `uv.lock` that the ci-paths guard rejects; check `git status` before committing. (#1930)
 
 - Per-snapshot history reads hide on CI and explode on a Mac. (d20261122-trail-check-git-reads)
@@ -307,7 +308,7 @@ built_from: v0.3.188
 - Epic 62: the Playwright screens walk does not run in CI, and a statement action's audit write (62.02) is not in the statement's transaction. The old `/api/review/*` routes stay for one release. (#1889)
 - app.maktaba.tv serves the new `favicon.ico` only after the next hand-run cloud deploy of a release (production last had v0.3.174). (#1908)
 - Play's public review needs `review.maktaba.tv` deployed (no DNS record yet) and a reviewer admin account for the Remote; the realistic icon is not yet rolled out beyond the Play listings. (#1912)
-- Windows signing awaits a release tag to prove Tauri's `signCommand` on the installer, uninstaller and `Maktaba.exe`, the Player launcher hook, and three jobs signing in to one account at once. `cloud/installers/windows/build.ps1` is built by no workflow and lacks `installer.wxs`. (#1930)
+- Windows signing awaits a release tag to prove Tauri's `signCommand` on the installer, uninstaller and `Maktaba.exe`, several files through the certum-sign action, the signed launcher inside the signed `.msi`, and the updater signature of the signed `.msi`; v0.3.188 showed three jobs can sign in to one account at once. `cloud/installers/windows/build.ps1` is built by no workflow and lacks `installer.wxs`. (#1930, #1935)
 
 ## Missing events
 
@@ -339,7 +340,8 @@ built_from: v0.3.188
 | #1923 | 2026-12-16 | feat(cloud): a secure name for every home, with no account (50.37) |
 | #1924 | 2026-12-16 | feat(home): a secure name for every home, with no account (50.37) |
 | #1925 | 2026-12-16 | feat(apps): TVs and AirPlay reach a home by its secure name (35.17, 50.37) |
-| #1935 | 2026-12-19 | fix(release): Windows signing hands sign.ps1 each file; the Player's .msi packs the signed image |
+| #1937 | 2026-12-19 | test(desktop): each crashes test gets a folder of its own |
+| #1938 | 2026-12-19 | ci(win-sign): prove Windows signing in PR CI with a throwaway certificate; fix the v0.3.189 failures |
 
 ## Index
 
@@ -1280,4 +1282,5 @@ built_from: v0.3.188
 | 1908-favicons | 2026-12-13 | pr | A 48 px favicon.ico on maktaba.tv, and one on app and plugins.maktaba.tv |
 | 1912-play-store-listing | 2026-12-16 | pr | The Android apps' Google Play listings, kept in the repository |
 | 1930-windows-authenticode | 2026-12-19 | pr | Windows builds Authenticode-signed with Certum SimplySign |
+| 1935-windows-signing-fix | 2026-12-19 | pr | Windows signing after v0.3.188: each file its own argument; the Player's .msi packs the signed image |
 
