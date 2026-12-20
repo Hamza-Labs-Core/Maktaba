@@ -551,19 +551,16 @@ jobs:
 
       # What was meant to be signed is: the installer, Maktaba.exe (the portable .zip's too) and
       # the payload's own programs, each with Certum's certificate, a timestamp and a chain
-      # Windows trusts (signtool verify /pa).
+      # Windows trusts (signtool verify /pa). The same script checks a pull request's Windows app
+      # job, signed there with a throwaway certificate (build-app.sh, test-cert.ps1).
       - name: Check the Windows signatures
         if: env.WIN_SIGNED == 'true'
         shell: pwsh
-        env:
-          MAKTABA_WIN_SIGN_VERIFY_ONLY: "1"
         run: |
           $ErrorActionPreference = 'Stop'
-          $files = @(Get-ChildItem apps/desktop/src-tauri/target/release/bundle/nsis/*-setup.exe) +
-            @(Get-Item apps/desktop/src-tauri/target/release/Maktaba.exe) +
-            @(Get-ChildItem build/win-app/server/bin/maktaba-*.exe)
-          $list = @($files.FullName)
-          & $env:MAKTABA_WIN_SIGN @list
+          $setup = @(Get-ChildItem apps/desktop/src-tauri/target/release/bundle/nsis/*-setup.exe)
+          if ($setup.Count -ne 1) { throw "expected one NSIS installer, got $($setup.Count)" }
+          & tools/release/win-sign/check-desktop.ps1 -Setup $setup[0].FullName -Server build/win-app/server
 
       # tauri notarizes the .app inside the .dmg; the .dmg itself is notarized
       # and stapled here (so it opens offline without a Gatekeeper prompt),
@@ -893,15 +890,13 @@ jobs:
       - name: Authenticode-sign the .msi
         if: steps.certum.outputs.signed == 'true'
         shell: pwsh
+        # (sign-msi.ps1: a pull request's Desktop Player (windows) job runs it too, with a
+        # throwaway certificate)
         run: |
           $ErrorActionPreference = 'Stop'
-          $msi = @((Get-ChildItem out/player/*.msi).FullName)
-          & $env:MAKTABA_WIN_SIGN @msi
-          $env:MAKTABA_WIN_SIGN_VERIFY_ONLY = '1'
-          $image = 'apps/desktop-player/build/compose/binaries/main/app/maktaba-player'
-          $check = @((Get-Item "$image/maktaba-player.exe").FullName) + $msi
-          & $env:MAKTABA_WIN_SIGN @check
-          & apps/desktop-player/check-msi.ps1 -Msi $msi[0] -AppImage $image
+          $msi = @(Get-ChildItem out/player/*.msi)
+          if ($msi.Count -ne 1) { throw "expected one .msi, got $($msi.Count)" }
+          & tools/release/win-sign/sign-msi.ps1 -Msi $msi[0].FullName -AppImage apps/desktop-player/build/compose/binaries/main/app/maktaba-player
 
       - name: Set up pnpm
         if: ${{ env.SIGN == 'true' }}

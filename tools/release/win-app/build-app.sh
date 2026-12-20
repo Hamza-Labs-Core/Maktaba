@@ -8,7 +8,11 @@
 # tauri-action (which also publishes the updater feed).
 #
 # Unsigned: SmartScreen warns on the first run of a downloaded installer. A release is
-# Authenticode-signed in desktop-release.yml (README.md, Signing).
+# Authenticode-signed in desktop-release.yml (README.md, Signing). With MAKTABA_WIN_SIGN_THUMB
+# set (a pull request's Windows app job: tools/release/win-sign/test-cert.ps1's throwaway
+# certificate) it signs as the release's Windows leg does, through the same scripts: the
+# payload's own programs (sign-files.ps1), then Maktaba.exe and the installer through tauri's
+# signCommand (tauri_sign.py), and checks them after the installer's check (check-desktop.ps1).
 #
 # Usage: build-app.sh [--version VERSION]   (extra options go to payload.sh)
 # Output: <cargo target dir>/release/bundle/nsis/Maktaba_<version>_x64-setup.exe
@@ -26,6 +30,19 @@ esac
 
 "$SCRIPT_DIR/payload.sh" --build "$BUILD" "$@"
 
+SIGN_DIR="$REPO_ROOT/tools/release/win-sign"
+signed=""
+if [ -n "${MAKTABA_WIN_SIGN_THUMB:-}" ]; then
+    signed=1
+    # as desktop-release.yml's certum-sign step (files: build/win-app/server/bin/maktaba-*.exe)
+    # and its "tauri signs the Windows app" step
+    FILES="$(cygpath -w "$BUILD/server/bin")\\maktaba-*.exe" \
+        pwsh -NoProfile -NonInteractive -File "$(cygpath -w "$SIGN_DIR/sign-files.ps1")"
+    python "$SIGN_DIR/tauri_sign.py" "$BUILD/tauri.win-app.conf.json" "$(cygpath -w "$SIGN_DIR/sign.ps1")"
+    MAKTABA_WIN_SIGN_SKIP_UNDER="$(cygpath -w "$BUILD/server")"
+    export MAKTABA_WIN_SIGN_SKIP_UNDER
+fi
+
 cd "$REPO_ROOT/apps/desktop"
 [ -d node_modules ] || pnpm install --frozen-lockfile
 pnpm exec tauri build --bundles nsis --config "$(cygpath -m "$BUILD/tauri.win-app.conf.json")"
@@ -40,4 +57,9 @@ done
 # the hooks on both kinds of Maktaba.exe (this build has one of them), with tauri's makensis
 "$SCRIPT_DIR/test-hooks.sh"
 "$SCRIPT_DIR/check.sh" --installer "$setup"
+if [ -n "$signed" ]; then
+    # as desktop-release.yml's "Check the Windows signatures"
+    pwsh -NoProfile -NonInteractive -File "$(cygpath -w "$SIGN_DIR/check-desktop.ps1")" \
+        -Setup "$(cygpath -w "$setup")" -Server "$(cygpath -w "$BUILD/server")"
+fi
 du -sh "$BUILD/server" "$setup"
