@@ -178,11 +178,16 @@ mod tests {
         d
     }
 
-    fn rand_suffix() -> u128 {
-        SystemTime::now()
+    // A folder of its own per test: tests run in parallel in one process, and the clock alone
+    // can hand two of them the same name (one then deletes the other's crashes).
+    fn rand_suffix() -> String {
+        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let t = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .unwrap()
-            .as_nanos()
+            .as_nanos();
+        format!("{t}-{n}")
     }
 
     #[test]
