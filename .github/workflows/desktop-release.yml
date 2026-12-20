@@ -507,6 +507,17 @@ jobs:
             pnpm tauri build "${words[@]}"
           fi
 
+      # tauri signs a patched copy of target\release\Maktaba.exe for the installer and then puts
+      # the unsigned build back (tauri-bundler's bundle_project); the portable .zip packs that
+      # file, so it is signed here (v0.3.189 found it unsigned)
+      - name: Sign the portable Maktaba.exe
+        if: env.WIN_SIGNED == 'true'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = (Get-Item -LiteralPath apps/desktop/src-tauri/target/release/Maktaba.exe).FullName
+          & $env:MAKTABA_WIN_SIGN $exe
+
       - name: Check the app bundle
         if: matrix.payload == 'mac-app'
         run: |
@@ -549,8 +560,9 @@ jobs:
           tools/release/win-app/check.sh --installer "${setup[0]}"
           du -sh build/win-app/server "${setup[0]}"
 
-      # What was meant to be signed is: the installer, Maktaba.exe (the portable .zip's too) and
-      # the payload's own programs, each with Certum's certificate, a timestamp and a chain
+      # What was meant to be signed is: the installer, the Maktaba.exe and payload programs it
+      # carries (read from the installer), the portable .zip's Maktaba.exe and the payload's own
+      # programs, each with Certum's certificate, a timestamp and a chain
       # Windows trusts (signtool verify /pa). The same script checks a pull request's Windows app
       # job, signed there with a throwaway certificate (build-app.sh, test-cert.ps1).
       - name: Check the Windows signatures
@@ -560,7 +572,8 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $setup = @(Get-ChildItem apps/desktop/src-tauri/target/release/bundle/nsis/*-setup.exe)
           if ($setup.Count -ne 1) { throw "expected one NSIS installer, got $($setup.Count)" }
-          & tools/release/win-sign/check-desktop.ps1 -Setup $setup[0].FullName -Server build/win-app/server
+          & tools/release/win-sign/check-desktop.ps1 -Setup $setup[0].FullName -Server build/win-app/server `
+            -Portable apps/desktop/src-tauri/target/release/Maktaba.exe
 
       # tauri notarizes the .app inside the .dmg; the .dmg itself is notarized
       # and stapled here (so it opens offline without a Gatekeeper prompt),

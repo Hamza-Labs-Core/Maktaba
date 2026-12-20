@@ -12,7 +12,8 @@
 # set (a pull request's Windows app job: tools/release/win-sign/test-cert.ps1's throwaway
 # certificate) it signs as the release's Windows leg does, through the same scripts: the
 # payload's own programs (sign-files.ps1), then Maktaba.exe and the installer through tauri's
-# signCommand (tauri_sign.py), and checks them after the installer's check (check-desktop.ps1).
+# signCommand (tauri_sign.py), then the portable Maktaba.exe, and checks them after the
+# installer's check (check-desktop.ps1).
 #
 # Usage: build-app.sh [--version VERSION]   (extra options go to payload.sh)
 # Output: <cargo target dir>/release/bundle/nsis/Maktaba_<version>_x64-setup.exe
@@ -48,6 +49,10 @@ cd "$REPO_ROOT/apps/desktop"
 pnpm exec tauri build --bundles nsis --config "$(cygpath -m "$BUILD/tauri.win-app.conf.json")"
 
 target="$(cygpath -u "${CARGO_TARGET_DIR:-$REPO_ROOT/apps/desktop/src-tauri/target}")"
+if [ -n "$signed" ]; then
+    # as desktop-release.yml's "Sign the portable Maktaba.exe": tauri put the unsigned build back
+    pwsh -NoProfile -NonInteractive -File "$(cygpath -w "$SIGN_DIR/sign.ps1")" "$(cygpath -w "$target/release/Maktaba.exe")"
+fi
 # the newest installer: an earlier build of another version may still be there
 setup=""
 for f in "$target"/release/bundle/nsis/*-setup.exe; do
@@ -60,6 +65,7 @@ done
 if [ -n "$signed" ]; then
     # as desktop-release.yml's "Check the Windows signatures"
     pwsh -NoProfile -NonInteractive -File "$(cygpath -w "$SIGN_DIR/check-desktop.ps1")" \
-        -Setup "$(cygpath -w "$setup")" -Server "$(cygpath -w "$BUILD/server")"
+        -Setup "$(cygpath -w "$setup")" -Server "$(cygpath -w "$BUILD/server")" \
+        -Portable "$(cygpath -w "$target/release/Maktaba.exe")"
 fi
 du -sh "$BUILD/server" "$setup"

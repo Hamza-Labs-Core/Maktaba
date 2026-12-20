@@ -566,3 +566,37 @@ def test_sign_ps1_sees_each_file_of_every_call_form() -> None:
     )
     assert out.returncode == 0, out.stdout + out.stderr
     assert "every call form handed sign.ps1 its files one by one" in out.stdout
+
+
+# --- v0.3.189's two failures (Desktop Release run 50568647181) ---------------------------------
+
+
+def test_the_launcher_hook_runs_pwsh_and_logs_sign_ps1s_output() -> None:
+    text = (ROOT / "apps/desktop-player/build.gradle.kts").read_text(encoding="utf-8")
+    hook = text[text.index('providers.gradleProperty("maktaba.winSign")') :]
+    hook = "\n".join(line for line in hook.splitlines() if not line.lstrip().startswith("//"))
+    assert 'listOf("pwsh",' in hook and '"powershell.exe"' not in hook
+    # through inheritIO the output went to the Gradle daemon's streams, not the job's log
+    assert "inheritIO" not in hook and "redirectErrorStream(true)" in hook and "logger.lifecycle(" in hook
+
+
+def test_sign_ps1_always_prints_signtools_reason() -> None:
+    text = (SIGN / "sign.ps1").read_text(encoding="utf-8")
+    assert "function Invoke-Signtool" in text and "2>&1" in text
+    # every signtool run goes through it
+    assert len(re.findall(r"&\s*\$signtool\b", text)) == 1
+    assert "Invoke-Signtool (@('sign'" in text and "Invoke-Signtool @('verify', '/pa'" in text
+
+
+def test_the_desktop_check_reads_the_installers_own_files() -> None:
+    # tauri puts the unsigned build back in target\release after packing the signed copy
+    text = (SIGN / "check-desktop.ps1").read_text(encoding="utf-8")
+    assert "7z" in text and "'-ir!Maktaba.exe'" in text
+    assert "target" not in text.split("param(", 1)[1].split("$files = ", 1)[1].split("\n", 1)[0]
+    steps = workflows()["desktop-release.yml"]["jobs"]["desktop"]["steps"]
+    names = [s.get("name", "") for s in steps]
+    portable = names.index("Sign the portable Maktaba.exe")
+    assert names.index("Build the Tauri bundles") < portable < names.index("Check the Windows signatures")
+    assert portable < names.index("Package Windows portable .zip")
+    assert steps[portable]["if"] == "env.WIN_SIGNED == 'true'"
+    assert "-Portable apps/desktop/src-tauri/target/release/Maktaba.exe" in steps[names.index("Check the Windows signatures")]["run"]

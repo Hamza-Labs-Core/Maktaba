@@ -89,26 +89,39 @@ $todo = foreach ($full in $mine) {
     $full
 }
 
+# signtool, its stdout and stderr kept and printed: a failure always shows signtool's reason (a
+# missing signature, a file in use, a timestamp server's error). Windows PowerShell turns a native
+# program's stderr into errors under 'Stop', so the call runs under 'Continue'.
+function Invoke-Signtool([string[]]$signArgs) {
+    $prev = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        $out = @(& $signtool @signArgs 2>&1 | ForEach-Object { "$_" })
+        $code = $LASTEXITCODE
+    } finally {
+        $ErrorActionPreference = $prev
+    }
+    $out | ForEach-Object { Write-Host $_ }
+    $code
+}
+
 # Certum's timestamp server and the cloud key are remote: each batch is tried up to four
 # times, with a growing pause (a timestamp failure leaves the file as it was).
 $todo = @($todo)
 for ($i = 0; $i -lt $todo.Count; $i += 16) {
     $paths = @($todo[$i..([Math]::Min($i + 15, $todo.Count - 1))])
     for ($attempt = 1; ; $attempt++) {
-        & $signtool sign /fd SHA256 /tr $timestamp /td SHA256 /sha1 $thumb /d $description /du https://maktaba.dev $paths
-        if ($LASTEXITCODE -eq 0) { break }
-        if ($attempt -ge 4) { throw "signtool sign failed ($LASTEXITCODE) for: $($paths -join ', ')" }
-        Write-Host "signtool sign failed ($LASTEXITCODE), attempt $attempt; again in $(15 * $attempt) s"
+        $code = Invoke-Signtool (@('sign', '/fd', 'SHA256', '/tr', $timestamp, '/td', 'SHA256', '/sha1', $thumb, '/d', $description, '/du', 'https://maktaba.dev') + $paths)
+        if ($code -eq 0) { break }
+        if ($attempt -ge 4) { throw "signtool sign failed ($code) for: $($paths -join ', ')" }
+        Write-Host "signtool sign failed ($code), attempt $attempt; again in $(15 * $attempt) s"
         Start-Sleep -Seconds (15 * $attempt)
     }
 }
 
 foreach ($full in $mine) {
-    & $signtool verify /pa /q $full
-    if ($LASTEXITCODE -ne 0) {
-        & $signtool verify /pa /v $full
-        throw "signtool verify /pa failed for $full"
-    }
+    $code = Invoke-Signtool @('verify', '/pa', '/v', $full)
+    if ($code -ne 0) { throw "signtool verify /pa failed ($code) for $full (signtool's output above)" }
     $sig = Get-AuthenticodeSignature -LiteralPath $full
     if ($sig.SignerCertificate.Thumbprint -ne $thumb) { throw "$full is signed by $($sig.SignerCertificate.Thumbprint), not $thumb" }
     if (-not $sig.TimeStamperCertificate) { throw "$full has no timestamp" }
