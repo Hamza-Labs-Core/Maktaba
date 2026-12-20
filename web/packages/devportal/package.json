@@ -23,5 +23,16 @@
   },
   "engines": {
     "node": ">=22"
+  },
+  "overrides": {
+    "dompurify": "3.5.1",
+    "vite": "8.3.7",
+    "@rolldown/pluginutils": "1.0.1"
+  },
+  "pnpm": {
+    "overrides": {
+      "dompurify": "3.5.1",
+      "vite": "8.3.7"
+    }
   }
 }
