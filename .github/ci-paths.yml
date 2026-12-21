@@ -137,6 +137,7 @@ _tokens: &tokens
   - 'apps/tv/android/app/src/test/screenshots/*.png'
   - 'web/public/art/library/**'
   - 'tools/icons/source/maktaba-icon.png'
+  - 'tools/icons/source/maktaba-art.png'
   - 'apps/apple/MaktabaKit/Sources/MaktabaKit/Tokens.swift'
   - 'apps/android/core/src/main/kotlin/com/hamzalabs/maktaba/core/ui/Tokens.kt'
   - 'apps/tv/roku/components/theme.brs'
