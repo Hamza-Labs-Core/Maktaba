@@ -180,9 +180,12 @@ export async function approve(ctx: Ctx, id: string): Promise<Response> {
   const a = staff(ctx, "store_reviewer");
   reauthedPasskey(ctx);
   const s = await reviewable(ctx, id);
-  if (s.uploaded_by === a.id) refuse(403, "own_submission");
   const all = await flowOf(ctx.env, s);
-  if (all.some((x) => x.uploaded_by === a.id)) refuse(403, "own_submission");
+  // A reviewer never approves their own submission. A store admin may (decided 2026-12-22, for
+  // an operator who is the store's only staff): the same fresh passkey confirmation as any
+  // approval, audited apart as `self_approved` so the audit log shows every such decision.
+  const self = s.uploaded_by === a.id || all.some((x) => x.uploaded_by === a.id);
+  if (self && !ctx.roles.has("store_admin")) refuse(403, "own_submission");
   for (const x of all) {
     if (firstPartyId(x.plugin)) {
       const held = await ctx.env.DB_CATALOG.prepare(
@@ -212,7 +215,7 @@ export async function approve(ctx: Ctx, id: string): Promise<Response> {
     )
       .bind(a.id, iso(now()), x.id)
       .run();
-    await audit(ctx, a.id, "review.approve", `${x.id}:${x.plugin}@${x.version}`);
+    await audit(ctx, a.id, "review.approve", `${x.id}:${x.plugin}@${x.version}`, self ? "self_approved" : "ok");
     await decided(ctx.env, x, "approved");
   }
   const flow = await flowSummary(ctx.env, s);
