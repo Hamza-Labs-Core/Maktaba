@@ -62,7 +62,7 @@ public struct ConnectStrings: Sendable {
         case throughCloud, throughCloudHint, cloudSignInTitle, email, cloudIntro
         case advanced, cloudAddress, cloudAddressHint, useStandard, notACloudAddress
         case signedInAs, yourHomes, online, offline, notLinked, notLinkedHint, noCloudHomes
-        case refresh, cloudSignOut, close, signingInTo
+        case refresh, manageAccount, cloudSignOut, close, signingInTo
         case cloudWrongCredentials, cloudTooMany, cloudTooManyLater, cloudSignedOut, cloudNotLinked
         case cloudUnreachable, cloudRefused, cloudEmailNotVerified, cloudOther
         // story 50.13: the cloud down
@@ -188,6 +188,7 @@ public struct ConnectStrings: Sendable {
         .notLinkedHint: "To sign in to a home that is not linked: open the home in a browser, sign in there, and link your Maktaba Cloud account on its Account page (Linked accounts). Owning a home in Maktaba Cloud is not an account in it.",
         .noCloudHomes: "No home is linked to this Maktaba Cloud account yet.",
         .refresh: "Refresh",
+        .manageAccount: "Manage or delete account",
         .cloudSignOut: "Sign out of Maktaba Cloud",
         .close: "Close",
         .signingInTo: "Signing in to %@…",
@@ -331,6 +332,7 @@ public struct ConnectStrings: Sendable {
         .notLinkedHint: "لتسجيل الدخول إلى جهاز رئيسي غير مرتبط: افتح الجهاز الرئيسي في المتصفح، وسجّل الدخول هناك، واربط حسابك في Maktaba Cloud من صفحة الحساب (الحسابات المرتبطة). امتلاك جهاز رئيسي في Maktaba Cloud لا يعني أن لك حسابًا فيه.",
         .noCloudHomes: "لا يوجد جهاز رئيسي مرتبط بحساب Maktaba Cloud هذا بعد.",
         .refresh: "تحديث",
+        .manageAccount: "إدارة الحساب أو حذفه",
         .cloudSignOut: "تسجيل الخروج من Maktaba Cloud",
         .close: "إغلاق",
         .signingInTo: "جارٍ تسجيل الدخول إلى %@…",

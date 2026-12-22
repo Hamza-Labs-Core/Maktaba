@@ -102,6 +102,10 @@ struct HomeStatusView: View {
                     Label { Text(verbatim: ReportWords.title) } icon: { Image(systemName: "exclamationmark.bubble") }
                 }
                 .accessibilityIdentifier("home.reportProblem")
+                Link(destination: AppLanguage.privacyPolicyURL()) {
+                    Label("Privacy Policy", systemImage: "hand.raised")
+                }
+                .accessibilityIdentifier("home.privacyPolicy")
                 NavigationLink {
                     MyReportsView(client: model.client)
                 } label: {

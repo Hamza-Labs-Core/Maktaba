@@ -161,6 +161,12 @@ export const APPS = [
             },
           },
           { p: TESTING },
+          {
+            p: t(
+              "On Apple devices, open **Privacy Policy** from **Profile** in Player or **Home → This device** in Remote. Apple TV shows a summary under **Settings → Privacy**. To manage or delete your Maktaba Cloud account, open **Through Maktaba Cloud** in Player or Remote, sign in and choose **Manage or delete account**.",
+              "على أجهزة آبل، افتح **سياسة الخصوصية** من **الملف الشخصي** في المشغّل أو من **الجهاز الرئيسي ← هذا الجهاز** في الريموت. يعرض Apple TV ملخّصًا في **الإعدادات ← الخصوصية**. لإدارة حسابك السحابي أو حذفه، افتح **عبر Maktaba Cloud** في المشغّل أو الريموت، وسجّل الدخول واختر **إدارة الحساب أو حذفه**."
+            ),
+          },
         ],
       },
       {

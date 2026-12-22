@@ -57,13 +57,18 @@ final class RemoteDiagnosticsUITests: XCTestCase {
     }
 
     /// The Home tab's row, scrolled to.
-    private func open(_ id: String, homeTab: String) {
+    private func homeRow(_ id: String, homeTab: String) -> XCUIElement {
         let tab = app.buttons[homeTab].firstMatch
         XCTAssertTrue(tab.waitForExistence(timeout: 10))
         tab.tap()
         let row = element(id)
         for _ in 0 ..< 6 where !(row.exists && row.isHittable) { app.swipeUp(velocity: .slow) }
         XCTAssertTrue(row.waitForExistence(timeout: 10), id)
+        return row
+    }
+
+    private func open(_ id: String, homeTab: String) {
+        let row = homeRow(id, homeTab: homeTab)
         // A swipe leaves the list coasting, and a tap on a moving list only stops it: the row is
         // not selected and the screen stays on Home. Tap once the row stands still, then check the
         // screen went: the row gone from the screen (a pushed page covers Home's list).
@@ -88,6 +93,12 @@ final class RemoteDiagnosticsUITests: XCTestCase {
     }
 
     private func back() { app.navigationBars.buttons.firstMatch.tap() }
+
+    func testPrivacyPolicyInArabic() throws {
+        launch("ar", locale: "ar_SA")
+        try XCTSkipUnless(app.buttons["الجهاز الرئيسي"].firstMatch.waitForExistence(timeout: 10), "Remote Home tab")
+        XCTAssertEqual(homeRow("home.privacyPolicy", homeTab: "الجهاز الرئيسي").label, "سياسة الخصوصية")
+    }
 
     func testDiagnostics() throws {
         launch()

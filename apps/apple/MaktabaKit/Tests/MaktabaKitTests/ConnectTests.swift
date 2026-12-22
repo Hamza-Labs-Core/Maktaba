@@ -810,3 +810,20 @@ extension RouteStub.Answer {
         #expect(BonjourDiscovery.forThisApp(arguments: ["app"], environment: [:]) is BonjourDiscovery)
     }
 }
+
+@Suite struct PrivacyLinksTests {
+    @Test func privacyPolicyFollowsAppLanguage() {
+        for language in ["ar", "ar-EG", "ar-SA-u-nu-latn"] {
+            #expect(AppLanguage.privacyPolicyURL(for: Locale(identifier: language)).absoluteString == "https://maktaba.tv/ar/legal/privacy/")
+        }
+        for language in ["en-US", "fr", "fa-IR"] {
+            #expect(AppLanguage.privacyPolicyURL(for: Locale(identifier: language)).absoluteString == "https://maktaba.tv/legal/privacy/")
+        }
+        #expect(AppLanguage.privacyPolicyURL() == AppLanguage.privacyPolicyURL(for: AppLanguage.locale))
+    }
+
+    @Test func manageAccountIsTranslated() {
+        #expect(ConnectStrings.en[.manageAccount] == "Manage or delete account")
+        #expect(ConnectStrings.ar[.manageAccount] == "إدارة الحساب أو حذفه")
+    }
+}

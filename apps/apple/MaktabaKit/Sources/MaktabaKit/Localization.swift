@@ -24,6 +24,11 @@ public enum AppLanguage {
         return westernDigits(Locale(components: c))
     }
 
+    public static func privacyPolicyURL(for locale: Locale = AppLanguage.locale) -> URL {
+        let arabic = locale.language.languageCode?.identifier == "ar"
+        return URL(string: arabic ? "https://maktaba.tv/ar/legal/privacy/" : "https://maktaba.tv/legal/privacy/")!
+    }
+
     /// Whether the app shows a right-to-left language (Arabic).
     public static var isRightToLeft: Bool {
         locale.language.characterDirection == .rightToLeft
