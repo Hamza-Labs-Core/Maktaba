@@ -97,6 +97,19 @@ jobs:
           MKP_TEST_TOOLCHAINS: '1'
         run: cargo test --locked --release -p mkp --test templates -- --test-threads=1
 
+      # story 54.12 T01 (Rust), story 54.16 T05 and T08: the Rust template builds with a string
+      # comparison in it, its source archive has every dependency, and the store's isolated
+      # runner (as store-check-runner.yml sets it up) rebuilds it with no network to the same
+      # bytes, with the Rust release the template pins
+      - name: The Rust template (mkp new, build, source)
+        working-directory: plugind
+        env:
+          MKP_TEST_RUST: '1'
+        run: cargo test --locked --release -p mkp --test templates -- rust
+
+      - name: The store's isolated runner rebuilds it (C10) and reaches nothing
+        run: store/check-runner/selftest.sh plugind/target/release/mkp
+
       # story 54.12 T02: the Go template is tier 2 (a template and a smoke test, best effort),
       # so its steps do not fail the job. TinyGo's wasm-unknown target, wit-bindgen-go's
       # bindings, wasm-tools for the component; each pinned
