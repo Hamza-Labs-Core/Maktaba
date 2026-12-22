@@ -190,17 +190,32 @@ function nav(lang: "en" | "ar", base: string): string {
   return `<span dir="${lang === "ar" ? "rtl" : "ltr"}" style="font-size:13px;line-height:20px">${links.map(a).join(`<span style="color:${BRASS};padding:0 8px">·</span>`)}</span>`;
 }
 
+/** A template's text as HTML: the words escaped, each param isolated in <bdi> so a Latin id or
+ * version keeps its own order inside Arabic text. */
+const fillHtml = (t: string, p: Record<string, string>) =>
+  esc(t)
+    // params side by side ("{plugin} {version}") are one Latin run: one <bdi>, so Arabic keeps their order
+    .replace(/\{(\w+)\}((?: \{\w+\})+)/g, (m: string) => `{${m.replace(/[{}]/g, "").split(" ").join("\u0001")}}`)
+    .replace(/\{([\w\u0001]+)\}/g, (_, k: string) => {
+      const v = k
+        .split("\u0001")
+        .map((x) => p[x])
+        .filter((x) => x !== undefined)
+        .join(" ");
+      return v === "" ? "" : `<bdi>${esc(v)}</bdi>`;
+    });
+
 function half(lang: "en" | "ar", h: Half, p: Record<string, string>, button: { label: string; href: string } | null): string {
   const dir = lang === "ar" ? "rtl" : "ltr";
   const face = lang === "ar" ? SERIF_AR : SERIF_EN;
-  const para = (t: string) => `<p style="margin:0 0 16px">${esc(fill(t, p))}</p>`;
+  const para = (t: string) => `<p style="margin:0 0 16px;overflow-wrap:anywhere">${fillHtml(t, p)}</p>`;
   let out = `<div lang="${lang}" dir="${dir}" style="text-align:start">`;
-  out += `<h1 style="font-family:${face};font-size:24px;line-height:32px;font-weight:700;margin:0 0 16px;color:${INK}">${esc(fill(h.subject, p))}</h1>`;
+  out += `<h1 style="font-family:${face};font-size:24px;line-height:32px;font-weight:700;margin:0 0 16px;color:${INK};overflow-wrap:anywhere">${fillHtml(h.subject, p)}</h1>`;
   out += h.before.map(para).join("");
   if (button) {
     const u = esc(button.href);
     out +=
-      `<p style="margin:24px 0"><a href="${u}" style="display:inline-block;padding:12px 22px;border-radius:8px;background:${BRASS};color:${ON_BRASS};text-decoration:none;font-weight:600">${esc(button.label)}</a></p>` +
+      `<p style="margin:24px 0"><a href="${u}" style="display:inline-block;max-width:100%;box-sizing:border-box;padding:12px 22px;border-radius:8px;background:${BRASS};color:${ON_BRASS};text-decoration:none;font-weight:600">${esc(button.label)}</a></p>` +
       `<p dir="ltr" style="margin:0 0 16px;font-size:13px;color:${MUTED};word-break:break-all;text-align:${lang === "ar" ? "right" : "left"}">${u}</p>`;
   }
   out += (h.after ?? []).map(para).join("");
@@ -240,14 +255,14 @@ export function render(m: Mail, origin: string = STORE): { subject: string; text
   const html =
     `<!doctype html><html lang="en"><head><meta charset="utf-8">` +
     `<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light only">` +
-    `<style>@media (max-width:520px){.col{display:block!important;width:auto!important;text-align:left!important}.col-ar{text-align:right!important;padding-top:0!important}}</style>` +
+    `<style>@media (max-width:520px){.col{display:block!important;width:auto!important;text-align:left!important}.col-ar{text-align:right!important;padding-top:0!important}.pad{padding-left:18px!important;padding-right:18px!important}}</style>` +
     `<title>${esc(subject)}</title></head>` +
     `<body style="margin:0;padding:24px 12px;background:${CREAM};color:${INK};font-family:-apple-system,'Segoe UI',Tahoma,Arial,sans-serif;font-size:16px;line-height:1.6">` +
-    `<div style="max-width:560px;margin:0 auto;background:#FFFFFF;border:1px solid ${RULE};border-radius:12px;overflow:hidden">` +
-    `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${NAVY};border-bottom:3px solid ${BRASS}"><tr>` +
+    `<div style="width:100%;max-width:560px;box-sizing:border-box;margin:0 auto;background:#FFFFFF;border:1px solid ${RULE};border-radius:12px;overflow:hidden">` +
+    `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="table-layout:fixed;background:${NAVY};border-bottom:3px solid ${BRASS}"><tr>` +
     `<td class="col" style="padding:18px 28px 14px" align="left" valign="top">${wordmark("en")}<br>${nav("en", base)}</td>` +
     `<td class="col col-ar" style="padding:18px 28px 14px" align="right" valign="top" dir="rtl">${wordmark("ar")}<br>${nav("ar", base)}</td></tr></table>` +
-    `<div style="padding:28px 28px 12px">${half("en", w.en, p, btn("en"))}` +
+    `<div class="pad" style="padding:28px 28px 12px">${half("en", w.en, p, btn("en"))}` +
     `<hr style="border:0;border-top:1px solid ${RULE};margin:12px 0 28px">${half("ar", w.ar, paramsIn("ar", p), btn("ar"))}</div>` +
     `<p style="margin:0;padding:16px 28px;background:${CREAM};border-top:1px solid ${RULE};font-size:13px;color:${MUTED}">` +
     `<a href="${STORE}" style="color:${MUTED}">plugins.maktaba.tv</a> · Maktaba Plugins · <span dir="rtl">إضافات مكتبة</span></p>` +
