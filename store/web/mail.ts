@@ -153,6 +153,7 @@ const BRASS = "#E3B252";
 const ON_BRASS = "#1A1408";
 const NAVY = "#0B111C";
 const ON_NAVY = "#E8ECF3";
+const ON_NAVY_MUTED = "#B9C2D0";
 const INK = "#1C1810";
 const MUTED = "#5A5040";
 const CREAM = "#FBF5E8";
@@ -168,6 +169,25 @@ function wordmark(lang: "en" | "ar"): string {
   const span = (color: string, t: string) =>
     `<span style="font-family:${face};font-weight:700;font-size:22px;line-height:28px;color:${color}">${t}</span>`;
   return `<span dir="${lang === "ar" ? "rtl" : "ltr"}">${span(ON_NAVY, name)}<span style="display:inline-block;width:1px;height:18px;margin:0 10px;vertical-align:-2px;background:${BRASS}"></span>${span(BRASS, sub)}</span>`;
+}
+
+/** The site's links, as on plugins.maktaba.tv's own header: the catalogue, the developer console, help. */
+function nav(lang: "en" | "ar", base: string): string {
+  const links: [string, string][] =
+    lang === "ar"
+      ? [
+          ["كل الإضافات", `${base}/ar`],
+          ["المطوّرون", `${base}/developers`],
+          ["المساعدة", "https://maktaba.tv/ar/help/"],
+        ]
+      : [
+          ["All plugins", `${base}/`],
+          ["Developers", `${base}/developers`],
+          ["Help", "https://maktaba.tv/help/"],
+        ];
+  const a = ([t, h]: [string, string]) =>
+    `<a href="${esc(h)}" style="color:${ON_NAVY_MUTED};text-decoration:none;white-space:nowrap">${esc(t)}</a>`;
+  return `<span dir="${lang === "ar" ? "rtl" : "ltr"}" style="font-size:13px;line-height:20px">${links.map(a).join(`<span style="color:${BRASS};padding:0 8px">·</span>`)}</span>`;
 }
 
 function half(lang: "en" | "ar", h: Half, p: Record<string, string>, button: { label: string; href: string } | null): string {
@@ -200,14 +220,17 @@ export function render(m: Mail, origin: string = STORE): { subject: string; text
   };
   const subject = `${fill(w.en.subject, p)} / ${fill(w.ar.subject, p)}`;
   const text = `${plain("en")}\n\n———\n\n${plain("ar")}\n\n— Maktaba Plugins / إضافات مكتبة\n`;
+  const base = origin.replace(/\/$/, "");
   const html =
     `<!doctype html><html lang="en"><head><meta charset="utf-8">` +
     `<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light only">` +
+    `<style>@media (max-width:520px){.col{display:block!important;width:auto!important;text-align:left!important}.col-ar{text-align:right!important;padding-top:0!important}}</style>` +
     `<title>${esc(subject)}</title></head>` +
     `<body style="margin:0;padding:24px 12px;background:${CREAM};color:${INK};font-family:-apple-system,'Segoe UI',Tahoma,Arial,sans-serif;font-size:16px;line-height:1.6">` +
     `<div style="max-width:560px;margin:0 auto;background:#FFFFFF;border:1px solid ${RULE};border-radius:12px;overflow:hidden">` +
     `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${NAVY};border-bottom:3px solid ${BRASS}"><tr>` +
-    `<td style="padding:18px 28px" align="left">${wordmark("en")}</td><td style="padding:18px 28px" align="right">${wordmark("ar")}</td></tr></table>` +
+    `<td class="col" style="padding:18px 28px 14px" align="left" valign="top">${wordmark("en")}<br>${nav("en", base)}</td>` +
+    `<td class="col col-ar" style="padding:18px 28px 14px" align="right" valign="top" dir="rtl">${wordmark("ar")}<br>${nav("ar", base)}</td></tr></table>` +
     `<div style="padding:28px 28px 12px">${half("en", w.en, p, btn("en"))}` +
     `<hr style="border:0;border-top:1px solid ${RULE};margin:12px 0 28px">${half("ar", w.ar, p, btn("ar"))}</div>` +
     `<p style="margin:0;padding:16px 28px;background:${CREAM};border-top:1px solid ${RULE};font-size:13px;color:${MUTED}">` +

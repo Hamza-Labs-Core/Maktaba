@@ -43,8 +43,11 @@ describe("store mail rendering and delivery", () => {
     expect(out.html).toContain('href="https://store.example.test/developers"');
     // a message with no action has no button
     expect(render({ to: "x", template: "report_resolved", params: { outcome: "done" } }).html).not.toContain(
-      '<a href="https://plugins.maktaba.tv/',
+      "background:#E3B252;color:#1A1408",
     );
+    // every message carries the site's links in its header, in both languages
+    expect(out.html).toContain('href="https://store.example.test/developers"');
+    expect(out.html).toContain('href="https://maktaba.tv/ar/help/"');
   });
 
   it("delivers via Resend with Bearer auth, expected headers, and payload", async () => {
