@@ -66,8 +66,20 @@ export interface FlowSummary {
 export interface RunnerReport {
   c7: { result: Result; detail?: string };
   c8: { result: Result; code?: string; detail?: string; peak_memory_mb?: number; calls?: Record<string, number>; generated_only?: boolean };
-  c10: { result: Result; reproducible?: boolean; detail?: string };
+  /** `toolchain`: the Rust release it was rebuilt with (`rustc 1.2.3 (…)`), for the developer */
+  c10: { result: Result; code?: string; reproducible?: boolean; detail?: string; toolchain?: string };
 }
+
+/**
+ * How long a submission may stay `checking` (54.16 §1): the report is due within 30 minutes
+ * (N11), and the runner's own limits (store-check-runner.yml's jobs, 37 minutes together; the
+ * container's 20) end before this does.
+ */
+export const CHECKS_TIMEOUT_MIN = 45;
+/** How long an upload may stay unfinished: its URLs work for an hour. */
+export const UPLOAD_TIMEOUT_MIN = 120;
+/** Blocks that are the store's fault, not the package's: the same version may be sent again. */
+const STORE_FAULTS = ["runner_failed", "runner_timeout"];
 
 interface Cap {
   name: string;
@@ -154,6 +166,7 @@ interface Sub {
   package_size: number;
   flow_submission: string | null;
   flow_sha256: string;
+  runner_state?: string;
 }
 
 async function saveReport(env: Env, r: Report): Promise<string> {
@@ -166,6 +179,8 @@ async function saveReport(env: Env, r: Report): Promise<string> {
 export async function runChecks(env: Env, submissionId: string): Promise<Report> {
   const s = await env.DB_CATALOG.prepare("SELECT * FROM submissions WHERE id = ?").bind(submissionId).first<Sub>();
   if (!s) throw new Error(`no submission ${submissionId}`);
+  // the queue delivered it after the sweep had ended it (expireChecks)
+  if (s.runner_state === "timed_out") throw new Error(`the checks of ${submissionId} timed out`);
   const report: Report = {
     submission: s.id,
     plugin: s.plugin,
@@ -619,9 +634,12 @@ async function settle(env: Env, s: Sub, r: Report, reasons: string[]): Promise<R
     ),
   ]);
   if (route === "auto") await countersign(env, s.id, "automated");
+  const storeFault = STORE_FAULTS.includes(blocked?.code ?? "");
+  if (storeFault) await freeVersion(env, s);
   if (route !== "human") {
     const a = await env.DB_ACCOUNTS.prepare("SELECT email FROM accounts WHERE id = ?").bind(s.uploaded_by).first<{ email: string }>();
-    if (a)
+    if (a && storeFault) await sendMail(env, { to: a.email, template: "checks_unfinished", params: { plugin: s.plugin, version: s.version } });
+    else if (a)
       await sendMail(env, {
         to: a.email,
         template: "submission_decided",
@@ -629,6 +647,87 @@ async function settle(env: Env, s: Sub, r: Report, reasons: string[]): Promise<R
       });
   }
   return r;
+}
+
+/**
+ * Lets a version be submitted again: a version's row is what refuses a second submission of it
+ * (`version_exists`), and one that was never checked has not been used up. Never an approved
+ * one's. The submission itself stays, with its report.
+ */
+async function freeVersion(env: Env, s: { plugin: string; version: string }): Promise<void> {
+  await env.DB_CATALOG.prepare("DELETE FROM versions WHERE plugin = ? AND version = ? AND status IN ('submitted', 'checking', 'rejected')")
+    .bind(s.plugin, s.version)
+    .run();
+}
+
+/**
+ * The 10-minute Cron Trigger: ends what would wait forever (54.16 §1).
+ *
+ * - A submission `checking` for over CHECKS_TIMEOUT_MIN, whose runner never reported (its job
+ *   failed to start or to post) or whose checks died: C8 blocks with `runner_timeout`, the
+ *   developer is emailed, and the version may be sent again. A flow's member that waits for
+ *   the other members (`flow_state = 'waiting'`) is not late: its own checks are done.
+ * - An upload never finished, after its URLs stopped working: withdrawn, and the version free.
+ *
+ * Each row is claimed with a conditional update, so a report that arrives meanwhile either wins
+ * (and this leaves it) or is refused by acceptRunnerReport, never both. A row this claimed and
+ * then died on is still `checking`, so the next run takes it again.
+ */
+export async function expireChecks(env: Env): Promise<{ timedOut: number; abandoned: number }> {
+  const before = (minutes: number) => iso(new Date(now().getTime() - minutes * 60_000));
+  const late = await env.DB_CATALOG.prepare(
+    `SELECT * FROM submissions WHERE status = 'checking' AND flow_state <> 'waiting'
+       AND COALESCE(checking_at, created) < ? ORDER BY created LIMIT 50`,
+  )
+    .bind(before(CHECKS_TIMEOUT_MIN))
+    .all<Sub & { report_key: string; runner_state: string }>();
+  let timedOut = 0;
+  for (const s of late.results) {
+    const claim = await env.DB_CATALOG.prepare(
+      "UPDATE submissions SET runner_state = 'timed_out' WHERE id = ? AND status = 'checking' AND flow_state <> 'waiting' AND runner_state = ?",
+    )
+      .bind(s.id, s.runner_state)
+      .run();
+    if (claim.meta.changes !== 1) continue;
+    const saved = s.report_key ? await env.PRIVATE.get(s.report_key) : null;
+    const r: Report = saved
+      ? (JSON.parse(await saved.text()) as Report)
+      : {
+          submission: s.id,
+          plugin: s.plugin,
+          version: s.version,
+          started: iso(now()),
+          checks: [],
+          route_reasons: [],
+          rating: 0,
+          capabilities: { required: [], optional: [] },
+          imports: [],
+        };
+    r.checks = r.checks.filter((c) => c.result !== "pending");
+    r.checks.push({
+      id: "C8",
+      result: "block",
+      code: "runner_timeout",
+      detail: `the isolated runner did not report within ${CHECKS_TIMEOUT_MIN} minutes`,
+      detail_ar: `لم يصل تقرير بيئة الفحص المعزولة خلال ${CHECKS_TIMEOUT_MIN} دقيقة`,
+    });
+    console.error(JSON.stringify({ event: "checks_timeout", submission: s.id, plugin: s.plugin, version: s.version, runner_state: s.runner_state }));
+    await finish(env, s, r);
+    timedOut++;
+  }
+  const idle = await env.DB_CATALOG.prepare("SELECT id, plugin, version FROM submissions WHERE status = 'uploading' AND created < ? ORDER BY created LIMIT 50")
+    .bind(before(UPLOAD_TIMEOUT_MIN))
+    .all<{ id: string; plugin: string; version: string }>();
+  let abandoned = 0;
+  for (const s of idle.results) {
+    const claim = await env.DB_CATALOG.prepare("UPDATE submissions SET status = 'withdrawn', decided_at = ? WHERE id = ? AND status = 'uploading'")
+      .bind(iso(now()), s.id)
+      .run();
+    if (claim.meta.changes !== 1) continue;
+    await freeVersion(env, s);
+    abandoned++;
+  }
+  return { timedOut, abandoned };
 }
 
 // ---- the isolated runner (54.16 §1: the CI fallback) --------------------------------------
@@ -707,6 +806,8 @@ export async function acceptRunnerReport(env: Env, s: Sub, runner: RunnerReport)
     fit({ ...runner.c10, result: runner.c10.result === "block" ? "warn" : runner.c10.result }, "C10"),
   );
   r.runner = runner;
-  await env.DB_CATALOG.prepare("UPDATE submissions SET runner_state = 'reported' WHERE id = ?").bind(s.id).run();
+  // only one of this report and the sweep's timeout (expireChecks) counts
+  const claim = await env.DB_CATALOG.prepare("UPDATE submissions SET runner_state = 'reported' WHERE id = ? AND runner_state = 'dispatched'").bind(s.id).run();
+  if (claim.meta.changes !== 1) throw new Error("no runner report is awaited");
   return finish(env, s, r);
 }

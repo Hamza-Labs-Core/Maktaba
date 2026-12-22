@@ -16,6 +16,7 @@ export type Template =
   | "review_backlog"
   | "report_urgent"
   | "submission_decided"
+  | "checks_unfinished"
   | "report_resolved";
 
 export interface Mail {
@@ -94,6 +95,16 @@ const WORDS: Record<Template, { en: [string, string]; ar: [string, string] }> = 
   submission_decided: {
     en: ["{plugin} {version}: {decision}", "Your submission was {decision}. See the developer console for details."],
     ar: ["{plugin} {version}: {decision}", "قُرّر في طلبك: {decision}. التفاصيل في لوحة المطوّر."],
+  },
+  checks_unfinished: {
+    en: [
+      "{plugin} {version}: the checks did not finish",
+      "The store could not finish checking {plugin} {version}. That is a fault of the store, not of your plugin. Submit the same version again in the developer console.",
+    ],
+    ar: [
+      "{plugin} {version}: لم تكتمل الفحوص",
+      "تعذّر على المتجر إكمال فحص {plugin} {version}. الخلل في المتجر لا في إضافتك. أرسل الإصدار نفسه مرة أخرى من لوحة المطوّر.",
+    ],
   },
 };
 
