@@ -136,6 +136,12 @@ export function App({ path: initialPath }: { path?: string }) {
                 {nav("/account", "nav.account")}
                 {nav("/developers", "nav.developers")}
                 {nav("/link", "nav.link")}
+                {/* staff: the review queue and store admin, a page of its own (/admin) */}
+                {me.roles.includes("store_admin") || me.roles.includes("store_reviewer") ? (
+                  <li>
+                    <a href="/admin">{shell.t(me.roles.includes("store_admin") ? "nav.admin" : "nav.review")}</a>
+                  </li>
+                ) : null}
               </>
             ) : (
               <>
