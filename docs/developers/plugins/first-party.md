@@ -1092,4 +1092,17 @@ In the store, only Maktaba's publisher account, which a store admin sets, may su
 `tv.maktaba.*` id; the community prefixes `tv.maktaba.community.*` stay open to everyone. The
 store reads such a package's manifest in the trusted mode. A native package has no component to
 audit or run, so the store checks that it holds exactly its manifest, strings, statements and
-wheel, and a person reviews every version.
+wheel.
+
+Each release submits its packages to the store itself, with requests signed by the same
+developer key; no session or password is involved. A person reviews a plugin's first version,
+and any later one that:
+
+- adds a capability, a panel or a stage;
+- changes its `[trusted]` table;
+- draws a warning from a check;
+- comes while a malware or data-misuse report on the plugin is open.
+
+Any other version from a release is approved automatically once its checks pass. If you change a
+plugin's `[trusted]` table, expect its next version to wait for a reviewer: until then, homes on
+that release cannot install it from the store.

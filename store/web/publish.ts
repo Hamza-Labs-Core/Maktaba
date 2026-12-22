@@ -243,9 +243,9 @@ export async function countersign(
   submissionId: string,
   level: "automated" | "reviewed",
 ): Promise<{ sha256: string; size: number }> {
-  const s = await env.DB_CATALOG.prepare("SELECT plugin, version, package_key, uploaded_by FROM submissions WHERE id = ?")
+  const s = await env.DB_CATALOG.prepare("SELECT plugin, version, package_key, package_sha256, uploaded_by FROM submissions WHERE id = ?")
     .bind(submissionId)
-    .first<{ plugin: string; version: string; package_key: string; uploaded_by: string }>();
+    .first<{ plugin: string; version: string; package_key: string; package_sha256: string; uploaded_by: string }>();
   if (!s) throw new PublishError("not_found", submissionId);
   const isFirstParty = firstPartyId(s.plugin);
   if (isFirstParty) {
@@ -258,7 +258,10 @@ export async function countersign(
   }
   const obj = await env.PRIVATE.get(s.package_key);
   if (!obj) throw new PublishError("package_missing", s.package_key);
-  return countersignPackage(env, new Uint8Array(await obj.arrayBuffer()), s.plugin, s.version, s.uploaded_by, level, {
+  const pkg = new Uint8Array(await obj.arrayBuffer());
+  // the package that was submitted and checked, not one put there since (an upload URL lives an hour)
+  if ((await sha256Hex(pkg)) !== s.package_sha256) throw new PublishError("package_changed", s.package_key);
+  return countersignPackage(env, pkg, s.plugin, s.version, s.uploaded_by, level, {
     requireCurrentMaktabaPublisher: isFirstParty,
     listPlugin: true,
   });

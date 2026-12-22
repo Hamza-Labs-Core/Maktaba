@@ -184,7 +184,20 @@ empty. To open it:
    (`409 maktaba_publisher_changed`), while already-approved historical versions remain
    re-signable during store signing-key rotation as long as their original developer key stays
    active.
-6. Once the root keys are in a server release (step 1), homes accept the store's signatures.
+6. Let the releases submit Maktaba's plugins (story 54.45 §2). The publisher account of step 5:
+   1. accepts the developer agreement and has a second factor;
+   2. registers the public half of Maktaba's developer key on the console (Signing keys), or
+      with `POST /v1/developers/keys {id, public}`. The private seed is only in the repository
+      secret the release workflow reads, and the key's id is in
+      `shared/plugins/maktaba-keys.json`, which every server embeds.
+   
+   The workflow's requests are signed with that key (`web/releases.ts`), so the store holds no
+   secret for them. Revoking the key on the console stops them at once.
+7. Review each Maktaba plugin's first version. **The reviewer must be another account than the
+   publisher** (`own_submission`): grant `store_reviewer` to a second account that has a
+   passkey. After that, a release's plain updates are approved automatically, and only a version
+   that asks for more waits in the queue.
+8. Once the root keys are in a server release (step 1), homes accept the store's signatures.
 
 ### The isolated runner
 

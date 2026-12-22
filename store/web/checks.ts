@@ -42,7 +42,9 @@ export interface Report {
   route_reasons: string[];
   rating: number;
   capabilities: { required: string[]; optional: string[] };
-  diff?: { new_capabilities: string[]; new_panels: string[]; new_stages: string[]; size_ratio: number };
+  diff?: { new_capabilities: string[]; new_panels: string[]; new_stages: string[]; size_ratio: number; trusted_changed?: boolean };
+  /** One of Maktaba's own native packages (54.45 §2): the home holds it to its own server. */
+  native?: boolean;
   imports: string[];
   runner?: RunnerReport;
   /** C12: the flow this version is checked in (54.16 §1) */
@@ -153,6 +155,7 @@ interface Manifest {
   capabilities: { required: string[]; optional: string[] };
   panel?: { name?: string; id?: string }[];
   stage?: { name: string }[];
+  trusted?: Record<string, unknown>;
   strings: { name: string; summary: string };
 }
 
@@ -163,10 +166,13 @@ interface Sub {
   uploaded_by: string;
   package_key: string;
   source_key: string;
+  package_sha256: string;
   package_size: number;
   flow_submission: string | null;
   flow_sha256: string;
   runner_state?: string;
+  /** 'session', or 'release': Maktaba's release workflow (releases.ts, 54.45 §2) */
+  channel: string;
 }
 
 async function saveReport(env: Env, r: Report): Promise<string> {
@@ -199,6 +205,9 @@ export async function runChecks(env: Env, submissionId: string): Promise<Report>
   const obj = await env.PRIVATE.get(s.package_key);
   if (!obj) return block({ id: "C1", result: "block", code: "package_missing" });
   const pkg = new Uint8Array(await obj.arrayBuffer());
+  // an upload URL outlives the upload: what is checked is the package that was submitted, and
+  // countersign holds the package it signs to the same digest
+  if ((await sha256hex(pkg)) !== s.package_sha256) return block({ id: "C1", result: "block", code: "package_changed" });
   let i: Inspected;
   try {
     i = await inspect(pkg);
@@ -213,6 +222,7 @@ export async function runChecks(env: Env, submissionId: string): Promise<Report>
   const m = JSON.parse(i.manifest) as Manifest;
   report.capabilities = m.capabilities;
   report.imports = i.imports;
+  if (i.native) report.native = true;
 
   // C2: the developer's signature, by a key registered for this account and active, and the
   // id under a verified prefix of the account
@@ -323,6 +333,8 @@ export async function runChecks(env: Env, submissionId: string): Promise<Report>
       new_panels: (m.panel ?? []).map((p) => p.id ?? p.name ?? "").filter((n) => !(pm.panel ?? []).some((q) => (q.id ?? q.name) === n)),
       new_stages: (m.stage ?? []).map((x) => x.name).filter((n) => !(pm.stage ?? []).some((q) => q.name === n)),
       size_ratio: prev.size ? Math.round((s.package_size / prev.size) * 100) / 100 : 1,
+      // both manifests are the validator's normalised text, so equal tables are equal text
+      ...(JSON.stringify(m.trusted ?? null) !== JSON.stringify(pm.trusted ?? null) ? { trusted_changed: true } : {}),
     };
     const flags = [
       ...(report.diff.new_stages.length ? [`new exports: ${report.diff.new_stages.join(", ")}`] : []),
@@ -347,10 +359,11 @@ export async function runChecks(env: Env, submissionId: string): Promise<Report>
   }
 
   // a native package runs nothing here: the isolated runner runs components (C8, C10). A
-  // person reviews it (route), and the home trusts it only against its own server (54.45 §3)
+  // person reviews it unless it is a plain update from a release (fromRelease), and the home
+  // trusts it only against its own server (54.45 §3)
   if (i.native) {
     report.checks.push(
-      { id: "C8", result: "skip", detail: "a native Maktaba plugin: no component to run; a person reviews" },
+      { id: "C8", result: "skip", detail: "a native Maktaba plugin: no component to run" },
       { id: "C10", result: "skip", detail: "a native Maktaba plugin" },
     );
     await env.DB_CATALOG.prepare("UPDATE submissions SET runner_state = 'skipped' WHERE id = ?").bind(s.id).run();
@@ -404,8 +417,19 @@ async function componentBytes(pkg: Uint8Array): Promise<Uint8Array> {
   return extract(pkg, "plugin.wasm");
 }
 
+/**
+ * Whether a submission is a plugin of Maktaba's own from a Maktaba release (54.45 §2): it came
+ * signed by the publisher's key (releases.ts). A home runs such a package only when every file
+ * of it is its own signed server's (54.45 §3), so its approval lists it and grants no code
+ * anything. A plain update of one is therefore approved with no isolated run (it has no
+ * component to run), is not in the random sample, and may name a site in its words (C6's link
+ * warning, for a credit the server shows too); every other reason still sends it to a person,
+ * and so does any other warning.
+ */
+const fromRelease = (s: Sub): boolean => s.channel === "release" && firstPartyId(s.plugin);
+
 /** Why a person must review it (§2). */
-async function routeReasons(env: Env, r: Report, first: boolean): Promise<string[]> {
+async function routeReasons(env: Env, s: Sub, r: Report, first: boolean): Promise<string[]> {
   const reasons: string[] = [];
   if (first) reasons.push("first_version");
   if (r.diff?.new_capabilities.length) reasons.push("new_capability");
@@ -416,9 +440,20 @@ async function routeReasons(env: Env, r: Report, first: boolean): Promise<string
   ) {
     reasons.push("plugin_data_read");
   }
-  for (const c of r.checks)
-    if (c.result === "warn" && ["C3", "C5", "C6", "C9", "C10"].includes(c.id)) reasons.push(`flagged_${c.id.toLowerCase()}`);
-  if (Math.random() < Number(env.REVIEW_SAMPLE ?? "0.05")) reasons.push("sampled");
+  // the rights only Maktaba's own plugins declare: tables, files, programs, network
+  if (r.diff?.trusted_changed) reasons.push("trusted_changed");
+  const release = r.native === true && fromRelease(s);
+  for (const c of r.checks) {
+    if (c.result !== "warn" || (release && c.code === "strings_link")) continue;
+    if (release || ["C3", "C5", "C6", "C9", "C10"].includes(c.id)) reasons.push(`flagged_${c.id.toLowerCase()}`);
+  }
+  const open = await env.DB_CATALOG.prepare(
+    "SELECT 1 FROM reports WHERE plugin = ? AND status = 'open' AND reason IN ('malware', 'data_misuse') LIMIT 1",
+  )
+    .bind(s.plugin)
+    .first();
+  if (open) reasons.push("open_report");
+  if (!release && Math.random() < Number(env.REVIEW_SAMPLE ?? "0.05")) reasons.push("sampled");
   r.route_reasons = [...new Set(reasons)];
   return r.route_reasons;
 }
@@ -436,7 +471,22 @@ async function finish(env: Env, s: Sub, r: Report): Promise<Report> {
     if (s.flow_submission) await refuseFlow(env, s.flow_submission, `${s.plugin} ${s.version}: ${blocked.code ?? blocked.id}`);
     return r;
   }
-  return flowGate(env, s, r);
+  return r.native ? nativeGate(env, s, r) : flowGate(env, s, r);
+}
+
+/**
+ * The route of one of Maktaba's own native plugins: it is never part of a flow (its shape
+ * holds no flow.toml, and none of them publishes an event), and C12's rules for a third
+ * party's stages do not hold for it. Its stages are the server's own stage graph, before and
+ * between the core ones, which the release's build checks (tools/plugins/graph_golden.py).
+ */
+async function nativeGate(env: Env, s: Sub, r: Report): Promise<Report> {
+  r.checks.push({ id: "C12", result: "skip", detail: "a native Maktaba plugin: its stages are the server's own graph" });
+  const reasons = new Set(await routeReasons(env, s, r, !r.diff));
+  if (!fromRelease(s)) reasons.add("runner_unavailable");
+  await settle(env, s, r, [...reasons]);
+  if (reasons.size === 0) await env.CATALOG_WRITER.get(env.CATALOG_WRITER.idFromName("main")).regenerate();
+  return r;
 }
 
 /**
@@ -537,7 +587,7 @@ async function flowGate(env: Env, s: Sub, r: Report): Promise<Report> {
   const extra = flowToml ? await flowReasons(env, summary) : [];
   const reasons = new Set(extra);
   for (const m of members) {
-    for (const x of await routeReasons(env, m.r, !m.r.diff)) reasons.add(x);
+    for (const x of await routeReasons(env, m.s, m.r, !m.r.diff)) reasons.add(x);
     const runnerSkipped = !m.r.runner && m.r.checks.some((c) => c.id === "C8" && c.result === "skip");
     if (runnerSkipped) reasons.add("runner_unavailable");
   }

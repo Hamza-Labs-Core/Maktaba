@@ -90,9 +90,49 @@ Today `[trusted]` counts when the package's `files.json` digest is in the runnin
   - C3 takes its exact `=<version>` as an upper bound;
   - C5 is skipped, since there are no imports;
   - C7's static rules scan the wheel;
-  - C8 and C10 run nothing, and a person reviews it.
+  - C8 and C10 run nothing, as there is no component;
+  - C12 is skipped. Its rules are for a third party's stages (after core's, and joined to other
+    plugins only by published events), while these are the server's own stage graph, checked
+    when a release is built. Until then it refused `repair`, `transcription` and `youtube`
+    outright. No Maktaba plugin publishes an event, so no other flow reaches one;
+  - the files a manifest's `[trusted]` keys name (the review plugin's action inputs and data
+    queries) are not in the package, and the store does not ask for them. They are the server
+    bundle's, which the home reads and holds the manifest to.
   
   The home then holds it to its own server (§3).
+- **A release submits its own packages, §2.** Every release brings a version of each plugin,
+  and a workflow holds no passkey, so the store takes a release's submission by signature
+  (`store/web/releases.ts`): `POST /v1/releases/submissions`, `POST …/{id}/uploaded` and
+  `GET …/{id}`. Each request is signed with the developer key the Maktaba publisher registered,
+  the key that signs the packages, over the store's host, the method, the path, the time, a
+  nonce and the body's digest. It is good for 5 minutes and once. There is no bearer secret to
+  keep or leak.
+  - The key opens nothing else: only ids of the publisher's prefix, only submissions, and
+    nothing of the account's keys, prefixes, listings or other plugins.
+  - Every rule of a submission holds: the store's switch, the agreement, an active key and the
+    size limits. Each start is in the audit log.
+  - A release that runs again resumes its own submission. The same version with another package
+    is `409 version_exists`.
+  - Submissions record how they came (`channel`, catalog migration `0008`).
+- **What is approved without a person (decided 2026-12-22).** A home installs a Maktaba package
+  only at its own server's version, so a version waiting for a person is one its homes cannot
+  install. The rule of 54.16 §2 is kept where a person can judge something:
+  - the first version of every plugin goes to a person;
+  - so does a version with a new capability, panel or stage, a changed `[trusted]` table (the
+    tables, files, programs and hosts it may use), any check's warning, or an open malware or
+    data-misuse report on the plugin;
+  - any other version submitted by a release is approved with level `automated`. Two parts of
+    54.16 §2 do not apply to it: the 5 % random sample, and the wait for the isolated run,
+    which has no component to run. C6's warning about a link in the strings is kept in the
+    report and does not send it to a person: the review plugin's credit names the Quran text's
+    site, as its licence asks.
+  - The same version submitted from the console goes to a person.
+  
+  This loosens nothing on a home. §3 lets a home run a package only when every file of it is
+  its own signed server's, so an approval lists a package and vouches for no code.
+- **The package checked is the package signed.** An upload URL lives an hour, longer than the
+  checks. The checks and the countersignature now both hold the stored package to the digest
+  that was submitted (`package_changed`), for every developer.
 - **Not yet:** a package installed through the install path with parity, which needs 54.46.
 - **Tests.**
   - `shared/plugins/fppackage/store_test.go`: the trusted case at both levels, and every
@@ -112,6 +152,11 @@ Today `[trusted]` counts when the package's `files.json` digest is in the runnin
     - the publisher's native package passes C2 to C4, skips C5 and C8, and goes to a person;
     - a file more is blocked at C4;
     - the publisher cannot enter a community prefix.
+  - `store/test/workers/releases.test.ts` covers the release's path: every way a signed request
+    is refused, that the key opens nothing else, a release that runs again, and which versions
+    go to a person. `first-party.test.ts` builds the real packages (`build.py`, a test key) and
+    takes each through every check, so a manifest the store would refuse fails CI and not a
+    release.
   - The Rust tests: every first-party manifest is valid only trusted, the trusted mode is no
     wider than Go's, and a native package is read trusted, its shape checked.
 
