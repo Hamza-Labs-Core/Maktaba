@@ -238,6 +238,10 @@ test("the index: every category in the app's order, every topic, the filter and 
   const ids = src.categories.flatMap((c) => c.topics);
   for (const lang of ["en", "ar"]) {
     const body = pages.find((p) => p.lang === lang && p.path === "/help/").body;
+    assert.ok(
+      body.includes('<a dir="ltr" href="mailto:support@maktaba.tv">support@maktaba.tv</a>'),
+      lang
+    );
     const cats = [...body.matchAll(/<h2 id="cat-([a-z-]+)">/g)].map((m) => m[1]);
     assert.deepEqual(
       cats,
