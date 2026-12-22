@@ -1,7 +1,10 @@
 package plugins
 
 import (
+	"bytes"
+	"encoding/hex"
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -144,5 +147,33 @@ func TestEmbeddedScreenFiles(t *testing.T) {
 	}
 	if err := json.Unmarshal(CoreRoutes, &core); err != nil || !strings.Contains(strings.Join(core.Routes, " "), "/review/similar") {
 		t.Fatalf("core-routes.json: %v", err)
+	}
+}
+
+// The release pins the key Maktaba's plugins are signed with (story 54.45 §3): with none, no
+// store package of a Maktaba plugin could ever be installed. The file has key ids only (the
+// first 16 bytes of a hash, in lower-case hex), each once: a public or a private key pasted
+// here would pin nothing, and a private one would be published. Which key it is, is checked
+// against its public half in fppackage.
+func TestMaktabaKeysPinsKeyIDs(t *testing.T) {
+	var doc struct {
+		Comment       string   `json:"comment"`
+		DeveloperKeys []string `json:"developer_keys"`
+	}
+	dec := json.NewDecoder(bytes.NewReader(MaktabaKeys))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&doc); err != nil {
+		t.Fatalf("maktaba-keys.json: %v", err)
+	}
+	if len(doc.DeveloperKeys) == 0 {
+		t.Fatal("no key is pinned: every store package of a Maktaba plugin would be refused")
+	}
+	for i, id := range doc.DeveloperKeys {
+		if b, err := hex.DecodeString(id); err != nil || len(b) != 16 || id != strings.ToLower(id) {
+			t.Errorf("entry %d is not a key id (%d characters)", i, len(id))
+		}
+		if slices.Contains(doc.DeveloperKeys[:i], id) {
+			t.Errorf("%s is pinned twice", id)
+		}
 	}
 }
