@@ -1084,6 +1084,13 @@ refused with `plugin_trusted_unsigned`, and nothing of it runs.
 - The store countersigned it.
 - Its developer key is one the server binary pins (`shared/plugins/maktaba-keys.json`).
 - Its manifest, strings and statements are exactly the server's own, at the server's version.
+- Its code is exactly the plugin's code in the pipeline installed on the home, by the digests in
+  that installation's `RECORD`. A developer's checkout (an editable install) has no such list, so
+  it installs no Maktaba plugin from the store.
+
+The package's code is compared, not run: a home always runs the plugin's code from its own signed
+pipeline, whether the plugin came with the release or from the store. So both run the same.
+Installing one sets its component's `want`, as turning it on and off does.
 
 A Maktaba plugin's database statements change only with a server release, so a store package
 can never bring SQL the server did not ship.

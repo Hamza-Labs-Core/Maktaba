@@ -637,3 +637,55 @@ func TestRemovedMaktabaPluginQueueViewAndReinstallClaim(t *testing.T) {
 		t.Fatalf("job after run: state=%q attempts=%d err=%v", state, attempts, err)
 	}
 }
+
+// packages is a supervisor that only deletes store packages.
+type packages struct {
+	pl.Supervisor
+	removed []string
+}
+
+func (p *packages) RemoveMaktaba(_ context.Context, id string) error {
+	p.removed = append(p.removed, id)
+	return nil
+}
+
+// Stories 54.46 and 54.50: a plugin installed from the store leaves no package behind when it
+// is removed, or taken back from the release; one this release does not carry is asked of the
+// store.
+func TestAStorePackageGoesWithItsPlugin(t *testing.T) {
+	const id = "tv.maktaba.thumbnails"
+	db, _ := clustertest.ScratchDB(t)
+	s := svc.NewService(db)
+	sup := &packages{}
+	l := &pl.Lifecycle{DB: db, Components: s, Sup: sup, Version: "0.3.90"}
+	s.Plugins = l
+	r := chi.NewRouter()
+	(&Admin{L: l}).Mount(r)
+	f := &pubFixture{t: t, r: r, s: s, admin: &principal.Principal{IsAdmin: true}}
+	from := func() any {
+		t.Helper()
+		_, page := f.call(f.admin, http.MethodGet, "/api/plugins/"+id)
+		return page["source"]
+	}
+	keep := func() {
+		t.Helper()
+		if _, err := db.Exec(`INSERT INTO app_settings (key, value) VALUES ($1, '{"version": "0.3.90"}')`, pl.StorePackageKey+id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	keep()
+	if from() != "store" {
+		t.Fatalf("source: %v", from())
+	}
+	if code, got := f.call(f.admin, http.MethodDelete, "/api/plugins/"+id); code != http.StatusAccepted || len(sup.removed) != 1 {
+		t.Fatalf("remove: %d %v, packages deleted %v", code, got, sup.removed)
+	}
+	keep()
+	if code, got := f.call(f.admin, http.MethodPost, "/api/plugins/"+id+"/install"); code != http.StatusOK || got["source"] != "release" || len(sup.removed) != 2 {
+		t.Fatalf("back from the release: %d %v, packages deleted %v", code, got["source"], sup.removed)
+	}
+	l.Bundled = func(string) bool { return false }
+	if code, got := f.call(f.admin, http.MethodPost, "/api/plugins/"+id+"/install"); code != http.StatusServiceUnavailable || got["code"] != "catalog_unavailable" {
+		t.Fatalf("a plugin this release does not carry, with no catalog: %d %v", code, got)
+	}
+}

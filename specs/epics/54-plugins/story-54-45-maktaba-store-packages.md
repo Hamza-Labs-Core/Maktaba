@@ -43,9 +43,9 @@ Today `[trusted]` counts when the package's `files.json` digest is in the runnin
 - **One package per plugin but core's.** `tools/plugins/build.py` leaves out a plugin whose
   `[trusted]` component is not switchable in the catalog (`tv.maktaba.core-media`, for
   `core.pipeline`): core is not a plugin. The release check (`fp-packages`) refuses a core
-  package, so a release carries 12 packages. Moving the plugins' code out of the pipeline
-  wheel waits for the install path (54.46): until a home installs packages, the runner loads
-  the code from the wheel, and taking it out would stop every stage.
+  package, so a release carries one package for each other plugin (13 today). Moving the
+  plugins' code out of the pipeline wheel waits for 54.47: the runner loads the code from the
+  wheel, and taking it out would stop every stage.
 - **Signed by Maktaba's key.** `build.py --developer-key <file>` signs each package's
   `files.json` with Maktaba's developer key: the seed in base64, as `mkp keys new` keeps it.
   It uses `shared/plugins/cmd/fp-sign` and `mkplugin -developer-sig`. The signature sits beside
@@ -53,8 +53,8 @@ Today `[trusted]` counts when the package's `files.json` digest is in the runnin
   way. `release.yml` signs when the `MAKTABA_PLUGINS_DEVELOPER_KEY` secret is set, and warns
   and builds unsigned until then.
 - **The pin.** `shared/plugins/maktaba-keys.json`, embedded in the signed server binary, lists
-  Maktaba's developer key ids. It is empty until the key is made, and a test fails if a key is
-  added without that test changing.
+  Maktaba's developer key ids. It holds one (2026-12-22); a test derives that id from the
+  public key and fails if the list changes without it.
 - **The rule, §3** (`shared/plugins/fppackage.CheckStore`). A store package of a Maktaba plugin
   is trusted only when all of these hold:
   - it is a plugin of the server's bundle, with a switch;
@@ -64,13 +64,24 @@ Today `[trusted]` counts when the package's `files.json` digest is in the runnin
   - its manifest, strings and statements are exactly the server's at the server's version
     (`CheckContents`);
   - its wheel is that plugin's code in the server's own pipeline wheel, digest for digest both
-    ways. The caller passes that wheel's RECORD, which every home has until the code leaves
-    the pipeline wheel (54.49); without it, nothing is trusted;
+    ways. The caller passes that wheel's RECORD (below); without it, nothing is trusted;
   - every file matches the signed `files.json`, read again by the check itself.
   
   As decided, the statements change only with a server release, so a package bringing other
   SQL is refused. Every refusal is `plugin_trusted_unsigned`; another version is
   `plugin_trusted_version`.
+- **Where the RECORD comes from (decided 2026-12-22).** From the pipeline the home runs: the
+  `RECORD` of the one `maktaba-pipeline` installation in the pipeline's own Python environment
+  (`plugins.PipelineRecord`), at the server's version.
+  - It is the list the plugin runner already checks its files against before it imports any
+    (`maktaba_plugin_runner.trust`). So the code compared with the package is the code that
+    runs, and a changed file still stops the runner.
+  - It is there on every home and in both variants of a release (54.50): Core leaves out a
+    plugin's package, packs and models, and its code stays in the signed pipeline wheel, a few
+    source files that nothing imports while the plugin is not installed. Taking the code out
+    waits for the update path (54.47). Then only the source of this list changes.
+  - Rows for the bytecode an installer writes are left out, as the runner leaves them out. No
+    installation, more than one, another version or an editable one is a refusal that says so.
 - **One implementation for both checks.** The content and wheel checks moved from
   `api/internal/plugins/firstparty` into `shared/plugins/fppackage`. The release's own check
   and the home's store check now run the same code, and the install path (54.46, in the
@@ -140,7 +151,8 @@ Today `[trusted]` counts when the package's `files.json` digest is in the runnin
 - **The package checked is the package signed.** An upload URL lives an hour, longer than the
   checks. The checks and the countersignature now both hold the stored package to the digest
   that was submitted (`package_changed`), for every developer.
-- **Not yet:** a package installed through the install path with parity, which needs 54.46.
+- **Installed with parity.** The install path is 54.46's. The plugin's code runs from the
+  pipeline either way, so a plugin from the store and the bundled one are the same.
 - **Tests.**
   - `shared/plugins/fppackage/store_test.go`: the trusted case at both levels, and every
     refusal. These cover no store signature, no store keys, another developer's key, an empty

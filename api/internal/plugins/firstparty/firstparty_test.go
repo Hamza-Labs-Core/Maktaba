@@ -72,6 +72,9 @@ func TestCheckPackage(t *testing.T) {
 	if err := CheckPackage(ok, signed, "0.9.0"); err != nil {
 		t.Fatalf("a signed package of this release: %v", err)
 	}
+	if err := CheckPackage(ok, signed, "v0.9.0"); err != nil {
+		t.Fatalf("a signed package of this release, by its tag: %v", err)
+	}
 	tampered := ok
 	tampered.FilesJSON = append([]byte{}, files...)
 	tampered.FilesJSON[3] ^= 1

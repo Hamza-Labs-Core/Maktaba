@@ -282,6 +282,83 @@ describe("Browse", () => {
 
   // N13's 300 ms is a browser's figure; here jsdom draws 300 cards from the kept catalog,
   // with no store fetch, within a loose bound so a slow runner does not fail it
+  // Stories 54.45, 54.46: a plugin Maktaba publishes, in the store's catalog
+  const ours = (over: Partial<CatalogEntry> = {}) =>
+    entry({
+      id: "tv.maktaba.subtitles",
+      developer: "Maktaba",
+      names: { en: "Subtitles", ar: "الترجمات" },
+      machine_translated: [],
+      versions: [version, { ...version, version: "1.1.0" }],
+      maktaba: true,
+      ...over,
+    });
+  const openOurs = async (over: Partial<CatalogEntry>, onInstalled = vi.fn(), t = trust) => {
+    get.mockResolvedValue(view({ plugins: [ours(over)], trust: t }));
+    render(
+      <I18nProvider>
+        <Browse onInstalled={onInstalled} initial="tv.maktaba.subtitles" />
+      </I18nProvider>
+    );
+    await screen.findByTestId("browse-maktaba");
+    return onInstalled;
+  };
+
+  it("a Maktaba plugin the release does not carry installs from the store, with nothing to grant, rate or report", async () => {
+    post.mockResolvedValue({ result: { plugin_id: "tv.maktaba.subtitles" } });
+    const done = await openOurs({});
+    expect(screen.getByTestId("browse-maktaba")).toHaveTextContent(
+      EN["plugins.browse.maktaba_store"]
+    );
+    expect(screen.getByText(EN["plugins.permissions.with_release"])).toBeInTheDocument();
+    expect(screen.queryByText(EN["plugins.browse.rate"])).toBeNull();
+    expect(screen.queryByText(EN["plugins.browse.report"])).toBeNull();
+    // one version for each Maktaba release: only this server's is listed
+    expect(screen.queryByText(/1\.1\.0/)).toBeNull();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: EN["plugins.browse.install"] }));
+    });
+    expect(post).toHaveBeenCalledWith("/api/plugins/install", {
+      store: { id: "tv.maktaba.subtitles", version: "1.2.0" },
+    });
+    expect(done).toHaveBeenCalledWith("tv.maktaba.subtitles");
+  });
+
+  it("a Maktaba plugin the release carries is taken from it, even when store installs wait", async () => {
+    post.mockResolvedValue({});
+    const done = await openOurs({ bundled: true }, vi.fn(), { ...trust, store_installs_ok: false });
+    expect(screen.getByTestId("browse-maktaba")).toHaveTextContent(
+      EN["plugins.browse.maktaba_bundled"]
+    );
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: EN["plugins.browse.install"] }));
+    });
+    expect(post).toHaveBeenCalledWith("/api/plugins/tv.maktaba.subtitles/install", {
+      enable: false,
+    });
+    expect(done).toHaveBeenCalledWith("tv.maktaba.subtitles");
+  });
+
+  it("an installed Maktaba plugin offers no update of its own, in Arabic too", async () => {
+    localStorage.setItem("mkt:locale", "ar");
+    await openOurs({ installed: "1.2.0" });
+    expect(screen.getByTestId("browse-maktaba")).toHaveTextContent(
+      AR["plugins.browse.maktaba_installed"]
+    );
+    expect(
+      screen.getByRole("button", {
+        name: AR["plugins.browse.installed"].replace("{version}", "1.2.0"),
+      })
+    ).toBeDisabled();
+  });
+
+  it("a Maktaba plugin the store has no package of for this version says so", async () => {
+    get.mockResolvedValue(view({ plugins: [ours({ newest: null })] }));
+    show();
+    expect(await screen.findByText(EN["plugins.browse.not_for_version"])).toBeInTheDocument();
+    expect(screen.queryByText(EN["plugins.browse.needs_newer"])).toBeNull();
+  });
+
   it("T07: Browse draws from the kept catalog, with no store call of its own", async () => {
     const many = Array.from({ length: 300 }, (_, i) =>
       entry({ id: `dev.example.p${i}`, names: { en: `P${i}`, ar: `ب${i}` } })

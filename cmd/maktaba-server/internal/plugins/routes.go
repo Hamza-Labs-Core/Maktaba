@@ -15,6 +15,10 @@ import (
 // per-boot token like /components/:
 //
 //	POST /plugins/install              the .mkplugin as the body: 200 Installed, or 4xx {error, detail, reason}
+//	POST /plugins/install?publisher=maktaba  the same for a store package of a Maktaba plugin
+//	                                   (story 54.45 §3): checked against this server's own bundle
+//	POST /plugins/{id}/remove          delete a Maktaba plugin's store package (54.46 §3):
+//	                                   200 {id, removed}
 //	POST /plugins/{id}/discard?folder= remove a folder the API refused (never current or kept)
 //	POST /plugins/entitlements/verify  check entitlements offline (story 54.19 §6) against
 //	                                   the store keys this machine verified: 200 {valid, refused}
@@ -66,6 +70,14 @@ func (rt *Routes) Handler(base http.Handler) http.Handler {
 			rt.install(w, r)
 		case rest == "entitlements/verify" && r.Method == http.MethodPost:
 			rt.verifyEntitlements(w, r)
+		case strings.HasSuffix(rest, "/remove") && r.Method == http.MethodPost:
+			id := strings.TrimSuffix(rest, "/remove")
+			removed, err := rt.Files.RemoveMaktaba(r.Context(), id)
+			if err != nil {
+				writeJSON(w, http.StatusBadRequest, map[string]string{"error": "plugin_remove_failed", "detail": err.Error()})
+				return
+			}
+			writeJSON(w, http.StatusOK, map[string]any{"id": id, "removed": removed})
 		case strings.HasSuffix(rest, "/discard") && r.Method == http.MethodPost:
 			id := strings.TrimSuffix(rest, "/discard")
 			if id == "" || strings.ContainsAny(id, `/\`) || strings.Contains(id, "..") {
@@ -96,7 +108,11 @@ func (rt *Routes) install(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	body := http.MaxBytesReader(w, r.Body, componentpack.PluginMaxPackedBytes+1<<20)
-	in, err := rt.Files.Install(r.Context(), body)
+	put := rt.Files.Install
+	if r.URL.Query().Get("publisher") == "maktaba" {
+		put = rt.Files.InstallMaktaba
+	}
+	in, err := put(r.Context(), body)
 	var ref *Refusal
 	switch {
 	case errors.As(err, &ref):

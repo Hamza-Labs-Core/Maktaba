@@ -131,11 +131,13 @@ outcome}` (`ok` و`failed`)، و`maktaba_plugin_job_seconds{plugin, quantile}` (
 ## قوائم المتجر والتحديثات والإضافات المسحوبة
 
 يجلب الجهاز الرئيسي ملفات المتجر الموقّعة من `plugins-cdn.maktaba.tv` مباشرة، لا عبر Maktaba Cloud أبدًا،
-ولا يجلبها إلا وإضافة مثبّتة أو فتح مسؤول «تصفّح» في آخر 7 أيام: ملفًا صغيرًا `revoked-head.json` كل 5 دقائق،
+ولا يجلبها إلا وإضافة مثبّتة، أو فتح مسؤول «تصفّح» أو ثبّت من المتجر في آخر 7 أيام: ملفًا صغيرًا `revoked-head.json` كل 5 دقائق،
 و`revoked.json` حين يتغيّر (وكل ساعة)، و`catalog-1.json` كل 6 ساعات، و`store-keys.json` مع كلٍّ منها. ويُفحص كلٌّ
 منها ([التوقيع وسلسلة الثقة](trust.ar.md)) ويُحفظ في `<data>/state/plugins-lists/` وفي Postgres؛ وتُرفض النسخة
 الأقدم من أحدث ما رآه. وتذكر صفحة الإضافات متى فُحصت الإضافات المسحوبة آخر مرة، وتحذّر حين تنتهي صلاحية القائمة:
 فتبقى الإضافات تعمل، لكن التثبيت والتحديث من المتجر ينتظران (`409 store_list_stale`) حتى تصل قائمة جديدة.
+ويجلب التثبيت ما يحتاج إليه من القوائم حين تكون غائبة أو قديمة، فلا يحتاج أول تثبيت على الجهاز الرئيسي إلى فتح
+«تصفّح»؛ وإن تعذّر الوصول إلى فهرس المتجر كان الجواب `502 plugin_download_failed`.
 
 حين يسحب المتجر إضافة:
 
@@ -152,6 +154,12 @@ outcome}` (`ok` و`failed`)، و`maktaba_plugin_job_seconds{plugin, quantile}` (
 الليل** (لكل إضافة، معطّل افتراضيًا) يثبّت بين 02:00 و05:00 التحديثات التي لا تطلب قدرة جديدة؛ والتي تطلب أكثر
 تنتظر المسؤول. والتثبيت من المتجر هو `POST /api/plugins/install` بـJSON ‏`{store: {id, version}}`؛ وتأتي الحزمة من
 شبكة التوزيع ببصمتها sha256 وتُفحص كأي ملف.
+
+**إضافات مكتبة نفسها.** الطلب نفسه بمعرّف من `tv.maktaba.*` يثبّت إحدى إضافات مكتبة من المتجر. وتخضع
+[لقواعد أشد](first-party.ar.md#إضافات-مكتبة-في-المتجر) (`plugin_trusted_unsigned` و`plugin_trusted_version`)، ولا
+شيء فيها يحتاج إلى منح، وتُثبَّت متوقفة ما لم تكن `enable` هي true. ولا تعرض تحديثًا خاصًا بها: فإصدارها هو
+إصدار الخادم. وفي `GET /api/plugins/catalog` تحمل هذه الإضافة `maktaba: true`، و`bundled: true` حين يحملها
+إصدار مكتبة هذا: ثبّتها عندئذ بـ`POST /api/plugins/{id}/install` الذي لا ينزّل شيئًا.
 
 المسارات، للمسؤول فقط (ولا يجعل المشاهد الجهاز الرئيسي يجلب شيئًا): `GET /api/plugins/catalog`،
 و`GET /api/plugins/trust`، و`PUT /api/plugins/{id}/auto-update {on}`.
@@ -237,7 +245,7 @@ outcome}` (`ok` و`failed`)، و`maktaba_plugin_job_seconds{plugin, quantile}` (
 | الحقل | معناه |
 |---|---|
 | `publisher` | `{"id": "maktaba", "verified": true}` لإضافة تنشرها مكتبة، و`{"id": ""}` لغيرها |
-| `source` | `release` (جاءت مع إصدار مكتبة هذا)، أو `store`، أو `file` |
+| `source` | `release` (جاءت مع إصدار مكتبة هذا)، أو `store`، أو `file`. وإضافة مكتبة تكون `release` أو `store` |
 | `component` | المكوّن الذي يكتب فيه مفتاحها: مكوّنها لإضافة من مكتبة، و`plugin.<id>` لغيرها |
 | `stage_names`، `queues` | مراحلها، وأسماؤها في قائمة الانتظار (يقبل `GET /api/queues/failures?stage=` عدة مراحل تفصل بينها فواصل) |
 | `switch_locked` | سبب تعذّر تشغيلها من مفتاحها (`licence_missing`، `held`، `revoked`، …)؛ ويغيب حين يمكن. وإيقاف الإضافة لا يُقفل أبدًا |
@@ -267,10 +275,13 @@ outcome}` (`ok` و`failed`)، و`maktaba_plugin_job_seconds{plugin, quantile}` (
 يُحسب `activity.problems` للإضافة بقاعدة `GET /api/queues/failures`: فهو يساوي عدد العناصر التي تعرضها
 تلك القائمة لمراحل الإضافة.
 
-الإضافة التي `source` فيها `"release"` تُشغَّل وتُوقَف بـ`enable` و`disable` و`start` و`stop` مثل غيرها.
+الإضافة التي تنشرها مكتبة (`publisher.id: "maktaba"`) تُشغَّل وتُوقَف بـ`enable` و`disable` و`start` و`stop` مثل غيرها.
 ويزيلها `DELETE /api/plugins/{id}`: تصير `want` لمكوّنها `absent`، وتنتظر مهامّها المنتظرة
 (`queued_jobs_parked`)، ويبقى ما كتبته؛ ويجيب `?purge=true` بـ`409 plugin_delete_itemised` كما لأي إضافة. والإضافة التي
 لا تزال تحتاجها مكوّنات تعمل تجيب بـ`409 component_required_by` مع ذكرها. ويعيد
-`POST /api/plugins/{id}/install` تثبيتها من إصدار مكتبة دون تنزيل شيء (مع `{"enable": true}` لتشغيلها أيضًا).
+`POST /api/plugins/{id}/install` تثبيتها (مع `{"enable": true}` لتشغيلها أيضًا): من إصدار مكتبة حين يحملها، دون
+تنزيل شيء، وإلا فمن المتجر. والجواب صفحة الإضافة ومعها `result`: يقول `enabled` هل تعمل الإضافة الآن. والإضافة التي
+جاءت من المتجر ولم يمكن تشغيلها تبقى مثبّتة ومتوقفة، مع `enable_error` (مثل `component_conflicts`)
+و`enable_conflicts`، أي ما يمنع تشغيلها.
 أما مسارات تحديثها وإرجاعها ومنحها وإعداداتها وكتاباتها فتجيب بـ`409 plugin_with_release`: فهي تُحدَّث
 مع مكتبة.

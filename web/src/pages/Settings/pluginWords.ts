@@ -1,8 +1,14 @@
 // Epic 54: the words the Plugins pages share (the list, a plugin's page, Browse, the
 // store account): a refusal's words, a capability's title, a plugin's name and state.
 import { ApiError } from "../../lib/api";
-import { pluginErrorCode, pluginWord, type Plugin } from "../../lib/pluginsApi";
-import { phaseWord, reasonText } from "./componentWords";
+import { bidiIsolate } from "../../lib/i18n";
+import {
+  pluginErrorCode,
+  pluginWord,
+  type InstallOutcome,
+  type Plugin,
+} from "../../lib/pluginsApi";
+import { joinNames, phaseWord, reasonText } from "./componentWords";
 
 export type T = (key: string, vars?: Record<string, string | number>) => string;
 
@@ -30,6 +36,28 @@ export function refusalWords(
   return e instanceof Error ? e.message : String(e);
 }
 
+/** Why an install that was to turn the plugin on left it off, in a sentence ("" when it is
+ * on): what is in its way by name, else the refusal's words. names is a plugin's name. */
+export function notOnWords(
+  t: T,
+  locale: "en" | "ar",
+  r: InstallOutcome,
+  names: (id: string) => string
+): string {
+  if (r.enabled) return "";
+  const inWay = (r.enable_conflicts ?? []).map((c) =>
+    bidiIsolate(c.plugin ? names(c.plugin) : t(c.title_key))
+  );
+  const key = `components.refused.${r.enable_error}`;
+  // a conflict with nothing named, or a code with no words of its own, has only the general ones
+  const known = t(key) !== key && (inWay.length > 0 || !t(key).includes("{components}"));
+  const reason = t(known ? key : "components.refused.other", {
+    name: bidiIsolate(names(r.plugin_id)),
+    components: joinNames(locale, inWay),
+  });
+  return t("plugins.install.not_on", { reason });
+}
+
 /** A capability's title in Maktaba's words (capabilities.toml's title_key). */
 export function capabilityTitle(t: T, cap: string): { title: string; detail: string } {
   const base = cap.split(":", 1)[0].replace(/[.-]/g, "_");
@@ -46,8 +74,21 @@ export const unreviewed = (level: string) =>
 /** Whether Maktaba publishes the plugin (story 54.44). */
 export const byMaktaba = (p: Pick<Plugin, "publisher">) => p.publisher?.id === "maktaba";
 
-/** Whether it came with the Maktaba release: updated with Maktaba, not removed on its own. */
-export const withRelease = (p: Pick<Plugin, "source">) => p.source === "release";
+/** Whether a Maktaba plugin that is on this home was installed from the plugin store, and not
+ * with the release (stories 54.45, 54.46). What it may do and its version are Maktaba's either
+ * way. */
+export const maktabaFromStore = (p: Pick<Plugin, "publisher" | "source" | "want">) =>
+  byMaktaba(p) && p.source === "store" && p.want !== "absent";
+
+/** Where this home got a plugin, in a sentence. A Maktaba plugin that is not here and that the
+ * release does not carry is in the store. */
+export function sourceWords(t: T, p: Pick<Plugin, "publisher" | "source" | "want">): string {
+  if (byMaktaba(p) && p.source === "store")
+    return t(
+      p.want === "absent" ? "plugins.source.long.in_store" : "plugins.source.long.maktaba_store"
+    );
+  return t(`plugins.source.long.${p.source ?? "file"}`);
+}
 
 export function pluginName(p: Pick<Plugin, "id" | "names">, locale: string): string {
   return pluginWord(p.names?.name, locale) || p.id;

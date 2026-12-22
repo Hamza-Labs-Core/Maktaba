@@ -48,6 +48,7 @@ func newest(vs []pluginsig.CatalogVersion, server string, p Platform) *pluginsig
 }
 
 func cmpVersion(a, b string) int {
+	a, b = components.CleanVersion(a), components.CleanVersion(b)
 	if a == b {
 		return 0
 	}
@@ -66,6 +67,11 @@ type Entry struct {
 	Installed  string `json:"installed,omitempty"`
 	Update     string `json:"update,omitempty"`
 	AutoUpdate bool   `json:"auto_update"`
+	// Maktaba: Maktaba publishes it (one of this server's own plugins). It is updated with
+	// Maktaba, so it never has an Update. Bundled: this release carries it, so it is taken
+	// back from the release and nothing is downloaded (POST /api/plugins/{id}/install).
+	Maktaba bool `json:"maktaba"`
+	Bundled bool `json:"bundled,omitempty"`
 	// Withdrawn: a revocation names it (warn or disable).
 	Withdrawn *Revocation `json:"withdrawn,omitempty"`
 }
@@ -80,11 +86,16 @@ type View struct {
 
 // Browse is the catalog filtered to what runs here (54.18 §1); with all, incompatible
 // plugins too (each with no Newest). Opening it records that Browse was opened (the loop
-// then fetches for 7 days) and fetches the catalog when it is older than an hour.
+// then fetches for 7 days) and fetches the catalog when it is older than an hour, and the
+// withdrawn list when an install would wait for it.
 func (s *Service) Browse(ctx context.Context, server string, p Platform, all bool) (*View, error) {
-	b, _ := json.Marshal(s.now().UTC())
-	_, _ = s.DB.ExecContext(ctx, `INSERT INTO app_settings (key, value) VALUES ('plugins.browse_opened_at', $1)
-		ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`, string(b))
+	defer s.used(ctx)()
+	if t := s.Trust(ctx); !t.Offline && !t.StoreInstallsOK {
+		// a first visit: without this list nothing the page shows could be installed yet
+		if err := s.FetchRevoked(ctx, nil); err != nil {
+			s.log().WarnContext(ctx, "plugins: revocation list fetch on Browse failed", "event", "plugin_revoked_fetch_failed", "err", err)
+		}
+	}
 	if c := s.Catalog(); c == nil || s.CatalogAge() > BrowseFresh {
 		if err := s.FetchCatalog(ctx); err != nil {
 			s.log().WarnContext(ctx, "plugins: catalog fetch on Browse failed", "event", "plugin_catalog_fetch_failed", "err", err)
@@ -111,6 +122,12 @@ func (s *Service) Browse(ctx context.Context, server string, p Platform, all boo
 		}{v, auto}
 	}
 	rows.Close()
+	ours := map[string]string{}
+	if s.Published != nil {
+		if ours, err = s.Published.PublishedInstalled(ctx); err != nil {
+			return nil, err
+		}
+	}
 	view := &View{Trust: s.Trust(ctx), Plugins: []Entry{}}
 	c := s.Catalog()
 	view.Opening = c == nil || len(c.Plugins) == 0
@@ -122,7 +139,10 @@ func (s *Service) Browse(ctx context.Context, server string, p Platform, all boo
 		if e.Newest == nil && !all {
 			continue
 		}
-		if in, ok := installed[cp.ID]; ok {
+		if plugins.IsPublished(cp.ID) {
+			e.Maktaba, e.Installed = true, ours[cp.ID]
+			e.Bundled = s.Published != nil && s.Published.IsBundled(cp.ID)
+		} else if in, ok := installed[cp.ID]; ok {
 			e.Installed, e.AutoUpdate = in.version, in.auto
 			if e.Newest != nil && cmpVersion(e.Newest.Version, in.version) > 0 {
 				e.Update = e.Newest.Version
@@ -136,8 +156,79 @@ func (s *Service) Browse(ctx context.Context, server string, p Platform, all boo
 	return view, nil
 }
 
-// Installer is what installs a package (plugins.Lifecycle).
+// used records that an admin used the store now, so the loop fetches for 7 days. What it
+// answers wakes a loop that was idle, once the caller has the lists it fetched itself: what
+// the store withdraws reaches this home from now on.
+func (s *Service) used(ctx context.Context) (wake func()) {
+	idle := !s.Active(ctx)
+	b, _ := json.Marshal(s.now().UTC())
+	if _, err := s.DB.ExecContext(ctx, `INSERT INTO app_settings (key, value) VALUES ('plugins.browse_opened_at', $1)
+		ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`, string(b)); err != nil {
+		s.log().WarnContext(ctx, "plugins: the store's use was not recorded", "event", "plugin_store_use_unrecorded", "err", err)
+	}
+	return func() {
+		if !idle {
+			return
+		}
+		select {
+		case s.wakeC() <- struct{}{}:
+		default:
+		}
+	}
+}
+
+// refresh fetches what an install from the store is checked against, when this home does not
+// have it or has not looked lately: its loop runs only once the store is used, so a first
+// install finds no list. A list that cannot be fetched leaves the kept one, whose own rules
+// (its expiry, the version it lacks) then decide; fetched and err are the catalog's.
+func (s *Service) refresh(ctx context.Context) (fetched bool, err error) {
+	t := s.Trust(ctx)
+	s.mu.Lock()
+	needList := !t.StoreInstallsOK || s.now().Sub(s.lastList) >= ListEvery
+	needCat := s.catalog == nil || t.CatalogExpired || s.now().Sub(s.lastCat) >= BrowseFresh
+	s.mu.Unlock()
+	if needList {
+		if err := s.FetchRevoked(ctx, nil); err != nil {
+			s.log().WarnContext(ctx, "plugins: revocation list fetch for an install failed", "event", "plugin_revoked_fetch_failed", "err", err)
+		}
+	}
+	if !needCat {
+		return false, nil
+	}
+	if err := s.FetchCatalog(ctx); err != nil {
+		s.log().WarnContext(ctx, "plugins: catalog fetch for an install failed", "event", "plugin_catalog_fetch_failed", "err", err)
+		return false, err
+	}
+	return true, nil
+}
+
+// inCatalog finds a plugin's version in a catalog, and whether the plugin is paid.
+func inCatalog(c *pluginsig.Catalog, id, version string) (v *pluginsig.CatalogVersion, paid bool) {
+	for i := range c.Plugins {
+		p := &c.Plugins[i]
+		if p.ID != id {
+			continue
+		}
+		paid = p.Price != "" && p.Price != "free"
+		for j := range p.Versions {
+			if components.CleanVersion(p.Versions[j].Version) == version {
+				v = &p.Versions[j]
+			}
+		}
+	}
+	return v, paid
+}
+
+// Published is what Browse asks of this home's own plugins (plugins.Lifecycle).
+type Published interface {
+	PublishedInstalled(ctx context.Context) (map[string]string, error)
+	IsBundled(id string) bool
+}
+
+// Installer is what installs a package (plugins.Lifecycle): a Maktaba plugin's store package
+// by its own rule (story 54.45 §3), any other plugin's as a file's.
 type Installer interface {
+	InstallPublished(ctx context.Context, req plugins.InstallRequest, actor svc.Actor) (*plugins.InstallResult, error)
 	Install(ctx context.Context, req plugins.InstallRequest, actor svc.Actor) (*plugins.InstallResult, error)
 }
 
@@ -153,31 +244,31 @@ func (p *Problem) Error() string { return p.Code + ": " + p.Msg }
 // InstallFromStore installs (or updates to) a catalog version (54.17 §2): refused while the
 // revocation list is expired or missing, for a version a `disable` covers, or one not in
 // the catalog; the package comes from the CDN by its sha256, is checked against it, and the
-// supervisor then verifies its signatures as for any file.
+// supervisor then verifies its signatures as for any file. The lists it needs are fetched
+// first when they are missing or old: nobody has to open Browse before an install.
 func (s *Service) InstallFromStore(ctx context.Context, l Installer, id, version string, grants *plugins.InstallRequest, actor svc.Actor) (*plugins.InstallResult, error) {
-	t := s.Trust(ctx)
-	if t.Offline {
+	version = components.CleanVersion(version)
+	if s.offline() {
 		return nil, &Problem{Status: http.StatusConflict, Code: CodeOffline, Msg: "this home is offline (MAKTABA_OFFLINE): it reaches no store"}
 	}
-	if !t.StoreInstallsOK {
+	defer s.used(ctx)()
+	fetched, fetchErr := s.refresh(ctx)
+	if !s.Trust(ctx).StoreInstallsOK {
 		return nil, &Problem{Status: http.StatusConflict, Code: CodeListExpired, Msg: "installs from the store wait for a fresh list of withdrawn plugins"}
 	}
 	c := s.Catalog()
 	if c == nil {
-		return nil, &Problem{Status: http.StatusConflict, Code: CodeNotInCatalog, Msg: "no catalog yet"}
+		return nil, &Problem{Status: http.StatusBadGateway, Code: CodeDownloadFailed, Msg: fmt.Sprintf("the store's catalog: %v", fetchErr)}
 	}
-	var v *pluginsig.CatalogVersion
-	paid := false
-	for _, p := range c.Plugins {
-		if p.ID != id {
-			continue
+	v, paid := inCatalog(c, id, version)
+	if v == nil && !fetched && fetchErr == nil {
+		// published since this home last looked: a release's own plugins appear just after it
+		if fetchErr = s.FetchCatalog(ctx); fetchErr == nil {
+			v, paid = inCatalog(s.Catalog(), id, version)
 		}
-		paid = p.Price != "" && p.Price != "free"
-		for i := range p.Versions {
-			if p.Versions[i].Version == version {
-				v = &p.Versions[i]
-			}
-		}
+	}
+	if v == nil && fetchErr != nil {
+		return nil, &Problem{Status: http.StatusBadGateway, Code: CodeDownloadFailed, Msg: fmt.Sprintf("the store's catalog: %v", fetchErr)}
 	}
 	if v == nil {
 		return nil, &Problem{Status: http.StatusConflict, Code: CodeDelisted, Msg: fmt.Sprintf("%s %s is not in the catalog", id, version)}
@@ -217,6 +308,14 @@ func (s *Service) InstallFromStore(ctx context.Context, l Installer, id, version
 		return nil, &Problem{Status: http.StatusBadGateway, Code: "package_digest_mismatch", Msg: "the downloaded file does not match the catalog"}
 	}
 	req := plugins.InstallRequest{Package: bytes.NewReader(body)}
+	if plugins.IsPublished(id) {
+		// its rights are its manifest's: there is nothing to grant
+		req.ExpectID = id
+		if grants != nil {
+			req.Enable = grants.Enable
+		}
+		return l.InstallPublished(ctx, req, actor)
+	}
 	if grants != nil {
 		req.Grants, req.Libraries, req.AllLibraries, req.GrantsSet, req.Enable, req.ExpectID = grants.Grants, grants.Libraries, grants.AllLibraries, grants.GrantsSet, grants.Enable, grants.ExpectID
 	}

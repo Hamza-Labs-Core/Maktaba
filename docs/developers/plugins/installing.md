@@ -145,13 +145,15 @@ uses (`shared/plugins/write_revertible.sql`).
 ## The store's lists, updates and withdrawn plugins
 
 A home fetches the store's signed files straight from `plugins-cdn.maktaba.tv`, never through
-Maktaba Cloud, and only while a plugin is installed or an admin opened Browse in the last 7
-days: a tiny `revoked-head.json` every 5 minutes, `revoked.json` when it changed (and every
+Maktaba Cloud, and only while a plugin is installed or an admin opened Browse, or installed from
+the store, in the last 7 days: a tiny `revoked-head.json` every 5 minutes, `revoked.json` when it changed (and every
 hour), `catalog-1.json` every 6 hours, and `store-keys.json` with each. Each is verified
 ([Signing and the chain of trust](trust.md)) and kept in `<data>/state/plugins-lists/` and in
 Postgres; a copy older than the newest seen is refused. The Plugins page says when withdrawn
 plugins were last checked, and warns when the list has expired: plugins keep running, but
 installs and updates from the store wait (`409 store_list_stale`) until a fresh list arrives.
+An install fetches the lists it needs when they are missing or old, so the first one on a home
+needs no visit to Browse; a catalog it cannot reach is `502 plugin_download_failed`.
 
 When the store withdraws a plugin:
 
@@ -170,6 +172,14 @@ Update. **Update automatically at night** (per plugin, off by default) installs,
 and 05:00, the updates that ask for no new capability; one that asks for more waits for the
 admin. A store install is `POST /api/plugins/install` with JSON `{store: {id, version}}`; the
 package comes from the CDN by its sha256 and is checked like any file.
+
+**Maktaba's own plugins.** The same request with a `tv.maktaba.*` id installs one of Maktaba's
+plugins from the store. It is held to [stricter rules](first-party.md#maktabas-plugins-in-the-store)
+(`plugin_trusted_unsigned`, `plugin_trusted_version`), there is nothing to grant, and it installs
+off unless `enable` is true. It never offers an update of its own: its version is the server's.
+In `GET /api/plugins/catalog` such a plugin has `maktaba: true`, and `bundled: true` when this
+Maktaba release carries it: install it then with `POST /api/plugins/{id}/install`, which downloads
+nothing.
 
 The routes, admin only (a viewer never makes the home fetch): `GET /api/plugins/catalog`,
 `GET /api/plugins/trust`, `PUT /api/plugins/{id}/auto-update {on}`.
@@ -263,7 +273,7 @@ has:
 | Field | What |
 |---|---|
 | `publisher` | `{"id": "maktaba", "verified": true}` for a plugin Maktaba publishes, `{"id": ""}` otherwise |
-| `source` | `release` (it came with this Maktaba release), `store` or `file` |
+| `source` | `release` (it came with this Maktaba release), `store` or `file`. A Maktaba plugin is `release` or `store` |
 | `component` | the component its switch writes: its own for a Maktaba plugin, `plugin.<id>` otherwise |
 | `stage_names`, `queues` | its stages, and their names in the queue (`GET /api/queues/failures?stage=` takes several, joined by commas) |
 | `switch_locked` | why it cannot be turned on from its switch (`licence_missing`, `held`, `revoked`, …); absent when it can. Turning a plugin off is never locked |
@@ -295,11 +305,15 @@ other plugins, or of Maktaba itself, that its stages hand work to), `processes`,
 A plugin's `activity.problems` is counted by the rule of `GET /api/queues/failures`: it equals
 the number of items that list shows for the plugin's stages.
 
-A plugin with `source: "release"` is switched with `enable`, `disable`, `start` and `stop`
+A plugin Maktaba publishes (`publisher.id: "maktaba"`) is switched with `enable`, `disable`, `start` and `stop`
 like any other. `DELETE /api/plugins/{id}` removes it: its component's `want` becomes
 `absent`, its queued jobs wait (`queued_jobs_parked`), and what it wrote stays; `?purge=true`
 answers `409 plugin_delete_itemised`, as for any plugin. A plugin that components still on need answers
 `409 component_required_by`, naming them. `POST /api/plugins/{id}/install` (`{"enable": true}`
-to turn it on too) installs it again from the Maktaba release, with nothing to download. Its
+to turn it on too) installs it again: from the Maktaba release when the release carries it, with
+nothing to download, else from the store. The answer is the plugin's page with `result`:
+`enabled` says whether the plugin is on now. A plugin from the store that could not be turned on
+stays installed and off, with `enable_error` (such as `component_conflicts`) and
+`enable_conflicts`, what is in its way. Its
 update, rollback, grants, settings and writes routes answer `409 plugin_with_release`: it is
 updated with Maktaba.

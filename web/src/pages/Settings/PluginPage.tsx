@@ -3,9 +3,9 @@
 // got it), the stages it implements with their queues, what it may do in Maktaba's words,
 // its status on each machine, what it uses, its errors (failed jobs and logs), its flow,
 // its settings, its versions, what it wrote, and its switches. A section that does not
-// apply to a plugin is absent, not empty: a plugin that comes with the Maktaba release has
-// no grants to tick, no writes to revert, and is updated and removed with Maktaba only
-// (until the store delivers it: stories 54.45 to 54.51), which its page says in words.
+// apply to a plugin is absent, not empty: a plugin Maktaba publishes has
+// no grants to tick, no writes to revert, and is updated with Maktaba only, which its page says
+// in words. The same holds for a Maktaba plugin installed from the store (54.45, 54.46).
 //
 // A plugin's own text (its name, summary, setting labels) is data: shown as text, never as
 // HTML, isolated for bidi.
@@ -49,11 +49,13 @@ import {
   capabilityTitle,
   failuresLink,
   jobTime,
+  maktabaFromStore,
+  notOnWords,
   pluginName,
   refusalWords,
+  sourceWords,
   stageTitle,
   statusWords,
-  withRelease,
   type T,
 } from "./pluginWords";
 
@@ -63,13 +65,16 @@ export function PublisherBadges({ plugin: p }: { plugin: Plugin }) {
   return (
     <>
       {byMaktaba(p) ? (
-        <Badge tone="success">
-          {t(
-            p.publisher?.verified
-              ? "plugins.publisher.maktaba_verified"
-              : "plugins.publisher.maktaba"
-          )}
-        </Badge>
+        <>
+          <Badge tone="success">
+            {t(
+              p.publisher?.verified
+                ? "plugins.publisher.maktaba_verified"
+                : "plugins.publisher.maktaba"
+            )}
+          </Badge>
+          {maktabaFromStore(p) && <Badge tone="neutral">{t("plugins.source.store")}</Badge>}
+        </>
       ) : (
         <Badge tone="neutral">{t(`plugins.source.${p.source ?? "file"}`)}</Badge>
       )}
@@ -136,12 +141,15 @@ export function PluginPage() {
     },
     [all, d, locale]
   );
-  const act = async (f: () => Promise<unknown>, done = "") => {
+  // short is what the answer says did not happen ("" when all did): it is shown for done
+  const act = async <R,>(f: () => Promise<R>, done = "", short?: (r: R) => string) => {
     try {
-      await f();
-      setNote(done);
+      const r = await f();
+      const why = short ? short(r) : "";
+      setNote(why ? "" : done);
       setError("");
-      await reload();
+      await reload(); // clears the error of a page that reads
+      if (why) setError(why);
     } catch (e) {
       if (pluginErrorCode(e) === "plugin_data_newer") setConfirm("clear");
       setError(refusalWords(t, e, locale));
@@ -165,7 +173,8 @@ export function PluginPage() {
   }
   const name = pluginName(d, locale);
   const queued = d.stages.reduce((s, x) => s + x.pending, 0);
-  const release = withRelease(d);
+  const release = byMaktaba(d);
+  const fromStore = maktabaFromStore(d);
   const queues = d.stages.map((s) => s.queue);
   const problems = d.activity?.problems ?? 0;
   return (
@@ -207,7 +216,13 @@ export function PluginPage() {
             {byMaktaba(d) ? t("plugins.publisher.maktaba_verified") : t("plugins.publisher.other")}
           </dd>
           <dt>{t("plugins.fact.source")}</dt>
-          <dd data-testid="plugin-source">{t(`plugins.source.long.${d.source ?? "file"}`)}</dd>
+          <dd data-testid="plugin-source">{sourceWords(t, d)}</dd>
+          {fromStore && (
+            <>
+              <dt>{t("plugins.fact.installed")}</dt>
+              <dd>{formatDate(d.installed_at)}</dd>
+            </>
+          )}
           {!release && (
             <>
               <dt>{t("plugins.fact.review")}</dt>
@@ -414,7 +429,7 @@ export function PluginPage() {
         <p>{t("plugins.versions.current", { version: d.version })}</p>
         {release ? (
           <p data-testid="versions-with-release">
-            {t("plugins.versions.with_release")}{" "}
+            {t(fromStore ? "plugins.versions.maktaba_store" : "plugins.versions.with_release")}{" "}
             <Link to="/admin/updates">{t("plugins.versions.updates_link")}</Link>
           </p>
         ) : (
@@ -455,8 +470,9 @@ export function PluginPage() {
               variant="primary"
               onClick={() =>
                 void act(
-                  () => pluginsApi.installFromRelease(d.id, true),
-                  t("plugins.remove.installed_again")
+                  () => pluginsApi.installMaktaba(d.id, true),
+                  t("plugins.remove.installed_again"),
+                  (r) => notOnWords(t, locale, r.result, names)
                 )
               }
             >
@@ -478,7 +494,11 @@ export function PluginPage() {
         {release && (
           <p data-testid="remove-maktaba">
             {d.want === "absent"
-              ? t("plugins.remove.maktaba_absent")
+              ? t(
+                  d.source === "store"
+                    ? "plugins.remove.maktaba_absent_store"
+                    : "plugins.remove.maktaba_absent"
+                )
               : t("plugins.remove.maktaba_hint")}
           </p>
         )}

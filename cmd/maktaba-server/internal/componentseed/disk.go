@@ -136,6 +136,13 @@ func pythonEnv(py string) (pyEnv, bool) {
 	return env, true
 }
 
+// SitePackages are the site-packages folders of the interpreter py's environment (none when
+// py is not there), read from the files alone.
+func SitePackages(py string) []string {
+	env, _ := pythonEnv(py)
+	return env.sites
+}
+
 // has reports whether one of the modules is installed in the environment.
 func (e pyEnv) has(modules ...string) bool {
 	for _, site := range e.sites {
