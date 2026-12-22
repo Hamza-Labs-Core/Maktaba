@@ -50,6 +50,20 @@ describe("store mail rendering and delivery", () => {
     expect(out.html).toContain('href="https://maktaba.tv/ar/help/"');
   });
 
+  it("says a submission's decision in Arabic in the Arabic half", () => {
+    const out = render({
+      to: "x",
+      template: "submission_decided",
+      params: { plugin: "p.x", version: "1.0.0", decision: "rejected (asks_too_much)" },
+    });
+    expect(out.subject).toContain("p.x 1.0.0: rejected (asks_too_much)");
+    expect(out.subject).toContain("رُفض (asks_too_much)");
+    expect(out.html).toContain("رُفض (asks_too_much)");
+    expect(
+      render({ to: "x", template: "submission_decided", params: { plugin: "p.x", version: "1.0.0", decision: "approved" } }).text,
+    ).toContain("تمت الموافقة عليه");
+  });
+
   it("delivers via Resend with Bearer auth, expected headers, and payload", async () => {
     const calls: Array<{ url: string; init: RequestInit | undefined }> = [];
     globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {

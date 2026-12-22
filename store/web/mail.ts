@@ -139,7 +139,7 @@ const WORDS: Record<Template, Words> = {
   },
   submission_decided: {
     en: { subject: "{plugin} {version}: {decision}", before: ["Your submission of {plugin} {version} was {decision}."] },
-    ar: { subject: "{plugin} {version}: {decision}", before: ["قُرّر في طلبك لـ {plugin} {version}: {decision}."] },
+    ar: { subject: "طلب {plugin} {version}: {decision}", before: ["طلبك لـ {plugin} {version}: {decision}."] },
     button: { en: "See the details", ar: "اطّلع على التفاصيل", path: "/developers" },
   },
 };
@@ -207,6 +207,22 @@ function half(lang: "en" | "ar", h: Half, p: Record<string, string>, button: { l
   return out + `</div>`;
 }
 
+/** The params in one language: review.ts sends a submission's decision as English words
+ * ("approved", "rejected (<reasons>)", "a question from the reviewer"); Arabic gets its own. */
+function paramsIn(lang: "en" | "ar", p: Record<string, string>): Record<string, string> {
+  if (lang === "en" || p.decision === undefined) return p;
+  const d = p.decision;
+  const ar =
+    d === "approved"
+      ? "تمت الموافقة عليه"
+      : d.startsWith("rejected")
+        ? `رُفض${d.slice("rejected".length)}`
+        : d === "a question from the reviewer"
+          ? "للمراجع سؤال عنه"
+          : d;
+  return { ...p, decision: ar };
+}
+
 /** The message's subject, plain text and HTML, English then Arabic. `origin` is the store's (STORE_ORIGIN). */
 export function render(m: Mail, origin: string = STORE): { subject: string; text: string; html: string } {
   const w = WORDS[m.template];
@@ -216,9 +232,9 @@ export function render(m: Mail, origin: string = STORE): { subject: string; text
   const plain = (lang: "en" | "ar") => {
     const h = w[lang];
     const b = btn(lang);
-    return [...h.before, ...(b ? [`${b.label}:\n${b.href}`] : []), ...(h.after ?? [])].map((t) => fill(t, p)).join("\n\n");
+    return [...h.before, ...(b ? [`${b.label}:\n${b.href}`] : []), ...(h.after ?? [])].map((t) => fill(t, paramsIn(lang, p))).join("\n\n");
   };
-  const subject = `${fill(w.en.subject, p)} / ${fill(w.ar.subject, p)}`;
+  const subject = `${fill(w.en.subject, p)} / ${fill(w.ar.subject, paramsIn("ar", p))}`;
   const text = `${plain("en")}\n\n———\n\n${plain("ar")}\n\n— Maktaba Plugins / إضافات مكتبة\n`;
   const base = origin.replace(/\/$/, "");
   const html =
@@ -232,7 +248,7 @@ export function render(m: Mail, origin: string = STORE): { subject: string; text
     `<td class="col" style="padding:18px 28px 14px" align="left" valign="top">${wordmark("en")}<br>${nav("en", base)}</td>` +
     `<td class="col col-ar" style="padding:18px 28px 14px" align="right" valign="top" dir="rtl">${wordmark("ar")}<br>${nav("ar", base)}</td></tr></table>` +
     `<div style="padding:28px 28px 12px">${half("en", w.en, p, btn("en"))}` +
-    `<hr style="border:0;border-top:1px solid ${RULE};margin:12px 0 28px">${half("ar", w.ar, p, btn("ar"))}</div>` +
+    `<hr style="border:0;border-top:1px solid ${RULE};margin:12px 0 28px">${half("ar", w.ar, paramsIn("ar", p), btn("ar"))}</div>` +
     `<p style="margin:0;padding:16px 28px;background:${CREAM};border-top:1px solid ${RULE};font-size:13px;color:${MUTED}">` +
     `<a href="${STORE}" style="color:${MUTED}">plugins.maktaba.tv</a> · Maktaba Plugins · <span dir="rtl">إضافات مكتبة</span></p>` +
     `</div></body></html>`;
