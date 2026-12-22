@@ -48,8 +48,8 @@ settings:
     SWIFT_EMIT_LOC_STRINGS: YES
 
 targetTemplates:
-  # every app: plain http to a home on the local network is allowed (a self-hosted home is
-  # often http://192.168.x.x:8088)
+  # Every app reaches homes over HTTPS without ATS exceptions. XcodeGen includes
+  # PrivacyInfo.xcprivacy from each app's source directory in Copy Bundle Resources.
   App:
     type: application
     dependencies:
