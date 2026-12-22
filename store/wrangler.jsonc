@@ -32,7 +32,7 @@
     "SUBMISSIONS_OPEN": "false",
     "AGREEMENT_VERSION": "1",
     "UPLOADS": "presigned",
-    "MAIL_PROVIDER": "postmark",
+    "MAIL_PROVIDER": "resend",
     "MAIL_FROM": "Maktaba Plugins <no-reply@plugins.maktaba.tv>",
     "RUNNER": "github",
     "RUNNER_REPOSITORY": "Hamza-Labs-Core/Maktaba",
