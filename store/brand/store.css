@@ -73,6 +73,64 @@
   flex: none;
 }
 
+/* Sign in: a header action at the bar's end, before the language switch, a quiet button the
+   height of the switch beside it */
+.site-header .signin {
+  min-block-size: 44px;
+  padding-block: 0;
+  padding-inline: var(--spacing-4);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* Under 1024 px the bar's one row (the mark, four links, Sign in and the language switch) no
+   longer fits: the links wrap under the mark, closer together, as on a phone (the site's
+   html:not(.js) rule, which stops at 768 px) */
+@media (max-width: 1023.98px) {
+  html:not(.js) .site-header .bar {
+    flex-wrap: wrap;
+  }
+  html:not(.js) .site-header .nav {
+    order: 3;
+    inline-size: 100%;
+  }
+  html:not(.js) .site-header .nav ul {
+    flex-wrap: wrap;
+    gap: 0;
+    margin-inline-start: calc(var(--spacing-2) * -1);
+  }
+  html:not(.js) .site-header .nav a {
+    padding-inline: var(--spacing-2);
+  }
+}
+
+/* A phone: the mark, Sign in and the language switch keep one row, so the lockup drops the
+   store's name (the first link under it says Plugins), the switch its globe, and the gaps close */
+@media (max-width: 539.98px) {
+  .site-header .bar {
+    gap: var(--spacing-2);
+  }
+  .site-header .wordmark .wm-rule,
+  .site-header .wordmark .wm-store,
+  .site-header .lang-switch svg {
+    display: none;
+  }
+  .site-header .signin,
+  .site-header .lang-switch {
+    padding-inline: var(--spacing-3);
+  }
+  .site-header .signin {
+    font-size: var(--fs-small);
+  }
+}
+
+@media (max-width: 359.98px) {
+  .site-header .signin,
+  .site-header .lang-switch {
+    padding-inline: var(--spacing-2);
+  }
+}
+
 /* ---------------------------------------------------------------- the catalogue's head */
 
 .page-head .kicker {

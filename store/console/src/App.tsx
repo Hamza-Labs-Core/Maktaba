@@ -128,11 +128,20 @@ export function App({ path: initialPath }: { path?: string }) {
         navLabel={shell.t("app.name")}
         nav={
           <ul>
+            <li>
+              <a href={lang === "ar" ? "/ar" : "/"}>{shell.t("nav.plugins")}</a>
+            </li>
             {me ? (
               <>
                 {nav("/account", "nav.account")}
                 {nav("/developers", "nav.developers")}
                 {nav("/link", "nav.link")}
+                {/* staff: the review queue and store admin, a page of its own (/admin) */}
+                {me.roles.includes("store_admin") || me.roles.includes("store_reviewer") ? (
+                  <li>
+                    <a href="/admin">{shell.t(me.roles.includes("store_admin") ? "nav.admin" : "nav.review")}</a>
+                  </li>
+                ) : null}
               </>
             ) : (
               <>

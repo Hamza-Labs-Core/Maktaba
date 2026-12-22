@@ -60,6 +60,25 @@ export function Account() {
     <section>
       <h1>{s.t("account.title")}</h1>
       <p dir="ltr">{me.email}</p>
+      {/* the account's store roles beyond buying: what it may do here, and where staff work */}
+      {(me.roles.includes("store_admin") || me.roles.includes("store_reviewer") || me.roles.includes("developer")) && (
+        <p className="roles">
+          {s.t("account.roles")}{" "}
+          {[
+            me.roles.includes("store_admin") && s.t("role.store_admin"),
+            !me.roles.includes("store_admin") && me.roles.includes("store_reviewer") && s.t("role.store_reviewer"),
+            me.roles.includes("developer") && s.t("role.developer"),
+          ]
+            .filter(Boolean)
+            .join(s.t("list.sep"))}
+          {(me.roles.includes("store_admin") || me.roles.includes("store_reviewer")) && (
+            <>
+              {" · "}
+              <a href="/admin">{s.t("account.open_admin")}</a>
+            </>
+          )}
+        </p>
+      )}
       {!me.email_verified && <p className="warn">{s.t("account.unverified")}</p>}
       {error && <p role="alert">{error}</p>}
       {dialog}
