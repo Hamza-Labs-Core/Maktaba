@@ -208,4 +208,21 @@ describe("purchases on the account page (54.19 §6)", () => {
     render(<App path="/account" />);
     expect(await screen.findByText(WORDS.en["account.purchases.none"])).toBeTruthy();
   });
+
+  it("staff see where they work: Store admin in the header, and their roles on the account page", async () => {
+    const routes = { "GET /v1/homes": () => [200, { homes: [] }] as [number, unknown], "GET /v1/purchases": () => [200, { purchases: [] }] as [number, unknown] };
+    vi.stubGlobal("fetch", server({ ...routes, "GET /v1/me": () => [200, { ...ME, roles: ["buyer", "developer", "store_admin"] }] }));
+    const { unmount } = render(<App path="/account" />);
+    const admin = await screen.findByText(WORDS.en["nav.admin"]);
+    expect(admin.getAttribute("href")).toBe("/admin");
+    expect(await screen.findByText(WORDS.en["account.roles"], { exact: false })).toBeTruthy();
+    expect(screen.getByText(WORDS.en["account.open_admin"]).getAttribute("href")).toBe("/admin");
+    unmount();
+    // a developer who is not staff sees neither
+    vi.stubGlobal("fetch", server({ ...routes, "GET /v1/me": () => [200, ME] }));
+    render(<App path="/account" />);
+    await screen.findByText(WORDS.en["account.roles"], { exact: false });
+    expect(screen.queryByText(WORDS.en["nav.admin"])).toBeNull();
+    expect(screen.queryByText(WORDS.en["account.open_admin"])).toBeNull();
+  });
 });

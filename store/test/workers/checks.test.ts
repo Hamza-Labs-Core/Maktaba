@@ -324,6 +324,18 @@ describe("review (T06 and the ACs)", () => {
     expect((await call("POST", `/v1/admin/submissions/${r.sid}/approve`, { cookie })).body.error).toBe("own_submission");
   });
 
+  it("a store admin may approve their own submission: a fresh passkey, audited as self_approved", async () => {
+    const dev = await developer();
+    await grant(dev.id, "store_admin");
+    const { cookie } = await addPasskey(dev.cookie);
+    const r = await checked(dev, "ownadmin", "1.0.0");
+    expect((await call("POST", `/v1/admin/submissions/${r.sid}/approve`, { cookie })).status).toBe(200);
+    const row = await E.DB_ACCOUNTS.prepare("SELECT result FROM audit WHERE actor = ? AND action = 'review.approve'")
+      .bind(dev.id)
+      .first<{ result: string }>();
+    expect(row!.result).toBe("self_approved");
+  });
+
   it("the admin pages are sent only to a reviewer signed in with a passkey, with noindex and no-store", async () => {
     const buyer = await account();
     const anon = await call("GET", "/admin/queue", {});
