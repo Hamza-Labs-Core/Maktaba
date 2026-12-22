@@ -126,9 +126,9 @@ server of ours:
 ### 6. Email
 
 Every message is sent in English and Arabic from the `store-mail` queue. The default is
-Resend's HTTP API (`MAIL_PROVIDER = "resend"` in `wrangler.jsonc`): verify `plugins.maktaba.tv`
-as a sending domain in Resend (the SPF, DKIM and DMARC records it gives) and set its API key as
-`MAIL_API_KEY`. Postmark (`MAIL_PROVIDER = "postmark"`, with its server token as `MAIL_API_KEY`)
+Resend's HTTP API (`MAIL_PROVIDER = "resend"` in `wrangler.jsonc`), sending as
+`no-reply@maktaba.tv` (`MAIL_FROM`), the domain Maktaba Cloud already verified in Resend; its API
+key is `MAIL_API_KEY`. Postmark (`MAIL_PROVIDER = "postmark"`, with its server token as `MAIL_API_KEY`)
 is also supported in `web/mail.ts`. Until a live provider is set up, `MAIL_PROVIDER = "outbox"`
 keeps messages in the private bucket and sends nothing.
 
