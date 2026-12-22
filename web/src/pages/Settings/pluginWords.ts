@@ -1,8 +1,14 @@
 // Epic 54: the words the Plugins pages share (the list, a plugin's page, Browse, the
 // store account): a refusal's words, a capability's title, a plugin's name and state.
 import { ApiError } from "../../lib/api";
-import { pluginErrorCode, pluginWord, type Plugin } from "../../lib/pluginsApi";
-import { phaseWord, reasonText } from "./componentWords";
+import { bidiIsolate } from "../../lib/i18n";
+import {
+  pluginErrorCode,
+  pluginWord,
+  type InstallOutcome,
+  type Plugin,
+} from "../../lib/pluginsApi";
+import { joinNames, phaseWord, reasonText } from "./componentWords";
 
 export type T = (key: string, vars?: Record<string, string | number>) => string;
 
@@ -28,6 +34,28 @@ export function refusalWords(
   }
   if (e instanceof ApiError) return e.problem?.detail || e.message;
   return e instanceof Error ? e.message : String(e);
+}
+
+/** Why an install that was to turn the plugin on left it off, in a sentence ("" when it is
+ * on): what is in its way by name, else the refusal's words. names is a plugin's name. */
+export function notOnWords(
+  t: T,
+  locale: "en" | "ar",
+  r: InstallOutcome,
+  names: (id: string) => string
+): string {
+  if (r.enabled) return "";
+  const inWay = (r.enable_conflicts ?? []).map((c) =>
+    bidiIsolate(c.plugin ? names(c.plugin) : t(c.title_key))
+  );
+  const key = `components.refused.${r.enable_error}`;
+  // a conflict with nothing named, or a code with no words of its own, has only the general ones
+  const known = t(key) !== key && (inWay.length > 0 || !t(key).includes("{components}"));
+  const reason = t(known ? key : "components.refused.other", {
+    name: bidiIsolate(names(r.plugin_id)),
+    components: joinNames(locale, inWay),
+  });
+  return t("plugins.install.not_on", { reason });
 }
 
 /** A capability's title in Maktaba's words (capabilities.toml's title_key). */

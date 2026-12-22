@@ -575,7 +575,8 @@ func (h *Admin) removePublished(w http.ResponseWriter, r *http.Request, id strin
 // carries the plugin: its component's want installed (off until turned on; "enable": true
 // turns it on at once), and nothing is downloaded. A plugin this release does not carry
 // (story 54.50) comes from the store, at this server's version. Its parked jobs run again
-// once it is on. Any other plugin installs from a file or the store (POST
+// once it is on. The answer is the plugin's page with the install's result: a plugin that
+// could not be turned on is installed and off, and the result says why. Any other plugin installs from a file or the store (POST
 // /api/plugins/install).
 func (h *Admin) installPublished(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
@@ -597,11 +598,12 @@ func (h *Admin) installPublished(w http.ResponseWriter, r *http.Request) {
 		if !h.catalogReady(w, r) {
 			return
 		}
-		if _, err := h.Catalog.InstallFromStore(r.Context(), h.L, id, h.L.Version, &pl.InstallRequest{Enable: body.Enable}, h.actor(r)); err != nil {
+		res, err := h.Catalog.InstallFromStore(r.Context(), h.L, id, h.L.Version, &pl.InstallRequest{Enable: body.Enable}, h.actor(r))
+		if err != nil {
 			h.catalogFail(w, r, err)
 			return
 		}
-		h.show(w, r)
+		h.showInstalled(w, r, res)
 		return
 	}
 	want := components.WantInstalled
@@ -618,7 +620,20 @@ func (h *Admin) installPublished(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, r, err)
 		return
 	}
-	h.show(w, r)
+	h.showInstalled(w, r, &pl.InstallResult{PluginID: id, Version: components.CleanVersion(h.L.Version), Enabled: body.Enable})
+}
+
+// showInstalled answers a Maktaba plugin's page as it is now, and what its install did.
+func (h *Admin) showInstalled(w http.ResponseWriter, r *http.Request, res *pl.InstallResult) {
+	d, err := h.L.Show(r.Context(), chi.URLParam(r, "id"))
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	common.WriteJSON(w, r, http.StatusOK, struct {
+		*pl.Detail
+		Result *pl.InstallResult `json:"result"`
+	}{d, res})
 }
 
 func (h *Admin) switchTo(want string) http.HandlerFunc {

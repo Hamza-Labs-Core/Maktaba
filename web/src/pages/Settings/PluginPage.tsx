@@ -50,6 +50,7 @@ import {
   failuresLink,
   jobTime,
   maktabaFromStore,
+  notOnWords,
   pluginName,
   refusalWords,
   sourceWords,
@@ -140,12 +141,15 @@ export function PluginPage() {
     },
     [all, d, locale]
   );
-  const act = async (f: () => Promise<unknown>, done = "") => {
+  // short is what the answer says did not happen ("" when all did): it is shown for done
+  const act = async <R,>(f: () => Promise<R>, done = "", short?: (r: R) => string) => {
     try {
-      await f();
-      setNote(done);
+      const r = await f();
+      const why = short ? short(r) : "";
+      setNote(why ? "" : done);
       setError("");
-      await reload();
+      await reload(); // clears the error of a page that reads
+      if (why) setError(why);
     } catch (e) {
       if (pluginErrorCode(e) === "plugin_data_newer") setConfirm("clear");
       setError(refusalWords(t, e, locale));
@@ -467,7 +471,8 @@ export function PluginPage() {
               onClick={() =>
                 void act(
                   () => pluginsApi.installMaktaba(d.id, true),
-                  t("plugins.remove.installed_again")
+                  t("plugins.remove.installed_again"),
+                  (r) => notOnWords(t, locale, r.result, names)
                 )
               }
             >

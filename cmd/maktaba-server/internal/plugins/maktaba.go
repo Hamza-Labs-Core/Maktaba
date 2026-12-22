@@ -13,6 +13,7 @@ import (
 
 	"github.com/BurntSushi/toml"
 
+	"github.com/Hamza-Labs-Core/Maktaba/shared/components"
 	"github.com/Hamza-Labs-Core/Maktaba/shared/plugins/fppackage"
 	"github.com/Hamza-Labs-Core/Maktaba/shared/plugins/pluginmanifest"
 )
@@ -48,6 +49,7 @@ func (f *Files) InstallMaktaba(ctx context.Context, r io.Reader) (*Installed, er
 		return nil, err
 	}
 	defer s.close()
+	version := components.CleanVersion(f.Maktaba.Version)
 	record, err := f.Maktaba.Record()
 	if err != nil {
 		return nil, refuse(fppackage.CodeTrustedUnsigned, ReasonUnpackRefused,
@@ -59,7 +61,7 @@ func (f *Files) InstallMaktaba(ctx context.Context, r io.Reader) (*Installed, er
 	}
 	res, err := fppackage.CheckStore(fppackage.Unpacked{Dir: s.dir, Manifest: s.pkg.Manifest, Files: paths},
 		fppackage.Signed{FilesJSON: s.pkg.FilesJSON, DeveloperSig: s.pkg.DeveloperSig, StoreSig: s.pkg.StoreSig},
-		f.trust().StoreKeys(), f.Maktaba.Version, f.Maktaba.Switchable, record)
+		f.trust().StoreKeys(), version, f.Maktaba.Switchable, record)
 	if err != nil {
 		var fe *fppackage.Error
 		var me pluginmanifest.Errors
@@ -73,7 +75,7 @@ func (f *Files) InstallMaktaba(ctx context.Context, r io.Reader) (*Installed, er
 	}
 	// CheckStore proved the manifest equal to the embedded plugin's but for its version
 	// lines, which are this server's
-	m, err := maktabaManifest(s.pkg.Manifest, f.Maktaba.Version)
+	m, err := maktabaManifest(s.pkg.Manifest, version)
 	if err != nil {
 		return nil, err
 	}
@@ -149,7 +151,7 @@ func PipelineRecord(sites []string, version string) (map[string]string, error) {
 		return nil, fmt.Errorf("%d installations of maktaba-pipeline in %s, not one", len(infos), strings.Join(sites, ", "))
 	}
 	have := strings.TrimSuffix(strings.TrimPrefix(filepath.Base(infos[0]), "maktaba_pipeline-"), ".dist-info")
-	if have != version {
+	if version = components.CleanVersion(version); have != version {
 		return nil, fmt.Errorf("the pipeline installed is %s, and this server is %s", have, version)
 	}
 	if b, err := os.ReadFile(filepath.Join(infos[0], "direct_url.json")); err == nil {

@@ -8164,6 +8164,7 @@
   "plugins.install.file": "Plugin file (.mkplugin)",
   "plugins.install.install": "Install",
   "plugins.install.permissions_after": "You choose what it may do and which libraries it sees on its page after the install. It sees no library until you tick one.",
+  "plugins.install.not_on": "Installed, but not turned on: its jobs keep waiting. {reason}",
   "plugins.install.title": "Install a plugin from a file",
   "plugins.install.type_name": "Type the plugin's name, {name}, to confirm",
   "plugins.install.unreviewed_note": "No store reviews plugins yet: every file is unreviewed. It still cannot reach the internet or see your files.",

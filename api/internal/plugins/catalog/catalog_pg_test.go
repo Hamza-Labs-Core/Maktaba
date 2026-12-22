@@ -454,6 +454,122 @@ func TestAMaktabaPluginInTheCatalog(t *testing.T) {
 	}
 }
 
+// Story 54.45: a tagged release's server says v0.7.0 and its packages 0.7.0: they are the same
+// version.
+func TestATaggedServerInstallsItsOwnVersion(t *testing.T) {
+	const id = "tv.maktaba.subtitles"
+	k := newKit(t)
+	ctx := context.Background()
+	k.publish()
+	_ = k.svc.FetchRevoked(ctx, nil)
+	k.catalogOf(id, k.version("0.7.0", []byte("sub")))
+	_ = k.svc.FetchCatalog(ctx)
+	f := &installer{}
+	if _, err := k.svc.InstallFromStore(ctx, f, id, "v0.7.0", nil, svc.Actor{By: "owner"}); err != nil || len(f.published) != 1 {
+		t.Fatalf("install on v0.7.0: %v, published %+v", err, f.published)
+	}
+	k.svc.Published = home{in: map[string]string{}}
+	if v, err := k.svc.Browse(ctx, "v0.7.0", "darwin-arm64", false); err != nil || len(v.Plugins) != 1 || v.Plugins[0].Newest == nil {
+		t.Fatalf("browse on v0.7.0: %+v %v", v, err)
+	}
+	if cmpVersion("v0.7.0", "0.7.0") != 0 || cmpVersion("0.7.1", "v0.7.0") != 1 || cmpVersion("v0.7.0", "0.7.1") != -1 {
+		t.Fatal("a version with its v is not compared as the version")
+	}
+}
+
+// Stories 54.17 §1 and 54.45: the first install of a home that never opened Browse fetches the
+// lists it is checked against, and wakes the idle loop, which then keeps fetching them.
+func TestAFirstInstallFetchesTheListsAndWakesTheLoop(t *testing.T) {
+	const id = "tv.maktaba.subtitles"
+	k := newKit(t)
+	ctx, stop := context.WithCancel(context.Background())
+	k.publish()
+	k.catalogOf(id, k.version("0.7.0", []byte("sub")))
+	heads := func() int {
+		k.cdn.mu.Lock()
+		defer k.cdn.mu.Unlock()
+		n := 0
+		for _, g := range k.cdn.gets {
+			if g == "revoked-head.json" {
+				n++
+			}
+		}
+		return n
+	}
+	done := make(chan struct{})
+	go func() { defer close(done); k.svc.Run(ctx) }()
+	defer func() { stop(); <-done }()
+	time.Sleep(200 * time.Millisecond) // the loop looked once, and is idle
+	k.cdn.mu.Lock()
+	if len(k.cdn.gets) != 0 {
+		t.Errorf("an idle home fetched %v", k.cdn.gets)
+	}
+	k.cdn.mu.Unlock()
+
+	f := &installer{}
+	if _, err := k.svc.InstallFromStore(ctx, f, id, "0.7.0", nil, svc.Actor{By: "owner"}); err != nil || len(f.published) != 1 {
+		t.Fatalf("a first install: %v, published %+v", err, f.published)
+	}
+	if !k.svc.Active(ctx) {
+		t.Fatal("the loop is not active after an install from the store")
+	}
+	for end := time.Now().Add(10 * time.Second); heads() == 0; time.Sleep(20 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatal("the idle loop did not wake")
+		}
+	}
+}
+
+// The first time Browse opens, the plugins it shows can be installed: it does not wait for the
+// loop to fetch the withdrawn list.
+func TestAFirstBrowseCanInstall(t *testing.T) {
+	k := newKit(t)
+	k.publish()
+	k.catalog(k.version("0.7.0", []byte("x")))
+	v, err := k.svc.Browse(context.Background(), "0.7.0", "darwin-arm64", false)
+	if err != nil || !v.Trust.StoreInstallsOK || len(v.Plugins) != 1 {
+		t.Fatalf("a first Browse: %+v %v", v, err)
+	}
+}
+
+// A version published since this home last looked is fetched for its install; a catalog that
+// cannot be reached is said to be so, and is not a plugin the store does not list.
+func TestAnInstallLooksAgainForAVersionItLacks(t *testing.T) {
+	k := newKit(t)
+	ctx := context.Background()
+	k.publish()
+	_ = k.svc.FetchRevoked(ctx, nil)
+	k.catalog(k.version("1.0.0", []byte("old")))
+	_ = k.svc.FetchCatalog(ctx)
+	code := func(version string) string {
+		t.Helper()
+		_, err := k.svc.InstallFromStore(ctx, &installer{}, "dev.example.p", version, nil, svc.Actor{By: "owner"})
+		var p *Problem
+		if errors.As(err, &p) {
+			return p.Code
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ""
+	}
+	k.catalog(k.version("1.0.0", []byte("old")), k.version("1.1.0", []byte("new")))
+	if c := code("1.1.0"); c != "" {
+		t.Fatalf("a version published since: %s", c)
+	}
+	if c := code("9.9.9"); c != CodeDelisted {
+		t.Fatalf("a version the store never had: %s", c)
+	}
+	delete(k.cdn.files, "catalog-1.json")
+	if c := code("1.2.0"); c != CodeDownloadFailed {
+		t.Fatalf("the catalog cannot be reached: %s", c)
+	}
+	// what is kept still installs while the store's list is out of reach
+	if c := code("1.0.0"); c != "" {
+		t.Fatalf("a version the kept catalog has: %s", c)
+	}
+}
+
 // The ACs on an expired list: plugins keep running, the warning shows, store installs wait.
 func TestAnExpiredListWarnsAndStoreInstallsWait(t *testing.T) {
 	k := newKit(t)

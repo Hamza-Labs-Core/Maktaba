@@ -415,6 +415,8 @@ type InstallResult struct {
 	// Enabled is whether it is on now; EnableError why "Install and turn on" did not.
 	Enabled     bool   `json:"enabled"`
 	EnableError string `json:"enable_error,omitempty"`
+	// EnableConflicts are what it cannot run with, when that is why (component_conflicts).
+	EnableConflicts []AlsoOff `json:"enable_conflicts,omitempty"`
 }
 
 // Install puts a package on this home (story 54.07 §4): the supervisor unpacks, validates
@@ -605,11 +607,7 @@ func (l *Lifecycle) Install(ctx context.Context, req InstallRequest, actor svc.A
 	if req.Enable && res.KeptOff == nil && !wasOn {
 		if _, err := l.Components.Apply(ctx, svc.Request{Changes: []svc.Change{{ID: components.PluginPrefix + in.PluginID,
 			Want: components.WantEnabled}}}, actor); err != nil {
-			res.EnableError = err.Error()
-			var ref *svc.Refusal
-			if errors.As(err, &ref) {
-				res.EnableError = ref.Code
-			}
+			res.notEnabled(err)
 		} else {
 			res.Enabled = true
 		}

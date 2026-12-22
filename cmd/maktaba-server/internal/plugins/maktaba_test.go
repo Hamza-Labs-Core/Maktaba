@@ -203,6 +203,7 @@ func TestAStorePackageOfAMaktabaPluginInstalls(t *testing.T) {
 	if got := f.Layout.Folders(mkSubtitles); !slices.Equal(got, []string{in.Folder}) || f.Layout.Current(mkSubtitles) != in.Folder {
 		t.Fatalf("folders %v, current %s", got, f.Layout.Current(mkSubtitles))
 	}
+	f.Maktaba.Version = "v" + mkServer // a tagged release's server
 	again, err := f.InstallMaktaba(context.Background(), bytes.NewReader(pkg))
 	if err != nil || !again.Already || again.Path != in.Path {
 		t.Fatalf("again %+v %v", again, err)
@@ -278,6 +279,9 @@ func TestPipelineRecord(t *testing.T) {
 		if strings.HasSuffix(p, ".pyc") {
 			t.Fatalf("bytecode is listed: %s", p)
 		}
+	}
+	if _, err := PipelineRecord([]string{site}, "v"+mkServer); err != nil {
+		t.Fatalf("a tagged server's own pipeline: %v", err)
 	}
 	editable := mkSite(t, mkServer, code)
 	if err := os.WriteFile(filepath.Join(editable, "maktaba_pipeline-"+mkServer+".dist-info", "direct_url.json"),

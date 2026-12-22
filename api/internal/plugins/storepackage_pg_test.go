@@ -109,3 +109,67 @@ func TestAMaktabaPluginFromTheStore(t *testing.T) {
 		t.Fatalf("no supervisor: %v", err)
 	}
 }
+
+// Story 54.45: what is kept of a store package commits with its component's change. When it
+// cannot be written, the plugin is not half installed: its component stays away, its files
+// go, and an install over one that is here leaves that one's want alone.
+func TestAFailedStoreInstallLeavesNothing(t *testing.T) {
+	const id = "tv.maktaba.subtitles"
+	f := newLC(t)
+	ctx := context.Background()
+	want := func() string {
+		t.Helper()
+		d, err := f.l.Components.Show(ctx, "subtitles")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return d.Want
+	}
+	install := func() error {
+		_, err := f.l.InstallPublished(ctx, InstallRequest{Package: strings.NewReader(id), ExpectID: id, Enable: true}, admin)
+		return err
+	}
+	set := func(w string) {
+		t.Helper()
+		if _, err := f.l.Components.Apply(ctx, svc.Request{Changes: []svc.Change{{ID: "subtitles", Want: w}}}, admin); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rows := func() int {
+		return f.count(t, `SELECT (SELECT count(*) FROM app_settings WHERE key LIKE 'plugins.package.%')
+			+ (SELECT count(*) FROM audit_log WHERE action = 'plugin.install')`)
+	}
+	for _, table := range []string{"app_settings", "audit_log"} {
+		set(components.WantAbsent)
+		f.sup.removed = nil
+		// the audit's failure is the last write's: what came before it goes back too
+		when := map[string]string{"app_settings": `NEW.key LIKE 'plugins.package.%'`, "audit_log": `NEW.action = 'plugin.install'`}[table]
+		if _, err := f.db.Exec(`CREATE FUNCTION no_` + table + `() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'disk full'; END $$;
+			CREATE TRIGGER no_` + table + ` BEFORE INSERT ON ` + table + ` FOR EACH ROW WHEN (` + when + `) EXECUTE FUNCTION no_` + table + `()`); err != nil {
+			t.Fatal(err)
+		}
+		if err := install(); err == nil || want() != components.WantAbsent || rows() != 0 || !slices.Equal(f.sup.removed, []string{id}) {
+			t.Fatalf("%s refused: %v, want %s, %d rows, removed %v", table, err, want(), rows(), f.sup.removed)
+		}
+		set(components.WantEnabled)
+		if err := install(); err == nil || want() != components.WantEnabled || rows() != 0 {
+			t.Fatalf("%s refused over one that is on: %v, want %s, %d rows", table, err, want(), rows())
+		}
+		if _, err := f.db.Exec(`DROP TRIGGER no_` + table + ` ON ` + table); err != nil {
+			t.Fatal(err)
+		}
+	}
+	set(components.WantAbsent)
+	if err := install(); err != nil || want() != components.WantEnabled || rows() != 2 {
+		t.Fatalf("after the failures: %v, want %s, %d rows", err, want(), rows())
+	}
+}
+
+// A server's version is its packages' whatever the release's tag says.
+func TestAMaktabaPluginsVersionHasNoV(t *testing.T) {
+	f := newLC(t)
+	f.l.Version = "v0.3.83"
+	if in, err := f.l.PublishedInstalled(context.Background()); err != nil || in["tv.maktaba.thumbnails"] != "0.3.83" {
+		t.Fatalf("installed: %v %v", in["tv.maktaba.thumbnails"], err)
+	}
+}

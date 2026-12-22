@@ -8192,6 +8192,7 @@
   "plugins.install.file": "ملف الإضافة (.mkplugin)",
   "plugins.install.install": "تثبيت",
   "plugins.install.permissions_after": "تختار ما يُسمح لها به والمكتبات التي تراها في صفحتها بعد التثبيت. لا ترى أي مكتبة حتى تختارها.",
+  "plugins.install.not_on": "ثُبّتت لكنها لم تُشغَّل، وتبقى مهامّها منتظرة. {reason}",
   "plugins.install.title": "تثبيت إضافة من ملف",
   "plugins.install.type_name": "اكتب اسم الإضافة، {name}، للتأكيد",
   "plugins.install.unreviewed_note": "لا يراجع متجر الإضافات بعد: كل ملف غير مراجَع. ومع ذلك لا تستطيع الوصول إلى الإنترنت ولا رؤية ملفاتك.",

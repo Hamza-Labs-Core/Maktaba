@@ -57,7 +57,10 @@ The Plugins page shows Remove and Install for Maktaba plugins, and `source` beco
 - **Install from the store.** `POST /api/plugins/install {store: {id, version}, enable}` with a
   `tv.maktaba.*` id:
   1. the catalog's rules hold as for any plugin: a fresh list of withdrawn plugins, the version
-     in the signed catalog and not withdrawn, the package by its sha256 from the CDN;
+     in the signed catalog and not withdrawn, the package by its sha256 from the CDN. A list that
+     is missing or old is fetched then, and a version the catalog lacks is looked for once more,
+     so a first install needs no visit to Browse. The install also counts as using the store: it
+     wakes the idle `api:plugins_catalog` loop, which then fetches for 7 days;
   2. the supervisor unpacks it (`POST /plugins/install?publisher=maktaba`) and holds it to 54.45
      §3 (`Files.InstallMaktaba`). It keeps it at `<state>/plugins/<id>/<version>_<sha12>/`, one
      version for each plugin. Nothing is preloaded: it has no sandboxed component;
@@ -65,14 +68,20 @@ The Plugins page shows Remove and Install for Maktaba plugins, and `source` beco
      refusal to turn it on leaves it installed and is answered in `enable_error`;
   4. where it came from is kept in one `app_settings` row (`plugins.package.<id>`: version,
      digest, folder, review level, developer key, times). Grants in the request are not read,
-     since the plugin's rights are its manifest's.
+     since the plugin's rights are its manifest's. The row, the audit and the component's
+     change commit together (`svc.Request.With`): an install that fails leaves none of them,
+     and its files are deleted.
 
   A refused package changes nothing. Removing the plugin, or taking it back from the release,
   deletes the row and the folder.
 - **What the release carries.** `Lifecycle.Bundled` says whether this release carries a plugin.
   Every release carries them all today, so the bundled path is unchanged. 54.50 sets it for Core.
   For a plugin the release does not carry, `POST /api/plugins/{id}/install` installs from the
-  store at the server's version, and the page and Browse say it is downloaded.
+  store at the server's version, and the page and Browse say it is downloaded. Both ways answer
+  the page with `result` (`enabled`, `enable_error`, `enable_conflicts`), and the page says the
+  plugin is on only when it is: else that it is installed and off, and what is in its way.
+- **Versions.** A tagged release's server is `v0.7.0` and its packages are `0.7.0`. Every
+  comparison of the two goes through `components.CleanVersion`.
 - **Not in this story.** A package from a file is 54.49. The store's updates and the kill switch
   for an installed Maktaba plugin are 54.47: until then a withdrawn version is refused at its
   install, and one already installed keeps running. After a server update the plugin runs the new

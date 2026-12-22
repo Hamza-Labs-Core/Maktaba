@@ -93,10 +93,15 @@ func PluginAPIServed(v string) bool {
 	return err1 == nil && err2 == nil && a == PluginAPIMajor && b <= PluginAPIMinor
 }
 
+// CleanVersion is a version as packages, catalogs and manifests write it: no spaces and no
+// leading "v". A tagged release's server says v0.7.0 and its packages 0.7.0, so every
+// comparison of the two goes through here.
+func CleanVersion(v string) string { return strings.TrimPrefix(strings.TrimSpace(v), "v") }
+
 // VersionInRange reports whether version meets every clause of a manifest range
 // (">=0.6.0, <0.9.0"). A development build ("", "dev", or not x.y.z) meets every range.
 func VersionInRange(version, rng string) bool {
-	v, ok := semver(strings.TrimPrefix(strings.TrimSpace(version), "v"))
+	v, ok := semver(CleanVersion(version))
 	if !ok {
 		return true
 	}

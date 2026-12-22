@@ -498,11 +498,11 @@ func (l *Lifecycle) publishedView(fp *firstparty.FirstParty, d *pageData) View {
 	return v
 }
 
-// publishedVersion is a Maktaba plugin's version: the server's (README §15.6); a build with
-// no version keeps the manifest's.
+// publishedVersion is a Maktaba plugin's version: the server's (README §15.6), written as its
+// package and the store write it; a build with no version keeps the manifest's.
 func (l *Lifecycle) publishedVersion(fp *firstparty.FirstParty) string {
 	if l.Version != "" && l.Version != "unknown" {
-		return l.Version
+		return components.CleanVersion(l.Version)
 	}
 	return fp.Version
 }

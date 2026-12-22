@@ -248,7 +248,7 @@ func startPlugins(cfg config.Config, po *pluginsOptions, rec *supervisor.Reconci
 // maktabaTrust is what a store package of a Maktaba plugin is checked against here: this
 // server's version, its components' switches and the pipeline installed for python.
 func maktabaTrust(python string) *plugins.MaktabaTrust {
-	v := strings.TrimPrefix(strings.TrimSpace(version.Version), "v")
+	v := components.CleanVersion(version.Version)
 	return &plugins.MaktabaTrust{Version: v,
 		Switchable: func(id string) bool {
 			c, ok := components.Default().Get(id)

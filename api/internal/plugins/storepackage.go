@@ -85,8 +85,9 @@ func (l *Lifecycle) PublishedInstalled(ctx context.Context) (map[string]string, 
 
 // InstallPublished installs a Maktaba plugin from its store package. The package is checked
 // and placed first, so a refused one changes nothing; then its component's want goes from
-// absent to installed (a plugin that is here keeps its want), and to enabled when asked. A
-// refusal to turn it on leaves it installed, and is answered (EnableError).
+// absent to installed (a plugin that is here keeps its want) in one transaction with what is
+// kept of the package and the audit, so a failure leaves neither; then it is enabled when
+// asked. A refusal to turn it on leaves it installed, and is answered (EnableError).
 func (l *Lifecycle) InstallPublished(ctx context.Context, req InstallRequest, actor svc.Actor) (*InstallResult, error) {
 	if l.Sup == nil {
 		return nil, problem(http.StatusServiceUnavailable, CodeNoSupervisor, "this server runs under no supervisor")
@@ -95,12 +96,10 @@ func (l *Lifecycle) InstallPublished(ctx context.Context, req InstallRequest, ac
 	if err != nil {
 		return nil, err
 	}
-	ok := in.Already
+	kept := false
 	defer func() {
-		if !ok {
-			c := context.WithoutCancel(ctx)
-			_, _ = l.DB.ExecContext(c, `DELETE FROM app_settings WHERE key = $1`, StorePackageKey+in.PluginID)
-			l.removePackageFiles(c, in.PluginID)
+		if !kept {
+			l.dropFailed(context.WithoutCancel(ctx), in)
 		}
 	}()
 	if !IsPublished(in.PluginID) || (req.ExpectID != "" && in.PluginID != req.ExpectID) {
@@ -119,49 +118,68 @@ func (l *Lifecycle) InstallPublished(ctx context.Context, req InstallRequest, ac
 		return nil, err
 	}
 	res := &InstallResult{PluginID: in.PluginID, Version: in.Version}
+	r := svc.Request{With: func(ctx context.Context, tx *sql.Tx) error { return keepPackage(ctx, tx, in, cid, actor) }}
 	if cur.Want == components.WantAbsent {
-		if err := l.want(ctx, cid, components.WantInstalled, actor); err != nil {
-			return nil, err
-		}
+		r.Changes = []svc.Change{{ID: cid, Want: components.WantInstalled}}
 	} else {
 		res.Already = in.Already
 		res.Updated = !in.Already
 		res.Enabled = cur.Want == components.WantEnabled
 	}
-	ok = true
-	raw, err := json.Marshal(StorePackage{Version: in.Version, Digest: in.Digest, Path: in.Path, ReviewLevel: in.ReviewLevel,
-		DeveloperKeyID: in.DeveloperKeyID, ReviewedAt: in.ReviewedAt, InstalledAt: time.Now().UTC(), By: actor.By})
-	if err != nil {
+	if _, err := l.Components.Apply(ctx, r, actor); err != nil {
 		return nil, err
 	}
-	tx, err := l.DB.BeginTx(ctx, nil)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = tx.Rollback() }()
-	if _, err := tx.ExecContext(ctx, `INSERT INTO app_settings (key, value) VALUES ($1, $2)
-		ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`, StorePackageKey+in.PluginID, string(raw)); err != nil {
-		return nil, err
-	}
-	if err := audit(ctx, tx, "plugin.install", cid, actor, nil, map[string]any{"plugin": in.PluginID, "version": in.Version,
-		"digest": in.Digest, "review_level": in.ReviewLevel, "developer_key_id": in.DeveloperKeyID, "source": SourceStore}, nil); err != nil {
-		return nil, err
-	}
-	if err := tx.Commit(); err != nil {
-		return nil, err
-	}
+	kept = true
 	if req.Enable && !res.Enabled {
 		if err := l.want(ctx, cid, components.WantEnabled, actor); err != nil {
-			res.EnableError = err.Error()
-			var ref *svc.Refusal
-			if errors.As(err, &ref) {
-				res.EnableError = ref.Code
-			}
+			res.notEnabled(err)
 		} else {
 			res.Enabled = true
 		}
 	}
 	return res, nil
+}
+
+// keepPackage writes which package a Maktaba plugin came in, and the install's audit row.
+func keepPackage(ctx context.Context, tx *sql.Tx, in *Installed, cid string, actor svc.Actor) error {
+	raw, err := json.Marshal(StorePackage{Version: in.Version, Digest: in.Digest, Path: in.Path, ReviewLevel: in.ReviewLevel,
+		DeveloperKeyID: in.DeveloperKeyID, ReviewedAt: in.ReviewedAt, InstalledAt: time.Now().UTC(), By: actor.By})
+	if err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO app_settings (key, value) VALUES ($1, $2)
+		ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`, StorePackageKey+in.PluginID, string(raw)); err != nil {
+		return err
+	}
+	return audit(ctx, tx, "plugin.install", cid, actor, nil, map[string]any{"plugin": in.PluginID, "version": in.Version,
+		"digest": in.Digest, "review_level": in.ReviewLevel, "developer_key_id": in.DeveloperKeyID, "source": SourceStore}, nil)
+}
+
+// dropFailed takes back the files of an install that failed. A package this one replaced is
+// gone with them, so its row goes too; one that was here already and is recorded stays.
+func (l *Lifecycle) dropFailed(ctx context.Context, in *Installed) {
+	key := StorePackageKey + in.PluginID
+	if in.Already {
+		var one int
+		if err := l.DB.QueryRowContext(ctx, `SELECT 1 FROM app_settings WHERE key = $1`, key).Scan(&one); !errors.Is(err, sql.ErrNoRows) {
+			return
+		}
+	} else if _, err := l.DB.ExecContext(ctx, `DELETE FROM app_settings WHERE key = $1`, key); err != nil {
+		l.logger().WarnContext(ctx, "plugins: the package of a failed install is still recorded", "event", "plugin_package_left", "plugin", in.PluginID, "err", err)
+	}
+	l.removePackageFiles(ctx, in.PluginID)
+}
+
+// notEnabled is why "Install and turn on" left the plugin off: the refusal's code, and for a
+// conflict what is in the way.
+func (r *InstallResult) notEnabled(err error) {
+	r.EnableError = err.Error()
+	if ref, ok := svc.AsRefusal(err); ok {
+		r.EnableError = ref.Code
+		for _, id := range ref.Conflicts {
+			r.EnableConflicts = append(r.EnableConflicts, NameComponent(id, ""))
+		}
+	}
 }
 
 func (l *Lifecycle) want(ctx context.Context, cid, want string, actor svc.Actor) error {

@@ -2,8 +2,8 @@ package updates
 
 import (
 	"regexp"
-	"strings"
 
+	"github.com/Hamza-Labs-Core/Maktaba/shared/components"
 	"github.com/Hamza-Labs-Core/Maktaba/shared/go/releaseverify"
 )
 
@@ -12,9 +12,7 @@ import (
 var versionRe = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?$`)
 
 // NormalizeVersion strips a leading "v" and spaces.
-func NormalizeVersion(v string) string {
-	return strings.TrimPrefix(strings.TrimSpace(v), "v")
-}
+func NormalizeVersion(v string) string { return components.CleanVersion(v) }
 
 // ValidVersion reports whether v ("1.5.0", "v1.5.0-rc.1") is a release version.
 func ValidVersion(v string) bool { return versionRe.MatchString(NormalizeVersion(v)) }

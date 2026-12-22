@@ -310,16 +310,21 @@ export interface InstallForm {
   confirmName: string;
 }
 
+/** What an install did: whether the plugin is on now, and when it was asked to be and is
+ * not, why (a refusal's code) and what is in its way. */
+export interface InstallOutcome {
+  plugin_id: string;
+  version: string;
+  already_installed: boolean;
+  updated: boolean;
+  kept_off?: string;
+  enabled: boolean;
+  enable_error?: string;
+  enable_conflicts?: { component: string; title_key: string; plugin?: string }[];
+}
+
 export interface InstallResult {
-  result: {
-    plugin_id: string;
-    version: string;
-    already_installed: boolean;
-    updated: boolean;
-    kept_off?: string;
-    enabled: boolean;
-    enable_error?: string;
-  };
+  result: InstallOutcome;
   plugin: PluginDetail;
 }
 
@@ -477,9 +482,11 @@ export const pluginsApi = {
       data_page?: string;
     }>(`/api/plugins/${enc(id)}`),
   /** a Maktaba plugin installed: from this release when it carries the plugin, else from the
-   * store (stories 54.46 §2, 54.45) */
+   * store (stories 54.46 §2, 54.45); result says whether it is on */
   installMaktaba: (id: string, enable: boolean) =>
-    api.post<PluginDetail>(`/api/plugins/${enc(id)}/install`, { enable }),
+    api.post<PluginDetail & { result: InstallOutcome }>(`/api/plugins/${enc(id)}/install`, {
+      enable,
+    }),
   writes: (id: string, before?: number) =>
     api.get<{ writes: PluginWrite[] }>(
       `/api/plugins/${enc(id)}/writes${before ? `?before=${before}` : ""}`
