@@ -1,9 +1,9 @@
 # The plugin store's isolated runner, the CI fallback (Epic 54, story 54.16 §1): C7's ClamAV
 # scan, C8 the sandbox run and C10 the reproducible build of one submission. The store starts
 # it (workflow_dispatch, with a token that can only start workflows of this repository) with
-# the submission id and three single-use URLs. The plugin's code runs in a job with no secret,
-# no token in the checkout and its egress cut; a separate job that never runs plugin code
-# posts the report back.
+# the submission id and three single-use URLs. The plugin's code runs with no secret, no
+# network and none of the job's own files (store/check-runner/isolate.sh); a separate job that
+# never runs plugin code posts the report back, a failure of the first job included.
 
 name: Store check runner
 
@@ -21,104 +21,58 @@ concurrency:
   group: store-check-${{ inputs.submission }}
   cancel-in-progress: false
 
+# The store gives a submission 45 minutes (web/checks.ts, CHECKS_TIMEOUT_MIN) before it tells
+# the developer the checks did not finish: the two jobs' limits together stay under it.
 jobs:
-  fetch:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - name: Download the package and the source archive (each URL works once)
-        env:
-          PACKAGE_URL: ${{ inputs.package_url }}
-          SOURCE_URL: ${{ inputs.source_url }}
-        run: |
-          mkdir in
-          curl --fail --silent --show-error --max-filesize 52428800 -o in/package.mkplugin "$PACKAGE_URL"
-          curl --fail --silent --show-error --max-filesize 209715200 -o in/source.archive "$SOURCE_URL"
-      - uses: actions/upload-artifact@v7.0.1
-        with:
-          name: inputs
-          path: in
-          retention-days: 1
-
   run:
-    needs: [fetch]
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 32
     permissions:
       contents: read
     steps:
       - uses: actions/checkout@v6.0.2
         with:
           persist-credentials: false
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: wasm32-wasip2
-      - name: Tools (before the network is cut)
+      # Each URL works once. They come from the event's file, not from an expression, so that
+      # no step's header prints one before it is masked; the files stay on this machine (this
+      # repository is public, and so are its runs' artifacts: the source is for reviewers only)
+      - name: Download the package and the source archive
+        run: |
+          package_url="$(jq -r .inputs.package_url "$GITHUB_EVENT_PATH")"
+          source_url="$(jq -r .inputs.source_url "$GITHUB_EVENT_PATH")"
+          echo "::add-mask::$package_url"
+          echo "::add-mask::$source_url"
+          mkdir "$RUNNER_TEMP/in"
+          curl --fail --silent --show-error --max-filesize 52428800 -o "$RUNNER_TEMP/in/package.mkplugin" "$package_url"
+          curl --fail --silent --show-error --max-filesize 209715200 -o "$RUNNER_TEMP/in/source.archive" "$source_url"
+      # the pinned Rust release C10 rebuilds with (one place: rust-version.sh), run.sh and the
+      # user the checks run as, in /opt/store-check
+      - name: The checks' toolchain, scripts and user
+        run: store/check-runner/setup.sh
+      - name: Tools
         run: |
           sudo apt-get update -q && sudo apt-get install -y -q clamav zstd
           sudo systemctl stop clamav-freshclam || true
           sudo freshclam --quiet || true
-          (cd plugind && cargo build --locked --release -p mkp)
+          (cd plugind && PATH="/opt/store-check/rust/bin:$PATH" cargo build --locked --release -p mkp)
           sudo install plugind/target/release/mkp /usr/local/bin/mkp
-      - name: Download inputs
-        id: artifact-inputs
-        continue-on-error: true
-        uses: actions/download-artifact@v8.0.1
-        with:
-          name: inputs
-          path: in
-      - name: Wait 15s to retry the download of inputs
-        if: steps.artifact-inputs.outcome == 'failure'
-        shell: bash
-        run: sleep 15
-      - name: Download inputs (attempt 2)
-        id: artifact-inputs-2
-        if: steps.artifact-inputs.outcome == 'failure'
-        continue-on-error: true
-        uses: actions/download-artifact@v8.0.1
-        with:
-          name: inputs
-          path: in
-      - name: Wait 45s to retry the download of inputs
-        if: steps.artifact-inputs-2.outcome == 'failure'
-        shell: bash
-        run: sleep 45
-      - name: Download inputs (attempt 3)
-        id: artifact-inputs-3
-        if: steps.artifact-inputs-2.outcome == 'failure'
-        continue-on-error: true
-        uses: actions/download-artifact@v8.0.1
-        with:
-          name: inputs
-          path: in
-      - name: Check inputs downloaded
-        id: artifact-inputs-check
-        if: steps.artifact-inputs-3.outcome == 'failure'
-        shell: bash
-        env:
-          ARTIFACT: inputs
+          mv "$RUNNER_TEMP/in/package.mkplugin" "$RUNNER_TEMP/in/source.archive" /opt/store-check/in/
+      # The plugin's code runs from here, its build scripts included: with no network, as a user
+      # with no sudo and no docker, and without this job's files (isolate.sh). The machine's own
+      # network stays, for the upload below
+      - name: Run the checks, isolated
         run: |
-          echo "::error::the artifact $ARTIFACT never downloaded after 3 attempts (the artifacts API unreachable, or no job uploaded it)"
-          exit 1
-      # from here on nothing leaves the machine: only loopback (as plugins-sandbox does, README §5.4)
-      - name: Cut egress
-        run: |
-          for t in iptables ip6tables; do
-            sudo "$t" -A OUTPUT -o lo -j ACCEPT
-            sudo "$t" -P OUTPUT DROP
-          done
-          if curl --silent --max-time 5 https://example.com >/dev/null; then echo "::error::egress is still open"; exit 1; fi
-      - name: Run the checks
-        run: env -i PATH="$PATH" HOME="$RUNNER_TEMP/home" store/check-runner/run.sh in/package.mkplugin in/source.archive report.json
+          sudo store/check-runner/isolate.sh run.sh /opt/store-check/in/package.mkplugin /opt/store-check/in/source.archive /opt/store-check/out/report.json
       - uses: actions/upload-artifact@v7.0.1
         with:
           name: report
-          path: report.json
+          path: /opt/store-check/out/report.json
           retention-days: 1
 
   post:
-    needs: [fetch, run]
-    if: always() && needs.fetch.result == 'success'
+    needs: [run]
+    # whatever stopped the run (a download that failed too), the store hears of it
+    if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -161,10 +115,11 @@ jobs:
           echo "::warning::the artifact $ARTIFACT never downloaded after 3 attempts; the report says the runner failed"
       - name: Post the report (the URL works once)
         env:
-          REPORT_URL: ${{ inputs.report_url }}
           RUN_RESULT: ${{ needs.run.result }}
         run: |
+          report_url="$(jq -r .inputs.report_url "$GITHUB_EVENT_PATH")"
+          echo "::add-mask::$report_url"
           if [ "$RUN_RESULT" != success ] || [ ! -s report.json ]; then
             echo '{"c7":{"result":"skip","detail":"the runner failed"},"c8":{"result":"block","code":"runner_failed","detail":"the isolated runner did not finish"},"c10":{"result":"skip"}}' >report.json
           fi
-          curl --fail --silent --show-error -X POST -H 'Content-Type: application/json' --data-binary @report.json "$REPORT_URL"
+          curl --fail --silent --show-error -X POST -H 'Content-Type: application/json' --data-binary @report.json "$report_url"

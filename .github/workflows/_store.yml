@@ -95,7 +95,7 @@ jobs:
       # 54.16: the isolated runner's scripts (they run in store-check-runner.yml and the image)
       - name: The runner's scripts
         run: |
-          shellcheck store/check-runner/run.sh
+          shellcheck store/check-runner/*.sh
           python3 -m py_compile store/check-runner/*.py
 
       # 54.15 T14, also as a plain grep so a file the test skips is caught too

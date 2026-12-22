@@ -4,13 +4,27 @@ A Maktaba plugin made with `mkp new rust` (Epic 54). It runs in maktaba-plugind'
 no network, no files, only the plugin API calls its manifest asks for and the admin grants.
 
 ```sh
-rustup target add wasm32-wasip2
-cargo build --release --target wasm32-wasip2
-cp target/wasm32-wasip2/release/{{crate}}.wasm package/plugin.wasm
-mkp check package                              # the home's validation and import audit
-mkp test package --stage hello                 # run it in the harness
+mkp build .                                    # package/plugin.wasm, then the home's checks
+mkp test package --stage hello --fixtures fixtures/library.json   # run it in the harness
 mkp pack package {{id}}.mkplugin               # the file to install (Settings, Plugins)
 ```
 
-`mkp test --fixtures api.json` answers the plugin API from a file:
-`{"library/video": {"id": "v1", "title": "A film"}}` (each key is `interface/function`).
+`mkp test --fixtures` answers the plugin API from a file:
+`{"library/video": {"id": "v1", "title": "A film"}}` (each key is `interface/function`). The
+store runs your plugin on every `fixtures/*.json`.
+
+`rust-toolchain.toml` pins the Rust release the store rebuilds plugins with, and
+`.cargo/config.toml` lets a `no_std` plugin compare strings. Keep both, and commit `Cargo.lock`.
+
+## Sending it to the plugin store
+
+```sh
+mkp build .
+mkp pack package {{id}}.mkplugin --key <your key id>
+mkp source . {{id}}-source.tar.zst             # with every dependency (vendor/) inside
+```
+
+Then submit both files in the developer console, plugins.maktaba.tv/developers. The store
+rebuilds the source archive with no network and compares it with your `plugin.wasm`; the same
+bytes give your listing the "reproducible" mark. `mkp source` needs the network once, to fetch
+the dependencies.

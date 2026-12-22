@@ -14,10 +14,10 @@ import { buyPage, purchaseIntent } from "./buy";
 import { listPurchases, movePurchaseRoute } from "./purchases";
 import { paymentsWebhook } from "./payments";
 import { paidDownloadURL, paidPackage } from "./paid";
-import { Refusal, json, problem, refuse } from "./http";
+import { Refusal, consoleCSP, json, problem, refuse } from "./http";
 import { type Mail, deliver } from "./mail";
 import { resignPage } from "./publish";
-import { runChecks, runnerRoute } from "./checks";
+import { expireChecks, runChecks, runnerRoute } from "./checks";
 import * as review from "./review";
 import * as ratings from "./ratings";
 import { listPage, pluginPage } from "./listing";
@@ -163,9 +163,25 @@ async function adminPage(req: Request, env: Env): Promise<Response> {
   };
   if (!staffOK) return Response.redirect(`${env.STORE_ORIGIN}/signin?next=/admin`, 302);
   if (!env.ASSETS) return new Response("not built", { status: 503, headers });
-  const page = await env.ASSETS.fetch(new Request(new URL("/admin.html", req.url), req));
+  // admin.html by the name the assets serve it under: "/admin.html" itself answers a redirect
+  // to "/admin", which comes back here, and the review page never opens
+  const page = await env.ASSETS.fetch(new Request(new URL("/admin", req.url), req));
   const out = new Response(page.body, page);
   for (const [k, v] of Object.entries(headers)) out.headers.set(k, v);
+  return out;
+}
+
+/**
+ * A page of the console (every path the listing and admin pages do not take): the static
+ * bundle's index.html, with consoleCSP. Every page and not the submit page alone, since the
+ * console moves between its pages without loading one, and a document keeps the policy it was
+ * loaded with. The bundle's files (/assets, /brand) never come here (wrangler.jsonc,
+ * run_worker_first).
+ */
+async function consolePage(req: Request, env: Env): Promise<Response> {
+  const page = await env.ASSETS!.fetch(req);
+  const out = new Response(page.body, page);
+  out.headers.set("Content-Security-Policy", consoleCSP(env));
   return out;
 }
 
@@ -207,7 +223,7 @@ export default {
         return m[2] ? pluginPage(env, lang, m[2]) : listPage(env, lang);
       }
     }
-    if (env.ASSETS) return env.ASSETS.fetch(req);
+    if (env.ASSETS) return consolePage(req, env);
     return json({ error: "not_found" }, 404);
   },
 
@@ -232,6 +248,9 @@ export default {
 
   async scheduled(controller: ScheduledController, env: Env): Promise<void> {
     switch (controller.cron) {
+      case "*/10 * * * *":
+        await expireChecks(env);
+        break;
       case "0 */6 * * *":
         await admin.finishMfaResets(env);
         await admin.flushCatalogAuditOutbox(env);

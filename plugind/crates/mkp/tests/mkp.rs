@@ -22,6 +22,10 @@ fn new_check_test_and_pack() {
     let out = mkp(&["new", "rust", "dev.example.greeter", proj.to_str().unwrap()]);
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
     assert!(proj.join("src/lib.rs").exists() && proj.join("wit/maktaba-plugin.wit").exists());
+    // the store's rebuild (54.16 C10) needs the lock and the pinned release; the store's checks
+    // (C3) an upper bound
+    assert!(proj.join("Cargo.lock").exists() && proj.join("rust-toolchain.toml").exists());
+    assert!(std::fs::read_to_string(proj.join("package/manifest.toml")).unwrap().contains("maktaba = \">=0.3.84, <"));
     let pkg = proj.join("package");
     std::fs::write(pkg.join("plugin.wasm"), hello()).unwrap();
 

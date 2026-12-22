@@ -48,6 +48,17 @@ interface Manifest {
 }
 
 /**
+ * The string key of a listing's description: beside the summary's, `plugin.summary` →
+ * `plugin.description`. The manifest's `strings` names only `name` and `summary` (54.01, and
+ * homes already installed refuse a manifest with any other key), so the description is a key of
+ * the package's i18n files alone; a package without it has a listing with none. C6 holds it to
+ * both languages, as every string.
+ */
+export function descriptionKey(summary?: string): string | undefined {
+  return summary && /(^|[._-])summary$/.test(summary) ? summary.replace(/summary$/, "description") : undefined;
+}
+
+/**
  * Countersigns a package (54.14 §2): the developer's signature is checked again with the key
  * registered for the account, store.sig is made with the review level, the package is
  * re-packed with it, checked as a home will, and put on the CDN by its sha256 (never
@@ -125,8 +136,9 @@ async function countersignPackage(
   // the listing's words come from the package's own strings (54.16 C6 made sure both
   // languages have them); machine-translated Arabic is what the notes say (54.16 §4)
   const strings = (i as unknown as { strings: Record<string, Record<string, string>> }).strings ?? {};
-  const strKeys = (m as unknown as { strings?: { name?: string; summary?: string; description?: string } }).strings ?? {};
+  const strKeys = (m as unknown as { strings?: { name?: string; summary?: string } }).strings ?? {};
   const pick = (k?: string) => (k ? { en: String(strings.en?.[k] ?? ""), ar: String(strings.ar?.[k] ?? "") } : { en: "", ar: "" });
+  const description = pick(descriptionKey(strKeys.summary));
   const notes = await env.DB_CATALOG.prepare("SELECT notes_en, notes_ar FROM versions WHERE plugin = ? AND version = ?")
     .bind(m.id, m.version)
     .first<{ notes_en: string; notes_ar: string }>();
@@ -165,7 +177,7 @@ async function countersignPackage(
       ).bind(
         JSON.stringify(pick(strKeys.name)),
         JSON.stringify(pick(strKeys.summary)),
-        JSON.stringify(pick(strKeys.description)),
+        JSON.stringify(description),
         JSON.stringify(machine),
         m.id,
         account,
@@ -213,7 +225,7 @@ async function countersignPackage(
     env.DB_CATALOG.prepare("UPDATE plugins SET names = ?, summaries = ?, descriptions = ?, machine_translated = ? WHERE id = ?").bind(
       JSON.stringify(pick(strKeys.name)),
       JSON.stringify(pick(strKeys.summary)),
-      JSON.stringify(pick(strKeys.description)),
+      JSON.stringify(description),
       JSON.stringify(machine),
       m.id,
     ),

@@ -468,7 +468,7 @@ export async function uploaded(ctx: Ctx, sid: string): Promise<Response> {
   if (pkg!.size !== s!.package_size || src!.size > SOURCE_MAX) refuse(400, "upload_size");
   if ((await digest(pkg!)) !== s!.package_sha256) refuse(400, "upload_digest");
   await ctx.env.DB_CATALOG.batch([
-    ctx.env.DB_CATALOG.prepare("UPDATE submissions SET status = 'checking' WHERE id = ?").bind(sid),
+    ctx.env.DB_CATALOG.prepare("UPDATE submissions SET status = 'checking', checking_at = ? WHERE id = ?").bind(iso(now()), sid),
     ctx.env.DB_CATALOG.prepare("UPDATE versions SET status = 'checking' WHERE plugin = ? AND version = ?").bind(s!.plugin, s!.version),
   ]);
   await ctx.env.Q_CHECKS.send({ submission: sid });
@@ -480,7 +480,7 @@ export async function uploaded(ctx: Ctx, sid: string): Promise<Response> {
 export async function getSubmission(ctx: Ctx, sid: string): Promise<Response> {
   const a = verified(ctx);
   const s = await ctx.env.DB_CATALOG.prepare(
-    "SELECT id, plugin, version, uploaded_by, status, flags, decision, reasons, notes, report_key, created, checked_at, decided_at FROM submissions WHERE id = ?",
+    "SELECT id, plugin, version, uploaded_by, status, flags, decision, reasons, notes, question, report_key, created, checked_at, decided_at FROM submissions WHERE id = ?",
   )
     .bind(sid)
     .first<Record<string, unknown> & { uploaded_by: string; report_key: string }>();

@@ -80,7 +80,7 @@ the store is built; the design keeps headroom on each.
 | D1 writes | one writer per database; simple writes in the low thousands per second | the heaviest write path is the daily `seen` report (§5.4): 50,000 homes is under 1 write a second on average, spread with jitter; catalog regeneration is one serialised job (`CatalogWriter`) |
 | D1 queries per Worker invocation | 1,000 | batch statements; regeneration runs in a Queue consumer in pages |
 | D1 row / value size | 2 MB | manifests and check reports over 256 KB go to R2 with the key in D1 |
-| Worker request body | 100 MB | uploads never pass through a Worker: `mkp submit` gets **presigned R2 multipart upload URLs** (50 MB package, 200 MB source archive) and the Worker only records the result |
+| Worker request body | 100 MB | uploads never pass through a Worker: the console's submit page gets **presigned R2 upload URLs**, one `PUT` per file (50 MB package, 200 MB source archive) and the Worker only records the result |
 | Worker CPU per request | 30 s default, up to 5 min on Paid | passkey (WebAuthn ES256 / EdDSA through WebCrypto) and TOTP (HMAC-SHA1) checks take well under 5 ms; Ed25519 signing of a catalog is milliseconds; password hashing is the one heavy step (Argon2id in Wasm, about 50–150 ms, `cpu_ms` limit 1 s on the sign-in route) |
 | WebCrypto PBKDF2 | capped at 100,000 iterations in Workers | not used for passwords; Argon2id (m = 19 MiB, t = 2, p = 1, the OWASP minimum) |
 | Worker memory | 128 MB | Argon2id at 19 MiB fits; package inspection streams from R2 |

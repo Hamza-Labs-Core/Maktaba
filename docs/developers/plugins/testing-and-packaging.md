@@ -43,7 +43,7 @@ One CLI for every language:
 | `mkp keys new`, `list`, `export-public` | your Ed25519 signing key |
 | `mkp pack <folder> <out.mkplugin> --key <id>` | writes `files.json`, signs it with your key and makes the `.mkplugin` (without `--key`: unsigned) |
 | `mkp run <folder> --home <http://home:port> --user <admin>` | installs the folder on a home in developer mode (Development, turned on) over the admin API; run it again after a change to update it. The password comes from `MKP_HOME_PASSWORD` or the terminal; it speaks HTTP to the home's address on your network (over HTTPS, use developer mode on the home) |
-| `mkp submit` | uploads to the store (Phase 2) |
+| `mkp source <project> <out.tar.zst>` | the source archive the store asks for: a Rust project with its dependencies in `vendor/`, so it builds with no network |
 
 The SDK version matches the plugin API it targets: `mkp 1.2.x` builds for
 `maktaba:plugin@1.2`.
@@ -104,18 +104,19 @@ in the same process.
   `fixtures/media/` (small sample files) and `fixtures/transcripts/`.
 - It enforces capabilities, scope and quotas with the same rule tables as the real API, so a
   plugin that passes locally is not surprised at home.
-- It records every call to `trace.json` along with your outputs. `mkp test --golden` compares
-  them with stored goldens.
-- It uses your manifest's limits. `--limits strict` uses the store's review limits; run with
-  it before you submit.
+- It prints one JSON object: how the run ended, your outputs, the peak memory and every call
+  you made.
+- It uses your manifest's limits, as the store's checks do. The store also refuses a plugin
+  whose peak memory is over 80 % of the `memory_mb` you declare, so compare the two before you
+  submit.
 - Your time limit counts only your plugin's work, as at home: compiling the component (the
   first run of a new build, which for a Python plugin can take several seconds) and waiting
   for a free slot come first and are reported apart (`compile_ms`, `wait_ms`). Compiled
   components are kept between runs in your cache folder (`MKP_CACHE_DIR` to choose another),
   named by the component, the Wasmtime version and its settings.
 
-The store's automated checks run your fixtures through the same harness, so keep them
-representative.
+The store's automated checks run every stage on each `fixtures/*.json` of your source archive
+through the same harness, so keep them representative.
 
 ## Samples
 
@@ -133,6 +134,13 @@ representative.
    every file), signs it with your developer key into `signatures/developer.sig`, and makes a
    `tar` + zstd `.mkplugin`.
 3. Check the size: at most 50 MB. The Python hello-world template targets 25 MB or less.
+4. To publish it, `mkp source <project> <out.tar.zst>` makes the source archive, and you submit
+   both files in the developer console ([Publishing](publishing.md#submitting)).
+
+A Rust project from `mkp new rust` has what a reproducible build needs: `Cargo.lock`,
+`rust-toolchain.toml` with the Rust version the store rebuilds with, and `.cargo/config.toml`,
+which links the few C functions (`memcmp`) a `no_std` plugin uses to compare strings. Keep all
+three. See [The rebuild from source](publishing.md#the-rebuild-from-source).
 
 ## Installing from a file
 

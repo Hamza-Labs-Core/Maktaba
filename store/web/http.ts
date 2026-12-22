@@ -1,4 +1,4 @@
-// Answers, refusals and request reading for the store API.
+// Answers, refusals and request reading for the store API, and the console pages' policy.
 
 export class Refusal extends Error {
   constructor(
@@ -77,4 +77,14 @@ export function cookie(req: Request, name: string): string | undefined {
     if (k === name) return rest.join("=");
   }
   return undefined;
+}
+
+/**
+ * The console's Content-Security-Policy: `_headers`' own (console/public/_headers, a test holds
+ * the two together), and the one other origin the page may send to: the R2 endpoint the
+ * presigned uploads go to (developers.ts, uploadURL), known only here by R2_ACCOUNT_ID.
+ */
+export function consoleCSP(env: { UPLOADS: string; R2_ACCOUNT_ID?: string }): string {
+  const r2 = env.UPLOADS === "presigned" && /^[0-9a-f]{32}$/.test(env.R2_ACCOUNT_ID ?? "") ? ` https://${env.R2_ACCOUNT_ID}.r2.cloudflarestorage.com` : "";
+  return `default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' https://plugins-cdn.maktaba.tv data:; connect-src 'self'${r2}; frame-ancestors 'none'; base-uri 'none'; form-action 'self'`;
 }
