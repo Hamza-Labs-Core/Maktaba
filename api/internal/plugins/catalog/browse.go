@@ -66,6 +66,11 @@ type Entry struct {
 	Installed  string `json:"installed,omitempty"`
 	Update     string `json:"update,omitempty"`
 	AutoUpdate bool   `json:"auto_update"`
+	// Maktaba: Maktaba publishes it (one of this server's own plugins). It is updated with
+	// Maktaba, so it never has an Update. Bundled: this release carries it, so it is taken
+	// back from the release and nothing is downloaded (POST /api/plugins/{id}/install).
+	Maktaba bool `json:"maktaba"`
+	Bundled bool `json:"bundled,omitempty"`
 	// Withdrawn: a revocation names it (warn or disable).
 	Withdrawn *Revocation `json:"withdrawn,omitempty"`
 }
@@ -111,6 +116,12 @@ func (s *Service) Browse(ctx context.Context, server string, p Platform, all boo
 		}{v, auto}
 	}
 	rows.Close()
+	ours := map[string]string{}
+	if s.Published != nil {
+		if ours, err = s.Published.PublishedInstalled(ctx); err != nil {
+			return nil, err
+		}
+	}
 	view := &View{Trust: s.Trust(ctx), Plugins: []Entry{}}
 	c := s.Catalog()
 	view.Opening = c == nil || len(c.Plugins) == 0
@@ -122,7 +133,10 @@ func (s *Service) Browse(ctx context.Context, server string, p Platform, all boo
 		if e.Newest == nil && !all {
 			continue
 		}
-		if in, ok := installed[cp.ID]; ok {
+		if plugins.IsPublished(cp.ID) {
+			e.Maktaba, e.Installed = true, ours[cp.ID]
+			e.Bundled = s.Published != nil && s.Published.IsBundled(cp.ID)
+		} else if in, ok := installed[cp.ID]; ok {
 			e.Installed, e.AutoUpdate = in.version, in.auto
 			if e.Newest != nil && cmpVersion(e.Newest.Version, in.version) > 0 {
 				e.Update = e.Newest.Version
@@ -136,8 +150,16 @@ func (s *Service) Browse(ctx context.Context, server string, p Platform, all boo
 	return view, nil
 }
 
-// Installer is what installs a package (plugins.Lifecycle).
+// Published is what Browse asks of this home's own plugins (plugins.Lifecycle).
+type Published interface {
+	PublishedInstalled(ctx context.Context) (map[string]string, error)
+	IsBundled(id string) bool
+}
+
+// Installer is what installs a package (plugins.Lifecycle): a Maktaba plugin's store package
+// by its own rule (story 54.45 §3), any other plugin's as a file's.
 type Installer interface {
+	InstallPublished(ctx context.Context, req plugins.InstallRequest, actor svc.Actor) (*plugins.InstallResult, error)
 	Install(ctx context.Context, req plugins.InstallRequest, actor svc.Actor) (*plugins.InstallResult, error)
 }
 
@@ -217,6 +239,14 @@ func (s *Service) InstallFromStore(ctx context.Context, l Installer, id, version
 		return nil, &Problem{Status: http.StatusBadGateway, Code: "package_digest_mismatch", Msg: "the downloaded file does not match the catalog"}
 	}
 	req := plugins.InstallRequest{Package: bytes.NewReader(body)}
+	if plugins.IsPublished(id) {
+		// its rights are its manifest's: there is nothing to grant
+		req.ExpectID = id
+		if grants != nil {
+			req.Enable = grants.Enable
+		}
+		return l.InstallPublished(ctx, req, actor)
+	}
 	if grants != nil {
 		req.Grants, req.Libraries, req.AllLibraries, req.GrantsSet, req.Enable, req.ExpectID = grants.Grants, grants.Libraries, grants.AllLibraries, grants.GrantsSet, grants.Enable, grants.ExpectID
 	}

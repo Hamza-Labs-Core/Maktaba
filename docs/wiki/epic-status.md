@@ -99,7 +99,7 @@
 - **43.6 Measured on the home Mac** — PR #319 explicitly excludes the 13.9M-row p50/p95, disk and recall measurement; no later merged measurement was found.
 - **49.13 Remove the stopgap** — the Epic 49 document path does not exist, so its removal is not started either.
 - **50.36 Close the open links** — broadcasting became invite-only (2026-11-24); the `open` access mode, its Turnstile and app-attestation sessions, and the watch pages that render without a pass are still in the code.
-- **54.47–54.51, Epic 54 Phase 5:** plugin updates, preinstalled plugins and migration, offline homes, release variants and variant updates. Each spec says "Not built". (54.45 and 54.46 are partial, below.)
+- **54.47–54.51, Epic 54 Phase 5:** plugin updates, preinstalled plugins and migration, offline homes, release variants and variant updates. Each spec says "Not built". (54.46 is partial, below.)
 
 ### Partial
 
@@ -139,8 +139,7 @@
 | 52.13 Native review | The Apple UI tests and Android Compose/Robolectric screen tests. |
 | 54.31 Wave 4 classify/enrich | `enrich` still runs in-process; the six classify stages moved. |
 | 54.36 Wave 9 core and removal | Removing the in-process path and its switch, which waits on the preconditions the spec names. |
-| 54.45 Maktaba store packages | A store or file package installed and run with parity, which waits for an install path (54.46/54.49) and Maktaba's key (#1450). |
-| 54.46 Maktaba plugin lifecycle | Installing a Maktaba plugin from a store package or a file (§2), which comes with 54.49's offline files and Maktaba's key (#1452). |
+| 54.46 Maktaba plugin lifecycle | Installing a Maktaba plugin from a file (§2), which comes with 54.49's offline files (#1452). |
 | 57.03 Server filter | A restricted account's Home is over the 60 ms p95 target. |
 | 57.04 Device signal | Apple's age-range entitlement, so no age range is sent yet; the real-device check. |
 | 57.07 Family settings | The notification opt-in control and the iPad split view. |
@@ -1243,8 +1242,8 @@ The wiki table omits 54.43–54.52; this audit includes all 52 spec files. Open 
 | 54.42 Joined machines | Done | #767; cluster plugin distribution/runner tests |
 | 54.43 Fallback counts | Done | #1080; `shared/db/migrations/0218_stage_fallbacks.sql`; `api/internal/handlers/queues/fallbacks_pg_test.go`; `web/src/components/queue/FallbackCounts.test.tsx` |
 | 54.44 One Plugins page | Done | #1243; `api/internal/plugins/published.go`, `published_pg_test.go`; `api/internal/handlers/plugins/published_pg_test.go`; `web/src/pages/Settings/PluginPage.tsx` and tests |
-| 54.45 Maktaba store packages | **partial** | #1450; `shared/plugins/fppackage.CheckStore` (store countersigned, Maktaba's pinned key in `shared/plugins/maktaba-keys.json`, statements exactly the server's, as decided), `build.py --developer-key`, core not packaged; store: the Maktaba publisher (`POST /v1/admin/maktaba-publisher`), `prefixCovers`, trusted manifests and native-package checks. **Missing:** a store or file package installed and run with parity, which waits for an install path (54.46/54.49) and Maktaba's key. |
-| 54.46 Maktaba plugin lifecycle | **partial** | #1452; `DELETE /api/plugins/{id}` (want absent, `component_required_by`, jobs parked, `plugin_data_kept`), `POST /api/plugins/{id}/install` from the release; the Plugins page's Remove and Install; rehearsal 15 keeps a removed plugin removed across a rollback and an update. **Missing:** installing a Maktaba plugin from a store package or a file (§2), which comes with 54.49's offline files and Maktaba's key. |
+| 54.45 Maktaba store packages | Done | #1450; `shared/plugins/fppackage.CheckStore` (store countersigned, Maktaba's pinned key in `shared/plugins/maktaba-keys.json`, statements exactly the server's, as decided), `build.py --developer-key`, core not packaged; store: the Maktaba publisher (`POST /v1/admin/maktaba-publisher`), `prefixCovers`, trusted manifests and native-package checks. A home installs one from the store (54.46), its code compared with the pipeline installed there (`plugins.PipelineRecord`); Maktaba's key id is pinned; releases submit their packages by signed request (`store/web/releases.ts`). |
+| 54.46 Maktaba plugin lifecycle | **partial** | #1452; `DELETE /api/plugins/{id}` (want absent, `component_required_by`, jobs parked, `plugin_data_kept`), `POST /api/plugins/{id}/install` from the release; the Plugins page's Remove and Install; rehearsal 15 keeps a removed plugin removed across a rollback and an update. From the store: `Lifecycle.InstallPublished`, `Files.InstallMaktaba`. **Missing:** a package from a file (§2), which comes with 54.49. |
 | 54.47 Maktaba plugin updates | **not started** | Spec says **Not built**; independent plugin update channel absent |
 | 54.48 Preinstalled/migration | **not started** | Spec says **Not built**; package-based preinstall/migration absent |
 | 54.49 Offline homes | **not started** | Spec says **Not built**; downloadable offline first-party packages absent |

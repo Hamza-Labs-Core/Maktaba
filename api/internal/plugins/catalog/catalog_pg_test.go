@@ -291,8 +291,9 @@ func TestHeadMismatchAndRollbackAreRefused(t *testing.T) {
 }
 
 type installer struct {
-	calls []string
-	err   error
+	calls     []string
+	published []plugins.InstallRequest
+	err       error
 }
 
 func (f *installer) Install(_ context.Context, req plugins.InstallRequest, _ svc.Actor) (*plugins.InstallResult, error) {
@@ -300,12 +301,22 @@ func (f *installer) Install(_ context.Context, req plugins.InstallRequest, _ svc
 	return &plugins.InstallResult{PluginID: req.ExpectID}, f.err
 }
 
+func (f *installer) InstallPublished(_ context.Context, req plugins.InstallRequest, _ svc.Actor) (*plugins.InstallResult, error) {
+	f.published = append(f.published, req)
+	return &plugins.InstallResult{PluginID: req.ExpectID}, f.err
+}
+
 func (k *kit) catalog(versions ...pluginsig.CatalogVersion) {
+	k.t.Helper()
+	k.catalogOf("dev.example.p", versions...)
+}
+
+func (k *kit) catalogOf(id string, versions ...pluginsig.CatalogVersion) {
 	k.t.Helper()
 	k.cat++
 	raw, err := pluginsig.SignEnvelope(pluginsig.KindCatalog, pluginsig.CatalogSigned{Version: k.cat, Issued: pluginsig.FormatTime(k.now.Add(-time.Minute)),
 		Expires: pluginsig.FormatTime(k.now.Add(6 * 24 * time.Hour)), APIMajor: 1, Plugins: []pluginsig.CatalogPlugin{{
-			ID: "dev.example.p", Developer: "Dev", Names: map[string]string{"en": "P", "ar": "ب"}, Summaries: map[string]string{"en": "", "ar": ""},
+			ID: id, Developer: "Dev", Names: map[string]string{"en": "P", "ar": "ب"}, Summaries: map[string]string{"en": "", "ar": ""},
 			Tags: []string{}, Price: k.priceOr(), Machine: []string{}, Versions: versions}}}, k.store)
 	if err != nil {
 		k.t.Fatal(err)
@@ -380,6 +391,66 @@ func TestUpdatesAndDownloads(t *testing.T) {
 	var p *Problem
 	if !errors.As(err, &p) || p.Code != "package_digest_mismatch" || len(f.calls) != 1 {
 		t.Fatalf("a bad download: %v (calls %v)", err, f.calls)
+	}
+}
+
+// home is what Browse asks of this home's Maktaba plugins.
+type home struct {
+	in      map[string]string
+	bundled bool
+}
+
+func (h home) PublishedInstalled(context.Context) (map[string]string, error) { return h.in, nil }
+func (h home) IsBundled(string) bool                                         { return h.bundled }
+
+// Stories 54.45 and 54.46: a Maktaba plugin in the catalog is marked as Maktaba's, installed
+// by its own component's state, never offered an update of its own, and installs by the
+// Maktaba rule with no grant sent; the package it came in keeps the lists fetched.
+func TestAMaktabaPluginInTheCatalog(t *testing.T) {
+	const id = "tv.maktaba.subtitles"
+	k := newKit(t)
+	ctx := context.Background()
+	k.publish()
+	_ = k.svc.Load(ctx)
+	_ = k.svc.FetchRevoked(ctx, nil)
+	k.catalogOf(id, k.version("0.7.0", []byte("sub")), k.version("0.7.1", []byte("next")))
+	_ = k.svc.FetchCatalog(ctx)
+	one := func() Entry {
+		t.Helper()
+		v, err := k.svc.Browse(ctx, "0.7.0", "darwin-arm64", false)
+		if err != nil || len(v.Plugins) != 1 {
+			t.Fatalf("browse: %+v %v", v, err)
+		}
+		return v.Plugins[0]
+	}
+	k.svc.Published = home{in: map[string]string{}, bundled: true}
+	if e := one(); !e.Maktaba || !e.Bundled || e.Installed != "" {
+		t.Fatalf("removed, and carried by the release: %+v", e)
+	}
+	k.svc.Published = home{in: map[string]string{id: "0.7.0"}}
+	if e := one(); !e.Maktaba || e.Bundled || e.Installed != "0.7.0" || e.Update != "" {
+		t.Fatalf("installed from the store: %+v", e)
+	}
+	f := &installer{}
+	if _, err := k.svc.InstallFromStore(ctx, f, id, "0.7.0", &plugins.InstallRequest{Enable: true, GrantsSet: true,
+		Grants: []string{"tags.write"}}, svc.Actor{By: "owner"}); err != nil {
+		t.Fatal(err)
+	}
+	if len(f.calls) != 0 || len(f.published) != 1 || !f.published[0].Enable || f.published[0].ExpectID != id || f.published[0].Grants != nil {
+		t.Fatalf("installs %v, published %+v", f.calls, f.published)
+	}
+	// the loop runs while a store package is here, though no third-party plugin is
+	if _, err := k.db.Exec(`DELETE FROM app_settings WHERE key = 'plugins.browse_opened_at'`); err != nil {
+		t.Fatal(err)
+	}
+	if k.svc.Active(ctx) {
+		t.Fatal("active with nothing installed")
+	}
+	if _, err := k.db.Exec(`INSERT INTO app_settings (key, value) VALUES ($1, '{}')`, plugins.StorePackageKey+id); err != nil {
+		t.Fatal(err)
+	}
+	if !k.svc.Active(ctx) {
+		t.Fatal("not active with a store package installed")
 	}
 }
 

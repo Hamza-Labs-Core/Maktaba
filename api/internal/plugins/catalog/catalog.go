@@ -28,6 +28,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Hamza-Labs-Core/Maktaba/api/internal/plugins"
 	"github.com/Hamza-Labs-Core/Maktaba/shared/components"
 	"github.com/Hamza-Labs-Core/Maktaba/shared/go/ports"
 	"github.com/Hamza-Labs-Core/Maktaba/shared/plugins/pluginsig"
@@ -123,6 +124,9 @@ type Service struct {
 	// path. Its errors are Problems (entitlement_missing, store_not_linked, store_offline).
 	// Nil: paid plugins cannot be installed from the store.
 	Paid func(ctx context.Context, pluginID, sha256 string) ([]byte, error)
+
+	// Published is this home's Maktaba plugins (nil: Browse marks none installed).
+	Published Published
 
 	auto *Auto
 
@@ -452,7 +456,8 @@ func (s *Service) FetchCatalog(ctx context.Context) error {
 // last 7 days (54.17 §1).
 func (s *Service) Active(ctx context.Context) bool {
 	var n int
-	_ = s.DB.QueryRowContext(ctx, `SELECT count(*) FROM plugin_installs`).Scan(&n)
+	_ = s.DB.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM plugin_installs)
+		+ (SELECT count(*) FROM app_settings WHERE left(key, length($1)) = $1)`, plugins.StorePackageKey).Scan(&n)
 	if n > 0 {
 		return true
 	}

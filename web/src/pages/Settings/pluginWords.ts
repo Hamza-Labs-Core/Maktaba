@@ -46,8 +46,21 @@ export const unreviewed = (level: string) =>
 /** Whether Maktaba publishes the plugin (story 54.44). */
 export const byMaktaba = (p: Pick<Plugin, "publisher">) => p.publisher?.id === "maktaba";
 
-/** Whether it came with the Maktaba release: updated with Maktaba, not removed on its own. */
-export const withRelease = (p: Pick<Plugin, "source">) => p.source === "release";
+/** Whether a Maktaba plugin that is on this home was installed from the plugin store, and not
+ * with the release (stories 54.45, 54.46). What it may do and its version are Maktaba's either
+ * way. */
+export const maktabaFromStore = (p: Pick<Plugin, "publisher" | "source" | "want">) =>
+  byMaktaba(p) && p.source === "store" && p.want !== "absent";
+
+/** Where this home got a plugin, in a sentence. A Maktaba plugin that is not here and that the
+ * release does not carry is in the store. */
+export function sourceWords(t: T, p: Pick<Plugin, "publisher" | "source" | "want">): string {
+  if (byMaktaba(p) && p.source === "store")
+    return t(
+      p.want === "absent" ? "plugins.source.long.in_store" : "plugins.source.long.maktaba_store"
+    );
+  return t(`plugins.source.long.${p.source ?? "file"}`);
+}
 
 export function pluginName(p: Pick<Plugin, "id" | "names">, locale: string): string {
   return pluginWord(p.names?.name, locale) || p.id;

@@ -1308,6 +1308,46 @@ describe("Settings → Plugins: one page for every plugin (Epic 54, story 54.44)
     await waitFor(() => expect(del).toHaveBeenCalledWith("/api/plugins/tv.maktaba.subtitles"));
   });
 
+  // Stories 54.45, 54.46: a Maktaba plugin that came from the store
+  it("a Maktaba plugin from the store: says so, with nothing to grant or update on its own", async () => {
+    const d = maktabaDetail({ source: "store", installed_at: "2026-12-22T10:00:00Z" });
+    page([d], { detail: d });
+    open("/settings/plugins/tv.maktaba.subtitles");
+    expect(await screen.findByTestId("plugin-source")).toHaveTextContent(
+      EN["plugins.source.long.maktaba_store"]
+    );
+    expect(screen.getByText(EN["plugins.source.store"])).toBeInTheDocument();
+    expect(screen.getByText(EN["plugins.fact.installed"])).toBeInTheDocument();
+    expect(screen.getByText(EN["plugins.permissions.with_release"])).toBeInTheDocument();
+    expect(screen.getByTestId("versions-with-release")).toHaveTextContent(
+      EN["plugins.versions.maktaba_store"]
+    );
+    expect(screen.queryByText(EN["plugins.auto_update.label"])).toBeNull();
+    expect(screen.queryByText(EN["plugins.report_logs.label"])).toBeNull();
+    expect(screen.getByRole("button", { name: EN["plugins.action.remove"] })).toBeInTheDocument();
+  });
+
+  it("a Maktaba plugin this release does not carry installs from the store, in Arabic too", async () => {
+    localStorage.setItem("mkt:locale", "ar");
+    const d = maktabaDetail({ source: "store", want: "absent" });
+    page([d], { detail: d });
+    open("/settings/plugins/tv.maktaba.subtitles");
+    expect(await screen.findByTestId("plugin-source")).toHaveTextContent(
+      AR["plugins.source.long.in_store"]
+    );
+    expect(screen.getByTestId("remove-maktaba")).toHaveTextContent(
+      AR["plugins.remove.maktaba_absent_store"]
+    );
+    expect(screen.queryByText(AR["plugins.source.store"])).toBeNull();
+    post.mockResolvedValue(maktabaDetail());
+    await userEvent.click(screen.getByRole("button", { name: AR["plugins.browse.install"] }));
+    await waitFor(() =>
+      expect(post).toHaveBeenCalledWith("/api/plugins/tv.maktaba.subtitles/install", {
+        enable: true,
+      })
+    );
+  });
+
   it("54.46: a removed Maktaba plugin says it is not installed and installs again from the release", async () => {
     const d = maktabaDetail({ want: "absent" });
     page([maktaba({ want: "absent" })], { detail: d });

@@ -184,6 +184,10 @@ export interface CatalogEntry {
   installed?: string;
   update?: string;
   auto_update: boolean;
+  /** Maktaba publishes it: updated with Maktaba, with nothing to grant (story 54.45) */
+  maktaba?: boolean;
+  /** this release carries it, so installing it downloads nothing */
+  bundled?: boolean;
   withdrawn?: { action: string; reason_code: string } | null;
 }
 
@@ -472,8 +476,9 @@ export const pluginsApi = {
       queued_jobs_parked?: number;
       data_page?: string;
     }>(`/api/plugins/${enc(id)}`),
-  /** a Maktaba plugin installed again from this release (story 54.46 §2) */
-  installFromRelease: (id: string, enable: boolean) =>
+  /** a Maktaba plugin installed: from this release when it carries the plugin, else from the
+   * store (stories 54.46 §2, 54.45) */
+  installMaktaba: (id: string, enable: boolean) =>
     api.post<PluginDetail>(`/api/plugins/${enc(id)}/install`, { enable }),
   writes: (id: string, before?: number) =>
     api.get<{ writes: PluginWrite[] }>(

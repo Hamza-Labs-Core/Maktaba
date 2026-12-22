@@ -153,6 +153,12 @@ outcome}` (`ok` و`failed`)، و`maktaba_plugin_job_seconds{plugin, quantile}` (
 تنتظر المسؤول. والتثبيت من المتجر هو `POST /api/plugins/install` بـJSON ‏`{store: {id, version}}`؛ وتأتي الحزمة من
 شبكة التوزيع ببصمتها sha256 وتُفحص كأي ملف.
 
+**إضافات مكتبة نفسها.** الطلب نفسه بمعرّف من `tv.maktaba.*` يثبّت إحدى إضافات مكتبة من المتجر. وتخضع
+[لقواعد أشد](first-party.ar.md#إضافات-مكتبة-في-المتجر) (`plugin_trusted_unsigned` و`plugin_trusted_version`)، ولا
+شيء فيها يحتاج إلى منح، وتُثبَّت متوقفة ما لم تكن `enable` هي true. ولا تعرض تحديثًا خاصًا بها: فإصدارها هو
+إصدار الخادم. وفي `GET /api/plugins/catalog` تحمل هذه الإضافة `maktaba: true`، و`bundled: true` حين يحملها
+إصدار مكتبة هذا: ثبّتها عندئذ بـ`POST /api/plugins/{id}/install` الذي لا ينزّل شيئًا.
+
 المسارات، للمسؤول فقط (ولا يجعل المشاهد الجهاز الرئيسي يجلب شيئًا): `GET /api/plugins/catalog`،
 و`GET /api/plugins/trust`، و`PUT /api/plugins/{id}/auto-update {on}`.
 
@@ -237,7 +243,7 @@ outcome}` (`ok` و`failed`)، و`maktaba_plugin_job_seconds{plugin, quantile}` (
 | الحقل | معناه |
 |---|---|
 | `publisher` | `{"id": "maktaba", "verified": true}` لإضافة تنشرها مكتبة، و`{"id": ""}` لغيرها |
-| `source` | `release` (جاءت مع إصدار مكتبة هذا)، أو `store`، أو `file` |
+| `source` | `release` (جاءت مع إصدار مكتبة هذا)، أو `store`، أو `file`. وإضافة مكتبة تكون `release` أو `store` |
 | `component` | المكوّن الذي يكتب فيه مفتاحها: مكوّنها لإضافة من مكتبة، و`plugin.<id>` لغيرها |
 | `stage_names`، `queues` | مراحلها، وأسماؤها في قائمة الانتظار (يقبل `GET /api/queues/failures?stage=` عدة مراحل تفصل بينها فواصل) |
 | `switch_locked` | سبب تعذّر تشغيلها من مفتاحها (`licence_missing`، `held`، `revoked`، …)؛ ويغيب حين يمكن. وإيقاف الإضافة لا يُقفل أبدًا |
@@ -267,10 +273,11 @@ outcome}` (`ok` و`failed`)، و`maktaba_plugin_job_seconds{plugin, quantile}` (
 يُحسب `activity.problems` للإضافة بقاعدة `GET /api/queues/failures`: فهو يساوي عدد العناصر التي تعرضها
 تلك القائمة لمراحل الإضافة.
 
-الإضافة التي `source` فيها `"release"` تُشغَّل وتُوقَف بـ`enable` و`disable` و`start` و`stop` مثل غيرها.
+الإضافة التي تنشرها مكتبة (`publisher.id: "maktaba"`) تُشغَّل وتُوقَف بـ`enable` و`disable` و`start` و`stop` مثل غيرها.
 ويزيلها `DELETE /api/plugins/{id}`: تصير `want` لمكوّنها `absent`، وتنتظر مهامّها المنتظرة
 (`queued_jobs_parked`)، ويبقى ما كتبته؛ ويجيب `?purge=true` بـ`409 plugin_delete_itemised` كما لأي إضافة. والإضافة التي
 لا تزال تحتاجها مكوّنات تعمل تجيب بـ`409 component_required_by` مع ذكرها. ويعيد
-`POST /api/plugins/{id}/install` تثبيتها من إصدار مكتبة دون تنزيل شيء (مع `{"enable": true}` لتشغيلها أيضًا).
+`POST /api/plugins/{id}/install` تثبيتها (مع `{"enable": true}` لتشغيلها أيضًا): من إصدار مكتبة حين يحملها، دون
+تنزيل شيء، وإلا فمن المتجر.
 أما مسارات تحديثها وإرجاعها ومنحها وإعداداتها وكتاباتها فتجيب بـ`409 plugin_with_release`: فهي تُحدَّث
 مع مكتبة.

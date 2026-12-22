@@ -85,6 +85,10 @@ type Installed struct {
 type Supervisor interface {
 	InstallPackage(ctx context.Context, r io.Reader) (*Installed, error)
 	Discard(ctx context.Context, id, folder string) error
+	// InstallMaktaba puts a store package of a Maktaba plugin on disk, checked against this
+	// server's own bundle and pipeline (story 54.45 §3); RemoveMaktaba deletes it.
+	InstallMaktaba(ctx context.Context, r io.Reader) (*Installed, error)
+	RemoveMaktaba(ctx context.Context, id string) error
 }
 
 // Lifecycle is the plugins' lifecycle on the components service.
@@ -101,6 +105,10 @@ type Lifecycle struct {
 	// key (story 54.17: the catalog loop's list); nil: no list. An install, update or
 	// rollback to such a version is refused (409 plugin_revoked).
 	Revoked func(id, version, devKey string) (reason string, revoked bool)
+	// Bundled says whether this release carries a Maktaba plugin (nil: every one, as every
+	// release does until the installers without plugins, story 54.50). One it does not carry
+	// installs from the store only.
+	Bundled func(id string) bool
 	// Problems counts, per stage, the items the failures list shows by default (open, not
 	// ignored): the queues handler's own rule (queues.OpenCounts), so a plugin's problems
 	// count equals the list its link opens. nil: no count (0).

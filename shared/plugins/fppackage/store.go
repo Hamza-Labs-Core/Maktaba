@@ -18,7 +18,7 @@ var (
 )
 
 // MaktabaKeyIDs answers the developer keys of Maktaba's plugins this binary pins
-// (shared/plugins/maktaba-keys.json, story 54.45 §3). None until the key is made.
+// (shared/plugins/maktaba-keys.json, story 54.45 §3).
 func MaktabaKeyIDs() ([]string, error) {
 	keysMu.Lock()
 	defer keysMu.Unlock()
