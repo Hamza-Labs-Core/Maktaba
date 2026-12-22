@@ -29,7 +29,7 @@
     "STORE_ORIGIN": "https://plugins.maktaba.tv",
     "CDN_ORIGIN": "https://plugins-cdn.maktaba.tv",
     "SIGNUP_OPEN": "true",
-    "SUBMISSIONS_OPEN": "false",
+    "SUBMISSIONS_OPEN": "true",
     "AGREEMENT_VERSION": "1",
     "UPLOADS": "presigned",
     "MAIL_PROVIDER": "resend",
