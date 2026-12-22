@@ -195,6 +195,12 @@ struct CloudSheet: View {
             Button(words.text(.refresh), systemImage: "arrow.clockwise") { refresh() }
                 .disabled(busy || signingInto != nil)
                 .accessibilityIdentifier("cloud.refresh")
+            #if !os(tvOS)
+            Link(destination: URL(string: "https://app.maktaba.tv")!) {
+                Label(words.text(.manageAccount), systemImage: "arrow.up.right.square")
+            }
+            .accessibilityIdentifier("cloud.manageAccount")
+            #endif
             Button(words.text(.cloudSignOut), systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) {
                 problem = nil
                 session.cloudSignOut(forgetSaved: true)

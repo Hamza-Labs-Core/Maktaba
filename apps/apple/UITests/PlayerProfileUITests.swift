@@ -24,6 +24,17 @@ final class PlayerProfileUITests: PlayerUITestCase {
         XCTAssertTrue(element(shows).waitForExistence(timeout: 15), "the Profile (\(page ?? "first screen"))")
     }
 
+    func testPrivacyPolicyOpensInArabic() {
+        launchProfile("ar")
+        let policy = element("profile.privacyPolicy")
+        scrollTo(policy)
+        XCTAssertEqual(policy.label, "سياسة الخصوصية")
+        policy.tap()
+        let opened = element("profile.opened")
+        XCTAssertTrue(opened.waitForExistence(timeout: 5))
+        XCTAssertEqual(opened.label, "https://maktaba.tv/ar/legal/privacy/")
+    }
+
     // MARK: theme (FR-29)
 
     func testThemeIsDarkOnAFreshInstallAndLightChangesTheAppAtOnce() throws {

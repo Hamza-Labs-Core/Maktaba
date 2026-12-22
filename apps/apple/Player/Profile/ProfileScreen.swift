@@ -193,6 +193,12 @@ struct ProfileScreen: View {
                     row(Text(verbatim: ReportWords.title), "exclamationmark.bubble")
                 }
                 .accessibilityIdentifier("profile.reportProblem")
+                Button {
+                    open(AppLanguage.privacyPolicyURL())
+                } label: {
+                    row(Text("Privacy Policy", tableName: "Profile", comment: "Opens the privacy policy in a browser"), "hand.raised")
+                }
+                .accessibilityIdentifier("profile.privacyPolicy")
                 pageRow(.myReports, Text(verbatim: ReportWords.mine), "person.crop.rectangle.stack")
             }
         }
