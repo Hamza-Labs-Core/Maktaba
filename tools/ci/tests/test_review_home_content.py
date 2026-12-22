@@ -35,6 +35,15 @@ def test_the_shipped_manifest_is_valid() -> None:
         assert it["licence"] in content.LICENCES
 
 
+def test_mkv_derivations_skip_data_streams() -> None:
+    assert content.main(["validate"]) == 0
+    for item in content.load()["items"]:
+        if item["file"].endswith(".mkv"):
+            args = item.get("derive", [])
+            # Mapping the whole Ogg input includes Skeleton data, which Matroska rejects.
+            assert ("-map", "0") not in zip(args, args[1:], strict=False), item["id"]
+
+
 def test_the_arabic_subtitles_match_the_english_cues() -> None:
     subs = ROOT / "deploy" / "review-home" / "content" / "subtitles"
     en = [ln for ln in (subs / "curiosity.en.vtt").read_text(encoding="utf-8").splitlines() if "-->" in ln]
