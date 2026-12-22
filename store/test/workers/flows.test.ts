@@ -6,7 +6,7 @@
 import { describe, expect, it } from "vitest";
 import { runChecks } from "../../web/checks";
 import { inspect, pack } from "../../web/wasm";
-import { type Dev, E, account, addPasskey, buildPackage, call, component, developer, grant, submit } from "./helpers";
+import { type Dev, E, account, addPasskey, buildPackage, call, component, developer, grant, r2Down, submit } from "./helpers";
 
 const enc = new TextEncoder();
 type Case = { flow: string; plugins: Record<string, string> };
@@ -150,6 +150,25 @@ describe("C12 at verification", () => {
     const ar = await page(`/ar/p/${writer}`);
     expect(ar).toContain("كيف تعمل مع مكتبة ومع إضافات أخرى");
     expect(ar).toContain("<svg");
+  });
+
+  it("a write that fails while the flow is decided leaves it to the next run, which finishes it", async () => {
+    const dev = await developer();
+    const f = await submitFlow(dev, "chain_two_store");
+    await runChecks(E, f.sids[0]!);
+    const flow = () => E.DB_CATALOG.prepare("SELECT status FROM flow_submissions WHERE id = ?").bind(f.group).first<{ status: string }>();
+    // before any member is decided
+    await expect(runChecks(r2Down((k) => k.startsWith("reports/flow-")), f.sids[1]!)).rejects.toThrow("R2 is down");
+    expect(await flow()).toEqual({ status: "open" });
+    // after the first member is: the second's report is written when it waits, then when it is decided
+    let writes = 0;
+    await expect(runChecks(r2Down((k) => k === `reports/${f.sids[1]}.json` && ++writes === 2), f.sids[1]!)).rejects.toThrow("R2 is down");
+    expect(await flow()).toEqual({ status: "open" });
+    expect(await row(f.sids[0]!)).toMatchObject({ status: "in_review" });
+    expect(await row(f.sids[1]!)).toMatchObject({ status: "checking" });
+    await runChecks(E, f.sids[1]!);
+    expect(await flow()).toEqual({ status: "in_review" });
+    for (const sid of f.sids) expect(await row(sid)).toMatchObject({ status: "in_review", route: "human" });
   });
 
   it("the signatures cover the flow: a flow.toml changed after signing is refused at C2", async () => {

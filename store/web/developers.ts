@@ -261,7 +261,7 @@ interface Plugin {
 }
 
 /** The plugin, refusing (and auditing) a developer who does not own it (§8, T01). */
-export async function ownPlugin(ctx: Ctx, id: string, account: string): Promise<Plugin | null> {
+export async function ownPlugin(ctx: Submitter, id: string, account: string): Promise<Plugin | null> {
   const p = await ctx.env.DB_CATALOG.prepare("SELECT id, developer, status FROM plugins WHERE id = ?").bind(id).first<Plugin>();
   if (p && p.developer !== account) {
     await audit(ctx, account, "plugin.access", id, "forbidden");
@@ -274,8 +274,30 @@ export async function ownPlugin(ctx: Ctx, id: string, account: string): Promise<
 export async function startSubmission(ctx: Ctx): Promise<Response> {
   const a = developer(ctx);
   reauthed(ctx);
+  const r = await openSubmission(ctx, a, await body(ctx.req), "session");
+  return json(r, 201);
+}
+
+/** Who submits: the audit's context and the account, however the request was authenticated. */
+export type Submitter = Pick<Ctx, "env" | "ipPrefix">;
+
+export interface Opened {
+  id: string;
+  upload: { package: string; source: string };
+}
+
+/**
+ * A new submission of account a (54.15 §8): every rule of a submission but how the request was
+ * authenticated, which is its caller's (the console's session, or a release's signature,
+ * releases.ts: channel).
+ */
+export async function openSubmission(
+  ctx: Submitter,
+  a: { id: string; display_name: string },
+  b: Record<string, unknown>,
+  channel: "session" | "release",
+): Promise<Opened> {
   if (ctx.env.SUBMISSIONS_OPEN !== "true") refuse(403, "submissions_closed");
-  const b = await body(ctx.req);
   const id = str(b.plugin_id, "plugin_id", 128);
   const version = str(b.version, "version", 64);
   if (!ID.test(id)) refuse(400, "plugin_id_invalid");
@@ -352,14 +374,14 @@ export async function startSubmission(ctx: Ctx): Promise<Response> {
          ) AND EXISTS (SELECT 1 FROM plugins WHERE id = ? AND developer = ?)`,
       ).bind(id, version, notesEn, notesAr, a.id, id, a.id),
       ctx.env.DB_CATALOG.prepare(
-        `INSERT INTO submissions (id, plugin, version, uploaded_by, package_key, source_key, package_sha256, package_size, source_size, created, first_version, flow_submission)
-         SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOT EXISTS (SELECT 1 FROM versions WHERE plugin = ? AND status = 'approved'), ?
+        `INSERT INTO submissions (id, plugin, version, uploaded_by, package_key, source_key, package_sha256, package_size, source_size, created, first_version, flow_submission, channel)
+         SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOT EXISTS (SELECT 1 FROM versions WHERE plugin = ? AND status = 'approved'), ?, ?
          WHERE EXISTS (
            SELECT 1 FROM developer_prefixes
            WHERE prefix = 'tv.maktaba' AND kind = 'maktaba' AND account = ?
              AND verified_at IS NOT NULL AND lapsed_at IS NULL
          ) AND EXISTS (SELECT 1 FROM plugins WHERE id = ? AND developer = ?)`,
-      ).bind(sid, id, version, a.id, pkgKey, srcKey, sha, size, sourceSize, at, id, group, a.id, id, a.id),
+      ).bind(sid, id, version, a.id, pkgKey, srcKey, sha, size, sourceSize, at, id, group, channel, a.id, id, a.id),
     ]);
     if (results[2]!.meta.changes !== 1) refuse(403, "prefix_unverified");
   } else {
@@ -374,20 +396,21 @@ export async function startSubmission(ctx: Ctx): Promise<Response> {
         "INSERT INTO versions (plugin, version, status, notes_en, notes_ar) VALUES (?, ?, 'submitted', ?, ?)",
       ).bind(id, version, notesEn, notesAr),
       ctx.env.DB_CATALOG.prepare(
-        `INSERT INTO submissions (id, plugin, version, uploaded_by, package_key, source_key, package_sha256, package_size, source_size, created, first_version, flow_submission)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOT EXISTS (SELECT 1 FROM versions WHERE plugin = ? AND status = 'approved'), ?)`,
-      ).bind(sid, id, version, a.id, pkgKey, srcKey, sha, size, sourceSize, at, id, group),
+        `INSERT INTO submissions (id, plugin, version, uploaded_by, package_key, source_key, package_sha256, package_size, source_size, created, first_version, flow_submission, channel)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOT EXISTS (SELECT 1 FROM versions WHERE plugin = ? AND status = 'approved'), ?, ?)`,
+      ).bind(sid, id, version, a.id, pkgKey, srcKey, sha, size, sourceSize, at, id, group, channel),
     ]);
   }
   await audit(ctx, a.id, "submission.start", `${id}@${version}`);
-  const origin = ctx.env.STORE_ORIGIN;
-  return json(
-    {
-      id: sid,
-      upload: { package: await uploadURL(ctx.env, origin, pkgKey, "package"), source: await uploadURL(ctx.env, origin, srcKey, "source") },
-    },
-    201,
-  );
+  return { id: sid, upload: await uploadsOf(ctx.env, { package_key: pkgKey, source_key: srcKey }) };
+}
+
+/** The upload URLs of a submission's two files, good for an hour. */
+export async function uploadsOf(env: Env, s: { package_key: string; source_key: string }): Promise<Opened["upload"]> {
+  return {
+    package: await uploadURL(env, env.STORE_ORIGIN, s.package_key, "package"),
+    source: await uploadURL(env, env.STORE_ORIGIN, s.source_key, "source"),
+  };
 }
 
 /**
@@ -446,7 +469,11 @@ async function digest(obj: R2ObjectBody): Promise<string> {
 
 /** POST /v1/submissions/{id}/uploaded: the uploads are checked and the checks queued (54.16). */
 export async function uploaded(ctx: Ctx, sid: string): Promise<Response> {
-  const a = developer(ctx);
+  return json(await acceptUploads(ctx, developer(ctx), sid));
+}
+
+/** The uploads of account a's submission, checked against what it announced; its checks are queued. */
+export async function acceptUploads(ctx: Submitter, a: { id: string }, sid: string): Promise<{ id: string; status: string }> {
   const s = await ctx.env.DB_CATALOG.prepare("SELECT * FROM submissions WHERE id = ?").bind(sid).first<{
     uploaded_by: string;
     status: string;
@@ -473,7 +500,7 @@ export async function uploaded(ctx: Ctx, sid: string): Promise<Response> {
   ]);
   await ctx.env.Q_CHECKS.send({ submission: sid });
   await audit(ctx, a.id, "submission.uploaded", sid);
-  return json({ id: sid, status: "checking" });
+  return { id: sid, status: "checking" };
 }
 
 /** GET /v1/submissions/{id}: the developer's own, or a reviewer's. */

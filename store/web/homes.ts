@@ -7,12 +7,12 @@ import { newId, randomBytes, sha256hex } from "./crypto";
 import { type Env, iso, now } from "./env";
 import { body, clientIP, json, optStr, refuse, str } from "./http";
 import { fromB64 } from "../signing/sig";
+import { freshNonce, signedBy, signedFields, timely } from "./signed";
 
 // no look-alike letters or digits (0/O, 1/I/L, 5/S, 8/B, U/V)
 const ALPHABET = "ACDEFGHJKMNPQRTWXY234679";
 const CODE_TTL = 600_000;
 export const MAX_HOMES = 10;
-const SKEW = 5 * 60_000;
 
 function randomCode(n: number): string {
   const b = randomBytes(n);
@@ -135,40 +135,17 @@ export interface Home {
  * A bad, old or replayed signature is 401 (T05).
  */
 export async function signedHome(env: Env, req: Request, raw: Uint8Array): Promise<Home | null> {
-  const h = req.headers.get("Authorization");
-  if (!h || !h.startsWith("MKS-Home ")) return null;
-  const parts = Object.fromEntries(
-    h
-      .slice(9)
-      .split(",")
-      .map((p) => {
-        // split at the first "=" only: base64 values end in "="
-        const t = p.trim();
-        const i = t.indexOf("=");
-        return i > 0 ? ([t.slice(0, i), t.slice(i + 1)] as [string, string]) : null;
-      })
-      .filter((p): p is [string, string] => p !== null),
-  );
-  const { id, ts, nonce, sig } = parts as Record<string, string | undefined>;
-  if (!id || !ts || !nonce || !sig || !/^\d+$/.test(ts) || !/^[A-Za-z0-9_-]{16,64}$/.test(nonce)) refuse(401, "home_signature_invalid");
-  const at = now().getTime();
-  if (Math.abs(at - Number(ts) * 1000) > SKEW) refuse(401, "home_signature_stale");
+  const f = signedFields(req, "MKS-Home");
+  if (!f) return null;
+  if (f === "invalid" || !f.id) return refuse(401, "home_signature_invalid");
+  if (!timely(f)) refuse(401, "home_signature_stale");
   const home = await env.DB_INSTALLS.prepare("SELECT id, account, public_key FROM homes WHERE id = ? AND unlinked_at IS NULL")
-    .bind(id)
+    .bind(f.id)
     .first<Home>();
-  if (!home) refuse(401, "home_unknown");
-  const url = new URL(req.url);
-  const msg = `MKS-Home\n${req.method}\n${url.pathname}\n${ts}\n${nonce}\n${await sha256hex(raw)}`;
-  let ok = false;
-  try {
-    const key = await crypto.subtle.importKey("raw", fromB64(home!.public_key) as BufferSource, { name: "Ed25519" }, false, ["verify"]);
-    ok = await crypto.subtle.verify({ name: "Ed25519" }, key, fromB64(sig!) as BufferSource, new TextEncoder().encode(msg) as BufferSource);
-  } catch {
-    ok = false;
-  }
-  if (!ok) refuse(401, "home_signature_invalid");
-  const fresh = await env.IP_BUCKET.get(env.IP_BUCKET.idFromName(`home:${home!.id}`)).nonce(nonce!, 2 * SKEW, at);
-  if (!fresh) refuse(401, "home_signature_replayed");
+  if (!home) return refuse(401, "home_unknown");
+  const msg = `MKS-Home\n${req.method}\n${new URL(req.url).pathname}\n${f.ts}\n${f.nonce}\n${await sha256hex(raw)}`;
+  if (!(await signedBy(home.public_key, f.sig, msg))) refuse(401, "home_signature_invalid");
+  if (!(await freshNonce(env, `home:${home.id}`, f))) refuse(401, "home_signature_replayed");
   return home;
 }
 

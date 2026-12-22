@@ -49,7 +49,7 @@ jobs:
       - name: Go modules
         uses: ./.github/actions/go-mod-download
         with:
-          modules: shared/plugins
+          modules: shared/plugins shared/go/componentpack
 
       - uses: dtolnay/rust-toolchain@stable
         with:
@@ -69,9 +69,22 @@ jobs:
         working-directory: store
         run: npm run build
 
+      # 54.45: Maktaba's own packages, built as a release builds them and signed with a key made
+      # from a public label, go through the store's checks (test/workers/first-party.test.ts)
+      - name: Build Maktaba's plugin packages for the tests
+        run: |
+          python3 - "$RUNNER_TEMP/maktaba-1.key" <<'PY'
+          import base64, hashlib, pathlib, sys
+          seed = hashlib.sha256(b"maktaba-plugins TEST KEY, never for production: maktaba-1").digest()
+          pathlib.Path(sys.argv[1]).write_text(base64.b64encode(seed).decode())
+          PY
+          python3 tools/plugins/build.py --version 0.9.0 --out "$RUNNER_TEMP/first-party" --developer-key "$RUNNER_TEMP/maktaba-1.key"
+
       # 54.14 T05, T07, T08 (ts); 54.15 T14
       - name: The store's tests (vectors current, typecheck, vitest)
         working-directory: store
+        env:
+          STORE_TEST_FIRST_PARTY: ${{ runner.temp }}/first-party
         run: npm test
 
       # the Worker's bundle as store-deploy.yml builds it, without a Cloudflare call: an import

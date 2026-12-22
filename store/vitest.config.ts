@@ -71,6 +71,15 @@ async function workers() {
             }),
           ),
         ),
+        // Maktaba's own packages as tools/plugins/build.py makes them, signed with the TEST key
+        // "maktaba-1" (first-party.test.ts); none unless the folder is named
+        TEST_FIRST_PARTY: JSON.stringify(
+          Object.fromEntries(
+            (process.env.STORE_TEST_FIRST_PARTY ? readdirSync(process.env.STORE_TEST_FIRST_PARTY) : [])
+              .filter((f) => f.endsWith(".mkplugin"))
+              .map((f) => [f, readFileSync(`${process.env.STORE_TEST_FIRST_PARTY}/${f}`).toString("base64")]),
+          ),
+        ),
         RUNNER: "none",
         // the tests run the checks themselves (runChecks)
         CHECKS_FROM_QUEUE: "false",

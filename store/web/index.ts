@@ -20,6 +20,7 @@ import { resignPage } from "./publish";
 import { expireChecks, runChecks, runnerRoute } from "./checks";
 import * as review from "./review";
 import * as ratings from "./ratings";
+import * as releases from "./releases";
 import { listPage, pluginPage } from "./listing";
 
 export { AccountGuard } from "../objects/account-guard";
@@ -99,7 +100,8 @@ const ROUTES: [string, RegExp, Handler][] = [
   ["POST", /^\/v1\/admin\/ratings\/([\w-]+)\/hide$/, ratings.hideRating],
 ];
 
-/** Routes a home calls with its own signature, not a session (no cookie, no Origin). */
+/** Routes called with a signature of their own, not a session (no cookie, no Origin): a home's, a
+ * Maktaba release's, a payment provider's. */
 const HOME_ROUTES: [string, RegExp, (env: Env, req: Request, ...p: string[]) => Promise<Response>][] = [
   ["POST", /^\/v1\/homes\/([\w-]+)\/seen$/, homes.seen],
   // story 54.19 §6: the home's entitlements, signed by E
@@ -113,6 +115,10 @@ const HOME_ROUTES: [string, RegExp, (env: Env, req: Request, ...p: string[]) => 
   ["POST", /^\/v1\/homes\/([\w-]+)\/downloads$/, paidDownloadURL],
   ["POST", /^\/v1\/payments\/webhook\/([a-z0-9][a-z0-9_-]{0,31})$/, (env, req) => paymentsWebhook(env, req)],
   ["PUT", /^\/v1\/uploads\/([A-Za-z0-9_-]{43})$/, dev.workerUpload],
+  // story 54.45 §2: Maktaba's release workflow, signed with the publisher's developer key
+  ["POST", /^\/v1\/releases\/submissions$/, releases.startRelease],
+  ["POST", /^\/v1\/releases\/submissions\/([\w-]+)\/uploaded$/, releases.releaseUploaded],
+  ["GET", /^\/v1\/releases\/submissions\/([\w-]+)$/, releases.releaseState],
   // the isolated runner's single-use URLs (54.16 §1): it holds no session and no secret
   ["GET", /^\/v1\/runner\/([A-Za-z0-9_-]{43})$/, runnerRoute],
   ["POST", /^\/v1\/runner\/([A-Za-z0-9_-]{43})$/, runnerRoute],

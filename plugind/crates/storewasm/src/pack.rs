@@ -276,6 +276,30 @@ fn native_shape<'a>(
     })
 }
 
+/// A package's manifest, read as the home reads it. One of Maktaba's own packages does not
+/// carry the files its [trusted] keys name (action inputs, screens, data queries: the review
+/// plugin's, Epic 62 story 62.07): they are the server bundle's, which the home reads them
+/// from and holds the manifest to (fppackage.CheckContents). So what the package's files say
+/// of the [trusted] table is not judged here; the table itself still is (the read without
+/// files), and so is every other key against the files.
+fn read_manifest(
+    text: &[u8],
+    first_party: bool,
+    lookup: &dyn maktaba_plugin_manifest::Files,
+) -> Result<serde_json::Map<String, Value>, Vec<maktaba_plugin_manifest::ManifestError>> {
+    if !first_party {
+        return maktaba_plugin_manifest::validate(text, Some(lookup));
+    }
+    maktaba_plugin_manifest::validate_trusted(text, Some(lookup)).or_else(|errs| {
+        let faults: Vec<_> = errs.into_iter().filter(|e| !e.path.starts_with("trusted/")).collect();
+        if faults.is_empty() {
+            maktaba_plugin_manifest::validate_trusted(text, None)
+        } else {
+            Err(faults)
+        }
+    })
+}
+
 /// Reads and checks a package in memory, by the home's rules.
 pub fn inspect(packed: &[u8]) -> Result<Inspected, Refusal> {
     let entries = read_tar(&decompress(packed)?)?;
@@ -392,8 +416,7 @@ pub fn inspect(packed: &[u8]) -> Result<Inspected, Refusal> {
     // one of Maktaba's own ids (not a community prefix) is read in the trusted mode, as the
     // home reads Maktaba's manifests (story 54.45 §2); who may submit one is the store's C2
     let first_party = first_party_id(&manifest_text);
-    let read = if first_party { maktaba_plugin_manifest::validate_trusted } else { maktaba_plugin_manifest::validate };
-    let manifest = read(&manifest_text, Some(&lookup)).map_err(|errs| Refusal {
+    let manifest = read_manifest(&manifest_text, first_party, &lookup).map_err(|errs| Refusal {
         code: errs[0].code.clone(),
         detail: errs.iter().map(|e| e.to_string()).collect::<Vec<_>>().join("; "),
     })?;
@@ -648,5 +671,32 @@ mod tests {
         let mut t = files.clone();
         t[2].1 = third.as_bytes();
         assert_eq!(inspect(&pkg(&t, &[])).err().unwrap().code, "plugin_trusted_field");
+    }
+
+    /// Every one of Maktaba's manifests is read, also the review plugin's, whose [trusted] keys
+    /// name files the package does not carry (the server bundle's); a fault of the table itself,
+    /// or of the strings the package carries, is still a refusal.
+    #[test]
+    fn a_native_package_need_not_carry_the_bundles_files() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../plugins/first-party");
+        let mut named = 0;
+        for d in std::fs::read_dir(&root).unwrap() {
+            let d = d.unwrap().path();
+            let Ok(text) = std::fs::read_to_string(d.join("manifest.toml")) else { continue };
+            named += usize::from(text.contains("actions/"));
+            let en = std::fs::read(d.join("i18n/en.json")).unwrap();
+            let ar = std::fs::read(d.join("i18n/ar.json")).unwrap();
+            let read = |text: &str, en: &[u8]| {
+                let files: Vec<(&str, &[u8])> =
+                    vec![("i18n/ar.json", &ar), ("i18n/en.json", en), ("manifest.toml", text.as_bytes())];
+                inspect(&pkg(&files, &[]))
+            };
+            let i = read(&text, &en).unwrap_or_else(|e| panic!("{}: {e:?}", d.display()));
+            assert!(i.manifest.contains_key("trusted"), "{}", d.display());
+            let odd = text.replacen("[trusted]", "[trusted]\nno_such_key = 1", 1);
+            assert!(read(&odd, &en).is_err(), "{}: an unknown trusted key was read", d.display());
+            assert!(read(&text, b"{}").is_err(), "{}: a package without its strings was read", d.display());
+        }
+        assert!(named > 0, "no manifest names a file: this test proves nothing");
     }
 }

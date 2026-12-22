@@ -85,6 +85,11 @@ the store never saw together, and file installs skip the store.
 
 Other versions are approved automatically and countersigned with review level `automated`.
 
+Maktaba's own plugins, submitted by a release, follow these rules with two exceptions (54.45,
+"As built"): they are not in the random sample, and a plain update of one does not wait for
+the isolated run, since a native package has no component to run. A changed `[trusted]` table
+also goes to a person.
+
 ### 3. The review queue
 
 `plugins.maktaba.tv/admin/queue`, the store's own admin pages (54.15 §7; reviewers sign in
