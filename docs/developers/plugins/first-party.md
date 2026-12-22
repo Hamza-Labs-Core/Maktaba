@@ -1101,8 +1101,11 @@ store reads such a package's manifest in the trusted mode. A native package has 
 audit or run, so the store checks that it holds exactly its manifest, strings, statements and
 wheel.
 
-Each release submits its packages to the store itself, with requests signed by the same
-developer key; no session or password is involved. A person reviews a plugin's first version,
+Each release submits its packages to the store itself (`api/tools/fp-submit`, the
+`plugin-store` job of `release.yml`), each with its source archive and notes in English and
+Arabic. The requests are signed by the same developer key; no session or password is involved.
+A pre-release has no packages and submits none. The job fails when the store refuses a package
+or has not finished checking it; run again, it goes on where it was. A person reviews a plugin's first version,
 and any later one that:
 
 - adds a capability, a panel or a stage;

@@ -26,6 +26,14 @@ interface Publisher extends Submitter {
 }
 
 /**
+ * What a release signs (api/tools/fp-submit writes the same; both are held to
+ * shared/plugins/testdata/developer-request.json). The store's host is in it: a request to
+ * another store (a staging one) is no use here.
+ */
+export const signedMessage = async (origin: string, method: string, path: string, ts: string, nonce: string, body: Uint8Array): Promise<string> =>
+  `MKS-Developer\n${new URL(origin).host}\n${method}\n${path}\n${ts}\n${nonce}\n${await sha256hex(body)}`;
+
+/**
  * The Maktaba publisher a request is signed by. Refused (401) when the signature is missing,
  * bad, old or replayed, or its key is unknown, revoked or suspended; refused (403) when the
  * key is an active one of another developer's.
@@ -42,9 +50,7 @@ async function publisher(env: Env, req: Request): Promise<Publisher> {
     .bind(f.key)
     .first<{ id: string; account: string; public_key: string }>();
   if (!key) return refuse(401, "developer_key_inactive");
-  const url = new URL(req.url);
-  // the host is signed: a request to another store (a staging one) is no use here
-  const msg = `MKS-Developer\n${new URL(env.STORE_ORIGIN).host}\n${req.method}\n${url.pathname}\n${f.ts}\n${f.nonce}\n${await sha256hex(raw)}`;
+  const msg = await signedMessage(env.STORE_ORIGIN, req.method, new URL(req.url).pathname, f.ts, f.nonce, raw);
   if (!(await signedBy(key.public_key, f.sig, msg))) refuse(401, "developer_signature_invalid");
   if (!(await freshNonce(env, `developer:${key.id}`, f))) refuse(401, "developer_signature_replayed");
   const who: Submitter = { env, ipPrefix: clientIP(req).prefix };

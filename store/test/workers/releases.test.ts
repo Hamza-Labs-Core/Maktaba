@@ -3,10 +3,14 @@
 // checks run as for any developer, a person reviews a plugin's first version and any change of
 // its rights, and a plain update is approved automatically.
 import { afterEach, describe, expect, it } from "vitest";
-import { runChecks } from "../../web/checks";
+import { CHECKS_TIMEOUT_MIN, REQUEUE_MIN, expireChecks, requeueStalled, runChecks } from "../../web/checks";
+import { setClockOffset } from "../../web/env";
 import { countersign } from "../../web/publish";
+import { signedMessage } from "../../web/releases";
+import { signedBy, signedFields } from "../../web/signed";
 import { inspect, pack } from "../../web/wasm";
 import { Signer } from "../../signing/sig";
+import vector from "../../../shared/plugins/testdata/developer-request.json";
 import { type Dev, E, account, addPasskey, buildPackage, call, developer, grant, putUploads, r2Down, releaseBody, released } from "./helpers";
 
 const enc = new TextEncoder();
@@ -102,6 +106,17 @@ afterEach(() => {
 });
 
 describe("a release's signed request", () => {
+  it("is what the release tool writes (the shared vector)", async () => {
+    const seed = new Uint8Array(await crypto.subtle.digest("SHA-256", enc.encode(`maktaba-plugins TEST KEY, never for production: ${vector.label}`)));
+    const key = await Signer.fromSeed(seed);
+    const f = signedFields(new Request(vector.store, { headers: { Authorization: vector.authorization } }), "MKS-Developer");
+    if (!f || f === "invalid") throw new Error("the vector's header does not parse");
+    expect(f.key).toBe(key.id);
+    const said = (store: string) => signedMessage(store, vector.method, vector.path, f.ts, f.nonce, enc.encode(vector.body));
+    expect(await signedBy(key.public, f.sig, await said(vector.store))).toBe(true);
+    expect(await signedBy(key.public, f.sig, await said("https://staging.example"))).toBe(false);
+  });
+
   it("is refused unsigned, badly signed, old, replayed, for another path, body or store, and changes nothing", async () => {
     const dev = await publisher();
     const id = freshId();
@@ -319,5 +334,114 @@ describe("a version the store freed", () => {
     const next = await released(dev, "POST", PATH, body);
     expect(next).toMatchObject({ status: 201, body: { status: "uploading" } });
     expect(next.body.id).not.toBe(s.body.id);
+  });
+});
+
+describe("a fault of the store's own", () => {
+  const MIN = 60_000;
+  afterEach(() => setClockOffset(0));
+  /** The submissions the sweep queues again now. */
+  const requeued = async () => {
+    const queued: string[] = [];
+    await requeueStalled({ ...E, Q_CHECKS: { send: async (m: { submission: string }) => void queued.push(m.submission) } } as unknown as typeof E);
+    return queued;
+  };
+  /** Its state as the store holds it (a request signed now is stale once the clock moves). */
+  const state = async (sid: string) => {
+    const r = (await E.DB_CATALOG.prepare("SELECT status, reasons, route_reasons FROM submissions WHERE id = ?").bind(sid).first<{ status: string; reasons: string; route_reasons: string }>())!;
+    return { status: r.status, reasons: JSON.parse(r.reasons || "[]") as string[], review_reasons: JSON.parse(r.route_reasons || "[]") as string[] };
+  };
+  async function sent(dev: Dev, id: string) {
+    const pkg = await pkgOf(dev, id, "0.9.0");
+    const body = await releaseBody(id, "0.9.0", pkg);
+    const s = await released(dev, "POST", PATH, body);
+    await putUploads(s.body.upload as { package: string; source: string }, pkg);
+    await released(dev, "POST", `${PATH}/${s.body.id as string}/uploaded`);
+    return { sid: s.body.id as string, body, pkg };
+  }
+
+  it("does not refuse the version: its checks run again", async () => {
+    const dev = await publisher();
+    const { sid } = await sent(dev, freshId());
+    const keys = await (await E.BUCKET.get("store-keys.json"))!.text();
+    try {
+      await E.BUCKET.delete("store-keys.json");
+      await expect(runChecks(E, sid)).rejects.toThrow(/store-keys.json/);
+    } finally {
+      await E.BUCKET.put("store-keys.json", keys);
+    }
+    expect((await state(sid)).status).toBe("checking");
+    // not while the queue may still be trying
+    setClockOffset((REQUEUE_MIN - 1) * MIN);
+    expect(await requeued()).not.toContain(sid);
+    setClockOffset((REQUEUE_MIN + 1) * MIN);
+    expect(await requeued()).toContain(sid);
+    // once for each wait, not on every tick
+    expect(await requeued()).not.toContain(sid);
+    await runChecks(E, sid);
+    expect(await state(sid)).toMatchObject({ status: "in_review", review_reasons: ["first_version"] });
+    // finished, or waiting for the isolated runner: not queued again
+    setClockOffset((2 * REQUEUE_MIN + 2) * MIN);
+    expect(await requeued()).not.toContain(sid);
+    await E.DB_CATALOG.prepare("UPDATE submissions SET status = 'checking', checked_at = NULL, flow_state = '', runner_state = 'dispatched' WHERE id = ?").bind(sid).run();
+    expect(await requeued()).not.toContain(sid);
+  });
+
+  it("after the last check, in writing the report, is no different", async () => {
+    const dev = await publisher();
+    const { sid } = await sent(dev, freshId());
+    // a native package has no isolated run: that is noted before its report is written
+    await expect(runChecks(r2Down((k) => k.startsWith("reports/")), sid)).rejects.toThrow("R2 is down");
+    expect(await E.DB_CATALOG.prepare("SELECT status, runner_state FROM submissions WHERE id = ?").bind(sid).first()).toEqual({ status: "checking", runner_state: "skipped" });
+    setClockOffset((REQUEUE_MIN + 1) * MIN);
+    expect(await requeued()).toContain(sid);
+    await runChecks(E, sid);
+    expect((await state(sid)).status).toBe("in_review");
+  });
+
+  it("that lasts ends the checks as any that never finish, and the release sends the version again", async () => {
+    const dev = await publisher();
+    const { sid, body, pkg } = await sent(dev, freshId());
+    const down = r2Down((k) => k.startsWith("reports/"));
+    await expect(runChecks(down, sid)).rejects.toThrow("R2 is down");
+    setClockOffset((REQUEUE_MIN + 1) * MIN);
+    expect(await requeued()).toContain(sid);
+    setClockOffset((2 * REQUEUE_MIN + 2) * MIN);
+    expect(await requeued()).toContain(sid);
+    await expect(runChecks(down, sid)).rejects.toThrow("R2 is down");
+    // the timeout's turn: one sweep takes it and the other leaves it
+    setClockOffset((CHECKS_TIMEOUT_MIN + 4) * MIN);
+    expect(await requeued()).not.toContain(sid);
+    await expireChecks(E);
+    expect(await state(sid)).toMatchObject({ status: "rejected", reasons: ["runner_timeout"] });
+    expect(await requeued()).not.toContain(sid);
+    setClockOffset(0);
+    const next = await released(dev, "POST", PATH, body);
+    expect(next).toMatchObject({ status: 201, body: { status: "uploading" } });
+    await putUploads(next.body.upload as { package: string; source: string }, pkg);
+    await released(dev, "POST", `${PATH}/${next.body.id as string}/uploaded`);
+    await runChecks(E, next.body.id as string);
+    expect((await state(next.body.id as string)).status).toBe("in_review");
+  });
+
+  it("checks the sweep ended while they ran publish nothing", async () => {
+    const dev = await publisher();
+    const id = freshId();
+    await approvedPlugin(dev, id);
+    const pkg = await pkgOf(dev, id, "0.9.1");
+    const s = await released(dev, "POST", PATH, await releaseBody(id, "0.9.1", pkg));
+    const sid = s.body.id as string;
+    await putUploads(s.body.upload as { package: string; source: string }, pkg);
+    await released(dev, "POST", `${PATH}/${sid}/uploaded`);
+    // the sweep claims it while its last check is noted
+    const DB_CATALOG = new Proxy(E.DB_CATALOG, {
+      get: (d, k) => {
+        if (k === "prepare") return (q: string) => d.prepare(q.replace("SET runner_state = 'skipped'", "SET runner_state = 'timed_out'"));
+        const v = Reflect.get(d, k) as unknown;
+        return typeof v === "function" ? (v as (...a: unknown[]) => unknown).bind(d) : v;
+      },
+    });
+    await expect(runChecks({ ...E, DB_CATALOG } as typeof E, sid)).rejects.toThrow("timed out");
+    expect(await E.DB_CATALOG.prepare("SELECT status, released FROM versions WHERE plugin = ? AND version = '0.9.1'").bind(id).first()).toEqual({ status: "checking", released: null });
   });
 });

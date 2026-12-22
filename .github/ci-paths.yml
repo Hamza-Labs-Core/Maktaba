@@ -423,6 +423,8 @@ plugins:
   - 'api/tools/plugin-api-dev/**'
   # the release's first-party packages (54.27 §2): their packer and the trust check over them
   - 'api/tools/fp-packages/**'
+  # what submits them to the plugin store (54.45 §2)
+  - 'api/tools/fp-submit/**'
   - 'shared/go/componentpack/**'
 
 # Epic 54 (story 54.23): Maktaba's own stages through the worker's plugin path into their

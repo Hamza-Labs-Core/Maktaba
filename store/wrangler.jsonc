@@ -98,7 +98,8 @@
     ],
   },
   "triggers": {
-    // every 10 minutes: end checks whose report never came and uploads never finished;
+    // every 10 minutes: end checks whose report never came and uploads never finished, and
+    // queue again the checks that stopped on the store's side;
     // every 6 hours: re-sign the revocation list (48 h) and the catalog (7 d), finish MFA
     // resets whose hold is over; 03:15 daily: the nightly export; the 1st at 04:00: the DNS
     // prefix check

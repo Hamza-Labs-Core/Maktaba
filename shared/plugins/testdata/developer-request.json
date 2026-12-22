@@ -1,0 +1,11 @@
+{
+  "comment": "One request of a Maktaba release to the plugin store, signed with the TEST key of this label (story 54.45 §2). The release tool (api/tools/fp-submit) must write exactly this header and the store (store/web/releases.ts) must accept it.",
+  "label": "maktaba-developer",
+  "store": "https://plugins.maktaba.tv",
+  "method": "POST",
+  "path": "/v1/releases/submissions",
+  "ts": 1798000000,
+  "nonce": "ABCDEFGHIJKLMNOPQRSTUVWX23",
+  "body": "{\"plugin_id\":\"tv.maktaba.thumbnails\",\"version\":\"0.9.0\"}",
+  "authorization": "MKS-Developer key=88f2c00cef0e4ce676c73c7213097cda, ts=1798000000, nonce=ABCDEFGHIJKLMNOPQRSTUVWX23, sig=Y9zhc/crRX6lSn0wi8MoGuUIOmGnsIWAvAetV6dVFzSvjYIGlIBOZ8TR6cdCJzJdeKUgBqwmFrlzgwtBS4oBBA=="
+}
