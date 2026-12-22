@@ -229,6 +229,7 @@ describe("caching", () => {
 
   it("matches only content-hashed names", () => {
     expect(cacheControl("/assets/fonts-a1b2c3d4.woff2", "font/woff2", 200)).toMatch(/immutable/);
+    expect(cacheControl("/assets/arch-768-a1b2c3d4e5.jpg", "image/jpeg", 200)).toMatch(/immutable/);
     expect(cacheControl("/assets/site.css", "text/css", 200)).not.toMatch(/immutable/);
     expect(cacheControl("/install/docker/", HTML, 200)).toBe("public, max-age=0, must-revalidate");
     expect(cacheControl("/x", HTML, 404)).toBe("no-store");

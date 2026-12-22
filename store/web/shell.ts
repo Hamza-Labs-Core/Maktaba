@@ -162,9 +162,15 @@ export const ICONS = {
   onward: svg('<path d="M5 12h14M13 6l6 6-6 6"/>', true),
 };
 
-/** The arch of the app's icon, the front door's one decoration (maktaba.tv's ARCH), with
- * a geometric modular star motif above the open book for Maktaba Plugins. */
-export const ARCH = `<svg class="arch" data-nomirror viewBox="0 0 360 460" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><defs><radialGradient id="lamp" cx="180" cy="282" r="185" gradientUnits="userSpaceOnUse"><stop offset="0" stop-opacity="0.22"/><stop offset="0.55" stop-opacity="0.05"/><stop offset="1" stop-opacity="0"/></radialGradient></defs><path d="M42 460V220C42 164 90 136 138 112C164 99 177 80 180 60C183 80 196 99 222 112C270 136 318 164 318 220V460Z" fill="url(#lamp)"/><path class="line" d="M24 460V214C24 150 76 118 128 92C158 77 176 52 180 22C184 52 202 77 232 92C284 118 336 150 336 214V460"/><path class="line soft" d="M42 460V220C42 164 90 136 138 112C164 99 177 80 180 60C183 80 196 99 222 112C270 136 318 164 318 220V460"/><path class="line soft" d="M180 60V140M193 151A74 74 0 0 1 253 211M253 237A74 74 0 0 1 193 297M167 297A74 74 0 0 1 107 237M107 211A74 74 0 0 1 167 151M180 200L204 224L180 248L156 224ZM163 207H197V241H163Z"/><path class="line" d="M138 182H222V266H138ZM180 164L240 224L180 284L120 224ZM180 218L186 224L180 230L174 224ZM180 144L186 150L180 156L174 150ZM180 292L186 298L180 304L174 298ZM106 218L112 224L106 230L100 224ZM254 218L260 224L254 230L248 224Z"/><path class="line" d="M108 356C136 350 164 358 180 374C196 358 224 350 252 356L256 398C226 392 196 400 180 414C164 400 134 392 104 398ZM180 374V414M107 368L97 370L93 408C128 403 160 410 180 424C200 410 232 403 267 408L263 370L253 368"/><path class="line soft" d="M121 371C141 368 159 373 171 383M119 384C139 381 159 386 171 396M239 371C219 368 201 373 189 383M241 384C221 381 201 386 189 396M180 414V424"/></svg>`;
+/** The hero illustration's widths, published under /brand/art/ (brand/build.ts). */
+const ART_WIDTHS = [480, 768, 1200, 1365];
+const artSet = (ext: string) => ART_WIDTHS.map((w) => `/brand/art/arch-${w}.${ext} ${w}w`).join(", ");
+const ART_SIZES = "(min-width: 1024px) 480px, (min-width: 768px) 44vw, calc(100vw - 32px)";
+
+/** The front page's illustration, maktaba.tv's own (web/packages/website/scripts/art.mjs): a brass
+ * arch lit over an open book. A decoration (alt=""), symmetric so it never mirrors, sized before
+ * it loads (no layout shift) and fetched first, since it is above the fold. */
+export const HERO_ART = `<picture class="hero-art" data-nomirror><source type="image/avif" srcset="${artSet("avif")}" sizes="${ART_SIZES}"><source type="image/webp" srcset="${artSet("webp")}" sizes="${ART_SIZES}"><img src="/brand/art/arch-768.jpg" srcset="${artSet("jpg")}" sizes="${ART_SIZES}" width="1365" height="1024" alt="" data-nomirror fetchpriority="high" decoding="async"></picture>`;
 
 /** The lockup: the app icon, the name in the display face, the rule, and the store's name. */
 export function wordmark(lang: Lang, size: 28 | 32 = 32): string {

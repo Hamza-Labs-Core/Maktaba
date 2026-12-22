@@ -78,6 +78,7 @@ export const SHELL_SOURCES = [
   "web/packages/website/src/site.css",
   "web/packages/website/src/shell-head.js",
   "web/packages/website/src/mark-64.png",
+  "web/packages/website/src/art/",
 ];
 const SHELL_FAMILIES = ["help", "install", "problems"];
 

@@ -34,7 +34,10 @@ describe("the listing pages' shell", () => {
     expect(html).toContain('<meta name="theme-color" content="#0B111C"');
     // the catalogue is empty in a test store: what plugins are, and that it opens soon
     expect(html).toContain('id="opening"');
-    expect(html).toContain('<svg class="arch" data-nomirror');
+    // the hero illustration: every format and width from this origin, sized, first to load
+    expect(html).toContain('<picture class="hero-art" data-nomirror>');
+    expect(html).toMatch(/<img src="\/brand\/art\/arch-768\.jpg"[^>]* width="1365" height="1024" alt=""[^>]* fetchpriority="high"/);
+    expect(html).not.toContain('loading="lazy"');
     expect(html).not.toContain("390V366");
     expect(html).toContain("The catalogue opens soon");
     expect(html).toContain("What a plugin is");

@@ -24,6 +24,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { ART_DIR, ART_FORMATS, ART_WIDTHS, artName } from "./art.mjs";
 import { esc, headHtml, inLang, organizationJsonLd } from "./head.mjs";
 
 export { esc, inLang };
@@ -66,8 +67,8 @@ let memo = null;
 /**
  * The shell's files as the site serves them: `files` ([{ file, content }], each under /assets/
  * with a content hash), and the paths a page names: `css`, `head` (the head script), `js` (the
- * shell script), `fonts` (by weight and script) and `mark` (the app icon at 64 px, drawn at 32
- * and 24). Computed once per process from the sources.
+ * shell script), `fonts` (by weight and script), `mark` (the app icon at 64 px, drawn at 32
+ * and 24) and `art` (the hero illustration, by format and width). Computed once per process from the sources.
  */
 export function shellAssets() {
   if (memo) return memo;
@@ -124,8 +125,20 @@ export function shellAssets() {
     fs.readFileSync(path.join(DESIGN, "site.css"), "utf8"),
     fs.readFileSync(path.join(PKG, "src/part-b.css"), "utf8"),
   ].join("\n");
+  // the hero illustration (scripts/art.mjs), by format and width: only its pages name it
+  const art = {};
+  for (const format of Object.keys(ART_FORMATS)) {
+    art[format] = {};
+    for (const w of ART_WIDTHS)
+      art[format][w] = add(
+        `arch-${w}`,
+        format,
+        fs.readFileSync(path.join(ART_DIR, artName(w, format)))
+      );
+  }
   memo = {
     files,
+    art,
     fonts,
     display,
     css: add("site", "css", css),
@@ -214,17 +227,6 @@ export const ICONS = {
     '<circle cx="12" cy="8" r="3.5"/><path d="M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5"/>'
   ),
 };
-
-/** The arch of the app's icon, the front door's and the 404's one decoration (from 1024 px):
- * symmetric, so it never mirrors; its colours come from shell.css (accent.mark). */
-export const ARCH = `<svg class="arch" data-nomirror viewBox="0 0 360 460" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
-      <defs><radialGradient id="lamp" cx="180" cy="372" r="190" gradientUnits="userSpaceOnUse"><stop offset="0" stop-opacity="0.34"/><stop offset="0.55" stop-opacity="0.08"/><stop offset="1" stop-opacity="0"/></radialGradient></defs>
-      <path d="M42 460V220C42 164 90 136 138 112C164 99 177 80 180 60C183 80 196 99 222 112C270 136 318 164 318 220V460Z" fill="url(#lamp)"/>
-      <path class="line" d="M24 460V214C24 150 76 118 128 92C158 77 176 52 180 22C184 52 202 77 232 92C284 118 336 150 336 214V460"/>
-      <path class="line soft" d="M42 460V220C42 164 90 136 138 112C164 99 177 80 180 60C183 80 196 99 222 112C270 136 318 164 318 220V460"/>
-      <path class="line" d="M108 356C136 350 164 358 180 374C196 358 224 350 252 356L256 398C226 392 196 400 180 414C164 400 134 392 104 398ZM180 374V414M107 368L97 370L93 408C128 403 160 410 180 424C200 410 232 403 267 408L263 370L253 368"/>
-      <path class="line soft" d="M121 371C141 368 159 373 171 383M119 384C139 381 159 386 171 396M239 371C219 368 201 373 189 383M241 384C221 381 201 386 189 396M180 414V424"/>
-    </svg>`;
 
 // ---- the shell's words ----------------------------------------------------------------------
 

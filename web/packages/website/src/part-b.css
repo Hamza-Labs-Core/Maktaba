@@ -55,14 +55,10 @@
   display: inline;
 }
 
-/* 1.4.12: with a reader's text spacing the hero grows, and the arch behind the TV must not make
-   it clip: the stage clips the arch, the hero clips nothing */
+/* 1.4.12: with a reader's text spacing the hero grows, and nothing in it may be cut: the
+   illustration behind the TV clips itself at the window's edge, the hero clips nothing */
 .hero {
   overflow: visible;
-}
-
-.hero .stage {
-  overflow: clip;
 }
 
 /* The narrowest phones (320 to 399 px): the header's lockup is wider than part A's mark, so its

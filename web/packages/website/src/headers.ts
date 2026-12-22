@@ -52,7 +52,8 @@ export const SECURITY_HEADERS: Record<string, string> = {
 // Vite's content-hashed names (index-Bx3k9Q2a.js) never change: cache them for good. The
 // install build's go under /install/assets/ (web/vite.install.config.ts), the site's under
 // /assets/.
-const HASHED = /^\/(install\/)?assets\/.+-[A-Za-z0-9_-]{8,}\.(js|css|woff2?|svg|png|webp|avif)$/;
+const HASHED =
+  /^\/(install\/)?assets\/.+-[A-Za-z0-9_-]{8,}\.(js|css|woff2?|svg|png|jpg|webp|avif)$/;
 
 // The release feed (/updates/v1/<channel>/<platform>.json and its signature, docs/updates.md
 // "How a home finds a release"): signed files that change with each release or pull, read by

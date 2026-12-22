@@ -23,7 +23,8 @@ import path from "node:path";
 import { stripTypeScriptTypes } from "node:module";
 import crypto from "node:crypto";
 import { fileURLToPath } from "node:url";
-import { ICONS, inLang, esc } from "./shell.mjs";
+import { ART_SIZES, artPicture } from "./art.mjs";
+import { ICONS, inLang, esc, shellAssets } from "./shell.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PKG = path.resolve(HERE, "..");
@@ -108,10 +109,6 @@ export const P = {
 
 const kicker = (text) => `<p class="kicker">${P.star}${text}</p>`;
 
-// The arch as a single line, for the hero's stage and the privacy band (symmetric: it never
-// mirrors).
-const ARCH_LINE = `<svg class="arch-line" data-nomirror viewBox="0 0 360 400" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true" focusable="false"><path vector-effect="non-scaling-stroke" d="M24 400V214C24 150 76 118 128 92C158 77 176 52 180 22C184 52 202 77 232 92C284 118 336 150 336 214V400"/><path vector-effect="non-scaling-stroke" opacity="0.45" d="M42 400V220C42 164 90 136 138 112C164 99 177 80 180 60C183 80 196 99 222 112C270 136 318 164 318 220V400"/></svg>`;
-
 // ---- the screenshots ----------------------------------------------------------------------------
 
 export const SHOTS_MANIFEST = path.join(PKG, "shots-manifest.json");
@@ -136,11 +133,11 @@ export const SHOTS = {
   pair: { kind: "browser", key: "web-home-{lang}" },
 };
 
-/** How wide each frame's screen draws, for `sizes` (design/site.css: the hero's 7/12 column from
- * 1024 px; the shelf's TV 62%/70%/100%, phone 17%/22%/46%, the others a third, a half or the
+/** How wide each frame's screen draws, for `sizes` (design/site.css: the hero's TV, 92% of
+ * its stage, which stops at 36rem; the shelf's TV 62%/70%/100%, phone 17%/22%/46%, the others a third, a half or the
  * whole; the pair a half from 768 px). The frame's content box is at most 1200 px. */
 export const SIZES = {
-  hero: "(min-width: 1024px) 640px, calc(100vw - 40px)",
+  hero: "(min-width: 608px) 520px, calc(90vw - 29px)",
   tv: "(min-width: 1024px) 680px, (min-width: 768px) 68vw, calc(100vw - 40px)",
   phone: "(min-width: 1024px) 180px, (min-width: 768px) 20vw, 42vw",
   tablet: "(min-width: 1024px) 360px, (min-width: 768px) 46vw, calc(100vw - 40px)",
@@ -255,6 +252,7 @@ export function homePage(lang, { links, resolves = () => false }) {
   const c = take(readCopy("home", lang), "home", lang);
   const d = take(readCopy("download", lang), "download", lang);
   const other = lang === "ar" ? "en" : "ar";
+  const { art } = shellAssets();
   const local = (href) => (/^https?:/.test(href) ? href : inLang(lang, href));
   // until story 60.11 builds /download/, Download goes to the latest release on GitHub
   const download = local(links.download);
@@ -279,7 +277,7 @@ export function homePage(lang, { links, resolves = () => false }) {
       <p class="fine">${c("hero.fine")}</p>
     </div>
     <div class="stage">
-      ${ARCH_LINE}
+      ${artPicture(art, { sizes: ART_SIZES.home })}
       ${device("hero", lang, { alt: plain(c("hero.shot.alt")), eager: true })}
     </div>
   </div>
@@ -369,7 +367,7 @@ export function homePage(lang, { links, resolves = () => false }) {
       </ul>
       <p class="more"><a class="onward" href="${local("/legal/privacy/")}">${c("stays.link")}${ICONS.onward}</a></p>
     </div>
-    ${ARCH_LINE}
+    ${artPicture(art, { sizes: ART_SIZES.stays, eager: false })}
   </div>
 </section>`;
 

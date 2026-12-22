@@ -164,7 +164,7 @@ export function loadRedirects(pkg) {
 // them: no link names one, and their names change with every change to the bundle, so the
 // manifest leaves them out and stays the same while the pages do.
 export const HASHED =
-  /^\/(install\/)?assets\/.+-[A-Za-z0-9_-]{8,}\.(js|css|woff2?|svg|png|webp|avif)$/;
+  /^\/(install\/)?assets\/.+-[A-Za-z0-9_-]{8,}\.(js|css|woff2?|svg|png|jpg|webp|avif)$/;
 
 // manifestOf: the manifest of a built dist/: every file (but the hashed bundles), and every id
 // on each HTML page.

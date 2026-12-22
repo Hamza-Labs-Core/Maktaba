@@ -291,3 +291,47 @@ table.contrast td {
   line-height: var(--lh-h3);
   font-weight: 600;
 }
+
+/* The arch as two brass lines, which the part A mockups (the front door, the 404) draw. The built
+   site draws the hero illustration there instead (scripts/art.mjs), so these rules are only the
+   mockups'. */
+.page-head.with-arch {
+  position: relative;
+  overflow: hidden;
+}
+
+.page-head .arch {
+  display: none;
+}
+
+/* From 1024 px the arch stands at the end of the line, its foot on the band's edge. */
+@media (min-width: 1024px) {
+  .page-head.with-arch {
+    min-block-size: 30rem;
+  }
+  .page-head .arch {
+    display: block;
+    position: absolute;
+    inset-block-end: -1px;
+    inset-inline-end: max(
+      var(--site-space-gutter),
+      calc((100% - var(--site-measure-wide)) / 2 + 4rem)
+    );
+    block-size: calc(100% - 3rem);
+    inline-size: auto;
+    aspect-ratio: 360 / 460;
+  }
+  .page-head .arch .line {
+    fill: none;
+    stroke: var(--site-accent-mark);
+    stroke-width: 1.5;
+    vector-effect: non-scaling-stroke;
+    opacity: 0.7;
+  }
+  .page-head .arch .soft {
+    opacity: 0.3;
+  }
+  .page-head .arch stop {
+    stop-color: var(--site-accent-mark);
+  }
+}
