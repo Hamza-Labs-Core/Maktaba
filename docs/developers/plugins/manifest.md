@@ -110,6 +110,13 @@ schema = "ui/settings.schema.json"
 | `settings.schema` | a file in `ui/` (see [Queue stages and the plugin API](queue-and-api.md#settings)) |
 | `panel[]` | Phase 3; accepted and ignored before then |
 
+### The listing's description
+
+The store shows a longer description under the summary. The manifest does not name it: `strings`
+takes only `name` and `summary`. Put it in both `i18n` files under the key beside the summary's,
+with `summary` replaced by `description`. For `summary = "plugin.summary"` that is
+`plugin.description`. Without it, the listing has no description.
+
 ### Reserved ids
 
 These prefixes are reserved and refused: `tv.maktaba.` (except `tv.maktaba.community.`),
