@@ -55,6 +55,7 @@ export const T = {
     social: "How to use Maktaba at home",
     lead: "How to use Maktaba at home, one topic at a time.",
     sameAsApp: "This is the same help you’ll find in the app, under Help.",
+    support: "Need help? Email us at",
     filter: "Find a topic",
     count: { one: "1 topic", other: "{n} topics" },
     noMatch: "No topic matches. Try a shorter word.",
@@ -80,6 +81,7 @@ export const T = {
     social: "طريقة استخدام مكتبة في البيت",
     lead: "طريقة استخدام برنامج مكتبة في البيت، موضوعًا بعد موضوع.",
     sameAsApp: "هذه هي المساعدة نفسها التي تجدونها في التطبيق، في قسم المساعدة.",
+    support: "تحتاجون إلى مساعدة؟ راسلونا على",
     filter: "البحث عن موضوع",
     // Arabic's plural forms (Intl.PluralRules): the filter's script picks one by the count
     count: {
@@ -559,6 +561,7 @@ export function renderIndex(lang, src, { script = "" } = {}) {
       <h1>${esc(t.title)}</h1>
       <p class="lead">${esc(t.lead)}</p>
       <p class="same-help">${ICONS.note}${esc(t.sameAsApp)}</p>
+      <p class="help-support">${esc(t.support)} <a dir="ltr" href="mailto:support@maktaba.tv">support@maktaba.tv</a></p>
       <div class="filter" role="search">
         <label for="filter">${esc(t.filter)}</label>
         <div class="field">${ICONS.search}<input id="filter" type="search" autocomplete="off" placeholder="${esc(cat["help.searchPlaceholder"] ?? "")}" aria-describedby="count" /></div>

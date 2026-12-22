@@ -3,6 +3,11 @@
  * (design/site.css, "help"), after part B's stylesheet. Logical properties only.
  */
 
+.help-support {
+  margin-block: var(--spacing-4) 0;
+  overflow-wrap: anywhere;
+}
+
 /* the topic's one column below 1024 px: a wide table or command never widens the page */
 @media (max-width: 1023.98px) {
   .topic-layout {
