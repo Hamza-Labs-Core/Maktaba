@@ -4,6 +4,7 @@ export type Lang = "en" | "ar";
 export const WORDS = {
   en: {
     "app.name": "Maktaba Plugins",
+    "nav.plugins": "Plugins",
     "nav.account": "Account",
     "nav.developers": "Developers",
     "nav.link": "Link a home",
@@ -129,6 +130,7 @@ export const WORDS = {
   },
   ar: {
     "app.name": "إضافات مكتبة",
+    "nav.plugins": "الإضافات",
     "nav.account": "الحساب",
     "nav.developers": "المطوّرون",
     "nav.link": "ربط جهاز رئيسي",

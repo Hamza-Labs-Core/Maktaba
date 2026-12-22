@@ -128,6 +128,9 @@ export function App({ path: initialPath }: { path?: string }) {
         navLabel={shell.t("app.name")}
         nav={
           <ul>
+            <li>
+              <a href={lang === "ar" ? "/ar" : "/"}>{shell.t("nav.plugins")}</a>
+            </li>
             {me ? (
               <>
                 {nav("/account", "nav.account")}
