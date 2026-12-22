@@ -92,13 +92,17 @@ None of it is app data, so the App Store and Google Play answers below don't cha
 
 | Data type | Collected | Linked to the user | Used for tracking | Purpose |
 |---|---|---|---|---|
+| Contact Info → **Email Address** | Yes, optional (Player and Remote Cloud sign-in) | Yes | No | App Functionality |
+| Identifiers → **User ID** | Yes, optional (Player and Remote Cloud account) | Yes | No | App Functionality |
+| User Content → **Customer Support** | Yes, optional (a problem report the person sends) | No | No | App Functionality |
 | Diagnostics → **Crash Data** | Yes, optional (off until the person turns it on) | No | No | App Functionality |
 | Diagnostics → **Other Diagnostic Data** | Yes, optional (a problem report the person sends) | No | No | App Functionality |
 | Everything else | No | | | |
 
-"Collected" here means sent off the device: to a server the person chose (their home), and a
-problem report to Maktaba only as above. Neither is linked to the person's identity: a report at
-Maktaba names the home, not the person who sent it, and holds no name.
+Player on iPhone, iPad and Mac and Remote on iPhone and iPad offer Maktaba Cloud sign-in.
+Apple TV signs in to the person's home with a code or home credentials. It collects only
+the support and diagnostic data above. Reports forwarded to Maktaba identify the home
+and the account that linked it, without identifying the person who sent the report.
 
 ## Google Play: Data safety
 
