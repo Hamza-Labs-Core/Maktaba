@@ -3,10 +3,13 @@
 // checks run as for any developer, a person reviews a plugin's first version and any change of
 // its rights, and a plain update is approved automatically.
 import { afterEach, describe, expect, it } from "vitest";
-import { runChecks } from "../../web/checks";
+import { requeueStalled, runChecks } from "../../web/checks";
 import { countersign } from "../../web/publish";
+import { signedMessage } from "../../web/releases";
+import { signedBy, signedFields } from "../../web/signed";
 import { inspect, pack } from "../../web/wasm";
 import { Signer } from "../../signing/sig";
+import vector from "../../../shared/plugins/testdata/developer-request.json";
 import { type Dev, E, account, addPasskey, buildPackage, call, developer, grant, putUploads, r2Down, releaseBody, released } from "./helpers";
 
 const enc = new TextEncoder();
@@ -102,6 +105,17 @@ afterEach(() => {
 });
 
 describe("a release's signed request", () => {
+  it("is what the release tool writes (the shared vector)", async () => {
+    const seed = new Uint8Array(await crypto.subtle.digest("SHA-256", enc.encode(`maktaba-plugins TEST KEY, never for production: ${vector.label}`)));
+    const key = await Signer.fromSeed(seed);
+    const f = signedFields(new Request(vector.store, { headers: { Authorization: vector.authorization } }), "MKS-Developer");
+    if (!f || f === "invalid") throw new Error("the vector's header does not parse");
+    expect(f.key).toBe(key.id);
+    const said = (store: string) => signedMessage(store, vector.method, vector.path, f.ts, f.nonce, enc.encode(vector.body));
+    expect(await signedBy(key.public, f.sig, await said(vector.store))).toBe(true);
+    expect(await signedBy(key.public, f.sig, await said("https://staging.example"))).toBe(false);
+  });
+
   it("is refused unsigned, badly signed, old, replayed, for another path, body or store, and changes nothing", async () => {
     const dev = await publisher();
     const id = freshId();
@@ -319,5 +333,41 @@ describe("a version the store freed", () => {
     const next = await released(dev, "POST", PATH, body);
     expect(next).toMatchObject({ status: 201, body: { status: "uploading" } });
     expect(next.body.id).not.toBe(s.body.id);
+  });
+});
+
+describe("a fault of the store's own", () => {
+  it("does not refuse the version: its checks run again", async () => {
+    const dev = await publisher();
+    const id = freshId();
+    const pkg = await pkgOf(dev, id, "0.9.0");
+    const s = await released(dev, "POST", PATH, await releaseBody(id, "0.9.0", pkg));
+    const sid = s.body.id as string;
+    await putUploads(s.body.upload as { package: string; source: string }, pkg);
+    await released(dev, "POST", `${PATH}/${sid}/uploaded`);
+    const keys = await (await E.BUCKET.get("store-keys.json"))!.text();
+    const queued: string[] = [];
+    const env = { ...E, Q_CHECKS: { send: async (m: { submission: string }) => void queued.push(m.submission) } } as unknown as typeof E;
+    try {
+      await E.BUCKET.delete("store-keys.json");
+      await expect(runChecks(E, sid)).rejects.toThrow(/store-keys.json/);
+    } finally {
+      await E.BUCKET.put("store-keys.json", keys);
+    }
+    expect((await stateOf(dev, sid)).status).toBe("checking");
+    // not while the queue may still be trying
+    await requeueStalled(env);
+    expect(queued).not.toContain(sid);
+    await E.DB_CATALOG.prepare("UPDATE submissions SET created = '2026-01-01T00:00:00Z' WHERE id = ?").bind(sid).run();
+    await requeueStalled(env);
+    expect(queued).toContain(sid);
+    await runChecks(E, sid);
+    expect(await stateOf(dev, sid)).toMatchObject({ status: "in_review", review_reasons: ["first_version"] });
+    // finished, or waiting for the isolated runner: not queued again
+    queued.length = 0;
+    await requeueStalled(env);
+    await E.DB_CATALOG.prepare("UPDATE submissions SET status = 'checking', checked_at = NULL, runner_state = 'dispatched' WHERE id = ?").bind(sid).run();
+    await requeueStalled(env);
+    expect(queued).not.toContain(sid);
   });
 });

@@ -191,8 +191,15 @@ empty. To open it:
       secret the release workflow reads, and the key's id is in
       `shared/plugins/maktaba-keys.json`, which every server embeds.
    
-   The workflow's requests are signed with that key (`web/releases.ts`), so the store holds no
-   secret for them. Revoking the key on the console stops them at once.
+   The repository secret is `MAKTABA_PLUGIN_SIGNING_KEY` (the 32-byte seed in base64, as
+   `mkp keys new` keeps it). The workflow's requests are signed with that key
+   (`web/releases.ts`), so the store holds no secret for them. Revoking the key on the console
+   stops them at once.
+
+   The `plugin-store` job of `release.yml` submits each release's packages and prints where each
+   one is. If it fails, fix what it says and use "Re-run failed jobs" within 7 days (the
+   packages are that run's artifact). It resumes the submissions the store has. A version the
+   store rejected stays rejected: the next release brings the next one.
 7. Review each Maktaba plugin's first version. A `store_admin` may approve its own submission
    (audited `self_approved`), so the publisher account can do this itself when it is one; an
    account that is only a `store_reviewer` cannot approve its own. After that, a release's plain

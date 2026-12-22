@@ -193,8 +193,9 @@ def mkplugin_binary(work: Path) -> Path:
 
 # A pre-release (1.2.3-rc.1) builds no package: a manifest's maktaba range takes only
 # MAJOR.MINOR.PATCH (54.01 §2), so "=<pre-release>" would fail the trusted manifest check and
-# the release with it. Nothing installs a first-party package yet (stories 54.45, 54.46), so a
-# pre-release ships without them; the release check (fp-packages) requires that none is there.
+# the release with it. A pre-release carries every plugin in its bundle, so it ships without
+# packages and submits none to the store; the release check (fp-packages) requires that none is
+# there.
 # The note is the job's one output, so its artifact is never empty.
 PRERELEASE_NOTE = "first-party-packages.txt"
 

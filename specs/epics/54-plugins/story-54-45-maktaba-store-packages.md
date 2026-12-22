@@ -50,8 +50,8 @@ Today `[trusted]` counts when the package's `files.json` digest is in the runnin
   `files.json` with Maktaba's developer key: the seed in base64, as `mkp keys new` keeps it.
   It uses `shared/plugins/cmd/fp-sign` and `mkplugin -developer-sig`. The signature sits beside
   `files.json` and is not listed in it, so the release's signed checksums are the same either
-  way. `release.yml` signs when the `MAKTABA_PLUGINS_DEVELOPER_KEY` secret is set, and warns
-  and builds unsigned until then.
+  way. `release.yml` signs with the `MAKTABA_PLUGIN_SIGNING_KEY` secret. Without it (a fork) it
+  warns, builds unsigned and submits nothing.
 - **The pin.** `shared/plugins/maktaba-keys.json`, embedded in the signed server binary, lists
   Maktaba's developer key ids. It holds one (2026-12-22); a test derives that id from the
   public key and fails if the list changes without it.
@@ -125,6 +125,23 @@ Today `[trusted]` counts when the package's `files.json` digest is in the runnin
   - A release that runs again resumes its own submission. The same version with another package
     is `409 version_exists`.
   - Submissions record how they came (`channel`, catalog migration `0009`).
+- **The release's side, §2, §4** (`api/tools/fp-submit`, the `plugin-store` job of
+  `release.yml`, after the release is signed).
+  - It checks every package before the first request: signed by this run's key, a key this
+    release's own servers pin. A version the store refuses can never be submitted again, so a
+    package built wrong must not reach it.
+  - With each package goes its source archive, made by `git archive` at the release's commit:
+    the plugin's folder and what `build.py` needs. A test builds the package again from it,
+    byte for byte. The notes name the Maktaba version and link to its release, in English and
+    Arabic.
+  - It waits for the store's checks, not for a person. A package approved, or waiting for a
+    reviewer, passes; a refused one fails the job, since homes on that version cannot install
+    that plugin. Nothing needs the job, so it never holds a release back.
+  - Running the job again resumes each submission. A pre-release has no package (54.27) and
+    submits none. An upload URL is never printed.
+- **The store's own fault refuses no version.** When the store's key list is missing or lapsed,
+  the checks stop and run again (the queue's retries, then `requeueStalled` every 6 hours). They
+  used to block the version, which could then never be submitted again.
 - **What is approved without a person (decided 2026-12-22).** A home installs a Maktaba package
   only at its own server's version, so a version waiting for a person is one its homes cannot
   install. The rule of 54.16 §2 is kept where a person can judge something:
@@ -176,6 +193,11 @@ Today `[trusted]` counts when the package's `files.json` digest is in the runnin
     a person, and a publication that fails. `first-party.test.ts` builds the real packages (`build.py`, a test key) and
     takes each through every check, so a manifest the store would refuse fails CI and not a
     release.
+  - `api/tools/fp-submit/main_test.go`, against a store that checks each signature: every
+    package submitted once, a second run, a refused package beside approved ones, bad packages
+    and keys sending nothing, faults of the line, and no upload URL in an error. The store and
+    the tool are held to one signed request, `shared/plugins/testdata/developer-request.json`.
+    `tools/ci/tests/test_release_plugin_store.py` holds the workflow's job to its rules.
   - The Rust tests: every first-party manifest is valid only trusted, the trusted mode is no
     wider than Go's, and a native package is read trusted, its shape checked.
 

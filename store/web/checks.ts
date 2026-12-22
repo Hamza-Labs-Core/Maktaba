@@ -254,10 +254,15 @@ export async function runChecks(env: Env, submissionId: string): Promise<Report>
     .bind(String(dev.key_id ?? ""), s.uploaded_by)
     .first<{ public_key: string }>();
   if (!key) return block({ id: "C2", result: "block", code: "developer_key_inactive", detail: String(dev.key_id ?? "") });
+  // the store's own keys, read outside the package's checks: when they are missing or lapsed
+  // that is the store's fault, and a version blocked for it could never be submitted again.
+  // The checks throw instead, and run again (the queue's retries, then requeueStalled)
+  const storeKeys = await env.BUCKET.get("store-keys.json");
+  if (!storeKeys) throw new Error("store-keys.json is not in the bucket");
+  const keys = await (
+    await Root.parse(env.PLUGINS_ROOT ?? JSON.stringify(committedRoot))
+  ).verifyStoreKeys(await storeKeys.text(), emptyState(), now());
   try {
-    const keys = await (
-      await Root.parse(env.PLUGINS_ROOT ?? JSON.stringify(committedRoot))
-    ).verifyStoreKeys(await (await env.BUCKET.get("store-keys.json"))!.text(), emptyState(), now());
     const { capabilitiesSHA256 } = await import("../signing/sig");
     await keys.verifyPackage({
       filesJSON: i.files_json,
@@ -904,4 +909,18 @@ export async function acceptRunnerReport(env: Env, s: Sub, runner: RunnerReport)
   const claim = await env.DB_CATALOG.prepare("UPDATE submissions SET runner_state = 'reported' WHERE id = ? AND runner_state = 'dispatched'").bind(s.id).run();
   if (claim.meta.changes !== 1) throw new Error("no runner report is awaited");
   return finish(env, s, r);
+}
+
+/**
+ * Queues again the submissions whose checks never finished: they failed on the store's side
+ * (a throw in runChecks) and the queue gave up after its retries. An hour is far beyond a
+ * running check. One that waits for the isolated runner, or for its flow, is not stalled.
+ */
+export async function requeueStalled(env: Env): Promise<void> {
+  const r = await env.DB_CATALOG.prepare(
+    "SELECT id FROM submissions WHERE status = 'checking' AND checked_at IS NULL AND runner_state = '' AND flow_submission IS NULL AND created < ? LIMIT 100",
+  )
+    .bind(iso(new Date(now().getTime() - 3600_000)))
+    .all<{ id: string }>();
+  for (const s of r.results) await env.Q_CHECKS.send({ submission: s.id });
 }

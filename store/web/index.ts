@@ -17,7 +17,7 @@ import { paidDownloadURL, paidPackage } from "./paid";
 import { Refusal, consoleCSP, json, problem, refuse } from "./http";
 import { type Mail, deliver } from "./mail";
 import { resignPage } from "./publish";
-import { expireChecks, runChecks, runnerRoute } from "./checks";
+import { expireChecks, requeueStalled, runChecks, runnerRoute } from "./checks";
 import * as review from "./review";
 import * as ratings from "./ratings";
 import * as releases from "./releases";
@@ -260,6 +260,7 @@ export default {
       case "0 */6 * * *":
         await admin.finishMfaResets(env);
         await admin.flushCatalogAuditOutbox(env);
+        await requeueStalled(env);
         await env.CATALOG_WRITER.get(env.CATALOG_WRITER.idFromName("main")).regenerate();
         break;
       case "15 3 * * *":
