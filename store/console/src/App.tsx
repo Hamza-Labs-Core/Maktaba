@@ -2,10 +2,12 @@
 // account, the navigation and the page for the path.
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { ApiError, api } from "./api";
-import { type Key, type Lang, translate } from "./i18n";
+import { type Key, type Lang, hasWord, translate } from "./i18n";
 import { Account } from "./pages/Account";
 import { Developers } from "./pages/Developers";
 import { Link } from "./pages/Link";
+import { Submission } from "./pages/Submission";
+import { Submit } from "./pages/Submit";
 import { SignIn, SignUp, Verify } from "./pages/Auth";
 import { LangButton, SiteFooter, SiteHeader } from "./Shell";
 
@@ -89,7 +91,7 @@ export function App({ path: initialPath }: { path?: string }) {
         history.pushState(null, "", p);
         setPath(p);
       },
-      errorText: (e) => (e instanceof ApiError ? translate(lang, `error.${e.code}`) : translate(lang, "error.generic")),
+      errorText: (e) => translate(lang, e instanceof ApiError && hasWord(`error.${e.code}`) ? `error.${e.code}` : "error.generic"),
     }),
     [lang, me, reload],
   );
@@ -99,6 +101,9 @@ export function App({ path: initialPath }: { path?: string }) {
     if (path.startsWith("/signup")) return <SignUp />;
     if (path.startsWith("/link")) return <Link />;
     if (!me) return <SignIn />;
+    if (path.startsWith("/developers/submit")) return <Submit />;
+    const sub = /^\/developers\/submissions\/([\w-]+)/.exec(path);
+    if (sub) return <Submission id={sub[1]!} />;
     if (path.startsWith("/developers")) return <Developers />;
     return <Account />;
   })();

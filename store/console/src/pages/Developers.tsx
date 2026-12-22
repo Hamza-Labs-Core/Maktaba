@@ -1,4 +1,5 @@
-// The developer console: the agreement, signing keys, id prefixes, plugins and submissions.
+// The developer console: the agreement, signing keys, id prefixes, plugins and submissions
+// (sending one is Submit.tsx, one's checks are Submission.tsx).
 import { useEffect, useState } from "react";
 import { api } from "../api";
 import { useShell } from "../App";
@@ -127,12 +128,22 @@ export function Developers() {
             ))}
           </ul>
           <h2>{s.t("dev.submissions")}</h2>
+          <p>
+            <a className="button" href="/developers/submit" onClick={(e) => (e.preventDefault(), s.go("/developers/submit"))}>
+              {s.t("dev.submit.title")}
+            </a>
+          </p>
           <ul>
             {d.submissions.map((x) => (
               <li key={x.id}>
-                <code dir="ltr">
-                  {x.plugin} {x.version}
-                </code>{" "}
+                <a
+                  href={`/developers/submissions/${x.id}`}
+                  onClick={(e) => (e.preventDefault(), s.go(`/developers/submissions/${x.id}`))}
+                >
+                  <code dir="ltr">
+                    {x.plugin} {x.version}
+                  </code>
+                </a>{" "}
                 · {s.t(`status.${x.status}`)}
               </li>
             ))}

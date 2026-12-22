@@ -105,6 +105,15 @@ on it). Create, then put each id in `store/wrangler.jsonc` in a pull request:
 | API token for CI    | Workers Scripts, D1, R2, Queues, Durable Objects edit, on this account only; **no** DNS or zone edit | the org secret `CLOUDFLARE_API_TOKEN`, with `CLOUDFLARE_ACCOUNT_ID`                                                         |
 | WAF rate-limit rule | on `plugins.maktaba.tv/admin*` and `/v1/admin*`                                                      | 60 requests a minute per IP (54.15 §7)                                                                                      |
 
+**Uploads from the console.** The submit page sends both files from the browser to
+`maktaba-plugins-private` by presigned URL, which takes two settings:
+
+- the bucket's CORS rule: origin `https://plugins.maktaba.tv`, method `PUT`, header
+  `content-type`. The page sends no other header.
+- `R2_ACCOUNT_ID` (step 7), the 32-hex account id: the Worker adds
+  `https://<R2_ACCOUNT_ID>.r2.cloudflarestorage.com` to the console pages' `connect-src`
+  (`consoleCSP` in `web/http.ts`). With any other value the browser refuses the upload.
+
 ### 5. DNS
 
 `maktaba.tv` is on Cloudflare. Both names are proxied (orange cloud); neither points at a
@@ -176,6 +185,24 @@ empty. To open it:
    re-signable during store signing-key rotation as long as their original developer key stays
    active.
 6. Once the root keys are in a server release (step 1), homes accept the store's signatures.
+
+### The isolated runner
+
+`check-runner/run.sh` runs C7's ClamAV scan, C8 (the sandbox run) and C10 (the rebuild from
+source, `rebuild.py`). On GitHub Actions (`store-check-runner.yml`), `setup.sh` prepares the
+machine while it still has a network; then `isolate.sh` runs the checks as the user
+`store-check`, in new namespaces with no network, no capabilities and an empty environment, and
+refuses to start if it finds a network. `selftest.sh` proves both in CI.
+
+- **The Rust release** C10 builds with is written once, in
+  `plugind/crates/mkp/template/rust/rust-toolchain.toml` (`check-runner/rust-version.sh` reads
+  it). The Actions job, the container image and each project from `mkp new rust` all use it. When you
+  raise it, developers must build with the new one to match; the report names the release.
+- **A runner that never reports.** Every 10 minutes the sweep (`expireChecks` in
+  `web/checks.ts`) ends submissions that have been `checking` for over 45 minutes with
+  `runner_timeout`, emails the developer and frees the version. Uploads not finished within 2
+  hours are withdrawn. Many timeouts at once mean the runner is broken: look at the
+  `store-check-runner.yml` runs and `RUNNER_DISPATCH_TOKEN`.
 
 ### The isolated runner on Cloudflare Containers (optional, #756)
 
