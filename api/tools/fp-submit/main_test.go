@@ -260,8 +260,6 @@ func TestARefusedPackageFailsTheJobAndTheOthersGoOn(t *testing.T) {
 		switch id {
 		case "tv.maktaba.plex":
 			return state{Status: "rejected", Reasons: []string{"malware"}}
-		case "tv.maktaba.dedup":
-			return state{Status: "checking"}
 		}
 		return state{Status: "approved"}
 	}
@@ -269,8 +267,31 @@ func TestARefusedPackageFailsTheJobAndTheOthersGoOn(t *testing.T) {
 	if code != 1 || !strings.Contains(out, "::error::tv.maktaba.plex 0.9.0: rejected: malware") {
 		t.Fatalf("exit %d: %s", code, out)
 	}
-	if !strings.Contains(out, "::warning::tv.maktaba.dedup 0.9.0: still being checked") || !strings.Contains(out, "tv.maktaba.youtube 0.9.0: approved") {
+	if !strings.Contains(out, "tv.maktaba.youtube 0.9.0: approved") {
 		t.Fatalf("the others: %s", out)
+	}
+}
+
+// Checks that did not finish while the job waited fail it, so that it can be run again; that
+// run goes on with the submission.
+func TestChecksThatDoNotFinishFailTheJob(t *testing.T) {
+	dir, keyFile, key := packages(t)
+	defer fppackage.UseMaktabaKeys(key.id)()
+	s := newStore(t, key)
+	stuck := "checking"
+	s.after = func(id string) state {
+		if id == "tv.maktaba.dedup" {
+			return state{Status: stuck}
+		}
+		return state{Status: "approved"}
+	}
+	code, out := submit(t, s, dir, keyFile, "-wait", "200ms")
+	if code != 1 || !strings.Contains(out, "::error::tv.maktaba.dedup 0.9.0: its checks have not finished") || strings.Count(out, "::error::") != 1 {
+		t.Fatalf("exit %d: %s", code, out)
+	}
+	stuck = "approved"
+	if code, out = submit(t, s, dir, keyFile, "-wait", "200ms"); code != 0 || s.subs["tv.maktaba.dedup"].opens != 2 {
+		t.Fatalf("run again: exit %d: %s", code, out)
 	}
 }
 

@@ -10,9 +10,10 @@
 // the run with nothing sent. Then for each one it starts the submission, uploads the package
 // and its source archive, and waits for the store's checks.
 //
-// It exits 0 when every package is approved, waits for a reviewer or is still being checked
-// after -wait, and 1 when the store refused one or could not be reached. Running it again is
-// safe: the store resumes a submission it already has.
+// It exits 0 when every package is approved or waits for a reviewer, and 1 when the store
+// refused one, could not be reached, or has not finished one's checks after -wait: only a run
+// that saw each outcome says the release is in the store. Running it again is safe: the store
+// resumes a submission it already has.
 package main
 
 import (
@@ -43,10 +44,11 @@ type outcome struct {
 	err  error
 }
 
-// failed reports a package the store will not list: refused, taken back or never submitted.
+// failed reports a package this run does not know to be safe with the store: refused, taken
+// back, never submitted, or not checked yet.
 func (o outcome) failed() bool {
 	switch o.st.Status {
-	case "approved", "in_review", "asked", "checking", "uploading":
+	case "approved", "in_review", "asked":
 		return o.err != nil
 	}
 	return true
@@ -66,7 +68,7 @@ func (o outcome) words() string {
 		}
 		return "waits for a reviewer" + why
 	case "checking", "uploading":
-		return "still being checked"
+		return "its checks have not finished; run this job again (\"Re-run failed jobs\") to go on with it"
 	}
 	if len(o.st.Reasons) > 0 {
 		why = ": " + strings.Join(o.st.Reasons, ", ")
@@ -148,8 +150,6 @@ func report(out []outcome, version string, stdout io.Writer) int {
 		switch {
 		case o.failed():
 			mark, code = "::error::", 1
-		case o.st.Status == "checking" || o.st.Status == "uploading":
-			mark = "::warning::"
 		case o.st.Status != "approved":
 			mark = "::notice::"
 		}

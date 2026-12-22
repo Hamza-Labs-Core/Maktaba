@@ -197,9 +197,11 @@ empty. To open it:
    stops them at once.
 
    The `plugin-store` job of `release.yml` submits each release's packages and prints where each
-   one is. If it fails, fix what it says and use "Re-run failed jobs" within 7 days (the
-   packages are that run's artifact). It resumes the submissions the store has. A version the
-   store rejected stays rejected: the next release brings the next one.
+   one is. It fails when a version is refused, or when its checks have not finished in 20
+   minutes. Fix what it says and use "Re-run failed jobs" within 7 days (the packages are that
+   run's artifact). It resumes the submissions the store has, and sends again a version whose
+   checks the store ended (`runner_timeout`). A version the store rejected for its own content
+   stays rejected: the next release brings the next one.
 7. Review each Maktaba plugin's first version. A `store_admin` may approve its own submission
    (audited `self_approved`), so the publisher account can do this itself when it is one; an
    account that is only a `store_reviewer` cannot approve its own. After that, a release's plain
@@ -218,6 +220,10 @@ refuses to start if it finds a network. `selftest.sh` proves both in CI.
   `plugind/crates/mkp/template/rust/rust-toolchain.toml` (`check-runner/rust-version.sh` reads
   it). The Actions job, the container image and each project from `mkp new rust` all use it. When you
   raise it, developers must build with the new one to match; the report names the release.
+- **Checks that stop on the store's side** (R2, D1 or its key list out of reach) refuse nothing.
+  After the queue's retries the 10-minute sweep queues them again (`requeueStalled`), 15
+  minutes after they were last queued, until the timeout below. The queue consumer's log says why they
+  stopped.
 - **A runner that never reports.** Every 10 minutes the sweep (`expireChecks` in
   `web/checks.ts`) ends submissions that have been `checking` for over 45 minutes with
   `runner_timeout`, emails the developer and frees the version. Uploads not finished within 2

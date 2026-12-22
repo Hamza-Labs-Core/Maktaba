@@ -256,11 +256,11 @@ export default {
     switch (controller.cron) {
       case "*/10 * * * *":
         await expireChecks(env);
+        await requeueStalled(env);
         break;
       case "0 */6 * * *":
         await admin.finishMfaResets(env);
         await admin.flushCatalogAuditOutbox(env);
-        await requeueStalled(env);
         await env.CATALOG_WRITER.get(env.CATALOG_WRITER.idFromName("main")).regenerate();
         break;
       case "15 3 * * *":

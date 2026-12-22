@@ -5,5 +5,5 @@
 
 ### Fixed
 
-- **A fault in the plugin store no longer refuses a plugin.** When the store cannot read its own
-  signing keys, it checks the plugin again later.
+- **A fault in the plugin store no longer refuses a plugin.** When the store's own checks stop
+  partway, it runs them again by itself.

@@ -174,6 +174,7 @@ interface Sub {
   package_size: number;
   flow_submission: string | null;
   flow_sha256: string;
+  flow_state: string;
   runner_state?: string;
   /** 'session', or 'release': Maktaba's release workflow (releases.ts, 54.45 §2) */
   channel: string;
@@ -205,6 +206,11 @@ export async function runChecks(env: Env, submissionId: string): Promise<Report>
   if (s.runner_state === "timed_out") throw new Error(`the checks of ${submissionId} timed out`);
   // decided already: the queue delivered it again, since what follows a decision failed
   if (s.status !== "uploading" && s.status !== "checking") return resume(env, s);
+  // its own checks are done and it waits for its flow: only the flow is looked at again
+  if (s.status === "checking" && s.flow_state === "waiting") {
+    const saved = await env.PRIVATE.get(s.report_key);
+    if (saved) return flowGate(env, s, JSON.parse(await saved.text()) as Report);
+  }
   const report: Report = {
     submission: s.id,
     plugin: s.plugin,
@@ -523,10 +529,16 @@ async function flowGate(env: Env, s: Sub, r: Report): Promise<Report> {
     .bind(s.flow_submission)
     .first<{ status: string; members: string; flow_id: string; flow_version: string }>();
   if (s.status === "checking") {
+    r.checks = r.checks.filter((c) => c.id !== "C12");
     r.checks.push({ id: "C12", result: "pending", detail: "waiting for the flow's other members" });
     await env.DB_CATALOG.prepare("UPDATE submissions SET flow_state = 'waiting', report_key = ? WHERE id = ?")
       .bind(await saveReport(env, r), s.id)
       .run();
+  }
+  // refused while this member's checks ran, or by a run that failed before it told them all
+  if (fs?.status === "rejected" && s.status === "checking") {
+    await refuseFlow(env, s.flow_submission, `${fs.flow_id} ${fs.flow_version}`);
+    return r;
   }
   if (!fs || fs.status !== "open") return r;
   const want = JSON.parse(fs.members) as string[];
@@ -543,8 +555,8 @@ async function flowGate(env: Env, s: Sub, r: Report): Promise<Report> {
   }
   if (!want.every((id) => subs.results.some((x) => x.plugin === id))) return r;
   // the last member in: this run checks the flow (a conditional update, so only one does)
-  const claim = await env.DB_CATALOG.prepare("UPDATE flow_submissions SET status = 'in_review' WHERE id = ? AND status = 'open'")
-    .bind(s.flow_submission)
+  const claim = await env.DB_CATALOG.prepare("UPDATE flow_submissions SET status = 'in_review', claimed_at = ? WHERE id = ? AND status = 'open'")
+    .bind(iso(now()), s.flow_submission)
     .run();
   if (!claim.meta.changes) return r;
   try {
@@ -702,6 +714,11 @@ async function refuseFlow(env: Env, group: string, why: string): Promise<void> {
  */
 async function settle(env: Env, s: Sub, r: Report, reasons: string[]): Promise<Report> {
   const blocked = r.checks.find((c) => c.result === "block");
+  if (!blocked) {
+    // the sweep ended these checks while they ran (expireChecks): it alone decides
+    const t = await env.DB_CATALOG.prepare("SELECT runner_state FROM submissions WHERE id = ?").bind(s.id).first<{ runner_state: string }>();
+    if (t?.runner_state === "timed_out") throw new Error(`the checks of ${s.id} timed out`);
+  }
   r.route_reasons = blocked ? [] : reasons;
   const key = await saveReport(env, r);
   const route = blocked ? "blocked" : r.route_reasons.length ? "human" : "auto";
@@ -829,6 +846,52 @@ export async function expireChecks(env: Env): Promise<{ timedOut: number; abando
   return { timedOut, abandoned };
 }
 
+/** How long after its checks were last queued a submission's are queued again: well beyond the
+ * queue's own retries, and twice before CHECKS_TIMEOUT_MIN ends them. */
+export const REQUEUE_MIN = 15;
+
+/**
+ * The same Cron Trigger: queues again the checks that stopped on the store's side (a throw in
+ * runChecks, after the queue's retries), before expireChecks would end them:
+ *
+ * - a submission whose own checks never finished, whatever they did before they failed. One
+ *   whose isolated runner is at work (`dispatched`) is left to its report or the timeout, and
+ *   one old enough for the timeout is left to it;
+ * - a flow's member that waits for nothing: every member is in, or one was refused, so the run
+ *   that was to decide the flow failed. No timeout covers these. A member that waits for one
+ *   not yet submitted, or still being checked, waits.
+ */
+export async function requeueStalled(env: Env): Promise<number> {
+  const before = (minutes: number) => iso(new Date(now().getTime() - minutes * 60_000));
+  // a run that took the flow to decide it, and died before it could give it back
+  await env.DB_CATALOG.prepare(
+    `UPDATE flow_submissions SET status = 'open' WHERE status = 'in_review' AND COALESCE(claimed_at, created) < ?
+       AND EXISTS (SELECT 1 FROM submissions s WHERE s.flow_submission = flow_submissions.id AND s.status = 'checking')`,
+  )
+    .bind(before(REQUEUE_MIN))
+    .run();
+  const stalled = await env.DB_CATALOG.prepare(
+    `SELECT s.id FROM submissions s LEFT JOIN flow_submissions f ON f.id = s.flow_submission
+     WHERE s.status = 'checking' AND s.runner_state NOT IN ('dispatched', 'timed_out')
+       AND COALESCE(s.queued_at, s.checking_at, s.created) < ?1
+       AND CASE WHEN s.flow_state <> 'waiting' THEN COALESCE(s.checking_at, s.created) >= ?2
+           ELSE f.status = 'rejected' OR (f.status = 'open' AND (
+             EXISTS (SELECT 1 FROM submissions x WHERE x.flow_submission = f.id AND x.status = 'rejected')
+             OR NOT EXISTS (SELECT 1 FROM json_each(f.members) m WHERE NOT EXISTS (
+               SELECT 1 FROM submissions x WHERE x.flow_submission = f.id AND x.plugin = m.value
+                 AND (x.status IN ('approved', 'in_review', 'asked') OR (x.status = 'checking' AND x.flow_state = 'waiting'))))))
+           END
+     ORDER BY s.created LIMIT 100`,
+  )
+    .bind(before(REQUEUE_MIN), before(CHECKS_TIMEOUT_MIN))
+    .all<{ id: string }>();
+  for (const s of stalled.results) {
+    await env.Q_CHECKS.send({ submission: s.id });
+    await env.DB_CATALOG.prepare("UPDATE submissions SET queued_at = ? WHERE id = ?").bind(iso(now()), s.id).run();
+  }
+  return stalled.results.length;
+}
+
 // ---- the isolated runner (54.16 §1: the CI fallback) --------------------------------------
 
 /** Single-use URLs for the runner: the package and source to read, the report to post. */
@@ -909,18 +972,4 @@ export async function acceptRunnerReport(env: Env, s: Sub, runner: RunnerReport)
   const claim = await env.DB_CATALOG.prepare("UPDATE submissions SET runner_state = 'reported' WHERE id = ? AND runner_state = 'dispatched'").bind(s.id).run();
   if (claim.meta.changes !== 1) throw new Error("no runner report is awaited");
   return finish(env, s, r);
-}
-
-/**
- * Queues again the submissions whose checks never finished: they failed on the store's side
- * (a throw in runChecks) and the queue gave up after its retries. An hour is far beyond a
- * running check. One that waits for the isolated runner, or for its flow, is not stalled.
- */
-export async function requeueStalled(env: Env): Promise<void> {
-  const r = await env.DB_CATALOG.prepare(
-    "SELECT id FROM submissions WHERE status = 'checking' AND checked_at IS NULL AND runner_state = '' AND flow_submission IS NULL AND created < ? LIMIT 100",
-  )
-    .bind(iso(new Date(now().getTime() - 3600_000)))
-    .all<{ id: string }>();
-  for (const s of r.results) await env.Q_CHECKS.send({ submission: s.id });
 }

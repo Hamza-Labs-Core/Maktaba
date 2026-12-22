@@ -2657,9 +2657,9 @@ jobs:
   # checksums of; the release may still be a draft then, which no home can run or ask for.
   #
   # Nothing needs this job, so it never holds a release back; it fails, loudly, when the store
-  # refuses a package, since the homes on this version cannot install that plugin. "Re-run
-  # failed jobs" is safe: the store resumes the submissions it has. The packages are this run's
-  # artifact, kept 7 days.
+  # refuses a package, since the homes on this version cannot install that plugin, or has not
+  # finished checking one. "Re-run failed jobs" is safe: the store resumes the submissions it
+  # has. The packages are this run's artifact, kept 7 days.
   plugin-store:
     name: submit the plugins to the plugin store
     needs: [package-plugins, sign-and-release]

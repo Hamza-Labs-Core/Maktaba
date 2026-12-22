@@ -136,12 +136,22 @@ Today `[trusted]` counts when the package's `files.json` digest is in the runnin
     Arabic.
   - It waits for the store's checks, not for a person. A package approved, or waiting for a
     reviewer, passes; a refused one fails the job, since homes on that version cannot install
-    that plugin. Nothing needs the job, so it never holds a release back.
-  - Running the job again resumes each submission. A pre-release has no package (54.27) and
+    that plugin, and so does one whose checks have not finished after the wait (20 minutes).
+    Nothing needs the job, so it never holds a release back.
+  - Running the job again resumes each submission, and sends again a version whose checks the
+    store ended (`runner_timeout`). A pre-release has no package (54.27) and
     submits none. An upload URL is never printed.
 - **The store's own fault refuses no version.** When the store's key list is missing or lapsed,
-  the checks stop and run again (the queue's retries, then `requeueStalled` every 6 hours). They
-  used to block the version, which could then never be submitted again.
+  the checks stop and run again. They used to block the version, which could then never be
+  submitted again. After the queue's retries, the 10-minute sweep queues them again
+  (`requeueStalled`), whatever the checks had done before they stopped:
+  - after 15 minutes, and again after 15 more. Checks still not finished at 45 minutes are
+    54.16's timeout's (`expireChecks`), which frees the version. No submission is due for both;
+  - a member that waits for its flow is queued again only when nothing is left to wait for: every
+    member is in, or one was refused. A flow taken by a run that died is given back first
+    (`flow_submissions.claimed_at`, catalog migration `0010`);
+  - a submission whose isolated runner is at work is left to its report or the timeout. Checks
+    that end after the timeout took their submission publish nothing.
 - **What is approved without a person (decided 2026-12-22).** A home installs a Maktaba package
   only at its own server's version, so a version waiting for a person is one its homes cannot
   install. The rule of 54.16 §2 is kept where a person can judge something:
@@ -194,7 +204,8 @@ Today `[trusted]` counts when the package's `files.json` digest is in the runnin
     takes each through every check, so a manifest the store would refuse fails CI and not a
     release.
   - `api/tools/fp-submit/main_test.go`, against a store that checks each signature: every
-    package submitted once, a second run, a refused package beside approved ones, bad packages
+    package submitted once, a second run, a refused package beside approved ones, checks that do
+    not finish, bad packages
     and keys sending nothing, faults of the line, and no upload URL in an error. The store and
     the tool are held to one signed request, `shared/plugins/testdata/developer-request.json`.
     `tools/ci/tests/test_release_plugin_store.py` holds the workflow's job to its rules.
