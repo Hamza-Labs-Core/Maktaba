@@ -22,6 +22,8 @@ describe("the listing pages' shell", () => {
     expect(html).toContain('<meta name="theme-color" content="#0B111C"');
     // the catalogue is empty in a test store: what plugins are, and that it opens soon
     expect(html).toContain('id="opening"');
+    expect(html).toContain('<svg class="arch" data-nomirror');
+    expect(html).not.toContain("390V366");
     expect(html).toContain("The catalogue opens soon");
     expect(html).toContain("What a plugin is");
     expect(html).toContain('class="site-footer"');
