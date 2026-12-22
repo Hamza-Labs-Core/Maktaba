@@ -125,11 +125,12 @@ server of ours:
 
 ### 6. Email
 
-Every message is sent in English and Arabic from the `store-mail` queue. The code speaks to
-Postmark's HTTP API (`MAIL_PROVIDER = "postmark"`); another provider is a small change in
-`web/mail.ts`. Choose one (README §14 item 10), verify `plugins.maktaba.tv` as a sending domain
-(SPF, DKIM and DMARC records it gives), and set its server token as `MAIL_API_KEY`. Until then
-`MAIL_PROVIDER = "outbox"` keeps messages in the private bucket and sends nothing.
+Every message is sent in English and Arabic from the `store-mail` queue. The default is
+Resend's HTTP API (`MAIL_PROVIDER = "resend"` in `wrangler.jsonc`): verify `plugins.maktaba.tv`
+as a sending domain in Resend (the SPF, DKIM and DMARC records it gives) and set its API key as
+`MAIL_API_KEY`. Postmark (`MAIL_PROVIDER = "postmark"`, with its server token as `MAIL_API_KEY`)
+is also supported in `web/mail.ts`. Until a live provider is set up, `MAIL_PROVIDER = "outbox"`
+keeps messages in the private bucket and sends nothing.
 
 ### 7. Worker secrets
 

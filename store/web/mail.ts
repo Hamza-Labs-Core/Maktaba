@@ -1,8 +1,9 @@
 // The store's email (story 54.15 §1): every message in English and Arabic, sent from the
 // `store-mail` queue so a slow provider never holds a request. The provider is the owner's
-// choice (README §14 item 10): MAIL_PROVIDER "postmark" sends through Postmark's HTTP API
-// with MAIL_API_KEY; "outbox" writes each message to the private bucket (tests, and a store
-// that is not open yet). A message carries no secret but its own link.
+// choice (README §14 item 10): MAIL_PROVIDER "resend" sends through Resend's HTTP API and
+// "postmark" sends through Postmark's HTTP API, each with MAIL_API_KEY; "outbox" writes each
+// message to the private bucket (tests, and a store that is not open yet). A message carries
+// no secret but its own link.
 import type { Env } from "./env";
 
 export type Template =
@@ -121,11 +122,30 @@ export async function deliver(env: Env, m: Mail): Promise<void> {
     );
     return;
   }
-  if (!env.MAIL_API_KEY) throw new Error("MAIL_API_KEY is not set");
-  const r = await fetch("https://api.postmarkapp.com/email", {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Accept: "application/json", "X-Postmark-Server-Token": env.MAIL_API_KEY },
-    body: JSON.stringify({ From: env.MAIL_FROM, To: m.to, Subject: subject, TextBody: text, MessageStream: "outbound" }),
-  });
-  if (!r.ok) throw new Error(`the mail provider answered ${r.status}`);
+  if (env.MAIL_PROVIDER === "resend") {
+    if (!env.MAIL_API_KEY) throw new Error("MAIL_API_KEY is not set");
+    const r = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+        Authorization: `Bearer ${env.MAIL_API_KEY}`,
+        "User-Agent": "maktaba-store/1",
+      },
+      body: JSON.stringify({ from: env.MAIL_FROM, to: [m.to], subject, text }),
+    });
+    if (!r.ok) throw new Error(`the mail provider answered ${r.status}`);
+    return;
+  }
+  if (env.MAIL_PROVIDER === "postmark") {
+    if (!env.MAIL_API_KEY) throw new Error("MAIL_API_KEY is not set");
+    const r = await fetch("https://api.postmarkapp.com/email", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json", "X-Postmark-Server-Token": env.MAIL_API_KEY },
+      body: JSON.stringify({ From: env.MAIL_FROM, To: m.to, Subject: subject, TextBody: text, MessageStream: "outbound" }),
+    });
+    if (!r.ok) throw new Error(`the mail provider answered ${r.status}`);
+    return;
+  }
+  throw new Error(`unsupported MAIL_PROVIDER: ${String(env.MAIL_PROVIDER)}`);
 }

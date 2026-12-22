@@ -16,7 +16,7 @@ export interface Env {
   SUBMISSIONS_OPEN: string;
   AGREEMENT_VERSION: string;
   UPLOADS: "presigned" | "worker";
-  MAIL_PROVIDER: "postmark" | "outbox";
+  MAIL_PROVIDER: "resend" | "postmark" | "outbox";
   MAIL_FROM: string;
   /** The isolated runner (54.16 §1): "github" (the CI fallback, store-check-runner.yml) or "none". */
   /** the isolated runner: the CI fallback, Cloudflare Containers (#756) or none */
