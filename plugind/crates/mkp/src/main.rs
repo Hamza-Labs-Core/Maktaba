@@ -13,6 +13,9 @@
 //!   mkp pack <folder> <out.mkplugin> [--key <id>]
 //!                                     files.json and the package, every file's sha256 listed;
 //!                                     with --key, signed (signatures/developer.sig, 54.14)
+//!   mkp source <project> <out.tar.zst>
+//!                                     the source archive the store asks for: a Rust project's
+//!                                     with every dependency in it, to build with no network
 //!   mkp run <folder> --home <http://home:port> --user <admin>
 //!                                     installs it on a home in developer mode (Development,
 //!                                     turned on) over the admin API; again to update it
@@ -33,6 +36,7 @@ mod harness;
 mod keys;
 mod pack;
 mod run;
+mod source;
 mod template;
 mod world;
 
@@ -43,7 +47,7 @@ fn usage() -> ! {
     eprintln!(
         "usage:\n  mkp new rust|python|js|go <id> <folder>\n  mkp build <project> [--entry <file.js>]\n  \
          mkp world <project>\n  mkp check <folder>\n  mkp pack <folder> <out.mkplugin> [--key <id>]\n  \
-         mkp keys new | list | export-public [id]\n  \
+         mkp source <project> <out.tar.zst>\n  mkp keys new | list | export-public [id]\n  \
          mkp run <folder> --home <http://home:port> --user <admin>\n  \
          mkp test <folder> --stage <name> [--subject kind:id] [--fixtures api.json] [--settings json] [--with <folder>]\n  \
          mkp flow <folder> [<folder>...]"
@@ -70,6 +74,7 @@ fn main() {
         Some("pack") if args.len() == 5 && args[3] == "--key" => {
             keys::load(&args[4]).and_then(|k| pack::pack(Path::new(&args[1]), Path::new(&args[2]), Some(&k)))
         }
+        Some("source") if args.len() == 3 => source::source(Path::new(&args[1]), Path::new(&args[2])),
         Some("keys") if args.len() == 2 && args[1] == "new" => keys::new_key(),
         Some("keys") if args.len() == 2 && args[1] == "list" => keys::list(),
         Some("keys") if (2..=3).contains(&args.len()) && args[1] == "export-public" => {

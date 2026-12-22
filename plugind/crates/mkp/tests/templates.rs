@@ -141,3 +141,56 @@ fn a_refused_import_fails_the_go_build() {
     assert!(!out.status.success(), "a Go plugin importing wasi:filesystem built:\n{said}");
     assert!(said.contains("wasi:filesystem"), "the build did not say what it refused:\n{said}");
 }
+
+/// The Rust template (story 54.12 T01) needs cargo with wasm32-wasip2 and the network once:
+/// run with MKP_TEST_RUST=1 (CI's Rust template step). store/check-runner/selftest.sh then
+/// rebuilds the same project as the store does.
+fn rust_on() -> bool {
+    if std::env::var("MKP_TEST_RUST").as_deref() == Ok("1") {
+        return true;
+    }
+    eprintln!("skipped: set MKP_TEST_RUST=1 with the wasm32-wasip2 target installed");
+    false
+}
+
+/// A plugin that compares strings links (memcmp, which no_std has not), and the source
+/// archive holds the project with every dependency and nothing a build made; the same project
+/// makes the same archive.
+#[test]
+fn rust_builds_with_a_string_compare_and_its_source_has_every_dependency() {
+    if !rust_on() {
+        return;
+    }
+    let t = tempfile::tempdir().unwrap();
+    let dir = t.path().join("hello-rs");
+    let p = dir.to_str().unwrap();
+    ok(&mkp(&["new", "rust", "dev.example.hello-rs", p]), "mkp new");
+    let lib = dir.join("src/lib.rs");
+    let src = std::fs::read_to_string(&lib).unwrap();
+    let line = "let s = job::job_subject();";
+    assert!(src.contains(line), "the template's run changed: update this test");
+    let more = "\n        if s.id == stage || s.id.as_str() < stage.as_str() { return Err(RunError { code: \"same\".into(), message: s.id }); }";
+    std::fs::write(&lib, src.replace(line, &format!("{line}{more}"))).unwrap();
+    let lock = std::fs::read_to_string(dir.join("Cargo.lock")).unwrap();
+    ok(&mkp(&["build", p]), "mkp build");
+    assert_eq!(std::fs::read_to_string(dir.join("Cargo.lock")).unwrap(), lock, "cargo changed the template's lock");
+    std::fs::write(dir.join(".env"), "SECRET=1").unwrap();
+
+    let archive = t.path().join("source.tar.zst");
+    ok(&mkp(&["source", p, archive.to_str().unwrap()]), "mkp source");
+    let again = t.path().join("again.tar.zst");
+    ok(&mkp(&["source", p, again.to_str().unwrap()]), "mkp source again");
+    assert!(std::fs::read(&archive).unwrap() == std::fs::read(&again).unwrap(), "two archives of one project differ");
+    let dec = zstd::stream::read::Decoder::new(std::fs::File::open(&archive).unwrap()).unwrap();
+    let names: Vec<String> = tar::Archive::new(dec)
+        .entries()
+        .unwrap()
+        .map(|e| e.unwrap().path().unwrap().to_string_lossy().into_owned())
+        .collect();
+    for want in ["Cargo.toml", "Cargo.lock", ".cargo/config.toml", "fixtures/library.json", "package/manifest.toml"] {
+        assert!(names.iter().any(|n| n == want), "no {want}");
+    }
+    assert!(names.iter().any(|n| n.starts_with("vendor/dlmalloc")), "the dependencies are not in it");
+    assert!(!names.iter().any(|n| n.starts_with("target/") || n == "package/plugin.wasm" || n == ".env"), "{names:?}");
+    assert!(!dir.join("vendor").exists(), "mkp source changed the project");
+}
