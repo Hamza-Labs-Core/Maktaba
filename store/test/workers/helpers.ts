@@ -433,3 +433,20 @@ export async function putUploads(up: { package: string; source: string }, pkg: U
     if (r.status !== 200) throw new Error(`upload ${r.status}`);
   }
 }
+
+/** The store with R2 failing: a put, to either bucket, of a key that fails() names throws. */
+export function r2Down(fails: (key: string) => boolean): typeof E {
+  const down = (b: R2Bucket): R2Bucket =>
+    new Proxy(b, {
+      get(t, k) {
+        if (k === "put")
+          return async (key: string, ...rest: unknown[]) => {
+            if (fails(key)) throw new Error("R2 is down");
+            return (t.put as (...a: unknown[]) => Promise<unknown>)(key, ...rest);
+          };
+        const v = Reflect.get(t, k) as unknown;
+        return typeof v === "function" ? (v as (...a: unknown[]) => unknown).bind(t) : v;
+      },
+    });
+  return { ...E, BUCKET: down(E.BUCKET), PRIVATE: down(E.PRIVATE) } as typeof E;
+}

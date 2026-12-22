@@ -113,7 +113,7 @@ Today `[trusted]` counts when the package's `files.json` digest is in the runnin
     size limits. Each start is in the audit log.
   - A release that runs again resumes its own submission. The same version with another package
     is `409 version_exists`.
-  - Submissions record how they came (`channel`, catalog migration `0008`).
+  - Submissions record how they came (`channel`, catalog migration `0009`).
 - **What is approved without a person (decided 2026-12-22).** A home installs a Maktaba package
   only at its own server's version, so a version waiting for a person is one its homes cannot
   install. The rule of 54.16 §2 is kept where a person can judge something:
@@ -130,6 +130,13 @@ Today `[trusted]` counts when the package's `files.json` digest is in the runnin
   
   This loosens nothing on a home. §3 lets a home run a package only when every file of it is
   its own signed server's, so an approval lists a package and vouches for no code.
+- **An approval is told only once it is published.** The checks' automatic approval is recorded
+  in the same database batch as the version it publishes, after the signed package is on the
+  CDN. When that fails, the submission stays `checking` and its checks run again; a flow whose
+  decision fails part way is taken up again, each member keeping what was decided for it. A
+  version the store frees after a fault of its own starts again at the release's next run.
+- **The publisher may review its own first versions** when it is a `store_admin` (audited
+  `self_approved`). An account that is only a reviewer may not.
 - **The package checked is the package signed.** An upload URL lives an hour, longer than the
   checks. The checks and the countersignature now both hold the stored package to the digest
   that was submitted (`package_changed`), for every developer.
@@ -153,8 +160,8 @@ Today `[trusted]` counts when the package's `files.json` digest is in the runnin
     - a file more is blocked at C4;
     - the publisher cannot enter a community prefix.
   - `store/test/workers/releases.test.ts` covers the release's path: every way a signed request
-    is refused, that the key opens nothing else, a release that runs again, and which versions
-    go to a person. `first-party.test.ts` builds the real packages (`build.py`, a test key) and
+    is refused, that the key opens nothing else, a release that runs again, which versions go to
+    a person, and a publication that fails. `first-party.test.ts` builds the real packages (`build.py`, a test key) and
     takes each through every check, so a manifest the store would refuse fails CI and not a
     release.
   - The Rust tests: every first-party manifest is valid only trusted, the trusted mode is no

@@ -193,10 +193,10 @@ empty. To open it:
    
    The workflow's requests are signed with that key (`web/releases.ts`), so the store holds no
    secret for them. Revoking the key on the console stops them at once.
-7. Review each Maktaba plugin's first version. **The reviewer must be another account than the
-   publisher** (`own_submission`): grant `store_reviewer` to a second account that has a
-   passkey. After that, a release's plain updates are approved automatically, and only a version
-   that asks for more waits in the queue.
+7. Review each Maktaba plugin's first version. A `store_admin` may approve its own submission
+   (audited `self_approved`), so the publisher account can do this itself when it is one; an
+   account that is only a `store_reviewer` cannot approve its own. After that, a release's plain
+   updates are approved automatically, and only a version that asks for more waits in the queue.
 8. Once the root keys are in a server release (step 1), homes accept the store's signatures.
 
 ### The isolated runner

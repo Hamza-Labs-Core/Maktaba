@@ -164,6 +164,10 @@ interface Sub {
   plugin: string;
   version: string;
   uploaded_by: string;
+  status: string;
+  route: string;
+  route_reasons: string;
+  report_key: string;
   package_key: string;
   source_key: string;
   package_sha256: string;
@@ -181,12 +185,26 @@ async function saveReport(env: Env, r: Report): Promise<string> {
   return key;
 }
 
+/**
+ * A decided submission whose checks are delivered again: the decision stands, and an automatic
+ * approval's last steps (its flow's record, the catalog) are done once more.
+ */
+async function resume(env: Env, s: Sub): Promise<Report> {
+  const r = JSON.parse((await (await env.PRIVATE.get(s.report_key))?.text()) ?? "null") as Report;
+  if (s.status !== "approved" || s.route !== "auto") return r;
+  if (s.flow_submission) await flowGate(env, s, r);
+  await env.CATALOG_WRITER.get(env.CATALOG_WRITER.idFromName("main")).regenerate();
+  return r;
+}
+
 /** The static checks (C1-C7's static half, C9, C11), then the isolated runner or the route. */
 export async function runChecks(env: Env, submissionId: string): Promise<Report> {
   const s = await env.DB_CATALOG.prepare("SELECT * FROM submissions WHERE id = ?").bind(submissionId).first<Sub>();
   if (!s) throw new Error(`no submission ${submissionId}`);
   // the queue delivered it after the sweep had ended it (expireChecks)
   if (s.runner_state === "timed_out") throw new Error(`the checks of ${submissionId} timed out`);
+  // decided already: the queue delivered it again, since what follows a decision failed
+  if (s.status !== "uploading" && s.status !== "checking") return resume(env, s);
   const report: Report = {
     submission: s.id,
     plugin: s.plugin,
@@ -495,39 +513,55 @@ async function nativeGate(env: Env, s: Sub, r: Report): Promise<Report> {
  * members are refused together, go to a person together, or are approved together.
  */
 async function flowGate(env: Env, s: Sub, r: Report): Promise<Report> {
-  type Member = { s: Sub; r: Report };
-  let members: Member[] = [{ s, r }];
-  let flowId = s.plugin;
-  let flowVersion = s.version;
-  if (s.flow_submission) {
-    const fs = await env.DB_CATALOG.prepare("SELECT * FROM flow_submissions WHERE id = ?")
-      .bind(s.flow_submission)
-      .first<{ status: string; members: string; flow_id: string; flow_version: string }>();
+  if (!s.flow_submission) return decideFlow(env, s, r, [{ s, r }], s.plugin, s.version);
+  const fs = await env.DB_CATALOG.prepare("SELECT * FROM flow_submissions WHERE id = ?")
+    .bind(s.flow_submission)
+    .first<{ status: string; members: string; flow_id: string; flow_version: string }>();
+  if (s.status === "checking") {
     r.checks.push({ id: "C12", result: "pending", detail: "waiting for the flow's other members" });
     await env.DB_CATALOG.prepare("UPDATE submissions SET flow_state = 'waiting', report_key = ? WHERE id = ?")
       .bind(await saveReport(env, r), s.id)
       .run();
-    if (!fs || fs.status !== "open") return r;
-    const want = JSON.parse(fs.members) as string[];
-    const subs = await env.DB_CATALOG.prepare("SELECT * FROM submissions WHERE flow_submission = ? AND status = 'checking'")
-      .bind(s.flow_submission)
-      .all<Sub & { flow_state: string; report_key: string }>();
-    const waiting = subs.results.filter((x) => x.flow_state === "waiting");
-    if (!want.every((id) => waiting.some((x) => x.plugin === id))) return r;
-    // the last member in: this run checks the flow (a conditional update, so only one does)
-    const claim = await env.DB_CATALOG.prepare("UPDATE flow_submissions SET status = 'in_review' WHERE id = ? AND status = 'open'")
-      .bind(s.flow_submission)
-      .run();
-    if (!claim.meta.changes) return r;
-    members = [];
-    for (const x of waiting) {
+  }
+  if (!fs || fs.status !== "open") return r;
+  const want = JSON.parse(fs.members) as string[];
+  // the members waiting, and those an earlier try decided before it failed on another
+  const subs = await env.DB_CATALOG.prepare(
+    "SELECT * FROM submissions WHERE flow_submission = ? AND (status IN ('approved', 'in_review', 'asked', 'rejected') OR (status = 'checking' AND flow_state = 'waiting'))",
+  )
+    .bind(s.flow_submission)
+    .all<Sub>();
+  const refused = subs.results.find((x) => x.status === "rejected");
+  if (refused) {
+    await refuseFlow(env, s.flow_submission, `${refused.plugin} ${refused.version}`);
+    return r;
+  }
+  if (!want.every((id) => subs.results.some((x) => x.plugin === id))) return r;
+  // the last member in: this run checks the flow (a conditional update, so only one does)
+  const claim = await env.DB_CATALOG.prepare("UPDATE flow_submissions SET status = 'in_review' WHERE id = ? AND status = 'open'")
+    .bind(s.flow_submission)
+    .run();
+  if (!claim.meta.changes) return r;
+  try {
+    const members: Member[] = [];
+    for (const x of subs.results) {
       const rep = x.id === s.id ? r : (JSON.parse((await (await env.PRIVATE.get(x.report_key))?.text()) ?? "null") as Report);
       rep.checks = rep.checks.filter((c) => c.id !== "C12");
       members.push({ s: x, r: rep });
     }
-    flowId = fs.flow_id;
-    flowVersion = fs.flow_version;
+    return await decideFlow(env, s, r, members, fs.flow_id, fs.flow_version);
+  } catch (e) {
+    // the store's own fault: the flow is not decided, and the checks' next run takes it again
+    await env.DB_CATALOG.prepare("UPDATE flow_submissions SET status = 'open' WHERE id = ? AND status = 'in_review'").bind(s.flow_submission).run();
+    throw e;
   }
+}
+
+type Member = { s: Sub; r: Report };
+
+/** C12 over the members, then their one decision. A member decided already keeps its own. */
+async function decideFlow(env: Env, s: Sub, r: Report, members: Member[], flowId: string, flowVersion: string): Promise<Report> {
+  const undecided = members.filter((m) => m.s.status === "checking");
   // the flow.toml, the same bytes in every member
   const sums = new Set(members.map((m) => m.s.flow_sha256));
   let flowToml: Uint8Array | null = null;
@@ -579,7 +613,7 @@ async function flowGate(env: Env, s: Sub, r: Report): Promise<Report> {
       .run();
   }
   if (refusal) {
-    for (const m of members) await settle(env, m.s, m.r, []);
+    for (const m of undecided) await settle(env, m.s, m.r, []);
     if (s.flow_submission) await env.DB_CATALOG.prepare("UPDATE flow_submissions SET status = 'rejected', decided_at = ? WHERE id = ?").bind(iso(now()), s.flow_submission).run();
     return r;
   }
@@ -590,8 +624,13 @@ async function flowGate(env: Env, s: Sub, r: Report): Promise<Report> {
     for (const x of await routeReasons(env, m.s, m.r, !m.r.diff)) reasons.add(x);
     const runnerSkipped = !m.r.runner && m.r.checks.some((c) => c.id === "C8" && c.result === "skip");
     if (runnerSkipped) reasons.add("runner_unavailable");
+    // a person has this member already: the others go to the same person
+    if (m.s.status === "in_review" || m.s.status === "asked") for (const x of JSON.parse(m.s.route_reasons) as string[]) reasons.add(x);
   }
-  for (const m of members) await settle(env, m.s, m.r, [...reasons]);
+  // some of it is approved already: the draw is not made again for the rest
+  if (members.some((m) => m.s.status === "approved")) reasons.delete("sampled");
+  if (members.every((m) => m.s.status === "approved")) reasons.clear();
+  for (const m of undecided) await settle(env, m.s, m.r, [...reasons]);
   if (reasons.size === 0) {
     await recordFlow(env, summary, [...sums][0] ?? "");
     if (s.flow_submission) await env.DB_CATALOG.prepare("UPDATE flow_submissions SET status = 'approved', decided_at = ? WHERE id = ?").bind(iso(now()), s.flow_submission).run();
@@ -653,37 +692,42 @@ async function refuseFlow(env: Env, group: string, why: string): Promise<void> {
 
 /**
  * One version's outcome: blocked (the developer is told), to a person (reasons), or approved
- * automatically and countersigned `automated`.
+ * automatically and countersigned `automated`. When publishing it fails, it throws with nothing
+ * decided: the submission is still `checking`, and its checks run again.
  */
 async function settle(env: Env, s: Sub, r: Report, reasons: string[]): Promise<Report> {
   const blocked = r.checks.find((c) => c.result === "block");
   r.route_reasons = blocked ? [] : reasons;
-  await env.DB_CATALOG.prepare("UPDATE submissions SET flow_state = 'checked' WHERE id = ?").bind(s.id).run();
   const key = await saveReport(env, r);
   const route = blocked ? "blocked" : r.route_reasons.length ? "human" : "auto";
   const status = blocked ? "rejected" : route === "human" ? "in_review" : "approved";
-  await env.DB_CATALOG.batch([
-    env.DB_CATALOG.prepare(
-      "UPDATE submissions SET status = ?, route = ?, route_reasons = ?, report_key = ?, flags = ?, checked_at = ?, decision = ?, reasons = ?, reproducible = ? WHERE id = ?",
-    ).bind(
-      status,
-      route,
-      JSON.stringify(r.route_reasons),
-      key,
-      JSON.stringify(r.checks.filter((c) => c.result === "warn").map((c) => `${c.id}:${c.code}`)),
-      iso(now()),
-      blocked ? "blocked" : route === "auto" ? "approved" : "",
-      JSON.stringify(blocked ? [blocked.code ?? blocked.id] : []),
-      r.runner?.c10.reproducible === true ? "yes" : r.runner ? "no" : "",
-      s.id,
-    ),
-    env.DB_CATALOG.prepare("UPDATE versions SET status = ? WHERE plugin = ? AND version = ?").bind(
-      blocked ? "rejected" : route === "human" ? "in_review" : "checking",
-      s.plugin,
-      s.version,
-    ),
-  ]);
-  if (route === "auto") await countersign(env, s.id, "automated");
+  // an approval is recorded only with the version it publishes: in the statement batch that
+  // makes the version approved, once its signed package is on the CDN (countersign)
+  const decided = env.DB_CATALOG.prepare(
+    `UPDATE submissions SET status = ?, route = ?, route_reasons = ?, report_key = ?, flags = ?, checked_at = ?, decision = ?, reasons = ?, reproducible = ?,
+       flow_state = 'checked'
+     WHERE id = ? AND (? <> 'approved' OR EXISTS (SELECT 1 FROM versions WHERE plugin = ? AND version = ? AND status = 'approved'))`,
+  ).bind(
+    status,
+    route,
+    JSON.stringify(r.route_reasons),
+    key,
+    JSON.stringify(r.checks.filter((c) => c.result === "warn").map((c) => `${c.id}:${c.code}`)),
+    iso(now()),
+    blocked ? "blocked" : route === "auto" ? "approved" : "",
+    JSON.stringify(blocked ? [blocked.code ?? blocked.id] : []),
+    r.runner?.c10.reproducible === true ? "yes" : r.runner ? "no" : "",
+    s.id,
+    status,
+    s.plugin,
+    s.version,
+  );
+  if (route === "auto") await countersign(env, s.id, "automated", [decided]);
+  else
+    await env.DB_CATALOG.batch([
+      decided,
+      env.DB_CATALOG.prepare("UPDATE versions SET status = ? WHERE plugin = ? AND version = ?").bind(blocked ? "rejected" : "in_review", s.plugin, s.version),
+    ]);
   const storeFault = STORE_FAULTS.includes(blocked?.code ?? "");
   if (storeFault) await freeVersion(env, s);
   if (route !== "human") {

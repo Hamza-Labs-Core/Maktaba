@@ -71,7 +71,7 @@ async function countersignPackage(
   version: string,
   account: string,
   level: "automated" | "reviewed",
-  opts: { expectedKeyId?: string; requireCurrentMaktabaPublisher?: boolean; listPlugin?: boolean } = {},
+  opts: { expectedKeyId?: string; requireCurrentMaktabaPublisher?: boolean; listPlugin?: boolean; commit?: D1PreparedStatement[] } = {},
 ): Promise<{ sha256: string; size: number }> {
   const i = await inspect(pkg);
   const m = JSON.parse(i.manifest) as Manifest;
@@ -191,6 +191,7 @@ async function countersignPackage(
         ),
       );
     }
+    stmts.push(...(opts.commit ?? []));
     const [verUpd] = await env.DB_CATALOG.batch(stmts);
     if (verUpd!.meta.changes !== 1) {
       // Never delete the content-addressed R2 object on guard loss: a concurrent approval in
@@ -233,15 +234,21 @@ async function countersignPackage(
   if (opts.listPlugin) {
     stmts.push(env.DB_CATALOG.prepare("UPDATE plugins SET status = 'listed' WHERE id = ? AND status = 'draft'").bind(m.id));
   }
+  stmts.push(...(opts.commit ?? []));
   await env.DB_CATALOG.batch(stmts);
   return { sha256: sha, size: out.length };
 }
 
-/** Countersigns a submission's package and lists its plugin (a reviewer's or the checks' approval). */
+/**
+ * Countersigns a submission's package and lists its plugin (a reviewer's or the checks'
+ * approval). `commit` runs in the same batch as the version's approval, after it: with it or
+ * not at all.
+ */
 export async function countersign(
   env: Env,
   submissionId: string,
   level: "automated" | "reviewed",
+  commit: D1PreparedStatement[] = [],
 ): Promise<{ sha256: string; size: number }> {
   const s = await env.DB_CATALOG.prepare("SELECT plugin, version, package_key, package_sha256, uploaded_by FROM submissions WHERE id = ?")
     .bind(submissionId)
@@ -264,6 +271,7 @@ export async function countersign(
   return countersignPackage(env, pkg, s.plugin, s.version, s.uploaded_by, level, {
     requireCurrentMaktabaPublisher: isFirstParty,
     listPlugin: true,
+    commit,
   });
 }
 

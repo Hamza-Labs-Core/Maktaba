@@ -7,7 +7,7 @@ import { runChecks } from "../../web/checks";
 import { countersign } from "../../web/publish";
 import { inspect, pack } from "../../web/wasm";
 import { Signer } from "../../signing/sig";
-import { type Dev, E, account, addPasskey, buildPackage, call, developer, grant, putUploads, releaseBody, released } from "./helpers";
+import { type Dev, E, account, addPasskey, buildPackage, call, developer, grant, putUploads, r2Down, releaseBody, released } from "./helpers";
 
 const enc = new TextEncoder();
 const PATH = "/v1/releases/submissions";
@@ -265,5 +265,59 @@ describe("a release's submission", () => {
     await E.PRIVATE.put(await key(s.body.id as string), swapped);
     await runChecks(E, s.body.id as string);
     expect(await stateOf(dev, s.body.id as string)).toMatchObject({ status: "rejected", reasons: ["package_changed"] });
+  });
+});
+
+describe("an approval", () => {
+  it("is told only once its package is published; a failed publication runs again", async () => {
+    const dev = await publisher();
+    const id = freshId();
+    await approvedPlugin(dev, id);
+    const pkg = await pkgOf(dev, id, "0.9.1");
+    const body = await releaseBody(id, "0.9.1", pkg);
+    const s = await released(dev, "POST", PATH, body);
+    const sid = s.body.id as string;
+    await putUploads(s.body.upload as { package: string; source: string }, pkg);
+    await released(dev, "POST", `${PATH}/${sid}/uploaded`);
+    await expect(runChecks(r2Down((k) => k.endsWith(".mkplugin")), sid)).rejects.toThrow("R2 is down");
+    const version = () =>
+      E.DB_CATALOG.prepare("SELECT status, released FROM versions WHERE plugin = ? AND version = '0.9.1'").bind(id).first<{ status: string; released: string | null }>();
+    expect((await stateOf(dev, sid)).status).toBe("checking");
+    expect((await released(dev, "POST", PATH, body)).body.status).toBe("checking");
+    expect(await version()).toMatchObject({ status: "checking", released: null });
+    // the queue delivers it again
+    await runChecks(E, sid);
+    expect((await stateOf(dev, sid)).status).toBe("approved");
+    expect(await version()).toMatchObject({ status: "approved", released: expect.any(String) as string });
+  });
+
+  it("whose catalog was not written is not decided again: the catalog is", async () => {
+    const dev = await publisher();
+    const id = freshId();
+    await approvedPlugin(dev, id);
+    const sid = await release(dev, id, "0.9.1", await pkgOf(dev, id, "0.9.1"));
+    const { decided_at } = (await E.DB_CATALOG.prepare("SELECT checked_at AS decided_at FROM submissions WHERE id = ?").bind(sid).first<{ decided_at: string }>())!;
+    const catalog = async () => JSON.parse(await (await E.BUCKET.get("catalog-1.json"))!.text()) as { signed: { version: number } };
+    const before = (await catalog()).signed.version;
+    const again = await runChecks(E, sid);
+    expect(again.checks.some((c) => c.result === "block")).toBe(false);
+    expect((await catalog()).signed.version).toBeGreaterThan(before);
+    expect(await E.DB_CATALOG.prepare("SELECT status, checked_at FROM submissions WHERE id = ?").bind(sid).first()).toEqual({ status: "approved", checked_at: decided_at });
+  });
+});
+
+describe("a version the store freed", () => {
+  it("is submitted again by the release's next run; one refused for its own fault is not", async () => {
+    const dev = await publisher();
+    const id = freshId();
+    const pkg = await pkgOf(dev, id, "0.9.0");
+    const body = await releaseBody(id, "0.9.0", pkg);
+    const s = await released(dev, "POST", PATH, body);
+    await E.DB_CATALOG.prepare("UPDATE submissions SET status = 'rejected' WHERE id = ?").bind(s.body.id).run();
+    expect((await released(dev, "POST", PATH, body)).body).toMatchObject({ id: s.body.id, status: "rejected" });
+    await E.DB_CATALOG.prepare("DELETE FROM versions WHERE plugin = ?").bind(id).run();
+    const next = await released(dev, "POST", PATH, body);
+    expect(next).toMatchObject({ status: 201, body: { status: "uploading" } });
+    expect(next.body.id).not.toBe(s.body.id);
   });
 });

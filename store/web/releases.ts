@@ -105,7 +105,8 @@ const state = (s: Row) => ({
  * POST /v1/releases/submissions, the body of POST /v1/submissions. A release that runs again
  * is answered with the submission it made: still uploading, with fresh upload URLs (the source
  * archive's size may be the new one's), else its state and no upload. The same version with
- * another package is 409 version_exists: a version is never replaced.
+ * another package is 409 version_exists: a version is never replaced. A version the store freed,
+ * because its checks failed for the store's own fault, starts again.
  */
 export async function startRelease(env: Env, req: Request): Promise<Response> {
   const p = await publisher(env, req);
@@ -119,7 +120,11 @@ export async function startRelease(env: Env, req: Request): Promise<Response> {
   const made = await env.DB_CATALOG.prepare(`SELECT ${COLUMNS} FROM submissions WHERE plugin = ? AND version = ? ORDER BY created DESC LIMIT 1`)
     .bind(id, version)
     .first<Row>();
-  if (made) {
+  // refused for the store's own fault, its version is free again (the checks' sweep): a new start
+  const free =
+    (made?.status === "rejected" || made?.status === "withdrawn") &&
+    !(await env.DB_CATALOG.prepare("SELECT 1 FROM versions WHERE plugin = ? AND version = ?").bind(id, version).first());
+  if (made && !free) {
     if (made.uploaded_by !== p.account.id || made.package_sha256 !== p.body.package_sha256) refuse(409, "version_exists");
     if (made.status !== "uploading") return json(state(made));
     return json({ ...state(made), upload: await uploadsOf(env, made) });
