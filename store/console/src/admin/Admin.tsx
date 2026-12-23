@@ -7,6 +7,7 @@ import { LangButton, SiteFooter, SiteHeader } from "../Shell";
 import { api } from "../api";
 import type { Lang } from "../i18n";
 import { AdminCtx, type AdminShell, type Staff, LoadError, errorTextFor } from "./kit";
+import { GuidePage } from "./GuideUI";
 import { Queue, SubmissionView } from "./Review";
 import { Accounts, Audit, PublisherSection, Reports, Revocations } from "./Sections";
 import { at } from "./words";
@@ -31,6 +32,7 @@ export const SECTIONS: Section[] = [
   { path: "/admin/accounts", key: "nav.accounts", adminOnly: true, icon: icon("M16 20v-1a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v1M9.5 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM21 20v-1a4 4 0 0 0-3-3.9M16 4.1a3.5 3.5 0 0 1 0 6.8") },
   { path: "/admin/publisher", key: "nav.publisher", adminOnly: true, icon: icon("M12 3l8 4v5c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V7l8-4zM9 12l2 2 4-4") },
   { path: "/admin/audit", key: "nav.audit", adminOnly: true, icon: icon("M8 3h8l4 4v14H4V3h4zM8 11h8M8 15h8M8 7h4") },
+  { path: "/admin/guide", key: "nav.guide", adminOnly: false, icon: icon("M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2V5zM4 19a2 2 0 0 1 2-2h13M9 7h6M9 11h4") },
 ];
 
 export function sectionFor(path: string): Section {
@@ -151,6 +153,8 @@ export function Admin({ initialLang, path: initialPath }: { initialLang?: Lang; 
     <PublisherSection />
   ) : section.path === "/admin/audit" ? (
     <Audit />
+  ) : section.path === "/admin/guide" ? (
+    <GuidePage />
   ) : (
     <Queue />
   );

@@ -813,6 +813,24 @@ describe("a Maktaba plugin's submission", () => {
     expect(row).toMatchObject({ status: "in_review", route: "human" });
   });
 
+  it("is marked Maktaba's own in the queue, with its developer named; a community id is not", async () => {
+    const dev = await publisher();
+    const version = `0.6.${(Date.now() % 1e6) + 1}`;
+    const sid = await submit(dev, ID, version, await signed(dev, files(ID, version), ID, version));
+    await runChecks(E, sid);
+    const rv = await account();
+    await grant(rv.id, "store_reviewer");
+    const q = await call("GET", "/v1/admin/queue", { cookie: (await addPasskey(rv.cookie)).cookie });
+    type Row = { id: string; first_party: boolean; developer: { account: string; name: string } };
+    const row = (q.body.items as Row[]).find((i) => i.id === sid)!;
+    expect(row.first_party).toBe(true);
+    expect(row.developer).toEqual({ account: dev.id, name: "Tester" });
+    // every other row in the queue that is not a tv.maktaba id from the publisher is not first-party
+    for (const r of q.body.items as (Row & { plugin: string })[])
+      if (!r.plugin.startsWith("tv.maktaba.") || r.plugin.startsWith("tv.maktaba.community.") || r.developer.account !== dev.id)
+        expect(r.first_party, r.plugin).toBe(false);
+  });
+
   it("with a file more than its shape is blocked at C4 (package_native_shape)", async () => {
     const dev = await publisher();
     const version = `0.8.${(Date.now() % 1e6) + 1}`;

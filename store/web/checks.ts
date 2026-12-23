@@ -6,6 +6,7 @@
 // store-check-runner.yml), which posts its report back on a single-use URL. Then the version
 // goes to a person (§2) or is approved automatically and countersigned `automated`.
 import CAPS from "../checks/capabilities.json";
+import { hasLink } from "../checks/links";
 import RULES from "../checks/rules.json";
 import { parseJSON } from "../signing/canonical";
 import { Root, emptyState } from "../signing/verify";
@@ -29,6 +30,23 @@ export interface Check {
   /** C12: the refusal in Arabic too, and the cycle path or the bad edge */
   detail_ar?: string;
   path?: string[];
+  /** C6 strings_link: each flagged text, in both languages, for the reviewer to read */
+  strings?: LinkedString[];
+}
+
+export interface LinkedString {
+  key: string;
+  en: string;
+  ar: string;
+}
+
+/** The texts C6 flags for a link, an email or a phone number: each key once, in both languages. */
+export function linkedStrings(strings: Record<string, unknown>): LinkedString[] {
+  const en = (strings.en ?? {}) as Record<string, unknown>;
+  const ar = (strings.ar ?? {}) as Record<string, unknown>;
+  const text = (v: unknown) => (typeof v === "string" ? v : "");
+  const keys = [...new Set([...Object.keys(en), ...Object.keys(ar)])].filter((k) => hasLink(text(en[k])) || hasLink(text(ar[k])));
+  return keys.slice(0, 10).map((key) => ({ key, en: text(en[key]), ar: text(ar[key]) }));
 }
 
 export interface Report {
@@ -93,9 +111,6 @@ const capList = (CAPS as { capabilities: Cap[] }).capabilities;
 const capOf = (name: string): Cap | undefined => capList.find((c) => c.name === name.split(":", 1)[0]);
 
 const RESERVED = [/maktaba/i, /مكتبة/, /\bofficial\b/i];
-const URL_LIKE = /(https?:\/\/|www\.|[a-z0-9-]+\.(com|net|org|io|dev|tv|app|me|ly)\b)/i;
-const EMAIL = /[^\s@]+@[^\s@]+\.[a-z]{2,}/i;
-const PHONE = /(\+?\d[\d\s().-]{7,}\d)/;
 /** Arabic letters without their diacritics (a reserved word written with tashkeel is still it). */
 const plainArabic = (s: string) => s.replace(/[ً-ٰٟـ]/g, "");
 
@@ -123,7 +138,7 @@ export function stringChecks(strings: Record<string, unknown>, nameKey: string):
   if (names.some((n) => RESERVED.some((re) => re.test(n))))
     return { id: "C6", result: "block", code: "name_reserved", detail: names.join(" / ") };
   const linky = Object.entries({ ...en, ...Object.fromEntries(Object.entries(ar).map(([k, v]) => [`ar:${k}`, v])) }).filter(
-    ([, v]) => typeof v === "string" && (URL_LIKE.test(v) || EMAIL.test(v) || PHONE.test(v)),
+    ([, v]) => typeof v === "string" && hasLink(v),
   );
   if (linky.length)
     return {
@@ -134,6 +149,7 @@ export function stringChecks(strings: Record<string, unknown>, nameKey: string):
         .map(([k]) => k)
         .slice(0, 10)
         .join(", "),
+      strings: linkedStrings(strings),
     };
   return { id: "C6", result: "pass" };
 }

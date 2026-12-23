@@ -4,7 +4,27 @@
 // server checks; the page asks when told, once for a whole selection).
 import { useEffect, useMemo, useState } from "react";
 import { ApiError, api } from "../api";
-import { Empty, Loading, LoadError, Ltr, Outcome, SectionHead, When, useAdmin, useLoad, withPasskey } from "./kit";
+import {
+  Empty,
+  FilterBar,
+  Loading,
+  LoadError,
+  Ltr,
+  Outcome,
+  Pick,
+  SectionHead,
+  SortTh,
+  When,
+  matches,
+  useAdmin,
+  useLoad,
+  useQueryState,
+  type QueryAllowed,
+  withPasskey,
+} from "./kit";
+
+import { REASONS as GUIDE_REASONS, codeGuide, whyItems } from "./guide";
+import { WhatToCheck, WhyPill, checkName } from "./GuideUI";
 
 export { REVIEW_WORDS } from "./words";
 
@@ -30,6 +50,75 @@ export interface QueueItem {
   over_sla: boolean;
   checks?: ChecksSummary | null;
   own?: boolean;
+  waiting_since?: string;
+  developer?: { account: string; name: string };
+  first_party?: boolean;
+}
+
+export const QUEUE_DEFAULTS = {
+  q: "",
+  author: "all",
+  kind: "all",
+  checks: "all",
+  status: "all",
+  late: "",
+  sort: "oldest",
+};
+export type QueueQuery = typeof QUEUE_DEFAULTS;
+
+export const QUEUE_SORTS = ["oldest", "newest", "id", "developer", "waiting", "checks"] as const;
+export type QueueSort = (typeof QUEUE_SORTS)[number];
+
+/** The values each queue filter takes from the URL; anything else is its default. */
+export const QUEUE_ALLOWED: QueryAllowed<QueueQuery> = {
+  author: ["all", "maktaba", "other"],
+  kind: ["all", "first", "update"],
+  checks: ["all", "ready", "failed", "flagged", "pending"],
+  status: ["all", "review", "asked"],
+  late: ["", "1"],
+  sort: QUEUE_SORTS,
+};
+
+/** The developer's name as the queue shows it: Maktaba for Maktaba's own. */
+export const devName = (i: QueueItem, maktaba: string) => (i.first_party ? maktaba : (i.developer?.name ?? ""));
+
+/** The rows a queue's filters keep, in its sort's order. */
+export function filterQueue(items: QueueItem[], f: QueueQuery, maktaba = "Maktaba"): QueueItem[] {
+  const keep = items.filter((i) => {
+    const c = i.checks;
+    if (f.q && !matches(`${i.plugin} ${i.version} ${devName(i, maktaba)}`, f.q)) return false;
+    if (f.author === "maktaba" && !i.first_party) return false;
+    if (f.author === "other" && i.first_party) return false;
+    if (f.kind === "first" && !i.first_version) return false;
+    if (f.kind === "update" && i.first_version) return false;
+    if (f.checks === "ready" && (!c || c.block > 0)) return false;
+    if (f.checks === "failed" && !(c && c.block > 0)) return false;
+    if (f.checks === "flagged" && !(c && c.warn > 0)) return false;
+    if (f.checks === "pending" && !(c && c.pending > 0)) return false;
+    if (f.status === "review" && i.status !== "in_review") return false;
+    if (f.status === "asked" && i.status !== "asked") return false;
+    if (f.late && !i.over_sla) return false;
+    return true;
+  });
+  const since = (i: QueueItem) => i.waiting_since ?? "";
+  const cmp: Record<QueueSort, (a: QueueItem, b: QueueItem) => number> = {
+    oldest: (a, b) => since(a).localeCompare(since(b)),
+    newest: (a, b) => since(b).localeCompare(since(a)),
+    id: (a, b) => a.plugin.localeCompare(b.plugin) || a.version.localeCompare(b.version, undefined, { numeric: true }),
+    developer: (a, b) => devName(a, maktaba).localeCompare(devName(b, maktaba)) || a.plugin.localeCompare(b.plugin),
+    waiting: (a, b) => b.business_days - a.business_days || since(a).localeCompare(since(b)),
+    checks: (a, b) =>
+      (b.checks?.block ?? 0) - (a.checks?.block ?? 0) ||
+      (b.checks?.warn ?? 0) - (a.checks?.warn ?? 0) ||
+      (b.checks?.pending ?? 0) - (a.checks?.pending ?? 0) ||
+      since(a).localeCompare(since(b)),
+  };
+  // the server's order (first versions first, then the oldest) breaks every tie
+  const at = new Map(items.map((i, n) => [i.id, n]));
+  // only a sort of the list, never a property every object has (a URL may say ?sort=constructor)
+  const sort: QueueSort = (QUEUE_SORTS as readonly string[]).includes(f.sort) ? (f.sort as QueueSort) : "oldest";
+  const by = cmp[sort];
+  return keep.sort((a, b) => by(a, b) || at.get(a.id)! - at.get(b.id)!);
 }
 
 type RowState = { state: "working" } | { state: "approved"; flow?: boolean } | { state: "error"; text: string };
@@ -41,7 +130,10 @@ export function rowGuard(i: QueueItem, isAdmin: boolean): "" | "blocked" | "own"
   return "";
 }
 
-function ChecksBadges({ c }: { c: ChecksSummary | null | undefined }) {
+/** What a flagged or a not-run result means: the badge's tooltip and its description. */
+const RESULT_HINTS: Record<string, string> = { warn: "review.flagged_hint", skip: "review.skipped_hint" };
+
+function ChecksBadges({ c, id }: { c: ChecksSummary | null | undefined; id: string }) {
   const { t } = useAdmin();
   if (!c) return <span className="muted small">{t("review.checks_none")}</span>;
   const parts: [string, string, number][] = [
@@ -52,30 +144,52 @@ function ChecksBadges({ c }: { c: ChecksSummary | null | undefined }) {
     ["skip", "review.checks_skipped", c.skip],
   ];
   const shown = parts.filter(([k, , n]) => n > 0 || k === "pass");
+  const hinted = shown.filter(([k]) => RESULT_HINTS[k]).map(([k]) => k);
   return (
-    <ul className="check-sum" aria-label={t("review.checks_summary", { text: shown.map(([, k, n]) => t(k, { n })).join(", ") })}>
-      {shown.map(([k, w, n]) => (
-        <li key={k} className={`badge r-${k}`} aria-hidden="true">
-          <span className="dot" />
-          {t(w, { n })}
-        </li>
+    <>
+      <ul
+        className="check-sum"
+        aria-label={t("review.checks_summary", { text: shown.map(([, k, n]) => t(k, { n })).join(", ") })}
+        aria-describedby={hinted.length ? hinted.map((k) => `${id}-${k}`).join(" ") : undefined}
+      >
+        {shown.map(([k, w, n]) => (
+          <li key={k} className={`badge r-${k}`} aria-hidden="true" title={RESULT_HINTS[k] ? t(RESULT_HINTS[k]) : undefined}>
+            <span className="dot" />
+            {t(w, { n })}
+          </li>
+        ))}
+      </ul>
+      {hinted.map((k) => (
+        <span key={k} id={`${id}-${k}`} className="visually-hidden">
+          {t(RESULT_HINTS[k])}
+        </span>
       ))}
-    </ul>
+    </>
   );
 }
 
 export function Queue() {
-  const { t, go, isAdmin, flash, setFlash, errorText, refreshCounts } = useAdmin();
+  const { t, lang, go, isAdmin, flash, setFlash, errorText, refreshCounts } = useAdmin();
   const { data, error, loading, reload } = useLoad<{ items: QueueItem[] }>("/v1/admin/queue");
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [rows, setRows] = useState<Record<string, RowState>>({});
   const [confirming, setConfirming] = useState(false);
   const [progress, setProgress] = useState<{ done: number; n: number } | null>(null);
   const [summary, setSummary] = useState<{ ok: number; failed: number } | null>(null);
-  const [filter, setFilter] = useState("");
+  const [f, setF, clearF, changed] = useQueryState(QUEUE_DEFAULTS, QUEUE_ALLOWED);
 
   const items = data?.items ?? [];
-  const shown = useMemo(() => items.filter((i) => i.plugin.toLowerCase().includes(filter.trim().toLowerCase())), [items, filter]);
+  const maktaba = t("review.maktaba");
+  const shown = useMemo(() => filterQueue(items, f, maktaba), [items, f, maktaba]);
+  /** A sortable header: which sort it sets, and its direction when that sort is on. */
+  const head = (label: string, sort: string, dir: "ascending" | "descending", also: string[] = [], className?: string) => (
+    <SortTh
+      label={label}
+      className={className}
+      dir={f.sort === sort || also.includes(f.sort) ? dir : null}
+      onSort={() => setF({ sort })}
+    />
+  );
   const approvable = shown.filter((i) => !rowGuard(i, isAdmin) && rows[i.id]?.state !== "approved");
   const chosen = approvable.filter((i) => selected.has(i.id));
   const busy = progress !== null;
@@ -176,11 +290,65 @@ export function Queue() {
         <Empty>{t("review.empty")}</Empty>
       ) : (
         <>
-          <div className="queue-tools">
+          <FilterBar shown={shown.length} total={items.length} changed={changed} clear={clearF}>
             <label className="filter">
-              <span>{t("review.filter_label")}</span>
-              <input type="search" dir="ltr" value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="tv.maktaba" />
+              <span>{t("filter.search_queue")}</span>
+              <input type="search" dir="auto" value={f.q} onChange={(e) => setF({ q: e.target.value })} placeholder={t("filter.search_placeholder")} />
             </label>
+            <Pick
+              label={t("filter.author")}
+              value={f.author}
+              onChange={(v) => setF({ author: v })}
+              options={[
+                ["all", t("filter.all")],
+                ["maktaba", t("filter.author_maktaba")],
+                ["other", t("filter.author_other")],
+              ]}
+            />
+            <Pick
+              label={t("filter.kind")}
+              value={f.kind}
+              onChange={(v) => setF({ kind: v })}
+              options={[
+                ["all", t("filter.all")],
+                ["first", t("review.first")],
+                ["update", t("review.update")],
+              ]}
+            />
+            <Pick
+              label={t("filter.checks")}
+              value={f.checks}
+              onChange={(v) => setF({ checks: v })}
+              options={[
+                ["all", t("filter.all")],
+                ["ready", t("filter.checks_ready")],
+                ["failed", t("filter.checks_failed")],
+                ["flagged", t("filter.checks_flagged")],
+                ["pending", t("filter.checks_pending")],
+              ]}
+            />
+            <Pick
+              label={t("filter.status")}
+              value={f.status}
+              onChange={(v) => setF({ status: v })}
+              options={[
+                ["all", t("filter.all")],
+                ["review", t("filter.status_review")],
+                ["asked", t("review.asked")],
+              ]}
+            />
+            <Pick
+              label={t("filter.sort")}
+              value={f.sort}
+              onChange={(v) => setF({ sort: v })}
+              options={QUEUE_SORTS.map((x) => [x, t(`sort.${x}`)] as [string, string])}
+            />
+            <label className="late-only">
+              <input type="checkbox" checked={!!f.late} onChange={(e) => setF({ late: e.target.checked ? "1" : "" })} />
+              {t("filter.late")}
+            </label>
+          </FilterBar>
+          <div className="queue-tools">
             <div className="bulk" aria-live="polite">
               <span className="muted">{t("review.selected", { n: chosen.length })}</span>
               {!confirming ? (
@@ -221,6 +389,7 @@ export function Queue() {
               <colgroup>
                 <col className="c-pick" />
                 <col />
+                <col className="c-dev" />
                 <col className="c-wait" />
                 <col className="c-chk" />
                 <col className="c-act" />
@@ -236,9 +405,10 @@ export function Queue() {
                       onChange={(e) => setSelected(e.target.checked ? new Set(approvable.map((i) => i.id)) : new Set())}
                     />
                   </th>
-                  <th scope="col">{t("review.col_plugin")}</th>
-                  <th scope="col">{t("review.col_waiting")}</th>
-                  <th scope="col">{t("review.col_checks")}</th>
+                  {head(t("review.col_plugin"), "id", "ascending")}
+                  {head(t("review.col_developer"), "developer", "ascending")}
+                  {head(t("review.col_waiting"), "waiting", "descending", ["oldest"])}
+                  {head(t("review.col_checks"), "checks", "descending")}
                   <th scope="col" className="act">
                     {t("review.col_actions")}
                   </th>
@@ -275,31 +445,60 @@ export function Queue() {
                           </bdi>
                         </a>
                         <span className="tags">
-                          <span className={i.first_version ? "badge mark" : "badge"}>{t(i.first_version ? "review.first" : "review.update")}</span>
+                          <span
+                            className={i.first_version ? "badge mark" : "badge"}
+                            title={i.first_version ? GUIDE_REASONS.first_version!.meaning[lang] : undefined}
+                          >
+                            {t(i.first_version ? "review.first" : "review.update")}
+                          </span>
                           {i.status === "asked" && <span className="badge">{t("review.asked")}</span>}
-                          {[...i.reasons, ...i.flags]
-                            .filter((r) => r !== "first_version")
+                          {whyItems(i.reasons, i.flags)
+                            .filter((r) => r.key !== "first_version")
                             .map((r) => (
-                              <span key={r} className="badge quiet-badge" dir="ltr">
-                                {r}
-                              </span>
+                              <WhyPill key={`${r.kind}:${r.key}`} item={r} idBase={`why-${i.id}`} />
                             ))}
                         </span>
                       </td>
+                      <td className="dev">
+                        {i.first_party ? (
+                          <span className="dev-maktaba" title={t("review.maktaba_own_title")}>
+                            <span>{maktaba}</span>
+                            <span className="badge mark verified">
+                              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" aria-hidden="true" focusable="false">
+                                <path d="M5 12l5 5 9-10" />
+                              </svg>
+                              {t("review.maktaba_own")}
+                            </span>
+                          </span>
+                        ) : i.developer?.name ? (
+                          <bdi>{i.developer.name}</bdi>
+                        ) : (
+                          <span className="muted">{t("review.no_name")}</span>
+                        )}
+                      </td>
                       <td className="wait">
-                        <span>{t("review.days", { n: i.business_days })}</span>
+                        <span>{i.business_days === 1 ? t("review.day") : t("review.days", { n: i.business_days })}</span>
                         {i.over_sla && <span className="badge r-block">{t("review.over_sla")}</span>}
                       </td>
                       <td className="chk">
-                        <ChecksBadges c={i.checks} />
+                        <ChecksBadges c={i.checks} id={`checks-${i.id}`} />
                       </td>
                       <td className="act">
                         {approved ? (
                           <span className="row-result ok">✓ {t(st.flow ? "review.row_flow" : "review.row_approved")}</span>
                         ) : (
-                          <div className="row-actions">
+                          <div className={guard ? "row-actions guarded" : "row-actions"}>
                             {guard ? (
-                              <span className="guard small">{t(guard === "blocked" ? "review.blocked_hint" : "review.own_hint")}</span>
+                              // a short pill that fits the column; the whole sentence is its title, and Open's description
+                              <span
+                                className={guard === "blocked" ? "badge r-block guard-pill" : "badge guard-pill"}
+                                title={t(guard === "blocked" ? "review.blocked_hint" : "review.own_hint")}
+                              >
+                                {t(guard === "blocked" ? "review.blocked_short" : "review.own_short")}
+                                <span className="visually-hidden" id={`guard-${i.id}`}>
+                                  {t(guard === "blocked" ? "review.blocked_hint" : "review.own_hint")}
+                                </span>
+                              </span>
                             ) : (
                               <button
                                 type="button"
@@ -314,6 +513,7 @@ export function Queue() {
                             <button
                               type="button"
                               aria-label={`${t("review.open")} ${i.plugin} ${i.version}`}
+                              aria-describedby={guard ? `guard-${i.id}` : undefined}
                               onClick={() => go(`/admin/submissions/${i.id}`)}
                             >
                               {t("review.open")}
@@ -340,12 +540,14 @@ export function Queue() {
 
 // ---- a submission ----------------------------------------------------------------------
 
-interface Check {
+export interface Check {
   id: string;
   result: string;
   code?: string;
   detail?: string;
   detail_ar?: string;
+  /** C6 strings_link: each flagged text in both languages */
+  strings?: { key: string; en: string; ar: string }[];
 }
 
 export interface Detail {
@@ -371,6 +573,8 @@ export interface Detail {
   } | null;
   flow_chart: string;
   developer: string;
+  /** each capability in the store's words */
+  capability_words?: Record<string, { en: string; ar: string; risk: string }>;
   source: { size: number; url: string } | null;
 }
 
@@ -423,7 +627,7 @@ export function SubmissionView({ id }: { id: string }) {
   const own = !!s.uploaded_by && s.uploaded_by === me.id;
   const decidable = s.status === "in_review" || s.status === "asked";
   const diff = d.report?.diff;
-  const why = [...parseList(s.route_reasons), ...parseList(s.flags)];
+  const why = whyItems(parseList(s.route_reasons), parseList(s.flags));
 
   const decide = async (path: string, body: unknown, done: string) => {
     setWorking(true);
@@ -483,11 +687,9 @@ export function SubmissionView({ id }: { id: string }) {
           {why.length > 0 && (
             <div>
               <dt>{t("review.why_human")}</dt>
-              <dd className="tags" dir="ltr">
+              <dd className="tags">
                 {why.map((r) => (
-                  <span key={r} className="badge quiet-badge">
-                    {r}
-                  </span>
+                  <WhyPill key={`${r.kind}:${r.key}`} item={r} idBase="why-head" />
                 ))}
               </dd>
             </div>
@@ -497,11 +699,14 @@ export function SubmissionView({ id }: { id: string }) {
 
       <div className="sub-grid">
         <div className="evidence">
+          <WhatToCheck d={d} />
+
           <section aria-labelledby="h-checks">
             <h2 id="h-checks">{t("review.checks")}</h2>
             {d.report ? (
               <>
                 <ChecksBadges
+                  id="checks-sum"
                   c={checks.reduce<ChecksSummary>(
                     (a, c) => (c.result in a ? { ...a, [c.result]: a[c.result as keyof ChecksSummary] + 1 } : a),
                     { pass: 0, warn: 0, block: 0, pending: 0, skip: 0 },
@@ -510,10 +715,21 @@ export function SubmissionView({ id }: { id: string }) {
                 <ul className="checks">
                   {checks.map((c, n) => (
                     <li key={n} className={`c-${c.result}`}>
-                      <span className={`badge r-${c.result}`}>{t(`result.${c.result}`)}</span>
+                      <span className={`badge r-${c.result}`} title={RESULT_HINTS[c.result] ? t(RESULT_HINTS[c.result]) : undefined}>
+                        {t(`result.${c.result}`)}
+                        {RESULT_HINTS[c.result] && <span className="visually-hidden">: {t(RESULT_HINTS[c.result])}</span>}
+                      </span>
                       <div>
-                        <p className="check-id" dir="ltr">
-                          <strong>{c.id}</strong> {c.code && <code>{c.code}</code>}
+                        <p className="check-id">
+                          <strong>
+                            <bdi dir="ltr">{c.id}</bdi> {checkName(c.id, lang)}
+                          </strong>
+                          {c.code && (
+                            <>
+                              {" · "}
+                              {codeGuide(c.code)?.label[lang] ?? ""} <Ltr>{c.code}</Ltr>
+                            </>
+                          )}
                         </p>
                         {lang === "ar" && c.detail_ar ? (
                           <p dir="rtl" lang="ar">
