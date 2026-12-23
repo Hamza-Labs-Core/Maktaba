@@ -28,6 +28,27 @@ interface QueueRow {
   checked_at: string | null;
   created: string;
   paused_ms: number;
+  uploaded_by: string;
+  report_key: string;
+}
+
+/** A report's checks counted by result, for the queue's at-a-glance summary. */
+export interface ChecksSummary {
+  pass: number;
+  warn: number;
+  block: number;
+  pending: number;
+  skip: number;
+}
+
+async function checksSummary(env: Env, key: string): Promise<ChecksSummary | null> {
+  if (!key) return null;
+  const obj = await env.PRIVATE.get(key);
+  if (!obj) return null;
+  const r = JSON.parse(await obj.text()) as { checks?: { result: string }[] } | null;
+  const out: ChecksSummary = { pass: 0, warn: 0, block: 0, pending: 0, skip: 0 };
+  for (const c of r?.checks ?? []) if (c.result in out) out[c.result as keyof ChecksSummary]++;
+  return out;
 }
 
 /** Business days between two times (Saturday and Sunday not counted). */
@@ -50,15 +71,17 @@ function waited(r: QueueRow, at: Date): number {
   return businessDays(start, at);
 }
 
-/** GET /v1/admin/queue. */
+/** GET /v1/admin/queue: each row with its checks counted by result (`checks`, null when the
+ * report is missing) and `own` when the caller uploaded it (a reviewer may not approve it). */
 export async function queue(ctx: Ctx): Promise<Response> {
-  staff(ctx, "store_reviewer");
+  const a = staff(ctx, "store_reviewer");
   const rows = await ctx.env.DB_CATALOG.prepare(
-    "SELECT id, plugin, version, status, first_version, route_reasons, flags, checked_at, created, paused_ms FROM submissions WHERE status IN ('in_review', 'asked')",
+    "SELECT id, plugin, version, status, first_version, route_reasons, flags, checked_at, created, paused_ms, uploaded_by, report_key FROM submissions WHERE status IN ('in_review', 'asked')",
   ).all<QueueRow>();
   const at = now();
+  const summaries = await Promise.all(rows.results.map((r) => checksSummary(ctx.env, r.report_key)));
   const items = rows.results
-    .map((r) => {
+    .map((r, n) => {
       const days = waited(r, at);
       const sla = r.first_version ? SLA_DAYS.first : SLA_DAYS.update;
       return {
@@ -72,6 +95,8 @@ export async function queue(ctx: Ctx): Promise<Response> {
         waiting_since: r.checked_at ?? r.created,
         business_days: days,
         over_sla: days > sla,
+        checks: summaries[n] ?? null,
+        own: r.uploaded_by === a.id,
       };
     })
     // the asked ones wait for their developer; first submissions before updates; oldest first

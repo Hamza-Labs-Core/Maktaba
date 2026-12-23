@@ -316,6 +316,22 @@ describe("review (T06 and the ACs)", () => {
     ).toBe("rejected");
   });
 
+  it("the queue counts each row's checks by result and marks the caller's own", async () => {
+    const dev = await developer();
+    const rv = await reviewer();
+    const r = await checked(dev, "summary", "1.0.0");
+    const want = { pass: 0, warn: 0, block: 0, pending: 0, skip: 0 };
+    for (const c of r.report.checks) want[c.result]++;
+    const q = await call("GET", "/v1/admin/queue", { cookie: rv.cookie });
+    const row = (q.body.items as { id: string; checks: typeof want; own: boolean }[]).find((i) => i.id === r.sid)!;
+    expect(row.checks).toEqual(want);
+    expect(row.checks.pass).toBeGreaterThan(0);
+    expect(row.own).toBe(false);
+    await grant(dev.id, "store_reviewer");
+    const mine = await call("GET", "/v1/admin/queue", { cookie: (await addPasskey(dev.cookie)).cookie });
+    expect((mine.body.items as { id: string; own: boolean }[]).find((i) => i.id === r.sid)!.own).toBe(true);
+  });
+
   it("a reviewer cannot approve their own submission", async () => {
     const dev = await developer();
     await grant(dev.id, "store_reviewer");
