@@ -8,7 +8,7 @@ import { Admin, SECTIONS } from "../src/admin/Admin";
 import { queryValue } from "../src/admin/kit";
 import { filterQueue, QUEUE_DEFAULTS } from "../src/admin/Review";
 import { CODES, REASONS } from "../src/admin/guide";
-import { ADMIN_WORDS } from "../src/admin/words";
+import { ADMIN_WORDS, at } from "../src/admin/words";
 
 const W = ADMIN_WORDS.en;
 
@@ -142,6 +142,26 @@ describe("the admin pages", () => {
     render(<Admin initialLang="en" path="/admin/audit" />);
     expect(await screen.findByText(W["admin.not_allowed"])).toBeTruthy();
   });
+
+  for (const lang of ["en", "ar"] as const) {
+    it(`${lang}: the header and the section list lead back to the developer portal`, async () => {
+      vi.stubGlobal("fetch", server(base(["store_admin"])));
+      render(<Admin initialLang={lang} path="/admin" />);
+      const t = (k: string) => at(lang, k);
+      const header = await screen.findByRole("navigation", { name: t("app.name") });
+      const links = within(header)
+        .getAllByRole("link")
+        .map((a) => [a.textContent, a.getAttribute("href"), a.getAttribute("aria-current")]);
+      expect(links).toEqual([
+        [t("nav.plugins"), lang === "ar" ? "/ar" : "/", null],
+        [t("nav.developers"), "/developers", null],
+        [t("nav.account"), "/account", null],
+        [t("nav.admin"), "/admin", "page"],
+      ]);
+      const nav = screen.getByRole("navigation", { name: t("admin.sections") });
+      expect(within(nav).getByRole("link", { name: t("admin.open_portal") }).getAttribute("href")).toBe("/developers");
+    });
+  }
 
   for (const lang of ["en", "ar"] as const) {
     it(`${lang}: the queue marks first versions, the target, the asked ones and each row's checks`, async () => {
