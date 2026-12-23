@@ -2,7 +2,8 @@
 // navigation, the flash message), the passkey retry of a staff action, and small pieces (the
 // loading, error and empty states, a two-step button, a date).
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useState } from "react";
-import { ApiError, api, getPasskey } from "../api";
+import { ApiError, api } from "../api";
+import { PasskeyError, nothingKey } from "./passkey-core";
 import type { Lang } from "../i18n";
 import { at, hasAdminWord } from "./words";
 import { hasWord } from "../i18n";
@@ -12,6 +13,8 @@ export interface Staff {
   display_name: string;
   email: string;
   roles: string[];
+  /** when the session's passkey confirmation stops counting for staff decisions (GET /v1/me) */
+  passkey_until?: string | null;
 }
 
 export interface AdminShell {
@@ -32,6 +35,8 @@ export const AdminCtx = createContext<AdminShell | null>(null);
 export const useAdmin = () => useContext(AdminCtx)!;
 
 export function errorTextFor(lang: Lang, e: unknown): string {
+  // the passkey was not confirmed: what happened, and that nothing changed
+  if (e instanceof PasskeyError) return at(lang, `passkey.fail.${e.code}`, { nothing: at(lang, nothingKey(e.intent.action)) });
   if (e instanceof ApiError) {
     const k = `error.${e.code}`;
     if (hasAdminWord(k) || hasWord(k)) return at(lang, k);
@@ -40,17 +45,7 @@ export function errorTextFor(lang: Lang, e: unknown): string {
   return at(lang, "error.generic");
 }
 
-/** A staff action: on 401 reauth_required, confirm the passkey once, then try again. */
-export async function withPasskey<T>(f: () => Promise<T>): Promise<T> {
-  try {
-    return await f();
-  } catch (e) {
-    if (!(e instanceof ApiError) || e.code !== "reauth_required") throw e;
-    const o = await api<{ challenge_id: string; publicKey: { challenge: string } }>("POST", "/v1/reauth/passkey/options");
-    await api("POST", "/v1/reauth", { challenge_id: o.challenge_id, credential: await getPasskey(o.publicKey) });
-    return f();
-  }
-}
+export { withPasskey } from "./passkey-core";
 
 /** A GET the section shows: its data, its error, and a reload. */
 export function useLoad<T>(path: string | null): { data: T | null; error: unknown; loading: boolean; reload: () => void } {

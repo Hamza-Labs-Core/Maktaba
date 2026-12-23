@@ -8,6 +8,7 @@ import { api } from "../api";
 import type { Lang } from "../i18n";
 import { AdminCtx, type AdminShell, type Staff, LoadError, errorTextFor } from "./kit";
 import { GuidePage } from "./GuideUI";
+import { PasskeyDialog, PasskeyStatus, usePasskey } from "./passkey";
 import { Queue, SubmissionView } from "./Review";
 import { Accounts, Audit, PublisherSection, Reports, Revocations } from "./Sections";
 import { at } from "./words";
@@ -60,6 +61,7 @@ export function Admin({ initialLang, path: initialPath }: { initialLang?: Lang; 
   const [flash, setFlash] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
   const [counts, setCounts] = useState<AdminShell["counts"]>({ queue: null, reports: null });
+  const pk = usePasskey(me?.passkey_until);
 
   const loadMe = useCallback(() => {
     setMeError(null);
@@ -223,6 +225,7 @@ export function Admin({ initialLang, path: initialPath }: { initialLang?: Lang; 
                     <span className="visually-hidden"> · {t("admin.menu")}</span>
                   </button>
                 </div>
+                <PasskeyStatus win={pk.win} justConfirmed={pk.justConfirmed} clearJust={pk.clearJust} />
                 <nav id="admin-nav" className={menuOpen ? "admin-nav open" : "admin-nav"} aria-label={t("admin.sections")}>
                   <ul>
                     {visible.map((s) => {
@@ -257,7 +260,6 @@ export function Admin({ initialLang, path: initialPath }: { initialLang?: Lang; 
                       .map((r) => t(`role.${r}`))
                       .join(t("list.sep"))}
                   </p>
-                  <p className="small muted">{t("admin.passkey_note")}</p>
                   <p>
                     <a className="staff-link" href="/developers">
                       {t("admin.open_portal")}
@@ -268,6 +270,7 @@ export function Admin({ initialLang, path: initialPath }: { initialLang?: Lang; 
               </div>
               <div className="admin-main">{page}</div>
             </div>
+            {pk.ask && <PasskeyDialog ask={pk.ask} run={(o) => void pk.run(o)} cancel={pk.cancel} />}
           </AdminCtx.Provider>
         )}
       </main>

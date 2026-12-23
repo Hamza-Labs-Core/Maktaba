@@ -88,6 +88,7 @@ const ROUTES: [string, RegExp, Handler][] = [
   ["GET", /^\/v1\/admin\/queue$/, review.queue],
   ["GET", /^\/v1\/admin\/submissions\/([\w-]+)$/, review.submission],
   ["GET", /^\/v1\/admin\/submissions\/([\w-]+)\/source$/, review.source],
+  ["POST", /^\/v1\/admin\/submissions\/approve$/, review.approveBatch],
   ["POST", /^\/v1\/admin\/submissions\/([\w-]+)\/approve$/, review.approve],
   ["POST", /^\/v1\/admin\/submissions\/([\w-]+)\/reject$/, review.reject],
   ["POST", /^\/v1\/admin\/submissions\/([\w-]+)\/ask$/, review.ask],

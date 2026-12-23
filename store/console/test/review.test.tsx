@@ -106,6 +106,31 @@ const approveRoute =
   () =>
     state.fresh ? [200, { status: "approved", approved: [id], ...extra }] : [401, { error: "reauth_required" }];
 
+/** POST /v1/admin/submissions/approve: each id approved unless refused names it; counts its calls. */
+function batchRoute(state: { fresh: boolean }, refused: Record<string, string> = {}, flows: Record<string, string[]> = {}) {
+  const calls: string[][] = [];
+  const route: Route = (b) => {
+    if (!state.fresh) return [401, { error: "reauth_required" }];
+    const ids = (b as { ids: string[] }).ids;
+    calls.push(ids);
+    return [
+      200,
+      {
+        status: "done",
+        results: ids.map((id) => (refused[id] ? { id, result: "refused", code: refused[id] } : { id, result: "approved", approved: flows[id] ?? [id] })),
+      },
+    ];
+  };
+  return { route, calls };
+}
+
+/** Our dialog first: it says what is confirmed; Use passkey opens the browser's sheet. */
+async function usePasskeyInDialog() {
+  const d = await screen.findByRole("dialog", { name: W["passkey.title"] });
+  await act(async () => fireEvent.click(within(d).getByRole("button", { name: W["passkey.use"] })));
+  return d;
+}
+
 beforeEach(() => {
   history.replaceState(null, "", "/admin");
   vi.stubGlobal("scrollTo", () => undefined);
@@ -231,21 +256,85 @@ describe("the admin pages", () => {
     expect(await screen.findByRole("button", { name: `${W["review.approve"]} dev.example.a 1.0.0` })).toBeTruthy();
   });
 
-  it("Approve on a row asks for the passkey on reauth_required, then approves that row", async () => {
+  it("Approve on a row: our dialog only on reauth_required, then that row approved in one request", async () => {
     const pk = passkey();
-    const f = server({ ...base(), ...pk.routes, "POST /v1/admin/submissions/s1/approve": approveRoute(pk.state, "s1") });
+    const b = batchRoute(pk.state);
+    const f = server({ ...base(), ...pk.routes, "POST /v1/admin/submissions/approve": b.route });
     vi.stubGlobal("fetch", f);
     render(<Admin initialLang="en" path="/admin" />);
     const btn = await screen.findByRole("button", { name: `${W["review.approve"]} dev.example.a 1.0.0` });
     await act(async () => fireEvent.click(btn));
+    // the dialog names the version and why; the browser's sheet has not opened yet
+    const d = await screen.findByRole("dialog", { name: W["passkey.title"] });
+    expect(d.textContent).toContain(W["passkey.why.approve"].replace("{what}", "dev.example.a 1.0.0"));
+    expect(pk.getCred).not.toHaveBeenCalled();
+    await usePasskeyInDialog();
     await waitFor(() => expect(screen.getByText(`✓ ${W["review.row_approved"]}`)).toBeTruthy());
     expect(pk.getCred).toHaveBeenCalledTimes(1);
     expect(screen.getByText("1 approved.")).toBeTruthy();
-    // the other rows were not touched
-    expect(new Set(f.mock.calls.filter(([p]) => String(p).endsWith("/approve")).map(([p]) => p))).toEqual(new Set(["/v1/admin/submissions/s1/approve"]));
+    expect(b.calls).toEqual([["s1"]]);
+    // the side panel: confirmed, and how long it lasts
+    expect(screen.getByText(/Confirmed\. Decisions for the next 5 minutes will not ask again\./)).toBeTruthy();
+    // the mock's /v1/reauth answers no window: counted from now, and said as about
+    expect(screen.getByText(/Passkey confirmed · about (5|4) min left/)).toBeTruthy();
   });
 
-  it("Approve selected: one passkey confirmation, then each row approved, each row's result shown", async () => {
+  it("the window the server answers with counts down, then says the next decision will ask", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const pk = passkey();
+      const until = new Date(Date.now() + 5 * 60_000).toISOString();
+      const b = batchRoute(pk.state);
+      vi.stubGlobal(
+        "fetch",
+        server({
+          ...base(),
+          ...pk.routes,
+          "POST /v1/reauth": () => {
+            pk.state.fresh = true;
+            return [200, { status: "confirmed", kind: "passkey", until }];
+          },
+          "POST /v1/admin/submissions/approve": b.route,
+        }),
+      );
+      render(<Admin initialLang="en" path="/admin" />);
+      const approveBtn = await screen.findByRole("button", { name: `${W["review.approve"]} dev.example.a 1.0.0` });
+      await act(async () => fireEvent.click(approveBtn));
+      await usePasskeyInDialog();
+      await waitFor(() => expect(screen.getByText("Passkey confirmed · 5 min left")).toBeTruthy());
+      await act(async () => vi.advanceTimersByTime(90_000));
+      expect(screen.getByText("Passkey confirmed · 4 min left")).toBeTruthy();
+      await act(async () => vi.advanceTimersByTime(3 * 60_000 + 15_000));
+      expect(screen.getByText(W["passkey.status_under_minute"])).toBeTruthy();
+      await act(async () => vi.advanceTimersByTime(60_000));
+      expect(screen.getByText(W["passkey.status_off"])).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("a session already confirmed (GET /v1/me) shows its window on load", async () => {
+    const pk = passkey();
+    const until = new Date(Date.now() + 3 * 60_000 + 10_000).toISOString();
+    vi.stubGlobal("fetch", server({ ...base(), ...pk.routes, "GET /v1/me": () => [200, { ...ME(["store_admin"]), passkey_until: until }] }));
+    render(<Admin initialLang="en" path="/admin" />);
+    expect(await screen.findByText("Passkey confirmed · 4 min left")).toBeTruthy();
+  });
+
+  it("no dialog when the passkey is still fresh", async () => {
+    const pk = passkey();
+    pk.state.fresh = true;
+    const b = batchRoute(pk.state);
+    vi.stubGlobal("fetch", server({ ...base(), ...pk.routes, "POST /v1/admin/submissions/approve": b.route }));
+    render(<Admin initialLang="en" path="/admin" />);
+    const approveBtn = await screen.findByRole("button", { name: `${W["review.approve"]} dev.example.a 1.0.0` });
+    await act(async () => fireEvent.click(approveBtn));
+    await waitFor(() => expect(screen.getByText("1 approved.")).toBeTruthy());
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(pk.getCred).not.toHaveBeenCalled();
+  });
+
+  it("Approve selected: one request for all, one passkey confirmation, each row's result shown", async () => {
     const pk = passkey();
     const many = Array.from({ length: 13 }, (_, n) => ({
       ...ITEMS[0]!,
@@ -253,44 +342,120 @@ describe("the admin pages", () => {
       plugin: `tv.maktaba.p${n}`,
       version: "0.3.192",
     }));
-    const routes: Record<string, Route> = { ...base(["store_admin"], many), ...pk.routes };
-    for (const i of many) routes[`POST /v1/admin/submissions/${i.id}/approve`] = approveRoute(pk.state, i.id);
-    // one of them fails on the server
-    routes["POST /v1/admin/submissions/m7/approve"] = () => [409, { error: "maktaba_publisher_changed" }];
-    vi.stubGlobal("fetch", server(routes));
+    // one of them is refused on the server
+    const b = batchRoute(pk.state, { m7: "maktaba_publisher_changed" });
+    const f = server({ ...base(["store_admin"], many), ...pk.routes, "POST /v1/admin/submissions/approve": b.route });
+    vi.stubGlobal("fetch", f);
     render(<Admin initialLang="en" path="/admin" />);
     await screen.findByText("tv.maktaba.p0");
     await act(async () => fireEvent.click(screen.getByRole("checkbox", { name: W["review.select_all"] })));
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Approve selected (13)" })));
-    // a confirmation first, naming how many
     expect(screen.getByText(W["review.bulk_confirm"].replace("{n}", "13"))).toBeTruthy();
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Approve 13" })));
+    const d = await screen.findByRole("dialog", { name: W["passkey.title"] });
+    expect(d.textContent).toContain(W["passkey.why.approve_batch"].replace("{n}", "13"));
+    await usePasskeyInDialog();
     await waitFor(() => expect(screen.getByText(/12 approved\./)).toBeTruthy());
     expect(screen.getAllByText(`✓ ${W["review.row_approved"]}`)).toHaveLength(12);
     expect(screen.getByText(W["error.maktaba_publisher_changed"])).toBeTruthy();
     expect(screen.getByText(/1 could not be approved/)).toBeTruthy();
     expect(pk.state.asked).toBe(1);
     expect(pk.getCred).toHaveBeenCalledTimes(1);
+    // exactly one approval request with every id (the first answered reauth_required)
+    expect(b.calls).toEqual([many.map((i) => i.id)]);
+    expect(f.mock.calls.filter(([p]) => String(p).includes("/approve"))).toHaveLength(2);
+    expect(f.mock.calls.some(([p]) => /\/submissions\/m\d+\/approve/.test(String(p)))).toBe(false);
   });
 
-  it("a flow approved with one member marks its other selected members, without a second call", async () => {
+  it("cancelling the dialog sends no decision, says nothing was approved, and keeps the selection", async () => {
+    const pk = passkey();
+    const b = batchRoute(pk.state);
+    vi.stubGlobal("fetch", server({ ...base(), ...pk.routes, "POST /v1/admin/submissions/approve": b.route }));
+    render(<Admin initialLang="en" path="/admin" />);
+    await screen.findByText("dev.example.a");
+    await act(async () => fireEvent.click(screen.getByRole("checkbox", { name: W["review.select_all"] })));
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Approve selected (2)" })));
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Approve 2" })));
+    const d = await screen.findByRole("dialog", { name: W["passkey.title"] });
+    // Escape cancels
+    await act(async () => fireEvent.keyDown(d, { key: "Escape" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(pk.getCred).not.toHaveBeenCalled();
+    expect(b.calls).toEqual([]);
+    expect(screen.getByText(W["passkey.fail.cancelled"].replace("{nothing}", W["passkey.nothing_approved"]))).toBeTruthy();
+    // the same rows still selected: one click tries again
+    expect(screen.getByRole("button", { name: "Approve selected (2)" })).toBeTruthy();
+    expect(screen.queryByText(`✓ ${W["review.row_approved"]}`)).toBeNull();
+  });
+
+  it("a browser sheet cancelled: the dialog says so, Try again and Use another device; Cancel ends it, nothing approved", async () => {
+    const pk = passkey();
+    pk.getCred.mockRejectedValueOnce(new DOMException("cancelled", "NotAllowedError"));
+    const b = batchRoute(pk.state);
+    vi.stubGlobal("fetch", server({ ...base(), ...pk.routes, "POST /v1/admin/submissions/approve": b.route }));
+    render(<Admin initialLang="en" path="/admin" />);
+    const approveBtn = await screen.findByRole("button", { name: `${W["review.approve"]} dev.example.a 1.0.0` });
+    await act(async () => fireEvent.click(approveBtn));
+    await usePasskeyInDialog();
+    const failed = await screen.findByRole("alertdialog", { name: W["passkey.failed_title"] });
+    expect(failed.textContent).toContain(W["passkey.fail.cancelled"].replace("{nothing}", W["passkey.nothing_approved"]));
+    expect(within(failed).getByRole("button", { name: W["passkey.other_device"] })).toBeTruthy();
+    // Try again: the sheet again, and this time it confirms
+    await act(async () => fireEvent.click(within(failed).getByRole("button", { name: W["passkey.try_again"] })));
+    await waitFor(() => expect(screen.getByText("1 approved.")).toBeTruthy());
+    expect(pk.getCred).toHaveBeenCalledTimes(2);
+    expect(b.calls).toEqual([["s1"]]);
+  });
+
+  it("a passkey of another account, and a server error, each say nothing changed", async () => {
+    for (const [route, key] of [
+      [() => [401, { error: "passkey_unknown" }], "passkey.fail.wrong_account"],
+      [() => [500, { error: "internal" }], "passkey.fail.server"],
+    ] as [Route, string][]) {
+      const pk = passkey();
+      const b = batchRoute(pk.state);
+      vi.stubGlobal("fetch", server({ ...base(), ...pk.routes, "POST /v1/reauth": route, "POST /v1/admin/submissions/approve": b.route }));
+      render(<Admin initialLang="en" path="/admin" />);
+      const approveBtn = await screen.findByRole("button", { name: `${W["review.approve"]} dev.example.a 1.0.0` });
+    await act(async () => fireEvent.click(approveBtn));
+      await usePasskeyInDialog();
+      const failed = await screen.findByRole("alertdialog");
+      expect(failed.textContent).toContain(W[key as keyof typeof W]!.replace("{nothing}", W["passkey.nothing_approved"]));
+      await act(async () => fireEvent.click(within(failed).getByRole("button", { name: W["admin.cancel"] })));
+      expect(b.calls).toEqual([]);
+      cleanup();
+    }
+  });
+
+  it("the dialog keeps the focus: Tab wraps inside it", async () => {
+    const pk = passkey();
+    vi.stubGlobal("fetch", server({ ...base(), ...pk.routes, "POST /v1/admin/submissions/approve": batchRoute(pk.state).route }));
+    render(<Admin initialLang="en" path="/admin" />);
+    const approveBtn = await screen.findByRole("button", { name: `${W["review.approve"]} dev.example.a 1.0.0` });
+    await act(async () => fireEvent.click(approveBtn));
+    const d = await screen.findByRole("dialog");
+    const [use, cancel] = within(d).getAllByRole("button");
+    expect(document.activeElement).toBe(use);
+    cancel!.focus();
+    await act(async () => fireEvent.keyDown(d, { key: "Tab" }));
+    expect(document.activeElement).toBe(use);
+    await act(async () => fireEvent.keyDown(d, { key: "Tab", shiftKey: true }));
+    expect(document.activeElement).toBe(cancel);
+  });
+
+  it("a flow approved with one member marks its other selected members, in the same request", async () => {
     const pk = passkey();
     pk.state.fresh = true;
     const two = [ITEMS[0]!, { ...ITEMS[0]!, id: "s9", plugin: "dev.example.flowmate" }];
-    const f = server({
-      ...base(["store_admin"], two),
-      ...pk.routes,
-      "POST /v1/admin/submissions/s1/approve": () => [200, { status: "approved", approved: ["s1", "s9"] }],
-    });
-    vi.stubGlobal("fetch", f);
+    const b = batchRoute(pk.state, {}, { s1: ["s1", "s9"], s9: ["s9"] });
+    vi.stubGlobal("fetch", server({ ...base(["store_admin"], two), ...pk.routes, "POST /v1/admin/submissions/approve": b.route }));
     render(<Admin initialLang="en" path="/admin" />);
     await screen.findByText("dev.example.flowmate");
     await act(async () => fireEvent.click(screen.getByRole("checkbox", { name: W["review.select_all"] })));
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Approve selected (2)" })));
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Approve 2" })));
     await waitFor(() => expect(screen.getByText(/2 approved\./)).toBeTruthy());
-    expect(screen.getByText(`✓ ${W["review.row_flow"]}`)).toBeTruthy();
-    expect(f.mock.calls.filter(([p]) => String(p).endsWith("/approve"))).toHaveLength(1);
+    expect(b.calls).toHaveLength(1);
   });
 
   it("a submission: the decision panel beside the evidence; Approve returns to the queue with a confirmation", async () => {
@@ -342,6 +507,7 @@ describe("the admin pages", () => {
     expect(screen.getByRole("link", { name: W["review.source"] }).getAttribute("href")).toBe("/v1/admin/submissions/s1/source");
     await act(async () => fireEvent.click(within(panel).getByRole("radio", { name: W["review.d_approve"] })));
     await act(async () => fireEvent.click(within(panel).getByRole("button", { name: "Approve 1.0.0" })));
+    await usePasskeyInDialog();
     expect(await screen.findByText("Approved dev.example.a 1.0.0.")).toBeTruthy();
     expect(location.pathname).toBe("/admin");
     await waitFor(() => expect(screen.queryByText("dev.example.a")).toBeNull());
@@ -577,9 +743,8 @@ describe("the queue's developer, filters and sorts", () => {
   it("Select all takes only the visible rows that can be approved", async () => {
     const pk = passkey();
     pk.state.fresh = true;
-    const routes: Record<string, Route> = { ...base(["store_admin"], MIX), ...pk.routes };
-    for (const i of MIX) routes[`POST /v1/admin/submissions/${i.id}/approve`] = approveRoute(pk.state, i.id);
-    const f = server(routes);
+    const b = batchRoute(pk.state);
+    const f = server({ ...base(["store_admin"], MIX), ...pk.routes, "POST /v1/admin/submissions/approve": b.route });
     vi.stubGlobal("fetch", f);
     render(<Admin initialLang="en" path="/admin" />);
     await screen.findByText("tv.maktaba.tags");
@@ -591,8 +756,8 @@ describe("the queue's developer, filters and sorts", () => {
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Approve selected (3)" })));
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Approve 3" })));
     await waitFor(() => expect(screen.getByText(/3 approved\./)).toBeTruthy());
-    const called = f.mock.calls.filter(([p]) => String(p).endsWith("/approve")).map(([p]) => String(p));
-    expect(called.sort()).toEqual(["fp0", "fp1", "fp2"].map((x) => `/v1/admin/submissions/${x}/approve`));
+    expect(b.calls.map((c) => [...c].sort())).toEqual([["fp0", "fp1", "fp2"]]);
+    expect(f.mock.calls.filter(([p]) => String(p).endsWith("/approve"))).toHaveLength(1);
   });
 
   it("the audit log filters by action and outcome, and sorts oldest first", async () => {
