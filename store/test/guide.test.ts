@@ -8,7 +8,8 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { FLOW_CODES } from "../../tools/plugin-sdk/js/src/flow";
 import { hasLink, splitLinks } from "../checks/links";
-import { CHECK_IDS, CHECKS, CODES, REASONS, whyItems } from "../console/src/admin/guide";
+import { CHECK_IDS, CHECKS, CODES, REASONS, REJECTIONS, codeGuide, rejectionGuide, whyItems } from "../console/src/admin/guide";
+import { checkGuidance, reasonGuidance } from "../console/src/guidance";
 
 const root = join(__dirname, "..", "..");
 const read = (p: string) => readFileSync(join(root, p), "utf8");
@@ -88,6 +89,40 @@ describe("the review guide", () => {
     const missing = [...emittedReasons()].filter((r) => !Object.hasOwn(REASONS, r));
     expect(missing, "reasons with no entry in console/src/admin/guide.ts").toEqual([]);
     for (const [r, g] of Object.entries(REASONS)) complete(r, g);
+  });
+
+  it("tells the developer, for every code, what they can do and what its detail shows, in both languages", () => {
+    for (const [code, g] of Object.entries(CODES)) {
+      expect(g.todo.en.trim(), `${code}: todo in English`).toBeTruthy();
+      expect(arabic.test(g.todo.ar), `${code}: todo in Arabic is Arabic`).toBe(true);
+      if (g.evidence) expect(arabic.test(g.evidence.ar) && !!g.evidence.en.trim(), `${code}: evidence in both`).toBe(true);
+      // and the portal reads it from here
+      expect(checkGuidance(code, "ar")?.todo).toBe(g.todo.ar);
+    }
+  });
+
+  it("has every reason a reviewer can reject for, with what the developer can do, in both languages", () => {
+    const list = /REJECT_REASONS = \[([^\]]+)\]/.exec(read("store/web/review.ts"))![1]!;
+    const rejects = all(list, /"([a-z_]+)"/g);
+    expect(rejects.length, "the scan finds REJECT_REASONS").toBeGreaterThan(5);
+    expect(rejects.filter((r) => !Object.hasOwn(REJECTIONS, r)), "rejection reasons with no entry").toEqual([]);
+    expect(Object.keys(REJECTIONS).filter((r) => !rejects.includes(r)), "entries for reasons nothing gives").toEqual([]);
+    for (const [r, g] of Object.entries(REJECTIONS))
+      for (const f of ["label", "meaning", "todo"] as const) {
+        expect(g[f].en.trim(), `${r}: ${f} in English`).toBeTruthy();
+        expect(arabic.test(g[f].ar), `${r}: ${f} in Arabic is Arabic`).toBe(true);
+      }
+    // a version a check stopped carries the check's code as its reason
+    expect(reasonGuidance("maktaba_upper_bound", "en")?.label).toBe(CODES.maktaba_upper_bound!.label.en);
+  });
+
+  it("looks codes and reasons up as data: a name from Object.prototype has no entry", () => {
+    for (const k of ["constructor", "__proto__", "toString", "hasOwnProperty"]) {
+      expect(codeGuide(k), k).toBeUndefined();
+      expect(rejectionGuide(k), k).toBeUndefined();
+      expect(checkGuidance(k, "en"), k).toBeNull();
+      expect(reasonGuidance(k, "ar"), k).toBeNull();
+    }
   });
 
   it("names and explains every check", () => {

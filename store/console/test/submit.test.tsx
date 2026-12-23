@@ -5,6 +5,7 @@ import { zstdCompressSync } from "node:zlib";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../src/App";
+import { checkGuidance } from "../src/guidance";
 import { WORDS } from "../src/i18n";
 import { readHead } from "../src/package";
 
@@ -86,12 +87,34 @@ const SOURCE = () => file("source.tar.zst", zstdCompressSync(tar({ "Cargo.toml":
 
 const w = (lang: "en" | "ar", k: string) => (WORDS[lang] as Record<string, string>)[k]!;
 
-async function fill(lang: "en" | "ar", pkg: File, src = SOURCE()) {
-  await screen.findByRole("heading", { name: w(lang, "dev.submit.title") });
+const DEV = {
+  developer: { agreement_version: 1, status: "active" },
+  agreement_current: 1,
+  keys: [{ id: "0".repeat(32), added: "2026-11-01T00:00:00Z", revoked_at: null, suspended_at: null }],
+  prefixes: [{ prefix: "dev.example", kind: "dns", token: "t", verified_at: "2026-11-01T00:00:00Z", lapsed_at: null }],
+  plugins: [],
+  submissions: [],
+};
+
+const next = async (lang: "en" | "ar") => act(async () => fireEvent.click(button(lang, "portal.submit.continue")));
+
+/** The package step: the file, then on to the source. */
+async function pickPackage(lang: "en" | "ar", pkg: File) {
+  await screen.findByRole("heading", { name: w(lang, "portal.step.package") });
   await act(async () => fireEvent.change(screen.getByLabelText(w(lang, "dev.submit.package")), { target: { files: [pkg] } }));
-  await act(async () => fireEvent.change(screen.getByLabelText(w(lang, "dev.submit.source")), { target: { files: [src] } }));
-  fireEvent.change(screen.getByLabelText(w(lang, "dev.submit.notes.en")), { target: { value: "First version" } });
+}
+
+/** Every step up to the review: package, source, notes. */
+async function fill(lang: "en" | "ar", pkg: File, src = SOURCE()) {
+  await screen.findByRole("heading", { level: 1, name: w(lang, "dev.submit.title") });
+  await pickPackage(lang, pkg);
+  await next(lang);
+  await act(async () => fireEvent.change(await screen.findByLabelText(w(lang, "dev.submit.source")), { target: { files: [src] } }));
+  await next(lang);
+  fireEvent.change(await screen.findByLabelText(w(lang, "dev.submit.notes.en")), { target: { value: "First version" } });
   fireEvent.change(screen.getByLabelText(w(lang, "dev.submit.notes.ar")), { target: { value: "الإصدار الأول" } });
+  await next(lang);
+  await screen.findByRole("heading", { name: w(lang, "portal.step.review") });
 }
 const button = (lang: "en" | "ar", k: string) => screen.getByRole("button", { name: w(lang, k) }) as HTMLButtonElement;
 
@@ -136,6 +159,7 @@ describe("the submit page", () => {
       let confirmed = false;
       serve({
         "GET /v1/me": () => [200, ME],
+        "GET /v1/developers/me": () => [200, DEV],
         "POST /v1/submissions": () => (confirmed ? [201, { id: "s_1", upload: UPLOAD }] : [401, { error: "reauth_required" }]),
         "POST /v1/reauth": () => ((confirmed = true), [200, {}]),
         "POST /v1/submissions/s_1/uploaded": () => [200, { id: "s_1", status: "checking" }],
@@ -143,16 +167,28 @@ describe("the submit page", () => {
       });
       render(<App path="/developers/submit" />);
       const pkg = SIGNED();
-      await fill(lang, pkg);
+      await screen.findByRole("heading", { level: 1, name: w(lang, "dev.submit.title") });
+      await pickPackage(lang, pkg);
       expect(document.documentElement.dir).toBe(lang === "ar" ? "rtl" : "ltr");
       const id = screen.getByLabelText(w(lang, "dev.submit.id")) as HTMLInputElement;
       expect([id.value, id.dir, id.readOnly]).toEqual(["dev.example.hello", "ltr", true]);
-      expect((screen.getByLabelText(w(lang, "dev.submit.notes.ar")) as HTMLElement).dir).toBe("rtl");
+      await next(lang);
+      await act(async () => fireEvent.change(await screen.findByLabelText(w(lang, "dev.submit.source")), { target: { files: [SOURCE()] } }));
+      await next(lang);
+      expect(((await screen.findByLabelText(w(lang, "dev.submit.notes.ar"))) as HTMLElement).dir).toBe("rtl");
+      fireEvent.change(screen.getByLabelText(w(lang, "dev.submit.notes.en")), { target: { value: "First version" } });
+      fireEvent.change(screen.getByLabelText(w(lang, "dev.submit.notes.ar")), { target: { value: "الإصدار الأول" } });
+      await next(lang);
+      // the review shows both notes and the files before anything is sent
+      expect(await screen.findByText("الإصدار الأول")).toBeTruthy();
+      expect(calls.some((c) => c.key === "POST /v1/submissions")).toBe(false);
       await act(async () => fireEvent.click(button(lang, "dev.submit.send")));
       fireEvent.change(await screen.findByLabelText(w(lang, "reauth.code")), { target: { value: "123456" } });
       await act(async () => fireEvent.click(button(lang, "reauth.confirm")));
-      expect(await screen.findByText(w(lang, "status.checking"))).toBeTruthy();
+      expect(await screen.findByText(w(lang, "pill.checking"))).toBeTruthy();
       expect(screen.getByText(w(lang, "dev.sub.checking"))).toBeTruthy();
+      // the submission's page says it was submitted, once
+      expect(screen.getByText(w(lang, "portal.submit.done").replace("{id}", "dev.example.hello").replace("{version}", "1.2.0"))).toBeTruthy();
       const digest = Buffer.from(await crypto.subtle.digest("SHA-256", await pkg.arrayBuffer())).toString("hex");
       expect(calls.filter((c) => c.key === "POST /v1/submissions").at(-1)!.body).toEqual({
         plugin_id: "dev.example.hello",
@@ -173,6 +209,7 @@ describe("the submit page", () => {
   it("an upload that stops goes on from the file that did not arrive", async () => {
     serve({
       "GET /v1/me": () => [200, ME],
+        "GET /v1/developers/me": () => [200, DEV],
       "POST /v1/submissions": () => [201, { id: "s_1", upload: UPLOAD }],
       "POST /v1/submissions/s_1/uploaded": () => [200, {}],
       "GET /v1/submissions/s_1": () => [200, CHECKING],
@@ -185,7 +222,7 @@ describe("the submit page", () => {
     expect((screen.getByLabelText(w("en", "dev.submit.sending.package")) as HTMLProgressElement).value).toBe(1);
     expect(calls.some((c) => c.key.endsWith("/uploaded"))).toBe(false);
     await act(async () => fireEvent.click(button("en", "dev.submit.again")));
-    expect(await screen.findByText(w("en", "status.checking"))).toBeTruthy();
+    expect(await screen.findByText(w("en", "pill.checking"))).toBeTruthy();
     expect(puts.map((p) => p.url)).toEqual([UPLOAD.package, UPLOAD.source, UPLOAD.source]);
   });
 
@@ -193,6 +230,7 @@ describe("the submit page", () => {
     const said: Answer[] = [[400, { error: "upload_digest" }], [200, {}]];
     serve({
       "GET /v1/me": () => [200, ME],
+        "GET /v1/developers/me": () => [200, DEV],
       "POST /v1/submissions": () => [201, { id: "s_1", upload: UPLOAD }],
       "POST /v1/submissions/s_1/uploaded": () => said.shift()!,
       "GET /v1/submissions/s_1": () => [200, CHECKING],
@@ -202,32 +240,106 @@ describe("the submit page", () => {
     await act(async () => fireEvent.click(button("en", "dev.submit.send")));
     expect(await screen.findByText(w("en", "error.upload_digest"))).toBeTruthy();
     await act(async () => fireEvent.click(button("en", "dev.submit.again")));
-    expect(await screen.findByText(w("en", "status.checking"))).toBeTruthy();
+    expect(await screen.findByText(w("en", "pill.checking"))).toBeTruthy();
     expect(puts).toHaveLength(4);
   });
 
-  it("an unsigned package, one with no upper bound and a source that is no archive are not sent", async () => {
-    serve({ "GET /v1/me": () => [200, ME] });
+  it("the steps: each once, numbered once, the current one marked; a step count with a bar for a narrow column", async () => {
+    serve({ "GET /v1/me": () => [200, ME], "GET /v1/developers/me": () => [200, DEV] });
     render(<App path="/developers/submit" />);
-    await fill("en", packed({ "manifest.toml": manifest(), "files.json": "{}", "plugin.wasm": "x" }));
+    await screen.findByRole("heading", { name: w("en", "portal.step.package") });
+    const steps = screen.getByRole("list", { name: w("en", "portal.submit.steps") });
+    expect(steps.className).toBe("wizard");
+    const items = [...steps.querySelectorAll(":scope > li")];
+    expect(items.map((li) => li.querySelector(".s-num")!.textContent)).toEqual(["1", "2", "3", "4", "5"]);
+    expect(items.map((li) => li.querySelector(".s-label")!.textContent)).toEqual(
+      ["package", "source", "notes", "review", "sending"].map((k) => w("en", `portal.step.${k}`)),
+    );
+    expect(items.map((li) => li.getAttribute("aria-current"))).toEqual(["step", null, null, null, null]);
+    const bar = screen.getByRole("progressbar", { name: w("en", "portal.submit.steps") });
+    expect(bar.getAttribute("aria-valuenow")).toBe("1");
+    expect(bar.getAttribute("aria-valuetext")).toBe(w("en", "portal.step.of").replace("{n}", "1").replace("{total}", "5"));
+    await pickPackage("en", SIGNED());
+    await next("en");
+    expect(steps.querySelector('[aria-current="step"] .s-label')!.textContent).toBe(w("en", "portal.step.source"));
+    expect(steps.querySelector(".s-done .s-num")!.textContent).toBe("✓");
+    expect(bar.getAttribute("aria-valuenow")).toBe("2");
+  });
+
+  it("an unsigned package, one with no upper bound and a source that is no archive do not go on", async () => {
+    serve({ "GET /v1/me": () => [200, ME], "GET /v1/developers/me": () => [200, DEV] });
+    render(<App path="/developers/submit" />);
+    await pickPackage("en", packed({ "manifest.toml": manifest(), "files.json": "{}", "plugin.wasm": "x" }));
     expect(screen.getByText(w("en", "dev.submit.package.unsigned"))).toBeTruthy();
-    expect(button("en", "dev.submit.send").disabled).toBe(true);
-    await fill("en", packed({ "manifest.toml": manifest(">=0.3.84"), "files.json": "{}", "signatures/developer.sig": "{}" }));
+    await next("en");
+    // still the package step
+    expect(screen.getByRole("heading", { name: w("en", "portal.step.package") })).toBeTruthy();
+    await act(async () =>
+      fireEvent.change(screen.getByLabelText(w("en", "dev.submit.package")), {
+        target: { files: [packed({ "manifest.toml": manifest(">=0.3.84"), "files.json": "{}", "signatures/developer.sig": "{}" })] },
+      }),
+    );
     expect(screen.getByText(w("en", "dev.submit.package.unbounded"))).toBeTruthy();
-    await fill("en", SIGNED(), file("source.zip", Buffer.from("PK\u0003\u0004")));
+    await act(async () => fireEvent.change(screen.getByLabelText(w("en", "dev.submit.package")), { target: { files: [SIGNED()] } }));
+    await next("en");
+    await act(async () => fireEvent.change(await screen.findByLabelText(w("en", "dev.submit.source")), { target: { files: [file("source.zip", Buffer.from("PK\u0003\u0004"))] } }));
     expect(screen.getByText(w("en", "dev.submit.source.kind"))).toBeTruthy();
-    expect(button("en", "dev.submit.send").disabled).toBe(true);
-    await fill("en", SIGNED());
+    await next("en");
+    expect(screen.getByRole("heading", { name: w("en", "portal.step.source") })).toBeTruthy();
+    await act(async () => fireEvent.change(screen.getByLabelText(w("en", "dev.submit.source")), { target: { files: [SOURCE()] } }));
+    await next("en");
+    // notes in one language only: it says what is missing
+    fireEvent.change(await screen.findByLabelText(w("en", "dev.submit.notes.en")), { target: { value: "Only English" } });
+    await next("en");
+    expect(screen.getByText(w("en", "portal.submit.need_notes"))).toBeTruthy();
+    fireEvent.change(screen.getByLabelText(w("en", "dev.submit.notes.ar")), { target: { value: "بالعربية" } });
+    await next("en");
     expect(button("en", "dev.submit.send").disabled).toBe(false);
   });
 
-  it("a package that cannot be read asks for its id and version; the store's refusal is shown", async () => {
-    serve({ "GET /v1/me": () => [200, ME], "POST /v1/submissions": () => [409, { error: "version_exists" }] });
+  it("a dropped package is read as a chosen one", async () => {
+    serve({ "GET /v1/me": () => [200, ME], "GET /v1/developers/me": () => [200, DEV] });
     render(<App path="/developers/submit" />);
-    await fill("en", file("x.mkplugin", Buffer.from("not a package")));
-    expect(button("en", "dev.submit.send").disabled).toBe(true);
+    await screen.findByRole("heading", { name: w("en", "portal.step.package") });
+    const zone = screen.getByLabelText(w("en", "dev.submit.package")).closest(".drop")!;
+    await act(async () => fireEvent.drop(zone, { dataTransfer: { files: [SIGNED()] } }));
+    await waitFor(() => expect((screen.getByLabelText(w("en", "dev.submit.id")) as HTMLInputElement).value).toBe("dev.example.hello"));
+  });
+
+  it("a version already submitted, or an id under no verified prefix, is said before anything is sent", async () => {
+    serve({
+      "GET /v1/me": () => [200, ME],
+      "GET /v1/developers/me": () => [
+        200,
+        { ...DEV, prefixes: [], submissions: [{ id: "s_0", plugin: "dev.example.hello", version: "1.2.0", status: "rejected", created: "2026-11-01T00:00:00Z" }] },
+      ],
+    });
+    render(<App path="/developers/submit" />);
+    await pickPackage("en", SIGNED());
+    expect(await screen.findByText(w("en", "error.version_exists"))).toBeTruthy();
+    expect(screen.getByText(w("en", "portal.submit.not_covered"))).toBeTruthy();
+    // the setup is not finished: the page says so
+    expect(screen.getByText(w("en", "portal.submit.setup"))).toBeTruthy();
+  });
+
+  it("a package that cannot be read asks for its id and version; the store's refusal is shown", async () => {
+    serve({ "GET /v1/me": () => [200, ME], "GET /v1/developers/me": () => [200, DEV], "POST /v1/submissions": () => [409, { error: "version_exists" }] });
+    render(<App path="/developers/submit" />);
+    await pickPackage("en", file("x.mkplugin", Buffer.from("not a package")));
+    expect(screen.getAllByText(w("en", "dev.submit.package.unread")).length).toBeGreaterThan(0);
+    await next("en");
+    expect(screen.getByText(w("en", "portal.submit.need_id"))).toBeTruthy();
     fireEvent.change(screen.getByLabelText(w("en", "dev.submit.id")), { target: { value: "dev.example.hello" } });
+    fireEvent.change(screen.getByLabelText(w("en", "dev.submit.version")), { target: { value: "1.2" } });
+    await next("en");
+    expect(screen.getByText(w("en", "error.version_invalid"))).toBeTruthy();
     fireEvent.change(screen.getByLabelText(w("en", "dev.submit.version")), { target: { value: "1.2.0" } });
+    await next("en");
+    await act(async () => fireEvent.change(await screen.findByLabelText(w("en", "dev.submit.source")), { target: { files: [SOURCE()] } }));
+    await next("en");
+    fireEvent.change(await screen.findByLabelText(w("en", "dev.submit.notes.en")), { target: { value: "First version" } });
+    fireEvent.change(screen.getByLabelText(w("en", "dev.submit.notes.ar")), { target: { value: "الإصدار الأول" } });
+    await next("en");
     await act(async () => fireEvent.click(button("en", "dev.submit.send")));
     expect(await screen.findByText(w("en", "error.version_exists"))).toBeTruthy();
     expect(puts).toHaveLength(0);
@@ -250,15 +362,22 @@ describe("a submission's page", () => {
       localStorage.setItem("mks:lang", lang);
       serve({
         "GET /v1/me": () => [200, ME],
+        "GET /v1/developers/me": () => [200, DEV],
         "GET /v1/submissions/s_1": () => [
           200,
           { ...CHECKING, status: "rejected", decision: "blocked", reasons: '["manifest_bad_range"]', report: REPORT },
         ],
       });
       render(<App path="/developers/submissions/s_1" />);
-      expect(await screen.findByText(w(lang, "status.rejected"))).toBeTruthy();
-      for (const k of ["check.C1", "check.C3", "check.C10", "check.C12", "result.pass", "result.warn", "code.manifest", "code.rebuild_differs", "code.flow"])
-        expect(screen.getByText(w(lang, k)), k).toBeTruthy();
+      expect(await screen.findByText(w(lang, "pill.rejected"))).toBeTruthy();
+      for (const k of ["check.C1", "check.C3", "check.C10", "check.C12", "result.pass", "result.warn"])
+        expect(screen.getAllByText(w(lang, k)).length, k).toBeGreaterThan(0);
+      // each code in plain words (its own, or its family's), with what to do about it
+      for (const c of ["manifest_bad_range", "rebuild_differs", "flow_cycle"]) {
+        const g = checkGuidance(c, lang)!;
+        const row = screen.getByText(g.label).closest("li")!;
+        expect(row.textContent, c).toContain(g.todo);
+      }
       expect(screen.getByText(/rustc 1\.100\.1/)).toBeTruthy();
       // a detail in Arabic is shown in Arabic; a build log stays left to right
       expect(screen.getByText(lang === "ar" ? "حلقة" : "a cycle")).toBeTruthy();
@@ -271,6 +390,7 @@ describe("a submission's page", () => {
     let status = "asked";
     serve({
       "GET /v1/me": () => [200, ME],
+        "GET /v1/developers/me": () => [200, DEV],
       "GET /v1/submissions/s_1": () => [200, { ...CHECKING, status, question: "Why the network?" }],
       "POST /v1/reauth": () => ((confirmed = true), [200, {}]),
       "POST /v1/submissions/s_1/answer": () => (confirmed ? ((status = "in_review"), [200, {}]) : [401, { error: "reauth_required" }]),
@@ -281,13 +401,15 @@ describe("a submission's page", () => {
     await act(async () => fireEvent.click(button("en", "dev.sub.send")));
     fireEvent.change(await screen.findByLabelText(w("en", "reauth.code")), { target: { value: "123456" } });
     await act(async () => fireEvent.click(button("en", "reauth.confirm")));
-    await waitFor(() => expect(screen.getByText(w("en", "status.in_review"))).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(w("en", "pill.in_review"))).toBeTruthy());
+    expect(screen.getByText(w("en", "portal.sub.answered"))).toBeTruthy();
     expect(calls.filter((c) => c.key.endsWith("/answer")).at(-1)!.body).toEqual({ answer: "For posters" });
   });
 
   it("a rejection by a person shows the reasons and the notes", async () => {
     serve({
       "GET /v1/me": () => [200, ME],
+        "GET /v1/developers/me": () => [200, DEV],
       "GET /v1/submissions/s_1": () => [
         200,
         { ...CHECKING, status: "rejected", decision: "rejected", reasons: '["asks_too_much"]', notes: "Drop the network." },

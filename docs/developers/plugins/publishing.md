@@ -115,15 +115,19 @@ mkp source . my-source.tar.zst
 
 Then open **Submit a version** in the [developer console](https://plugins.maktaba.tv/developers/submit):
 
-1. Choose the package. The page reads its id and version, and says at once if it is not signed
-   or its `maktaba` range has no upper bound.
-2. Choose the source archive: a `.tar.zst`, `.tar.gz` or `.tar`, up to 200 MB.
-3. Write the release notes in English and in Arabic.
-4. Select **Submit** and confirm it's you. Keep the page open while both files go up. If the
-   connection drops, **Try again** sends only the file that did not arrive.
+1. **Package**: drop the package on the page or choose it. The page reads its id and version,
+   and says at once if it is not signed, its `maktaba` range has no upper bound, the version is
+   already submitted, or the id is under no prefix you verified.
+2. **Source**: the source archive, a `.tar.zst`, `.tar.gz` or `.tar`, up to 200 MB.
+3. **Release notes**, in English and in Arabic.
+4. **Review** what you are sending, select **Submit** and confirm it's you. Keep the page open
+   while both files go up. If the connection drops, **Try again** sends only the file that did
+   not arrive.
 
-The submission's page then shows its status, each check's result with what it means, and the
-reviewer's question when there is one. You reach it from **Submissions** in the console.
+The submission's page then shows where it is on a timeline, the reviewer's question with a place
+to answer it, and each check and rejection reason in plain words: what it means, what you can do
+about it, and its evidence (which text, which capability). You reach it from **Submissions** in
+the console, which can be searched, filtered by status and sorted.
 
 Each submission is a package signed with your key, a **source archive** (required for every
 version, kept private to reviewers) and release notes in English and Arabic. A listing needs

@@ -1,4 +1,7 @@
-// The console's words, English and Arabic (every string in both; a test checks the keys).
+// The console's words, English and Arabic (every string in both; a test checks the keys). The
+// developer portal's own are portal/words.ts, merged in here.
+import { PORTAL_WORDS } from "./portal/words";
+
 export type Lang = "en" | "ar";
 
 export const WORDS = {
@@ -255,6 +258,7 @@ export const WORDS = {
     "error.source_required": "The source archive is required, up to 200 MB.",
     "error.not_found": "This page does not exist.",
     "error.forbidden": "This belongs to another account.",
+    ...PORTAL_WORDS.en,
   },
   ar: {
     "app.name": "إضافات مكتبة",
@@ -503,6 +507,7 @@ export const WORDS = {
     "error.source_required": "أرشيف المصدر مطلوب، حتى 200 م.ب.",
     "error.not_found": "هذه الصفحة غير موجودة.",
     "error.forbidden": "هذا يخص حسابًا آخر.",
+    ...PORTAL_WORDS.ar,
   },
 } as const;
 
