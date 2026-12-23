@@ -49,11 +49,18 @@ export async function developerMe(ctx: Ctx): Promise<Response> {
   )
     .bind(a.id)
     .all();
-  const plugins = await ctx.env.DB_CATALOG.prepare("SELECT id, names, status FROM plugins WHERE developer = ? ORDER BY id")
+  // each plugin with the version homes install now (the newest approved one) and when it was
+  // released: the portal's "live" column. Only this account's plugins.
+  const plugins = await ctx.env.DB_CATALOG.prepare(
+    `SELECT p.id, p.names, p.status, p.created,
+            (SELECT v.version FROM versions v WHERE v.plugin = p.id AND v.status = 'approved' ORDER BY v.released DESC LIMIT 1) AS live_version,
+            (SELECT MAX(v.released) FROM versions v WHERE v.plugin = p.id AND v.status = 'approved') AS live_released
+       FROM plugins p WHERE p.developer = ? ORDER BY p.id`,
+  )
     .bind(a.id)
     .all();
   const subs = await ctx.env.DB_CATALOG.prepare(
-    "SELECT id, plugin, version, status, decision, reasons, notes, created, decided_at FROM submissions WHERE uploaded_by = ? ORDER BY created DESC LIMIT 100",
+    "SELECT id, plugin, version, status, decision, reasons, notes, created, checking_at, checked_at, asked_at, decided_at FROM submissions WHERE uploaded_by = ? ORDER BY created DESC LIMIT 100",
   )
     .bind(a.id)
     .all();
@@ -507,7 +514,7 @@ export async function acceptUploads(ctx: Submitter, a: { id: string }, sid: stri
 export async function getSubmission(ctx: Ctx, sid: string): Promise<Response> {
   const a = verified(ctx);
   const s = await ctx.env.DB_CATALOG.prepare(
-    "SELECT id, plugin, version, uploaded_by, status, flags, decision, reasons, notes, question, report_key, created, checked_at, decided_at FROM submissions WHERE id = ?",
+    "SELECT id, plugin, version, uploaded_by, status, flags, decision, reasons, notes, question, answer, report_key, created, checking_at, checked_at, asked_at, decided_at FROM submissions WHERE id = ?",
   )
     .bind(sid)
     .first<Record<string, unknown> & { uploaded_by: string; report_key: string }>();
