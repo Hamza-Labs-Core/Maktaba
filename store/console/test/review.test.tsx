@@ -388,6 +388,51 @@ describe("the admin pages", () => {
     expect(screen.queryByText(`✓ ${W["review.row_approved"]}`)).toBeNull();
   });
 
+  it("while the dialog is open nothing says Approving; after a cancel each Approve is back and the selection kept (bulk)", async () => {
+    const pk = passkey();
+    pk.getCred.mockRejectedValueOnce(new DOMException("cancelled", "NotAllowedError"));
+    const b = batchRoute(pk.state);
+    vi.stubGlobal("fetch", server({ ...base(), ...pk.routes, "POST /v1/admin/submissions/approve": b.route }));
+    render(<Admin initialLang="en" path="/admin" />);
+    await screen.findByText("dev.example.a");
+    await act(async () => fireEvent.click(screen.getByRole("checkbox", { name: W["review.select_all"] })));
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Approve selected (2)" })));
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Approve 2" })));
+    await screen.findByRole("dialog", { name: W["passkey.title"] });
+    const approving = () => screen.queryAllByText(new RegExp(`^(${W["review.row_working"]}|Approving 2 versions…)$`));
+    expect(approving()).toEqual([]);
+    // the browser's sheet cancelled: the failed dialog, and still nothing says Approving
+    await usePasskeyInDialog();
+    const failed = await screen.findByRole("alertdialog", { name: W["passkey.failed_title"] });
+    expect(approving()).toEqual([]);
+    await act(async () => fireEvent.click(within(failed).getByRole("button", { name: W["admin.cancel"] })));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(approving()).toEqual([]);
+    expect(screen.getByRole("button", { name: `${W["review.approve"]} dev.example.a 1.0.0` })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Approve selected (2)" })).toBeTruthy();
+    expect(screen.getByText("2 selected")).toBeTruthy();
+    expect(b.calls).toEqual([]);
+  });
+
+  it("a single row: no Approving while the dialog is open; Cancel puts its Approve back", async () => {
+    const pk = passkey();
+    const b = batchRoute(pk.state);
+    vi.stubGlobal("fetch", server({ ...base(), ...pk.routes, "POST /v1/admin/submissions/approve": b.route }));
+    render(<Admin initialLang="en" path="/admin" />);
+    const approveBtn = await screen.findByRole("button", { name: `${W["review.approve"]} dev.example.a 1.0.0` });
+    await act(async () => fireEvent.click(approveBtn));
+    const d = await screen.findByRole("dialog", { name: W["passkey.title"] });
+    expect(screen.queryAllByText(W["review.row_working"])).toEqual([]);
+    await act(async () => fireEvent.click(within(d).getByRole("button", { name: W["admin.cancel"] })));
+    expect(screen.getByRole("button", { name: `${W["review.approve"]} dev.example.a 1.0.0` })).toBeTruthy();
+    expect(screen.queryAllByText(W["review.row_working"])).toEqual([]);
+    // and once confirmed, the request is sent and the row says so
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: `${W["review.approve"]} dev.example.a 1.0.0` })));
+    await usePasskeyInDialog();
+    await waitFor(() => expect(screen.getByText(`✓ ${W["review.row_approved"]}`)).toBeTruthy());
+    expect(b.calls).toEqual([["s1"]]);
+  });
+
   it("a browser sheet cancelled: the dialog says so, Try again and Use another device; Cancel ends it, nothing approved", async () => {
     const pk = passkey();
     pk.getCred.mockRejectedValueOnce(new DOMException("cancelled", "NotAllowedError"));

@@ -254,13 +254,25 @@ export function Queue() {
   async function approveAll(list: QueueItem[]) {
     setSummary(null);
     setFlash("");
-    setProgress({ done: 0, n: list.length });
-    setRows((r) => ({ ...r, ...Object.fromEntries(list.map((i) => [i.id, { state: "working" } as RowState])) }));
     const one = list.length === 1 ? list[0]! : null;
+    // "Approving…" only while a request is on its way: shown as it is sent, taken back while the
+    // passkey is asked for (nothing is being approved then), shown again when it is sent again
+    const sending = () => {
+      setProgress({ done: 0, n: list.length });
+      setRows((r) => ({ ...r, ...Object.fromEntries(list.map((i) => [i.id, { state: "working" } as RowState])) }));
+    };
+    const idle = () => {
+      setProgress(null);
+      setRows((r) => Object.fromEntries(Object.entries(r).filter(([id]) => !list.some((i) => i.id === id))));
+    };
     try {
       const res = await withPasskey(
-        () => api<{ results: BatchResult[] }>("POST", "/v1/admin/submissions/approve", { ids: list.map((i) => i.id) }),
+        () => {
+          sending();
+          return api<{ results: BatchResult[] }>("POST", "/v1/admin/submissions/approve", { ids: list.map((i) => i.id) });
+        },
         one ? { action: "approve", what: `${one.plugin} ${one.version}` } : { action: "approve_batch", n: list.length },
+        idle,
       );
       let ok = 0;
       let failed = 0;
@@ -281,7 +293,7 @@ export function Queue() {
       setSummary({ ok, failed });
     } catch (e) {
       // nothing was approved: each row as it was, still selected
-      setRows((r) => Object.fromEntries(Object.entries(r).filter(([id]) => !list.some((i) => i.id === id))));
+      idle();
       // the passkey not confirmed: nothing was sent. Otherwise the request did not finish, and
       // some rows may be approved on the server; sending them again is safe (approved answers approved)
       setSummary({ ok: 0, failed: 0, error: e instanceof PasskeyError ? errorText(e) : t("review.bulk_unfinished", { why: errorText(e) }) });

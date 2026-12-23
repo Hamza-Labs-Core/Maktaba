@@ -100,11 +100,13 @@ export const setGate = (g: Gate | null) => {
 };
 
 /** A staff action: on 401 reauth_required, the page's dialog confirms the passkey, then it runs again. */
-export async function withPasskey<T>(f: () => Promise<T>, intent: Intent = { action: "approve" }): Promise<T> {
+export async function withPasskey<T>(f: () => Promise<T>, intent: Intent = { action: "approve" }, onAsk?: () => void): Promise<T> {
   try {
     return await f();
   } catch (e) {
     if (!(e instanceof ApiError) || e.code !== "reauth_required") throw e;
+    // nothing was done: the page undoes what it showed for the request (an "Approving…") while it asks
+    onAsk?.();
     if (gate) await gate.confirm(intent);
     else await confirmPasskey(intent);
     return f();
