@@ -1,13 +1,14 @@
 // A list's search, status filter and sort, kept in the page's query (?q=&status=&sort=) so a
 // filtered list can be bookmarked, shared and reloaded. The pieces take their words as props:
 // the developer portal and the admin pages both use them.
-import { type ReactNode, useCallback, useEffect, useId, useMemo, useState } from "react";
+import { type ReactNode, useId } from "react";
+import { matches, readQuery, useQueryState } from "./query";
 
-export interface ListQuery {
+export type ListQuery = {
   q: string;
   status: string;
   sort: string;
-}
+};
 
 export interface SortDef<T> {
   key: string;
@@ -25,30 +26,19 @@ export interface ListSpec<T> {
   sorts: SortDef<T>[];
 }
 
-const KEYS = ["q", "status", "sort"] as const;
-
 /** The values a list accepts from its URL: anything else is the default (a sort) or none (a status). */
 export interface Allowed {
   sorts: readonly string[];
   statuses?: readonly string[];
 }
 
-/**
- * The query a URL gives, each value checked against the list's own: a sort or status from the URL
- * is only ever a string compared with these, never a key looked up on an object.
- */
-export function parseQuery(search: string, defaultSort: string, allowed: Allowed): ListQuery {
-  const u = new URLSearchParams(search);
-  const sort = u.get("sort") ?? "";
-  const status = u.get("status") ?? "";
-  return {
-    q: (u.get("q") ?? "").slice(0, 200),
-    status: allowed.statuses?.includes(status) ? status : "",
-    sort: allowed.sorts.includes(sort) ? sort : defaultSort,
-  };
-}
+const DEFAULTS = (sort: string): ListQuery => ({ q: "", status: "", sort });
+const lists = (allowed: Allowed) => ({ sort: allowed.sorts, status: allowed.statuses ?? [] });
 
-const readQuery = (defaultSort: string, allowed: Allowed) => parseQuery(typeof location === "undefined" ? "" : location.search, defaultSort, allowed);
+/** The query a URL gives, each value checked against the list's own (query.ts). */
+export function parseQuery(search: string, defaultSort: string, allowed: Allowed): ListQuery {
+  return readQuery(search, DEFAULTS(defaultSort), lists(allowed));
+}
 
 /** The list's query and a setter that writes it back to the URL (replacing, not pushing, history). */
 export function useListQuery(
@@ -56,48 +46,16 @@ export function useListQuery(
   allowedSorts: readonly string[],
   allowedStatuses?: readonly string[],
 ): { query: ListQuery; set: (p: Partial<ListQuery>) => void; clear: () => void; active: boolean } {
-  const key = `${allowedSorts.join(",")}|${allowedStatuses?.join(",") ?? ""}`;
-  // the lists are constants of the section: the memo keeps one object for them
-  const allowed = useMemo<Allowed>(() => ({ sorts: allowedSorts, statuses: allowedStatuses }), [key]);
-  const [query, setQuery] = useState<ListQuery>(() => readQuery(defaultSort, allowed));
-  useEffect(() => {
-    const pop = () => setQuery(readQuery(defaultSort, allowed));
-    addEventListener("popstate", pop);
-    return () => removeEventListener("popstate", pop);
-  }, [defaultSort, allowed]);
-  const write = useCallback(
-    (given: ListQuery) => {
-      const n: ListQuery = {
-        q: given.q.slice(0, 200),
-        status: allowed.statuses?.includes(given.status) ? given.status : "",
-        sort: allowed.sorts.includes(given.sort) ? given.sort : defaultSort,
-      };
-      const u = new URLSearchParams(location.search);
-      for (const k of KEYS) {
-        const v = n[k].trim() === "" || (k === "sort" && n[k] === defaultSort) ? "" : n[k];
-        if (v) u.set(k, v);
-        else u.delete(k);
-      }
-      const qs = u.toString();
-      history.replaceState(history.state, "", `${location.pathname}${qs ? `?${qs}` : ""}${location.hash}`);
-      setQuery(n);
-    },
-    [defaultSort, allowed],
-  );
-  const set = useCallback((p: Partial<ListQuery>) => write({ ...readQuery(defaultSort, allowed), ...p }), [write, defaultSort, allowed]);
-  const clear = useCallback(() => write({ q: "", status: "", sort: defaultSort }), [write, defaultSort]);
+  const [query, set] = useQueryState(DEFAULTS(defaultSort), lists({ sorts: allowedSorts, statuses: allowedStatuses }));
+  // Clear filters puts the sort back too: a list's sort is one of its filters here
+  const clear = () => set(DEFAULTS(defaultSort));
   const active = query.q.trim() !== "" || query.status !== "" || query.sort !== defaultSort;
   return { query, set, clear, active };
 }
 
 /** The items the query shows, in its order. An unknown sort keeps the first one's order. */
 export function applyList<T>(items: readonly T[], query: ListQuery, spec: ListSpec<T>): T[] {
-  const words = query.q.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  const out = items.filter(
-    (i) =>
-      (!query.status || !spec.status || spec.status(i) === query.status) &&
-      words.every((w) => spec.text(i).toLowerCase().includes(w)),
-  );
+  const out = items.filter((i) => (!query.status || !spec.status || spec.status(i) === query.status) && matches(spec.text(i), query.q));
   const sort = spec.sorts.find((s) => s.key === query.sort) ?? spec.sorts[0];
   return sort ? out.sort(sort.cmp) : out;
 }

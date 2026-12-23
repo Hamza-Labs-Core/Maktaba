@@ -194,45 +194,8 @@ export function Outcome({ ok, text }: { ok: boolean; text: string }) {
 
 // ---- filters and sorts, kept in the address (a reload or a shared link keeps them) -------
 
-/**
- * A section's filters as strings in the query: each key's default stays out of the address.
- * Returns the values, a setter for some of them, and a reset to the defaults.
- */
-/** The values a URL key may take: any other value, `?sort=constructor` among them, falls back to its default. */
-export type QueryAllowed<T> = { [K in keyof T]?: readonly string[] };
-
-/** A URL value as a filter takes it: one of the allowed values, else the default. Free text (no list) is kept as text. */
-export function queryValue(v: string | null, fallback: string, allowed?: readonly string[]): string {
-  if (v === null) return fallback;
-  return !allowed || allowed.includes(v) ? v : fallback;
-}
-
-export function useQueryState<T extends Record<string, string>>(
-  defaults: T,
-  allowed: QueryAllowed<T> = {},
-): [T, (p: Partial<T>) => void, () => void, boolean] {
-  const read = (): T => {
-    const sp = new URLSearchParams(location.search);
-    const o = { ...defaults };
-    for (const k of Object.keys(defaults) as (keyof T & string)[]) {
-      o[k] = queryValue(sp.get(k), defaults[k], allowed[k]) as T[typeof k];
-    }
-    return o;
-  };
-  const [s, setS] = useState<T>(read);
-  const write = (n: T) => {
-    const sp = new URLSearchParams(location.search);
-    for (const k of Object.keys(defaults)) {
-      if (n[k] === defaults[k]) sp.delete(k);
-      else sp.set(k, n[k]!);
-    }
-    const qs = sp.toString();
-    history.replaceState(history.state, "", location.pathname + (qs ? `?${qs}` : ""));
-    setS(n);
-  };
-  const changed = (Object.keys(defaults) as (keyof T)[]).some((k) => k !== "sort" && s[k] !== defaults[k]);
-  return [s, (p) => write({ ...s, ...p }), () => write({ ...defaults, sort: s.sort ?? defaults.sort } as T), changed];
-}
+// the address's filters and sorts (query.ts, shared with the developer portal)
+export { type QueryAllowed, matches, queryValue, useQueryState } from "../query";
 
 /** One filter: a small label over its select. */
 export function Pick({
@@ -315,14 +278,4 @@ export function SortTh({
       </button>
     </th>
   );
-}
-
-/** Text that matches a search: every word of it, case and accents aside. */
-export function matches(text: string, q: string): boolean {
-  const norm = (s: string) => s.toLocaleLowerCase().normalize("NFKD").replace(/\p{M}/gu, "");
-  const hay = norm(text);
-  return norm(q)
-    .split(/\s+/)
-    .filter(Boolean)
-    .every((w) => hay.includes(w));
 }

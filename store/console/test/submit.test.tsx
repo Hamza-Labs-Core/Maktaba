@@ -5,7 +5,7 @@ import { zstdCompressSync } from "node:zlib";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../src/App";
-import { CHECK_GUIDANCE } from "../src/guidance";
+import { checkGuidance } from "../src/guidance";
 import { WORDS } from "../src/i18n";
 import { readHead } from "../src/package";
 
@@ -374,7 +374,7 @@ describe("a submission's page", () => {
         expect(screen.getAllByText(w(lang, k)).length, k).toBeGreaterThan(0);
       // each code in plain words (its own, or its family's), with what to do about it
       for (const c of ["manifest_bad_range", "rebuild_differs", "flow_cycle"]) {
-        const g = CHECK_GUIDANCE[c]![lang];
+        const g = checkGuidance(c, lang)!;
         const row = screen.getByText(g.label).closest("li")!;
         expect(row.textContent, c).toContain(g.todo);
       }

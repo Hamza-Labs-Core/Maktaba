@@ -6,9 +6,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../src/App";
 import { WORDS } from "../src/i18n";
 import { applyList, byNewest, byText, parseQuery } from "../src/lists";
+import { matches, queryValue, readQuery } from "../src/query";
 import { Pid, phaseOf, setupOf } from "../src/portal/kit";
 import { parseKey } from "../src/portal/Keys";
-import { CHECK_GUIDANCE, REASON_GUIDANCE } from "../src/guidance";
+import { checkGuidance, reasonGuidance } from "../src/guidance";
 import { timelineOf } from "../src/portal/Submission";
 
 /** An element's text as a screen reader has it: without what is hidden from one. */
@@ -135,6 +136,26 @@ describe("a list's query from the URL", () => {
       expect(screen.getAllByRole("row")).toHaveLength(5);
       expect(screen.queryByRole("button", { name: w("en", "list.clear") })).toBeNull();
     });
+});
+
+describe("the address's filters, one helper for the admin pages and the portal", () => {
+  it("a value is one of its key's list, else the default; free text is text, cut to 200", () => {
+    const allowed = { sort: ["new", "old"], status: ["all", "asked"] };
+    for (const bad of ["constructor", "__proto__", "toString", "valueOf"]) {
+      expect(queryValue(bad, "new", allowed.sort), bad).toBe("new");
+      expect(readQuery(`?sort=${bad}&status=${bad}`, { q: "", status: "all", sort: "new" }, allowed), bad).toEqual({ q: "", status: "all", sort: "new" });
+    }
+    expect(readQuery(`?q=${"x".repeat(300)}`, { q: "" }).q).toHaveLength(200);
+    // a key the defaults do not name is never read
+    expect(readQuery("?__proto__=x&polluted=1", { q: "" })).toEqual({ q: "" });
+    expect(({} as Record<string, unknown>).polluted).toBeUndefined();
+  });
+
+  it("a search matches every word, case and accents aside", () => {
+    expect(matches("tv.maktaba.Thumbnails 0.3.192", "thumb 192")).toBe(true);
+    expect(matches("Café", "cafe")).toBe(true);
+    expect(matches("tv.maktaba.plex", "plex youtube")).toBe(false);
+  });
 });
 
 describe("what the portal works out", () => {
@@ -440,7 +461,7 @@ describe("a submission's page", () => {
         ],
       });
       render(<App path="/developers/submissions/s_w" />);
-      const link = CHECK_GUIDANCE.strings_link![lang];
+      const link = checkGuidance("strings_link", lang)!;
       const row = (await screen.findByText(link.label)).closest("li")!;
       expect(row.textContent).toContain(link.means);
       expect(row.textContent).toContain(w(lang, "portal.guide.todo"));
@@ -449,12 +470,12 @@ describe("a submission's page", () => {
       // which strings, and the raw code only as a small note
       expect(within(row as HTMLElement).getByText("description, ar:description")).toBeTruthy();
       expect(within(row as HTMLElement).getByText("strings_link")).toBeTruthy();
-      const caps = screen.getByText(CHECK_GUIDANCE.capability_audit![lang].label).closest("li")!;
+      const caps = screen.getByText(checkGuidance("capability_audit", lang)!.label).closest("li")!;
       expect(caps.textContent).toContain("network.fetch");
       // the reviewer's reason: what it means and what to do
       const why = screen.getByRole("heading", { name: w(lang, "dev.sub.why") }).closest("section")!;
-      expect(why.textContent).toContain(REASON_GUIDANCE.asks_too_much![lang].label);
-      expect(why.textContent).toContain(REASON_GUIDANCE.asks_too_much![lang].todo);
+      expect(why.textContent).toContain(reasonGuidance("asks_too_much", lang)!.label);
+      expect(why.textContent).toContain(reasonGuidance("asks_too_much", lang)!.todo);
       // a passing check keeps its short name, with no advice
       expect(screen.queryAllByText(w(lang, "portal.guide.todo"))).toHaveLength(3);
     });

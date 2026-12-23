@@ -1408,3 +1408,14 @@ button.copy:not(.button):hover {
   display: inline-block;
   white-space: nowrap;
 }
+
+/* the portal's section names are longer than the admin's ("Homes and purchases"): a wider
+   column, at the text's own size, so none is cut and the main column keeps one list a row */
+@media (min-width: 960px) {
+  .portal .admin-layout {
+    grid-template-columns: 15rem minmax(0, 1fr);
+  }
+}
+.portal .admin-nav a {
+  font-size: inherit;
+}
