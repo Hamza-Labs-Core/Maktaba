@@ -1243,3 +1243,162 @@ th[aria-sort] .th-arrow {
 .badge[title] {
   cursor: help;
 }
+
+/* ---- the review guide: pills, What to check, the guide page ---- */
+a.why-pill {
+  text-decoration: none;
+  font-size: 0.75rem;
+  color: var(--color-semantic-fg);
+  border-style: dashed;
+}
+
+a.why-pill.warn-pill {
+  border-style: solid;
+  border-color: var(--color-semantic-warn);
+  color: var(--color-semantic-warn);
+}
+
+a.why-pill:hover,
+a.why-pill:focus-visible {
+  border-style: solid;
+  text-decoration: underline;
+}
+
+.what-to-check {
+  padding: var(--spacing-4);
+  border: 1px solid var(--site-accent-mark);
+  border-radius: var(--radius-lg);
+  background: var(--site-surface-section);
+}
+
+.what-to-check > ol {
+  display: grid;
+  gap: var(--spacing-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.wtc-item {
+  padding-block-start: var(--spacing-3);
+  border-block-start: 1px solid var(--site-line-rule);
+}
+
+.wtc-item:first-child {
+  padding-block-start: 0;
+  border: 0;
+}
+
+.wtc-item h3,
+.guide-entry h3,
+.guide-entry h4 {
+  margin: 0 0 var(--spacing-2);
+  font-size: 1rem;
+}
+
+.wtc-item.wtc-warn h3 {
+  color: var(--color-semantic-warn);
+}
+
+.from-check {
+  font-weight: 400;
+}
+
+.guidance {
+  display: grid;
+  gap: var(--spacing-2);
+  margin: 0;
+}
+
+.guidance dt {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--color-semantic-muted);
+}
+
+.guidance dd {
+  margin: 0;
+}
+
+.guidance .to-check dd {
+  padding-inline-start: var(--spacing-3);
+  border-inline-start: 3px solid var(--site-accent-mark);
+}
+
+.evidence-box {
+  margin-block-start: var(--spacing-3);
+  padding: var(--spacing-3);
+  border-radius: var(--radius-md);
+  background: var(--site-surface-code);
+}
+
+.evidence-box h4 {
+  margin: 0 0 var(--spacing-2);
+  font-size: 0.75rem;
+  color: var(--color-semantic-muted);
+}
+
+.linked-strings,
+.cap-list,
+ul.plain {
+  display: grid;
+  gap: var(--spacing-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.linked-strings .pair {
+  display: grid;
+  gap: var(--spacing-1);
+  margin-block-start: var(--spacing-1);
+}
+
+.linked-strings p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.lang-tag {
+  font-size: 0.75rem;
+  color: var(--color-semantic-muted);
+}
+
+.what-to-check mark {
+  padding-inline: 2px;
+  border-radius: 3px;
+  background: var(--site-accent-mark);
+  color: var(--color-semantic-accent-fg);
+}
+
+.cap-list li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-2);
+  align-items: baseline;
+}
+
+.guide-toc {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-4);
+  margin-block-end: var(--spacing-6);
+}
+
+.guide-check {
+  margin-block: var(--spacing-6);
+}
+
+.guide-entry {
+  margin-block: var(--spacing-3);
+  padding: var(--spacing-4);
+  border: 1px solid var(--site-line-rule);
+  border-radius: var(--radius-lg);
+  scroll-margin-block-start: var(--spacing-6);
+}
+
+.guide-entry:target,
+.guide-entry:focus {
+  border-color: var(--site-accent-mark);
+  outline: none;
+}

@@ -23,6 +23,9 @@ import {
   withPasskey,
 } from "./kit";
 
+import { REASONS as GUIDE_REASONS, codeGuide, whyItems } from "./guide";
+import { WhatToCheck, WhyPill, checkName } from "./GuideUI";
+
 export { REVIEW_WORDS } from "./words";
 
 export const REASONS = ["misleading", "does_not_work", "asks_too_much", "harmful_outputs", "malware", "policy", "strings"];
@@ -166,7 +169,7 @@ function ChecksBadges({ c, id }: { c: ChecksSummary | null | undefined; id: stri
 }
 
 export function Queue() {
-  const { t, go, isAdmin, flash, setFlash, errorText, refreshCounts } = useAdmin();
+  const { t, lang, go, isAdmin, flash, setFlash, errorText, refreshCounts } = useAdmin();
   const { data, error, loading, reload } = useLoad<{ items: QueueItem[] }>("/v1/admin/queue");
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [rows, setRows] = useState<Record<string, RowState>>({});
@@ -442,14 +445,17 @@ export function Queue() {
                           </bdi>
                         </a>
                         <span className="tags">
-                          <span className={i.first_version ? "badge mark" : "badge"}>{t(i.first_version ? "review.first" : "review.update")}</span>
+                          <span
+                            className={i.first_version ? "badge mark" : "badge"}
+                            title={i.first_version ? GUIDE_REASONS.first_version!.meaning[lang] : undefined}
+                          >
+                            {t(i.first_version ? "review.first" : "review.update")}
+                          </span>
                           {i.status === "asked" && <span className="badge">{t("review.asked")}</span>}
-                          {[...i.reasons, ...i.flags]
-                            .filter((r) => r !== "first_version")
+                          {whyItems(i.reasons, i.flags)
+                            .filter((r) => r.key !== "first_version")
                             .map((r) => (
-                              <span key={r} className="badge quiet-badge" dir="ltr">
-                                {r}
-                              </span>
+                              <WhyPill key={`${r.kind}:${r.key}`} item={r} idBase={`why-${i.id}`} />
                             ))}
                         </span>
                       </td>
@@ -534,12 +540,14 @@ export function Queue() {
 
 // ---- a submission ----------------------------------------------------------------------
 
-interface Check {
+export interface Check {
   id: string;
   result: string;
   code?: string;
   detail?: string;
   detail_ar?: string;
+  /** C6 strings_link: each flagged text in both languages */
+  strings?: { key: string; en: string; ar: string }[];
 }
 
 export interface Detail {
@@ -565,6 +573,8 @@ export interface Detail {
   } | null;
   flow_chart: string;
   developer: string;
+  /** each capability in the store's words */
+  capability_words?: Record<string, { en: string; ar: string; risk: string }>;
   source: { size: number; url: string } | null;
 }
 
@@ -617,7 +627,7 @@ export function SubmissionView({ id }: { id: string }) {
   const own = !!s.uploaded_by && s.uploaded_by === me.id;
   const decidable = s.status === "in_review" || s.status === "asked";
   const diff = d.report?.diff;
-  const why = [...parseList(s.route_reasons), ...parseList(s.flags)];
+  const why = whyItems(parseList(s.route_reasons), parseList(s.flags));
 
   const decide = async (path: string, body: unknown, done: string) => {
     setWorking(true);
@@ -677,11 +687,9 @@ export function SubmissionView({ id }: { id: string }) {
           {why.length > 0 && (
             <div>
               <dt>{t("review.why_human")}</dt>
-              <dd className="tags" dir="ltr">
+              <dd className="tags">
                 {why.map((r) => (
-                  <span key={r} className="badge quiet-badge">
-                    {r}
-                  </span>
+                  <WhyPill key={`${r.kind}:${r.key}`} item={r} idBase="why-head" />
                 ))}
               </dd>
             </div>
@@ -691,6 +699,8 @@ export function SubmissionView({ id }: { id: string }) {
 
       <div className="sub-grid">
         <div className="evidence">
+          <WhatToCheck d={d} />
+
           <section aria-labelledby="h-checks">
             <h2 id="h-checks">{t("review.checks")}</h2>
             {d.report ? (
@@ -710,8 +720,16 @@ export function SubmissionView({ id }: { id: string }) {
                         {RESULT_HINTS[c.result] && <span className="visually-hidden">: {t(RESULT_HINTS[c.result])}</span>}
                       </span>
                       <div>
-                        <p className="check-id" dir="ltr">
-                          <strong>{c.id}</strong> {c.code && <code>{c.code}</code>}
+                        <p className="check-id">
+                          <strong>
+                            <bdi dir="ltr">{c.id}</bdi> {checkName(c.id, lang)}
+                          </strong>
+                          {c.code && (
+                            <>
+                              {" · "}
+                              {codeGuide(c.code)?.label[lang] ?? ""} <Ltr>{c.code}</Ltr>
+                            </>
+                          )}
                         </p>
                         {lang === "ar" && c.detail_ar ? (
                           <p dir="rtl" lang="ar">

@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Admin, SECTIONS } from "../src/admin/Admin";
 import { queryValue } from "../src/admin/kit";
 import { filterQueue, QUEUE_DEFAULTS } from "../src/admin/Review";
+import { CODES, REASONS } from "../src/admin/guide";
 import { ADMIN_WORDS } from "../src/admin/words";
 
 const W = ADMIN_WORDS.en;
@@ -339,7 +340,7 @@ describe("the admin pages", () => {
               submission: ITEMS[0],
               version: { notes_en: "", notes_ar: "", manifest: "{}" },
               report: {
-                checks: [{ id: "C12", result: "warn", code: "flow_x", detail: "an English finding", detail_ar: "ملاحظة بالعربية" }],
+                checks: [{ id: "C12", result: "warn", code: "flow_unknown_event", detail: "an English finding", detail_ar: "ملاحظة بالعربية" }],
                 capabilities: { required: [], optional: [] },
                 flow: {
                   id: "dev.example.flow",
@@ -361,7 +362,10 @@ describe("the admin pages", () => {
       expect(img.getAttribute("src")).toMatch(/^data:image\/svg\+xml;charset=utf-8,%3Csvg/);
       expect(screen.getByText("plugin:dev.example.a/a.done")).toBeTruthy();
       expect(screen.getByText("plugin:dev.example.a/a.done -> dev.example.b/two")).toBeTruthy();
-      expect(screen.getByText(lang === "ar" ? "ملاحظة بالعربية" : /an English finding/)).toBeTruthy();
+      // C12's own words: in the checks, and as the evidence of What to check
+      const finding = lang === "ar" ? "ملاحظة بالعربية" : /an English finding/;
+      expect(within(document.querySelector("ul.checks") as HTMLElement).getByText(finding)).toBeTruthy();
+      expect(within(document.querySelector(".what-to-check") as HTMLElement).getByText(finding)).toBeTruthy();
     });
   }
 
@@ -607,5 +611,92 @@ describe("the queue's developer, filters and sorts", () => {
     await act(async () => fireEvent.change(screen.getByRole("searchbox", { name: W["reports.search"] }), { target: { value: "" } }));
     await act(async () => fireEvent.click(screen.getByRole("checkbox", { name: W["reports.urgent_only"] })));
     expect(screen.queryByText("Ugly icon.")).toBeNull();
+  });
+});
+
+describe("the review guide: plain words for every reason and warning", () => {
+  const credit = { key: "notice.quran_credit", en: "Quran text: Tanzil Project (tanzil.net)", ar: "نص القرآن: مشروع تنزيل (tanzil.net)" };
+  const REVIEW = {
+    id: "rv1",
+    plugin: "tv.maktaba.review",
+    version: "0.3.192",
+    status: "in_review",
+    first_version: true,
+    reasons: ["first_version"],
+    flags: ["C6:strings_link"],
+    business_days: 1,
+    over_sla: false,
+    checks: { ...ok, warn: 1 },
+    own: false,
+    developer: { account: "m", name: "Maktaba" },
+    first_party: true,
+  };
+  const detail = {
+    submission: { ...REVIEW, first_version: 1, route_reasons: '["first_version"]', flags: '["C6:strings_link"]', created: "2026-12-20T10:00:00Z" },
+    version: { notes_en: "Review your transcripts.", notes_ar: "راجع نصوصك.", manifest: 'id = "tv.maktaba.review"' },
+    report: {
+      checks: [
+        { id: "C6", result: "warn", code: "strings_link", detail: "notice.quran_credit, ar:notice.quran_credit", strings: [credit] },
+        { id: "C1", result: "pass" },
+      ],
+      capabilities: { required: ["transcript.read"], optional: [] },
+    },
+    flow_chart: "",
+    developer: "Maktaba",
+    capability_words: { "transcript.read": { en: "Read transcripts", ar: "قراءة النصوص المفرّغة", risk: "medium" } },
+    source: null,
+  };
+  const routes = () => ({ ...base(["store_reviewer"], [REVIEW] as unknown as typeof ITEMS), "GET /v1/admin/submissions/rv1": () => [200, detail] as [number, unknown] });
+
+  it("the queue shows a warning as its plain label, explained, never as its raw key", async () => {
+    vi.stubGlobal("fetch", server(routes()));
+    render(<Admin initialLang="en" path="/admin" />);
+    await screen.findByText("tv.maktaba.review");
+    const table = document.querySelector("table.queue") as HTMLElement;
+    expect(within(table).queryByText(/C6:strings_link/)).toBeNull();
+    const pill = within(table).getByRole("link", { name: "Text contains a link" });
+    expect(pill.getAttribute("href")).toBe("/admin/guide#code-strings_link");
+    expect(pill.getAttribute("title")).toBe(CODES.strings_link!.meaning.en);
+    expect(document.getElementById(pill.getAttribute("aria-describedby")!)?.textContent).toContain(CODES.strings_link!.meaning.en);
+    // its link is the guide's entry
+    await act(async () => fireEvent.click(pill));
+    expect(location.pathname + location.hash).toBe("/admin/guide#code-strings_link");
+    expect(await screen.findByRole("heading", { name: W["guide.title"] })).toBeTruthy();
+    expect(document.getElementById("code-strings_link")?.textContent).toContain(CODES.strings_link!.check.en);
+  });
+
+  for (const lang of ["en", "ar"] as const) {
+    it(`${lang}: What to check gives each reason's guidance and the flagged text itself, its link marked`, async () => {
+      vi.stubGlobal("fetch", server(routes()));
+      render(<Admin initialLang={lang} path="/admin/submissions/rv1" />);
+      const box = (await screen.findByRole("heading", { name: ADMIN_WORDS[lang]["wtc.title"] })).closest("section") as HTMLElement;
+      const w = within(box);
+      expect(w.getByRole("heading", { name: new RegExp(REASONS.first_version!.label[lang]) })).toBeTruthy();
+      expect(w.getByRole("heading", { name: new RegExp(CODES.strings_link!.label[lang]) })).toBeTruthy();
+      expect(w.getByText(CODES.strings_link!.check[lang])).toBeTruthy();
+      expect(w.getByText(CODES.strings_link!.outcome[lang])).toBeTruthy();
+      // the evidence: the key, the English and the Arabic text, the link marked in each
+      expect(w.getByText(credit.key)).toBeTruthy();
+      const marks = [...box.querySelectorAll("mark")].map((m) => m.textContent);
+      expect(marks).toEqual(["tanzil.net", "tanzil.net"]);
+      expect(box.querySelector('p[lang="en"]')?.textContent).toContain(credit.en);
+      expect(box.querySelector('p[lang="ar"]')?.textContent).toContain(credit.ar);
+      expect(w.getAllByRole("link", { name: new RegExp(ADMIN_WORDS[lang]["guide.learn_more"]) }).length).toBe(2);
+      // the header's reasons are plain pills too, and the checks list names each check and code
+      expect(screen.queryByText("C6:strings_link")).toBeNull();
+      const list = document.querySelector("ul.checks") as HTMLElement;
+      expect(within(list).getByText(new RegExp(CODES.strings_link!.label[lang]))).toBeTruthy();
+    });
+  }
+
+  it("the Review guide lists every reason and every code, for a reviewer too", async () => {
+    vi.stubGlobal("fetch", server(routes()));
+    render(<Admin initialLang="ar" path="/admin/guide" />);
+    await screen.findByRole("heading", { name: ADMIN_WORDS.ar["guide.title"] });
+    expect(screen.getByRole("link", { name: ADMIN_WORDS.ar["nav.guide"] }).getAttribute("aria-current")).toBe("page");
+    const entries = document.querySelectorAll(".guide-entry");
+    expect(entries.length).toBe(Object.keys(REASONS).length + Object.keys(CODES).length);
+    for (const [code, g] of Object.entries(CODES)) expect(document.getElementById(`code-${code}`)?.textContent, code).toContain(g.check.ar);
+    for (const [r, g] of Object.entries(REASONS)) expect(document.getElementById(`reason-${r}`)?.textContent, r).toContain(g.meaning.ar);
   });
 });

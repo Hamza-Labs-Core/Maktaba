@@ -10,3 +10,8 @@
   A row whose check failed shows a short "Check failed" pill over Open, and a flagged or a not-run
   check says what it means on hover and to a screen reader. A filter or sort in the address that
   the page does not offer falls back to its default.
+  Every reason and warning on the queue and a submission is shown in plain words (no raw codes),
+  each explained on hover and linked to a new Review guide page that lists every check, code and
+  reason with what it means, what to check and the usual outcome. A submission opens with a
+  "What to check" box: each reason's guidance and its evidence, such as a flagged text in both
+  languages with its link marked, or new capabilities in the store's words.

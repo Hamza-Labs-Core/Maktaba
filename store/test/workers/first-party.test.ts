@@ -27,6 +27,11 @@ describe.skipIf(Object.keys(PACKAGES).length === 0)("the release's own packages"
       await released(dev, "POST", `/v1/releases/submissions/${s.body.id}/uploaded`);
       const r = await runChecks(E, s.body.id as string);
       got[m.id] = { reasons: r.route_reasons, faults: r.checks.filter((c) => c.result === "block" || c.result === "warn").map((c) => `${c.id} ${c.code}: ${c.detail}`) };
+      // the reviewer reads the credit itself, in both languages (the review guide's evidence)
+      if (m.id === "tv.maktaba.review")
+        expect(r.checks.find((c) => c.code === "strings_link")?.strings).toEqual([
+          { key: "notice.quran_credit", en: "Quran text: Tanzil Project (tanzil.net)", ar: "نص القرآن: مشروع تنزيل (tanzil.net)" },
+        ]);
     }
     const want: Record<string, unknown> = Object.fromEntries(Object.keys(got).map((id) => [id, { reasons: ["first_version"], faults: [] }]));
     // the credit its licence asks for names the text's site: a warning, no reason for a release

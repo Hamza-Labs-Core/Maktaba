@@ -7,10 +7,12 @@ import { type Ctx, audit, developer, reauthed, reauthedPasskey, staff } from "./
 import { type Env, iso, now } from "./env";
 import { body, json, optStr, refuse, str } from "./http";
 import { sendMail } from "./mail";
-import { type FlowSummary, recordFlow } from "./checks";
+import CAPS from "../checks/capabilities.json";
+import { type Check, type FlowSummary, type Report, linkedStrings, recordFlow } from "./checks";
 import { firstPartyId } from "./developers";
 import { flowSVG } from "./flowchart";
 import { PublishError, countersign } from "./publish";
+import { inspect } from "./wasm";
 
 export const REJECT_REASONS = ["misleading", "does_not_work", "asks_too_much", "harmful_outputs", "malware", "policy", "strings"] as const;
 
@@ -126,6 +128,29 @@ export async function queue(ctx: Ctx): Promise<Response> {
   return json({ items, sla_days: SLA_DAYS });
 }
 
+/** What each capability lets a plugin do, in both languages, for the reviewer (the store's own words). */
+function capabilityWords(names: string[]): Record<string, { en: string; ar: string; risk: string }> {
+  const list = (CAPS as { capabilities: { name: string; risk: string; words?: { en: string; ar: string } }[] }).capabilities;
+  const out: Record<string, { en: string; ar: string; risk: string }> = {};
+  for (const n of new Set(names)) {
+    const c = list.find((x) => x.name === n.split(":", 1)[0]);
+    if (c) out[n] = { en: c.words?.en ?? "", ar: c.words?.ar ?? "", risk: c.risk };
+  }
+  return out;
+}
+
+/** A report from before C6 kept its flagged texts: they are read again from the package, for the reviewer. */
+async function withLinkedStrings(env: Env, report: Report | null, packageKey: unknown): Promise<void> {
+  const c6 = report?.checks.find((c: Check) => c.id === "C6" && c.code === "strings_link");
+  if (!c6 || c6.strings || typeof packageKey !== "string" || !packageKey) return;
+  try {
+    const obj = await env.PRIVATE.get(packageKey);
+    if (obj) c6.strings = linkedStrings((await inspect(new Uint8Array(await obj.arrayBuffer()))).strings);
+  } catch {
+    // the evidence is the keys alone (the check's detail)
+  }
+}
+
 /** GET /v1/admin/submissions/{id}: the evidence (manifest, reasons, report, diff, files). */
 export async function submission(ctx: Ctx, id: string): Promise<Response> {
   const a = staff(ctx, "store_reviewer");
@@ -136,7 +161,8 @@ export async function submission(ctx: Ctx, id: string): Promise<Response> {
   const v = await ctx.env.DB_CATALOG.prepare("SELECT notes_en, notes_ar, manifest FROM versions WHERE plugin = ? AND version = ?")
     .bind(s!.plugin, s!.version)
     .first();
-  const report = s!.report_key ? JSON.parse((await (await ctx.env.PRIVATE.get(s!.report_key))?.text()) ?? "null") : null;
+  const report = (s!.report_key ? JSON.parse((await (await ctx.env.PRIVATE.get(s!.report_key))?.text()) ?? "null") : null) as Report | null;
+  await withLinkedStrings(ctx.env, report, s!.package_key);
   const src = await ctx.env.PRIVATE.head(s!.source_key);
   const dev = await ctx.env.DB_ACCOUNTS.prepare("SELECT display_name FROM accounts WHERE id = ?")
     .bind(s!.uploaded_by)
@@ -151,6 +177,8 @@ export async function submission(ctx: Ctx, id: string): Promise<Response> {
     // (a refused cycle's path is in C12's words, in the report's checks)
     flow_chart: flow ? flowSVG(flow.graph, { title: flow.id, highlight: s!.plugin }) : "",
     developer: dev?.display_name ?? "",
+    // each capability in the store's words, so the reviewer reads what it allows, not its key
+    capability_words: capabilityWords([...(report?.capabilities.required ?? []), ...(report?.capabilities.optional ?? []), ...(report?.diff?.new_capabilities ?? [])]),
     source: src ? { size: src.size, url: `/v1/admin/submissions/${id}/source` } : null,
   });
 }

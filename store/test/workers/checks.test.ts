@@ -202,6 +202,36 @@ describe("the route (T02)", () => {
   });
 });
 
+describe("a text with a link: the reviewer reads it (the review guide's evidence)", () => {
+  const credit = { en: "Quran text: Tanzil Project (tanzil.net)", ar: "نص القرآن: مشروع تنزيل (tanzil.net)" };
+  const files = {
+    "i18n/en.json": enc.encode(JSON.stringify({ "plugin.name": "Tagger", "plugin.summary": "Adds tags.", "notice.quran_credit": credit.en })),
+    "i18n/ar.json": enc.encode(JSON.stringify({ "plugin.name": "الوسّام", "plugin.summary": "يضيف الوسوم.", "notice.quran_credit": credit.ar })),
+  };
+
+  it("C6 keeps each flagged text in both languages, and the submission's page shows it, read again for an older report", async () => {
+    const dev = await developer();
+    const rv = await reviewer();
+    const r = await checked(dev, "credit", "1.0.0", { files });
+    const c6 = r.report.checks.find((c) => c.id === "C6")!;
+    expect(c6).toMatchObject({ result: "warn", code: "strings_link", detail: "notice.quran_credit, ar:notice.quran_credit" });
+    expect(c6.strings).toEqual([{ key: "notice.quran_credit", ...credit }]);
+
+    // a report from before the texts were kept: the page reads them from the package
+    const key = (await E.DB_CATALOG.prepare("SELECT report_key FROM submissions WHERE id = ?").bind(r.sid).first<{ report_key: string }>())!.report_key;
+    const stored = JSON.parse(await (await E.PRIVATE.get(key))!.text()) as { checks: { id: string; strings?: unknown }[] };
+    for (const c of stored.checks) delete c.strings;
+    await E.PRIVATE.put(key, JSON.stringify(stored));
+    const page = await call("GET", `/v1/admin/submissions/${r.sid}`, { cookie: rv.cookie });
+    expect(page.status).toBe(200);
+    const checks = (page.body.report as { checks: { id: string; strings?: unknown }[] }).checks;
+    expect(checks.find((c) => c.id === "C6")!.strings).toEqual([{ key: "notice.quran_credit", ...credit }]);
+    // and each capability in the store's words
+    const words = page.body.capability_words as Record<string, { en: string; ar: string; risk: string }>;
+    expect(words["tags.write"]).toMatchObject({ en: expect.any(String), ar: expect.stringMatching(/[\u0600-\u06FF]/) });
+  });
+});
+
 describe("the string and rating checks (T03)", () => {
   it("URLs, emails and phone numbers warn; missing keys and reserved words block", () => {
     expect(stringChecks({ en: { "plugin.name": "A" }, ar: {} }, "plugin.name").result).toBe("block");
