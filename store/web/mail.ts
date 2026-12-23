@@ -144,14 +144,21 @@ const WORDS: Record<Template, Words> = {
     button: { en: "See the details", ar: "اطّلع على التفاصيل", path: "/developers" },
   },
   checks_unfinished: {
-    en: [
-      "{plugin} {version}: the checks did not finish",
-      "The store could not finish checking {plugin} {version}. That is a fault of the store, not of your plugin. Submit the same version again in the developer console.",
-    ],
-    ar: [
-      "{plugin} {version}: لم تكتمل الفحوص",
-      "تعذّر على المتجر إكمال فحص {plugin} {version}. الخلل في المتجر لا في إضافتك. أرسل الإصدار نفسه مرة أخرى من لوحة المطوّر.",
-    ],
+    en: {
+      subject: "{plugin} {version}: the checks did not finish",
+      before: [
+        "The store could not finish checking {plugin} {version}. That is a fault of the store, not of your plugin.",
+        "Submit the same version again in the developer portal.",
+      ],
+    },
+    ar: {
+      subject: "{plugin} {version}: لم تكتمل الفحوص",
+      before: [
+        "تعذّر على المتجر إكمال فحص {plugin} {version}. الخلل في المتجر لا في إضافتك.",
+        "أرسل الإصدار نفسه مرة أخرى من بوابة المطوّرين.",
+      ],
+    },
+    button: { en: "Submit it again", ar: "أرسله مرة أخرى", path: "/developers/submit" },
   },
 };
 
