@@ -323,10 +323,15 @@ describe("review (T06 and the ACs)", () => {
     const want = { pass: 0, warn: 0, block: 0, pending: 0, skip: 0 };
     for (const c of r.report.checks) want[c.result]++;
     const q = await call("GET", "/v1/admin/queue", { cookie: rv.cookie });
-    const row = (q.body.items as { id: string; checks: typeof want; own: boolean }[]).find((i) => i.id === r.sid)!;
+    const row = (
+      q.body.items as { id: string; checks: typeof want; own: boolean; first_party: boolean; developer: { account: string; name: string } }[]
+    ).find((i) => i.id === r.sid)!;
     expect(row.checks).toEqual(want);
     expect(row.checks.pass).toBeGreaterThan(0);
     expect(row.own).toBe(false);
+    // a developer's own prefix: named, not Maktaba's own
+    expect(row.developer).toEqual({ account: dev.id, name: "Tester" });
+    expect(row.first_party).toBe(false);
     await grant(dev.id, "store_reviewer");
     const mine = await call("GET", "/v1/admin/queue", { cookie: (await addPasskey(dev.cookie)).cookie });
     expect((mine.body.items as { id: string; own: boolean }[]).find((i) => i.id === r.sid)!.own).toBe(true);

@@ -4,7 +4,23 @@
 // server checks; the page asks when told, once for a whole selection).
 import { useEffect, useMemo, useState } from "react";
 import { ApiError, api } from "../api";
-import { Empty, Loading, LoadError, Ltr, Outcome, SectionHead, When, useAdmin, useLoad, withPasskey } from "./kit";
+import {
+  Empty,
+  FilterBar,
+  Loading,
+  LoadError,
+  Ltr,
+  Outcome,
+  Pick,
+  SectionHead,
+  SortTh,
+  When,
+  matches,
+  useAdmin,
+  useLoad,
+  useQueryState,
+  withPasskey,
+} from "./kit";
 
 export { REVIEW_WORDS } from "./words";
 
@@ -30,6 +46,62 @@ export interface QueueItem {
   over_sla: boolean;
   checks?: ChecksSummary | null;
   own?: boolean;
+  waiting_since?: string;
+  developer?: { account: string; name: string };
+  first_party?: boolean;
+}
+
+export const QUEUE_DEFAULTS = {
+  q: "",
+  author: "all",
+  kind: "all",
+  checks: "all",
+  status: "all",
+  late: "",
+  sort: "oldest",
+};
+export type QueueQuery = typeof QUEUE_DEFAULTS;
+
+export const QUEUE_SORTS = ["oldest", "newest", "id", "developer", "waiting", "checks"] as const;
+
+/** The developer's name as the queue shows it: Maktaba for Maktaba's own. */
+export const devName = (i: QueueItem, maktaba: string) => (i.first_party ? maktaba : (i.developer?.name ?? ""));
+
+/** The rows a queue's filters keep, in its sort's order. */
+export function filterQueue(items: QueueItem[], f: QueueQuery, maktaba = "Maktaba"): QueueItem[] {
+  const keep = items.filter((i) => {
+    const c = i.checks;
+    if (f.q && !matches(`${i.plugin} ${i.version} ${devName(i, maktaba)}`, f.q)) return false;
+    if (f.author === "maktaba" && !i.first_party) return false;
+    if (f.author === "other" && i.first_party) return false;
+    if (f.kind === "first" && !i.first_version) return false;
+    if (f.kind === "update" && i.first_version) return false;
+    if (f.checks === "ready" && (!c || c.block > 0)) return false;
+    if (f.checks === "failed" && !(c && c.block > 0)) return false;
+    if (f.checks === "flagged" && !(c && c.warn > 0)) return false;
+    if (f.checks === "pending" && !(c && c.pending > 0)) return false;
+    if (f.status === "review" && i.status !== "in_review") return false;
+    if (f.status === "asked" && i.status !== "asked") return false;
+    if (f.late && !i.over_sla) return false;
+    return true;
+  });
+  const since = (i: QueueItem) => i.waiting_since ?? "";
+  const cmp: Record<string, (a: QueueItem, b: QueueItem) => number> = {
+    oldest: (a, b) => since(a).localeCompare(since(b)),
+    newest: (a, b) => since(b).localeCompare(since(a)),
+    id: (a, b) => a.plugin.localeCompare(b.plugin) || a.version.localeCompare(b.version, undefined, { numeric: true }),
+    developer: (a, b) => devName(a, maktaba).localeCompare(devName(b, maktaba)) || a.plugin.localeCompare(b.plugin),
+    waiting: (a, b) => b.business_days - a.business_days || since(a).localeCompare(since(b)),
+    checks: (a, b) =>
+      (b.checks?.block ?? 0) - (a.checks?.block ?? 0) ||
+      (b.checks?.warn ?? 0) - (a.checks?.warn ?? 0) ||
+      (b.checks?.pending ?? 0) - (a.checks?.pending ?? 0) ||
+      since(a).localeCompare(since(b)),
+  };
+  // the server's order (first versions first, then the oldest) breaks every tie
+  const at = new Map(items.map((i, n) => [i.id, n]));
+  const by = cmp[f.sort] ?? cmp.oldest!;
+  return keep.sort((a, b) => by(a, b) || at.get(a.id)! - at.get(b.id)!);
 }
 
 type RowState = { state: "working" } | { state: "approved"; flow?: boolean } | { state: "error"; text: string };
@@ -72,10 +144,20 @@ export function Queue() {
   const [confirming, setConfirming] = useState(false);
   const [progress, setProgress] = useState<{ done: number; n: number } | null>(null);
   const [summary, setSummary] = useState<{ ok: number; failed: number } | null>(null);
-  const [filter, setFilter] = useState("");
+  const [f, setF, clearF, changed] = useQueryState(QUEUE_DEFAULTS);
 
   const items = data?.items ?? [];
-  const shown = useMemo(() => items.filter((i) => i.plugin.toLowerCase().includes(filter.trim().toLowerCase())), [items, filter]);
+  const maktaba = t("review.maktaba");
+  const shown = useMemo(() => filterQueue(items, f, maktaba), [items, f, maktaba]);
+  /** A sortable header: which sort it sets, and its direction when that sort is on. */
+  const head = (label: string, sort: string, dir: "ascending" | "descending", also: string[] = [], className?: string) => (
+    <SortTh
+      label={label}
+      className={className}
+      dir={f.sort === sort || also.includes(f.sort) ? dir : null}
+      onSort={() => setF({ sort })}
+    />
+  );
   const approvable = shown.filter((i) => !rowGuard(i, isAdmin) && rows[i.id]?.state !== "approved");
   const chosen = approvable.filter((i) => selected.has(i.id));
   const busy = progress !== null;
@@ -176,11 +258,65 @@ export function Queue() {
         <Empty>{t("review.empty")}</Empty>
       ) : (
         <>
-          <div className="queue-tools">
+          <FilterBar shown={shown.length} total={items.length} changed={changed} clear={clearF}>
             <label className="filter">
-              <span>{t("review.filter_label")}</span>
-              <input type="search" dir="ltr" value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="tv.maktaba" />
+              <span>{t("filter.search_queue")}</span>
+              <input type="search" dir="auto" value={f.q} onChange={(e) => setF({ q: e.target.value })} placeholder="tv.maktaba" />
             </label>
+            <Pick
+              label={t("filter.author")}
+              value={f.author}
+              onChange={(v) => setF({ author: v })}
+              options={[
+                ["all", t("filter.all")],
+                ["maktaba", t("filter.author_maktaba")],
+                ["other", t("filter.author_other")],
+              ]}
+            />
+            <Pick
+              label={t("filter.kind")}
+              value={f.kind}
+              onChange={(v) => setF({ kind: v })}
+              options={[
+                ["all", t("filter.all")],
+                ["first", t("review.first")],
+                ["update", t("review.update")],
+              ]}
+            />
+            <Pick
+              label={t("filter.checks")}
+              value={f.checks}
+              onChange={(v) => setF({ checks: v })}
+              options={[
+                ["all", t("filter.all")],
+                ["ready", t("filter.checks_ready")],
+                ["failed", t("filter.checks_failed")],
+                ["flagged", t("filter.checks_flagged")],
+                ["pending", t("filter.checks_pending")],
+              ]}
+            />
+            <Pick
+              label={t("filter.status")}
+              value={f.status}
+              onChange={(v) => setF({ status: v })}
+              options={[
+                ["all", t("filter.all")],
+                ["review", t("filter.status_review")],
+                ["asked", t("review.asked")],
+              ]}
+            />
+            <Pick
+              label={t("filter.sort")}
+              value={f.sort}
+              onChange={(v) => setF({ sort: v })}
+              options={QUEUE_SORTS.map((x) => [x, t(`sort.${x}`)] as [string, string])}
+            />
+            <label className="late-only">
+              <input type="checkbox" checked={!!f.late} onChange={(e) => setF({ late: e.target.checked ? "1" : "" })} />
+              {t("filter.late")}
+            </label>
+          </FilterBar>
+          <div className="queue-tools">
             <div className="bulk" aria-live="polite">
               <span className="muted">{t("review.selected", { n: chosen.length })}</span>
               {!confirming ? (
@@ -221,6 +357,7 @@ export function Queue() {
               <colgroup>
                 <col className="c-pick" />
                 <col />
+                <col className="c-dev" />
                 <col className="c-wait" />
                 <col className="c-chk" />
                 <col className="c-act" />
@@ -236,9 +373,10 @@ export function Queue() {
                       onChange={(e) => setSelected(e.target.checked ? new Set(approvable.map((i) => i.id)) : new Set())}
                     />
                   </th>
-                  <th scope="col">{t("review.col_plugin")}</th>
-                  <th scope="col">{t("review.col_waiting")}</th>
-                  <th scope="col">{t("review.col_checks")}</th>
+                  {head(t("review.col_plugin"), "id", "ascending")}
+                  {head(t("review.col_developer"), "developer", "ascending")}
+                  {head(t("review.col_waiting"), "waiting", "descending", ["oldest"])}
+                  {head(t("review.col_checks"), "checks", "descending")}
                   <th scope="col" className="act">
                     {t("review.col_actions")}
                   </th>
@@ -285,6 +423,23 @@ export function Queue() {
                               </span>
                             ))}
                         </span>
+                      </td>
+                      <td className="dev">
+                        {i.first_party ? (
+                          <span className="dev-maktaba" title={t("review.maktaba_own_title")}>
+                            <span>{maktaba}</span>
+                            <span className="badge mark verified">
+                              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" aria-hidden="true" focusable="false">
+                                <path d="M5 12l5 5 9-10" />
+                              </svg>
+                              {t("review.maktaba_own")}
+                            </span>
+                          </span>
+                        ) : i.developer?.name ? (
+                          <bdi>{i.developer.name}</bdi>
+                        ) : (
+                          <span className="muted">{t("review.no_name")}</span>
+                        )}
                       </td>
                       <td className="wait">
                         <span>{t("review.days", { n: i.business_days })}</span>

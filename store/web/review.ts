@@ -72,7 +72,8 @@ function waited(r: QueueRow, at: Date): number {
 }
 
 /** GET /v1/admin/queue: each row with its checks counted by result (`checks`, null when the
- * report is missing) and `own` when the caller uploaded it (a reviewer may not approve it). */
+ * report is missing), `own` when the caller uploaded it (a reviewer may not approve it), its
+ * `developer` ({account, name}) and `first_party` when it is one of Maktaba's own. */
 export async function queue(ctx: Ctx): Promise<Response> {
   const a = staff(ctx, "store_reviewer");
   const rows = await ctx.env.DB_CATALOG.prepare(
@@ -80,6 +81,20 @@ export async function queue(ctx: Ctx): Promise<Response> {
   ).all<QueueRow>();
   const at = now();
   const summaries = await Promise.all(rows.results.map((r) => checksSummary(ctx.env, r.report_key)));
+  // who uploaded each row, as the submission's page names them; and whether the row is one of
+  // Maktaba's own: a tv.maktaba id from the account holding the verified Maktaba prefix
+  const names = new Map<string, string>();
+  const ids = [...new Set(rows.results.map((r) => r.uploaded_by))];
+  for (let i = 0; i < ids.length; i += 90) {
+    const part = ids.slice(i, i + 90);
+    const got = await ctx.env.DB_ACCOUNTS.prepare(`SELECT id, display_name FROM accounts WHERE id IN (${part.map(() => "?").join(", ")})`)
+      .bind(...part)
+      .all<{ id: string; display_name: string }>();
+    for (const g of got.results) names.set(g.id, g.display_name);
+  }
+  const maktaba = await ctx.env.DB_CATALOG.prepare(
+    "SELECT account FROM developer_prefixes WHERE prefix = 'tv.maktaba' AND kind = 'maktaba' AND verified_at IS NOT NULL AND lapsed_at IS NULL",
+  ).first<{ account: string }>();
   const items = rows.results
     .map((r, n) => {
       const days = waited(r, at);
@@ -97,6 +112,8 @@ export async function queue(ctx: Ctx): Promise<Response> {
         over_sla: days > sla,
         checks: summaries[n] ?? null,
         own: r.uploaded_by === a.id,
+        developer: { account: r.uploaded_by, name: names.get(r.uploaded_by) ?? "" },
+        first_party: firstPartyId(r.plugin) && maktaba?.account === r.uploaded_by,
       };
     })
     // the asked ones wait for their developer; first submissions before updates; oldest first

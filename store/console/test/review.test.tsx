@@ -145,9 +145,10 @@ describe("the admin pages", () => {
       vi.stubGlobal("fetch", server(base()));
       render(<Admin initialLang={lang} path="/admin" />);
       const L = ADMIN_WORDS[lang];
-      expect(await screen.findByText(L["review.first"])).toBeTruthy();
-      expect(screen.getByText(L["review.over_sla"])).toBeTruthy();
-      expect(screen.getByText(L["review.asked"])).toBeTruthy();
+      const table = await screen.findByRole("table");
+      expect(within(table).getByText(L["review.first"])).toBeTruthy();
+      expect(within(table).getByText(L["review.over_sla"])).toBeTruthy();
+      expect(within(table).getByText(L["review.asked"])).toBeTruthy();
       expect(screen.getAllByText(L["review.checks_passed"].replace("{n}", "9")).length).toBe(3);
       expect(screen.getByText(L["review.checks_failed"].replace("{n}", "2"))).toBeTruthy();
       expect(document.documentElement.dir).toBe(lang === "ar" ? "rtl" : "ltr");
@@ -390,5 +391,163 @@ describe("the admin pages", () => {
     fireEvent.change(screen.getByRole("combobox", { name: W["reports.outcome"] }), { target: { value: "disable" } });
     await act(async () => fireEvent.click(screen.getByRole("button", { name: W["reports.resolve"] })));
     expect(await screen.findByText(W["reports.empty"])).toBeTruthy();
+  });
+});
+
+// ---- the queue's developer, filters and sorts --------------------------------------------
+
+const MIX = [
+  ...["tags", "faces", "scenes"].map((n, k) => ({
+    ...ITEMS[0]!,
+    id: `fp${k}`,
+    plugin: `tv.maktaba.${n}`,
+    version: "0.3.192",
+    waiting_since: `2026-12-1${k}T09:00:00Z`,
+    business_days: 6 - k,
+    developer: { account: "acc_m", name: "Publisher Account" },
+    over_sla: k === 0,
+    first_party: true,
+  })),
+  {
+    ...ITEMS[1]!,
+    id: "o1",
+    plugin: "dev.alpha.lyrics",
+    waiting_since: "2026-12-15T09:00:00Z",
+    developer: { account: "acc_z", name: "Zaid Studio" },
+    first_party: false,
+  },
+  {
+    ...ITEMS[2]!,
+    id: "o2",
+    plugin: "dev.beta.weather",
+    waiting_since: "2026-12-09T09:00:00Z",
+    business_days: 9,
+    over_sla: true,
+    developer: { account: "acc_a", name: "Amal Apps" },
+    first_party: false,
+  },
+];
+
+const pluginsShown = () => [...document.querySelectorAll("table.queue tbody .pid code")].map((c) => c.textContent);
+
+describe("the queue's developer, filters and sorts", () => {
+  it("names each row's developer: Maktaba's own with its badge, the others by name", async () => {
+    vi.stubGlobal("fetch", server(base(["store_admin"], MIX)));
+    render(<Admin initialLang="en" path="/admin" />);
+    await screen.findByText("tv.maktaba.tags");
+    expect(screen.getAllByText(W["review.maktaba_own"])).toHaveLength(3);
+    expect(screen.getByText("Zaid Studio").tagName).toBe("BDI");
+    // the publisher account's own name is not shown for Maktaba's rows
+    expect(screen.queryByText("Publisher Account")).toBeNull();
+  });
+
+  it("filters combine, say how many match, and Clear filters brings every row back", async () => {
+    vi.stubGlobal("fetch", server(base(["store_admin"], MIX)));
+    render(<Admin initialLang="en" path="/admin" />);
+    await screen.findByText("tv.maktaba.tags");
+    const pick = (name: string, value: string) => fireEvent.change(screen.getByRole("combobox", { name }), { target: { value } });
+    await act(async () => pick(W["filter.author"], "other"));
+    expect(pluginsShown().sort()).toEqual(["dev.alpha.lyrics", "dev.beta.weather"]);
+    expect(screen.getByText("2 of 5 shown")).toBeTruthy();
+    expect(location.search).toContain("author=other");
+    await act(async () => pick(W["filter.checks"], "failed"));
+    expect(pluginsShown()).toEqual(["dev.beta.weather"]);
+    await act(async () => pick(W["filter.checks"], "ready"));
+    expect(pluginsShown()).toEqual(["dev.alpha.lyrics"]);
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: W["filter.clear"] })));
+    expect(pluginsShown()).toHaveLength(5);
+    expect(location.search).toBe("");
+    // the search takes a developer's name as well as an id
+    await act(async () => fireEvent.change(screen.getByRole("searchbox", { name: W["filter.search_queue"] }), { target: { value: "amal" } }));
+    expect(pluginsShown()).toEqual(["dev.beta.weather"]);
+    await act(async () => fireEvent.change(screen.getByRole("searchbox", { name: W["filter.search_queue"] }), { target: { value: "" } }));
+    await act(async () => pick(W["filter.author"], "maktaba"));
+    await act(async () => pick(W["filter.status"], "asked"));
+    expect(screen.getByText(W["review.empty_filter"])).toBeTruthy();
+    await act(async () => pick(W["filter.status"], "all"));
+    await act(async () => fireEvent.click(screen.getByRole("checkbox", { name: W["filter.late"] })));
+    expect(pluginsShown()).toEqual(["tv.maktaba.tags"]);
+  });
+
+  it("sorts by a column header (aria-sort) or the select, and a reload keeps the filters and the sort", async () => {
+    history.replaceState(null, "", "/admin?author=maktaba&sort=id");
+    vi.stubGlobal("fetch", server(base(["store_admin"], MIX)));
+    render(<Admin initialLang="en" path="/admin" />);
+    await screen.findByText("tv.maktaba.tags");
+    expect(pluginsShown()).toEqual(["tv.maktaba.faces", "tv.maktaba.scenes", "tv.maktaba.tags"]);
+    const th = (name: string) => screen.getByRole("button", { name: `Sort by ${name}` }).closest("th")!;
+    expect(th(W["review.col_plugin"]).getAttribute("aria-sort")).toBe("ascending");
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: W["filter.clear"] })));
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: `Sort by ${W["review.col_developer"]}` })));
+    // Amal, Maktaba ×3 (by id), Zaid
+    expect(pluginsShown()).toEqual(["dev.beta.weather", "tv.maktaba.faces", "tv.maktaba.scenes", "tv.maktaba.tags", "dev.alpha.lyrics"]);
+    expect(th(W["review.col_developer"]).getAttribute("aria-sort")).toBe("ascending");
+    expect(th(W["review.col_plugin"]).getAttribute("aria-sort")).toBeNull();
+    expect(location.search).toBe("?sort=developer");
+    await act(async () => fireEvent.change(screen.getByRole("combobox", { name: W["filter.sort"] }), { target: { value: "checks" } }));
+    expect(pluginsShown()[0]).toBe("dev.beta.weather");
+    await act(async () => fireEvent.change(screen.getByRole("combobox", { name: W["filter.sort"] }), { target: { value: "newest" } }));
+    expect(pluginsShown()).toEqual(["dev.alpha.lyrics", "tv.maktaba.scenes", "tv.maktaba.faces", "tv.maktaba.tags", "dev.beta.weather"]);
+    await act(async () => fireEvent.change(screen.getByRole("combobox", { name: W["filter.sort"] }), { target: { value: "waiting" } }));
+    expect(pluginsShown()[0]).toBe("dev.beta.weather");
+  });
+
+  it("Select all takes only the visible rows that can be approved", async () => {
+    const pk = passkey();
+    pk.state.fresh = true;
+    const routes: Record<string, Route> = { ...base(["store_admin"], MIX), ...pk.routes };
+    for (const i of MIX) routes[`POST /v1/admin/submissions/${i.id}/approve`] = approveRoute(pk.state, i.id);
+    const f = server(routes);
+    vi.stubGlobal("fetch", f);
+    render(<Admin initialLang="en" path="/admin" />);
+    await screen.findByText("tv.maktaba.tags");
+    // first every approvable row, then narrow to Maktaba's: the hidden one is not approved
+    await act(async () => fireEvent.click(screen.getByRole("checkbox", { name: W["review.select_all"] })));
+    expect(screen.getByRole("button", { name: "Approve selected (4)" })).toBeTruthy();
+    await act(async () => fireEvent.change(screen.getByRole("combobox", { name: W["filter.author"] }), { target: { value: "maktaba" } }));
+    expect(screen.getByRole("button", { name: "Approve selected (3)" })).toBeTruthy();
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Approve selected (3)" })));
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Approve 3" })));
+    await waitFor(() => expect(screen.getByText(/3 approved\./)).toBeTruthy());
+    const called = f.mock.calls.filter(([p]) => String(p).endsWith("/approve")).map(([p]) => String(p));
+    expect(called.sort()).toEqual(["fp0", "fp1", "fp2"].map((x) => `/v1/admin/submissions/${x}/approve`));
+  });
+
+  it("the audit log filters by action and outcome, and sorts oldest first", async () => {
+    const rows = [
+      { id: 3, actor: "a", action: "review.approve", target: "t3", at: "2026-12-20T10:03:00Z", ip_prefix: "", result: "ok" },
+      { id: 2, actor: "a", action: "role.grant", target: "t2", at: "2026-12-20T10:02:00Z", ip_prefix: "", result: "reauth_required" },
+      { id: 1, actor: "a", action: "review.approve", target: "t1", at: "2026-12-20T10:01:00Z", ip_prefix: "", result: "self_approved" },
+    ];
+    vi.stubGlobal("fetch", server({ ...base(), "GET /v1/admin/audit": () => [200, { rows }] }));
+    render(<Admin initialLang="en" path="/admin/audit" />);
+    await screen.findByText("t3");
+    const targets = () => [...document.querySelectorAll("table.audit td.target code")].map((c) => c.textContent);
+    await act(async () => fireEvent.change(screen.getByRole("combobox", { name: W["audit.outcome"] }), { target: { value: "refused" } }));
+    expect(targets()).toEqual(["t2"]);
+    await act(async () => fireEvent.change(screen.getByRole("combobox", { name: W["audit.outcome"] }), { target: { value: "all" } }));
+    await act(async () => fireEvent.change(screen.getByRole("combobox", { name: W["audit.action"] }), { target: { value: "review.approve" } }));
+    expect(targets()).toEqual(["t3", "t1"]);
+    await act(async () => fireEvent.change(screen.getByRole("combobox", { name: W["filter.sort"] }), { target: { value: "oldest" } }));
+    expect(targets()).toEqual(["t1", "t3"]);
+  });
+
+  it("reports filter by reason and urgency and search their words", async () => {
+    const reports = [
+      { id: "r1", plugin: "dev.a.x", version: "", reason: "malware", details: "It mines.", account: "x", home: "", urgent: 1, created: "2026-12-20T10:00:00Z" },
+      { id: "r2", plugin: "dev.b.y", version: "", reason: "other", details: "Ugly icon.", account: "x", home: "", urgent: 0, created: "2026-12-19T10:00:00Z" },
+    ];
+    vi.stubGlobal("fetch", server({ ...base(), "GET /v1/admin/reports": () => [200, { reports, reviews: [] }] }));
+    render(<Admin initialLang="en" path="/admin/reports" />);
+    await screen.findByText("It mines.");
+    await act(async () => fireEvent.change(screen.getByRole("combobox", { name: W["reports.reason"] }), { target: { value: "other" } }));
+    expect(screen.queryByText("It mines.")).toBeNull();
+    expect(screen.getByText("Ugly icon.")).toBeTruthy();
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: W["filter.clear"] })));
+    await act(async () => fireEvent.change(screen.getByRole("searchbox", { name: W["reports.search"] }), { target: { value: "icon" } }));
+    expect(screen.queryByText("It mines.")).toBeNull();
+    await act(async () => fireEvent.change(screen.getByRole("searchbox", { name: W["reports.search"] }), { target: { value: "" } }));
+    await act(async () => fireEvent.click(screen.getByRole("checkbox", { name: W["reports.urgent_only"] })));
+    expect(screen.queryByText("Ugly icon.")).toBeNull();
   });
 });

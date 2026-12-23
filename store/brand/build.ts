@@ -7,6 +7,7 @@
 //                     its shell (design/shell.css), then the store's own layer (store.css here)
 //   brand/fonts/*     Maktaba Text 400 and 600 and Maktaba Display 700, Latin and Arabic files
 //                     (static/fonts) with their OFL licences, self-hosted so the pages' CSP stays 'self'
+//   brand/admin.css   the admin pages' own layer (admin.css here), loaded by admin.html only
 //   brand/icon.svg    the app icon (static/icon.svg): the wordmark's mark and the favicon
 //   favicon.ico       the app icon at 16, 32 and 48 px (web/public), for what asks for /favicon.ico
 //   brand/card-*.png  the social cards (made by scripts/cards.mjs here, committed)
@@ -86,10 +87,16 @@ export function brandCss(): string {
   );
 }
 
+/** admin.css: the admin pages' layer, loaded after brand.css by admin.html only. */
+export function adminCss(): string {
+  return minify(fs.readFileSync(path.join(HERE, "admin.css"), "utf8"));
+}
+
 /** Every file under /brand/, and /favicon.ico, as { fileName, source } (fileName relative to the console's dist). */
 export function brandFiles(): { fileName: string; source: string | Uint8Array }[] {
   return [
     { fileName: "brand/brand.css", source: brandCss() },
+    { fileName: "brand/admin.css", source: adminCss() },
     ...FONTS.map((f) => ({ fileName: `brand/fonts/${f}.woff2`, source: fs.readFileSync(path.join(WEBSITE, `static/fonts/${f}.woff2`)) })),
     ...["OFL.txt", "OFL-Amiri.txt"].map((f) => ({
       fileName: `brand/fonts/${f}`,
