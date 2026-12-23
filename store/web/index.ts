@@ -18,6 +18,7 @@ import { Refusal, consoleCSP, json, problem, refuse } from "./http";
 import { type Mail, deliver } from "./mail";
 import { resignPage } from "./publish";
 import { expireChecks, requeueStalled, runChecks, runnerRoute } from "./checks";
+import { supersedeWaiting } from "./supersede";
 import * as review from "./review";
 import * as ratings from "./ratings";
 import * as releases from "./releases";
@@ -260,6 +261,7 @@ export default {
       case "*/10 * * * *":
         await expireChecks(env);
         await requeueStalled(env);
+        await supersedeWaiting(env);
         break;
       case "0 */6 * * *":
         await admin.finishMfaResets(env);

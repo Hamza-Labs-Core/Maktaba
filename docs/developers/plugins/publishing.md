@@ -216,6 +216,22 @@ source. They approve, reject with reasons from a fixed list, or ask you a questi
 
 Targets: first response within 5 business days for a new plugin, 2 for an update.
 
+### A newer version replaces one that waits
+
+If you send a newer version while an older one still waits for a reviewer, the older one is
+**replaced** once the newer one passes its checks: it leaves the queue, its status is
+`superseded`, and the reviewer reviews the newer one instead. Nobody is emailed. Your
+submission's page says "Replaced by" the newer version, and the newer one's page lists what it
+replaced, with any question the reviewer had asked you and your answer. Versions are compared
+by semver, not by the order you send them:
+
+- a newer upload that fails its checks replaces nothing;
+- an approved or published version is never replaced;
+- an older version sent after a newer one is the one replaced;
+- the plugins of a flow are replaced only together.
+
+A replaced version cannot be answered or submitted again: send a new version.
+
 ### Guidelines
 
 - Ask only for the capabilities you use, and say why for medium-risk ones.

@@ -53,6 +53,45 @@ export interface QueueItem {
   waiting_since?: string;
   developer?: { account: string; name: string };
   first_party?: boolean;
+  /** the versions this one replaced (web/supersede.ts) */
+  replaced?: string[];
+  /** older versions of the same plugin still waiting, newest first (groupQueue) */
+  older?: QueueItem[];
+}
+
+/** Semver order: below 0 when a is older than b (a pre-release before its release). */
+export function compareVersions(a: string, b: string): number {
+  const split = (v: string) => {
+    const [core = "", pre = ""] = v.split("+")[0]!.split(/-(.*)/s);
+    return { core: core.split(".").map((x) => Number(x) || 0), pre };
+  };
+  const x = split(a);
+  const y = split(b);
+  for (let i = 0; i < Math.max(x.core.length, y.core.length); i++) {
+    const d = (x.core[i] ?? 0) - (y.core[i] ?? 0);
+    if (d) return d;
+  }
+  if (x.pre === y.pre) return 0;
+  if (!x.pre) return 1;
+  if (!y.pre) return -1;
+  return x.pre.localeCompare(y.pre, undefined, { numeric: true });
+}
+
+/**
+ * One row per plugin: its newest waiting version, with the older ones that still wait (a flow's,
+ * which are replaced only with the rest of their flow) under it. The store replaces the others.
+ */
+export function groupQueue(items: QueueItem[]): QueueItem[] {
+  const by = new Map<string, QueueItem[]>();
+  for (const i of items) by.set(i.plugin, [...(by.get(i.plugin) ?? []), i]);
+  const out: QueueItem[] = [];
+  for (const i of items) {
+    const all = by.get(i.plugin)!;
+    const sorted = [...all].sort((a, b) => compareVersions(b.version, a.version));
+    if (sorted[0] !== i) continue;
+    out.push(sorted.length > 1 ? { ...i, older: sorted.slice(1) } : i);
+  }
+  return out;
 }
 
 export const QUEUE_DEFAULTS = {
@@ -180,7 +219,8 @@ export function Queue() {
 
   const items = data?.items ?? [];
   const maktaba = t("review.maktaba");
-  const shown = useMemo(() => filterQueue(items, f, maktaba), [items, f, maktaba]);
+  const grouped = useMemo(() => groupQueue(items), [items]);
+  const shown = useMemo(() => filterQueue(grouped, f, maktaba), [grouped, f, maktaba]);
   /** A sortable header: which sort it sets, and its direction when that sort is on. */
   const head = (label: string, sort: string, dir: "ascending" | "descending", also: string[] = [], className?: string) => (
     <SortTh
@@ -290,7 +330,7 @@ export function Queue() {
         <Empty>{t("review.empty")}</Empty>
       ) : (
         <>
-          <FilterBar shown={shown.length} total={items.length} changed={changed} clear={clearF}>
+          <FilterBar shown={shown.length} total={grouped.length} changed={changed} clear={clearF}>
             <label className="filter">
               <span>{t("filter.search_queue")}</span>
               <input type="search" dir="auto" value={f.q} onChange={(e) => setF({ q: e.target.value })} placeholder={t("filter.search_placeholder")} />
@@ -458,6 +498,35 @@ export function Queue() {
                               <WhyPill key={`${r.kind}:${r.key}`} item={r} idBase={`why-${i.id}`} />
                             ))}
                         </span>
+                        {(i.older?.length || i.replaced?.length) ? (
+                          <span className="q-versions small muted">
+                            {i.older?.length ? (
+                              <span>
+                                {t(i.older.length === 1 ? "review.older_one" : "review.older_many", { n: i.older.length })}{" "}
+                                {i.older.map((o, n) => (
+                                  <span key={o.id}>
+                                    {n > 0 && ", "}
+                                    <a
+                                      href={`/admin/submissions/${o.id}`}
+                                      onClick={(e) => {
+                                        e.preventDefault();
+                                        go(`/admin/submissions/${o.id}`);
+                                      }}
+                                    >
+                                      <bdi dir="ltr">{o.version}</bdi>
+                                    </a>
+                                  </span>
+                                ))}
+                              </span>
+                            ) : null}
+                            {i.replaced?.length ? (
+                              <span>
+                                {t("review.replaced")}{" "}
+                                <bdi dir="ltr">{i.replaced.join(", ")}</bdi>
+                              </span>
+                            ) : null}
+                          </span>
+                        ) : null}
                       </td>
                       <td className="dev">
                         {i.first_party ? (
@@ -576,6 +645,10 @@ export interface Detail {
   /** each capability in the store's words */
   capability_words?: Record<string, { en: string; ar: string; risk: string }>;
   source: { size: number; url: string } | null;
+  /** the versions this one replaced, each with any question asked of it (web/supersede.ts) */
+  replaced?: { id: string; version: string; question: string; answer: string; asked_at: string | null; decided_at: string | null }[];
+  /** for a replaced version: the one that replaced it */
+  superseded_by?: { id: string; version: string; status: string } | null;
 }
 
 const parseList = (s: string | undefined): string[] => {
@@ -697,9 +770,62 @@ export function SubmissionView({ id }: { id: string }) {
         </dl>
       </header>
 
+      {s.status === "superseded" && d.superseded_by && (
+        <p className="sub-note" role="status">
+          {t("review.superseded_lede")} {t("review.replaced_by")}{" "}
+          <a
+            href={`/admin/submissions/${d.superseded_by.id}`}
+            onClick={(e) => {
+              e.preventDefault();
+              go(`/admin/submissions/${d.superseded_by!.id}`);
+            }}
+          >
+            <bdi dir="ltr">{d.superseded_by.version}</bdi>
+          </a>
+        </p>
+      )}
+
       <div className="sub-grid">
         <div className="evidence">
           <WhatToCheck d={d} />
+
+          {d.replaced && d.replaced.length > 0 && (
+            <section aria-labelledby="h-replaced">
+              <h2 id="h-replaced">{t("review.replaces_title")}</h2>
+              <p className="small muted">{t("review.replaced_lede")}</p>
+              <ul className="replaced">
+                {d.replaced.map((r) => (
+                  <li key={r.id}>
+                    <a
+                      href={`/admin/submissions/${r.id}`}
+                      onClick={(e) => {
+                        e.preventDefault();
+                        go(`/admin/submissions/${r.id}`);
+                      }}
+                    >
+                      <bdi dir="ltr">{r.version}</bdi>
+                    </a>
+                    {r.question && (
+                      <dl className="qa">
+                        <dt>{t("review.question")}</dt>
+                        <dd>
+                          <bdi>{r.question}</bdi>
+                        </dd>
+                        {r.answer && (
+                          <>
+                            <dt>{t("review.answer")}</dt>
+                            <dd>
+                              <bdi>{r.answer}</bdi>
+                            </dd>
+                          </>
+                        )}
+                      </dl>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
 
           <section aria-labelledby="h-checks">
             <h2 id="h-checks">{t("review.checks")}</h2>

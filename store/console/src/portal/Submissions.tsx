@@ -2,7 +2,7 @@
 // filtered by where it is and sorted; each opens its own page.
 import { useShell } from "../App";
 import { type SortDef, ListTools, SortHeader, applyList, byNewest, byText, useListQuery } from "../lists";
-import { type DevSubmission, Empty, Flash, Go, PHASES, Pill, SectionHead, When, listWords, phaseOf, useDev, Pid } from "./kit";
+import { type DevSubmission, Empty, Flash, Go, PHASES, SectionHead, SubPill, When, listWords, phaseOf, useDev, Pid } from "./kit";
 
 export function Submissions() {
   const s = useShell();
@@ -92,7 +92,7 @@ export function Submissions() {
                       {x.status === "asked" && <span className="small next-label">{s.t("portal.overview.asked_answer")}</span>}
                     </td>
                     <td data-label={s.t("portal.col.status")}>
-                      <Pill status={phase(x)} />
+                      <SubPill phase={phase(x)} by={x.superseded_by_version} />
                     </td>
                     <td data-label={s.t("portal.col.submitted")}>
                       <When iso={x.created} />
@@ -116,6 +116,6 @@ export function Submissions() {
   );
 }
 
-const STATUS_ORDER = ["asked", "uploading", "checking", "in_review", "approved", "published", "rejected", "withdrawn"];
+const STATUS_ORDER = ["asked", "uploading", "checking", "in_review", "approved", "published", "rejected", "withdrawn", "superseded"];
 /** the statuses the filter always offers; the rare ones only when a submission has them */
 const CORE: string[] = ["checking", "in_review", "asked", "approved", "published", "rejected"];

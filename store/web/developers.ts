@@ -60,7 +60,10 @@ export async function developerMe(ctx: Ctx): Promise<Response> {
     .bind(a.id)
     .all();
   const subs = await ctx.env.DB_CATALOG.prepare(
-    "SELECT id, plugin, version, status, decision, reasons, notes, created, checking_at, checked_at, asked_at, decided_at FROM submissions WHERE uploaded_by = ? ORDER BY created DESC LIMIT 100",
+    `SELECT s.id, s.plugin, s.version, s.status, s.decision, s.reasons, s.notes, s.created, s.checking_at, s.checked_at, s.asked_at, s.decided_at,
+            n.version AS superseded_by_version
+     FROM submissions s LEFT JOIN submissions n ON n.id = s.superseded_by
+     WHERE s.uploaded_by = ? ORDER BY s.created DESC LIMIT 100`,
   )
     .bind(a.id)
     .all();
@@ -525,7 +528,16 @@ export async function getSubmission(ctx: Ctx, sid: string): Promise<Response> {
   }
   let report: unknown = null;
   if (s!.report_key) report = JSON.parse((await (await ctx.env.PRIVATE.get(s!.report_key))?.text()) ?? "null");
-  return json({ ...s, report });
+  // superseding (web/supersede.ts): the version that replaced this one, and the ones this replaced
+  const by = await ctx.env.DB_CATALOG.prepare(
+    "SELECT n.id, n.version FROM submissions s JOIN submissions n ON n.id = s.superseded_by WHERE s.id = ?",
+  )
+    .bind(sid)
+    .first<{ id: string; version: string }>();
+  const replaced = await ctx.env.DB_CATALOG.prepare("SELECT id, version, question, answer FROM submissions WHERE superseded_by = ? ORDER BY created")
+    .bind(sid)
+    .all<{ id: string; version: string; question: string; answer: string }>();
+  return json({ ...s, report, superseded_by: by ?? null, replaced: replaced.results });
 }
 
 /** POST /v1/plugins/{id}/withdraw: the developer delists their own plugin. */

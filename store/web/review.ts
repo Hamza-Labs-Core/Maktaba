@@ -12,6 +12,7 @@ import { type Check, type FlowSummary, type Report, linkedStrings, recordFlow } 
 import { firstPartyId } from "./developers";
 import { flowSVG } from "./flowchart";
 import { PublishError, countersign } from "./publish";
+import { supersede } from "./supersede";
 import { inspect } from "./wasm";
 
 export const REJECT_REASONS = ["misleading", "does_not_work", "asks_too_much", "harmful_outputs", "malware", "policy", "strings"] as const;
@@ -97,6 +98,13 @@ export async function queue(ctx: Ctx): Promise<Response> {
   const maktaba = await ctx.env.DB_CATALOG.prepare(
     "SELECT account FROM developer_prefixes WHERE prefix = 'tv.maktaba' AND kind = 'maktaba' AND verified_at IS NOT NULL AND lapsed_at IS NULL",
   ).first<{ account: string }>();
+  // what each waiting version replaced (web/supersede.ts)
+  const replaced = new Map<string, string[]>();
+  const sup = await ctx.env.DB_CATALOG.prepare(
+    `SELECT superseded_by, version FROM submissions WHERE status = 'superseded'
+       AND superseded_by IN (SELECT id FROM submissions WHERE status IN ('in_review', 'asked'))`,
+  ).all<{ superseded_by: string; version: string }>();
+  for (const x of sup.results) replaced.set(x.superseded_by, [...(replaced.get(x.superseded_by) ?? []), x.version]);
   const items = rows.results
     .map((r, n) => {
       const days = waited(r, at);
@@ -116,6 +124,7 @@ export async function queue(ctx: Ctx): Promise<Response> {
         own: r.uploaded_by === a.id,
         developer: { account: r.uploaded_by, name: names.get(r.uploaded_by) ?? "" },
         first_party: firstPartyId(r.plugin) && maktaba?.account === r.uploaded_by,
+        replaced: replaced.get(r.id) ?? [],
       };
     })
     // the asked ones wait for their developer; first submissions before updates; oldest first
@@ -168,6 +177,15 @@ export async function submission(ctx: Ctx, id: string): Promise<Response> {
     .bind(s!.uploaded_by)
     .first<{ display_name: string }>();
   await audit(ctx, a.id, "review.open", id);
+  // what it replaced (a reviewer's question to the developer stays in view), or what replaced it
+  const replacedRows = await ctx.env.DB_CATALOG.prepare(
+    "SELECT id, version, question, answer, asked_at, decided_at FROM submissions WHERE superseded_by = ? ORDER BY created",
+  )
+    .bind(id)
+    .all();
+  const by = s!.superseded_by
+    ? await ctx.env.DB_CATALOG.prepare("SELECT id, version, status FROM submissions WHERE id = ?").bind(s!.superseded_by).first()
+    : null;
   const flow = (report as { flow?: FlowSummary } | null)?.flow;
   return json({
     submission: s,
@@ -177,6 +195,8 @@ export async function submission(ctx: Ctx, id: string): Promise<Response> {
     // (a refused cycle's path is in C12's words, in the report's checks)
     flow_chart: flow ? flowSVG(flow.graph, { title: flow.id, highlight: s!.plugin }) : "",
     developer: dev?.display_name ?? "",
+    replaced: replacedRows.results,
+    superseded_by: by,
     // each capability in the store's words, so the reviewer reads what it allows, not its key
     capability_words: capabilityWords([...(report?.capabilities.required ?? []), ...(report?.capabilities.optional ?? []), ...(report?.diff?.new_capabilities ?? [])]),
     source: src ? { size: src.size, url: `/v1/admin/submissions/${id}/source` } : null,
@@ -288,6 +308,8 @@ export async function approve(ctx: Ctx, id: string): Promise<Response> {
     await audit(ctx, a.id, "review.approve", `${x.id}:${x.plugin}@${x.version}`, self ? "self_approved" : "ok");
     await decided(ctx.env, x, "approved");
   }
+  // an older version still waiting is no longer to be decided
+  for (const x of all) await supersede(ctx.env, x.plugin, a.id);
   const flow = await flowSummary(ctx.env, s);
   if (flow) await recordFlow(ctx.env, flow, s.flow_sha256);
   if (s.flow_submission)
@@ -356,9 +378,11 @@ export async function answer(ctx: Ctx, id: string): Promise<Response> {
   }
   if (s!.status !== "asked") refuse(409, "submission_state", { status: s!.status });
   const paused = now().getTime() - Date.parse(s!.asked_at);
-  await ctx.env.DB_CATALOG.prepare("UPDATE submissions SET status = 'in_review', answer = ?, paused_ms = paused_ms + ? WHERE id = ?")
+  const done = await ctx.env.DB_CATALOG.prepare("UPDATE submissions SET status = 'in_review', answer = ?, paused_ms = paused_ms + ? WHERE id = ? AND status = 'asked'")
     .bind(str(b.answer, "answer", 4000), paused, id)
     .run();
+  // superseded meanwhile (web/supersede.ts)
+  if (done.meta.changes !== 1) refuse(409, "submission_state", { status: "superseded" });
   await audit(ctx, a.id, "submission.answer", id);
   return json({ status: "in_review" });
 }

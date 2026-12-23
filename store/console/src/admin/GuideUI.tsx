@@ -3,7 +3,7 @@
 // box (each reason with its guidance and its evidence), and the Review guide page itself.
 import { type ReactNode, useEffect } from "react";
 import { splitLinks } from "../../../checks/links";
-import { CHECK_IDS, CHECKS, CODES, type CheckId, type Guidance, REASONS, type WhyItem, anchorFor, whyItems } from "./guide";
+import { CHECK_IDS, CHECKS, CODES, type CheckId, type Guidance, OUTCOMES, REASONS, type WhyItem, anchorFor, whyItems } from "./guide";
 import { Ltr, SectionHead, useAdmin } from "./kit";
 import type { Check, Detail } from "./Review";
 
@@ -265,6 +265,7 @@ export function GuidePage() {
       <nav className="guide-toc" aria-label={t("guide.contents")}>
         <a href="#guide-reasons">{t("guide.reasons")}</a>
         <a href="#guide-checks">{t("guide.checks")}</a>
+        <a href="#guide-outcomes">{t("guide.outcomes")}</a>
       </nav>
       <section aria-labelledby="guide-reasons">
         <h2 id="guide-reasons" tabIndex={-1}>
@@ -302,6 +303,19 @@ export function GuidePage() {
               ))
             )}
           </section>
+        ))}
+      </section>
+      <section aria-labelledby="guide-outcomes">
+        <h2 id="guide-outcomes" tabIndex={-1}>
+          {t("guide.outcomes")}
+        </h2>
+        {Object.entries(OUTCOMES).map(([key, g]) => (
+          <article key={key} id={anchorFor("outcome", key)} tabIndex={-1} className="guide-entry" aria-labelledby={`${anchorFor("outcome", key)}-h`}>
+            <h3 id={`${anchorFor("outcome", key)}-h`}>
+              {g.label[lang]} <Ltr>{key}</Ltr>
+            </h3>
+            <Guide3 g={g} />
+          </article>
         ))}
       </section>
     </div>

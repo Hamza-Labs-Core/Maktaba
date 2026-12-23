@@ -53,6 +53,29 @@
   margin-block-start: var(--spacing-1);
 }
 
+/* one row per plugin: the older versions still waiting, and the ones it replaced (web/supersede.ts) */
+.queue .what .q-versions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--spacing-3);
+  margin-block-start: var(--spacing-1);
+}
+
+.submission .sub-note {
+  margin-block: var(--spacing-3);
+  padding: var(--spacing-2) var(--spacing-3);
+  border-inline-start: 3px solid var(--color-semantic-muted);
+}
+
+.submission .replaced {
+  padding-inline-start: 0;
+  list-style: none;
+}
+
+.submission .replaced dl {
+  margin-block: var(--spacing-1) 0;
+}
+
 .queue .wait {
   white-space: nowrap;
 }

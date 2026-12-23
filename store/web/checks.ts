@@ -15,6 +15,7 @@ import { sha256hex, token } from "./crypto";
 import { type Env, iso, now } from "./env";
 import { type Prefix, firstPartyId, prefixCovers } from "./developers";
 import { sendMail } from "./mail";
+import { supersede } from "./supersede";
 import { countersign } from "./publish";
 import { PackageRefused, extract, inspect, type Inspected } from "./wasm";
 import { type C12, checkFlowAtVerification } from "./flowcheck";
@@ -729,6 +730,9 @@ async function refuseFlow(env: Env, group: string, why: string): Promise<void> {
  * decided: the submission is still `checking`, and its checks run again.
  */
 async function settle(env: Env, s: Sub, r: Report, reasons: string[]): Promise<Report> {
+  // a newer version passed its checks while these ran (web/supersede.ts): nothing to decide
+  const now_ = await env.DB_CATALOG.prepare("SELECT status FROM submissions WHERE id = ?").bind(s.id).first<{ status: string }>();
+  if (now_?.status === "superseded") return r;
   const blocked = r.checks.find((c) => c.result === "block");
   if (!blocked) {
     // the sweep ended these checks while they ran (expireChecks): it alone decides
@@ -744,7 +748,7 @@ async function settle(env: Env, s: Sub, r: Report, reasons: string[]): Promise<R
   const decided = env.DB_CATALOG.prepare(
     `UPDATE submissions SET status = ?, route = ?, route_reasons = ?, report_key = ?, flags = ?, checked_at = ?, decision = ?, reasons = ?, reproducible = ?,
        flow_state = 'checked'
-     WHERE id = ? AND (? <> 'approved' OR EXISTS (SELECT 1 FROM versions WHERE plugin = ? AND version = ? AND status = 'approved'))`,
+     WHERE id = ? AND status <> 'superseded' AND (? <> 'approved' OR EXISTS (SELECT 1 FROM versions WHERE plugin = ? AND version = ? AND status = 'approved'))`,
   ).bind(
     status,
     route,
@@ -764,8 +768,12 @@ async function settle(env: Env, s: Sub, r: Report, reasons: string[]): Promise<R
   else
     await env.DB_CATALOG.batch([
       decided,
-      env.DB_CATALOG.prepare("UPDATE versions SET status = ? WHERE plugin = ? AND version = ?").bind(blocked ? "rejected" : "in_review", s.plugin, s.version),
+      env.DB_CATALOG.prepare(
+        "UPDATE versions SET status = ? WHERE plugin = ? AND version = ? AND NOT EXISTS (SELECT 1 FROM submissions WHERE id = ? AND status = 'superseded')",
+      ).bind(blocked ? "rejected" : "in_review", s.plugin, s.version, s.id),
     ]);
+  // past its checks: an older version of the plugin that still waits is replaced by this one
+  if (!blocked) await supersede(env, s.plugin);
   const storeFault = STORE_FAULTS.includes(blocked?.code ?? "");
   if (storeFault) await freeVersion(env, s);
   if (route !== "human") {
