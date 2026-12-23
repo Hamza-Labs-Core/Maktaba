@@ -769,86 +769,104 @@ button.copy:not(.button):hover {
 }
 
 /* submitting: the steps, then one step's panel */
-.steps {
+/* the submit steps: one row of numbered steps (not the shell's .steps, a numbered how-to list);
+   in a narrow column, "Step 2 of 5 · Source archive" with a bar instead */
+.wizard {
   display: flex;
-  flex-wrap: wrap;
-  gap: var(--spacing-2) var(--spacing-1);
+  align-items: center;
   margin: 0 0 var(--spacing-6);
   padding: 0;
   list-style: none;
-  counter-reset: none;
 }
 
-.steps li {
+.wizard > li {
   display: flex;
+  flex: 1 1 auto;
   align-items: center;
   gap: var(--spacing-2);
+  min-inline-size: 0;
   margin: 0;
-  padding-inline-end: var(--spacing-3);
   color: var(--color-semantic-muted);
   font-size: var(--fs-small);
   font-weight: 600;
+  white-space: nowrap;
 }
 
-.steps li:not(:last-child)::after {
+.wizard > li:last-child {
+  flex: 0 0 auto;
+}
+
+/* the line to the next step fills the space between */
+.wizard > li:not(:last-child)::after {
   content: "";
-  inline-size: 1.5rem;
+  flex: 1 1 1rem;
+  min-inline-size: 1rem;
   block-size: 2px;
-  margin-inline-start: var(--spacing-2);
+  margin-inline: var(--spacing-1) var(--spacing-2);
+  border-radius: 1px;
   background: var(--site-line-control);
 }
 
-.steps .s-num {
+.wizard .s-num {
   display: grid;
+  flex: none;
   place-items: center;
   inline-size: 1.75rem;
   block-size: 1.75rem;
   border: 2px solid var(--site-line-control);
   border-radius: 50%;
   font-variant-numeric: tabular-nums;
+  line-height: 1;
 }
 
-.steps .s-done {
+.wizard .s-done,
+.wizard .s-now {
   color: var(--color-semantic-fg);
 }
 
-.steps .s-done .s-num {
+.wizard .s-done .s-num {
   border-color: var(--color-semantic-success);
   background: var(--color-semantic-success);
   color: var(--site-surface-section);
 }
 
-.steps .s-done::after {
-  background: var(--color-semantic-success) !important;
+.wizard .s-done::after {
+  background: var(--color-semantic-success);
 }
 
-.steps .s-now {
-  color: var(--color-semantic-fg);
-}
-
-.steps .s-now .s-num {
+.wizard .s-now .s-num {
   border-color: var(--site-accent-cta);
   background: var(--site-accent-cta);
   color: var(--site-accent-cta-fg);
 }
 
-.steps button.s-label {
-  min-block-size: 32px !important;
-  margin: 0 !important;
-  padding-inline: var(--spacing-1) !important;
-  font-size: inherit !important;
+.wizard .s-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-@media (max-width: 539.98px) {
-  .steps li:not(:last-child)::after {
+.wizard button.s-label {
+  min-block-size: 32px;
+  margin: 0;
+  padding-inline: var(--spacing-1);
+  font-size: inherit;
+}
+
+.wizard-compact {
+  display: none;
+  margin: 0 0 var(--spacing-5);
+}
+
+.wizard-compact p {
+  margin: 0 0 var(--spacing-2);
+}
+
+@container (max-width: 39.98rem) {
+  .wizard {
     display: none;
   }
-  .steps li:not(.s-now) .s-label {
-    position: absolute;
-    inline-size: 1px;
-    block-size: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
+  .wizard-compact {
+    display: block;
   }
 }
 
@@ -1379,3 +1397,14 @@ button.copy:not(.button):hover {
 .portal .guide-evidence { margin-top: .35rem; }
 .portal .guide-evidence > .note { margin: 0 0 .15rem; text-transform: none; }
 .portal .guide-evidence pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* a plugin id, prefix or domain: it wraps after a dot, never inside a name (kit.tsx Pid) */
+.portal code.pid-text,
+.portal .pid-text {
+  overflow-wrap: normal;
+  word-break: normal;
+}
+.pid-text > [aria-hidden] > span {
+  display: inline-block;
+  white-space: nowrap;
+}

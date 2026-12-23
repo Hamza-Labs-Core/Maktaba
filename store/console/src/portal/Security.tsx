@@ -5,7 +5,7 @@ import { type FormEvent, useState } from "react";
 import { api, createPasskey } from "../api";
 import { useShell } from "../App";
 import { useReauth } from "../pages/Auth";
-import { ConfirmButton, Copy, Empty, Go, LoadError, Loading, Outcome, Pill, SectionHead, When, useLoad } from "./kit";
+import { ConfirmButton, Copy, Empty, Go, LoadError, Loading, Outcome, Pill, SectionHead, When, useLoad, Pid } from "./kit";
 
 type Result = { ok: boolean; text: string };
 
@@ -331,7 +331,7 @@ export function Homes() {
                 <li key={p.id} className="card">
                   <div className="card-head">
                     <bdi dir="ltr">
-                      <code>{p.plugin_id}</code>
+                      <Pid id={p.plugin_id} />
                     </bdi>
                     <span className="tags">
                       <span className="badge">{s.t(`portal.homes.product_${p.product}`)}</span>

@@ -2,7 +2,7 @@
 // filtered by where it is and sorted; each opens its own page.
 import { useShell } from "../App";
 import { type SortDef, ListTools, SortHeader, applyList, byNewest, byText, useListQuery } from "../lists";
-import { type DevSubmission, Empty, Flash, Go, PHASES, Pill, SectionHead, When, listWords, phaseOf, useDev } from "./kit";
+import { type DevSubmission, Empty, Flash, Go, PHASES, Pill, SectionHead, When, listWords, phaseOf, useDev, Pid } from "./kit";
 
 export function Submissions() {
   const s = useShell();
@@ -86,7 +86,7 @@ export function Submissions() {
                     <td className="c-main">
                       <Go to={`/developers/submissions/${x.id}`} className="pid">
                         <bdi dir="ltr">
-                          <code>{x.plugin}</code> <span className="ver">{x.version}</span>
+                          <Pid id={x.plugin} /> <span className="ver">{x.version}</span>
                         </bdi>
                       </Go>
                       {x.status === "asked" && <span className="small next-label">{s.t("portal.overview.asked_answer")}</span>}

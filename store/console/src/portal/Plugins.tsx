@@ -5,7 +5,7 @@ import { api } from "../api";
 import { useShell } from "../App";
 import { type SortDef, ListTools, SortHeader, applyList, byNewest, byText, useListQuery } from "../lists";
 import { useReauth } from "../pages/Auth";
-import { ConfirmButton, type DevPlugin, Empty, Go, Outcome, Pill, SectionHead, When, listWords, nameOf, phaseOf, useDev } from "./kit";
+import { ConfirmButton, type DevPlugin, Empty, Go, Outcome, Pill, SectionHead, When, listWords, nameOf, phaseOf, useDev, Pid } from "./kit";
 
 const ORDER = ["listed", "draft", "delisted", "removed"];
 
@@ -95,7 +95,7 @@ export function Plugins() {
                       <td className="c-main">
                         <span className="pid" title={p.id}>
                           <bdi dir="ltr">
-                            <code>{p.id}</code>
+                            <Pid id={p.id} />
                           </bdi>
                         </span>
                         {name && <span className="muted small name">{name}</span>}

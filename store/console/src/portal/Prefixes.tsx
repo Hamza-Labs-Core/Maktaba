@@ -5,7 +5,7 @@ import { api } from "../api";
 import { useShell } from "../App";
 import { type SortDef, ListTools, SortHeader, applyList, byNewest, byText, useListQuery } from "../lists";
 import { useReauth } from "../pages/Auth";
-import { Copy, type DevPrefix, Empty, Outcome, Pill, SectionHead, When, listWords, useDev } from "./kit";
+import { Copy, type DevPrefix, Empty, Outcome, Pill, SectionHead, When, listWords, useDev, Pid } from "./kit";
 import { NotYet } from "./Keys";
 
 export const prefixState = (p: DevPrefix) => (p.lapsed_at ? "lapsed" : p.verified_at ? "verified" : "pending");
@@ -119,8 +119,8 @@ export function Prefixes() {
                         <tr key={p.prefix}>
                           <td className="c-main">
                             <span className="mono-row">
-                              <bdi dir="ltr" className="mono">
-                                {p.prefix}
+                              <bdi dir="ltr">
+                                <Pid id={p.prefix} />
                               </bdi>
                               <Copy value={p.prefix} label={p.prefix} />
                             </span>
@@ -131,7 +131,7 @@ export function Prefixes() {
                                   <div>
                                     <dt>{s.t("portal.prefixes.host")}</dt>
                                     <dd>
-                                      <code>{domainOf(p.prefix)}</code> <Copy value={domainOf(p.prefix)} label={domainOf(p.prefix)} />
+                                      <Pid id={domainOf(p.prefix)} /> <Copy value={domainOf(p.prefix)} label={domainOf(p.prefix)} />
                                     </dd>
                                   </div>
                                   <div>

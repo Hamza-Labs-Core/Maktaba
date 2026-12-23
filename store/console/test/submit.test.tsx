@@ -244,6 +244,28 @@ describe("the submit page", () => {
     expect(puts).toHaveLength(4);
   });
 
+  it("the steps: each once, numbered once, the current one marked; a step count with a bar for a narrow column", async () => {
+    serve({ "GET /v1/me": () => [200, ME], "GET /v1/developers/me": () => [200, DEV] });
+    render(<App path="/developers/submit" />);
+    await screen.findByRole("heading", { name: w("en", "portal.step.package") });
+    const steps = screen.getByRole("list", { name: w("en", "portal.submit.steps") });
+    expect(steps.className).toBe("wizard");
+    const items = [...steps.querySelectorAll(":scope > li")];
+    expect(items.map((li) => li.querySelector(".s-num")!.textContent)).toEqual(["1", "2", "3", "4", "5"]);
+    expect(items.map((li) => li.querySelector(".s-label")!.textContent)).toEqual(
+      ["package", "source", "notes", "review", "sending"].map((k) => w("en", `portal.step.${k}`)),
+    );
+    expect(items.map((li) => li.getAttribute("aria-current"))).toEqual(["step", null, null, null, null]);
+    const bar = screen.getByRole("progressbar", { name: w("en", "portal.submit.steps") });
+    expect(bar.getAttribute("aria-valuenow")).toBe("1");
+    expect(bar.getAttribute("aria-valuetext")).toBe(w("en", "portal.step.of").replace("{n}", "1").replace("{total}", "5"));
+    await pickPackage("en", SIGNED());
+    await next("en");
+    expect(steps.querySelector('[aria-current="step"] .s-label')!.textContent).toBe(w("en", "portal.step.source"));
+    expect(steps.querySelector(".s-done .s-num")!.textContent).toBe("✓");
+    expect(bar.getAttribute("aria-valuenow")).toBe("2");
+  });
+
   it("an unsigned package, one with no upper bound and a source that is no archive do not go on", async () => {
     serve({ "GET /v1/me": () => [200, ME], "GET /v1/developers/me": () => [200, DEV] });
     render(<App path="/developers/submit" />);

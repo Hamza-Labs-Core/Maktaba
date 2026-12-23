@@ -6,11 +6,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../src/App";
 import { WORDS } from "../src/i18n";
 import { applyList, byNewest, byText, parseQuery } from "../src/lists";
-import { phaseOf, setupOf } from "../src/portal/kit";
+import { Pid, phaseOf, setupOf } from "../src/portal/kit";
 import { parseKey } from "../src/portal/Keys";
 import { CHECK_GUIDANCE, REASON_GUIDANCE } from "../src/guidance";
 import { timelineOf } from "../src/portal/Submission";
 
+/** An element's text as a screen reader has it: without what is hidden from one. */
+const heard = (el: Element) => {
+  const c = el.cloneNode(true) as Element;
+  for (const x of c.querySelectorAll('[aria-hidden="true"]')) x.remove();
+  return c.textContent;
+};
 const w = (lang: "en" | "ar", k: string) => (WORDS[lang] as Record<string, string>)[k]!;
 const fill = (text: string, p: Record<string, string | number>) => text.replace(/\{(\w+)\}/g, (_, k: string) => String(p[k]));
 
@@ -223,7 +229,7 @@ describe("filters and sorts in the URL", () => {
     serve({ "GET /v1/me": () => [200, ME], "GET /v1/developers/me": () => [200, DEV] });
     render(<App path="/developers/submissions" />);
     await screen.findByRole("heading", { level: 1, name: w("en", "portal.nav.submissions") });
-    const rows = () => screen.getAllByRole("row").slice(1).map((r) => r.querySelector("td")!.textContent);
+    const rows = () => screen.getAllByRole("row").slice(1).map((r) => heard(r.querySelector("td")!));
     expect(rows()).toEqual(["tv.maktaba.youtube 0.3.192" + w("en", "portal.overview.asked_answer")]);
     expect((screen.getByLabelText(w("en", "list.status")) as HTMLSelectElement).value).toBe("asked");
     expect(screen.getByText(fill(w("en", "list.count"), { shown: 1, total: 4 }))).toBeTruthy();
@@ -253,7 +259,7 @@ describe("filters and sorts in the URL", () => {
     serve({ "GET /v1/me": () => [200, ME], "GET /v1/developers/me": () => [200, DEV] });
     render(<App path="/developers/plugins" />);
     await screen.findByRole("heading", { level: 1, name: w("en", "portal.nav.plugins") });
-    const ids = () => screen.getAllByRole("row").slice(1).map((r) => r.querySelector("code")!.textContent);
+    const ids = () => screen.getAllByRole("row").slice(1).map((r) => heard(r.querySelector("code")!));
     expect(ids()).toEqual(["tv.maktaba.youtube", "tv.maktaba.review", "tv.maktaba.classify"]);
     const plugin = screen.getByRole("columnheader", { name: new RegExp(w("en", "portal.col.plugin")) });
     expect(plugin.getAttribute("aria-sort")).toBe("descending");
@@ -373,6 +379,19 @@ describe("signing keys and prefixes", () => {
     await act(async () => fireEvent.click(accept));
     expect(await screen.findByText(fill(w("en", "portal.agreement.accepted_now"), { version: 1 }))).toBeTruthy();
     await waitFor(() => expect(screen.getAllByText(w("en", "portal.agreement.accepted")).length).toBeGreaterThan(0));
+  });
+});
+
+describe("a plugin id in a narrow box", () => {
+  it("breaks only after a dot, and is read as one id", () => {
+    render(
+      <a href="/x">
+        <Pid id="tv.maktaba.livetv-slots" />
+      </a>,
+    );
+    const boxes = [...document.querySelectorAll('.pid-text [aria-hidden="true"] > span')].map((x) => x.textContent);
+    expect(boxes).toEqual(["tv.", "maktaba.", "livetv-slots"]);
+    expect(screen.getByRole("link", { name: "tv.maktaba.livetv-slots" })).toBeTruthy();
   });
 });
 

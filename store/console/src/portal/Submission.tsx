@@ -7,7 +7,7 @@ import { useShell } from "../App";
 import { hasWord } from "../i18n";
 import { checkGuidance, reasonGuidance, type Guidance } from "../guidance";
 import { useReauth } from "../pages/Auth";
-import { Flash, Go, LoadError, Loading, Ltr, Outcome, Pill, When, phaseOf, useDev, useLoad } from "./kit";
+import { Flash, Go, LoadError, Loading, Ltr, Outcome, Pill, When, phaseOf, useDev, useLoad, Pid } from "./kit";
 
 interface Check {
   id: string;
@@ -154,7 +154,7 @@ export function Submission({ id }: { id: string }) {
       <header className="sub-head">
         <h1 tabIndex={-1} id="portal-h1">
           <bdi dir="ltr">
-            <code>{d.plugin}</code> <span className="ver">{d.version}</span>
+            <Pid id={d.plugin} /> <span className="ver">{d.version}</span>
           </bdi>
         </h1>
         <p className="tags">

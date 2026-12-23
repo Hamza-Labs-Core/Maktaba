@@ -8,7 +8,7 @@ import { ApiError, api } from "../api";
 import { useShell } from "../App";
 import { PACKAGE_MAX, type PackageHead, SOURCE_MAX, isSourceArchive, putFile, readHead, sha256 } from "../package";
 import { useReauth } from "../pages/Auth";
-import { Go, Ltr, SectionHead, setupOf, useDev } from "./kit";
+import { Go, Ltr, Pid, SectionHead, setupOf, useDev } from "./kit";
 
 type Part = "package" | "source";
 interface Started {
@@ -335,7 +335,23 @@ export function Submit() {
         </div>
       )}
 
-      <ol className="steps" aria-label={s.t("portal.submit.steps")}>
+      <div className="wizard-compact">
+        <p>
+          <strong>{s.t("portal.step.of", { n: at + 1, total: STEPS.length + 1 })}</strong> · {s.t(`portal.step.${step}`)}
+        </p>
+        <div
+          className="meter"
+          role="progressbar"
+          aria-label={s.t("portal.submit.steps")}
+          aria-valuemin={1}
+          aria-valuemax={STEPS.length + 1}
+          aria-valuenow={at + 1}
+          aria-valuetext={s.t("portal.step.of", { n: at + 1, total: STEPS.length + 1 })}
+        >
+          <span style={{ inlineSize: `${((at + 1) / (STEPS.length + 1)) * 100}%` }} />
+        </div>
+      </div>
+      <ol className="wizard" aria-label={s.t("portal.submit.steps")}>
         {[...STEPS, "sending" as const].map((x, n) => {
           const state = n < at ? "done" : n === at ? "now" : "later";
           const canJump = state === "done" && step !== "sending" && x !== "sending";
@@ -366,9 +382,9 @@ export function Submit() {
             {s.t("portal.step.sending")}
           </h2>
           <p>
-            <Ltr>
-              {id} {version}
-            </Ltr>
+            <bdi dir="ltr">
+              <Pid id={id} /> <code>{version}</code>
+            </bdi>
           </p>
           {bar("package", s.t("dev.submit.sending.package"))}
           {bar("source", s.t("dev.submit.sending.source"))}
@@ -415,7 +431,9 @@ export function Submit() {
                   <div>
                     <dt>{s.t("dev.submit.id")}</dt>
                     <dd>
-                      <Ltr>{head.id}</Ltr>
+                      <bdi dir="ltr">
+                        <Pid id={head.id} />
+                      </bdi>
                     </dd>
                   </div>
                   <div>
@@ -555,9 +573,9 @@ export function Submit() {
                 <div>
                   <dt>{s.t("portal.col.version")}</dt>
                   <dd>
-                    <Ltr>
-                      {id} {version}
-                    </Ltr>
+                    <bdi dir="ltr">
+                      <Pid id={id} /> <code>{version}</code>
+                    </bdi>
                   </dd>
                   <dd className="edit">
                     <button type="button" className="quiet" onClick={() => goStep("package")}>

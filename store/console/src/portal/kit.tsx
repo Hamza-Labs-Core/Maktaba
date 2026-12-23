@@ -188,6 +188,22 @@ export function Ltr({ children, code = true }: { children: ReactNode; code?: boo
   return <bdi dir="ltr">{code ? <code>{children}</code> : children}</bdi>;
 }
 
+/** A plugin id, prefix or domain that wraps only after a dot, never inside a name. */
+export function Pid({ id }: { id: string }) {
+  const parts = id.split(".");
+  return (
+    <code className="pid-text">
+      <span className="visually-hidden">{id}</span>
+      <span aria-hidden="true">
+        {parts.map((x, n) => (
+          // each name a box of its own: a line may break between boxes, never inside one
+          <span key={n}>{n < parts.length - 1 ? `${x}.` : x}</span>
+        ))}
+      </span>
+    </code>
+  );
+}
+
 export const dateText = (lang: string, iso: string, time = false) => {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;

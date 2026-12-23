@@ -166,6 +166,7 @@ export const PORTAL_WORDS = {
     "portal.tl.now": "Now",
 
     "portal.submit.steps": "Steps",
+    "portal.step.of": "Step {n} of {total}",
     "portal.step.package": "Package",
     "portal.step.source": "Source archive",
     "portal.step.notes": "Release notes",
@@ -461,6 +462,7 @@ export const PORTAL_WORDS = {
     "portal.tl.now": "الآن",
 
     "portal.submit.steps": "الخطوات",
+    "portal.step.of": "الخطوة {n} من {total}",
     "portal.step.package": "الحزمة",
     "portal.step.source": "أرشيف المصدر",
     "portal.step.notes": "ملاحظات الإصدار",

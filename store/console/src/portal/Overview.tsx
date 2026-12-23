@@ -2,7 +2,7 @@
 // waits for them, their recent submissions and their plugins with the version homes install.
 import { useShell } from "../App";
 import { byNewest } from "../lists";
-import { Empty, Go, Ltr, Pill, SectionHead, When, nameOf, phaseOf, setupOf, useDev } from "./kit";
+import { Empty, Go, Ltr, Pill, SectionHead, When, nameOf, phaseOf, setupOf, useDev, Pid } from "./kit";
 
 const STEP_PATH = {
   agreement: "/developers/agreement",
@@ -135,7 +135,7 @@ export function Overview() {
                 <li key={x.id}>
                   <Go to={`/developers/submissions/${x.id}`} className="pid">
                     <bdi dir="ltr">
-                      <code>{x.plugin}</code> <span className="ver">{x.version}</span>
+                      <Pid id={x.plugin} /> <span className="ver">{x.version}</span>
                     </bdi>
                   </Go>
                   <span className="row-meta">
@@ -166,7 +166,7 @@ export function Overview() {
                   <li key={p.id}>
                     <span className="pid">
                       <bdi dir="ltr">
-                        <code>{p.id}</code>
+                        <Pid id={p.id} />
                       </bdi>
                       {nameOf(p, s.lang) && <span className="muted small name">{nameOf(p, s.lang)}</span>}
                     </span>
