@@ -1,11 +1,11 @@
 ---
 schema: 1
-tag: v0.3.193
-up_to_commit: b0d9c1603
-built_from: v0.3.192
+tag: v0.3.194
+up_to_commit: 98745e619
+built_from: v0.3.193
 ---
 
-# Trail snapshot: v0.3.193
+# Trail snapshot: v0.3.194
 
 ## Keep doing
 
@@ -343,6 +343,8 @@ built_from: v0.3.192
 | #1961 | 2026-12-22 | feat(release): each release submits Maktaba's plugins to the store (story 54.45) |
 | #1963 | 2026-12-22 | feat(store): a developer can submit the first plugin, end to end |
 | #1966 | 2026-12-23 | feat(store): admin console — Approve on the queue row, bulk approve, section nav |
+| #1968 | 2026-12-23 | feat(store): review queue names each developer; filters and sorts on the admin pages |
+| #1969 | 2026-12-23 | feat(store): a developer portal: a section nav, an overview, lists to filter and sort, checks in plain words |
 
 ## Index
 
