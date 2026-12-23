@@ -6,8 +6,8 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Admin, SECTIONS } from "../src/admin/Admin";
 import { queryValue } from "../src/admin/kit";
-import { filterQueue, QUEUE_DEFAULTS } from "../src/admin/Review";
-import { CODES, REASONS } from "../src/admin/guide";
+import { compareVersions, filterQueue, groupQueue, QUEUE_DEFAULTS } from "../src/admin/Review";
+import { CODES, OUTCOMES, REASONS } from "../src/admin/guide";
 import { ADMIN_WORDS } from "../src/admin/words";
 
 const W = ADMIN_WORDS.en;
@@ -695,8 +695,52 @@ describe("the review guide: plain words for every reason and warning", () => {
     await screen.findByRole("heading", { name: ADMIN_WORDS.ar["guide.title"] });
     expect(screen.getByRole("link", { name: ADMIN_WORDS.ar["nav.guide"] }).getAttribute("aria-current")).toBe("page");
     const entries = document.querySelectorAll(".guide-entry");
-    expect(entries.length).toBe(Object.keys(REASONS).length + Object.keys(CODES).length);
+    expect(entries.length).toBe(Object.keys(REASONS).length + Object.keys(CODES).length + Object.keys(OUTCOMES).length);
     for (const [code, g] of Object.entries(CODES)) expect(document.getElementById(`code-${code}`)?.textContent, code).toContain(g.check.ar);
     for (const [r, g] of Object.entries(REASONS)) expect(document.getElementById(`reason-${r}`)?.textContent, r).toContain(g.meaning.ar);
+  });
+});
+
+describe("one row per plugin (a newer version replaces an older one that waits)", () => {
+  const row = (id: string, plugin: string, version: string, extra: object = {}) => ({ ...ITEMS[0]!, id, plugin, version, ...extra });
+
+  it("orders versions by semver, not as text", () => {
+    expect(compareVersions("0.3.9", "0.3.10")).toBeLessThan(0);
+    expect(compareVersions("1.0.0-rc.1", "1.0.0")).toBeLessThan(0);
+    expect(compareVersions("1.0.0-rc.2", "1.0.0-rc.10")).toBeLessThan(0);
+    expect(compareVersions("0.3.193", "0.3.193")).toBe(0);
+  });
+
+  it("keeps the newest waiting version of each plugin, the older ones under it", () => {
+    const g = groupQueue([row("a1", "p.a", "0.3.192"), row("b1", "p.b", "1.0.0"), row("a2", "p.a", "0.3.193"), row("a0", "p.a", "0.3.10")]);
+    expect(g.map((i) => [i.id, (i.older ?? []).map((o) => o.id)])).toEqual([
+      ["b1", []],
+      ["a2", ["a1", "a0"]],
+    ]);
+  });
+
+  it("shows one row with its older version as secondary text, and what the row replaced", async () => {
+    const items = [
+      row("old", "tv.maktaba.review", "0.3.192"),
+      row("new", "tv.maktaba.review", "0.3.193", { replaced: ["0.3.191"] }),
+      row("x", "dev.example.x", "1.0.0"),
+    ];
+    vi.stubGlobal("fetch", server(base(["store_admin"], items)));
+    render(<Admin initialLang="en" path="/admin" />);
+    await screen.findByText("dev.example.x");
+    const rows = screen.getAllByRole("row").slice(1);
+    expect(rows).toHaveLength(2);
+    const r = rows.find((x) => within(x).queryByText("tv.maktaba.review"))!;
+    expect(within(r).getByText("0.3.193")).toBeTruthy();
+    expect(r.textContent).toContain(W["review.older_one"]);
+    expect(within(r).getByRole("link", { name: "0.3.192" }).getAttribute("href")).toBe("/admin/submissions/old");
+    expect(r.textContent).toContain(`${W["review.replaced"]} 0.3.191`);
+    // the select-all approves the rows shown only
+    expect(screen.getAllByRole("checkbox", { name: /^Select (tv|dev)\./ })).toHaveLength(2);
+  });
+
+  it("the guide explains a replaced version, in both languages", () => {
+    expect(OUTCOMES.superseded!.label.en).toBe("Replaced by a newer version");
+    expect(OUTCOMES.superseded!.meaning.ar).toMatch(/أحدث/);
   });
 });

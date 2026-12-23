@@ -1,5 +1,5 @@
-// The review guide (story 54.16 §3): every check, every code a check can give and every reason
-// a version waits for a person, in plain words, in English and Arabic. For each: a short label,
+// The review guide (story 54.16 §3): every check, every code a check can give, every reason
+// a version waits for a person and what the store decides on its own (a version replaced), in plain words, in English and Arabic. For each: a short label,
 // what it means, what the reviewer looks at, and the usual outcome. Each code also says, for the
 // developer, what they can do about it and what the check's detail shows; and each reason a
 // reviewer can reject for has the same. The queue's pills, the submission's "What to check" box,
@@ -977,6 +977,26 @@ export const REJECTIONS: Record<string, { label: Lang2; meaning: Lang2; todo: La
   },
 };
 
+// ---- decided without a person -----------------------------------------------------------
+
+/** What the store decides on its own about a version that waited (web/supersede.ts). */
+export const OUTCOMES: Record<string, Guidance> = {
+  superseded: {
+    label: l("Replaced by a newer version", "استُبدل بإصدار أحدث"),
+    meaning: l(
+      "A newer version of the same plugin passed its checks while this one waited, so this one is no longer decided: the queue shows the newer one only, and nobody is emailed.",
+      "اجتاز إصدار أحدث من الإضافة نفسها فحوصه بينما كان هذا ينتظر، فلم يعد هذا ينتظر قرارًا: تعرض القائمة الأحدث وحده، ولا تُرسل رسالة إلى أحد.",
+    ),
+    check: l(
+      "Review the newer version instead. Its page lists the versions it replaced, with any question you had asked and its answer. A broken newer upload replaces nothing, an approved or published version is never replaced, and a flow's members are replaced only together.",
+      "راجع الإصدار الأحدث بدلًا منه. تذكر صفحته الإصدارات التي استبدلها، مع أي سؤال طرحته وجوابه. والرفع الأحدث المعطوب لا يستبدل شيئًا، ولا يُستبدل إصدار مقبول أو منشور، ولا تُستبدل أعضاء التدفق إلا معًا.",
+    ),
+    outcome: l("Nothing to decide: the newer version is decided in its place.", "لا شيء يُقرَّر: يُقرَّر الإصدار الأحدث مكانه."),
+  },
+};
+
+export const outcomeGuide = (key: string): Guidance | undefined => (Object.hasOwn(OUTCOMES, key) ? OUTCOMES[key] : undefined);
+
 // ---- lookups ---------------------------------------------------------------------------
 
 export const codeGuide = (code: string | undefined): CodeGuide | undefined =>
@@ -987,7 +1007,7 @@ export const rejectionGuide = (reason: string) => (Object.hasOwn(REJECTIONS, rea
 export const reasonGuide = (reason: string): Guidance | undefined => (Object.hasOwn(REASONS, reason) ? REASONS[reason] : undefined);
 
 /** A guide anchor's id: the page's #code-… or #reason-… */
-export const anchorFor = (kind: "code" | "reason", key: string) => `${kind}-${key.replace(/[^a-z0-9_-]/gi, "_")}`;
+export const anchorFor = (kind: "code" | "reason" | "outcome", key: string) => `${kind}-${key.replace(/[^a-z0-9_-]/gi, "_")}`;
 
 /** One thing a version waits on, for the queue's pills and the "What to check" box. */
 export interface WhyItem {

@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { FLOW_CODES } from "../../tools/plugin-sdk/js/src/flow";
 import { hasLink, splitLinks } from "../checks/links";
-import { CHECK_IDS, CHECKS, CODES, REASONS, REJECTIONS, codeGuide, rejectionGuide, whyItems } from "../console/src/admin/guide";
+import { CHECK_IDS, CHECKS, CODES, OUTCOMES, REASONS, REJECTIONS, codeGuide, rejectionGuide, whyItems } from "../console/src/admin/guide";
 import { checkGuidance, reasonGuidance } from "../console/src/guidance";
 
 const root = join(__dirname, "..", "..");
@@ -114,6 +114,19 @@ describe("the review guide", () => {
       }
     // a version a check stopped carries the check's code as its reason
     expect(reasonGuidance("maktaba_upper_bound", "en")?.label).toBe(CODES.maktaba_upper_bound!.label.en);
+  });
+
+  it("has every decision the store makes on its own, in both languages", () => {
+    // a decision written without a reviewer: web/supersede.ts's
+    const decisions = all(read("store/web/supersede.ts"), /decision = '([a-z_]+)'/g);
+    expect(decisions, "the scan finds supersede's decision").toContain("superseded");
+    expect(decisions.filter((d) => !Object.hasOwn(OUTCOMES, d)), "decisions with no entry").toEqual([]);
+    // and the statuses a submission can have: each new one past the reviewer's is one of these
+    const sql = readdirSync(join(root, "store/migrations/catalog")).sort().map((f) => read(join("store/migrations/catalog", f))).join("\n");
+    const statuses = all([...sql.matchAll(/status IN \(([^)]+)\)\),/g)].at(-1)![1]!, /'([a-z_]+)'/g);
+    const known = ["uploading", "checking", "in_review", "asked", "approved", "rejected", "withdrawn"];
+    expect(statuses.filter((x) => !known.includes(x) && !Object.hasOwn(OUTCOMES, x)), "statuses with no guide entry").toEqual([]);
+    for (const [k, g] of Object.entries(OUTCOMES)) complete(k, g);
   });
 
   it("looks codes and reasons up as data: a name from Object.prototype has no entry", () => {

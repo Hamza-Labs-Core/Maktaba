@@ -45,6 +45,8 @@ export interface DevSubmission {
   checked_at?: string | null;
   asked_at?: string | null;
   decided_at?: string | null;
+  /** for a replaced version: the version that replaced it */
+  superseded_by_version?: string | null;
 }
 
 export interface DevData {
@@ -116,7 +118,7 @@ export function phaseOf(s: Pick<DevSubmission, "plugin" | "version" | "status">,
   return p && p.status === "listed" && p.live_version === s.version ? "published" : "approved";
 }
 
-export const PHASES = ["uploading", "checking", "in_review", "asked", "approved", "published", "rejected", "withdrawn"] as const;
+export const PHASES = ["uploading", "checking", "in_review", "asked", "approved", "published", "rejected", "withdrawn", "superseded"] as const;
 
 const TONES: Record<string, Tone> = {
   uploading: "wait",
@@ -127,6 +129,7 @@ const TONES: Record<string, Tone> = {
   published: "ok",
   rejected: "bad",
   withdrawn: "quiet",
+  superseded: "quiet",
   listed: "ok",
   draft: "wait",
   delisted: "quiet",
@@ -148,6 +151,12 @@ export function Pill({ status, label, tone }: { status: string; label?: string; 
       {label ?? t(`pill.${status}`)}
     </span>
   );
+}
+
+/** A submission's status pill: a replaced one names the version that replaced it. */
+export function SubPill({ phase, by }: { phase: string; by?: string | null }) {
+  const { t } = useShell();
+  return <Pill status={phase} label={phase === "superseded" && by ? t("pill.superseded_by", { version: by }) : undefined} />;
 }
 
 // ---- states -----------------------------------------------------------------------------

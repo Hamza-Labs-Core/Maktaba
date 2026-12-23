@@ -7,7 +7,7 @@ import { useShell } from "../App";
 import { hasWord } from "../i18n";
 import { checkGuidance, reasonGuidance, type Guidance } from "../guidance";
 import { useReauth } from "../pages/Auth";
-import { Flash, Go, LoadError, Loading, Ltr, Outcome, Pill, When, phaseOf, useDev, useLoad, Pid } from "./kit";
+import { Flash, Go, LoadError, Loading, Ltr, Outcome, SubPill, When, phaseOf, useDev, useLoad, Pid } from "./kit";
 
 interface Check {
   id: string;
@@ -32,6 +32,10 @@ export interface SubmissionData {
   checked_at?: string | null;
   asked_at?: string | null;
   decided_at?: string | null;
+  /** for a replaced version: the one that replaced it (web/supersede.ts) */
+  superseded_by?: { id: string; version: string } | null;
+  /** the versions this one replaced, with any question the reviewer had asked of them */
+  replaced?: { id: string; version: string; question: string; answer: string }[];
   report: { checks: Check[]; runner?: { c10: { toolchain?: string } } } | null;
 }
 
@@ -55,7 +59,7 @@ const parse = (s: string | undefined): string[] => {
   }
 };
 
-type Step = { key: string; at?: string | null; state: "done" | "now" | "later" | "bad" };
+type Step = { key: string; at?: string | null; state: "done" | "now" | "later" | "bad"; params?: Record<string, string> };
 
 /** The submission's way through the store, as far as it went, and what comes next. */
 export function timelineOf(d: SubmissionData, phase: string): Step[] {
@@ -67,14 +71,17 @@ export function timelineOf(d: SubmissionData, phase: string): Step[] {
     at: d.checked_at ?? d.checking_at,
     state: st === "uploading" ? "later" : st === "checking" ? "now" : d.decision === "blocked" ? "bad" : "done",
   });
+  if (d.replaced?.length) steps.push({ key: "replaced", state: "done", params: { versions: d.replaced.map((r) => r.version).join(", ") } });
   if (d.asked_at || d.question) {
     steps.push({ key: "asked", at: d.asked_at, state: st === "asked" ? "now" : "done" });
     if (st !== "asked") steps.push({ key: "answered", state: "done" });
   }
   if (d.decision !== "blocked")
-    steps.push({ key: "review", state: after("in_review") ? "now" : after("approved", "rejected") ? "done" : "later", at: undefined });
+    steps.push({ key: "review", state: after("in_review") ? "now" : after("approved", "rejected", "superseded") ? "done" : "later", at: undefined });
   if (st === "rejected") steps.push({ key: d.decision === "blocked" ? "stopped" : "rejected", at: d.decided_at, state: "bad" });
   else if (st === "withdrawn") steps.push({ key: "withdrawn", at: d.decided_at, state: "bad" });
+  else if (st === "superseded")
+    steps.push({ key: d.superseded_by ? "superseded_by" : "superseded", at: d.decided_at, state: "done", params: { version: d.superseded_by?.version ?? "" } });
   else {
     steps.push({ key: "approved", at: d.decided_at, state: st === "approved" ? "done" : "later" });
     steps.push({ key: "published", state: phase === "published" ? "done" : st === "approved" ? "now" : "later" });
@@ -158,7 +165,7 @@ export function Submission({ id }: { id: string }) {
           </bdi>
         </h1>
         <p className="tags">
-          <Pill status={phase} />
+          <SubPill phase={phase} by={d.superseded_by?.version} />
           {count("block") > 0 && <span className="badge r-block">{s.t("portal.sub.n_blocked", { n: count("block") })}</span>}
         </p>
         {hasWord(`dev.sub.${d.status}`) && <p className="muted lead">{s.t(`dev.sub.${d.status}`)}</p>}
@@ -199,6 +206,38 @@ export function Submission({ id }: { id: string }) {
                 </>
               )}
               <p className="muted small">{s.t("portal.sub.rejected_next")}</p>
+            </section>
+          )}
+
+          {d.status === "superseded" && d.superseded_by && (
+            <p className="muted">
+              {s.t("portal.sub.superseded")}{" "}
+              <Go to={`/developers/submissions/${d.superseded_by.id}`}>
+                <bdi dir="ltr">{d.superseded_by.version}</bdi>
+              </Go>
+            </p>
+          )}
+
+          {d.replaced?.some((r) => r.question) && (
+            <section aria-labelledby="h-replaced-qa">
+              <h2 id="h-replaced-qa">{s.t("portal.sub.replaced_question")}</h2>
+              {d.replaced
+                .filter((r) => r.question)
+                .map((r) => (
+                  <div key={r.id}>
+                    <p className="small muted">
+                      <bdi dir="ltr">{r.version}</bdi>
+                    </p>
+                    <p dir="auto" className="said">
+                      {r.question}
+                    </p>
+                    {r.answer && (
+                      <p dir="auto" className="said mine">
+                        {r.answer}
+                      </p>
+                    )}
+                  </div>
+                ))}
             </section>
           )}
 
@@ -322,7 +361,7 @@ export function Submission({ id }: { id: string }) {
               <li key={x.key} className={`t-${x.state}`} aria-current={x.state === "now" ? "step" : undefined}>
                 <span className="t-mark" aria-hidden="true" />
                 <div>
-                  <p className="strong">{s.t(`portal.tl.${x.key}`)}</p>
+                  <p className="strong">{s.t(`portal.tl.${x.key}`, x.params)}</p>
                   {x.at ? (
                     <p className="muted small">
                       <When iso={x.at} time />

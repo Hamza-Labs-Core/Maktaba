@@ -553,6 +553,8 @@ describe("the Maktaba publisher", () => {
   });
 
   it("rejects approval with 409 without deleting shared content-addressed R2 objects when tv.maktaba moves mid-countersign (#1458)", async () => {
+    // its own id: a newer version of a shared one, from another test, would replace this one (web/supersede.ts)
+    const PID = `tv.maktaba.thumbs${Date.now() % 1e7}`;
     const owner = await publisher();
     const replacement = await developer();
     const admin = await storeAdmin();
@@ -561,7 +563,7 @@ describe("the Maktaba publisher", () => {
     const reviewerCookie = (await addPasskey(reviewer.cookie)).cookie;
 
     const midVer = `0.5.${(Date.now() % 1e6) + 1}`;
-    const midSid = await submit(owner, ID, midVer, await signed(owner, files(ID, midVer), ID, midVer));
+    const midSid = await submit(owner, PID, midVer, await signed(owner, files(PID, midVer), PID, midVer));
     await runChecks(E, midSid);
 
     let movedMidFlight = false;
@@ -620,7 +622,7 @@ describe("the Maktaba publisher", () => {
       expect(refusal).toMatchObject({ status: 409, code: "maktaba_publisher_changed" });
 
       const ver = await E.DB_CATALOG.prepare("SELECT status, store_sig FROM versions WHERE plugin = ? AND version = ?")
-        .bind(ID, midVer)
+        .bind(PID, midVer)
         .first<{ status: string; store_sig: string | null }>();
       expect(ver?.status).not.toBe("approved");
       expect(ver?.store_sig ?? "").toBe("");
@@ -637,9 +639,9 @@ describe("the Maktaba publisher", () => {
       const auditRow = await E.DB_ACCOUNTS.prepare(
         "SELECT action, target, result FROM audit WHERE action = 'review.approve' AND target = ? ORDER BY id DESC LIMIT 1",
       )
-        .bind(`${midSid}:${ID}@${midVer}`)
+        .bind(`${midSid}:${PID}@${midVer}`)
         .first<{ action: string; target: string; result: string }>();
-      expect(auditRow).toEqual({ action: "review.approve", target: `${midSid}:${ID}@${midVer}`, result: "publisher_changed" });
+      expect(auditRow).toEqual({ action: "review.approve", target: `${midSid}:${PID}@${midVer}`, result: "publisher_changed" });
     } finally {
       const back = await call("POST", "/v1/admin/maktaba-publisher/move", { cookie: admin, body: { account: owner.id } });
       expect(back.status).toBe(200);
@@ -814,9 +816,11 @@ describe("a Maktaba plugin's submission", () => {
   });
 
   it("is marked Maktaba's own in the queue, with its developer named; a community id is not", async () => {
+    // its own id: a newer version of a shared one, from another test, would replace this one (web/supersede.ts)
+    const PID = `tv.maktaba.thumbs${Date.now() % 1e7}`;
     const dev = await publisher();
     const version = `0.6.${(Date.now() % 1e6) + 1}`;
-    const sid = await submit(dev, ID, version, await signed(dev, files(ID, version), ID, version));
+    const sid = await submit(dev, PID, version, await signed(dev, files(PID, version), PID, version));
     await runChecks(E, sid);
     const rv = await account();
     await grant(rv.id, "store_reviewer");

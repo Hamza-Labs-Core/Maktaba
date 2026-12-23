@@ -524,3 +524,35 @@ describe("sign in", () => {
     expect(screen.getByText(fill(w("en", "auth.check_note"), { email: "new@example.com" }))).toBeTruthy();
   });
 });
+
+describe("a version replaced by a newer one (web/supersede.ts)", () => {
+  it("the list shows a neutral 'Replaced by 0.3.193' pill, in English and Arabic", async () => {
+    const data = {
+      ...DEV,
+      submissions: [
+        sub("s_9", "tv.maktaba.review", "0.3.193", "in_review", "2026-12-21T00:00:00Z"),
+        sub("s_8", "tv.maktaba.review", "0.3.192", "superseded", "2026-12-20T00:00:00Z", { superseded_by_version: "0.3.193", decided_at: "2026-12-21T00:00:00Z" }),
+      ],
+    };
+    for (const lang of ["en", "ar"] as const) {
+      localStorage.setItem("mks:lang", lang);
+      history.replaceState(null, "", "/developers/submissions");
+      serve({ "GET /v1/me": () => [200, ME], "GET /v1/developers/me": () => [200, data] });
+      render(<App path="/developers/submissions" />);
+      await screen.findByRole("heading", { level: 1, name: w(lang, "portal.nav.submissions") });
+      const pill = await screen.findByText(fill(w(lang, "pill.superseded_by"), { version: "0.3.193" }));
+      expect(pill.closest(".pill")!.className).toContain("tone-quiet");
+      cleanup();
+      localStorage.removeItem("mks:lang");
+    }
+  });
+
+  it("the timeline says what it replaced, or what replaced it", () => {
+    const base = { id: "s", plugin: "p", version: "1", decision: "", reasons: "[]", notes: "", question: "", report: null, created: "2026-12-01T00:00:00Z" };
+    const newer = timelineOf({ ...base, status: "in_review", replaced: [{ id: "o", version: "0.3.192", question: "", answer: "" }] }, "in_review");
+    expect(newer.find((x) => x.key === "replaced")).toEqual({ key: "replaced", state: "done", params: { versions: "0.3.192" } });
+    const old = timelineOf({ ...base, status: "superseded", decision: "superseded", superseded_by: { id: "n", version: "0.3.193" } }, "superseded");
+    expect(old.at(-1)).toMatchObject({ key: "superseded_by", state: "done", params: { version: "0.3.193" } });
+    expect(old.map((x) => x.key)).not.toContain("approved");
+  });
+});

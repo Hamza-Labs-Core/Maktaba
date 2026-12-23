@@ -215,6 +215,17 @@ describe("a release's submission", () => {
     expect(await stateOf(dev, sid)).toMatchObject({ status: "in_review", review_reasons: ["first_version"] });
   });
 
+  it("the next release's version replaces the one still waiting: one in the queue, no mail (54.16 §3)", async () => {
+    const dev = await publisher();
+    const id = freshId();
+    const old = await release(dev, id, "0.3.192", await pkgOf(dev, id, "0.3.192"));
+    const newer = await release(dev, id, "0.3.193", await pkgOf(dev, id, "0.3.193"));
+    expect(await stateOf(dev, old)).toMatchObject({ status: "superseded" });
+    expect(await stateOf(dev, newer)).toMatchObject({ status: "in_review" });
+    const r = await E.DB_CATALOG.prepare("SELECT superseded_by FROM submissions WHERE id = ?").bind(old).first<string>("superseded_by");
+    expect(r).toBe(newer);
+  });
+
   it("approves a plain update automatically, not sampled, and lists it", async () => {
     const dev = await publisher();
     const id = freshId();
