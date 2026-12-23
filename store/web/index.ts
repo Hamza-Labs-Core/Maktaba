@@ -14,12 +14,14 @@ import { buyPage, purchaseIntent } from "./buy";
 import { listPurchases, movePurchaseRoute } from "./purchases";
 import { paymentsWebhook } from "./payments";
 import { paidDownloadURL, paidPackage } from "./paid";
-import { Refusal, json, problem, refuse } from "./http";
+import { Refusal, consoleCSP, json, problem, refuse } from "./http";
 import { type Mail, deliver } from "./mail";
 import { resignPage } from "./publish";
-import { runChecks, runnerRoute } from "./checks";
+import { expireChecks, requeueStalled, runChecks, runnerRoute } from "./checks";
+import { supersedeWaiting } from "./supersede";
 import * as review from "./review";
 import * as ratings from "./ratings";
+import * as releases from "./releases";
 import { listPage, pluginPage } from "./listing";
 
 export { AccountGuard } from "../objects/account-guard";
@@ -80,6 +82,9 @@ const ROUTES: [string, RegExp, Handler][] = [
   ["DELETE", /^\/v1\/admin\/revocations\/(\d+)$/, admin.liftRevocation],
   ["POST", /^\/v1\/admin\/resign$/, admin.resignAll],
   ["GET", /^\/v1\/admin\/audit$/, admin.auditLog],
+  ["GET", /^\/v1\/admin\/accounts$/, admin.listAccounts],
+  ["GET", /^\/v1\/admin\/revocations$/, admin.listRevocations],
+  ["GET", /^\/v1\/admin\/maktaba-publisher$/, admin.maktabaPublisher],
   ["GET", /^\/v1\/admin\/queue$/, review.queue],
   ["GET", /^\/v1\/admin\/submissions\/([\w-]+)$/, review.submission],
   ["GET", /^\/v1\/admin\/submissions\/([\w-]+)\/source$/, review.source],
@@ -99,7 +104,8 @@ const ROUTES: [string, RegExp, Handler][] = [
   ["POST", /^\/v1\/admin\/ratings\/([\w-]+)\/hide$/, ratings.hideRating],
 ];
 
-/** Routes a home calls with its own signature, not a session (no cookie, no Origin). */
+/** Routes called with a signature of their own, not a session (no cookie, no Origin): a home's, a
+ * Maktaba release's, a payment provider's. */
 const HOME_ROUTES: [string, RegExp, (env: Env, req: Request, ...p: string[]) => Promise<Response>][] = [
   ["POST", /^\/v1\/homes\/([\w-]+)\/seen$/, homes.seen],
   // story 54.19 §6: the home's entitlements, signed by E
@@ -113,6 +119,10 @@ const HOME_ROUTES: [string, RegExp, (env: Env, req: Request, ...p: string[]) => 
   ["POST", /^\/v1\/homes\/([\w-]+)\/downloads$/, paidDownloadURL],
   ["POST", /^\/v1\/payments\/webhook\/([a-z0-9][a-z0-9_-]{0,31})$/, (env, req) => paymentsWebhook(env, req)],
   ["PUT", /^\/v1\/uploads\/([A-Za-z0-9_-]{43})$/, dev.workerUpload],
+  // story 54.45 §2: Maktaba's release workflow, signed with the publisher's developer key
+  ["POST", /^\/v1\/releases\/submissions$/, releases.startRelease],
+  ["POST", /^\/v1\/releases\/submissions\/([\w-]+)\/uploaded$/, releases.releaseUploaded],
+  ["GET", /^\/v1\/releases\/submissions\/([\w-]+)$/, releases.releaseState],
   // the isolated runner's single-use URLs (54.16 §1): it holds no session and no secret
   ["GET", /^\/v1\/runner\/([A-Za-z0-9_-]{43})$/, runnerRoute],
   ["POST", /^\/v1\/runner\/([A-Za-z0-9_-]{43})$/, runnerRoute],
@@ -163,9 +173,25 @@ async function adminPage(req: Request, env: Env): Promise<Response> {
   };
   if (!staffOK) return Response.redirect(`${env.STORE_ORIGIN}/signin?next=/admin`, 302);
   if (!env.ASSETS) return new Response("not built", { status: 503, headers });
-  const page = await env.ASSETS.fetch(new Request(new URL("/admin.html", req.url), req));
+  // admin.html by the name the assets serve it under: "/admin.html" itself answers a redirect
+  // to "/admin", which comes back here, and the review page never opens
+  const page = await env.ASSETS.fetch(new Request(new URL("/admin", req.url), req));
   const out = new Response(page.body, page);
   for (const [k, v] of Object.entries(headers)) out.headers.set(k, v);
+  return out;
+}
+
+/**
+ * A page of the console (every path the listing and admin pages do not take): the static
+ * bundle's index.html, with consoleCSP. Every page and not the submit page alone, since the
+ * console moves between its pages without loading one, and a document keeps the policy it was
+ * loaded with. The bundle's files (/assets, /brand) never come here (wrangler.jsonc,
+ * run_worker_first).
+ */
+async function consolePage(req: Request, env: Env): Promise<Response> {
+  const page = await env.ASSETS!.fetch(req);
+  const out = new Response(page.body, page);
+  out.headers.set("Content-Security-Policy", consoleCSP(env));
   return out;
 }
 
@@ -207,7 +233,7 @@ export default {
         return m[2] ? pluginPage(env, lang, m[2]) : listPage(env, lang);
       }
     }
-    if (env.ASSETS) return env.ASSETS.fetch(req);
+    if (env.ASSETS) return consolePage(req, env);
     return json({ error: "not_found" }, 404);
   },
 
@@ -232,6 +258,11 @@ export default {
 
   async scheduled(controller: ScheduledController, env: Env): Promise<void> {
     switch (controller.cron) {
+      case "*/10 * * * *":
+        await expireChecks(env);
+        await requeueStalled(env);
+        await supersedeWaiting(env);
+        break;
       case "0 */6 * * *":
         await admin.finishMfaResets(env);
         await admin.flushCatalogAuditOutbox(env);

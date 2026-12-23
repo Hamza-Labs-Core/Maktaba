@@ -137,3 +137,74 @@ func TestSetDesiredBatchAfterWriteInTheTransaction(t *testing.T) {
 		t.Fatalf("llm written although the batch failed: %+v", d)
 	}
 }
+
+// Last runs once, in the batch's transaction, after every row: also when there is no row to
+// write. What it writes and the rows are kept together, or neither is (story 54.45: what is
+// kept of a plugin's store package, with its component's want).
+func TestSetDesiredBatchLastIsKeptWithTheRowsOrNotAtAll(t *testing.T) {
+	db := sqliteDB(t)
+	s := New(db)
+	if _, err := db.Exec(`CREATE TABLE kept (note TEXT)`); err != nil {
+		t.Fatal(err)
+	}
+	keep := func(tx *sql.Tx, note string) error {
+		_, err := tx.ExecContext(ctx, `INSERT INTO kept (note) VALUES ($1)`, note)
+		return err
+	}
+	notes := func() (n int) {
+		t.Helper()
+		if err := db.QueryRow(`SELECT COUNT(*) FROM kept`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	batch := func(last func(context.Context, *sql.Tx) error, writes ...BatchWrite) error {
+		_, err := s.SetDesiredBatch(ctx, func(map[string]Desired, int64) (BatchPlan, error) {
+			return BatchPlan{Writes: writes, Last: last}, nil
+		})
+		return err
+	}
+	row := func(id, want string) BatchWrite {
+		return BatchWrite{Desired{ID: id, Want: want}, audit("component.install")}
+	}
+
+	calls := 0
+	if err := batch(func(_ context.Context, tx *sql.Tx) error {
+		calls++
+		var n int
+		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM components WHERE id IN ('llm', 'youtube')`).Scan(&n); err != nil || n != 2 {
+			t.Errorf("Last saw %d of the 2 rows: %v", n, err)
+		}
+		return keep(tx, "with rows")
+	}, row("llm", components.WantEnabled), row("youtube", components.WantInstalled)); err != nil {
+		t.Fatal(err)
+	}
+	if calls != 1 || notes() != 1 {
+		t.Fatalf("Last ran %d times and kept %d", calls, notes())
+	}
+
+	if err := batch(func(_ context.Context, tx *sql.Tx) error { return keep(tx, "no row") }); err != nil {
+		t.Fatal(err)
+	}
+	if notes() != 2 {
+		t.Fatal("a batch with no row to write did not keep what Last wrote")
+	}
+
+	failed := errors.New("not kept")
+	if err := batch(func(_ context.Context, tx *sql.Tx) error {
+		if err := keep(tx, "rolled back"); err != nil {
+			t.Error(err)
+		}
+		return failed
+	}, row("llm", components.WantInstalled)); !errors.Is(err, failed) {
+		t.Fatalf("answered %v", err)
+	}
+	if d, _ := s.DesiredOf(ctx, "llm"); d.Want != components.WantEnabled || notes() != 2 {
+		t.Fatalf("a failed Last left llm %+v and %d notes", d, notes())
+	}
+
+	// a row that is refused: Last never runs
+	if err := batch(func(context.Context, *sql.Tx) error { calls++; return nil }, row("telemetry", "on")); err == nil || calls != 1 {
+		t.Fatalf("a refused row: %v, Last ran %d times", err, calls)
+	}
+}

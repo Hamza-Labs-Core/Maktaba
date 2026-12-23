@@ -1,0 +1,534 @@
+/*
+ * The admin pages' own layer (plugins.maktaba.tv/admin, console/admin.html), after brand.css and
+ * console.css: the wider frame, the queue, the filters and the review guide. Only admin.html
+ * loads it. Logical properties only, as the rest, so one stylesheet reads both ways.
+ */
+
+/* a console of tables, wider than the shop's reading measure: the queue's full ids fit.
+   admin.css is loaded by the admin page alone, so its header and footer widen with it. */
+.admin-page.frame,
+.frame.bar,
+.site-footer .frame {
+  max-inline-size: 90rem;
+}
+
+/* the queue */
+.queue-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: flex-end;
+  gap: var(--spacing-3);
+}
+
+.queue tbody tr:hover {
+  background: var(--site-surface-section);
+}
+
+.queue tr.done {
+  opacity: 0.65;
+}
+
+.queue tr.failed {
+  box-shadow: inset 3px 0 0 var(--color-semantic-error);
+}
+
+.queue .pick {
+  inline-size: 2.5rem;
+}
+
+.queue .pid {
+  display: inline-block;
+  color: var(--color-semantic-fg);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.queue .pid:hover code {
+  text-decoration: underline;
+}
+
+.queue .what .tags {
+  display: flex;
+  margin-block-start: var(--spacing-1);
+}
+
+/* one row per plugin: the older versions still waiting, and the ones it replaced (web/supersede.ts) */
+.queue .what .q-versions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--spacing-3);
+  margin-block-start: var(--spacing-1);
+}
+
+.submission .sub-note {
+  margin-block: var(--spacing-3);
+  padding: var(--spacing-2) var(--spacing-3);
+  border-inline-start: 3px solid var(--color-semantic-muted);
+}
+
+.submission .replaced {
+  padding-inline-start: 0;
+  list-style: none;
+}
+
+.submission .replaced dl {
+  margin-block: var(--spacing-1) 0;
+}
+
+.queue .wait {
+  white-space: nowrap;
+}
+
+.queue .wait .badge {
+  margin-inline-start: var(--spacing-2);
+}
+
+.queue .act {
+  text-align: end;
+}
+
+.row-actions .guard {
+  flex: 0 1 12rem;
+  min-inline-size: 7rem;
+  max-inline-size: 12rem;
+  color: var(--color-semantic-warn);
+}
+
+.row-result {
+  margin: var(--spacing-1) 0 0;
+  font-size: var(--fs-small);
+}
+
+.queue {
+  table-layout: fixed;
+}
+
+.queue col.c-pick {
+  inline-size: 2.5rem;
+}
+
+.queue col.c-dev {
+  inline-size: 7.75rem;
+}
+
+.queue col.c-wait {
+  inline-size: 8rem;
+}
+
+.queue col.c-chk {
+  inline-size: 7.25rem;
+}
+
+.queue col.c-act {
+  inline-size: 11.5rem;
+}
+
+/* the row's buttons, compact: both fit their column */
+.queue .row-actions button {
+  min-block-size: 40px;
+  padding-inline: var(--spacing-3);
+}
+
+/* the id, a little smaller and without the code's chip, so more of it shows */
+.queue .pid code {
+  padding: 0;
+  background: none;
+  font-size: 0.8125rem;
+}
+
+.queue .pid {
+  display: block;
+  max-inline-size: 100%;
+}
+
+.queue .pid bdi {
+  display: inline-flex;
+  max-inline-size: 100%;
+  align-items: baseline;
+  gap: 0.5ch;
+  white-space: nowrap;
+}
+
+.queue .pid code {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
+
+.queue .pid .ver {
+  flex: none;
+  font-size: 0.8125rem;
+}
+
+.queue .wait .badge {
+  display: block;
+  inline-size: fit-content;
+  margin-block-start: var(--spacing-1);
+  margin-inline-start: 0;
+}
+
+@container (max-width: 52.98rem) {
+  .queue thead th:not(.pick) {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .queue {
+    table-layout: auto;
+  }
+  .queue colgroup {
+    display: none;
+  }
+  .queue .row-actions {
+    flex-wrap: wrap;
+  }
+  .queue thead tr {
+    display: flex;
+    border-block-end: 1px solid var(--site-line-control);
+  }
+  .queue thead th.pick {
+    border: 0;
+  }
+  .queue tbody tr {
+    display: grid;
+    grid-template-columns: 2.5rem minmax(0, 1fr);
+    padding-block: var(--spacing-3);
+    border-block-end: 1px solid var(--site-line-rule);
+  }
+  .queue tbody td {
+    padding-block: var(--spacing-1);
+    border: 0;
+  }
+  .queue tbody td.pick {
+    grid-row: span 5;
+  }
+  .queue tbody td.act {
+    text-align: start;
+  }
+  .queue .wait {
+    white-space: normal;
+  }
+}
+
+/* the row's two buttons side by side */
+.queue .row-actions {
+  flex-wrap: nowrap;
+}
+
+/* the developer: a name, or Maktaba with its verified badge */
+.queue .dev {
+  overflow-wrap: anywhere;
+}
+
+.dev-maktaba {
+  display: grid;
+  justify-items: start;
+  gap: 2px;
+  font-weight: 600;
+}
+
+.badge.verified {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* filters and sorts: a compact toolbar over the list */
+.filter-bar {
+  display: grid;
+  gap: var(--spacing-2);
+  margin-block-end: var(--spacing-4);
+  padding: var(--spacing-3);
+  border: 1px solid var(--site-line-rule);
+  border-radius: var(--radius-lg);
+  background: var(--site-surface-section);
+}
+
+.filter-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--spacing-2) var(--spacing-3);
+}
+
+.filter-controls label {
+  margin: 0;
+}
+
+.filter-bar .filter {
+  flex: 2 1 21rem;
+  max-inline-size: 28rem;
+}
+
+.pick-filter {
+  flex: 0 1 auto;
+  min-inline-size: 8.5rem;
+}
+
+.filter-bar .filter > span,
+.pick-filter > span {
+  font-size: 0.75rem;
+  color: var(--color-semantic-muted);
+}
+
+.filter-bar input:not([type="checkbox"]),
+.filter-bar select {
+  min-block-size: 40px;
+  padding-block: var(--spacing-1);
+  font-size: var(--fs-small);
+}
+
+.filter-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-3);
+  min-block-size: 36px;
+}
+
+.filter-foot button {
+  margin: 0 !important;
+  color: var(--color-semantic-accent-text);
+}
+
+@media (max-width: 539.98px) {
+  .filter-controls > * {
+    flex: 1 1 calc(50% - var(--spacing-3));
+    min-inline-size: 0;
+    max-inline-size: none !important;
+  }
+  .filter-bar .filter {
+    flex-basis: 100%;
+  }
+}
+
+.th-sort {
+  min-block-size: 32px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  background: none !important;
+  color: inherit !important;
+  font: inherit !important;
+  font-weight: 600 !important;
+  gap: 4px !important;
+}
+
+.th-sort:hover {
+  color: var(--color-semantic-fg) !important;
+}
+
+.th-arrow {
+  opacity: 0.5;
+}
+
+th[aria-sort] .th-arrow {
+  opacity: 1;
+  color: var(--site-accent-mark);
+}
+
+/* a row that is decided only once opened: its short pill over Open, in the column */
+.row-actions.guarded {
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--spacing-1);
+}
+
+.guard-pill {
+  max-inline-size: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: help;
+}
+
+@container (max-width: 52.98rem) {
+  .row-actions.guarded {
+    flex-direction: row;
+    align-items: center;
+  }
+}
+
+/* a placeholder reads as an example, never as a value */
+.filter-bar input::placeholder {
+  color: var(--color-semantic-muted);
+  opacity: 0.75;
+  font-style: italic;
+}
+
+/* a result badge that explains itself on hover */
+.badge[title] {
+  cursor: help;
+}
+
+/* ---- the review guide: pills, What to check, the guide page ---- */
+a.why-pill {
+  text-decoration: none;
+  font-size: 0.75rem;
+  color: var(--color-semantic-fg);
+  border-style: dashed;
+}
+
+a.why-pill.warn-pill {
+  border-style: solid;
+  border-color: var(--color-semantic-warn);
+  color: var(--color-semantic-warn);
+}
+
+a.why-pill:hover,
+a.why-pill:focus-visible {
+  border-style: solid;
+  text-decoration: underline;
+}
+
+.what-to-check {
+  padding: var(--spacing-4);
+  border: 1px solid var(--site-accent-mark);
+  border-radius: var(--radius-lg);
+  background: var(--site-surface-section);
+}
+
+.what-to-check > ol {
+  display: grid;
+  gap: var(--spacing-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.wtc-item {
+  padding-block-start: var(--spacing-3);
+  border-block-start: 1px solid var(--site-line-rule);
+}
+
+.wtc-item:first-child {
+  padding-block-start: 0;
+  border: 0;
+}
+
+.wtc-item h3,
+.guide-entry h3,
+.guide-entry h4 {
+  margin: 0 0 var(--spacing-2);
+  font-size: 1rem;
+}
+
+.wtc-item.wtc-warn h3 {
+  color: var(--color-semantic-warn);
+}
+
+.from-check {
+  font-weight: 400;
+}
+
+.guidance {
+  display: grid;
+  gap: var(--spacing-2);
+  margin: 0;
+}
+
+.guidance dt {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--color-semantic-muted);
+}
+
+.guidance dd {
+  margin: 0;
+}
+
+.guidance .to-check dd {
+  padding-inline-start: var(--spacing-3);
+  border-inline-start: 3px solid var(--site-accent-mark);
+}
+
+.evidence-box {
+  margin-block-start: var(--spacing-3);
+  padding: var(--spacing-3);
+  border-radius: var(--radius-md);
+  background: var(--site-surface-code);
+}
+
+.evidence-box h4 {
+  margin: 0 0 var(--spacing-2);
+  font-size: 0.75rem;
+  color: var(--color-semantic-muted);
+}
+
+.linked-strings,
+.cap-list,
+ul.plain {
+  display: grid;
+  gap: var(--spacing-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.linked-strings .pair {
+  display: grid;
+  gap: var(--spacing-1);
+  margin-block-start: var(--spacing-1);
+}
+
+.linked-strings p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.lang-tag {
+  font-size: 0.75rem;
+  color: var(--color-semantic-muted);
+}
+
+.what-to-check mark {
+  padding-inline: 2px;
+  border-radius: 3px;
+  background: var(--site-accent-mark);
+  color: var(--color-semantic-accent-fg);
+}
+
+.cap-list li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-2);
+  align-items: baseline;
+}
+
+.guide-toc {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-4);
+  margin-block-end: var(--spacing-6);
+}
+
+.guide-check {
+  margin-block: var(--spacing-6);
+}
+
+.guide-entry {
+  margin-block: var(--spacing-3);
+  padding: var(--spacing-4);
+  border: 1px solid var(--site-line-rule);
+  border-radius: var(--radius-lg);
+  scroll-margin-block-start: var(--spacing-6);
+}
+
+.guide-entry:target,
+.guide-entry:focus {
+  border-color: var(--site-accent-mark);
+  outline: none;
+}
+
+/* the way back to the developer portal, under the section list */
+.admin-nav .staff-link {
+  font-weight: 600;
+}

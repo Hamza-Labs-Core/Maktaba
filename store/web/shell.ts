@@ -1,12 +1,16 @@
 // The listing pages' shell: maktaba.tv's look on plugins.maktaba.tv. The header is the site's
 // (web/packages/website/scripts/shell.mjs, part B): the wordmark, which goes to maktaba.tv, with
-// the store's name after it, then Plugins, Help and Download, and the language switch; the
-// footer is the site's four groups and the line to the other language. The stylesheet, the
+// the store's name after it, then Plugins, Developers, Help and Download, the Sign in action and
+// the language switch; the footer is the site's four groups and the line to the other language. The stylesheet, the
 // fonts, the icon and the social cards are /brand/ (brand/build.mjs, published with the
 // console's assets), so the page itself stays small and its CSP names only 'self'.
 //
 // No script: without one the nav stays a row, wrapped under the wordmark on a phone (the
 // site's html:not(.js) rule), so the header needs no Menu button.
+//
+// The listing pages are cached publicly (listing.ts, max-age=300), so the header never knows
+// who is signed in: it always offers Sign in, and /signin (the console) shows a signed-in
+// visitor their account instead of the form.
 
 export type Lang = "en" | "ar";
 
@@ -51,6 +55,8 @@ export const SHELL = {
     skip: "Skip to the page",
     nav: "Main",
     plugins: "Plugins",
+    developers: "Developers",
+    signin: "Sign in",
     help: "Help",
     download: "Download",
     other: { lang: "ar", dir: "rtl", label: "العربية" },
@@ -100,6 +106,8 @@ export const SHELL = {
     skip: "الانتقال إلى محتوى الصفحة",
     nav: "الرئيسية",
     plugins: "الإضافات",
+    developers: "المطوّرون",
+    signin: "تسجيل الدخول",
     help: "المساعدة",
     download: "التنزيل",
     other: { lang: "en", dir: "ltr", label: "English" },
@@ -175,7 +183,7 @@ export function twinOf(lang: Lang, path: string): string {
 export function header(lang: Lang, path: string, current: "plugins" | null = null): string {
   const t = SHELL[lang];
   const o = t.other;
-  const item = (key: "plugins" | "help" | "download", href: string) =>
+  const item = (key: "plugins" | "developers" | "help" | "download", href: string) =>
     `<li><a href="${href}"${current === key ? ' aria-current="page"' : ""}>${esc(t[key])}${external(href) ? ` ${ICONS.out}` : ""}</a></li>`;
   return `<a class="skip" href="#main">${esc(t.skip)}</a>
 <header class="site-header">
@@ -184,10 +192,12 @@ export function header(lang: Lang, path: string, current: "plugins" | null = nul
     <nav class="nav" id="site-nav" aria-label="${esc(t.nav)}">
       <ul>
         ${item("plugins", lang === "ar" ? "/ar" : "/")}
+        ${item("developers", "/developers")}
         ${item("help", tv(lang, "/help/"))}
         ${item("download", tv(lang, "/download/"))}
       </ul>
     </nav>
+    <a class="button quiet signin" href="/signin">${esc(t.signin)}</a>
     <a class="lang-switch" href="${twinOf(lang, path)}" hreflang="${o.lang}" lang="${o.lang}" dir="${o.dir}">${ICONS.lang}<span>${esc(o.label)}</span></a>
   </div>
 </header>`;

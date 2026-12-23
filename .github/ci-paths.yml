@@ -364,6 +364,8 @@ plugins:
   - 'shared/plugins/**'
   - 'tools/plugin-sdk/**'
   - 'tools/ci/plugins/**'
+  # the store's isolated runner, on a plugin from the Rust template (selftest.sh, 54.16 C10)
+  - 'store/check-runner/**'
   # the Epic 53 line the host's log lines follow (a test reads its plugind example)
   - 'shared/log/schema/**'
   - 'cmd/maktaba-server/internal/appcontainer/**'
@@ -421,6 +423,8 @@ plugins:
   - 'api/tools/plugin-api-dev/**'
   # the release's first-party packages (54.27 §2): their packer and the trust check over them
   - 'api/tools/fp-packages/**'
+  # what submits them to the plugin store (54.45 §2)
+  - 'api/tools/fp-submit/**'
   - 'shared/go/componentpack/**'
 
 # Epic 54 (story 54.23): Maktaba's own stages through the worker's plugin path into their

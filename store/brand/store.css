@@ -73,6 +73,64 @@
   flex: none;
 }
 
+/* Sign in: a header action at the bar's end, before the language switch, a quiet button the
+   height of the switch beside it */
+.site-header .signin {
+  min-block-size: 44px;
+  padding-block: 0;
+  padding-inline: var(--spacing-4);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* Under 1024 px the bar's one row (the mark, four links, Sign in and the language switch) no
+   longer fits: the links wrap under the mark, closer together, as on a phone (the site's
+   html:not(.js) rule, which stops at 768 px) */
+@media (max-width: 1023.98px) {
+  html:not(.js) .site-header .bar {
+    flex-wrap: wrap;
+  }
+  html:not(.js) .site-header .nav {
+    order: 3;
+    inline-size: 100%;
+  }
+  html:not(.js) .site-header .nav ul {
+    flex-wrap: wrap;
+    gap: 0;
+    margin-inline-start: calc(var(--spacing-2) * -1);
+  }
+  html:not(.js) .site-header .nav a {
+    padding-inline: var(--spacing-2);
+  }
+}
+
+/* A phone: the mark, Sign in and the language switch keep one row, so the lockup drops the
+   store's name (the first link under it says Plugins), the switch its globe, and the gaps close */
+@media (max-width: 539.98px) {
+  .site-header .bar {
+    gap: var(--spacing-2);
+  }
+  .site-header .wordmark .wm-rule,
+  .site-header .wordmark .wm-store,
+  .site-header .lang-switch svg {
+    display: none;
+  }
+  .site-header .signin,
+  .site-header .lang-switch {
+    padding-inline: var(--spacing-3);
+  }
+  .site-header .signin {
+    font-size: var(--fs-small);
+  }
+}
+
+@media (max-width: 359.98px) {
+  .site-header .signin,
+  .site-header .lang-switch {
+    padding-inline: var(--spacing-2);
+  }
+}
+
 /* ---------------------------------------------------------------- the catalogue's head */
 
 .page-head .kicker {
@@ -523,6 +581,117 @@ body > main.console {
   border-block-end: 1px solid var(--site-line-rule);
   text-align: start;
   vertical-align: top;
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* a file field: the input itself is there for the keyboard and screen readers */
+.file {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-3);
+  font-weight: 400;
+  font-size: var(--fs-body);
+  overflow-wrap: anywhere;
+}
+
+.file input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.file .pick {
+  padding-block: var(--spacing-2);
+  padding-inline: var(--spacing-4);
+  border: 1px solid var(--site-line-control);
+  border-radius: var(--radius-md);
+  font-weight: 600;
+}
+
+.file:hover .pick {
+  border-color: var(--site-accent-mark);
+}
+
+.file input:focus-visible + .pick {
+  outline: 2px solid var(--site-accent-focus);
+  outline-offset: 2px;
+}
+
+/* a submission's checks: the result, then what it says */
+.console-page .checks {
+  padding: 0;
+  list-style: none;
+}
+
+.checks li {
+  display: grid;
+  grid-template-columns: 7.5rem minmax(0, 1fr);
+  gap: var(--spacing-3);
+  margin: 0;
+  padding-block: var(--spacing-3);
+  border-block-end: 1px solid var(--site-line-rule);
+}
+
+.checks li > .badge {
+  justify-self: start;
+  align-self: start;
+}
+
+.checks p,
+.checks pre {
+  margin-block: var(--spacing-1) 0;
+}
+
+.checks pre {
+  max-block-size: 16rem;
+  overflow: auto;
+  padding: var(--spacing-3);
+  border-radius: var(--radius-md);
+  background: var(--site-surface-code);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 36rem) {
+  .checks li {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.badge.r-pass {
+  color: var(--color-semantic-success);
+}
+
+.badge.r-warn,
+.badge.r-block {
+  color: var(--color-semantic-warn);
+}
+
+.badge.r-block {
+  border-color: currentColor;
+  font-weight: 700;
+}
+
+/* a person's words: the reviewer's notes or question */
+.said {
+  padding-inline-start: var(--spacing-4);
+  border-inline-start: 3px solid var(--site-accent-mark);
+  white-space: pre-line;
+}
+
+progress {
+  inline-size: 100%;
+  block-size: 10px;
+  accent-color: var(--site-accent-cta);
 }
 
 .note {

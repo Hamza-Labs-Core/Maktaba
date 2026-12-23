@@ -1,11 +1,11 @@
 ---
 schema: 1
-tag: v0.3.191
-up_to_commit: e113debee
-built_from: v0.3.190
+tag: v0.3.193
+up_to_commit: b0d9c1603
+built_from: v0.3.192
 ---
 
-# Trail snapshot: v0.3.191
+# Trail snapshot: v0.3.193
 
 ## Keep doing
 
@@ -66,9 +66,9 @@ built_from: v0.3.190
 - `ScratchDB` tests skip without `MAKTABA_TEST_PG_URL`, so a local pass without it proves nothing. Run pipeline suites on a fresh `initdb -E UTF8` cluster. (#858, #847)
 - Re-check main's newest migration slot (and open PRs') right before push and merge; run `make compat-prev`. A stage version bump ships its goldens, seed migration and floors together. (#998, #750, #1497)
 - NAS cells: read each cell's `report.json` before trusting a green, set `[schedule] quiet_hours = ""` in harnesses, and include a large library. (#1091, #1104, #1138)
-- Run the whole-stack rehearsal before pushing. Set rehearsal state through the app's routes, not table writes. (#705, #953)
+- Run the whole-stack rehearsal before pushing. Set rehearsal state through the app's routes, not table writes. Give every assert in a rehearsal case a message: a bare `assert "[direct]" not in toml` matched the template's own comment and failed with an empty detail. (#705, #953, #1922)
 - Fakes answer in the real server's shape, check method and path first, and give distinct ids distinct values. Test AI retrieval against a real model. (#864, d20261122-search-state-kept, #1354, #1511)
-- Wait for what the code under test asks for, never a fixed time, and bound every async wait. (#1119, #945)
+- Wait for what the code under test asks for, never a fixed time, and bound every async wait; a demo shot waiting for data also waits for the loading text to be gone. (#1119, #945, #1914)
 - Get ports from the server or config, never a literal; tests bind 127.0.0.1. (#571, #1224)
 - Pin clock-sensitive fixtures and reproduce time windows by moving the clock or `TZ=`, not by waiting. (#1772, #1265, #1560)
 - Pass another job's build through `needs:` and an artifact; load every workflow with PyYAML after editing. (#1653, #727)
@@ -90,7 +90,7 @@ built_from: v0.3.190
 - Keep state a leader acts on in the database and decide from it at write time. (#659)
 - Maktaba replaces Plex (only Live TV stays); a removal takes two releases. (d20261108-remove-plex-sync)
 
-- Fix new dependency advisories by upgrading affected modules together, without suppressions. Merge Dependabot PRs like any other change (green `ci-success`, nothing auto-merges); a transitive dependency its parent pins needs a pnpm override plus `pnpm install --lockfile-only`. Check a Go bump with `tools/security/cve-gate.sh --go-only` before the push. (#1554, #1864, #1873, #1905)
+- Fix new dependency advisories by upgrading affected modules together, without suppressions. Merge Dependabot PRs like any other change (green `ci-success`, nothing auto-merges); a transitive dependency its parent pins needs a pnpm override plus `pnpm install --lockfile-only`. Check a Go bump with `tools/security/cve-gate.sh --go-only` before the push. `web/packages/devportal` has npm and pnpm lockfiles: pin in both `overrides` and `pnpm.overrides`, and regenerate npm lockfiles from main's with npm 10 (npm 11 on macOS drops entries CI's `npm ci` needs). (#1554, #1864, #1873, #1943)
 - Inspect every demo and store image at full size before shipping it. (#1565, #1566)
 - Start the packaged desktop app in CI so runtime failures cannot pass. (#1568)
 - Read the live home's logs before reasoning about updater behaviour from code. (d20261124-stale-catalog-step-down)
@@ -158,11 +158,12 @@ built_from: v0.3.190
 - Wrap Caddy rules that must run first in their own `handle`; `caddy validate` misses order. (#927)
 - `affected-tests` wants a changed test in the changed file's own package. (#1274)
 - `actions/cache` save and restore paths must match. (#1014)
+- Production cloud config is the repo plus GitHub secrets, deployed by CI: read the template and target env to know what is live, without SSH. The single node's `dns` role on its own address does not collide with systemd-resolved's 127.0.0.53 stub. (#1922)
 - Main's ruleset requires a pull request and `ci-success` (no up-to-date rule, no bypass actors). CodeQL runs through GitHub's default setup with no workflow file: check `code-scanning/default-setup` before calling it missing. (#1864)
 - A new tracked file under `.github/` needs a filter in `.github/ci-paths.yml` or a `NOT_IN_CI` entry, or `lint / repo` fails. (#1864)
 - GitHub refuses `pull_request_target` on public repos by default, so the labeler runs on `pull_request` and skips fork and Dependabot PRs. A `startup_failure` with no jobs gives its reason only on the run's web page. (#1873)
 - Measure Actions minutes with the jobs API and the org billing usage API (a public repo's run timing reports 0); `xcode-27` is macOS. PRs skip the iPad UI test shards 1-6 but still build the iPad app and its `shots`, since the tag guard takes any passing CI run on the SHA. An iPad-only break first fails on main. (#1862)
-- Windows releases are Authenticode-signed through Certum SimplySign (`.github/actions/certum-sign`), with the secrets used only on tag runs and the manual `sign-check.yml`. SimplySign's TOTP is HMAC-SHA256 (most libraries default to SHA-1), and a failed sign-in prints nothing: the only symptom is no certificate in `CurrentUser\My`. In PowerShell, `& script @(...)` passes one array; only `@name` splats. Compose 1.12.2's `packageMsi` runs jpackage from the jars on Windows, so the signing hook is a `doLast` on `createDistributable` and `packageMsi` packs that image. (#1930, #1935)
+- Windows releases are Authenticode-signed through Certum SimplySign (`.github/actions/certum-sign`), with the secrets used only on tag runs and the manual `sign-check.yml`. SimplySign's TOTP is HMAC-SHA256, and a failed sign-in prints nothing (no certificate in `CurrentUser\My`). In PowerShell only `@name` splats. Compose's signing hook is a `doLast` on `createDistributable`. (#1930, #1935)
 - tauri-bundler puts the unsigned build back in `target/release` after bundling: verify the files unpacked from the installer, and sign the portable `.exe` after the build. jpackage leaves its launcher read-only, so signtool fails with `Access is denied` until it is writable. `ProcessBuilder.inheritIO()` under Gradle loses output in CI: read it and log it. (#1938)
 - `uv run --with ...` in a worktree root writes a `uv.lock` that the ci-paths guard rejects; check `git status` before committing. (#1930)
 
@@ -203,7 +204,8 @@ built_from: v0.3.190
 - A plugin cross-event needs its own allowance, not a `may_request` edge, which can form a refused cycle. (#759, #800)
 - Parity tests must fail on any worker fallback. (#789)
 - Stamp "last done" when the work returns, not when it starts. (#792)
-- Pin LAN TLS by name per home; an address two homes pin is pinned to neither. (#903)
+- Pin LAN TLS by name per home; an address two homes pin is pinned to neither. Every home's port 8088 speaks HTTPS with its cluster-CA certificate; plain HTTP from the LAN gets 426 `https_required` (loopback, `X-Forwarded-Proto: https` and 8081 excepted). Apps pin the CA per address once the person confirms the home's code, and pre-HTTPS app versions are refused. A loop a bundle does not run cannot own a certificate every home needs: the `core` bundle had none until the core API issued it. (#903, #1917, #1918, #1919)
+- App icons: the full art at 64 px and up, a zoomed and lightened crop at 32-48 px, the flat mark at 16-24 px (tray, title bars, `icon.svg`, Android monochrome), all from `tools/icons/make-icons.py`. (#1915)
 - Send `Content-Length` on media: URLSession accepts a cut chunked body. (#1407)
 - NAS: run setup before the server container exists, and follow the guide's order in harnesses. (#1091, #1478)
 - Shared TV behaviour goes in `:client`; the TV app does not use `:player`. (#1134)
@@ -211,7 +213,7 @@ built_from: v0.3.190
 - TV emulators cannot run in CI; Playwright shims stand in, playing VP9. (#1290)
 - Build media fixtures from a real header plus seeded junk. (#526)
 - Re-run a test with the old behaviour to prove it checks the wiring. (#907)
-- Google Play listings live in `apps/play-store` (en-US and ar); `play-listing.yml` writes only what differs. Privacy policy, Data safety, content rating, category, audience and app access are outside the edits API. Play takes no alpha in screenshots, feature graphics or TV banners, and nothing over 2:1. macOS `sips --cropOffset` is silently ignored: crop with ffmpeg. CI fails until `render.sh` re-runs after a demo shot, `graphics.html` or `art.png` changes. In an RTL flex container `justify-content: flex-end` already means the left side. (#1912)
+- Google Play listings live in `apps/play-store` (en-US and ar); `play-listing.yml` writes only what differs. Play takes no alpha in screenshots, feature graphics or TV banners, and nothing over 2:1. macOS `sips --cropOffset` is silently ignored: crop with ffmpeg. CI fails until `render.sh` re-runs after a demo shot, `graphics.html` or `art.png` changes. (#1912)
 
 **Apps and UI tests**
 - Read OkHttp bodies (including non-2xx) on OkHttp's thread, never main. Under Robolectric use settling waits and v2 Compose rules. (#1743, #1738, #508)
@@ -257,7 +259,7 @@ built_from: v0.3.190
 - Wrangler `versions deploy` never applies routes; use `triggers deploy`. Roll back to a recorded live version. (#1158, #1161)
 - The link check reads every tracked file: run `links.mjs` before merging. Green PRs broke main together. (#1169)
 - Faces are `font-display: optional` with metric twins, plus `blocking="render"` on the header. Stops layout shifts. (#1192, #1204)
-- Screenshot tests wait on a condition with a deadline, never a delay. (#1186, #1215)
+- Screenshot tests wait on a condition with a deadline, never a delay. Playwright's `route.fallback()` goes to earlier-registered routes, so another case's `route.abort` must be conditional. When two PRs change the privacy page, the second retakes its references from its own CI artifact and recomputes `appsSource` (`legal.mjs`). (#1186, #1215, #1917, #1923)
 - app.maktaba.tv's DNS record is not proxied: the node's Caddy serves it, the `maktaba-cloud-web` Worker gets no traffic, and "Cloud web deploy" passes without changing it. The live app changes only with a hand-run "Cloud deploy" of a release, QA then production. (#1908)
 - plugins.maktaba.tv deploys only on a `store-v*` tag, maktaba.tv on a push to main. The store's gradual deploy can serve the old version just after its run passes: check again before calling it failed. Google's faviconV2 service shows whether Google has a site's icon; an icon shows only beside an indexed page. (#1908)
 
@@ -302,12 +304,14 @@ built_from: v0.3.190
 - Dependabot does not cover Dockerfile base images, the Xcode project's Swift packages or workflow service images; bump them by hand. (#1864)
 - tar 8 declares Node >=22 while `mobile-release.yml` runs Node 20: if a mobile release fails on `cap add`, look there first. (#1873)
 - Move the release-session note in AGENTS.md outside the agent-trail markers. (#1869)
-- Epic 61: story 61.09 (live embedder activation through `segment_embeddings_next`) is not built. Find Similar's GIN fallback has no inner limit (common words 503 before BM25 is ready), its dedupe preload is unbounded, and its EXPLAIN tests need one run on real data. Confirm the Cohere and Gemini terms before training on their outputs; correct the 3-5 hour test set in the studio first. (#1878)
+- Epic 61: story 61.09 (live embedder activation) is not built; Find Similar's GIN fallback has no inner limit and its dedupe preload is unbounded. Confirm the Cohere and Gemini terms before training on their outputs. (#1878)
 - OpenAPI omits 374 older routes. (#1142)
 - Flaky on CI: `TestReplaceSelf`, the StreamProxy cut-body test. (#1278, #1407)
 - Epic 62: the Playwright screens walk does not run in CI, and a statement action's audit write (62.02) is not in the statement's transaction. The old `/api/review/*` routes stay for one release. (#1889)
 - app.maktaba.tv serves the new `favicon.ico` only after the next hand-run cloud deploy of a release (production last had v0.3.174). (#1908)
-- Play's public review needs `review.maktaba.tv` deployed (no DNS record yet) and a reviewer admin account for the Remote; the realistic icon is not yet rolled out beyond the Play listings. (#1912)
+- Play's public review needs `review.maktaba.tv` deployed (no DNS record yet) and a reviewer admin account for the Remote. (#1912)
+- HTTPS homes: Cast, AirPlay receivers and TV launchers cannot confirm a home's code (Samsung, LG and Roku need the home's secure name); a reverse proxy that omits `X-Forwarded-Proto: https` gets 426. (#1917, #1925)
+- Direct-name domains are not bought; one domain on the Public Suffix List, plus a spare, is recommended. (#1922)
 - `cloud/installers/windows/build.ps1` is built by no workflow and lacks `installer.wxs`. The Windows signing paths are proven on a tag: v0.3.190 signed and checked the app, portable, `.msi` and updater signatures. (#1930, #1938)
 
 ## Missing events
@@ -332,16 +336,13 @@ built_from: v0.3.190
 | #1832 | 2026-11-30 | feat(cloud/mail): the account mails in maktaba.tv's brand |
 | #1859 | 2026-12-01 | fix(web): react-router 7.18.5 for two high-severity advisories |
 | #1861 | 2026-12-01 | ci(mobile): build the iOS archive for iOS 15, which Xcode 27 needs |
-| #1914 | 2026-12-16 | feat(play): Maktaba Remote's demo screenshots, as its Google Play phone shots |
-| #1917 | 2026-12-16 | feat(https): every machine's web port speaks HTTPS with its cluster-CA certificate (story 35.17, server) |
-| #1918 | 2026-12-16 | feat(android): every home over HTTPS, its CA pinned on first contact (story 35.17) |
-| #1919 | 2026-12-16 | feat(apple): every home over HTTPS, its CA pinned on first contact (story 35.17) |
-| #1922 | 2026-12-16 | feat(cloud-relay): the single node can run the direct-name domains' name server |
-| #1923 | 2026-12-16 | feat(cloud): a secure name for every home, with no account (50.37) |
-| #1924 | 2026-12-16 | feat(home): a secure name for every home, with no account (50.37) |
-| #1925 | 2026-12-16 | feat(apps): TVs and AirPlay reach a home by its secure name (35.17, 50.37) |
 | #1937 | 2026-12-19 | test(desktop): each crashes test gets a folder of its own |
-| #1943 | 2026-12-20 | Fix open Dependabot alerts: vite, dompurify, minimatch, glob, filelock |
+| #1949 | 2026-12-22 | chore(deps): bump transformers from 5.17.0 to 5.25.0 in /pipeline |
+| #1959 | 2026-12-22 | feat(store): releases submit Maktaba's plugins by signed request (story 54.45) |
+| #1960 | 2026-12-22 | feat(plugins): install Maktaba's plugins from the store (stories 54.45, 54.46) |
+| #1961 | 2026-12-22 | feat(release): each release submits Maktaba's plugins to the store (story 54.45) |
+| #1963 | 2026-12-22 | feat(store): a developer can submit the first plugin, end to end |
+| #1966 | 2026-12-23 | feat(store): admin console — Approve on the queue row, bulk approve, section nav |
 
 ## Index
 
@@ -1281,7 +1282,17 @@ built_from: v0.3.190
 | 1908-after-deploy | 2026-12-13 | correction | app.maktaba.tv is served by the cloud node, not by its Worker |
 | 1908-favicons | 2026-12-13 | pr | A 48 px favicon.ico on maktaba.tv, and one on app and plugins.maktaba.tv |
 | 1912-play-store-listing | 2026-12-16 | pr | The Android apps' Google Play listings, kept in the repository |
+| 1914-remote-demo-shots | 2026-12-16 | pr | Maktaba Remote's demo screenshots, as its Google Play phone shots |
+| 1917-https-home-server | 2026-12-16 | pr | Every machine's web port speaks HTTPS with its cluster-CA certificate (story 35.17, server) |
+| 1918-https-android | 2026-12-16 | pr | Android: every home over HTTPS, its CA pinned on first contact (story 35.17) |
+| 1919-https-apple | 2026-12-16 | pr | Apple: every home over HTTPS, its CA pinned on first contact (story 35.17) |
+| 1922-direct-names-single-node | 2026-12-16 | pr | The single node can run the direct-name domains' name server |
+| 1923-public-names-cloud | 2026-12-16 | pr | A secure name for every home, with no account: the cloud (50.37) |
+| 1924-public-names-home | 2026-12-16 | pr | A secure name for every home, with no account: the home (50.37) |
+| 1925-public-names-apps | 2026-12-16 | pr | TVs and AirPlay reach a home by its secure name (35.17, 50.37) |
 | 1930-windows-authenticode | 2026-12-19 | pr | Windows builds Authenticode-signed with Certum SimplySign |
 | 1935-windows-signing-fix | 2026-12-19 | pr | Windows signing after v0.3.188: each file its own argument; the Player's .msi packs the signed image |
 | 1938-windows-signing-ci-proof | 2026-12-19 | pr | Windows signing proven in PR CI with a throwaway certificate; v0.3.189's two failures fixed |
+| 1943-dependency-alerts | 2026-12-20 | pr | Dependabot alerts closed across npm, pnpm and uv lockfiles |
+| 1915-realistic-app-icon | 2026-12-21 | pr | Maktaba’s realistic brass arch and book across app icons |
 

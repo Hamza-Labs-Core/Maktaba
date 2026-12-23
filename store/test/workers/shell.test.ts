@@ -1,5 +1,5 @@
-// The listing pages in maktaba.tv's shell: the wordmark to maktaba.tv, Help and Download, the
-// language switch, English left to right and Arabic right to left, the empty catalogue in both
+// The listing pages in maktaba.tv's shell: the wordmark to maktaba.tv, Plugins, Developers, Help
+// and Download, the Sign in action, the language switch, English left to right and Arabic right to left, the empty catalogue in both
 // languages, the social card, and a CSP that names only this origin for style, fonts and images.
 import { describe, expect, it } from "vitest";
 import { exports } from "cloudflare:workers";
@@ -15,6 +15,18 @@ describe("the listing pages' shell", () => {
     expect(html).toContain('<span class="wm-name">Maktaba</span>');
     expect(html).toContain('href="https://maktaba.tv/help/"');
     expect(html).toContain('href="https://maktaba.tv/download/"');
+    const nav = html.slice(html.indexOf('<nav class="nav"'), html.indexOf("</nav>"));
+    expect([...nav.matchAll(/<a href="([^"]+)"[^>]*>([^<]+)/g)].map((m) => [m[1], m[2]!.trim()])).toEqual([
+      ["/", "Plugins"],
+      ["/developers", "Developers"],
+      ["https://maktaba.tv/help/", "Help"],
+      ["https://maktaba.tv/download/", "Download"],
+    ]);
+    expect(nav).toContain('<a href="/" aria-current="page">');
+    // Sign in is the bar's action, after the nav and before the language switch (the page is
+    // cached publicly, so it never shows Account)
+    expect(html).toMatch(/<\/nav>\s*<a class="button quiet signin" href="\/signin">Sign in<\/a>\s*<a class="lang-switch"/);
+    expect(html).not.toContain('href="/account"');
     expect(html).toContain('<a class="lang-switch" href="/ar" hreflang="ar"');
     expect(html).toContain('<link rel="stylesheet" href="/brand/brand.css">');
     expect(html).toContain('<link rel="icon" href="/brand/icon.svg"');
@@ -42,6 +54,14 @@ describe("the listing pages' shell", () => {
     expect(html).toContain('<span class="wm-store">الإضافات</span>');
     expect(html).toContain('href="https://maktaba.tv/ar/help/"');
     expect(html).toContain('href="https://maktaba.tv/ar/download/"');
+    const nav = html.slice(html.indexOf('<nav class="nav"'), html.indexOf("</nav>"));
+    expect([...nav.matchAll(/<a href="([^"]+)"[^>]*>([^<]+)/g)].map((m) => [m[1], m[2]!.trim()])).toEqual([
+      ["/ar", "الإضافات"],
+      ["/developers", "المطوّرون"],
+      ["https://maktaba.tv/ar/help/", "المساعدة"],
+      ["https://maktaba.tv/ar/download/", "التنزيل"],
+    ]);
+    expect(html).toContain('<a class="button quiet signin" href="/signin">تسجيل الدخول</a>');
     expect(html).toContain('<a class="lang-switch" href="/" hreflang="en" lang="en" dir="ltr"');
     expect(html).toContain("المتجر يُفتح قريبًا");
     expect(html).toContain("ما الإضافة؟");

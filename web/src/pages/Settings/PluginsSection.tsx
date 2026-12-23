@@ -49,7 +49,6 @@ import {
   refusalWords,
   statusWords,
   unreviewed,
-  withRelease,
 } from "./pluginWords";
 import "./plugins.css";
 
@@ -336,7 +335,7 @@ export function PluginCard({
       </div>
       <div className="mkt-plugins__badges">
         <PublisherBadges plugin={p} />
-        {!withRelease(p) &&
+        {!byMaktaba(p) &&
           (p.review_level === "development" ? (
             <Badge tone="warn">{t("plugins.badge.development")}</Badge>
           ) : unreviewed(p.review_level) ? (
@@ -363,7 +362,7 @@ export function PluginCard({
         <Badge tone={phaseTone(p.phase || "off") === "success" ? "success" : "neutral"}>
           {phaseWord(t, p.phase || "off")}
         </Badge>
-        {!withRelease(p) && (
+        {!byMaktaba(p) && (
           <span className="mkt-plugins__rating" title={t("plugins.rating.why")}>
             {t("plugins.rating.value", { n: n(p.rating) })}
           </span>

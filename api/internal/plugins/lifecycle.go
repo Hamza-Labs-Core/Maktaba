@@ -85,6 +85,10 @@ type Installed struct {
 type Supervisor interface {
 	InstallPackage(ctx context.Context, r io.Reader) (*Installed, error)
 	Discard(ctx context.Context, id, folder string) error
+	// InstallMaktaba puts a store package of a Maktaba plugin on disk, checked against this
+	// server's own bundle and pipeline (story 54.45 §3); RemoveMaktaba deletes it.
+	InstallMaktaba(ctx context.Context, r io.Reader) (*Installed, error)
+	RemoveMaktaba(ctx context.Context, id string) error
 }
 
 // Lifecycle is the plugins' lifecycle on the components service.
@@ -101,6 +105,10 @@ type Lifecycle struct {
 	// key (story 54.17: the catalog loop's list); nil: no list. An install, update or
 	// rollback to such a version is refused (409 plugin_revoked).
 	Revoked func(id, version, devKey string) (reason string, revoked bool)
+	// Bundled says whether this release carries a Maktaba plugin (nil: every one, as every
+	// release does until the installers without plugins, story 54.50). One it does not carry
+	// installs from the store only.
+	Bundled func(id string) bool
 	// Problems counts, per stage, the items the failures list shows by default (open, not
 	// ignored): the queues handler's own rule (queues.OpenCounts), so a plugin's problems
 	// count equals the list its link opens. nil: no count (0).
@@ -407,6 +415,8 @@ type InstallResult struct {
 	// Enabled is whether it is on now; EnableError why "Install and turn on" did not.
 	Enabled     bool   `json:"enabled"`
 	EnableError string `json:"enable_error,omitempty"`
+	// EnableConflicts are what it cannot run with, when that is why (component_conflicts).
+	EnableConflicts []AlsoOff `json:"enable_conflicts,omitempty"`
 }
 
 // Install puts a package on this home (story 54.07 §4): the supervisor unpacks, validates
@@ -597,11 +607,7 @@ func (l *Lifecycle) Install(ctx context.Context, req InstallRequest, actor svc.A
 	if req.Enable && res.KeptOff == nil && !wasOn {
 		if _, err := l.Components.Apply(ctx, svc.Request{Changes: []svc.Change{{ID: components.PluginPrefix + in.PluginID,
 			Want: components.WantEnabled}}}, actor); err != nil {
-			res.EnableError = err.Error()
-			var ref *svc.Refusal
-			if errors.As(err, &ref) {
-				res.EnableError = ref.Code
-			}
+			res.notEnabled(err)
 		} else {
 			res.Enabled = true
 		}
