@@ -178,6 +178,8 @@ describe("the admin pages", () => {
     await act(async () => fireEvent.click(screen.getByRole("checkbox", { name: W["review.select_all"] })));
     expect(screen.getByRole("button", { name: "Approve selected (2)" })).toBeTruthy();
     expect(box.checked).toBe(false);
+    // a check not run (C10 on a native package) or still waiting is no reason to open it
+    expect(screen.getByRole("button", { name: `${W["review.approve"]} dev.example.a 1.0.0` })).toBeTruthy();
   });
 
   it("a reviewer's own submission is not approved from the queue; a store admin's is", async () => {

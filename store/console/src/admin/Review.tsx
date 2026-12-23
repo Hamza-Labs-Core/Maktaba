@@ -218,6 +218,13 @@ export function Queue() {
             <Empty>{t("review.empty_filter")}</Empty>
           ) : (
             <table className="queue">
+              <colgroup>
+                <col className="c-pick" />
+                <col />
+                <col className="c-wait" />
+                <col className="c-chk" />
+                <col className="c-act" />
+              </colgroup>
               <thead>
                 <tr>
                   <th scope="col" className="pick">
@@ -256,6 +263,7 @@ export function Queue() {
                       <td className="what">
                         <a
                           className="pid"
+                          title={`${i.plugin} ${i.version}`}
                           href={`/admin/submissions/${i.id}`}
                           onClick={(e) => {
                             e.preventDefault();

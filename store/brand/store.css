@@ -1236,14 +1236,88 @@ button.wide {
   background: currentColor;
 }
 
-/* under 820 px a row is a card: the plugin, then waiting and checks, then the decision */
-@media (max-width: 819.98px) {
+/* the queue fits its column: fixed columns, the plugin's id taking what is left (cut with an
+   ellipsis, the whole id in its title); a column narrower than 46rem shows each row as a card */
+.admin-main {
+  container-type: inline-size;
+  min-inline-size: 0;
+}
+
+.queue {
+  table-layout: fixed;
+}
+
+.queue col.c-pick {
+  inline-size: 2.5rem;
+}
+
+.queue col.c-wait {
+  inline-size: 9.5rem;
+}
+
+.queue col.c-chk {
+  inline-size: 8.5rem;
+}
+
+.queue col.c-act {
+  inline-size: 12.5rem;
+}
+
+.queue .pid {
+  display: block;
+  max-inline-size: 100%;
+}
+
+.queue .pid bdi {
+  display: inline-flex;
+  max-inline-size: 100%;
+  align-items: baseline;
+  gap: 0.5ch;
+  white-space: nowrap;
+}
+
+.queue .pid code {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
+
+.queue .pid .ver {
+  flex: none;
+}
+
+.queue .wait .badge {
+  display: block;
+  inline-size: fit-content;
+  margin-block-start: var(--spacing-1);
+  margin-inline-start: 0;
+}
+
+/* a check that was not run (C10 for a native package) is no news: quiet, no outline */
+.check-sum .badge.r-skip {
+  border-color: transparent;
+  padding-inline: 0;
+  opacity: 0.8;
+}
+
+@container (max-width: 45.98rem) {
   .queue thead th:not(.pick) {
     position: absolute;
     inline-size: 1px;
     block-size: 1px;
     overflow: hidden;
     clip-path: inset(50%);
+  }
+  .queue {
+    table-layout: auto;
+  }
+  .queue colgroup {
+    display: none;
+  }
+  .queue .row-actions {
+    flex-wrap: wrap;
   }
   .queue thead tr {
     display: flex;
@@ -1273,9 +1347,6 @@ button.wide {
   }
   .queue .wait {
     white-space: normal;
-  }
-  .queue .pid code {
-    overflow-wrap: anywhere;
   }
 }
 
@@ -1711,17 +1782,9 @@ table.data tr.refused td:first-child {
   }
 }
 
-/* wide screens: an id on one line, the row's buttons side by side */
-@media (min-width: 820px) {
-  .queue .pid code {
-    white-space: nowrap;
-  }
-  .queue .row-actions {
-    flex-wrap: nowrap;
-  }
-  .queue .chk .check-sum {
-    max-inline-size: 14rem;
-  }
+/* the row's two buttons side by side */
+.queue .row-actions {
+  flex-wrap: nowrap;
 }
 
 .admin-nav p {
