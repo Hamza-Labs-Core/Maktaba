@@ -3,7 +3,27 @@
 // server checks the role and the passkey on every call, whatever this page shows.
 import { type FormEvent, useMemo, useState } from "react";
 import { api } from "../api";
-import { ConfirmButton, Empty, Loading, LoadError, Ltr, Outcome, SectionHead, When, useAdmin, useLoad, whenText, withPasskey } from "./kit";
+import {
+  ConfirmButton,
+  Empty,
+  FilterBar,
+  Loading,
+  LoadError,
+  Ltr,
+  Outcome,
+  Pick,
+  SectionHead,
+  When,
+  matches,
+  useAdmin,
+  useLoad,
+  useQueryState,
+  whenText,
+  withPasskey,
+} from "./kit";
+
+const REPORT_REASONS = ["malware", "data_misuse", "does_not_work", "misleading", "offensive", "copyright", "other"];
+const byDate = (sort: string) => (a: string, b: string) => (sort === "newest" ? b.localeCompare(a) : a.localeCompare(b));
 
 type Result = { ok: boolean; text: string };
 
@@ -160,10 +180,20 @@ function ReviewCard({ r, onDone }: { r: ReportedReview; onDone: () => void }) {
 export function Reports() {
   const { t, refreshCounts } = useAdmin();
   const { data, error, loading, reload } = useLoad<{ reports: ReportRow[]; reviews: ReportedReview[] }>("/v1/admin/reports");
+  const [f, setF, clearF, changed] = useQueryState(
+    { q: "", reason: "all", urgent: "", sort: "oldest" },
+    { reason: ["all", ...REPORT_REASONS], urgent: ["", "1"], sort: ["oldest", "newest"] },
+  );
   const done = () => {
     reload();
     refreshCounts();
   };
+  const all = data?.reports ?? [];
+  // the urgent ones first whatever the order (malware and data misuse: within 24 hours)
+  const reports = all
+    .filter((r) => (!f.q || matches(`${r.plugin} ${r.version} ${r.details}`, f.q)) && (f.reason === "all" || r.reason === f.reason) && (!f.urgent || r.urgent))
+    .sort((a, b) => b.urgent - a.urgent || byDate(f.sort)(a.created, b.created));
+  const reviews = (data?.reviews ?? []).filter((r) => !f.q || matches(`${r.plugin} ${r.author} ${r.text}`, f.q));
   return (
     <section aria-labelledby="admin-h1">
       <SectionHead title={t("reports.title")} lead={t("reports.lead")} actions={<button type="button" onClick={reload}>{t("admin.refresh")}</button>} />
@@ -173,21 +203,46 @@ export function Reports() {
         <LoadError error={error} retry={reload} />
       ) : (
         <>
-          {data!.reports.length === 0 ? (
+          <FilterBar shown={reports.length} total={all.length} changed={changed} clear={clearF}>
+            <label className="filter">
+              <span>{t("reports.search")}</span>
+              <input type="search" dir="auto" value={f.q} onChange={(e) => setF({ q: e.target.value })} />
+            </label>
+            <Pick
+              label={t("reports.reason")}
+              value={f.reason}
+              onChange={(v) => setF({ reason: v })}
+              options={[["all", t("filter.all")], ...REPORT_REASONS.map((r) => [r, t(`report.reason.${r}`)] as [string, string])]}
+            />
+            <Pick
+              label={t("filter.sort")}
+              value={f.sort}
+              onChange={(v) => setF({ sort: v })}
+              options={[
+                ["oldest", t("sort.oldest")],
+                ["newest", t("sort.newest")],
+              ]}
+            />
+            <label className="late-only">
+              <input type="checkbox" checked={!!f.urgent} onChange={(e) => setF({ urgent: e.target.checked ? "1" : "" })} />
+              {t("reports.urgent_only")}
+            </label>
+          </FilterBar>
+          {reports.length === 0 ? (
             <Empty>{t("reports.empty")}</Empty>
           ) : (
             <ul className="cards">
-              {data!.reports.map((r) => (
+              {reports.map((r) => (
                 <ReportCard key={r.id} r={r} onDone={done} />
               ))}
             </ul>
           )}
           <h2>{t("reports.reviews")}</h2>
-          {data!.reviews.length === 0 ? (
+          {reviews.length === 0 ? (
             <Empty>{t("reports.reviews_empty")}</Empty>
           ) : (
             <ul className="cards">
-              {data!.reviews.map((r) => (
+              {reviews.map((r) => (
                 <ReviewCard key={r.id} r={r} onDone={done} />
               ))}
             </ul>
@@ -215,6 +270,13 @@ interface Revocation {
 export function Revocations() {
   const { t } = useAdmin();
   const { data, error, loading, reload } = useLoad<{ active: Revocation[]; lifted: Revocation[] }>("/v1/admin/revocations");
+  const [q, setQ, clearQ, changed] = useQueryState(
+    { q: "", action: "all", sort: "newest" },
+    { action: ["all", "warn", "disable", "delist"], sort: ["newest", "oldest"] },
+  );
+  const keep = (r: Revocation) => (!q.q || matches(`${r.plugin_id} ${r.versions} ${r.reason_code}`, q.q)) && (q.action === "all" || r.action === q.action);
+  const active = (data?.active ?? []).filter(keep).sort((a, b) => byDate(q.sort)(a.issued, b.issued));
+  const lifted = (data?.lifted ?? []).filter(keep).sort((a, b) => byDate(q.sort)(a.lifted_at ?? "", b.lifted_at ?? ""));
   const [f, setF] = useState({ plugin_id: "", versions: "*", action: "warn", reason_code: "", developer_key_id: "" });
   const add = useAct();
   const lift = useAct();
@@ -292,16 +354,39 @@ export function Revocations() {
   return (
     <section aria-labelledby="admin-h1">
       <SectionHead title={t("rev.title")} lead={t("rev.lead")} />
+      {data && (
+        <FilterBar shown={active.length} total={data.active.length} changed={changed} clear={clearQ}>
+          <label className="filter">
+            <span>{t("rev.search")}</span>
+            <input type="search" dir="ltr" value={q.q} onChange={(e) => setQ({ q: e.target.value })} />
+          </label>
+          <Pick
+            label={t("rev.action")}
+            value={q.action}
+            onChange={(v) => setQ({ action: v })}
+            options={[["all", t("filter.all")], ...["warn", "disable", "delist"].map((a) => [a, t(`action.${a}`)] as [string, string])]}
+          />
+          <Pick
+            label={t("filter.sort")}
+            value={q.sort}
+            onChange={(v) => setQ({ sort: v })}
+            options={[
+              ["newest", t("sort.newest")],
+              ["oldest", t("sort.oldest")],
+            ]}
+          />
+        </FilterBar>
+      )}
       <h2>{t("rev.active")}</h2>
       <Outcome {...lift.res} />
       {loading && !data ? (
         <Loading />
       ) : error ? (
         <LoadError error={error} retry={reload} />
-      ) : data!.active.length === 0 ? (
+      ) : active.length === 0 ? (
         <Empty>{t("rev.empty")}</Empty>
       ) : (
-        table(data!.active, true)
+        table(active, true)
       )}
       <form className="form-card" onSubmit={submit}>
         <h2>{t("rev.add")}</h2>
@@ -345,12 +430,12 @@ export function Revocations() {
         </button>
         <Outcome {...add.res} />
       </form>
-      {data && data.lifted.length > 0 && (
+      {lifted.length > 0 && (
         <details className="lifted">
           <summary>
-            {t("rev.lifted")} ({data.lifted.length})
+            {t("rev.lifted")} ({lifted.length})
           </summary>
-          {table(data.lifted, false)}
+          {table(lifted, false)}
         </details>
       )}
     </section>
@@ -480,9 +565,19 @@ function AccountCard({ a, onChange }: { a: AccountRow; onChange: () => void }) {
 
 export function Accounts() {
   const { t } = useAdmin();
-  const [q, setQ] = useState("");
-  const [asked, setAsked] = useState<string | null>(null);
+  const [f, setF, , changed] = useQueryState(
+    { q: "", status: "all", role: "all", sort: "newest" },
+    { status: ["all", "active", "suspended"], role: ["all", "store_admin", "store_reviewer", "developer", "buyer"], sort: ["newest", "oldest", "name"] },
+  );
+  const [q, setQ] = useState(f.q);
+  const asked = f.q.trim().length >= 2 ? f.q.trim() : null;
   const { data, error, loading, reload } = useLoad<{ accounts: AccountRow[] }>(asked ? `/v1/admin/accounts?q=${encodeURIComponent(asked)}` : null);
+  const found = data?.accounts ?? [];
+  const accounts = found
+    .filter((a) => (f.status === "all" || a.status === f.status) && (f.role === "all" || a.roles.includes(f.role)))
+    .sort((a, b) =>
+      f.sort === "name" ? (a.display_name || a.email).localeCompare(b.display_name || b.email) : byDate(f.sort)(a.created, b.created),
+    );
   return (
     <section aria-labelledby="admin-h1">
       <SectionHead title={t("acc.title")} lead={t("acc.lead")} />
@@ -493,7 +588,7 @@ export function Accounts() {
           e.preventDefault();
           if (q.trim().length >= 2) {
             if (asked === q.trim()) reload();
-            else setAsked(q.trim());
+            else setF({ q: q.trim() });
           }
         }}
       >
@@ -511,14 +606,42 @@ export function Accounts() {
         <Loading />
       ) : error ? (
         <LoadError error={error} retry={reload} />
-      ) : data!.accounts.length === 0 ? (
-        <Empty>{t("acc.empty")}</Empty>
       ) : (
-        <ul className="cards">
-          {data!.accounts.map((a) => (
-            <AccountCard key={a.id} a={a} onChange={reload} />
-          ))}
-        </ul>
+        <>
+          <FilterBar shown={accounts.length} total={found.length} changed={changed && (f.status !== "all" || f.role !== "all")} clear={() => setF({ status: "all", role: "all" })}>
+            <Pick
+              label={t("acc.filter_status")}
+              value={f.status}
+              onChange={(v) => setF({ status: v })}
+              options={[["all", t("filter.all")], ...["active", "suspended"].map((x) => [x, t(`acc.status.${x}`)] as [string, string])]}
+            />
+            <Pick
+              label={t("acc.filter_role")}
+              value={f.role}
+              onChange={(v) => setF({ role: v })}
+              options={[["all", t("filter.all")], ...["store_admin", "store_reviewer", "developer", "buyer"].map((x) => [x, t(`role.${x}`)] as [string, string])]}
+            />
+            <Pick
+              label={t("filter.sort")}
+              value={f.sort}
+              onChange={(v) => setF({ sort: v })}
+              options={[
+                ["newest", t("sort.newest")],
+                ["oldest", t("sort.oldest")],
+                ["name", t("sort.name")],
+              ]}
+            />
+          </FilterBar>
+          {accounts.length === 0 ? (
+            <Empty>{t("acc.empty")}</Empty>
+          ) : (
+            <ul className="cards">
+              {accounts.map((a) => (
+                <AccountCard key={a.id} a={a} onChange={reload} />
+              ))}
+            </ul>
+          )}
+        </>
       )}
     </section>
   );
@@ -636,11 +759,22 @@ export function Audit() {
   const [pages, setPages] = useState<AuditRow[][]>([]);
   const path = `/v1/admin/audit${before ? `?before=${before}` : ""}`;
   const { data, error, loading, reload } = useLoad<{ rows: AuditRow[] }>(path);
-  const [filter, setFilter] = useState("");
+  const [f, setF, clearF, changed] = useQueryState(
+    // the action is any audited action, matched as text; the outcome and the sort only from their lists
+    { q: "", action: "all", outcome: "all", sort: "newest" },
+    { outcome: ["all", "ok", "refused"], sort: ["newest", "oldest"] },
+  );
   // the page being fetched keeps showing until the next arrives: one row per id
   const all = useMemo(() => [...new Map([...pages.flat(), ...(data?.rows ?? [])].map((r) => [r.id, r])).values()], [pages, data]);
-  const f = filter.trim().toLowerCase();
-  const rows = f ? all.filter((r) => `${r.actor} ${r.action} ${r.target} ${r.result}`.toLowerCase().includes(f)) : all;
+  const actions = useMemo(() => [...new Set(all.map((r) => r.action))].sort(), [all]);
+  const rows = all
+    .filter(
+      (r) =>
+        (!f.q || matches(`${r.actor} ${r.action} ${r.target} ${r.result}`, f.q)) &&
+        (f.action === "all" || r.action === f.action) &&
+        (f.outcome === "all" || (f.outcome === "ok") === (r.result === "ok" || r.result === "self_approved")),
+    )
+    .sort((a, b) => (f.sort === "oldest" ? a.id - b.id : b.id - a.id));
   const last = data?.rows.at(-1);
   const more = (data?.rows.length ?? 0) >= 200;
   return (
@@ -661,10 +795,37 @@ export function Audit() {
           </button>
         }
       />
-      <label className="filter">
-        <span>{t("audit.filter")}</span>
-        <input type="search" dir="ltr" value={filter} onChange={(e) => setFilter(e.target.value)} />
-      </label>
+      <FilterBar shown={rows.length} total={all.length} changed={changed} clear={clearF}>
+        <label className="filter">
+          <span>{t("audit.filter")}</span>
+          <input type="search" dir="ltr" value={f.q} onChange={(e) => setF({ q: e.target.value })} />
+        </label>
+        <Pick
+          label={t("audit.action")}
+          value={f.action}
+          onChange={(v) => setF({ action: v })}
+          options={[["all", t("filter.all")], ...[...new Set([...actions, ...(f.action === "all" ? [] : [f.action])])].map((a) => [a, a] as [string, string])]}
+        />
+        <Pick
+          label={t("audit.outcome")}
+          value={f.outcome}
+          onChange={(v) => setF({ outcome: v })}
+          options={[
+            ["all", t("filter.all")],
+            ["ok", t("audit.outcome_ok")],
+            ["refused", t("audit.outcome_refused")],
+          ]}
+        />
+        <Pick
+          label={t("filter.sort")}
+          value={f.sort}
+          onChange={(v) => setF({ sort: v })}
+          options={[
+            ["newest", t("sort.newest")],
+            ["oldest", t("sort.oldest")],
+          ]}
+        />
+      </FilterBar>
       {error ? (
         <LoadError error={error} retry={reload} />
       ) : all.length === 0 && loading ? (
@@ -673,9 +834,6 @@ export function Audit() {
         <Empty>{t("audit.empty")}</Empty>
       ) : (
         <>
-          <p className="muted small" aria-live="polite">
-            {t("audit.count", { n: rows.length })}
-          </p>
           <div className="table-wrap">
             <table className="data audit">
               <thead>

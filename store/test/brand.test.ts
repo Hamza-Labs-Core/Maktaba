@@ -2,7 +2,7 @@
 // /brand/, self-hosted, dark first with light, and small enough for a Worker's page.
 import { gzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
-import { FONTS, brandCss, brandFiles, themedTokens } from "../brand/build";
+import { FONTS, adminCss, brandCss, brandFiles, themedTokens } from "../brand/build";
 
 describe("the store's brand files", () => {
   const css = brandCss();
@@ -40,6 +40,11 @@ describe("the store's brand files", () => {
 
   it("stays light: the stylesheet under 10 KB gzipped, the cards under 250 KB", () => {
     expect(gzipSync(css).length).toBeLessThan(10 * 1024);
+    // the admin pages' layer is apart: the public pages never load it
+    expect(names).toContain("brand/admin.css");
+    expect(css).not.toContain(".admin-layout");
+    expect(adminCss()).toContain(".admin-layout");
+    expect(gzipSync(adminCss()).length).toBeLessThan(10 * 1024);
     for (const f of files.filter((x) => x.fileName.endsWith(".png"))) expect(f.source.length).toBeLessThan(250 * 1024);
   });
 });
