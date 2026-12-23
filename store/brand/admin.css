@@ -19,6 +19,14 @@
   padding-block: var(--spacing-8) var(--site-space-section);
 }
 
+/* a console of tables, wider than the shop's reading measure: the queue's full ids fit.
+   admin.css is loaded by the admin page alone, so its header and footer widen with it. */
+.admin-page.frame,
+.frame.bar,
+.site-footer .frame {
+  max-inline-size: 90rem;
+}
+
 .admin-layout {
   display: grid;
   gap: var(--spacing-8);
@@ -1110,8 +1118,8 @@ table.data tr.refused td:first-child {
 }
 
 .filter-bar .filter {
-  flex: 1 1 14rem;
-  max-inline-size: 22rem;
+  flex: 2 1 21rem;
+  max-inline-size: 28rem;
 }
 
 .pick-filter {
@@ -1200,4 +1208,38 @@ th[aria-sort] .th-arrow {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* a row that is decided only once opened: its short pill over Open, in the column */
+.row-actions.guarded {
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--spacing-1);
+}
+
+.guard-pill {
+  max-inline-size: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: help;
+}
+
+@container (max-width: 52.98rem) {
+  .row-actions.guarded {
+    flex-direction: row;
+    align-items: center;
+  }
+}
+
+/* a placeholder reads as an example, never as a value */
+.filter-bar input::placeholder {
+  color: var(--color-semantic-muted);
+  opacity: 0.75;
+  font-style: italic;
+}
+
+/* a result badge that explains itself on hover */
+.badge[title] {
+  cursor: help;
 }

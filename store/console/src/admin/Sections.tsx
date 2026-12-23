@@ -180,7 +180,10 @@ function ReviewCard({ r, onDone }: { r: ReportedReview; onDone: () => void }) {
 export function Reports() {
   const { t, refreshCounts } = useAdmin();
   const { data, error, loading, reload } = useLoad<{ reports: ReportRow[]; reviews: ReportedReview[] }>("/v1/admin/reports");
-  const [f, setF, clearF, changed] = useQueryState({ q: "", reason: "all", urgent: "", sort: "oldest" });
+  const [f, setF, clearF, changed] = useQueryState(
+    { q: "", reason: "all", urgent: "", sort: "oldest" },
+    { reason: ["all", ...REPORT_REASONS], urgent: ["", "1"], sort: ["oldest", "newest"] },
+  );
   const done = () => {
     reload();
     refreshCounts();
@@ -267,7 +270,10 @@ interface Revocation {
 export function Revocations() {
   const { t } = useAdmin();
   const { data, error, loading, reload } = useLoad<{ active: Revocation[]; lifted: Revocation[] }>("/v1/admin/revocations");
-  const [q, setQ, clearQ, changed] = useQueryState({ q: "", action: "all", sort: "newest" });
+  const [q, setQ, clearQ, changed] = useQueryState(
+    { q: "", action: "all", sort: "newest" },
+    { action: ["all", "warn", "disable", "delist"], sort: ["newest", "oldest"] },
+  );
   const keep = (r: Revocation) => (!q.q || matches(`${r.plugin_id} ${r.versions} ${r.reason_code}`, q.q)) && (q.action === "all" || r.action === q.action);
   const active = (data?.active ?? []).filter(keep).sort((a, b) => byDate(q.sort)(a.issued, b.issued));
   const lifted = (data?.lifted ?? []).filter(keep).sort((a, b) => byDate(q.sort)(a.lifted_at ?? "", b.lifted_at ?? ""));
@@ -559,7 +565,10 @@ function AccountCard({ a, onChange }: { a: AccountRow; onChange: () => void }) {
 
 export function Accounts() {
   const { t } = useAdmin();
-  const [f, setF, , changed] = useQueryState({ q: "", status: "all", role: "all", sort: "newest" });
+  const [f, setF, , changed] = useQueryState(
+    { q: "", status: "all", role: "all", sort: "newest" },
+    { status: ["all", "active", "suspended"], role: ["all", "store_admin", "store_reviewer", "developer", "buyer"], sort: ["newest", "oldest", "name"] },
+  );
   const [q, setQ] = useState(f.q);
   const asked = f.q.trim().length >= 2 ? f.q.trim() : null;
   const { data, error, loading, reload } = useLoad<{ accounts: AccountRow[] }>(asked ? `/v1/admin/accounts?q=${encodeURIComponent(asked)}` : null);
@@ -750,7 +759,11 @@ export function Audit() {
   const [pages, setPages] = useState<AuditRow[][]>([]);
   const path = `/v1/admin/audit${before ? `?before=${before}` : ""}`;
   const { data, error, loading, reload } = useLoad<{ rows: AuditRow[] }>(path);
-  const [f, setF, clearF, changed] = useQueryState({ q: "", action: "all", outcome: "all", sort: "newest" });
+  const [f, setF, clearF, changed] = useQueryState(
+    // the action is any audited action, matched as text; the outcome and the sort only from their lists
+    { q: "", action: "all", outcome: "all", sort: "newest" },
+    { outcome: ["all", "ok", "refused"], sort: ["newest", "oldest"] },
+  );
   // the page being fetched keeps showing until the next arrives: one row per id
   const all = useMemo(() => [...new Map([...pages.flat(), ...(data?.rows ?? [])].map((r) => [r.id, r])).values()], [pages, data]);
   const actions = useMemo(() => [...new Set(all.map((r) => r.action))].sort(), [all]);

@@ -7,3 +7,6 @@
   developer names, and sorts by its column headers or a sort menu. Filters stay in the page's
   address, and Select all takes only the rows shown. Reports, revocations, accounts and the audit
   log gain their own search, filters and newest or oldest order.
+  A row whose check failed shows a short "Check failed" pill over Open, and a flagged or a not-run
+  check says what it means on hover and to a screen reader. A filter or sort in the address that
+  the page does not offer falls back to its default.

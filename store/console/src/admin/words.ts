@@ -38,6 +38,7 @@ export const ADMIN_WORDS = {
     "review.over_sla": "Past the target",
     "review.asked": "Waiting for the developer",
     "review.days": "{n} business days",
+    "review.day": "1 business day",
     "review.open": "Open",
     "review.back": "Back to the queue",
     "review.col_plugin": "Plugin and version",
@@ -284,6 +285,11 @@ export const ADMIN_WORDS = {
     "audit.outcome": "Outcome",
     "audit.outcome_ok": "Succeeded",
     "audit.outcome_refused": "Refused",
+    "review.blocked_short": "Check failed",
+    "review.own_short": "Your own",
+    "filter.search_placeholder": "e.g. tv.maktaba.thumbnails or a developer",
+    "review.flagged_hint": "A check passed but wants a person to look: open it to see why",
+    "review.skipped_hint": "This check does not apply to this package",
     "role.buyer": "buyer",
     "lang.switch": "العربية",
   },
@@ -322,6 +328,7 @@ export const ADMIN_WORDS = {
     "review.over_sla": "تجاوز الهدف",
     "review.asked": "بانتظار المطوّر",
     "review.days": "أيام العمل: {n}",
+    "review.day": "يوم عمل واحد",
     "review.open": "فتح",
     "review.back": "العودة إلى الطابور",
     "review.col_plugin": "الإضافة والإصدار",
@@ -568,6 +575,11 @@ export const ADMIN_WORDS = {
     "audit.outcome": "النتيجة",
     "audit.outcome_ok": "نجح",
     "audit.outcome_refused": "رُفض",
+    "review.blocked_short": "فشل فحص",
+    "review.own_short": "طلبك أنت",
+    "filter.search_placeholder": "مثلًا tv.maktaba.thumbnails أو اسم مطوّر",
+    "review.flagged_hint": "نجح الفحص لكنه يطلب أن ينظر فيه شخص: افتحه لترى السبب",
+    "review.skipped_hint": "هذا الفحص لا ينطبق على هذه الحزمة",
     "role.buyer": "مشترٍ",
     "lang.switch": "English",
   },
@@ -577,7 +589,8 @@ export const ADMIN_WORDS = {
 export const REVIEW_WORDS = ADMIN_WORDS;
 
 export function at(lang: Lang, k: string, p: Record<string, string | number> = {}): string {
-  const w = (ADMIN_WORDS[lang] as Record<string, string>)[k];
+  const words = ADMIN_WORDS[lang] as Record<string, string>;
+  const w = Object.hasOwn(words, k) ? words[k] : undefined;
   return w ? w.replace(/\{(\w+)\}/g, (_, x: string) => String(p[x] ?? "")) : translate(lang, k, p);
 }
 

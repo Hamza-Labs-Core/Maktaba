@@ -198,13 +198,24 @@ export function Outcome({ ok, text }: { ok: boolean; text: string }) {
  * A section's filters as strings in the query: each key's default stays out of the address.
  * Returns the values, a setter for some of them, and a reset to the defaults.
  */
-export function useQueryState<T extends Record<string, string>>(defaults: T): [T, (p: Partial<T>) => void, () => void, boolean] {
+/** The values a URL key may take: any other value, `?sort=constructor` among them, falls back to its default. */
+export type QueryAllowed<T> = { [K in keyof T]?: readonly string[] };
+
+/** A URL value as a filter takes it: one of the allowed values, else the default. Free text (no list) is kept as text. */
+export function queryValue(v: string | null, fallback: string, allowed?: readonly string[]): string {
+  if (v === null) return fallback;
+  return !allowed || allowed.includes(v) ? v : fallback;
+}
+
+export function useQueryState<T extends Record<string, string>>(
+  defaults: T,
+  allowed: QueryAllowed<T> = {},
+): [T, (p: Partial<T>) => void, () => void, boolean] {
   const read = (): T => {
     const sp = new URLSearchParams(location.search);
     const o = { ...defaults };
     for (const k of Object.keys(defaults) as (keyof T & string)[]) {
-      const v = sp.get(k);
-      if (v !== null) o[k] = v as T[typeof k];
+      o[k] = queryValue(sp.get(k), defaults[k], allowed[k]) as T[typeof k];
     }
     return o;
   };

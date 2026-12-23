@@ -19,6 +19,7 @@ import {
   useAdmin,
   useLoad,
   useQueryState,
+  type QueryAllowed,
   withPasskey,
 } from "./kit";
 
@@ -63,6 +64,17 @@ export const QUEUE_DEFAULTS = {
 export type QueueQuery = typeof QUEUE_DEFAULTS;
 
 export const QUEUE_SORTS = ["oldest", "newest", "id", "developer", "waiting", "checks"] as const;
+export type QueueSort = (typeof QUEUE_SORTS)[number];
+
+/** The values each queue filter takes from the URL; anything else is its default. */
+export const QUEUE_ALLOWED: QueryAllowed<QueueQuery> = {
+  author: ["all", "maktaba", "other"],
+  kind: ["all", "first", "update"],
+  checks: ["all", "ready", "failed", "flagged", "pending"],
+  status: ["all", "review", "asked"],
+  late: ["", "1"],
+  sort: QUEUE_SORTS,
+};
 
 /** The developer's name as the queue shows it: Maktaba for Maktaba's own. */
 export const devName = (i: QueueItem, maktaba: string) => (i.first_party ? maktaba : (i.developer?.name ?? ""));
@@ -86,7 +98,7 @@ export function filterQueue(items: QueueItem[], f: QueueQuery, maktaba = "Maktab
     return true;
   });
   const since = (i: QueueItem) => i.waiting_since ?? "";
-  const cmp: Record<string, (a: QueueItem, b: QueueItem) => number> = {
+  const cmp: Record<QueueSort, (a: QueueItem, b: QueueItem) => number> = {
     oldest: (a, b) => since(a).localeCompare(since(b)),
     newest: (a, b) => since(b).localeCompare(since(a)),
     id: (a, b) => a.plugin.localeCompare(b.plugin) || a.version.localeCompare(b.version, undefined, { numeric: true }),
@@ -100,7 +112,9 @@ export function filterQueue(items: QueueItem[], f: QueueQuery, maktaba = "Maktab
   };
   // the server's order (first versions first, then the oldest) breaks every tie
   const at = new Map(items.map((i, n) => [i.id, n]));
-  const by = cmp[f.sort] ?? cmp.oldest!;
+  // only a sort of the list, never a property every object has (a URL may say ?sort=constructor)
+  const sort: QueueSort = (QUEUE_SORTS as readonly string[]).includes(f.sort) ? (f.sort as QueueSort) : "oldest";
+  const by = cmp[sort];
   return keep.sort((a, b) => by(a, b) || at.get(a.id)! - at.get(b.id)!);
 }
 
@@ -113,7 +127,10 @@ export function rowGuard(i: QueueItem, isAdmin: boolean): "" | "blocked" | "own"
   return "";
 }
 
-function ChecksBadges({ c }: { c: ChecksSummary | null | undefined }) {
+/** What a flagged or a not-run result means: the badge's tooltip and its description. */
+const RESULT_HINTS: Record<string, string> = { warn: "review.flagged_hint", skip: "review.skipped_hint" };
+
+function ChecksBadges({ c, id }: { c: ChecksSummary | null | undefined; id: string }) {
   const { t } = useAdmin();
   if (!c) return <span className="muted small">{t("review.checks_none")}</span>;
   const parts: [string, string, number][] = [
@@ -124,15 +141,27 @@ function ChecksBadges({ c }: { c: ChecksSummary | null | undefined }) {
     ["skip", "review.checks_skipped", c.skip],
   ];
   const shown = parts.filter(([k, , n]) => n > 0 || k === "pass");
+  const hinted = shown.filter(([k]) => RESULT_HINTS[k]).map(([k]) => k);
   return (
-    <ul className="check-sum" aria-label={t("review.checks_summary", { text: shown.map(([, k, n]) => t(k, { n })).join(", ") })}>
-      {shown.map(([k, w, n]) => (
-        <li key={k} className={`badge r-${k}`} aria-hidden="true">
-          <span className="dot" />
-          {t(w, { n })}
-        </li>
+    <>
+      <ul
+        className="check-sum"
+        aria-label={t("review.checks_summary", { text: shown.map(([, k, n]) => t(k, { n })).join(", ") })}
+        aria-describedby={hinted.length ? hinted.map((k) => `${id}-${k}`).join(" ") : undefined}
+      >
+        {shown.map(([k, w, n]) => (
+          <li key={k} className={`badge r-${k}`} aria-hidden="true" title={RESULT_HINTS[k] ? t(RESULT_HINTS[k]) : undefined}>
+            <span className="dot" />
+            {t(w, { n })}
+          </li>
+        ))}
+      </ul>
+      {hinted.map((k) => (
+        <span key={k} id={`${id}-${k}`} className="visually-hidden">
+          {t(RESULT_HINTS[k])}
+        </span>
       ))}
-    </ul>
+    </>
   );
 }
 
@@ -144,7 +173,7 @@ export function Queue() {
   const [confirming, setConfirming] = useState(false);
   const [progress, setProgress] = useState<{ done: number; n: number } | null>(null);
   const [summary, setSummary] = useState<{ ok: number; failed: number } | null>(null);
-  const [f, setF, clearF, changed] = useQueryState(QUEUE_DEFAULTS);
+  const [f, setF, clearF, changed] = useQueryState(QUEUE_DEFAULTS, QUEUE_ALLOWED);
 
   const items = data?.items ?? [];
   const maktaba = t("review.maktaba");
@@ -261,7 +290,7 @@ export function Queue() {
           <FilterBar shown={shown.length} total={items.length} changed={changed} clear={clearF}>
             <label className="filter">
               <span>{t("filter.search_queue")}</span>
-              <input type="search" dir="auto" value={f.q} onChange={(e) => setF({ q: e.target.value })} placeholder="tv.maktaba" />
+              <input type="search" dir="auto" value={f.q} onChange={(e) => setF({ q: e.target.value })} placeholder={t("filter.search_placeholder")} />
             </label>
             <Pick
               label={t("filter.author")}
@@ -442,19 +471,28 @@ export function Queue() {
                         )}
                       </td>
                       <td className="wait">
-                        <span>{t("review.days", { n: i.business_days })}</span>
+                        <span>{i.business_days === 1 ? t("review.day") : t("review.days", { n: i.business_days })}</span>
                         {i.over_sla && <span className="badge r-block">{t("review.over_sla")}</span>}
                       </td>
                       <td className="chk">
-                        <ChecksBadges c={i.checks} />
+                        <ChecksBadges c={i.checks} id={`checks-${i.id}`} />
                       </td>
                       <td className="act">
                         {approved ? (
                           <span className="row-result ok">✓ {t(st.flow ? "review.row_flow" : "review.row_approved")}</span>
                         ) : (
-                          <div className="row-actions">
+                          <div className={guard ? "row-actions guarded" : "row-actions"}>
                             {guard ? (
-                              <span className="guard small">{t(guard === "blocked" ? "review.blocked_hint" : "review.own_hint")}</span>
+                              // a short pill that fits the column; the whole sentence is its title, and Open's description
+                              <span
+                                className={guard === "blocked" ? "badge r-block guard-pill" : "badge guard-pill"}
+                                title={t(guard === "blocked" ? "review.blocked_hint" : "review.own_hint")}
+                              >
+                                {t(guard === "blocked" ? "review.blocked_short" : "review.own_short")}
+                                <span className="visually-hidden" id={`guard-${i.id}`}>
+                                  {t(guard === "blocked" ? "review.blocked_hint" : "review.own_hint")}
+                                </span>
+                              </span>
                             ) : (
                               <button
                                 type="button"
@@ -469,6 +507,7 @@ export function Queue() {
                             <button
                               type="button"
                               aria-label={`${t("review.open")} ${i.plugin} ${i.version}`}
+                              aria-describedby={guard ? `guard-${i.id}` : undefined}
                               onClick={() => go(`/admin/submissions/${i.id}`)}
                             >
                               {t("review.open")}
@@ -657,6 +696,7 @@ export function SubmissionView({ id }: { id: string }) {
             {d.report ? (
               <>
                 <ChecksBadges
+                  id="checks-sum"
                   c={checks.reduce<ChecksSummary>(
                     (a, c) => (c.result in a ? { ...a, [c.result]: a[c.result as keyof ChecksSummary] + 1 } : a),
                     { pass: 0, warn: 0, block: 0, pending: 0, skip: 0 },
@@ -665,7 +705,10 @@ export function SubmissionView({ id }: { id: string }) {
                 <ul className="checks">
                   {checks.map((c, n) => (
                     <li key={n} className={`c-${c.result}`}>
-                      <span className={`badge r-${c.result}`}>{t(`result.${c.result}`)}</span>
+                      <span className={`badge r-${c.result}`} title={RESULT_HINTS[c.result] ? t(RESULT_HINTS[c.result]) : undefined}>
+                        {t(`result.${c.result}`)}
+                        {RESULT_HINTS[c.result] && <span className="visually-hidden">: {t(RESULT_HINTS[c.result])}</span>}
+                      </span>
                       <div>
                         <p className="check-id" dir="ltr">
                           <strong>{c.id}</strong> {c.code && <code>{c.code}</code>}

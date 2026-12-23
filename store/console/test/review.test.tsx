@@ -5,6 +5,8 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Admin, SECTIONS } from "../src/admin/Admin";
+import { queryValue } from "../src/admin/kit";
+import { filterQueue, QUEUE_DEFAULTS } from "../src/admin/Review";
 import { ADMIN_WORDS } from "../src/admin/words";
 
 const W = ADMIN_WORDS.en;
@@ -173,6 +175,19 @@ describe("the admin pages", () => {
     await screen.findByText("dev.example.bad");
     expect(screen.queryByRole("button", { name: `${W["review.approve"]} dev.example.bad 2.0.0` })).toBeNull();
     expect(screen.getByText(W["review.blocked_hint"])).toBeTruthy();
+    // a short pill in the Decision column; the whole sentence is its tooltip and Open's description
+    const pill = screen.getByText(W["review.blocked_short"]);
+    expect(pill.getAttribute("title")).toBe(W["review.blocked_hint"]);
+    const open = screen.getByRole("button", { name: `${W["review.open"]} dev.example.bad 2.0.0` });
+    expect(document.getElementById(open.getAttribute("aria-describedby")!)?.textContent).toBe(W["review.blocked_hint"]);
+    // a flagged or a not-run result explains itself, on hover and to a screen reader
+    expect(screen.getAllByTitle(W["review.flagged_hint"]).length).toBeGreaterThan(0);
+    expect(screen.getAllByTitle(W["review.skipped_hint"]).length).toBeGreaterThan(0);
+    const sum = screen.getAllByRole("list").find((l) => l.getAttribute("aria-describedby")?.includes("-warn"))!;
+    expect(sum.getAttribute("aria-describedby")!.split(" ").map((id) => document.getElementById(id)?.textContent)).toEqual([
+      W["review.flagged_hint"],
+      W["review.skipped_hint"],
+    ]);
     const box = screen.getByRole("checkbox", { name: "Select dev.example.bad 2.0.0" }) as HTMLInputElement;
     expect(box.disabled).toBe(true);
     // selecting all takes only the rows that can be approved
@@ -188,6 +203,7 @@ describe("the admin pages", () => {
     vi.stubGlobal("fetch", server(base(["store_reviewer"], mine)));
     render(<Admin initialLang="en" path="/admin" />);
     expect(await screen.findByText(W["review.own_hint"])).toBeTruthy();
+    expect(screen.getByText(W["review.own_short"]).getAttribute("title")).toBe(W["review.own_hint"]);
     cleanup();
     vi.stubGlobal("fetch", server(base(["store_admin"], mine)));
     render(<Admin initialLang="en" path="/admin" />);
@@ -490,6 +506,48 @@ describe("the queue's developer, filters and sorts", () => {
     expect(pluginsShown()).toEqual(["dev.alpha.lyrics", "tv.maktaba.scenes", "tv.maktaba.faces", "tv.maktaba.tags", "dev.beta.weather"]);
     await act(async () => fireEvent.change(screen.getByRole("combobox", { name: W["filter.sort"] }), { target: { value: "waiting" } }));
     expect(pluginsShown()[0]).toBe("dev.beta.weather");
+  });
+
+  it("a sort or filter the URL names but the page does not offer falls back to its default (?sort=constructor, __proto__)", async () => {
+    vi.stubGlobal("fetch", server(base(["store_admin"], MIX)));
+    render(<Admin initialLang="en" path="/admin" />);
+    await screen.findByText("tv.maktaba.tags");
+    const oldest = pluginsShown();
+    cleanup();
+    for (const bad of ["constructor", "__proto__", "toString", "hasOwnProperty", "nope"]) {
+      history.replaceState(null, "", `/admin?sort=${bad}&author=${bad}&checks=${bad}`);
+      vi.stubGlobal("fetch", server(base(["store_admin"], MIX)));
+      render(<Admin initialLang="en" path="/admin" />);
+      await screen.findByText("tv.maktaba.tags");
+      expect(pluginsShown()).toEqual(oldest);
+      expect((screen.getByRole("combobox", { name: W["filter.sort"] }) as HTMLSelectElement).value).toBe("oldest");
+      expect((screen.getByRole("combobox", { name: W["filter.author"] }) as HTMLSelectElement).value).toBe("all");
+      expect(screen.queryByRole("button", { name: W["filter.clear"] })).toBeNull();
+      cleanup();
+    }
+    // the sort itself never reaches a property every object has, whoever calls it
+    expect(filterQueue(MIX, { ...QUEUE_DEFAULTS, sort: "constructor" }).map((i) => i.plugin)).toEqual(oldest);
+    expect(filterQueue(MIX, { ...QUEUE_DEFAULTS, sort: "__proto__" }).map((i) => i.plugin)).toEqual(oldest);
+    // and every other admin page: the audit log's outcome and sort
+    history.replaceState(null, "", "/admin/audit?sort=__proto__&outcome=constructor");
+    const rows = [
+      { id: 2, actor: "a", action: "review.approve", target: "t2", at: "2026-12-20T10:02:00Z", ip_prefix: "", result: "reauth_required" },
+      { id: 1, actor: "a", action: "review.approve", target: "t1", at: "2026-12-20T10:01:00Z", ip_prefix: "", result: "ok" },
+    ];
+    vi.stubGlobal("fetch", server({ ...base(), "GET /v1/admin/audit": () => [200, { rows }] }));
+    render(<Admin initialLang="en" path="/admin/audit" />);
+    await screen.findByText("t2");
+    expect([...document.querySelectorAll("table.audit td.target code")].map((c) => c.textContent)).toEqual(["t2", "t1"]);
+    expect((screen.getByRole("combobox", { name: W["audit.outcome"] }) as HTMLSelectElement).value).toBe("all");
+    expect((screen.getByRole("combobox", { name: W["filter.sort"] }) as HTMLSelectElement).value).toBe("newest");
+  });
+
+  it("queryValue keeps a listed value or free text, and nothing else", () => {
+    expect(queryValue("newest", "oldest", ["oldest", "newest"])).toBe("newest");
+    expect(queryValue("constructor", "oldest", ["oldest", "newest"])).toBe("oldest");
+    expect(queryValue("__proto__", "all", ["all"])).toBe("all");
+    expect(queryValue(null, "all", ["all"])).toBe("all");
+    expect(queryValue("tv.maktaba", "", undefined)).toBe("tv.maktaba");
   });
 
   it("Select all takes only the visible rows that can be approved", async () => {
