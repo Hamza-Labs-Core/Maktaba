@@ -527,3 +527,8 @@ ul.plain {
   border-color: var(--site-accent-mark);
   outline: none;
 }
+
+/* the way back to the developer portal, under the section list */
+.admin-nav .staff-link {
+  font-weight: 600;
+}
