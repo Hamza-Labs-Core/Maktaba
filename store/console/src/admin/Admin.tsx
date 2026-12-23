@@ -163,7 +163,34 @@ export function Admin({ initialLang, path: initialPath }: { initialLang?: Lang; 
 
   return (
     <>
-      <SiteHeader lang={lang} navLabel={title}>
+      <SiteHeader
+        lang={lang}
+        navLabel={t("app.name")}
+        nav={
+          // the same links as the rest of the console: staff move between the store, their own
+          // developer portal and this page without retyping an address
+          <ul>
+            <li>
+              <a href={lang === "ar" ? "/ar" : "/"}>{t("nav.plugins")}</a>
+            </li>
+            {me ? (
+              <>
+                <li>
+                  <a href="/developers">{t("nav.developers")}</a>
+                </li>
+                <li>
+                  <a href="/account">{t("nav.account")}</a>
+                </li>
+                <li>
+                  <a href="/admin" aria-current="page">
+                    {t(me.roles.includes("store_admin") ? "nav.admin" : "nav.review")}
+                  </a>
+                </li>
+              </>
+            ) : null}
+          </ul>
+        }
+      >
         <LangButton lang={lang} label={t("lang.switch")} onClick={() => setLang(lang === "en" ? "ar" : "en")} />
         <button type="button" className="theme" aria-label={t("theme.toggle")} onClick={() => setTheme(theme === "dark" ? "light" : "dark")}>
           ◐
@@ -231,6 +258,12 @@ export function Admin({ initialLang, path: initialPath }: { initialLang?: Lang; 
                       .join(t("list.sep"))}
                   </p>
                   <p className="small muted">{t("admin.passkey_note")}</p>
+                  <p>
+                    <a className="staff-link" href="/developers">
+                      {t("admin.open_portal")}
+                      <span aria-hidden="true"> {lang === "ar" ? "←" : "→"}</span>
+                    </a>
+                  </p>
                 </nav>
               </div>
               <div className="admin-main">{page}</div>
