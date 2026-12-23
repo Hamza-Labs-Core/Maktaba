@@ -1,11 +1,11 @@
 ---
 schema: 1
-tag: v0.3.192
-up_to_commit: f2f718397
-built_from: v0.3.191
+tag: v0.3.193
+up_to_commit: b0d9c1603
+built_from: v0.3.192
 ---
 
-# Trail snapshot: v0.3.192
+# Trail snapshot: v0.3.193
 
 ## Keep doing
 
@@ -342,6 +342,7 @@ built_from: v0.3.191
 | #1960 | 2026-12-22 | feat(plugins): install Maktaba's plugins from the store (stories 54.45, 54.46) |
 | #1961 | 2026-12-22 | feat(release): each release submits Maktaba's plugins to the store (story 54.45) |
 | #1963 | 2026-12-22 | feat(store): a developer can submit the first plugin, end to end |
+| #1966 | 2026-12-23 | feat(store): admin console — Approve on the queue row, bulk approve, section nav |
 
 ## Index
 
