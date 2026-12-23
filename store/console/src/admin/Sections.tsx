@@ -21,6 +21,7 @@ import {
   whenText,
   withPasskey,
 } from "./kit";
+import type { Intent } from "./passkey-core";
 
 const REPORT_REASONS = ["malware", "data_misuse", "does_not_work", "misleading", "offensive", "copyright", "other"];
 const byDate = (sort: string) => (a: string, b: string) => (sort === "newest" ? b.localeCompare(a) : a.localeCompare(b));
@@ -32,11 +33,11 @@ function useAct() {
   const { errorText } = useAdmin();
   const [res, setRes] = useState<Result>({ ok: true, text: "" });
   const [busy, setBusy] = useState(false);
-  async function act<T>(f: () => Promise<T>, done: (r: T) => string): Promise<boolean> {
+  async function act<T>(f: () => Promise<T>, done: (r: T) => string, intent: Intent): Promise<boolean> {
     setBusy(true);
     setRes({ ok: true, text: "" });
     try {
-      const r = await withPasskey(f);
+      const r = await withPasskey(f, intent);
       setRes({ ok: true, text: done(r) });
       return true;
     } catch (e) {
@@ -113,6 +114,7 @@ function ReportCard({ r, onDone }: { r: ReportRow; onDone: () => void }) {
           void act(
             () => api("POST", `/v1/admin/reports/${r.id}/resolve`, { outcome }),
             () => t("reports.resolved"),
+            { action: "report_resolve", what: `${r.plugin} ${r.version}` },
           ).then((ok) => ok && onDone());
         }}
       >
@@ -169,6 +171,7 @@ function ReviewCard({ r, onDone }: { r: ReportedReview; onDone: () => void }) {
           void act(
             () => api("POST", `/v1/admin/ratings/${r.id}/hide`),
             () => t("reports.hidden"),
+            { action: "rating_hide" },
           ).then((ok) => ok && onDone())
         }
       />
@@ -286,6 +289,7 @@ export function Revocations() {
       .act(
         () => api<{ id: number }>("POST", "/v1/admin/revocations", { ...f, developer_key_id: f.developer_key_id || undefined }),
         (r) => t("rev.added", { id: r.id }),
+        { action: "revocation_add", what: f.plugin_id },
       )
       .then((ok) => {
         if (ok) {
@@ -339,6 +343,7 @@ export function Revocations() {
                         .act(
                           () => api("DELETE", `/v1/admin/revocations/${r.id}`),
                           () => t("rev.lifted_done", { id: r.id }),
+                          { action: "revocation_lift", what: r.plugin_id },
                         )
                         .then((ok) => ok && reload())
                     }
@@ -461,7 +466,7 @@ function AccountCard({ a, onChange }: { a: AccountRow; onChange: () => void }) {
   const { res, busy, act } = useAct();
   const [role, setRole] = useState("store_reviewer");
   const [reason, setReason] = useState("");
-  const run = (f: () => Promise<unknown>, done: (r: unknown) => string) => void act(f, done).then((ok) => ok && onChange());
+  const run = (f: () => Promise<unknown>, done: (r: unknown) => string, intent: Intent) => void act(f, done, { what: a.email, ...intent }).then((ok) => ok && onChange());
   return (
     <li className="card account">
       <div className="card-head">
@@ -489,7 +494,7 @@ function AccountCard({ a, onChange }: { a: AccountRow; onChange: () => void }) {
                   className="chip-x"
                   aria-label={t("acc.revoke_role", { role: t(`role.${r}`) })}
                   disabled={busy}
-                  onClick={() => run(() => api("DELETE", `/v1/admin/roles/${a.id}/${r}`), () => t("acc.revoked"))}
+                  onClick={() => run(() => api("DELETE", `/v1/admin/roles/${a.id}/${r}`), () => t("acc.revoked"), { action: "role_revoke" })}
                 >
                   ×
                 </button>
@@ -502,7 +507,7 @@ function AccountCard({ a, onChange }: { a: AccountRow; onChange: () => void }) {
         className="inline-form"
         onSubmit={(e) => {
           e.preventDefault();
-          run(() => api("POST", "/v1/admin/roles", { account: a.id, role }), () => t("acc.granted"));
+          run(() => api("POST", "/v1/admin/roles", { account: a.id, role }), () => t("acc.granted"), { action: "role_grant" });
         }}
       >
         <label>
@@ -530,7 +535,7 @@ function AccountCard({ a, onChange }: { a: AccountRow; onChange: () => void }) {
               label={t("acc.suspend")}
               danger
               disabled={busy}
-              onConfirm={() => run(() => api("POST", `/v1/admin/accounts/${a.id}/suspend`, { reason: reason || undefined }), () => t("acc.suspended"))}
+              onConfirm={() => run(() => api("POST", `/v1/admin/accounts/${a.id}/suspend`, { reason: reason || undefined }), () => t("acc.suspended"), { action: "suspend" })}
             />
             {a.mfa_reset_until ? (
               <>
@@ -538,7 +543,7 @@ function AccountCard({ a, onChange }: { a: AccountRow; onChange: () => void }) {
                 <button
                   type="button"
                   disabled={busy}
-                  onClick={() => run(() => api("DELETE", `/v1/admin/accounts/${a.id}/mfa-reset`), () => t("acc.mfa_cancelled"))}
+                  onClick={() => run(() => api("DELETE", `/v1/admin/accounts/${a.id}/mfa-reset`), () => t("acc.mfa_cancelled"), { action: "mfa_reset_cancel" })}
                 >
                   {t("acc.mfa_cancel")}
                 </button>
@@ -551,6 +556,7 @@ function AccountCard({ a, onChange }: { a: AccountRow; onChange: () => void }) {
                   run(
                     () => api<{ completes_at: string }>("POST", `/v1/admin/accounts/${a.id}/mfa-reset`),
                     (r) => t("acc.mfa_started", { date: whenText(lang, (r as { completes_at: string }).completes_at) }),
+                    { action: "mfa_reset_start" },
                   )
                 }
               />
@@ -710,6 +716,7 @@ export function PublisherSection() {
                     ? api("POST", "/v1/admin/maktaba-publisher/move", { account: target, reason: reason || undefined })
                     : api("POST", "/v1/admin/maktaba-publisher", { account: target }),
                 () => t("pub.moved", { account: target }),
+                { action: "publisher", what: target },
               ).then((ok) => {
                 if (ok) {
                   setAccount("");

@@ -4,6 +4,7 @@
 // server checks; the page asks when told, once for a whole selection).
 import { useEffect, useMemo, useState } from "react";
 import { ApiError, api } from "../api";
+import { PasskeyError } from "./passkey-core";
 import {
   Empty,
   FilterBar,
@@ -160,6 +161,9 @@ export function filterQueue(items: QueueItem[], f: QueueQuery, maktaba = "Maktab
   return keep.sort((a, b) => by(a, b) || at.get(a.id)! - at.get(b.id)!);
 }
 
+/** One id's result in POST /v1/admin/submissions/approve (web/review.ts approveBatch). */
+export type BatchResult = { id: string; result: "approved" | "refused"; code?: string; approved?: string[] };
+
 type RowState = { state: "working" } | { state: "approved"; flow?: boolean } | { state: "error"; text: string };
 
 /** Why a row cannot be approved from the queue, or "" when it can. */
@@ -214,7 +218,7 @@ export function Queue() {
   const [rows, setRows] = useState<Record<string, RowState>>({});
   const [confirming, setConfirming] = useState(false);
   const [progress, setProgress] = useState<{ done: number; n: number } | null>(null);
-  const [summary, setSummary] = useState<{ ok: number; failed: number } | null>(null);
+  const [summary, setSummary] = useState<{ ok: number; failed: number; error?: string } | null>(null);
   const [f, setF, clearF, changed] = useQueryState(QUEUE_DEFAULTS, QUEUE_ALLOWED);
 
   const items = data?.items ?? [];
@@ -242,57 +246,72 @@ export function Queue() {
       return n;
     });
 
-  /** Approves each id in turn: the first asks for the passkey if it is not fresh, the rest reuse it. */
+  /**
+   * Approves the rows in one request (POST /v1/admin/submissions/approve): one passkey
+   * confirmation for all, and each row's own result. If the request itself fails (the passkey
+   * not confirmed, the network), nothing was approved and the selection stays, to try again.
+   */
   async function approveAll(list: QueueItem[]) {
     setSummary(null);
     setFlash("");
-    setProgress({ done: 0, n: list.length });
-    const done = new Set<string>();
-    let ok = 0;
-    let failed = 0;
-    for (const [n, i] of list.entries()) {
-      if (done.has(i.id)) {
-        ok++;
-        setProgress({ done: n + 1, n: list.length });
-        continue;
-      }
-      setRows((r) => ({ ...r, [i.id]: { state: "working" } }));
-      try {
-        const res = await withPasskey(() => api<{ approved?: string[] }>("POST", `/v1/admin/submissions/${i.id}/approve`));
-        // a flow is approved as a whole: its other members leave the queue with it
-        const also = (res.approved ?? [i.id]).filter((x) => x !== i.id);
-        for (const x of [i.id, ...also]) done.add(x);
-        setRows((r) => ({
-          ...r,
-          [i.id]: { state: "approved" },
-          ...Object.fromEntries(also.map((x) => [x, { state: "approved", flow: true } as RowState])),
-        }));
-        ok++;
-      } catch (e) {
-        failed++;
-        setRows((r) => ({ ...r, [i.id]: { state: "error", text: errorText(e) } }));
-        // the passkey refused: the rest would ask again, one by one; stop here
-        if (!(e instanceof ApiError)) {
-          for (const rest of list.slice(n + 1)) setRows((r) => ({ ...r, [rest.id]: { state: "error", text: errorText(e) } }));
-          failed += list.length - n - 1;
-          break;
+    const one = list.length === 1 ? list[0]! : null;
+    // "Approving…" only while a request is on its way: shown as it is sent, taken back while the
+    // passkey is asked for (nothing is being approved then), shown again when it is sent again
+    const sending = () => {
+      setProgress({ done: 0, n: list.length });
+      setRows((r) => ({ ...r, ...Object.fromEntries(list.map((i) => [i.id, { state: "working" } as RowState])) }));
+    };
+    const idle = () => {
+      setProgress(null);
+      setRows((r) => Object.fromEntries(Object.entries(r).filter(([id]) => !list.some((i) => i.id === id))));
+    };
+    try {
+      const res = await withPasskey(
+        () => {
+          sending();
+          return api<{ results: BatchResult[] }>("POST", "/v1/admin/submissions/approve", { ids: list.map((i) => i.id) });
+        },
+        one ? { action: "approve", what: `${one.plugin} ${one.version}` } : { action: "approve_batch", n: list.length },
+        idle,
+      );
+      let ok = 0;
+      let failed = 0;
+      const next: Record<string, RowState> = {};
+      for (const x of res.results) {
+        if (x.result === "approved") {
+          ok++;
+          next[x.id] = { state: "approved" };
+          // a flow is approved as a whole: its other members leave the queue with it
+          for (const m of x.approved ?? []) if (m !== x.id && !next[m]) next[m] = { state: "approved", flow: true };
+        } else {
+          failed++;
+          next[x.id] = { state: "error", text: errorText(new ApiError(409, x.code ?? "internal", {})) };
         }
       }
-      setProgress({ done: n + 1, n: list.length });
+      setRows((r) => ({ ...r, ...next }));
+      setSelected(new Set());
+      setSummary({ ok, failed });
+    } catch (e) {
+      // nothing was approved: each row as it was, still selected
+      idle();
+      // the passkey not confirmed: nothing was sent. Otherwise the request did not finish, and
+      // some rows may be approved on the server; sending them again is safe (approved answers approved)
+      setSummary({ ok: 0, failed: 0, error: e instanceof PasskeyError ? errorText(e) : t("review.bulk_unfinished", { why: errorText(e) }) });
+    } finally {
+      setProgress(null);
+      refreshCounts();
     }
-    setProgress(null);
-    setSelected(new Set());
-    setSummary({ ok, failed });
-    refreshCounts();
   }
 
   const statusText = progress
-    ? t("review.bulk_progress", progress)
-    : summary
-      ? [summary.ok ? t("review.bulk_done", { ok: summary.ok }) : "", summary.failed ? t("review.bulk_failed", { n: summary.failed }) : ""]
-          .filter(Boolean)
-          .join(" ")
-      : "";
+    ? t(progress.n === 1 ? "review.row_working" : "review.bulk_working", progress)
+    : summary?.error
+      ? summary.error
+      : summary
+        ? [summary.ok ? t("review.bulk_done", { ok: summary.ok }) : "", summary.failed ? t("review.bulk_failed", { n: summary.failed }) : ""]
+            .filter(Boolean)
+            .join(" ")
+        : "";
 
   return (
     <section aria-labelledby="admin-h1">
@@ -706,7 +725,10 @@ export function SubmissionView({ id }: { id: string }) {
     setWorking(true);
     setMsg("");
     try {
-      await withPasskey(() => api("POST", `/v1/admin/submissions/${id}/${path}`, body));
+      await withPasskey(() => api("POST", `/v1/admin/submissions/${id}/${path}`, body), {
+        action: path as "approve" | "reject" | "ask",
+        what: `${s.plugin} ${s.version}`,
+      });
       refreshCounts();
       go("/admin", t(done, { plugin: s.plugin, version: s.version }));
     } catch (e) {

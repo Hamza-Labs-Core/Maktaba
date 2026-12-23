@@ -532,3 +532,93 @@ ul.plain {
 .admin-nav .staff-link {
   font-weight: 600;
 }
+
+/* ---- the passkey: the dialog before the browser's sheet, and the side panel's window ---- */
+
+.pk-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  place-items: center;
+  padding: var(--spacing-4);
+  background: rgb(0 0 0 / 0.55);
+}
+
+.pk-dialog {
+  inline-size: min(30rem, 100%);
+  padding: var(--spacing-6);
+  border: 1px solid var(--site-line-rule);
+  border-radius: var(--radius-lg);
+  background: var(--site-surface-section);
+  color: var(--color-semantic-fg);
+  box-shadow: 0 1rem 3rem rgb(0 0 0 / 0.4);
+}
+
+.pk-dialog h2 {
+  margin-block: 0 var(--spacing-3);
+}
+
+.pk-dialog .pk-why {
+  margin-block: 0 var(--spacing-2);
+  font-weight: 600;
+}
+
+.pk-dialog .pk-fail {
+  margin-block: 0 var(--spacing-2);
+}
+
+.pk-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-2);
+  margin-block-start: var(--spacing-4);
+}
+
+@media (max-width: 40rem) {
+  .pk-backdrop {
+    align-items: end;
+    padding: 0;
+  }
+
+  .pk-dialog {
+    inline-size: 100%;
+    border-end-start-radius: 0;
+    border-end-end-radius: 0;
+  }
+
+  .pk-actions button {
+    flex: 1 1 100%;
+  }
+}
+
+.pk-status {
+  margin-block: var(--spacing-2);
+}
+
+.pk-status p {
+  margin: 0;
+}
+
+.pk-status .dot {
+  display: inline-block;
+  inline-size: 0.5rem;
+  block-size: 0.5rem;
+  margin-inline-end: var(--spacing-1);
+  border-radius: var(--radius-full);
+  background: var(--color-semantic-muted);
+  vertical-align: middle;
+}
+
+.pk-status.on .dot {
+  background: var(--color-semantic-success);
+}
+
+.pk-status .pk-confirmed:empty {
+  display: none;
+}
+
+.pk-status .pk-confirmed {
+  margin-block-start: var(--spacing-1);
+  color: var(--color-semantic-success);
+}

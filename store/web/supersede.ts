@@ -71,7 +71,7 @@ async function mark(env: Env, old: Row, newer: Row, actor: string): Promise<bool
  * Supersedes every undecided version of plugin older than its newest version past its checks.
  * Answers the ids superseded.
  */
-export async function supersede(env: Env, plugin: string, actor = "system"): Promise<string[]> {
+export async function supersede(env: Env, plugin: string, actor = "system", flush = true): Promise<string[]> {
   const newest = await newestPassed(env, plugin);
   if (!newest) return [];
   const waiting = await env.DB_CATALOG.prepare(
@@ -101,7 +101,8 @@ export async function supersede(env: Env, plugin: string, actor = "system"): Pro
     if (pairs.length !== members.results.length) continue;
     for (const [m, n] of pairs) if (await mark(env, m, n, actor)) done.push(m.id);
   }
-  if (done.length) await flushCatalogAuditOutbox(env).catch(() => 0);
+  // a batch of approvals flushes once, at its end
+  if (done.length && flush) await flushCatalogAuditOutbox(env).catch(() => 0);
   return done;
 }
 
