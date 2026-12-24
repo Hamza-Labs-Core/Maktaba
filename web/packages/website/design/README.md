@@ -96,7 +96,7 @@ and UI parts 3:1).
 | callout.tip                | code                    | the Copied label              | 4.5   | 7.63                       | 5.83                       |
 | line.control               | bg, hero, section, code | control edges                 | 3     | 4.35, 4.17, 4.14, 3.89     | 4.17, 3.84, 3.97, 3.84     |
 | accent.focus               | bg, hero, section, code | focus ring                    | 3     | 10.81, 10.36, 10.27, 9.66  | 5.47, 5.04, 5.21, 5.04     |
-| accent.mark                | bg, hero                | current page, step ring, arch | 3     | 9.68, 9.28                 | 5.47, 5.04                 |
+| accent.mark                | bg, hero                | current page, step ring       | 3     | 9.68, 9.28                 | 5.47, 5.04                 |
 | callout.note, warning, tip | section                 | callout edges and icons       | 3     | 6.24, 8.22, 8.11           | 5.70, 5.71, 6.03           |
 
 `line.rule` is below 3:1 on purpose: a rule only separates, and nothing is understood from it

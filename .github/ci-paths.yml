@@ -507,6 +507,10 @@ broadcast_edge:
 store:
   - *ci
   - 'store/**'
+  # the store publishes the site's styles, fonts, icon and illustration (store/brand/build.ts)
+  - 'web/packages/website/design/*.css'
+  - 'web/packages/website/src/art/**'
+  - 'web/packages/website/static/**'
   - 'shared/plugins/**'
   # the Worker's WebAssembly is built from the home's package reader and manifest validator
   - 'plugind/Cargo.toml'

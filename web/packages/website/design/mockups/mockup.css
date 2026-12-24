@@ -292,6 +292,57 @@ table.contrast td {
   font-weight: 600;
 }
 
+/* The home page's mockups (part B) draw the arch as brass lines too: behind the hero's TV, with
+   the lamp's light, and in the privacy band. */
+.hero {
+  background: radial-gradient(
+      45% 60% at var(--glow-x, 72%) 58%,
+      var(--site-accent-glow),
+      transparent 70%
+    ),
+    var(--site-surface-hero);
+}
+
+:root[dir="rtl"] .hero {
+  --glow-x: 28%;
+}
+
+.hero .stage {
+  display: block;
+  aspect-ratio: auto;
+  max-inline-size: none;
+  padding-block-start: var(--spacing-8);
+}
+
+.hero .stage .arch-line {
+  position: absolute;
+  inset-inline: 6%;
+  inset-block: 0 18%;
+  inline-size: 88%;
+  block-size: auto;
+  color: var(--site-accent-mark);
+  opacity: 0.55;
+}
+
+.hero .stage .device {
+  inline-size: auto;
+  margin: 0;
+}
+
+.stays .arch-line {
+  display: none;
+}
+
+@media (min-width: 1024px) {
+  .stays .arch-line {
+    display: block;
+    inline-size: 100%;
+    block-size: auto;
+    color: var(--site-accent-mark);
+    opacity: 0.6;
+  }
+}
+
 /* The arch as two brass lines, which the part A mockups (the front door, the 404) draw. The built
    site draws the hero illustration there instead (scripts/art.mjs), so these rules are only the
    mockups'. */

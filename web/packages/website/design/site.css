@@ -207,6 +207,12 @@
   align-items: center;
 }
 
+/* The text stands over the picture's faded edge, which reaches under it from 1024 px. */
+.hero .grid > :first-child {
+  position: relative;
+  z-index: 1;
+}
+
 @media (min-width: 1024px) {
   /* the text column a little wider than 5:7 (433 px at 1280), and the column, not 16ch, sets
      the headline's measure: the tagline took four lines in CI's Linux render, where the display
@@ -269,6 +275,7 @@
   position: absolute;
   inset-block: 0;
   inset-inline: -16.667% calc(-1 * min(16.667%, var(--edge)));
+  pointer-events: none;
 }
 
 .hero .stage .hero-art img {
