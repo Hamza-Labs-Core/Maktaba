@@ -46,6 +46,7 @@ struct CloudSheet: View {
                     }
                 }
                 .keepsFocusInView(focus, rows)
+                .keyboardFieldArrows($focus, showAdvanced ? [.email, .password, .address] : [.email, .password])
             }
             .formStyle(.grouped)
             .navigationTitle(words.text(.throughCloud))

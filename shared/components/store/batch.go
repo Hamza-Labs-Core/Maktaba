@@ -30,6 +30,9 @@ type BatchPlan struct {
 	// 51.07's mirrors), so the two commit or roll back together. An error rolls back the
 	// whole batch.
 	AfterWrite func(ctx context.Context, tx *sql.Tx, written Desired) error
+	// Last runs once in the transaction, after every row, even when no row is written: what
+	// must be kept with the change or not at all. An error rolls back the whole batch.
+	Last func(ctx context.Context, tx *sql.Tx) error
 }
 
 // SetDesiredBatch writes a batch of desired rows in one transaction, or none of them.
@@ -87,6 +90,11 @@ func (s *Store) SetDesiredBatch(ctx context.Context, plan func(current map[strin
 	}
 	if p.Bundle != "" {
 		if _, err := tx.ExecContext(ctx, `UPDATE component_meta SET bundle = $1`, p.Bundle); err != nil {
+			return nil, err
+		}
+	}
+	if p.Last != nil {
+		if err := p.Last(ctx, tx); err != nil {
 			return nil, err
 		}
 	}

@@ -51,8 +51,8 @@ var RevokedEmbedded []byte
 var StoreKeysEmbedded []byte
 
 // MaktabaKeys is maktaba-keys.json: the developer keys of Maktaba's own plugins, pinned in
-// the signed server binary (story 54.45 §3). Empty until the key is made, so no store
-// package of a Maktaba plugin is trusted before then.
+// the signed server binary (story 54.45 §3): a store package of a Maktaba plugin
+// is trusted only when one of them signed it.
 //
 //go:embed maktaba-keys.json
 var MaktabaKeys []byte

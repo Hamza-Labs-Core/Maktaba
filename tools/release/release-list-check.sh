@@ -14,6 +14,10 @@
 # GitHub's list can lag a publish by a moment: a release not listed yet is asked for again
 # (LIST_CHECK_DELAYS, seconds, default "20 60").
 #
+# GitHub hides a draft from a token that only reads, which is all these jobs have: a draft is
+# "release not found" to them, not isDraft true. So that answer, and no other failure, is a
+# draft too, once the same waits have ruled out a publish GitHub does not show yet.
+#
 # Env: GH_TOKEN (read; used only when GitHub rate-limits the anonymous read), GITHUB_REPOSITORY.
 # LIST_CHECK_CMD overrides the check's command (the tests).
 set -euo pipefail
@@ -23,7 +27,23 @@ repo="${GITHUB_REPOSITORY:?GITHUB_REPOSITORY}"
 here="$(cd "$(dirname "$0")" && pwd)"
 root="$(cd "${here}/../.." && pwd)"
 
-draft="$("${here}/gh-retry.sh" gh release view "${tag}" --repo "${repo}" --json isDraft --jq .isDraft)"
+read -r -a delays <<<"${LIST_CHECK_DELAYS:-20 60}"
+
+view_err="$(mktemp)"
+trap 'rm -f "${view_err}"' EXIT
+for wait_s in "${delays[@]}" last; do
+    rc=0
+    draft="$("${here}/gh-retry.sh" gh release view "${tag}" --repo "${repo}" --json isDraft --jq .isDraft 2>"${view_err}")" || rc=$?
+    [ "${rc}" -ne 0 ] || break
+    if ! grep -qx 'release not found' "${view_err}"; then
+        cat "${view_err}" >&2
+        exit "${rc}"
+    fi
+    draft=hidden
+    [ "${wait_s}" != last ] || break
+    echo "release-list-check: ${tag} is not a published release yet; asking again in ${wait_s} s"
+    sleep "${wait_s}"
+done
 if [ "${draft}" != false ]; then
     echo "::notice::release-list-check: ${tag} is still a draft; the workflow that publishes it checks the list then"
     exit 0
@@ -37,7 +57,6 @@ check() {
     fi
 }
 
-read -r -a delays <<<"${LIST_CHECK_DELAYS:-20 60}"
 attempt=0
 while :; do
     out="$(mktemp)"

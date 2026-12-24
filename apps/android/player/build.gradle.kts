@@ -89,6 +89,11 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    // CI runs the unit tests on the release variant too: the plugin makes them for one build type
+    if (providers.gradleProperty("maktaba.releaseTests").isPresent) {
+        testBuildType = "release"
+    }
+
     // The Player's UI tests run on the JVM (Robolectric), against a fake home (MockWebServer):
     // they need the app's resources, and Robolectric's native graphics for the screenshots.
     testOptions {
@@ -144,4 +149,9 @@ dependencies {
     testImplementation(libs.roborazzi.compose)
     testImplementation(libs.roborazzi.junit.rule)
     debugImplementation(libs.compose.ui.test.manifest)
+    // the release variant's unit tests need its activity too (CI's -Pmaktaba.releaseTests); never
+    // in an app that ships
+    if (providers.gradleProperty("maktaba.releaseTests").isPresent) {
+        releaseImplementation(libs.compose.ui.test.manifest)
+    }
 }

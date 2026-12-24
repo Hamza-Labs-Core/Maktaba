@@ -122,7 +122,7 @@ func (h *Admin) Mount(r chi.Router) {
 		r.With(h.notWithRelease).Post("/api/plugins/{id}/update", h.update)
 		r.With(h.notWithRelease).Post("/api/plugins/{id}/rollback", h.rollback)
 		r.Delete("/api/plugins/{id}", h.remove)
-		r.Post("/api/plugins/{id}/install", h.installFromRelease)
+		r.Post("/api/plugins/{id}/install", h.installPublished)
 		r.With(h.notWithRelease).Get("/api/plugins/{id}/writes", h.writes)
 		r.Get("/api/plugins/{id}/downstream", h.downstream)
 		r.Get("/api/plugins/{id}/flow", h.flow)
@@ -561,15 +561,24 @@ func (h *Admin) removePublished(w http.ResponseWriter, r *http.Request, id strin
 		h.fail(w, r, err)
 		return
 	}
+	// a plugin that came from the store leaves no package behind (its code is never run
+	// from there)
+	if err := h.L.DropStorePackage(r.Context(), id); err != nil {
+		h.fail(w, r, err)
+		return
+	}
 	common.WriteJSON(w, r, http.StatusAccepted, map[string]any{"id": id, "want": components.WantAbsent,
 		"queued_jobs_parked": parked, "data_page": inventory.DataPage(id)})
 }
 
-// installFromRelease installs a Maktaba plugin again from this release (story 54.46 §2): its
-// code ships with the server, so it is its component's want installed (off until turned on;
-// "enable": true turns it on at once). Its parked jobs run again once it is on. Any other
-// plugin installs from a file or the store (POST /api/plugins/install).
-func (h *Admin) installFromRelease(w http.ResponseWriter, r *http.Request) {
+// installPublished installs a Maktaba plugin (story 54.46 §2), from this release when it
+// carries the plugin: its component's want installed (off until turned on; "enable": true
+// turns it on at once), and nothing is downloaded. A plugin this release does not carry
+// (story 54.50) comes from the store, at this server's version. Its parked jobs run again
+// once it is on. The answer is the plugin's page with the install's result: a plugin that
+// could not be turned on is installed and off, and the result says why. Any other plugin installs from a file or the store (POST
+// /api/plugins/install).
+func (h *Admin) installPublished(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	if !pl.IsPublished(id) {
 		httperror.Write(w, r, problem(http.StatusNotFound, "plugin_not_installed",
@@ -585,6 +594,18 @@ func (h *Admin) installFromRelease(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if !h.L.IsBundled(id) {
+		if !h.catalogReady(w, r) {
+			return
+		}
+		res, err := h.Catalog.InstallFromStore(r.Context(), h.L, id, h.L.Version, &pl.InstallRequest{Enable: body.Enable}, h.actor(r))
+		if err != nil {
+			h.catalogFail(w, r, err)
+			return
+		}
+		h.showInstalled(w, r, res)
+		return
+	}
 	want := components.WantInstalled
 	if body.Enable {
 		want = components.WantEnabled
@@ -594,7 +615,25 @@ func (h *Admin) installFromRelease(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, r, err)
 		return
 	}
-	h.show(w, r)
+	// it is the release's now, whatever package it came in before
+	if err := h.L.DropStorePackage(r.Context(), id); err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	h.showInstalled(w, r, &pl.InstallResult{PluginID: id, Version: components.CleanVersion(h.L.Version), Enabled: body.Enable})
+}
+
+// showInstalled answers a Maktaba plugin's page as it is now, and what its install did.
+func (h *Admin) showInstalled(w http.ResponseWriter, r *http.Request, res *pl.InstallResult) {
+	d, err := h.L.Show(r.Context(), chi.URLParam(r, "id"))
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	common.WriteJSON(w, r, http.StatusOK, struct {
+		*pl.Detail
+		Result *pl.InstallResult `json:"result"`
+	}{d, res})
 }
 
 func (h *Admin) switchTo(want string) http.HandlerFunc {

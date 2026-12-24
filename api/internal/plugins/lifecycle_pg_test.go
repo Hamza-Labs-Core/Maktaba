@@ -30,7 +30,11 @@ type fakeSup struct {
 	t         *testing.T
 	root      string
 	discarded []string
-	schema    string
+	// removed are the Maktaba plugins whose store package was deleted; refuse is what
+	// InstallMaktaba answers instead of placing one
+	removed []string
+	refuse  error
+	schema  string
 	// level is the review level the supervisor's signature check answers ("" none), and
 	// key the developer key; by version when levels names one
 	level  string
@@ -721,4 +725,18 @@ func TestContainerIsolationSwitch(t *testing.T) {
 	if p, err := LoadPolicy(ctx, f.db); err != nil || !p.AllowContainerIsolation || !p.AllowUnreviewed {
 		t.Fatalf("SetPolicy reset the switch: %+v %v", p, err)
 	}
+}
+
+func (s *fakeSup) InstallMaktaba(_ context.Context, r io.Reader) (*Installed, error) {
+	id, _ := io.ReadAll(r)
+	if s.refuse != nil {
+		return nil, s.refuse
+	}
+	return &Installed{PluginID: string(id), Version: "0.3.83", Digest: strings.Repeat("e", 64), Folder: "0.3.83_eeeeeeeeeeee",
+		Path: filepath.Join(s.root, string(id), "0.3.83_eeeeeeeeeeee"), Signed: true, ReviewLevel: "reviewed", DeveloperKeyID: s.key}, nil
+}
+
+func (s *fakeSup) RemoveMaktaba(_ context.Context, id string) error {
+	s.removed = append(s.removed, id)
+	return nil
 }

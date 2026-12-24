@@ -3,6 +3,7 @@ package fppackage
 import (
 	"archive/zip"
 	"bytes"
+	"crypto/ed25519"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/csv"
@@ -303,7 +304,7 @@ func TestEveryRefusalOfTheStoreRule(t *testing.T) {
 			_, err := CheckStore(good.unpacked(t), k.signed(t, good, subtitles, serverVersion, k.other, true, pluginsig.LevelReviewed), keys, serverVersion, switchable, testPipeline(t))
 			return err
 		}, CodeTrustedUnsigned},
-		{"no pinned key (this build's list is empty)", func() error {
+		{"no pinned key (an empty list)", func() error {
 			restore := UseMaktabaKeys()
 			defer restore()
 			_, err := CheckStore(good.unpacked(t), k.signed(t, good, subtitles, serverVersion, k.maktaba, true, pluginsig.LevelReviewed), keys, serverVersion, switchable, testPipeline(t))
@@ -397,15 +398,28 @@ func TestEveryRefusalOfTheStoreRule(t *testing.T) {
 	}
 }
 
-// The embedded list of Maktaba's keys reads, and is empty until the key is made: no store
-// package of a Maktaba plugin is trusted before then.
-func TestTheEmbeddedKeysAreEmptyUntilTheKeyIsMade(t *testing.T) {
+// maktabaKey is the public key of the one developer key this build pins: public data, from
+// which its id follows. Another key here is a release decision, made with this test.
+const maktabaKey = "vGhnhyI1vG2n/tIEFNvYCvxpMmjgkyymZ8HSkr2PuzI="
+
+func TestTheEmbeddedKeyIsMaktabas(t *testing.T) {
 	ids, err := MaktabaKeyIDs()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(ids) != 0 {
-		t.Fatalf("pinned keys %v: a real key is a release decision, with this test changed in the same PR", ids)
+	pub, err := base64.StdEncoding.DecodeString(maktabaKey)
+	if err != nil || len(pub) != ed25519.PublicKeySize {
+		t.Fatalf("the public key: %d bytes, %v", len(pub), err)
+	}
+	if len(ids) != 1 || ids[0] != pluginsig.KeyID(pub) {
+		t.Fatalf("pinned keys %v, want only %s", ids, pluginsig.KeyID(pub))
+	}
+	// no key a test signs with is ever pinned
+	k := newKit()
+	for _, s := range []pluginsig.Signer{k.maktaba, k.other, testSigner("maktaba-1")} {
+		if s.ID == ids[0] {
+			t.Fatalf("%s is a test key", s.ID)
+		}
 	}
 }
 

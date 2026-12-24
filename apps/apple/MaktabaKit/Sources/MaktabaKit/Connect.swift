@@ -277,6 +277,8 @@ public struct HomeProbe: Sendable {
             fc = try await contact(base)
         } catch HomeTrust.NoContact.noTLS {
             throw ReachFailure.needsHTTPS
+        } catch let f as ReachFailure {
+            throw f
         } catch {
             throw ReachFailure.untrusted
         }

@@ -51,3 +51,7 @@ journey com.hamzalabs.maktaba.tv.TvGuestJourneyTest
 journey com.hamzalabs.maktaba.tv.TvSearchJourneyTest
 # AI mode refused: the home's reason, when its body comes after its headers (#1741)
 journey com.hamzalabs.maktaba.tv.AiRefusalTest
+
+# the app as it ships, R8 on: it opens and stays open
+../../../tools/ci/android-release-launch.sh app/build/outputs/apk/amazon/release/app-amazon-release-unsigned.apk \
+  com.hamzalabs.maktaba.tv android.intent.category.LEANBACK_LAUNCHER "$out/release-launch.txt"

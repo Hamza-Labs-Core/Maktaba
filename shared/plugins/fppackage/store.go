@@ -18,7 +18,7 @@ var (
 )
 
 // MaktabaKeyIDs answers the developer keys of Maktaba's plugins this binary pins
-// (shared/plugins/maktaba-keys.json, story 54.45 §3). None until the key is made.
+// (shared/plugins/maktaba-keys.json, story 54.45 §3).
 func MaktabaKeyIDs() ([]string, error) {
 	keysMu.Lock()
 	defer keysMu.Unlock()
@@ -74,7 +74,8 @@ type Signed struct {
 //
 // Every file is read again against the signed files.json, so the check does not rest on
 // the caller's unpacking. Anything else is plugin_trusted_unsigned (a version other than
-// the server's, plugin_trusted_version), and nothing of it may run. keys is the home's
+// the server's, plugin_trusted_version), and nothing of it may run. serverVersion is written as
+// a package writes it (0.7.0, never the tag's v0.7.0: components.CleanVersion). keys is the home's
 // verified store-keys.json (nil: none, which trusts nothing); a nil pipeline trusts
 // nothing either.
 func CheckStore(u Unpacked, sig Signed, keys *pluginsig.StoreKeys, serverVersion string, switchable func(component string) bool, pipeline map[string]string) (*pluginsig.Result, error) {
