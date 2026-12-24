@@ -650,8 +650,16 @@ public final class AppSession {
         restoreProblem = nil
         publish(.signingIn(home: current?.name ?? client.home.progressAddress))
         do {
-            _ = try await client.signIn(username: username, password: password)
-            signedIn(try await client.whoami())
+            do {
+                _ = try await client.signIn(username: username, password: password)
+            } catch {
+                // the home's code confirmed now: signed in after all
+                guard try await homeConfirmed(client, after: error) else { throw error }
+                _ = try await client.signIn(username: username, password: password)
+            }
+            let me = try await client.whoami()
+            guard self.client === client else { throw CancellationError() }
+            signedIn(me)
         } catch {
             guard self.client === client else { throw error }
             if Log.isCancellation(error) {
@@ -660,10 +668,42 @@ public final class AppSession {
                 // Update this app shows
             } else if case .status(401, _, _)? = error as? APIError {
                 publish(.failed(reason: .wrongPassword, tried: []))
+            } else if let f = error as? ReachFailure {
+                publish(.failed(reason: ConnectProgress.failure(f), tried: [client.home.progressAddress]))
             } else {
                 publish(.failed(reason: ConnectProgress.failure(HomeFailure(error)), tried: [client.home.progressAddress]))
             }
             throw error
+        }
+    }
+
+    /// Whether `client`'s home is worth asking again after `error`: a home whose CA is not
+    /// pinned yet (one added before HTTPS, or updated to it while the sign-in screen showed), or
+    /// whose CA changed, is asked about by the probe, and the person confirmed its code. false:
+    /// the error was about something else. Throws why the home is not trusted (`needsHTTPS`,
+    /// `untrusted`), or that another home answers at its address (`otherHome`).
+    func homeConfirmed(_ client: APIClient, after error: Error) async throws -> Bool {
+        guard case APIError.transport = error, client.home.scheme == "https",
+              probe.trust.wasRefused(client.home) || probe.trust.pinned(client.home).isEmpty,
+              !(client.home.host().map(Home.isLoopback) ?? true) else { return false }
+        let answer = await probe.check(client.home)
+        guard self.client === client else { throw CancellationError() }
+        switch answer {
+        case let .success(r):
+            if let id = r.id, let mine = current?.homeID, id.lowercased() != mine.lowercased() { throw ReachFailure.otherHome }
+            return true
+        case let .failure(f) where f == .needsHTTPS || f == .untrusted: throw f
+        case .failure: return false
+        }
+    }
+
+    /// The sign-in by code on the home in use (nil: none is), which asks about the home's code
+    /// as the one by password does. `label`: this device's name.
+    func codeSignIn(label: String, attempt: Int = 1, clock: ConnectClock = .system) -> CodeSignIn? {
+        guard let client else { return nil }
+        return CodeSignIn(client: client, label: label, homeName: current?.name ?? "", attempt: attempt, clock: clock,
+                          confirmed: { [weak self] in try await self?.homeConfirmed(client, after: $0) ?? false }) { [weak self] in
+            try await self?.signedInByCode()
         }
     }
 
@@ -737,23 +777,19 @@ public final class AppSession {
                 if refusedAsTooOld(error) { return }
                 // story 35.17: a home whose CA is not pinned yet (one added before HTTPS, or
                 // whose CA changed) is asked about once, by the probe, then tried again
-                if !trustAsked, case APIError.transport = error, client.home.scheme == "https",
-                   HomeTrust.shared.wasRefused(client.home) || HomeTrust.shared.pinned(client.home).isEmpty,
-                   !(client.home.host().map(Home.isLoopback) ?? true) {
-                    trustAsked = true
-                    let answer = await probe.check(client.home)
-                    guard self.client === client else { return }
-                    switch answer {
-                    case .success:
-                        continue
-                    case .failure(.needsHTTPS), .failure(.untrusted):
-                        if case let .failure(r) = answer {
-                            publish(.failed(reason: ConnectProgress.failure(r), tried: [client.home.progressAddress]))
+                if !trustAsked {
+                    do {
+                        if try await homeConfirmed(client, after: error) {
+                            trustAsked = true
+                            continue
+                        }
+                    } catch {
+                        if self.client === client, let f = error as? ReachFailure {
+                            publish(.failed(reason: ConnectProgress.failure(f), tried: [client.home.progressAddress]))
                         }
                         return
-                    case .failure:
-                        break
                     }
+                    guard self.client === client else { return }
                 }
                 let f = HomeFailure(error)
                 if case let .busy(after?) = f.kind {
@@ -1043,31 +1079,36 @@ public final class AppSession {
 
     /// The question the screens show while a home waits for the person to confirm its code.
     public private(set) var trustQuestion: TrustQuestion?
-    private var trustAnswer: CheckedContinuation<Bool, Never>?
-    private var trustQueue: [(TrustQuestion, CheckedContinuation<Bool, Never>)] = []
+    /// Who waits for its answer: every request that met the same certificate at that address.
+    private var trustAnswers: [CheckedContinuation<Bool, Never>] = []
+    private var trustQueue: [(TrustQuestion, [CheckedContinuation<Bool, Never>])] = []
+
+    /// How many requests wait for an answer (the tests').
+    var trustWaiters: Int { trustAnswers.count + trustQueue.reduce(0) { $0 + $1.1.count } }
 
     /// The person's answer to `trustQuestion`: it matches, or Cancel.
     public func answerTrust(_ matches: Bool) {
-        let answer = trustAnswer
-        trustAnswer = nil
+        let answers = trustAnswers
+        trustAnswers = []
         trustQuestion = nil
-        answer?.resume(returning: matches)
-        if !trustQueue.isEmpty {
-            let (q, c) = trustQueue.removeFirst()
-            trustQuestion = q
-            trustAnswer = c
-        }
+        for a in answers { a.resume(returning: matches) }
+        if !trustQueue.isEmpty { (trustQuestion, trustAnswers) = trustQueue.removeFirst() }
     }
 
-    /// Asks the person (`trustQuestion`), one question at a time, and waits for the answer.
+    /// Asks the person (`trustQuestion`), one question at a time, and waits for the answer. The
+    /// same question already asked is not asked twice: its answer is everyone's.
     func askTrust(_ contact: HomeTrust.FirstContact, changed: Bool) async -> Bool {
         let q = TrustQuestion(address: contact.url.progressAddress, code: contact.code, changed: changed)
         return await withCheckedContinuation { c in
-            if trustAnswer == nil {
+            if trustQuestion == nil {
                 trustQuestion = q
-                trustAnswer = c
+                trustAnswers = [c]
+            } else if trustQuestion == q {
+                trustAnswers.append(c)
+            } else if let i = trustQueue.firstIndex(where: { $0.0 == q }) {
+                trustQueue[i].1.append(c)
             } else {
-                trustQueue.append((q, c))
+                trustQueue.append((q, [c]))
             }
         }
     }

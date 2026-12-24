@@ -112,6 +112,9 @@ type Files struct {
 	// Trust checks the package's signatures (nil: the embedded root, with the state and
 	// lists beside Layout.Root).
 	Trust *Trust
+	// Maktaba is what a store package of a Maktaba plugin is checked against (story 54.45
+	// §3); nil: this machine installs none (InstallMaktaba refuses).
+	Maktaba *MaktabaTrust
 }
 
 func (f *Files) trust() *Trust {
@@ -128,11 +131,30 @@ func newStaging() string {
 	return packs.StagingPrefix + hex.EncodeToString(b)
 }
 
-// Install unpacks, validates and preloads the package r and moves it into place. A
-// version and digest already on disk is answered Already, untouched. The plugin's current
-// pointer is set only when it has none (a first install): an update's switch is the
-// Runner's, once plugin_installs names the new folder.
-func (f *Files) Install(ctx context.Context, r io.Reader) (*Installed, error) {
+// staged is a package unpacked into a hidden folder of the root, not placed yet: files
+// reads one of its files, and close deletes the folder unless place moved it.
+type staged struct {
+	dir   string
+	pkg   *componentpack.PluginPackage
+	moved bool
+}
+
+func (s *staged) files(p string) ([]byte, bool) {
+	if !componentpack.SafePluginPath(p) {
+		return nil, false
+	}
+	b, err := os.ReadFile(filepath.Join(s.dir, filepath.FromSlash(p)))
+	return b, err == nil
+}
+
+func (s *staged) close() {
+	if !s.moved {
+		_ = os.RemoveAll(s.dir)
+	}
+}
+
+// stage unpacks r with the safe reader.
+func (f *Files) stage(r io.Reader) (*staged, error) {
 	if err := os.MkdirAll(f.Layout.Root, 0o755); err != nil {
 		return nil, err
 	}
@@ -155,27 +177,57 @@ func (f *Files) Install(ctx context.Context, r io.Reader) (*Installed, error) {
 		}
 		return nil, err
 	}
-	keep := false
-	defer func() {
-		if !keep {
-			_ = os.RemoveAll(tmp)
-		}
-	}()
-	files := func(p string) ([]byte, bool) {
-		if !componentpack.SafePluginPath(p) {
-			return nil, false
-		}
-		b, err := os.ReadFile(filepath.Join(tmp, filepath.FromSlash(p)))
-		return b, err == nil
+	return &staged{dir: tmp, pkg: pkg}, nil
+}
+
+// installed is what a checked package answers, before it is placed.
+func (s *staged) installed(m map[string]any, sig *pluginsig.Result) *Installed {
+	id, _ := m["id"].(string)
+	version, _ := m["version"].(string)
+	out := &Installed{PluginID: id, Version: version, Digest: s.pkg.FilesSHA256,
+		Folder: packs.PackFolder(version, s.pkg.FilesSHA256), Manifest: pluginmanifest.Normalised(m),
+		Signed: len(s.pkg.DeveloperSig) > 0, ReviewLevel: sig.Level, DeveloperKeyID: sig.DeveloperKeyID}
+	if !sig.ReviewedAt.IsZero() {
+		at := sig.ReviewedAt
+		out.ReviewedAt = &at
 	}
-	m, errs := pluginmanifest.Validate(pkg.Manifest, files)
+	return out
+}
+
+// place moves the staged package to out's folder (the caller holds the id's lock); a
+// folder already there is answered Already and left as it is.
+func (f *Files) place(s *staged, out *Installed) *Refusal {
+	dest := filepath.Join(f.Layout.Dir(out.PluginID), out.Folder)
+	out.Path = dest
+	if info, err := os.Stat(dest); err == nil && info.IsDir() {
+		out.Already = true
+		return nil
+	}
+	if err := os.Rename(s.dir, dest); err != nil {
+		return refuse(ReasonBusy, ReasonBusy, "rename %s: %v", dest, err)
+	}
+	s.moved = true
+	return nil
+}
+
+// Install unpacks, validates and preloads the package r and moves it into place. A
+// version and digest already on disk is answered Already, untouched. The plugin's current
+// pointer is set only when it has none (a first install): an update's switch is the
+// Runner's, once plugin_installs names the new folder.
+func (f *Files) Install(ctx context.Context, r io.Reader) (*Installed, error) {
+	s, err := f.stage(r)
+	if err != nil {
+		return nil, err
+	}
+	defer s.close()
+	m, errs := pluginmanifest.Validate(s.pkg.Manifest, s.files)
 	if len(errs) > 0 {
 		return nil, refuse(errs[0].Code, ReasonUnpackRefused, "%s", errs.Error())
 	}
 	if set, ok := m["settings"].(map[string]any); ok {
 		// story 54.11 §1: the settings schema's subset (no secret field, defaults, words)
-		raw, _ := files(set["schema"].(string))
-		if _, err := pluginsettings.Parse(raw, wordsOf(files)); err != nil {
+		raw, _ := s.files(set["schema"].(string))
+		if _, err := pluginsettings.Parse(raw, wordsOf(s.files)); err != nil {
 			var se *pluginsettings.Error
 			if errors.As(err, &se) {
 				return nil, refuse(se.Code, ReasonUnpackRefused, "%s", se.Error())
@@ -185,39 +237,29 @@ func (f *Files) Install(ctx context.Context, r io.Reader) (*Installed, error) {
 	}
 	id, _ := m["id"].(string)
 	version, _ := m["version"].(string)
-	sig, ref := f.verify(pkg, m, id, version)
+	sig, ref := f.verify(s.pkg, m, id, version)
 	if ref != nil {
 		return nil, ref
 	}
-	out := &Installed{PluginID: id, Version: version, Digest: pkg.FilesSHA256,
-		Folder: packs.PackFolder(version, pkg.FilesSHA256), Manifest: pluginmanifest.Normalised(m),
-		Signed: len(pkg.DeveloperSig) > 0, ReviewLevel: sig.Level, DeveloperKeyID: sig.DeveloperKeyID}
-	if !sig.ReviewedAt.IsZero() {
-		at := sig.ReviewedAt
-		out.ReviewedAt = &at
-	}
+	out := s.installed(m, sig)
 	unlock, err := f.Layout.Lock(ctx, id)
 	if err != nil {
 		return nil, refuse(ReasonBusy, ReasonBusy, "%v", err)
 	}
 	defer unlock()
-	dest := filepath.Join(f.Layout.Dir(id), out.Folder)
-	out.Path = dest
-	if info, err := os.Stat(dest); err == nil && info.IsDir() {
-		out.Already = true
+	if ref := f.place(s, out); ref != nil {
+		return nil, ref
+	}
+	if out.Already {
 		return out, nil
 	}
-	if err := os.Rename(tmp, dest); err != nil {
-		return nil, refuse(ReasonBusy, ReasonBusy, "rename %s: %v", dest, err)
-	}
-	keep = true
-	if ref := f.preload(ctx, id, version, dest); ref != nil {
-		_ = os.RemoveAll(dest)
+	if ref := f.preload(ctx, id, version, out.Path); ref != nil {
+		_ = os.RemoveAll(out.Path)
 		return nil, ref
 	}
 	if f.Layout.Current(id) == "" {
 		if err := f.Layout.SetCurrent(id, out.Folder); err != nil {
-			_ = os.RemoveAll(dest)
+			_ = os.RemoveAll(out.Path)
 			return nil, err
 		}
 	}

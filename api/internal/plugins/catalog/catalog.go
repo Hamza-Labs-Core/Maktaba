@@ -28,6 +28,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Hamza-Labs-Core/Maktaba/api/internal/plugins"
 	"github.com/Hamza-Labs-Core/Maktaba/shared/components"
 	"github.com/Hamza-Labs-Core/Maktaba/shared/go/ports"
 	"github.com/Hamza-Labs-Core/Maktaba/shared/plugins/pluginsig"
@@ -124,7 +125,18 @@ type Service struct {
 	// Nil: paid plugins cannot be installed from the store.
 	Paid func(ctx context.Context, pluginID, sha256 string) ([]byte, error)
 
+	// Published is this home's Maktaba plugins (nil: Browse marks none installed).
+	Published Published
+
 	auto *Auto
+
+	// wake ends the loop's wait (wakeC): the store is used again after an idle spell
+	wakeOnce sync.Once
+	wake     chan struct{}
+
+	// fetching lets one fetch at a time read, check and keep the lists: the loop, Browse and
+	// an install ask for them at the same moment
+	fetching sync.Mutex
 
 	mu       sync.Mutex
 	keys     *pluginsig.StoreKeys
@@ -175,6 +187,11 @@ func (s *Service) seen(ctx context.Context) {
 	s.mu.Lock()
 	s.lastSeen = s.now()
 	s.mu.Unlock()
+}
+
+func (s *Service) wakeC() chan struct{} {
+	s.wakeOnce.Do(func() { s.wake = make(chan struct{}, 1) })
+	return s.wake
 }
 
 func (s *Service) now() time.Time {
@@ -264,6 +281,8 @@ func (s *Service) storedList(ctx context.Context, name string) []byte {
 // Load reads the kept lists (and the release's embedded ones) at start: the newest valid
 // of each, and applies the revocation list.
 func (s *Service) Load(ctx context.Context) error {
+	s.fetching.Lock()
+	defer s.fetching.Unlock()
 	root, err := s.root()
 	if err != nil {
 		return err
@@ -353,6 +372,12 @@ func (s *Service) refreshKeys(ctx context.Context, st *pluginsig.State) (*plugin
 // FetchRevoked fetches revoked.json and applies it. A list older than the newest seen, or
 // one that does not match the head that announced it, is refused and the current one kept.
 func (s *Service) FetchRevoked(ctx context.Context, head *pluginsig.RevokedHead) error {
+	s.fetching.Lock()
+	defer s.fetching.Unlock()
+	return s.fetchRevoked(ctx, head)
+}
+
+func (s *Service) fetchRevoked(ctx context.Context, head *pluginsig.RevokedHead) error {
 	st := s.State(ctx)
 	keys, err := s.refreshKeys(ctx, &st)
 	if err != nil {
@@ -390,12 +415,14 @@ func (s *Service) FetchRevoked(ctx context.Context, head *pluginsig.RevokedHead)
 // PollHead fetches revoked-head.json; a newer version than the list the home has fetches
 // the list.
 func (s *Service) PollHead(ctx context.Context) error {
+	s.fetching.Lock()
+	defer s.fetching.Unlock()
 	s.mu.Lock()
 	keys, have := s.keys, s.revoked
 	s.lastHead = s.now()
 	s.mu.Unlock()
 	if keys == nil {
-		return s.FetchRevoked(ctx, nil)
+		return s.fetchRevoked(ctx, nil)
 	}
 	raw, err := s.Store.Get(ctx, "revoked-head.json")
 	if err != nil {
@@ -413,11 +440,13 @@ func (s *Service) PollHead(ctx context.Context) error {
 	if have != nil && h.Version <= have.Version {
 		return nil
 	}
-	return s.FetchRevoked(ctx, h)
+	return s.fetchRevoked(ctx, h)
 }
 
 // FetchCatalog fetches catalog-<major>.json (anti-rollback, expiry as the lists).
 func (s *Service) FetchCatalog(ctx context.Context) error {
+	s.fetching.Lock()
+	defer s.fetching.Unlock()
 	st := s.State(ctx)
 	keys, err := s.refreshKeys(ctx, &st)
 	if err != nil {
@@ -448,11 +477,12 @@ func (s *Service) FetchCatalog(ctx context.Context) error {
 	return nil
 }
 
-// Active: the loop fetches only while a plugin is installed or an admin opened Browse in the
-// last 7 days (54.17 §1).
+// Active: the loop fetches only while a plugin is installed or an admin used the store (opened
+// Browse, or installed from it) in the last 7 days (54.17 §1).
 func (s *Service) Active(ctx context.Context) bool {
 	var n int
-	_ = s.DB.QueryRowContext(ctx, `SELECT count(*) FROM plugin_installs`).Scan(&n)
+	_ = s.DB.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM plugin_installs)
+		+ (SELECT count(*) FROM app_settings WHERE left(key, length($1)) = $1)`, plugins.StorePackageKey).Scan(&n)
 	if n > 0 {
 		return true
 	}
@@ -509,6 +539,8 @@ func (s *Service) Run(ctx context.Context) {
 		select {
 		case <-ctx.Done():
 			return
+		case <-s.wakeC():
+			continue
 		case <-time.After(wait):
 		}
 		s.NightlyUpdates(ctx)
@@ -525,7 +557,7 @@ func MatchVersions(rng, version string) bool {
 		return true
 	}
 	if !strings.ContainsAny(rng, "<>=") {
-		return strings.TrimPrefix(rng, "v") == strings.TrimPrefix(version, "v")
+		return components.CleanVersion(rng) == components.CleanVersion(version)
 	}
 	return components.VersionInRange(version, rng)
 }

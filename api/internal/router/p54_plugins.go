@@ -182,6 +182,7 @@ func MountP54(r chi.Router, d P54Deps) *plugins.Server {
 				return nil
 			}
 		}
+		cat.Published = l
 		cat.SetAuto(&catalog.Auto{L: l, Server: d.Version, Platform: platform})
 		l.Revoked = func(id, version, key string) (string, bool) {
 			if r := cat.Revoked(id, version, key); r != nil {

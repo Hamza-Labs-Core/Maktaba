@@ -22,7 +22,9 @@
     "directory": "console/dist",
     "binding": "ASSETS",
     "not_found_handling": "single-page-application",
-    "run_worker_first": ["/v1/*", "/admin", "/admin/*", "/", "/p/*", "/ar", "/ar/*"],
+    // every page is the Worker's: the console's too, for the upload origin in its policy
+    // (web/http.ts, consoleCSP). The bundle's own files are served without it
+    "run_worker_first": ["/*", "!/assets/*", "!/brand/*", "!/favicon.ico"],
   },
   "limits": { "cpu_ms": 1000 },
   "vars": {
@@ -96,9 +98,11 @@
     ],
   },
   "triggers": {
+    // every 10 minutes: end checks whose report never came and uploads never finished, and
+    // queue again the checks that stopped on the store's side;
     // every 6 hours: re-sign the revocation list (48 h) and the catalog (7 d), finish MFA
     // resets whose hold is over; 03:15 daily: the nightly export; the 1st at 04:00: the DNS
     // prefix check
-    "crons": ["0 */6 * * *", "15 3 * * *", "0 4 1 * *"],
+    "crons": ["*/10 * * * *", "0 */6 * * *", "15 3 * * *", "0 4 1 * *"],
   },
 }

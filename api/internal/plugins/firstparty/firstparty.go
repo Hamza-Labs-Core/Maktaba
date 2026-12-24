@@ -26,6 +26,7 @@ import (
 	"sync"
 
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/plugins/statements"
+	"github.com/Hamza-Labs-Core/Maktaba/shared/components"
 	"github.com/Hamza-Labs-Core/Maktaba/shared/go/releaseverify"
 	sharedplugins "github.com/Hamza-Labs-Core/Maktaba/shared/plugins"
 	"github.com/Hamza-Labs-Core/Maktaba/shared/plugins/fppackage"
@@ -345,6 +346,7 @@ func CheckPackage(p Package, checksums releaseverify.Checksums, serverVersion st
 	if !strings.HasPrefix(p.ID, FirstPartyPrefix) {
 		return &Error{Code: CodeTrustedUnsigned, Detail: p.ID + " is not a Maktaba id"}
 	}
+	serverVersion = components.CleanVersion(serverVersion)
 	if p.Version != serverVersion {
 		return &Error{Code: CodeTrustedVersion, Detail: p.ID + " " + p.Version + " is not " + serverVersion}
 	}

@@ -20,12 +20,48 @@ function envWith(overrides: Partial<Env>): Env {
 }
 
 describe("store mail rendering and delivery", () => {
-  it("renders subject and body in English and Arabic with interpolated params", () => {
+  it("renders subject, text and HTML in English and Arabic with interpolated params", () => {
     const out = render(SAMPLE);
-    expect(out.subject).toBe("Check your email to finish signing up / تحقّق من بريدك الإلكتروني لإكمال التسجيل");
-    expect(out.text).toContain("Open this link within 24 hours to verify your email for Maktaba Plugins: https://plugins.maktaba.tv/verify?token=abc");
-    expect(out.text).toContain("افتح هذا الرابط خلال 24 ساعة لتأكيد بريدك في إضافات مكتبة: https://plugins.maktaba.tv/verify?token=abc");
+    expect(out.subject).toBe("Confirm your email for Maktaba Plugins / أكّد بريدك في إضافات مكتبة");
+    expect(out.text).toContain("Confirm your email:\nhttps://plugins.maktaba.tv/verify?token=abc");
+    expect(out.text).toContain("أكّد بريدك:\nhttps://plugins.maktaba.tv/verify?token=abc");
     expect(out.text).toContain("— Maktaba Plugins / إضافات مكتبة");
+    // the HTML: one layout, both languages, the link as a button in each, nothing loaded
+    expect(out.html).toMatch(/^<!doctype html>/);
+    expect(out.html).toContain('<div lang="ar" dir="rtl"');
+    expect(out.html.match(/href="https:\/\/plugins\.maktaba\.tv\/verify\?token=abc"/g)).toHaveLength(2);
+    expect(out.html).not.toMatch(/<img|<link|<script|src=/);
+  });
+
+  it("escapes params in the HTML and points store-path buttons at the store's origin", () => {
+    const out = render(
+      { to: "x@example.test", template: "submission_decided", params: { plugin: "<b>x</b>", version: "1.0.0", decision: "approved" } },
+      "https://store.example.test/",
+    );
+    expect(out.html).toContain("&lt;b&gt;x&lt;/b&gt;");
+    expect(out.html).not.toContain("<b>x</b>");
+    expect(out.html).toContain('href="https://store.example.test/developers"');
+    // a message with no action has no button
+    expect(render({ to: "x", template: "report_resolved", params: { outcome: "done" } }).html).not.toContain(
+      "background:#E3B252;color:#1A1408",
+    );
+    // every message carries the site's links in its header, in both languages
+    expect(out.html).toContain('href="https://store.example.test/developers"');
+    expect(out.html).toContain('href="https://maktaba.tv/ar/help/"');
+  });
+
+  it("says a submission's decision in Arabic in the Arabic half", () => {
+    const out = render({
+      to: "x",
+      template: "submission_decided",
+      params: { plugin: "p.x", version: "1.0.0", decision: "rejected (asks_too_much)" },
+    });
+    expect(out.subject).toContain("p.x 1.0.0: rejected (asks_too_much)");
+    expect(out.subject).toContain("رُفض (asks_too_much)");
+    expect(out.html).toContain("رُفض (asks_too_much)");
+    expect(
+      render({ to: "x", template: "submission_decided", params: { plugin: "p.x", version: "1.0.0", decision: "approved" } }).text,
+    ).toContain("تمت الموافقة عليه");
   });
 
   it("delivers via Resend with Bearer auth, expected headers, and payload", async () => {
@@ -54,12 +90,13 @@ describe("store mail rendering and delivery", () => {
       Authorization: "Bearer re_test_key_123",
       "User-Agent": "maktaba-store/1",
     });
-    const rendered = render(SAMPLE);
+    const rendered = render(SAMPLE, E.STORE_ORIGIN);
     expect(JSON.parse(String(call.init?.body))).toEqual({
       from: "Maktaba Plugins <no-reply@plugins.maktaba.tv>",
       to: [SAMPLE.to],
       subject: rendered.subject,
       text: rendered.text,
+      html: rendered.html,
     });
   });
 
@@ -102,16 +139,19 @@ describe("store mail rendering and delivery", () => {
       Accept: "application/json",
       "X-Postmark-Server-Token": "pm_test_token",
     });
-    const rendered = render(SAMPLE);
+    const rendered = render(SAMPLE, E.STORE_ORIGIN);
     expect(JSON.parse(String(call.init?.body))).toEqual({
       From: "Maktaba Plugins <no-reply@plugins.maktaba.tv>",
       To: SAMPLE.to,
       Subject: rendered.subject,
       TextBody: rendered.text,
+      HtmlBody: rendered.html,
       MessageStream: "outbound",
     });
 
-    await expect(deliver(envWith({ MAIL_PROVIDER: "postmark", MAIL_API_KEY: undefined }), SAMPLE)).rejects.toThrow("MAIL_API_KEY is not set");
+    await expect(deliver(envWith({ MAIL_PROVIDER: "postmark", MAIL_API_KEY: undefined }), SAMPLE)).rejects.toThrow(
+      "MAIL_API_KEY is not set",
+    );
 
     globalThis.fetch = (async () => new Response("server error", { status: 502 })) as typeof fetch;
     await expect(deliver(envWith({ MAIL_PROVIDER: "postmark", MAIL_API_KEY: "pm_test_token" }), SAMPLE)).rejects.toThrow("502");
@@ -134,7 +174,7 @@ describe("store mail rendering and delivery", () => {
       listed.objects.map(async (o) => JSON.parse(await (await E.PRIVATE.get(o.key))!.text()) as Record<string, unknown>),
     );
     const saved = records.find((r) => r.to === recipient);
-    const rendered = render(mail);
+    const rendered = render(mail, E.STORE_ORIGIN);
     expect(saved).toEqual({
       to: recipient,
       template: mail.template,
@@ -151,9 +191,9 @@ describe("store mail rendering and delivery", () => {
       return new Response(null, { status: 200 });
     }) as typeof fetch;
 
-    await expect(
-      deliver(envWith({ MAIL_PROVIDER: "sendgrid" as Env["MAIL_PROVIDER"], MAIL_API_KEY: "sg_test" }), SAMPLE),
-    ).rejects.toThrow("unsupported MAIL_PROVIDER: sendgrid");
+    await expect(deliver(envWith({ MAIL_PROVIDER: "sendgrid" as Env["MAIL_PROVIDER"], MAIL_API_KEY: "sg_test" }), SAMPLE)).rejects.toThrow(
+      "unsupported MAIL_PROVIDER: sendgrid",
+    );
     expect(called).toBe(0);
   });
 });

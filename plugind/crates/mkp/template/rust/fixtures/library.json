@@ -1,0 +1,4 @@
+{
+  "library/video": {"id": "v1", "library_id": "l1", "title": "A film", "duration_sec": 5400, "tags": []},
+  "library/list": {"items": [{"id": "v1", "title": "A film"}, {"id": "v2", "title": "فيلم"}], "more": false}
+}

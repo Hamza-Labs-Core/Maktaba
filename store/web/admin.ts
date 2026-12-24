@@ -342,3 +342,58 @@ export async function auditLog(ctx: Ctx): Promise<Response> {
   const r = await ctx.env.DB_ACCOUNTS.prepare("SELECT * FROM audit WHERE id < ? ORDER BY id DESC LIMIT 200").bind(before).all();
   return json({ rows: r.results });
 }
+
+/**
+ * GET /v1/admin/accounts?q=<email, name or id>: up to 50 accounts for the admin pages' forms,
+ * with their roles and any MFA reset on hold. A store admin only; each search is audited
+ * (it reads people's email addresses).
+ */
+export async function listAccounts(ctx: Ctx): Promise<Response> {
+  const a = staff(ctx, "store_admin");
+  const q = (ctx.url.searchParams.get("q") ?? "").trim().toLowerCase().slice(0, 120);
+  if (q.length < 2) refuse(400, "field_invalid", { field: "q" });
+  const like = `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+  const rows = await ctx.env.DB_ACCOUNTS.prepare(
+    `SELECT a.id, a.email, a.display_name, a.status, a.created,
+            (SELECT group_concat(r.role) FROM roles r WHERE r.account = a.id) AS roles,
+            (SELECT m.completes_at FROM mfa_resets m WHERE m.account = a.id AND m.done_at IS NULL AND m.cancelled_at IS NULL) AS mfa_reset_until
+       FROM accounts a
+      WHERE a.status <> 'deleted' AND (a.id = ? OR lower(a.email) LIKE ? ESCAPE '\\' OR lower(a.display_name) LIKE ? ESCAPE '\\')
+      ORDER BY a.created DESC LIMIT 50`,
+  )
+    .bind(q, like, like)
+    .all<{ id: string; email: string; display_name: string; status: string; created: string; roles: string | null; mfa_reset_until: string | null }>();
+  await audit(ctx, a.id, "account.search", q);
+  return json({
+    accounts: rows.results.map((r) => ({ ...r, roles: r.roles ? r.roles.split(",").sort() : [] })),
+  });
+}
+
+/** GET /v1/admin/revocations: the revocations in force, then the 50 lifted most recently. */
+export async function listRevocations(ctx: Ctx): Promise<Response> {
+  staff(ctx, "store_admin");
+  const cols = "id, plugin_id, versions, developer_key_id, action, reason_code, issued, issued_by, lifted_at";
+  const active = await ctx.env.DB_CATALOG.prepare(`SELECT ${cols} FROM revocations WHERE lifted_at IS NULL ORDER BY id DESC LIMIT 500`).all();
+  const lifted = await ctx.env.DB_CATALOG.prepare(
+    `SELECT ${cols} FROM revocations WHERE lifted_at IS NOT NULL ORDER BY lifted_at DESC LIMIT 50`,
+  ).all();
+  return json({ active: active.results, lifted: lifted.results });
+}
+
+/** GET /v1/admin/maktaba-publisher: the account that holds tv.maktaba (null when none does). */
+export async function maktabaPublisher(ctx: Ctx): Promise<Response> {
+  staff(ctx, "store_admin");
+  const held = await ctx.env.DB_CATALOG.prepare(
+    "SELECT account, verified_at, lapsed_at FROM developer_prefixes WHERE prefix = 'tv.maktaba' AND kind = 'maktaba'",
+  ).first<{ account: string; verified_at: string | null; lapsed_at: string | null }>();
+  if (!held) return json({ publisher: null });
+  const acc = await ctx.env.DB_ACCOUNTS.prepare("SELECT email, display_name, status FROM accounts WHERE id = ?")
+    .bind(held.account)
+    .first<{ email: string; display_name: string; status: string }>();
+  const n = await ctx.env.DB_CATALOG.prepare(
+    "SELECT count(*) AS n FROM plugins WHERE id LIKE 'tv.maktaba.%' AND id NOT LIKE 'tv.maktaba.community.%' AND developer = ?",
+  )
+    .bind(held.account)
+    .first<{ n: number }>();
+  return json({ publisher: { ...held, ...(acc ?? {}), plugins: n?.n ?? 0 } });
+}
