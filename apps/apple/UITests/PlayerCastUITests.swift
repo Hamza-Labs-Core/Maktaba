@@ -161,8 +161,9 @@ final class PlayerCastUITests: PlayerUITestCase {
         XCTAssertTrue(found, "the advertised TV in the list (\(after.text))")
         XCTAssertTrue(after.devices.contains(tv.id), "the SDK found it (\(after.text))")
         XCTAssertTrue(row.label.contains(tv.name), row.label)
-        XCTAssertTrue(app.buttons["cast.device.\(bare.id)"].waitForExistence(timeout: 30),
-                      "the TV with a malformed record, in the list too (\(try sdk().text))")
+        let bareFound = app.buttons["cast.device.\(bare.id)"].waitForExistence(timeout: 30)
+        let last = try sdk()
+        XCTAssertTrue(bareFound, "the TV with a malformed record, in the list too (\(last.text))")
         XCTAssertFalse(element("cast.picker.empty").exists)
         XCTAssertTrue(element("player.surface").exists, "the video still plays on the phone")
     }
