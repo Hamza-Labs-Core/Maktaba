@@ -16,6 +16,11 @@ jobs:
   e2e:
     runs-on: ubuntu-22.04
     timeout-minutes: 25
+    # Caddy's host ports, high like the overlay's 18080: no test goes through them, and
+    # something on GitHub's runner held 443 in two runs of 24 December ("address already in use")
+    env:
+      MAKTABA_HTTP_PORT: "18081"
+      MAKTABA_HTTPS_PORT: "18443"
     steps:
       - uses: actions/checkout@v6.0.2
 
