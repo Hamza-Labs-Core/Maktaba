@@ -15,8 +15,8 @@ first-party/<name>/              one folder per plugin, added by its wave (stori
   tests/                         unit, contract and parity tests
 ```
 
-Every package in `sdk/` and `first-party/` ships inside the pipeline's wheel (`pipeline/hatch_build.py`), the release's
-signed Python artifact; the server embeds the bundle of manifests, strings and statements
+Every package in `sdk/` and `first-party/` ships inside the pipeline's wheel
+(`pipeline/hatch_build.py`), the release's signed Python artifact; the server embeds the bundle of manifests, strings and statements
 (`shared/plugins/firstparty.json`, written by `python3 tools/plugins/bundle.py --write`).
 The developer guide is `docs/developers/plugins/first-party.md` (maktaba.dev).
 

@@ -26,16 +26,16 @@ fn panic(_: &core::panic::PanicInfo) -> ! {
     core::arch::wasm32::unreachable()
 }
 
-/// Pages of up to 100 titles: at most 50,000 videos are read in one job.
-const MAX_PAGES: u32 = 500;
+/// Pages of up to 100 titles: at most 20,000 videos are read in one job. Each page is one call,
+/// and a home answers a burst of 200 calls before it limits their rate.
+const MAX_PAGES: u32 = 200;
 /// Examples kept for the job's summary.
 const MAX_EXAMPLES: usize = 10;
 
 const EXTENSIONS: [&str; 12] =
     [".mkv", ".mp4", ".avi", ".mov", ".webm", ".m4v", ".wmv", ".flv", ".ts", ".mpg", ".mpeg", ".3gp"];
-const RELEASE_TAGS: [&str; 14] = [
-    "480p", "720p", "1080p", "2160p", "x264", "x265", "h264", "h265", "hevc", "webrip", "web-dl", "bluray", "brrip",
-    "hdtv",
+const RELEASE_TAGS: [&str; 13] = [
+    "480p", "720p", "1080p", "2160p", "x264", "x265", "h264", "h265", "hevc", "webrip", "bluray", "brrip", "hdtv",
 ];
 
 /// The issues one title has, as stable words.
@@ -50,13 +50,16 @@ pub fn issues(title: &str) -> Vec<&'static str> {
     if EXTENSIONS.iter().any(|e| lower.ends_with(e) && lower.len() > e.len()) {
         out.push("extension");
     }
-    // underscores, or dots between words with no space at all ("The.Film.2019")
-    let dots = t.matches('.').count();
-    if t.contains('_') || (!t.contains(' ') && dots >= 2) {
+    // underscores, or dots between words with no space at all ("The.Film.2019"); initials
+    // ("S.W.A.T."), dates and a trailing "..." are ordinary titles
+    let parts: Vec<&str> = t.split('.').filter(|p| !p.is_empty()).collect();
+    let words = parts.iter().filter(|p| p.chars().count() > 1 && p.chars().any(char::is_alphabetic)).count();
+    if t.contains('_') || (!t.contains(' ') && parts.len() >= 3 && words >= 2) {
         out.push("separators");
     }
-    let words: Vec<&str> = lower.split(|c: char| !(c.is_ascii_alphanumeric() || c == '-')).collect();
-    if words.iter().any(|w| RELEASE_TAGS.contains(w)) {
+    // a tag stands alone or by a hyphen ("x265-GROUP"); "web-dl" is two words here
+    let words: Vec<&str> = lower.split(|c: char| !c.is_ascii_alphanumeric()).collect();
+    if words.iter().any(|w| RELEASE_TAGS.contains(w)) || words.windows(2).any(|w| w == ["web", "dl"]) {
         out.push("release_tags");
     }
     if title != t || title.contains("  ") {
@@ -89,9 +92,11 @@ impl Guest for P {
                 code: "library_list".into(),
                 message: format!("{e:?}"),
             })?;
-            let v: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
-            let items = v.get("items").and_then(Value::as_array);
-            for it in items.into_iter().flatten() {
+            let bad = |what: &str| RunError { code: "library_list".into(), message: format!("page {page}: {what}") };
+            let v: Value = serde_json::from_str(&text).map_err(|_| bad("not JSON"))?;
+            let items = v.get("items").and_then(Value::as_array).ok_or_else(|| bad("no items"))?;
+            let more = v.get("more").and_then(Value::as_bool).ok_or_else(|| bad("no more field"))?;
+            for it in items {
                 let title = it.get("title").and_then(Value::as_str).unwrap_or("");
                 let id = it.get("id").and_then(Value::as_str).unwrap_or("");
                 videos += 1;
@@ -110,7 +115,6 @@ impl Guest for P {
                     examples.push(json!({"id": id, "title": short, "issues": found}));
                 }
             }
-            let more = v.get("more").and_then(Value::as_bool).unwrap_or(false);
             page += 1;
             if !more {
                 break;

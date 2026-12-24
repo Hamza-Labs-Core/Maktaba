@@ -23,6 +23,6 @@ if got != ("ok", want):
     sys.exit(f"{fixture}: got {got}, want {want}")
 print(f"{fixture}: ok ({want})")' "$fixture" "$want"
 done <<'FIXTURES'
-library v1-8-6-1-2-2-1-1
+library v1-14-8-1-2-2-3-1
 empty-library v1-0-0-0-0-0-0-0
 FIXTURES
