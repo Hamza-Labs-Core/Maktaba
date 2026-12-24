@@ -29,7 +29,7 @@ adb logcat -d -v threadtime >"$log"
 pid="$(adb shell pidof "$package" | tr -d '\r' || true)"
 if [ -z "$pid" ] || grep -q "Process: $package" "$log"; then
   echo "::error::$package: the release app closed after it was opened"
-  grep -A 40 'FATAL EXCEPTION' "$log" | head -80 || true
+  grep -m 1 -A 79 'FATAL EXCEPTION' "$log" || true
   exit 1
 fi
 echo "$package: the release app is open after 20 s"
