@@ -1,0 +1,4 @@
+{
+  "plugin.name": "Title check",
+  "plugin.summary": "After each library scan, counts the video titles that still look like raw file names."
+}

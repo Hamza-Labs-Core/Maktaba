@@ -110,6 +110,11 @@ jobs:
       - name: The store's isolated runner rebuilds it (C10) and reaches nothing
         run: store/check-runner/selftest.sh plugind/target/release/mkp
 
+      # the community plugin kept in the repository: it builds with this mkp, and its answers
+      # on its fixtures are the ones it had
+      - name: The Title check plugin builds and answers as before
+        run: plugins/community/title-check/check.sh plugind/target/release/mkp
+
       # story 54.12 T02: the Go template is tier 2 (a template and a smoke test, best effort),
       # so its steps do not fail the job. TinyGo's wasm-unknown target, wit-bindgen-go's
       # bindings, wasm-tools for the component; each pinned
