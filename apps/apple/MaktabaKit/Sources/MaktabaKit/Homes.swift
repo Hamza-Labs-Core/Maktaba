@@ -697,10 +697,14 @@ public final class AppSession {
         }
     }
 
-    /// `homeConfirmed` for the client in use (the sign-in by code).
-    public func homeConfirmed(after error: Error) async throws -> Bool {
-        guard let client else { return false }
-        return try await homeConfirmed(client, after: error)
+    /// The sign-in by code on the home in use (nil: none is), which asks about the home's code
+    /// as the one by password does. `label`: this device's name.
+    func codeSignIn(label: String, attempt: Int = 1, clock: ConnectClock = .system) -> CodeSignIn? {
+        guard let client else { return nil }
+        return CodeSignIn(client: client, label: label, homeName: current?.name ?? "", attempt: attempt, clock: clock,
+                          confirmed: { [weak self] in try await self?.homeConfirmed(client, after: $0) ?? false }) { [weak self] in
+            try await self?.signedInByCode()
+        }
     }
 
     /// This device was signed in some other way (its code, approved on another device):

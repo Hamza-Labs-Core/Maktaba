@@ -263,15 +263,14 @@ final class TLSStub: URLProtocol, @unchecked Sendable {
 
     @MainActor @Test func aCodeShowsOnceTheHomeIsConfirmed() async throws {
         let trust = HomeTrust()
-        _ = probe(trust)
-        let client = APIClient(home: home, tokens: TokenStore(app: "test.signin.trust", home: home), session: TLSStub.session())
-        // the waits end the flow: the code is showing by then
+        trust.ask = { _, _ in true }
+        // as the sign-in screen makes it; the waits end the flow: the code is showing by then
         let clock = ConnectClock(now: { Date() }, sleep: { _ in throw CancellationError() })
-        let f = CodeSignIn(client: client, label: "TV", clock: clock, confirmed: { [home, ca] _ in
-            trust.pin(home, ca)
-            return true
-        }) {}
+        let s = try signingIn(trust)
+        let f = try #require(s.codeSignIn(label: "TV", clock: clock))
         await f.run()
+        #expect(s.current?.url == home)
+        #expect(trust.pinned(home) == [ca])
         #expect(f.pairing != nil, "asked again at once, with no failure in between")
     }
 
