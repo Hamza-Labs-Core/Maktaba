@@ -30,28 +30,31 @@ struct FieldOrder<Field: Hashable> {
 }
 
 extension View {
-    /// Two arrows above the on-screen keyboard: to the field before and the field after, in
-    /// `fields`' order. An arrow with nowhere to go is dimmed. They point up and down, the way
-    /// the fields lie, so they are the same in Arabic. Nothing on the Mac and Apple TV, which
-    /// have no such keyboard.
+    /// Two arrows above the on-screen keyboard, while one of `fields` has it: to the field
+    /// before and the field after, in `fields`' order. An arrow with nowhere to go is dimmed.
+    /// They point up and down, the way the fields lie, so they are the same in Arabic. Nothing
+    /// on the Mac and Apple TV, which have no such keyboard.
+    ///
+    /// Not a `.keyboard` toolbar: that one lies over the form across the whole width, and the
+    /// row under it took no taps (the cloud sign-in's Advanced). This is an inset of the form:
+    /// its rows scroll clear of it, and only the arrows themselves take taps. They stand at the
+    /// trailing side, away from where the rows' words begin.
     @ViewBuilder
     public func keyboardFieldArrows<Field: Hashable>(_ focus: FocusState<Field?>.Binding, _ fields: [Field]) -> some View {
         #if os(iOS)
-        let order = FieldOrder(fields: fields)
-        let before = order.neighbor(of: focus.wrappedValue, -1)
-        let after = order.neighbor(of: focus.wrappedValue, 1)
-        toolbar {
-            ToolbarItemGroup(placement: .keyboard) {
-                // only for these fields: another field of the screen has no neighbour here
-                if let now = focus.wrappedValue, fields.contains(now) {
-                    Button(kit("Previous field"), systemImage: "chevron.up") { focus.wrappedValue = before }
-                        .disabled(before == nil)
+        safeAreaInset(edge: .bottom, alignment: .trailing, spacing: 0) {
+            // only for these fields: another field of the screen has no neighbour here
+            if let now = focus.wrappedValue, fields.contains(now) {
+                let order = FieldOrder(fields: fields)
+                HStack(spacing: 0) {
+                    FieldArrow(name: kit("Previous field"), symbol: "chevron.up", to: order.neighbor(of: now, -1), focus: focus)
                         .accessibilityIdentifier("keyboard.previous")
-                    Button(kit("Next field"), systemImage: "chevron.down") { focus.wrappedValue = after }
-                        .disabled(after == nil)
+                    FieldArrow(name: kit("Next field"), symbol: "chevron.down", to: order.neighbor(of: now, 1), focus: focus)
                         .accessibilityIdentifier("keyboard.next")
-                    Spacer()
                 }
+                .background(.regularMaterial, in: Capsule())
+                .padding(.horizontal, 16)
+                .padding(.vertical, 6)
             }
         }
         #else
@@ -59,3 +62,26 @@ extension View {
         #endif
     }
 }
+
+#if os(iOS)
+/// One of the arrows above the keyboard: gives the keyboard to `to`, or is dimmed.
+private struct FieldArrow<Field: Hashable>: View {
+    let name: String
+    let symbol: String
+    let to: Field?
+    let focus: FocusState<Field?>.Binding
+
+    var body: some View {
+        Button {
+            focus.wrappedValue = to
+        } label: {
+            Image(systemName: symbol)
+                .imageScale(.large)
+                .frame(width: 52, height: 44)
+                .contentShape(Rectangle())
+        }
+        .disabled(to == nil)
+        .accessibilityLabel(name)
+    }
+}
+#endif

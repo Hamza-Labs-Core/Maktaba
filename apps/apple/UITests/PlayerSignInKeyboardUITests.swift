@@ -49,6 +49,41 @@ final class PlayerSignInKeyboardUITests: PlayerUITestCase {
         XCTAssertEqual(user.value as? String, "tester", "what was typed stays")
     }
 
+    /// The cloud's sign-in has the arrows too, and Advanced's address is one field more.
+    func testTheArrowsReachTheCloudsAddressOnceAdvancedShowsIt() {
+        launch()
+        XCTAssertTrue(element("start.brand").waitForExistence(timeout: 20), "the start screen")
+        let cloud = element("picker.cloud")
+        if !cloud.waitForExistence(timeout: 2) || !cloud.isHittable { scrollUntil(cloud) }
+        cloud.tap()
+        let email = app.textFields["cloud.email"], password = app.secureTextFields["cloud.password"]
+        XCTAssertTrue(email.waitForExistence(timeout: 10), "the cloud's sign-in")
+        email.typeExactly("tester@example.com", in: app)
+
+        let previous = app.buttons["keyboard.previous"], next = app.buttons["keyboard.next"]
+        XCTAssertTrue(next.waitForExistence(timeout: 5), "the arrows show above the keyboard")
+        next.tap()
+        XCTAssertTrue(hasFocus(password), "the down arrow moved the keyboard to the password")
+        XCTAssertTrue(waitUntil(timeout: 5) { !next.isEnabled }, "no field after the password")
+
+        // the row beside the arrows takes its taps with the keyboard still up
+        let advanced = element("cloud.advanced")
+        if !advanced.isHittable { scrollUntil(advanced) }
+        shot("cloud-keyboard-arrows", wholeScreen: true)
+        advanced.tap()
+        let address = app.textFields["cloud.address"]
+        // under the keyboard at first: a form lists only the rows in sight
+        if !address.waitForExistence(timeout: 2) { scrollUntil(address) }
+        XCTAssertTrue(address.exists, "Advanced shows the address")
+        // the scroll or the tap may have put the keyboard away
+        if !next.exists { password.tap() }
+        XCTAssertTrue(waitUntil(timeout: 5) { next.exists && next.isEnabled }, "the address is after the password")
+        next.tap()
+        XCTAssertTrue(hasFocus(address), "the down arrow moved the keyboard to the address")
+        previous.tap()
+        XCTAssertTrue(hasFocus(password), "the up arrow moved it back to the password")
+    }
+
     private func returnMovesToThePasswordThenSignsIn(extra: [String] = [], shotName: String = "signin-keyboard-password",
                                                     file: StaticString = #filePath, line: UInt = #line) {
         launch(extra: extra)
