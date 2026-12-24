@@ -488,6 +488,7 @@ struct PinView: View {
                 .familyChange()
             }
         }
+        .keyboardFieldArrows($focus, [.pin, .password])
         .maktabaSurface()
         .navigationTitle(Text(verbatim: word(model.pinSet == true ? "family.pin.change" : "family.pin.set")))
         .familyNotice(Binding { model.notice } set: { model.notice = $0 })

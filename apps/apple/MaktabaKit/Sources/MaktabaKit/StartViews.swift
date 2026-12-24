@@ -432,6 +432,7 @@ public struct SignInView: View {
                     .startPanelRows()
                 }
                 .keepsFocusInView(focus, rows)
+                .keyboardFieldArrows($focus, [.username, .password])
             }
             .formStyle(.grouped)
             .startScreen()

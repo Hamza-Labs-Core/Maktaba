@@ -21,6 +21,34 @@ final class PlayerSignInKeyboardUITests: PlayerUITestCase {
         returnMovesToThePasswordThenSignsIn(extra: Self.ax3Text, shotName: "signin-keyboard-password-ax3")
     }
 
+    /// The arrows above the keyboard go from field to field: down to the password, up to the
+    /// username, each dimmed where there is no field further.
+    func testTheArrowsAboveTheKeyboardMoveBetweenTheFields() {
+        launch()
+        let field = app.textFields["picker.address"]
+        XCTAssertTrue(element("start.brand").waitForExistence(timeout: 20), "the start screen")
+        if !field.waitForExistence(timeout: 2) { scrollUntil(field) }
+        field.typeExactly(home.url, in: app)
+        field.typeText("\n")
+
+        let user = app.textFields["signin.username"], password = app.secureTextFields["signin.password"]
+        XCTAssertTrue(user.waitForExistence(timeout: 10), "the sign-in screen")
+        if !user.isHittable { scrollUntil(user) }
+        user.typeExactly("tester", in: app)
+
+        let previous = app.buttons["keyboard.previous"], next = app.buttons["keyboard.next"]
+        XCTAssertTrue(next.waitForExistence(timeout: 5), "the arrows show above the keyboard")
+        XCTAssertFalse(previous.isEnabled, "no field before the username")
+        shot("signin-keyboard-arrows", wholeScreen: true)
+        next.tap()
+        XCTAssertTrue(hasFocus(password), "the down arrow moved the keyboard to the password")
+        assertAboveTheKeyboard(password, file: #filePath, line: #line)
+        XCTAssertTrue(waitUntil(timeout: 5) { !next.isEnabled && previous.isEnabled }, "no field after the password")
+        previous.tap()
+        XCTAssertTrue(hasFocus(user), "the up arrow moved the keyboard back to the username")
+        XCTAssertEqual(user.value as? String, "tester", "what was typed stays")
+    }
+
     private func returnMovesToThePasswordThenSignsIn(extra: [String] = [], shotName: String = "signin-keyboard-password",
                                                     file: StaticString = #filePath, line: UInt = #line) {
         launch(extra: extra)
