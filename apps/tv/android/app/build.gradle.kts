@@ -99,6 +99,11 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    // CI runs the unit tests on the release variant too: the plugin makes them for one build type
+    if (providers.gradleProperty("maktaba.releaseTests").isPresent) {
+        testBuildType = "release"
+    }
+
     // The code screen's and the tab bar's (story 51.11) tests run on the JVM (Robolectric): they need
     // the app's resources, and
     // Robolectric's native graphics for the screenshots.
@@ -262,4 +267,9 @@ dependencies {
     // T04's mock home on the emulator (story 58.05)
     androidTestImplementation(libs.okhttp.mockwebserver)
     debugImplementation(libs.compose.ui.test.manifest)
+    // the release variant's unit tests need its activity too (CI's -Pmaktaba.releaseTests); never
+    // in an app that ships
+    if (providers.gradleProperty("maktaba.releaseTests").isPresent) {
+        releaseImplementation(libs.compose.ui.test.manifest)
+    }
 }

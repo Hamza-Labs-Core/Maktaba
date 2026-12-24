@@ -5,6 +5,10 @@
 # simulators and the Apple TV app's Live TV, Home and Libraries UI tests on a throwaway Apple
 # TV simulator.
 #
+# Release, not only Debug: MaktabaKit's tests run in both; the UI tests run on Release's optimised
+# code with the tests' hooks (apps/apple/Config/ReleaseTests.xcconfig); and each app exactly as it
+# ships is built and opened (tools/apple/release-launch.py).
+#
 # The catalogs: tools/apple/check-string-catalogs.py fails on a key without its Arabic
 # (state "translated") and, reading the .stringsdata the builds write (project.yml sets
 # SWIFT_EMIT_LOC_STRINGS), on a string the code uses that is not in its app's catalog.
@@ -95,6 +99,12 @@ jobs:
             -derivedDataPath "$RUNNER_TEMP/maktabakit" CODE_SIGNING_ALLOWED=NO \
             -enableCodeCoverage YES -resultBundlePath "$RUNNER_TEMP/maktabakit.xcresult"
 
+      - name: MaktabaKit tests, Release
+        working-directory: apps/apple/MaktabaKit
+        run: |
+          xcodebuild test -scheme MaktabaKit -configuration Release -xcconfig ../Config/ReleaseTests.xcconfig \
+            -destination 'platform=macOS' -derivedDataPath "$RUNNER_TEMP/maktabakit-release" CODE_SIGNING_ALLOWED=NO
+
       # tools/affected-tests: which source files MaktabaKit's tests execute (coverage-map.yml
       # builds the map from it). Never fails the gate.
       - name: Coverage for the affected-tests map
@@ -114,7 +124,8 @@ jobs:
           if-no-files-found: ignore
           retention-days: 3
 
-      # unsigned simulator and Mac builds: compiling each app writes its .stringsdata
+      # unsigned simulator and Mac builds of the apps as they ship: compiling each app writes its
+      # .stringsdata
       - name: Build the apps
         working-directory: apps/apple
         run: |
@@ -122,6 +133,7 @@ jobs:
           build() {
             echo "::group::$1"
             xcodebuild build -project Maktaba.xcodeproj -scheme "$1" -destination "$2" \
+              -configuration Release ARCHS=arm64 ONLY_ACTIVE_ARCH=YES \
               -derivedDataPath "$DERIVED" CODE_SIGNING_ALLOWED=NO -quiet
             echo "::endgroup::"
           }
@@ -131,10 +143,15 @@ jobs:
           build "Maktaba TV" "generic/platform=tvOS Simulator"
           # the Player's Cast receiver and Bonjour services are app.json's, and no other's
           python3 "$GITHUB_WORKSPACE/tools/apple/cast-app-id.py" --built \
-            "$DERIVED/Build/Products/Debug-iphonesimulator/Maktaba Player.app"
+            "$DERIVED/Build/Products/Release-iphonesimulator/Maktaba Player.app"
 
       - name: Every string the code uses is in its catalog
         run: python3 tools/apple/check-string-catalogs.py --stringsdata "$DERIVED"
+
+      - name: The Release apps open and stay open
+        run: |
+          python3 tools/apple/release-launch.py --self-test
+          python3 tools/apple/release-launch.py "$DERIVED/Build/Products"
 
   # The Player's UI tests (Epic 48: its shell, then each screen) on iPhone and iPad, against
   # MockHome (apps/apple/UITests, served by the test runner; no real home). Every test of
@@ -193,11 +210,12 @@ jobs:
         run: |
           set -euo pipefail
           xcodebuild build-for-testing -project Maktaba.xcodeproj -scheme "${{ matrix.scheme }}" \
+            -configuration Release -xcconfig Config/ReleaseTests.xcconfig \
             -destination 'generic/platform=iOS Simulator' ARCHS=arm64 ONLY_ACTIVE_ARCH=YES \
             MAKTABA_CAST_APP_ID="$CAST_RECEIVER" MAKTABA_CAST_ENABLED=YES \
             -derivedDataPath "$DERIVED" CODE_SIGNING_ALLOWED=NO -quiet
           python3 "$GITHUB_WORKSPACE/tools/apple/cast-app-id.py" --receiver "$CAST_RECEIVER" --built \
-            "$DERIVED/Build/Products/Debug-iphonesimulator/${{ matrix.scheme }}.app"
+            "$DERIVED/Build/Products/Release-iphonesimulator/${{ matrix.scheme }}.app"
           # one archive: an artifact keeps no file modes, and the app's binaries need theirs
           tar -C "$DERIVED/Build" -cf "$RUNNER_TEMP/player-ui-build.tar" Products
           ls -la "$RUNNER_TEMP/player-ui-build.tar"
@@ -559,6 +577,7 @@ jobs:
           fi
           printf '%s\n' "${only[@]}" > "$RESULTS/tv.selection"
           TEST_RUNNER_MAKTABA_SHOTS="$SHOTS" xcodebuild test -project Maktaba.xcodeproj -scheme "Maktaba TV" \
+            -configuration Release -xcconfig Config/ReleaseTests.xcconfig \
             -destination "id=$UDID" -derivedDataPath "$DERIVED" -resultBundlePath "$RESULTS/tv.xcresult" \
             CODE_SIGNING_ALLOWED=NO "${only[@]}"
 
@@ -642,6 +661,7 @@ jobs:
           if [ "$SHOTS_ONLY" = true ]; then only=(-only-testing "Maktaba Player Mac UITests/PlayerMacDemoShotsUITests"); fi
           printf '%s\n' "${only[@]}" > "$RESULTS/mac.selection"
           TEST_RUNNER_MAKTABA_SHOTS="$SHOTS" xcodebuild test -project Maktaba.xcodeproj -scheme "Maktaba Player Mac" \
+            -configuration Release -xcconfig Config/ReleaseTests.xcconfig \
             -destination platform=macOS -derivedDataPath "$DERIVED-mac" ${cover[@]+"${cover[@]}"} \
             CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER= \
             CODE_SIGN_ENTITLEMENTS="$PWD/PlayerMacTests/UI/PlayerMacUITests.entitlements" \
@@ -758,6 +778,7 @@ jobs:
           if [ "$SHOTS_ONLY" != true ]; then only+=(-only-testing "Maktaba Remote UITests/RemoteDiagnosticsUITests"); fi
           printf '%s\n' "${only[@]}" > "$RESULTS/remote.selection"
           TEST_RUNNER_MAKTABA_SHOTS="$SHOTS" xcodebuild test -project Maktaba.xcodeproj -scheme "Maktaba Remote" \
+            -configuration Release -xcconfig Config/ReleaseTests.xcconfig \
             -destination "id=$UDID" -derivedDataPath "$DERIVED" -resultBundlePath "$RESULTS/remote.xcresult" \
             CODE_SIGNING_ALLOWED=NO "${only[@]}"
 
