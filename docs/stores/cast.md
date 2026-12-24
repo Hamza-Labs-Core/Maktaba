@@ -117,6 +117,14 @@ runs the **real** Google Cast SDK on the iPhone and the iPad:
   services the SDK says that discovery runs and the picker says no TV was found, while iOS
   refuses each search (`NSNetServicesErrorCode -72008`). The test fails on such a build.
 
+- Two crashes of Google's SDK are covered by the same test (#1705). **A TV with a malformed
+  record** (a TXT key with no `=`) ends any app that looks for a TV, with 4.8.4 and 4.8.6:
+  `CastTXTGuard` drops such keys before the SDK reads them, and Cast does not start if a newer
+  SDK has no such method to guard. The test advertises one of these TVs too. **A build number with
+  more than 6 digits in one part** ends the app on 4.8.6 when it finds a TV, and
+  TestFlight's have 8: the SDK stays at 4.8.4, and the UI-test build has such a number, so a
+  newer SDK with the fault fails there.
+
 iOS asks for local network access on a device only, so a denied prompt is covered by the state's
 own check (`-65570`), not by a run. Casting to a real TV is the checklist's.
 

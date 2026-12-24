@@ -114,6 +114,7 @@
 		21EE2DA9D0C1EAB79DBAC468 /* PlayerMacDemoShotsUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 613A8C419F80901489EAF8E8 /* PlayerMacDemoShotsUITests.swift */; };
 		21F83D08335DCD0DC6369EFB /* series-tafsir.json in Resources */ = {isa = PBXBuildFile; fileRef = 73249F4FC35BBFF61B8EB8D0 /* series-tafsir.json */; };
 		221AACE55D72C3B8CFA9D74A /* SeriesScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7797D4BCE39BE93034371710 /* SeriesScreen.swift */; };
+		22F8CD94BF8E28FB58D0BFFF /* CastTXTGuard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E1042EAA395118A0B364674 /* CastTXTGuard.swift */; };
 		23422DFC28ADCB2366F1D9FE /* library.json in Resources */ = {isa = PBXBuildFile; fileRef = 9F7FA5FE8C98ADC6A14E0FD8 /* library.json */; };
 		236DC605287F168E25304193 /* MockHome.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD93EAD5692107A496A1FDD3 /* MockHome.swift */; };
 		237428AEC2A1E8F0BDD5B167 /* Libraries.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 0AF5420DFA5978BDE908D101 /* Libraries.xcstrings */; };
@@ -346,6 +347,7 @@
 		6F2F2D672C215B51D40D053C /* library-dark.jpg in Resources */ = {isa = PBXBuildFile; fileRef = 8BBA9051D7E6532CD41D442B /* library-dark.jpg */; };
 		6FB134339F06DA18594F7610 /* video-v4.json in Resources */ = {isa = PBXBuildFile; fileRef = E58ACCB8DFCBF5B43687757E /* video-v4.json */; };
 		6FB9725EECF4F8E21F4E4326 /* live-segment.ts in Resources */ = {isa = PBXBuildFile; fileRef = B95F80C00932C42124C51265 /* live-segment.ts */; };
+		6FD94E2B3D9ED0A117F89C79 /* CastTXTGuard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E1042EAA395118A0B364674 /* CastTXTGuard.swift */; };
 		6FF4FDAE30B27DB1A250BEB6 /* me-sessions.json in Resources */ = {isa = PBXBuildFile; fileRef = 1C9AFB96C1B7B76E48217886 /* me-sessions.json */; };
 		7004182A6B3CA36A46D9ADB1 /* subtitles.json in Resources */ = {isa = PBXBuildFile; fileRef = 51275735890B19E8D301D899 /* subtitles.json */; };
 		70E049F2FE09EBCDF5C3BAC7 /* Cast.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 2336B52BA21498B364A37E7E /* Cast.xcstrings */; };
@@ -971,6 +973,7 @@
 		8CAB2480242420873FE19615 /* channel-guide-ch-3.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "channel-guide-ch-3.json"; sourceTree = "<group>"; };
 		8D1D033C4255E28CBCC8E1CD /* AIModePane.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AIModePane.swift; sourceTree = "<group>"; };
 		8D7854985D06FAC66B7A1713 /* ParentalProfile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParentalProfile.swift; sourceTree = "<group>"; };
+		8E1042EAA395118A0B364674 /* CastTXTGuard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CastTXTGuard.swift; sourceTree = "<group>"; };
 		8ED91FC6D9AA2D5272DD2F3E /* channel-ch-3.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "channel-ch-3.json"; sourceTree = "<group>"; };
 		8FC62B44E1ADC7CCADF67B6D /* MaktabaKit */ = {isa = PBXFileReference; lastKnownFileType = folder; name = MaktabaKit; path = MaktabaKit; sourceTree = SOURCE_ROOT; };
 		909FD41A1E6700554E679284 /* PosterCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PosterCard.swift; sourceTree = "<group>"; };
@@ -1419,6 +1422,7 @@
 				4233FC51F69BAAC9ABAE8932 /* CastContext.swift */,
 				EFE4AF409F15480BB2C15167 /* CastController.swift */,
 				E6611B1BA8A6FE15BAA85C46 /* CastSDKState.swift */,
+				8E1042EAA395118A0B364674 /* CastTXTGuard.swift */,
 				28575AE09A923633C4D0A11A /* CastViews.swift */,
 				DC18F9337B11E96AEEEF589A /* GoogleCastContext.swift */,
 			);
@@ -2741,6 +2745,7 @@
 				E79BF9864B317B5A37674513 /* CastContext.swift in Sources */,
 				49543AC22ED2C1914C8848B1 /* CastController.swift in Sources */,
 				4BC819BF54A4F5E3D8809A9E /* CastSDKState.swift in Sources */,
+				22F8CD94BF8E28FB58D0BFFF /* CastTXTGuard.swift in Sources */,
 				24EC17DFB741A116408060E9 /* CastViews.swift in Sources */,
 				64A55A4A14666113758336D5 /* ChannelLogo.swift in Sources */,
 				09C0247734957C02B984EACC /* ChannelScreen.swift in Sources */,
@@ -2812,6 +2817,7 @@
 				17425CEF3EF15A18D7722C9D /* CastContext.swift in Sources */,
 				1B4657047C03EDC7868440CA /* CastController.swift in Sources */,
 				502ACDDC3E029002E9C6ED2E /* CastSDKState.swift in Sources */,
+				6FD94E2B3D9ED0A117F89C79 /* CastTXTGuard.swift in Sources */,
 				3CAF27B0DA6C1B8BE14AD223 /* CastViews.swift in Sources */,
 				77F807E6F9FAAF3643C3D136 /* ChannelLogo.swift in Sources */,
 				C62819FA4E1BE3CA7C1DD177 /* ChannelScreen.swift in Sources */,
@@ -3524,7 +3530,7 @@
 			repositoryURL = "https://github.com/googlecast/google-cast-ios-sdk";
 			requirement = {
 				kind = exactVersion;
-				version = 4.8.6;
+				version = 4.8.4;
 			};
 		};
 /* End XCRemoteSwiftPackageReference section */

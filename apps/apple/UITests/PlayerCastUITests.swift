@@ -132,6 +132,9 @@ final class PlayerCastUITests: PlayerUITestCase {
         }
         let tv = try CastBeacon(receivers: [Self.defaultMediaReceiver])
         defer { tv.stop() }
+        // a TV whose record has a key with no "=" ended the app (#1705, `CastTXTGuard`)
+        let bare = try CastBeacon(receivers: [Self.defaultMediaReceiver], bareKeys: ["rs", "ca"])
+        defer { bare.stop() }
         tapCast()
         let go = app.buttons["cast.interstitial.continue"]
         XCTAssertTrue(go.waitForExistence(timeout: 10), "the local network screen before the first cast")
@@ -158,6 +161,8 @@ final class PlayerCastUITests: PlayerUITestCase {
         XCTAssertTrue(found, "the advertised TV in the list (\(after.text))")
         XCTAssertTrue(after.devices.contains(tv.id), "the SDK found it (\(after.text))")
         XCTAssertTrue(row.label.contains(tv.name), row.label)
+        XCTAssertTrue(app.buttons["cast.device.\(bare.id)"].waitForExistence(timeout: 30),
+                      "the TV with a malformed record, in the list too (\(try sdk().text))")
         XCTAssertFalse(element("cast.picker.empty").exists)
         XCTAssertTrue(element("player.surface").exists, "the video still plays on the phone")
     }
@@ -312,7 +317,8 @@ final class PlayerCastUITests: PlayerUITestCase {
 
 /// A Cast device on the runner's network, as Bonjour shows one: `_googlecast._tcp` with each
 /// receiver's subtype and the TXT record a Chromecast sends. Nothing listens behind it. Its id
-/// is new each time, since the SDK keeps the devices it found across launches.
+/// is new each time, since the SDK keeps the devices it found across launches. `bareKeys` are
+/// sent with no `=`, as a malformed record has them.
 private final class CastBeacon: NSObject, NetServiceDelegate {
     let id: String
     let name: String
@@ -320,7 +326,7 @@ private final class CastBeacon: NSObject, NetServiceDelegate {
     private var published = false
     private var failure: [String: NSNumber]?
 
-    init(receivers: [String]) throws {
+    init(receivers: [String], bareKeys: [String] = []) throws {
         id = UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
         name = "Test TV \(id.prefix(4))"
         service = NetService(domain: "local.", type: (["_googlecast._tcp"] + receivers.map { "_\($0)" }).joined(separator: ","),
@@ -328,7 +334,13 @@ private final class CastBeacon: NSObject, NetServiceDelegate {
         super.init()
         let txt = ["id": id, "cd": id.uppercased(), "ve": "05", "md": "Chromecast", "ic": "/setup/icon.png",
                    "fn": name, "ca": "4101", "st": "0", "nf": "1"]
-        service.setTXTRecord(NetService.data(fromTXTRecord: txt.mapValues { Data($0.utf8) }))
+        // written out by hand: Foundation writes no key without its "="
+        var record = Data()
+        for entry in txt.filter({ !bareKeys.contains($0.key) }).map({ "\($0.key)=\($0.value)" }) + bareKeys {
+            record.append(UInt8(entry.utf8.count))
+            record.append(contentsOf: entry.utf8)
+        }
+        guard service.setTXTRecord(record) else { throw NSError(domain: "CastBeacon.txt", code: 0) }
         service.delegate = self
         service.publish()
         let end = Date().addingTimeInterval(20)

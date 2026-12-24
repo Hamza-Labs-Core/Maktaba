@@ -203,16 +203,19 @@ jobs:
       # Google Cast SDK, which iOS lets search only for the Bonjour services in Info.plist.
       # Player UI tests default to Cast off. The TestFlight and App Store builds take
       # their receiver from app.json.
+      # The build number has the form TestFlight's has (testflight.yml): Cast SDK 4.8.6 ended the
+      # app over its 8 digits when it found a TV, which a build numbered 1 never showed (#1705).
       - name: Build the app and its UI tests
         working-directory: apps/apple
         env:
           CAST_RECEIVER: CC1AD845
+          BUILD: "20261224.093100"
         run: |
           set -euo pipefail
           xcodebuild build-for-testing -project Maktaba.xcodeproj -scheme "${{ matrix.scheme }}" \
             -configuration Release -xcconfig Config/ReleaseTests.xcconfig \
             -destination 'generic/platform=iOS Simulator' ARCHS=arm64 ONLY_ACTIVE_ARCH=YES \
-            MAKTABA_CAST_APP_ID="$CAST_RECEIVER" MAKTABA_CAST_ENABLED=YES \
+            MAKTABA_CAST_APP_ID="$CAST_RECEIVER" MAKTABA_CAST_ENABLED=YES CURRENT_PROJECT_VERSION="$BUILD" \
             -derivedDataPath "$DERIVED" CODE_SIGNING_ALLOWED=NO -quiet
           python3 "$GITHUB_WORKSPACE/tools/apple/cast-app-id.py" --receiver "$CAST_RECEIVER" --built \
             "$DERIVED/Build/Products/Release-iphonesimulator/${{ matrix.scheme }}.app"
