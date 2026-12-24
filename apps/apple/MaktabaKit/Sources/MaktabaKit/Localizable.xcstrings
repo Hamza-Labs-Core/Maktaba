@@ -863,6 +863,16 @@
         }
       }
     },
+    "Next field" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "الحقل التالي"
+          }
+        }
+      }
+    },
     "Next try in %@" : {
       "localizations" : {
         "ar" : {
@@ -9391,6 +9401,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "البحث غير متاح الآن."
+          }
+        }
+      }
+    },
+    "Previous field" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "الحقل السابق"
           }
         }
       }
