@@ -1,11 +1,11 @@
 ---
 schema: 1
-tag: v0.3.196
-up_to_commit: 3dae306b2
-built_from: v0.3.195
+tag: v0.3.197
+up_to_commit: 9f99f475e
+built_from: v0.3.196
 ---
 
-# Trail snapshot: v0.3.196
+# Trail snapshot: v0.3.197
 
 ## Keep doing
 
@@ -205,6 +205,7 @@ built_from: v0.3.195
 - Parity tests must fail on any worker fallback. (#789)
 - Stamp "last done" when the work returns, not when it starts. (#792)
 - Pin LAN TLS by name per home; an address two homes pin is pinned to neither. Every home's port 8088 speaks HTTPS with its cluster-CA certificate; plain HTTP from the LAN gets 426 `https_required` (loopback, `X-Forwarded-Proto: https` and 8081 excepted). Apps pin the CA per address once the person confirms the home's code, and pre-HTTPS app versions are refused. A loop a bundle does not run cannot own a certificate every home needs: the `core` bundle had none until the core API issued it. (#903, #1917, #1918, #1919)
+- When an app cannot reach a home, check the home's version and how it answers on 8088 before installing a newer app: homes speak HTTPS there only from v0.3.186. Every sign-in path (password, code, picked home, kept sign-in) must ask to confirm the home's CA, and a network error is not "does not speak HTTPS". (#1978)
 - App icons: the full art at 64 px and up, a zoomed and lightened crop at 32-48 px, the flat mark at 16-24 px (tray, title bars, `icon.svg`, Android monochrome), all from `tools/icons/make-icons.py`. (#1915)
 - Send `Content-Length` on media: URLSession accepts a cut chunked body. (#1407)
 - NAS: run setup before the server container exists, and follow the guide's order in harnesses. (#1091, #1478)
@@ -228,6 +229,8 @@ built_from: v0.3.195
 - Edit `.xcstrings` and Arabic JSON in place. A JSON round trip re-sorts the whole file. (#824, #959)
 - A read started before a write must not overwrite it on screen (`ReadOrder`). A `@State` built in `init` is a snapshot, so rebuild when the store loads. (#613, #1309)
 - SwiftUI: a `Label` can read as its symbol name, so use `Text` for tested words. Empty lazy items still take spacing on every platform. (#970, #1204, #541)
+- SwiftUI's `.keyboard` toolbar spans the form's width and takes taps meant for the row under it; use a trailing `safeAreaInset`. (#1978)
+- The Apple UI tests' mock home is plain HTTP on loopback, where no CA is asked about: test certificate behaviour in MaktabaKit with `TLSStub`. (#1978)
 - The affected-tests gate maps from main's coverage. Add tests to existing mapped files, or name new ones in a `No-Test-Change` trailer. (#707, #1237)
 - Windows `os.path.exists` and friends return False on any error, and `glob` swallows `OSError`. Wrap them so refusals reach the fallback. (#976, #988)
 - Use per-field lenient serializers: `coerceInputValues` only covers null. (#993)
@@ -311,6 +314,7 @@ built_from: v0.3.195
 - app.maktaba.tv serves the new `favicon.ico` only after the next hand-run cloud deploy of a release (production last had v0.3.174). (#1908)
 - Play's public review needs `review.maktaba.tv` deployed (no DNS record yet) and a reviewer admin account for the Remote. (#1912)
 - HTTPS homes: Cast, AirPlay receivers and TV launchers cannot confirm a home's code (Samsung, LG and Roku need the home's secure name); a reverse proxy that omits `X-Forwarded-Proto: https` gets 426. (#1917, #1925)
+- Minor review points on the Apple sign-in, field arrows and Release tests are in issue #1979. (#1978)
 - Direct-name domains are not bought; one domain on the Public Suffix List, plus a spare, is recommended. (#1922)
 - `cloud/installers/windows/build.ps1` is built by no workflow and lacks `installer.wxs`. The Windows signing paths are proven on a tag: v0.3.190 signed and checked the app, portable, `.msi` and updater signatures. (#1930, #1938)
 
@@ -350,9 +354,7 @@ built_from: v0.3.195
 | #1972 | 2026-12-23 | feat(store): branded bilingual HTML emails for the plugin store |
 | #1973 | 2026-12-23 | fix(store): a staff decision says why it asks for the passkey and how long it lasts; approve selected is one request |
 | #1975 | 2026-12-23 | fix(release): a draft the read-only token cannot see is a draft, not a failed release |
-| #1976 | 2026-12-24 | ci(apps): the apps are tested in Release, and each shipped build is opened |
-| #1977 | 2026-12-24 | feat(apple): arrows above the keyboard go between a sign-in form's fields |
-| #1978 | 2026-12-24 | fix(apple): signing in asks to confirm the home's code |
+| #1982 | 2026-12-24 | ci(e2e): the compose stack publishes Caddy on high ports |
 
 ## Index
 
@@ -1305,4 +1307,5 @@ built_from: v0.3.195
 | 1938-windows-signing-ci-proof | 2026-12-19 | pr | Windows signing proven in PR CI with a throwaway certificate; v0.3.189's two failures fixed |
 | 1943-dependency-alerts | 2026-12-20 | pr | Dependabot alerts closed across npm, pnpm and uv lockfiles |
 | 1915-realistic-app-icon | 2026-12-21 | pr | Maktaba’s realistic brass arch and book across app icons |
+| 1978-apple-signin-and-release-tests | 2026-12-24 | pr | Apple apps: signing in confirms the home's code, arrows between fields, Release tests in CI |
 
