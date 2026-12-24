@@ -118,7 +118,11 @@ final class TLSStub: URLProtocol, @unchecked Sendable {
             client?.urlProtocol(self, didFailWithError: URLError(plain ? .secureConnectionFailed : .serverCertificateUntrusted))
             return
         }
-        let body = #"{"id":"home-1","name":"Maktaba Home","version":"1.0"}"#
+        let body = switch url.path() {
+        case "/api/auth/login": #"{"access_token":"a.b.c","refresh_token":"r"}"#
+        case "/api/auth/me": #"{"id":"u1","username":"tester","is_admin":false,"home_name":"Living room"}"#
+        default: #"{"id":"home-1","name":"Maktaba Home","version":"1.0"}"#
+        }
         client?.urlProtocol(self, didReceive: HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: nil)!,
                             cacheStoragePolicy: .notAllowed)
         client?.urlProtocol(self, didLoad: Data(body.utf8))
@@ -199,6 +203,58 @@ final class TLSStub: URLProtocol, @unchecked Sendable {
         #expect(await probe(trust, noTLS: true).check(home) == .failure(.needsHTTPS))
         #expect(trust.pinned(home).isEmpty)
     }
+
+    /// A session at the sign-in screen of a saved home whose CA was never confirmed: one added
+    /// before HTTPS, or updated to it while the screen showed.
+    @MainActor private func signingIn(_ trust: HomeTrust, noTLS: Bool = false) throws -> AppSession {
+        let defaults = try #require(UserDefaults(suiteName: "test.signin.trust.\(UUID().uuidString)"))
+        TokenStore(app: "test.signin.trust", home: home).clear()
+        let s = AppSession(app: "test.signin.trust", defaults: defaults, probe: probe(trust, noTLS: noTLS), asksHomes: false,
+                           homeSession: TLSStub.session(), discovery: NoDiscovery())
+        s.use(Home(url: home, name: "Maktaba Home"))
+        return s
+    }
+
+    @MainActor @Test func signingInAsksForTheCodeThenSignsIn() async throws {
+        let trust = HomeTrust()
+        let asked = Box(0)
+        trust.ask = { _, _ in
+            asked.value += 1
+            return true
+        }
+        let s = try signingIn(trust)
+        defer { TokenStore(app: "test.signin.trust", home: home).clear() }
+        try await s.signIn(username: "tester", password: "pw")
+        #expect(s.signedIn)
+        #expect(asked.value == 1)
+        #expect(trust.pinned(home) == [ca])
+    }
+
+    @MainActor @Test func signingInSaysWhyTheHomeIsNotTrusted() async throws {
+        let trust = HomeTrust()
+        trust.ask = { _, _ in false }
+        let refused = try signingIn(trust)
+        await #expect(throws: ReachFailure.untrusted) { try await refused.signIn(username: "tester", password: "pw") }
+        #expect(refused.progress == ConnectProgress(.failed(reason: .untrusted, tried: [home.progressAddress])))
+        #expect(trust.pinned(home).isEmpty)
+
+        let old = try signingIn(trust, noTLS: true)
+        await #expect(throws: ReachFailure.needsHTTPS) { try await old.signIn(username: "tester", password: "pw") }
+        #expect(old.progress == ConnectProgress(.failed(reason: .needsHTTPS, tried: [home.progressAddress])))
+    }
+
+    @MainActor @Test func aCodeIsAskedForAgainOnlyOnceTheHomeIsConfirmed() async {
+        let client = APIClient(home: home, tokens: TokenStore(app: "test.signin.trust", home: home), session: TLSStub.session())
+        _ = probe(HomeTrust())
+        let asked = Box(0)
+        let f = CodeSignIn(client: client, label: "TV", confirmed: { _ in
+            asked.value += 1
+            throw ReachFailure.untrusted
+        }) {}
+        await f.run()
+        #expect(asked.value == 1, "the person said no: not asked again by itself")
+        #expect(f.progress == ConnectProgress(.failed(reason: .untrusted, tried: [home.progressAddress])))
+    }
 }
 
 @MainActor @Suite struct TheCodeQuestion {
@@ -212,6 +268,19 @@ final class TLSStub: URLProtocol, @unchecked Sendable {
         s.answerTrust(true)
         #expect(await answer.value)
         #expect(s.trustQuestion == nil)
+    }
+
+    @Test func theSameQuestionIsAskedOnce() async throws {
+        let defaults = try #require(UserDefaults(suiteName: "test.trust.\(UUID().uuidString)"))
+        let s = AppSession(app: "test.trust", defaults: defaults, asksHomes: false, discovery: NoDiscovery())
+        let contact = HomeTrust.FirstContact(url: URL(string: "https://192.0.2.50:8088")!, caDER: Data("ca".utf8))
+        let one = Task { await s.askTrust(contact, changed: false) }
+        let two = Task { await s.askTrust(contact, changed: false) }
+        for _ in 0..<50 { await Task.yield() }
+        s.answerTrust(true)
+        #expect(s.trustQuestion == nil, "one answer for both")
+        #expect(await one.value)
+        #expect(await two.value)
     }
 
     @Test func theAlertSaysTheCodeAndWhereTheHomeShowsIt() {

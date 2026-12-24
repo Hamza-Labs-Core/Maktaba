@@ -453,7 +453,8 @@ public struct SignInView: View {
             codeFlow = nil
             guard codeShown, let client = session.client else { return }
             let m = CodeSignIn(client: client, label: CodeSignInSection.deviceLabel, homeName: session.current?.name ?? "",
-                               attempt: codeRound == 0 ? 1 : next) { [session] in
+                               attempt: codeRound == 0 ? 1 : next,
+                               confirmed: { [session] in try await session.homeConfirmed(after: $0) }) { [session] in
                 try await session.signedInByCode()
             }
             codeFlow = m
