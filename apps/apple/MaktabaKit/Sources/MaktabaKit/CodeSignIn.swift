@@ -80,7 +80,8 @@ public final class CodeSignIn {
         renewing = true
     }
 
-    /// Runs until approved, unsupported or cancelled (the screen goes away).
+    /// Runs until approved, unsupported, not trusted (the person said no) or cancelled (the
+    /// screen goes away).
     public func run() async {
         var askedAgain = false
         while !Task.isCancelled {
@@ -115,9 +116,12 @@ public final class CodeSignIn {
                         continue
                     }
                 } catch let why as ReachFailure {
-                    // not asked about again by itself: Retry starts a new flow
                     publish(.failed(reason: ConnectProgress.failure(why), tried: [client.home.progressAddress]))
-                    return
+                    // not asked about again by itself: Retry starts a new flow. A home that has
+                    // no HTTPS yet may be updating: asked again.
+                    guard why == .needsHTTPS, (try? await clock.sleep(.seconds(5))) != nil else { return }
+                    attempt += 1
+                    continue
                 } catch {
                     return
                 }

@@ -121,6 +121,8 @@ final class TLSStub: URLProtocol, @unchecked Sendable {
         let body = switch url.path() {
         case "/api/auth/login": #"{"access_token":"a.b.c","refresh_token":"r"}"#
         case "/api/auth/me": #"{"id":"u1","username":"tester","is_admin":false,"home_name":"Living room"}"#
+        case "/api/pairing/device":
+            #"{"code":"AAAA-1111","device_code":"dc1","expires_at":"2099-01-01T00:00:00Z","verify_path":"/pair?code=AAAA-1111","interval":2}"#
         default: #"{"id":"home-1","name":"Maktaba Home","version":"1.0"}"#
         }
         client?.urlProtocol(self, didReceive: HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: nil)!,
@@ -243,7 +245,51 @@ final class TLSStub: URLProtocol, @unchecked Sendable {
         #expect(old.progress == ConnectProgress(.failed(reason: .needsHTTPS, tried: [home.progressAddress])))
     }
 
-    @MainActor @Test func aCodeIsAskedForAgainOnlyOnceTheHomeIsConfirmed() async {
+    @MainActor @Test func signingInDoesNotGoToAnotherHomeAtTheAddress() async throws {
+        let trust = HomeTrust()
+        trust.pin(URL(string: "https://other.local:8088")!, ca)
+        let s = try signingIn(trust)
+        s.use(Home(url: home, name: "Maktaba Home", homeID: "home-2"))
+        await #expect(throws: ReachFailure.otherHome) { try await s.signIn(username: "tester", password: "pw") }
+        #expect(!s.signedIn)
+        #expect(TokenStore(app: "test.signin.trust", home: home).access == nil)
+    }
+
+    @Test func aHomeThatIsOffIsNotSaidToLackHTTPS() {
+        #expect(HomeTrust.noContact(URLError(.cannotConnectToHost)) is ReachFailure)
+        #expect(HomeTrust.noContact(URLError(.timedOut)) is ReachFailure)
+        #expect(HomeTrust.noContact(URLError(.secureConnectionFailed)) is HomeTrust.NoContact)
+    }
+
+    @MainActor @Test func aCodeShowsOnceTheHomeIsConfirmed() async throws {
+        let trust = HomeTrust()
+        _ = probe(trust)
+        let client = APIClient(home: home, tokens: TokenStore(app: "test.signin.trust", home: home), session: TLSStub.session())
+        // the waits end the flow: the code is showing by then
+        let clock = ConnectClock(now: { Date() }, sleep: { _ in throw CancellationError() })
+        let f = CodeSignIn(client: client, label: "TV", clock: clock, confirmed: { [home, ca] _ in
+            trust.pin(home, ca)
+            return true
+        }) {}
+        await f.run()
+        #expect(f.pairing != nil, "asked again at once, with no failure in between")
+    }
+
+    @MainActor @Test func aHomeWithoutHTTPSYetIsAskedAgain() async {
+        let client = APIClient(home: home, tokens: TokenStore(app: "test.signin.trust", home: home), session: TLSStub.session())
+        _ = probe(HomeTrust(), noTLS: true)
+        let asked = Box(0)
+        let clock = ConnectClock(now: { Date() }, sleep: { _ in if asked.value > 2 { throw CancellationError() } })
+        let f = CodeSignIn(client: client, label: "TV", clock: clock, confirmed: { _ in
+            asked.value += 1
+            throw ReachFailure.needsHTTPS
+        }) {}
+        await f.run()
+        #expect(asked.value == 3)
+        #expect(f.progress?.step == .failed(reason: .needsHTTPS, tried: [home.progressAddress]))
+    }
+
+    @MainActor @Test func aCodeIsNotAskedForAgainAfterANo() async {
         let client = APIClient(home: home, tokens: TokenStore(app: "test.signin.trust", home: home), session: TLSStub.session())
         _ = probe(HomeTrust())
         let asked = Box(0)
@@ -276,9 +322,10 @@ final class TLSStub: URLProtocol, @unchecked Sendable {
         let contact = HomeTrust.FirstContact(url: URL(string: "https://192.0.2.50:8088")!, caDER: Data("ca".utf8))
         let one = Task { await s.askTrust(contact, changed: false) }
         let two = Task { await s.askTrust(contact, changed: false) }
-        for _ in 0..<50 { await Task.yield() }
+        while s.trustWaiters < 2 { await Task.yield() }
         s.answerTrust(true)
         #expect(s.trustQuestion == nil, "one answer for both")
+        s.answerTrust(true) // a second question, if there was one: never left waiting
         #expect(await one.value)
         #expect(await two.value)
     }

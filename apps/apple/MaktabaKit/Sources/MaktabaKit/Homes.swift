@@ -657,7 +657,9 @@ public final class AppSession {
                 guard try await homeConfirmed(client, after: error) else { throw error }
                 _ = try await client.signIn(username: username, password: password)
             }
-            signedIn(try await client.whoami())
+            let me = try await client.whoami()
+            guard self.client === client else { throw CancellationError() }
+            signedIn(me)
         } catch {
             guard self.client === client else { throw error }
             if Log.isCancellation(error) {
@@ -679,7 +681,7 @@ public final class AppSession {
     /// pinned yet (one added before HTTPS, or updated to it while the sign-in screen showed), or
     /// whose CA changed, is asked about by the probe, and the person confirmed its code. false:
     /// the error was about something else. Throws why the home is not trusted (`needsHTTPS`,
-    /// `untrusted`).
+    /// `untrusted`), or that another home answers at its address (`otherHome`).
     func homeConfirmed(_ client: APIClient, after error: Error) async throws -> Bool {
         guard case APIError.transport = error, client.home.scheme == "https",
               probe.trust.wasRefused(client.home) || probe.trust.pinned(client.home).isEmpty,
@@ -687,7 +689,9 @@ public final class AppSession {
         let answer = await probe.check(client.home)
         guard self.client === client else { throw CancellationError() }
         switch answer {
-        case .success: return true
+        case let .success(r):
+            if let id = r.id, let mine = current?.homeID, id.lowercased() != mine.lowercased() { throw ReachFailure.otherHome }
+            return true
         case let .failure(f) where f == .needsHTTPS || f == .untrusted: throw f
         case .failure: return false
         }
@@ -1074,6 +1078,9 @@ public final class AppSession {
     /// Who waits for its answer: every request that met the same certificate at that address.
     private var trustAnswers: [CheckedContinuation<Bool, Never>] = []
     private var trustQueue: [(TrustQuestion, [CheckedContinuation<Bool, Never>])] = []
+
+    /// How many requests wait for an answer (the tests').
+    var trustWaiters: Int { trustAnswers.count + trustQueue.reduce(0) { $0 + $1.1.count } }
 
     /// The person's answer to `trustQuestion`: it matches, or Cancel.
     public func answerTrust(_ matches: Bool) {

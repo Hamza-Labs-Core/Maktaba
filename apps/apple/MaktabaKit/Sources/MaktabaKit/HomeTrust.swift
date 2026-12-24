@@ -195,8 +195,10 @@ public final class HomeTrust: @unchecked Sendable {
             data = d
             code = (response as? HTTPURLResponse)?.statusCode ?? 0
         } catch {
-            throw NoContact.noTLS(error.localizedDescription)
+            throw noContact(error)
         }
+        // starting or busy: it says nothing about its certificate yet
+        guard code < 500 else { throw ReachFailure.unreachable("ca.crt answered \(code)") }
         guard code == 200 else { throw NoContact.mismatch("ca.crt answered \(code)") }
         guard let der = pemDER(data), let ca = SecCertificateCreateWithData(nil, der as CFData) else {
             throw NoContact.mismatch("ca.crt is not a certificate")
@@ -208,6 +210,12 @@ public final class HomeTrust: @unchecked Sendable {
             throw NoContact.mismatch("the home's certificate is not from the CA it serves, or not for \(base.host() ?? "")")
         }
         return FirstContact(url: base, caDER: der)
+    }
+
+    /// Why no answer came: TLS failed (it does not speak it), or nothing answered (off,
+    /// restarting, another network).
+    static func noContact(_ error: Error) -> Error {
+        untrusted(error) ? NoContact.noTLS(error.localizedDescription) : ReachFailure.unreachable(error.localizedDescription)
     }
 
     static func pemDER(_ data: Data) -> Data? {
