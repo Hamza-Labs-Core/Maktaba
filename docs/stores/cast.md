@@ -120,7 +120,7 @@ runs the **real** Google Cast SDK on the iPhone and the iPad:
 - Two crashes of Google's SDK are covered by the same test (#1705). **A TV with a malformed
   record** (a TXT key with no `=`) ends any app that looks for a TV, with 4.8.4 and 4.8.6:
   `CastTXTGuard` drops such keys before the SDK reads them, and Cast does not start if a newer
-  SDK has no such method to guard. The test advertises one of these TVs too. **A build number with
+  SDK has no such method to guard. The TV the test advertises is one of these. **A build number with
   more than 6 digits in one part** ends the app on 4.8.6 when it finds a TV, and
   TestFlight's have 8: the SDK stays at 4.8.4, and the UI-test build has such a number, so a
   newer SDK with the fault fails there.

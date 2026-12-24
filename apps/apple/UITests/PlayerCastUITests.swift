@@ -130,11 +130,10 @@ final class PlayerCastUITests: PlayerUITestCase {
             }
             throw XCTSkip(message)
         }
-        let tv = try CastBeacon(receivers: [Self.defaultMediaReceiver])
+        // its record has keys with no "=", which ended the app before `CastTXTGuard` (#1705). One
+        // TV only: of two advertised by the runner, one address and port, the SDK listed one
+        let tv = try CastBeacon(receivers: [Self.defaultMediaReceiver], bareKeys: ["rs", "ca"])
         defer { tv.stop() }
-        // a TV whose record has a key with no "=" ended the app (#1705, `CastTXTGuard`)
-        let bare = try CastBeacon(receivers: [Self.defaultMediaReceiver], bareKeys: ["rs", "ca"])
-        defer { bare.stop() }
         tapCast()
         let go = app.buttons["cast.interstitial.continue"]
         XCTAssertTrue(go.waitForExistence(timeout: 10), "the local network screen before the first cast")
@@ -161,9 +160,6 @@ final class PlayerCastUITests: PlayerUITestCase {
         XCTAssertTrue(found, "the advertised TV in the list (\(after.text))")
         XCTAssertTrue(after.devices.contains(tv.id), "the SDK found it (\(after.text))")
         XCTAssertTrue(row.label.contains(tv.name), row.label)
-        let bareFound = app.buttons["cast.device.\(bare.id)"].waitForExistence(timeout: 30)
-        let last = try sdk()
-        XCTAssertTrue(bareFound, "the TV with a malformed record, in the list too (\(last.text))")
         XCTAssertFalse(element("cast.picker.empty").exists)
         XCTAssertTrue(element("player.surface").exists, "the video still plays on the phone")
     }
