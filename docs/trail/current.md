@@ -1,11 +1,11 @@
 ---
 schema: 1
-tag: v0.3.194
-up_to_commit: 98745e619
-built_from: v0.3.193
+tag: v0.3.195
+up_to_commit: 99a028c27
+built_from: v0.3.194
 ---
 
-# Trail snapshot: v0.3.194
+# Trail snapshot: v0.3.195
 
 ## Keep doing
 
@@ -345,6 +345,11 @@ built_from: v0.3.193
 | #1966 | 2026-12-23 | feat(store): admin console — Approve on the queue row, bulk approve, section nav |
 | #1968 | 2026-12-23 | feat(store): review queue names each developer; filters and sorts on the admin pages |
 | #1969 | 2026-12-23 | feat(store): a developer portal: a section nav, an overview, lists to filter and sort, checks in plain words |
+| #1970 | 2026-12-23 | feat(store): admin pages link back to the developer portal |
+| #1971 | 2026-12-23 | fix(store): a newer version past its checks replaces an older one that waits; the queue shows each plugin once |
+| #1972 | 2026-12-23 | feat(store): branded bilingual HTML emails for the plugin store |
+| #1973 | 2026-12-23 | fix(store): a staff decision says why it asks for the passkey and how long it lasts; approve selected is one request |
+| #1975 | 2026-12-23 | fix(release): a draft the read-only token cannot see is a draft, not a failed release |
 
 ## Index
 
