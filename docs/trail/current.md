@@ -1,11 +1,11 @@
 ---
 schema: 1
-tag: v0.3.195
-up_to_commit: 99a028c27
-built_from: v0.3.194
+tag: v0.3.196
+up_to_commit: 3dae306b2
+built_from: v0.3.195
 ---
 
-# Trail snapshot: v0.3.195
+# Trail snapshot: v0.3.196
 
 ## Keep doing
 
@@ -350,6 +350,9 @@ built_from: v0.3.194
 | #1972 | 2026-12-23 | feat(store): branded bilingual HTML emails for the plugin store |
 | #1973 | 2026-12-23 | fix(store): a staff decision says why it asks for the passkey and how long it lasts; approve selected is one request |
 | #1975 | 2026-12-23 | fix(release): a draft the read-only token cannot see is a draft, not a failed release |
+| #1976 | 2026-12-24 | ci(apps): the apps are tested in Release, and each shipped build is opened |
+| #1977 | 2026-12-24 | feat(apple): arrows above the keyboard go between a sign-in form's fields |
+| #1978 | 2026-12-24 | fix(apple): signing in asks to confirm the home's code |
 
 ## Index
 
