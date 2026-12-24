@@ -37,6 +37,7 @@ status functions), each job assumed to pass when it runs.
 from __future__ import annotations
 
 import argparse
+import functools
 import re
 import subprocess
 import sys
@@ -206,6 +207,9 @@ def job_filters(filters: Mapping[str, list[str]]) -> dict[str, list[str]]:
     return {k: v for k, v in filters.items() if not k.startswith("_")}
 
 
+# kept for good: the guard asks for each glob once per file of the repository, and re's own cache
+# (512 patterns) no longer holds them all
+@functools.lru_cache(maxsize=None)
 def _glob(pattern: str) -> re.Pattern[str]:
     rx, i = "", 0
     while i < len(pattern):
