@@ -155,24 +155,6 @@
   letter-spacing: 0;
 }
 
-/* the arch stays the front door's one decoration: balanced hero height from 1024 px, with
-   the title vertically centered alongside the arch in both LTR and RTL */
-@media (min-width: 1024px) {
-  .page-head.with-arch {
-    display: flex;
-    align-items: center;
-    min-block-size: 22rem;
-  }
-  .page-head.with-arch > .frame {
-    inline-size: 100%;
-    position: relative;
-    z-index: 1;
-  }
-  .page-head.with-arch .arch {
-    block-size: calc(100% - 2rem);
-  }
-}
-
 .section-title {
   margin: 0 0 var(--spacing-6);
   font-size: var(--fs-h2);

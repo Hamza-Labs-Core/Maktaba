@@ -10,6 +10,7 @@
 //   brand/console.css the signed-in console's layout (console.css here), loaded by index.html and admin.html
 //   brand/admin.css   the admin pages' own layer (admin.css here), loaded by admin.html only
 //   brand/icon.svg    the app icon (static/icon.svg): the wordmark's mark and the favicon
+//   brand/art/*       the front page's illustration (src/art, made by the site's scripts/art.mjs)
 //   favicon.ico       the app icon at 16, 32 and 48 px (web/public), for what asks for /favicon.ico
 //   brand/card-*.png  the social cards (made by scripts/cards.mjs here, committed)
 //
@@ -34,6 +35,9 @@ export const FONTS = [
   "maktaba-display-700-latin",
   "maktaba-display-700-arabic",
 ];
+
+/** The hero illustration's files (web/packages/website/src/art): AVIF, WebP and JPEG by width. */
+export const ART = [480, 768, 1200, 1365].flatMap((w) => ["avif", "webp", "jpg"].map((ext) => `arch-${w}.${ext}`));
 
 /** The fonts a page preloads, by language (as maktaba.tv's shell does: an Arabic page sets
  * Latin names and numbers too). */
@@ -109,6 +113,7 @@ export function brandFiles(): { fileName: string; source: string | Uint8Array }[
       fileName: `brand/fonts/${f}`,
       source: fs.readFileSync(path.join(WEBSITE, `static/fonts/${f}`)),
     })),
+    ...ART.map((f) => ({ fileName: `brand/art/${f}`, source: fs.readFileSync(path.join(WEBSITE, "src/art", f)) })),
     { fileName: "brand/icon.svg", source: fs.readFileSync(path.join(WEBSITE, "static/icon.svg")) },
     { fileName: "favicon.ico", source: fs.readFileSync(path.resolve(WEBSITE, "../../public/favicon.ico")) },
     ...["en", "ar"].map((l) => ({ fileName: `brand/card-${l}.png`, source: fs.readFileSync(path.join(HERE, `card-${l}.png`)) })),

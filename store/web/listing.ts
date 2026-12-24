@@ -8,7 +8,7 @@ import CAPS from "../checks/capabilities.json";
 import type { Env } from "./env";
 import { flowSVG } from "./flowchart";
 import { OPEN_SCRIPT, openScriptHash } from "./open-script";
-import { ARCH, DEV, ICONS, type Lang, TV, esc, footer, head, header, listingCsp } from "./shell";
+import { DEV, HERO_ART, ICONS, type Lang, TV, esc, footer, head, header, listingCsp } from "./shell";
 
 const W = {
   en: {
@@ -197,11 +197,11 @@ export async function listPage(env: Env, lang: Lang): Promise<Response> {
     .join("");
   const facts = `<ul class="facts">${w.facts.map(([h, t]) => `<li><strong>${esc(h)}</strong><span>${esc(t)}</span></li>`).join("")}</ul>`;
   const empty = `<div class="opening" id="opening"><div><h2>${esc(w.soon)}</h2><p>${esc(w.soonText)}</p></div><div class="actions"><a class="button" href="${TV}${at}/download/">${esc(w.getMaktaba)}</a><a class="button quiet" href="${DEV}${at}/plugins/">${esc(w.writePlugin)} ${ICONS.onward}</a></div></div>`;
-  const body = `<section class="page-head with-arch"><div class="frame">
+  const body = `<section class="page-head with-art"><div class="frame"><div>
 <p class="kicker">${esc(w.title)}</p>
 <h1 class="display">${esc(w.heading)}</h1>
 <p class="lead">${esc(w.lead)}</p>
-</div>${ARCH}</section>
+</div>${HERO_ART}</div></section>
 <section class="band"><div class="frame">
 ${
   plugins.length

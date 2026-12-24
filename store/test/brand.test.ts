@@ -2,7 +2,7 @@
 // /brand/, self-hosted, dark first with light, and small enough for a Worker's page.
 import { gzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
-import { FONTS, adminCss, brandCss, brandFiles, consoleCss, themedTokens } from "../brand/build";
+import { ART, FONTS, adminCss, brandCss, brandFiles, consoleCss, themedTokens } from "../brand/build";
 
 describe("the store's brand files", () => {
   const css = brandCss();
@@ -17,6 +17,7 @@ describe("the store's brand files", () => {
       expect(names).toContain(u.slice(1));
     }
     for (const f of FONTS) expect(names).toContain(`brand/fonts/${f}.woff2`);
+    for (const f of ART) expect(names).toContain(`brand/art/${f}`);
     expect(names).toContain("brand/fonts/OFL.txt");
     expect(names).toEqual(expect.arrayContaining(["favicon.ico", "brand/icon.svg", "brand/card-en.png", "brand/card-ar.png"]));
   });
@@ -51,5 +52,10 @@ describe("the store's brand files", () => {
     expect(gzipSync(consoleCss()).length).toBeLessThan(10 * 1024);
     expect(gzipSync(adminCss()).length).toBeLessThan(10 * 1024);
     for (const f of files.filter((x) => x.fileName.endsWith(".png"))) expect(f.source.length).toBeLessThan(250 * 1024);
+    // the illustration's largest file in the formats browsers take first, and in the fallback
+    const art = (ext: string) => Math.max(...files.filter((x) => x.fileName.startsWith("brand/art/") && x.fileName.endsWith(ext)).map((x) => x.source.length));
+    expect(art(".avif")).toBeLessThan(40 * 1024);
+    expect(art(".webp")).toBeLessThan(60 * 1024);
+    expect(art(".jpg")).toBeLessThan(90 * 1024);
   });
 });
