@@ -452,11 +452,7 @@ public struct SignInView: View {
         .task(id: CodeFlowKey(home: session.current?.url, shown: codeShown, round: codeRound)) {
             let next = (codeFlow?.progress?.attempt ?? 0) + 1
             codeFlow = nil
-            guard codeShown, let client = session.client else { return }
-            let m = CodeSignIn(client: client, label: CodeSignInSection.deviceLabel, homeName: session.current?.name ?? "",
-                               attempt: codeRound == 0 ? 1 : next) { [session] in
-                try await session.signedInByCode()
-            }
+            guard codeShown, let m = session.codeSignIn(label: CodeSignInSection.deviceLabel, attempt: codeRound == 0 ? 1 : next) else { return }
             codeFlow = m
             await m.run()
         }
