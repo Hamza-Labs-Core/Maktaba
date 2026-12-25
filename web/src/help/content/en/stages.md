@@ -143,7 +143,7 @@ Puts the previous TV release back on the air: when an admin rolls back, when a n
 
 ### Scan folders {#scan}
 
-Looks for new and changed files in a library's folders. It feeds **Length** for each file it finds. It runs when a library is scanned.
+Looks for new and changed files in a library's folders. It feeds **Length** for each file it finds. It runs when a library is scanned, by hand or as often as the library's settings say.
 
 ### Extract audio {#extract}
 

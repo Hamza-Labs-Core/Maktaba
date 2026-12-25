@@ -361,6 +361,7 @@ function LibraryAdminInner() {
       <SettingsSection
         lib={lib}
         canMerge={manage.items.length > 1}
+        onSaved={loadManage}
         onEdit={() => setDialog("edit")}
         onMerge={() => setDialog("merge")}
         onRemove={() => setDialog("remove")}
