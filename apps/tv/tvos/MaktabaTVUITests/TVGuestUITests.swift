@@ -118,9 +118,7 @@ final class TVGuestUITests: XCTestCase {
         shot("tv-guest-player-ar")
     }
 
-    /// Signed in to a home (no limit on the account): Settings opens Watch a broadcast too,
-    /// apart from the home and its account.
-    func testSettingsOpensTheGuestSpace() throws {
+    private func openSettings() {
         app.launchArguments = ["-uitest-reset", "-maktaba-secrets-in-file", "-maktaba-session-reset", "-maktaba-guest-edge", home.url, "-maktaba-guest-broadcast",
                                "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
         app.launch()
@@ -137,6 +135,25 @@ final class TVGuestUITests: XCTestCase {
         }
         moveFocus(to: tab, with: .right)
         remote.press(.select)
+    }
+
+    func testPrivacyPolicyIsReadableInSettings() {
+        openSettings()
+        let policy = app.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true AND label CONTAINS %@", "Privacy Policy")).firstMatch
+        for _ in 0..<15 where !policy.exists {
+            remote.press(.down)
+            usleep(400_000)
+        }
+        XCTAssertTrue(policy.exists)
+        remote.press(.select)
+        XCTAssertTrue(app.staticTexts["maktaba.tv/legal/privacy"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["privacy@maktaba.tv"].exists)
+    }
+
+    /// Signed in to a home (no limit on the account): Settings opens Watch a broadcast too,
+    /// apart from the home and its account.
+    func testSettingsOpensTheGuestSpace() throws {
+        openSettings()
         let open = app.buttons["settings.watchBroadcast"]
         XCTAssertTrue(open.waitForExistence(timeout: 20), "Settings offers Watch a broadcast")
         // the form's first row (in a tvOS form the focused element is the row, not the button

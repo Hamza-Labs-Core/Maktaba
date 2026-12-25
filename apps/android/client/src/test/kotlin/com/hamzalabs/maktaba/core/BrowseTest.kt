@@ -32,6 +32,7 @@ import com.hamzalabs.maktaba.core.api.searchSuggest
 import com.hamzalabs.maktaba.core.api.Facet
 import com.hamzalabs.maktaba.core.api.FacetChoice
 import com.hamzalabs.maktaba.core.api.SearchSort
+import com.hamzalabs.maktaba.core.api.SearchTranslation
 import com.hamzalabs.maktaba.core.api.SuggestKind
 import com.hamzalabs.maktaba.core.api.searchTitles
 import com.hamzalabs.maktaba.core.api.searchTranscripts
@@ -464,6 +465,23 @@ class BrowseTest {
         val odd = client().search("x")
         assertNull(odd.facets)
         assertEquals(1, odd.transcriptVideos.size)
+    }
+
+    @Test
+    fun searchReadsTheTranslationsItAlsoSearched() = runBlocking {
+        // story 5.8: the home names the query's translations; a bad entry is left out
+        answer = { q ->
+            if (q.url.encodedPath == "/api/search") {
+                json(200, fixture("search.json").replaceFirst("\"degraded\"",
+                    "\"translations\": [{\"source\": \"en\", \"target\": \"ar\", \"text\": \"الصبر\"}, 7],\n  \"translation_skipped\": \"\",\n  \"degraded\""))
+            } else null
+        }
+        val r = client().search("patience")
+        assertEquals(listOf(SearchTranslation("en", "ar", "الصبر")), r.translations)
+        assertEquals("", r.translationSkipped)
+        // an older home's answer has none
+        answer = { q -> if (q.url.encodedPath == "/api/search") json(200, fixture("search.json")) else null }
+        assertTrue(client().search("x").translations.isEmpty())
     }
 
     @Test

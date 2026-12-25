@@ -1,5 +1,6 @@
 package com.hamzalabs.maktaba.core
 
+import com.hamzalabs.maktaba.core.session.FailReason
 import com.hamzalabs.maktaba.core.ui.clock
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -31,6 +32,25 @@ class ConnectStatusTest {
         val spinners = Regex("CircularProgressIndicator\\(").findAll(text).count()
         assertEquals("one in ConnectStatus, one in StatusLine", 2, spinners)
         assertTrue(text.contains("headline(progress, left)"))
+    }
+
+    // story 35.17 added NeedsHttps and Untrusted: every reason a try failed for is said, in
+    // English and Arabic
+    @Test
+    fun everyReasonItFailedForIsSaidInBothLanguages() {
+        val text = File(ui, "ConnectStatus.kt").readText()
+        val en = File("src/main/res/values/strings.xml").readText()
+        val ar = File("src/main/res/values-ar/strings.xml").readText()
+        for (r in FailReason.entries) {
+            val key = Regex("FailReason\\.${r.name} -> R\\.string\\.(\\w+)").find(text)?.groupValues?.get(1)
+            assertTrue("ConnectStatus says nothing for $r", key != null)
+            assertTrue("$key is in English", en.contains("name=\"$key\""))
+            assertTrue("$key is in Arabic", ar.contains("name=\"$key\""))
+        }
+        for (key in listOf("trust_title", "trust_title_changed", "trust_body", "trust_body_changed", "trust_where", "trust_matches")) {
+            assertTrue("$key is in English", en.contains("name=\"$key\""))
+            assertTrue("$key is in Arabic", ar.contains("name=\"$key\""))
+        }
     }
 
     @Test

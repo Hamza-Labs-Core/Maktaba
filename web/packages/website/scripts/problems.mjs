@@ -20,7 +20,18 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { bLinks, esc, GITHUB, ICONS, inLang, page, TROUBLESHOOTING } from "./shell.mjs";
+import {
+  bLinks,
+  breadcrumbJsonLd,
+  crumbs,
+  esc,
+  GITHUB,
+  HELP,
+  ICONS,
+  inLang,
+  page,
+  TROUBLESHOOTING,
+} from "./shell.mjs";
 
 export const REGISTRY = "shared/api/problems.json";
 export const BASE = "https://maktaba.tv/problems/";
@@ -58,7 +69,10 @@ export const AREAS = [
 /** The pages' words (story 60.06's strings table). {link} marks where a link goes. */
 export const T = {
   en: {
+    // the trail above every page: the messages are part of Help (Help › Messages › <message>)
+    help: "Help",
     crumbs: "Messages",
+    site: "Maktaba",
     means: "What this means",
     do: "What you can do",
     whoHelps: "Who can help",
@@ -88,7 +102,7 @@ export const T = {
     github: "GitHub",
     indexTitle: "Messages and what they mean",
     indexDescription:
-      "What each message Maktaba can show means, and what you can do about it, grouped by where you meet it.",
+      "Part of Maktaba’s help: what each message Maktaba can show means, and what you can do about it, grouped by where you meet it.",
     indexLead:
       "Every message Maktaba can show, grouped by where you meet it. Each page says what happened and what you can do.",
     filter: "Find a message",
@@ -97,7 +111,9 @@ export const T = {
     noMatch: "No message matches. Try a shorter word.",
   },
   ar: {
+    help: "المساعدة",
     crumbs: "الرسائل",
+    site: "مكتبة",
     means: "ما معنى هذا",
     do: "ما الذي يمكنكم فعله",
     whoHelps: "من يمكنه المساعدة",
@@ -127,7 +143,7 @@ export const T = {
     github: "GitHub",
     indexTitle: "الرسائل ومعانيها",
     indexDescription:
-      "معنى كل رسالة قد يعرضها برنامج مكتبة، وما يمكنكم فعله حيالها، مجمّعةً بحسب المكان الذي تظهر فيه.",
+      "جزء من مساعدة مكتبة: معنى كل رسالة قد يعرضها برنامج مكتبة، وما يمكنكم فعله حيالها، مجمّعةً بحسب المكان الذي تظهر فيه.",
     indexLead:
       "كل رسالة قد يعرضها برنامج مكتبة، مجمّعةً بحسب المكان الذي تظهر فيه. وفي صفحة كل رسالة شرح لما حدث، ولما يمكنكم فعله.",
     filter: "البحث عن رسالة",
@@ -245,6 +261,17 @@ export function indexDoc(entries, lang) {
   return { lang, title: T[lang].indexTitle, description: T[lang].indexDescription, areas };
 }
 
+// ---- the trail --------------------------------------------------------------------------------
+
+/** A page's place in Help, for crumbs() and breadcrumbJsonLd(): Help › Messages on the index
+ * (the index itself last), Help › Messages › <message> on a problem page. */
+export function trailOf(lang, title = null) {
+  const t = T[lang];
+  return title === null
+    ? [{ text: t.help, href: HELP }, { text: t.crumbs }]
+    : [{ text: t.help, href: HELP }, { text: t.crumbs, href: "/problems/" }, { text: title }];
+}
+
 // ---- the rendering (the functions 60.01's design replaces) ---------------------------------
 
 /** Identifiers in a text (snake_case names such as unknown_node, and the registry's hyphenated
@@ -287,7 +314,7 @@ export function renderProblem(doc, { known = new Set() } = {}) {
     : "";
   return `<section class="page-head compact" data-problem="${esc(doc.slug)}">
     <div class="frame">
-      <p class="crumbs"><a href="${inLang(doc.lang, "/problems/")}">${ICONS.back}${esc(t.crumbs)}</a></p>
+      ${crumbs(doc.lang, trailOf(doc.lang, doc.title))}
       <h1>${esc(doc.title)}</h1>
       <p class="who">${ICONS.person}${esc(doc.who)}</p>
     </div>
@@ -342,6 +369,7 @@ export function renderIndex(doc, { script = "" } = {}) {
     .join("");
   return `<section class="page-head compact">
     <div class="frame">
+      ${crumbs(doc.lang, trailOf(doc.lang))}
       <h1>${esc(doc.title)}</h1>
       <p class="lead">${esc(T[doc.lang].indexLead)}</p>
       <div class="filter" role="search">
@@ -364,7 +392,10 @@ export function renderIndex(doc, { script = "" } = {}) {
 
 /**
  * Every problem page and the index, in both languages: [{ out, lang, path, title, description,
- * body }]. Fails, naming each entry and field, on a registry the pages cannot be drawn from.
+ * body, head }]. Fails, naming each entry and field, on a registry the pages cannot be drawn from.
+ * The addresses never change: /problems/<slug>/ is the API's problem `type` URI (BASE), which
+ * released homes and apps send and open. Each document's <title> names Help, as the help pages'
+ * do ("… · Help · Maktaba"), and its head carries the trail as a BreadcrumbList.
  */
 export function problemPages(reg, { resolves = () => false, script = "" } = {}) {
   const findings = registryFindings(reg);
@@ -377,25 +408,29 @@ export function problemPages(reg, { resolves = () => false, script = "" } = {}) 
   const out = [];
   for (const lang of LANGS) {
     const prefix = lang === "ar" ? "ar/" : "";
+    const t = T[lang];
     const idx = indexDoc(entries, lang);
     out.push({
       out: `${prefix}problems/index.html`,
       lang,
       path: "/problems/",
-      title: idx.title,
+      title: `${idx.title} · ${t.help} · ${t.site}`,
       description: idx.description,
       body: renderIndex(idx, { script }),
       meta: NOSCRIPT,
+      head: breadcrumbJsonLd(lang, trailOf(lang), "/problems/"),
     });
     for (const e of entries) {
       const d = problemDoc(e, lang, { resolves });
+      const here = `/problems/${e.slug}/`;
       out.push({
         out: `${prefix}problems/${e.slug}/index.html`,
         lang,
-        path: `/problems/${e.slug}/`,
-        title: d.title,
+        path: here,
+        title: `${d.title} · ${t.help} · ${t.site}`,
         description: d.description,
         body: renderProblem(d, { known }),
+        head: breadcrumbJsonLd(lang, trailOf(lang, d.title), here),
       });
     }
   }

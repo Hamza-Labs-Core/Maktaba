@@ -1,10 +1,13 @@
 package com.hamzalabs.maktaba.core.api
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 // Word review (Epic 52, story 52.13): the suspect words of every transcript, for a home admin,
 // in the Remote. Every route is the home admins' only (a library role grants nothing): anyone
@@ -143,6 +146,27 @@ suspend fun ApiClient.reviewFlag(id: String): ReviewFlag = get("/api/review/flag
 
 /** `GET /api/review/flags/{id}/clip`: a signed URL for the audio around the word. */
 suspend fun ApiClient.reviewClip(id: String): ReviewClip = get("/api/review/flags/${pathSegment(id)}/clip")
+
+/** The most a review clip may weigh in memory (a few seconds of audio around a word). */
+const val CLIP_MAX_BYTES = 8L * 1024 * 1024
+
+/**
+ * The clip's audio, read through this home's pinned connection (story 35.17): a platform
+ * player handed the URL fetches it over its own HTTP stack, which does not know the home's
+ * CA, so at the home's own address it would be refused. Null when the home did not serve it,
+ * or it is larger than [CLIP_MAX_BYTES].
+ */
+suspend fun ApiClient.reviewClipBytes(clip: ReviewClip): ByteArray? {
+    val url = clip.absolute(home)?.toHttpUrlOrNull() ?: return null
+    return withContext(Dispatchers.IO) {
+        streamHttp().newCall(okhttp3.Request.Builder().url(url).build()).execute().use { r ->
+            if (!r.isSuccessful || r.body.contentLength() > CLIP_MAX_BYTES) return@use null
+            val source = r.body.source()
+            source.request(CLIP_MAX_BYTES + 1)
+            if (source.buffer.size > CLIP_MAX_BYTES) null else source.buffer.readByteArray()
+        }
+    }
+}
 
 /** `POST /api/review/flags/{id}/resolve`. */
 suspend fun ApiClient.resolveFlag(

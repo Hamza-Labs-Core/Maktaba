@@ -17,6 +17,7 @@ import (
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/handlers/common"
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/httperror"
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/safego"
+	"github.com/Hamza-Labs-Core/Maktaba/api/internal/textnorm"
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/videotitle"
 )
 
@@ -120,6 +121,13 @@ type Response struct {
 	// frequent word of the caller's libraries, when the search found few videos
 	// (story 49.8; empty: none).
 	DidYouMean string `json:"did_you_mean,omitempty"`
+
+	// Translations are the query's translations the keyword search also searched
+	// (story 5.8; omitted: none). Clients show them quietly ("Also searched: ...").
+	Translations []Translation `json:"translations,omitempty"`
+	// TranslationSkipped says why the query was searched without its translation:
+	// unavailable, loading, timeout or error (omitted: it was not skipped).
+	TranslationSkipped string `json:"translation_skipped,omitempty"`
 }
 
 // savedSet is a search's ordered result, as search_runs keeps it.
@@ -129,6 +137,9 @@ type savedSet struct {
 	// Sem are the meaning search's passages (semantic and hybrid), with their
 	// text: their videos' passages are read from here, not from the index again.
 	Sem []Hit `json:"s,omitempty"`
+	// Tr are the query's translations the keyword legs also searched (story 5.8): a
+	// video found by one has its passages read with it.
+	Tr []Translation `json:"tr,omitempty"`
 }
 
 type savedTitle struct {
@@ -154,11 +165,14 @@ type run struct {
 	// Sort and Asked are how the search was asked: its order, and its filters before a
 	// restricted account's libraries were put in (empty and nil on a search kept before
 	// slot 0236)
-	Sort      string
-	Asked     *Filters
-	Degraded  bool
-	Set       savedSet
-	ExpiresAt time.Time
+	Sort     string
+	Asked    *Filters
+	Degraded bool
+	// TranslationSkipped: why the search ran without its translation (the first
+	// answer's only; not kept)
+	TranslationSkipped string
+	Set                savedSet
+	ExpiresAt          time.Time
 
 	once     sync.Once
 	inTitles map[string]bool
@@ -321,6 +335,7 @@ func (h *Handler) Search(w http.ResponseWriter, r *http.Request) {
 		Videos: titles, VideosTotal: len(rn.Set.Titles),
 		TranscriptVideos: videos, TranscriptTotal: len(rn.Set.Videos),
 		Hits: hits, Total: len(hits),
+		Translations: rn.Set.Tr, TranslationSkipped: rn.TranslationSkipped,
 	}
 	if semOff {
 		resp.Semantic = "off"
@@ -375,6 +390,22 @@ func (h *Handler) compute(ctx context.Context, req Request, rl Rules) (*run, Res
 		errTitles, errFT error
 	)
 	t0 := time.Now()
+	// story 5.8: the query's translation, once per search, while the original query's
+	// legs run; the keyword legs then search it too (the same filters and limits)
+	var (
+		trs     []Translation
+		trSkip  string
+		trReady = make(chan struct{})
+	)
+	if h.DB != nil && h.Translator != nil && (req.Mode == "fts" || req.Mode == "hybrid") {
+		go func() {
+			defer close(trReady)
+			defer safego.Recover(nil, "search_translate")
+			trs, trSkip = h.translateQuery(ctx, req.Q)
+		}()
+	} else {
+		close(trReady)
+	}
 	if h.DB != nil {
 		wg.Add(1)
 		go func() {
@@ -382,6 +413,20 @@ func (h *Handler) compute(ctx context.Context, req Request, rl Rules) (*run, Res
 			defer safego.Recover(nil, "search_titles")
 			errTitles = errSearchPanicked
 			titles, errTitles = h.runTitles(ctx, req.Q, rl.MaxVideos, req.Filters)
+			if errTitles != nil {
+				return
+			}
+			<-trReady
+			var extra [][]savedTitle
+			for _, tr := range trs {
+				more, err := h.runTitles(ctx, tr.Text, rl.MaxVideos, req.Filters)
+				if err != nil {
+					h.log().WarnContext(ctx, "search: translated titles failed", "event", "search_translate_leg_failed", "err", err)
+					continue
+				}
+				extra = append(extra, more)
+			}
+			titles = mergeTranslated(titles, extra, titleID, titleScore, rl.MaxVideos)
 		}()
 		if req.Mode == "fts" || req.Mode == "hybrid" {
 			wg.Add(1)
@@ -390,6 +435,19 @@ func (h *Handler) compute(ctx context.Context, req Request, rl Rules) (*run, Res
 				defer safego.Recover(nil, "search_fts")
 				errFT = errSearchPanicked
 				ftsVideos, errFT = h.keywordVideos(ctx, req.Q, rl.MaxVideos, req.Filters)
+				if errFT == nil {
+					<-trReady
+					var extra [][]savedVideo
+					for _, tr := range trs {
+						more, err := h.keywordVideos(ctx, tr.Text, rl.MaxVideos, req.Filters)
+						if err != nil {
+							h.log().WarnContext(ctx, "search: translated keyword search failed", "event", "search_translate_leg_failed", "err", err)
+							continue
+						}
+						extra = append(extra, more)
+					}
+					ftsVideos = mergeTranslated(ftsVideos, extra, videoID, videoScore, rl.MaxVideos)
+				}
 				took.FTS = time.Since(t0).Milliseconds()
 			}()
 		}
@@ -405,6 +463,8 @@ func (h *Handler) compute(ctx context.Context, req Request, rl Rules) (*run, Res
 		}()
 	}
 	wg.Wait()
+	<-trReady
+	rn.TranslationSkipped = trSkip
 	if errTitles != nil {
 		return nil, took, fmt.Errorf("titles: %w", errTitles)
 	}
@@ -424,6 +484,7 @@ func (h *Handler) compute(ctx context.Context, req Request, rl Rules) (*run, Res
 	}
 	rn.Set.Titles = titles
 	rn.Set.Sem = sem
+	rn.Set.Tr = trs
 	switch req.Mode {
 	case "fts":
 		rn.Set.Videos = ftsVideos
@@ -707,7 +768,8 @@ func (h *Handler) runFTSVideosWhere(ctx context.Context, q string, limit int, f 
 	var query string
 	var args []any
 	if isSQLite(h.DB) {
-		args = []any{"%" + escapeLike(strings.ToLower(q)) + "%", strings.ToLower(q)}
+		n := sqliteNeedle(q)
+		args = []any{"%" + escapeLike(n) + "%", n}
 		where := append([]string{`lower(s.text) LIKE $1 ESCAPE '\'`}, whereVideos(f, &args)...)
 		where = append(where, limitWhere(ctx)...)
 		args = append(args, limit)
@@ -780,7 +842,7 @@ func (h *Handler) ftsMatching(ctx context.Context, q string, sem []Hit) (map[int
 	var args []any
 	var query string
 	if isSQLite(h.DB) {
-		args = []any{"%" + escapeLike(strings.ToLower(q)) + "%"}
+		args = []any{"%" + escapeLike(sqliteNeedle(q)) + "%"}
 		query = `SELECT id FROM transcript_segments s WHERE lower(s.text) LIKE $1 ESCAPE '\' AND s.id IN (` + placeholders(ids, &args) + `)`
 	} else {
 		args = []any{q}
@@ -810,8 +872,13 @@ func (h *Handler) ftsMatching(ctx context.Context, q string, sem []Hit) (map[int
 // database is --locale=C, where pg_trgm finds no trigram in an Arabic word, and similarity
 // gave every Arabic title 0. The spelling is search_terms.trgm's (slot 0235); a Latin
 // title's letters pass through it as they are.
+//
+// The substring is the query's content words (contentQuery), as the keyword ranking and
+// the line counts match them: "the prayer" finds "On Patience and Prayer" as "prayer"
+// does. A query of stop words only, or with operators, stays as typed. The similarity is
+// still the whole query's, so the title closest to what was typed comes first.
 func (h *Handler) runTitles(ctx context.Context, q string, limit int, f Filters) ([]savedTitle, error) {
-	args := []any{"%" + escapeLike(q) + "%", q}
+	args := []any{"%" + escapeLike(contentQuery(q)) + "%", q}
 	where := append([]string{"v.deleted_at IS NULL"}, whereVideos(f, &args)...)
 	where = append(where, limitWhere(ctx)...)
 	args = append(args, limit)
@@ -839,6 +906,41 @@ func (h *Handler) runTitles(ctx context.Context, q string, limit int, f Filters)
 		out = append(out, t)
 	}
 	return out, rows.Err()
+}
+
+// sqliteNeedle is what SQLite's line search looks for in a line's lower-cased text: q lower
+// cased, or the core of a one-word Arabic query (textnorm.Core), so الصلاة finds the lines
+// saying للصلاة, والصلاة or صلاته. SQLite has no stemmed index; Postgres finds a word's forms
+// by maktaba_stem (slot 0240). The core is part of the word, so no line the word found is lost.
+func sqliteNeedle(q string) string {
+	lower := strings.ToLower(q)
+	if ws := strings.Fields(lower); len(ws) == 1 {
+		if c := textnorm.Core(ws[0]); c != ws[0] {
+			return c
+		}
+	}
+	return lower
+}
+
+// sqliteMarks are the words of the lines that hold the needle inside them, when it is a
+// word's core (sqliteNeedle): a line saying للصلاة marks للصلاة for الصلاة. Nil otherwise.
+func sqliteMarks(q string, lines map[string][]Hit) map[int64][]string {
+	n := sqliteNeedle(q)
+	if n == strings.ToLower(q) {
+		return nil
+	}
+	marks := map[int64][]string{}
+	for _, hits := range lines {
+		for _, hit := range hits {
+			words, _ := lineWords(hit.Snippet)
+			for _, w := range words {
+				if strings.Contains(strings.ToLower(w), n) {
+					marks[hit.SegmentID] = append(marks[hit.SegmentID], w)
+				}
+			}
+		}
+	}
+	return marks
 }
 
 // escapeLike makes q literal inside a LIKE pattern (ESCAPE '\\').
@@ -935,10 +1037,25 @@ func (h *Handler) titlePage(ctx context.Context, p *principal.Principal, rn *run
 		}
 		out = append(out, TitleVideo{
 			VideoCard: c, Score: t.S, InTranscripts: rn.hasVideo(t.V),
-			TitleSnippet: highlightSnippet(c.Title, rn.Q, 500),
+			TitleSnippet: titleSnippet(c.Title, rn),
 		})
 	}
 	return out, nil
+}
+
+// titleSnippet is the title with the query's words marked, or a translation's when the
+// title has none of the query's (a title found by the translation; story 5.8).
+func titleSnippet(title string, rn *run) string {
+	out := highlightSnippet(title, rn.Q, 500)
+	if strings.Contains(out, "<mark>") {
+		return out
+	}
+	for _, tr := range rn.Set.Tr {
+		if t := highlightSnippet(title, tr.Text, 500); strings.Contains(t, "<mark>") {
+			return t
+		}
+	}
+	return out
 }
 
 // transcriptPage is a page of "In transcripts", each video with its best
@@ -1009,26 +1126,50 @@ func (h *Handler) passagesOf(ctx context.Context, rn *run, videoIDs []string, pe
 	var fts map[string][]Hit
 	var counts map[string]int
 	var marks map[int64][]string
+	// the query each passage is highlighted by: the search's, or the translation that
+	// found its video (story 5.8)
+	hl := map[int64]string{}
 	if rn.Mode != "semantic" && h.DB != nil {
-		done := false
-		if ready, _ := h.bm25Now(ctx); ready {
-			// the lines matched as the videos were ranked: a word prefixed by و that no
-			// document holds, without it (withoutConjunctions; story 49.9)
-			q := h.withoutConjunctions(ctx, rn.Q, rn.Filters.LibraryID)
-			hits, n, m, ok, err := h.normalisedLines(ctx, q, videoIDs, perVideo)
+		var err error
+		if fts, counts, marks, err = h.keywordLines(ctx, rn, rn.Q, videoIDs, perVideo); err != nil {
+			return nil, nil, err
+		}
+		// a video the query's translation found has no line of the query: its lines are
+		// the translation's
+		for _, tr := range rn.Set.Tr {
+			var missing []string
+			for _, id := range videoIDs {
+				if len(fts[id]) == 0 {
+					missing = append(missing, id)
+				}
+			}
+			if len(missing) == 0 {
+				break
+			}
+			f2, c2, m2, err := h.keywordLines(ctx, rn, tr.Text, missing, perVideo)
 			if err != nil {
 				return nil, nil, err
 			}
-			if ok {
-				fts, counts, marks, done = hits, n, m, true
+			if fts == nil {
+				fts = map[string][]Hit{}
 			}
-		}
-		// Hybrid: a passage outside a video's FTS top perVideo that the meaning
-		// search did not find ranks below all of them, so perVideo is enough.
-		if !done {
-			var err error
-			if fts, err = h.ftsPassages(ctx, rn.Q, videoIDs, perVideo); err != nil {
-				return nil, nil, err
+			for id, hits := range f2 {
+				fts[id] = hits
+				for _, hit := range hits {
+					hl[hit.SegmentID] = tr.Text
+				}
+			}
+			if len(c2) > 0 && counts == nil {
+				counts = map[string]int{}
+			}
+			for id, n := range c2 {
+				counts[id] = n
+			}
+			if len(m2) > 0 && marks == nil {
+				marks = map[int64][]string{}
+			}
+			for seg, m := range m2 {
+				marks[seg] = m
 			}
 		}
 	}
@@ -1066,7 +1207,7 @@ func (h *Handler) passagesOf(ctx context.Context, rn *run, videoIDs []string, pe
 		for i, hit := range ranked {
 			ps[i] = Passage{
 				SegmentID: hit.SegmentID, StartSec: hit.StartSec, EndSec: hit.EndSec,
-				Snippet: highlightSnippetWith(hit.Snippet, rn.Q, marks[hit.SegmentID], 240), Score: hit.Score,
+				Snippet: highlightSnippetWith(hit.Snippet, highlightQuery(rn.Q, hl, hit.SegmentID), marks[hit.SegmentID], 240), Score: hit.Score,
 			}
 		}
 		out[id] = ps
@@ -1074,19 +1215,111 @@ func (h *Handler) passagesOf(ctx context.Context, rn *run, videoIDs []string, pe
 	return out, counts, nil
 }
 
+// highlightQuery is the query a passage is highlighted by: the translation that found it,
+// else the search's own.
+func highlightQuery(q string, by map[int64]string, segment int64) string {
+	if t, ok := by[segment]; ok {
+		return t
+	}
+	return q
+}
+
+// keywordLines are the videos' lines matching q, best first, at most perVideo each, with
+// each video's count and each line's marked words (nil: the line path's, which the search
+// counted itself).
+//
+// With the BM25 indexes ready (story 49.7) the lines are matched as the videos were
+// ranked: normalised, and by their word forms (normalisedLines); otherwise, or past their
+// budget, by the line path (ftsPassages).
+func (h *Handler) keywordLines(ctx context.Context, rn *run, q string, videoIDs []string, perVideo int) (map[string][]Hit, map[string]int, map[int64][]string, error) {
+	if ready, _ := h.bm25Now(ctx); ready {
+		// the lines matched as the videos were ranked: a word prefixed by و that no
+		// document holds, without it (withoutConjunctions; story 49.9)
+		// and by its content words, as the documents were ranked (contentQuery)
+		cq := contentQuery(h.withoutConjunctions(ctx, q, rn.Filters.LibraryID))
+		hits, n, m, ok, err := h.normalisedLines(ctx, cq, videoIDs, perVideo)
+		if err != nil {
+			return nil, nil, nil, err
+		}
+		if ok {
+			return hits, n, m, nil
+		}
+	}
+	// Hybrid: a passage outside a video's FTS top perVideo that the meaning
+	// search did not find ranks below all of them, so perVideo is enough.
+	//
+	// The line path counts the lines too: a video BM25 ranked by its document (L) has
+	// no count of its own, and without one it read "0 matches" whenever the normalised
+	// lines ran past their budget (a loaded home: every page). Its lines are matched as
+	// broadly as its document was (lineQuery): a line need not say every word.
+	fts, counts, err := h.ftsPassages(ctx, q, videoIDs, perVideo, rn.hasLines())
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	// SQLite matches a line by a substring: the words holding it are marked (sqliteMarks)
+	var marks map[int64][]string
+	if isSQLite(h.DB) {
+		marks = sqliteMarks(q, fts)
+	}
+	return fts, counts, marks, nil
+}
+
+// hasLines reports whether a video of the search was ranked by its search document
+// (savedVideo.L): its matching lines are the page's to count.
+func (rn *run) hasLines() bool {
+	for _, v := range rn.Set.Videos {
+		if v.L {
+			return true
+		}
+	}
+	return false
+}
+
+// lineQuery is the tsquery the line path matches a line by, on $1 (Postgres). Not broad:
+// the line says every word of the query (plainto_tsquery), as runFTSVideos counts. Broad,
+// for the videos BM25 ranked by their documents: that, or the line says one of the query's
+// content words (any; each of them for a query of stop words only), on content (the parameter
+// holding contentQuery's text: the words the documents were ranked by, stop words dropped),
+// and, prefix, any word that starts with one: pray, prayer, praying. The document matched
+// the words anywhere in the video, so a line holding only "pray" of "how to pray", or only
+// one of two content words, is one of its matches, not none.
+//
+// prefix is for a page's own lines only: through the lines' GIN index a prefix of a common
+// word reads millions of entries (seconds for الصلاة:* on the home).
+func lineQuery(broad, prefix bool, content string, anyWord bool) string {
+	exact := `plainto_tsquery('maktaba_search', $1)`
+	if !broad {
+		return exact
+	}
+	star := ``
+	if prefix {
+		star = ` || ':*'`
+	}
+	join := ` & `
+	if anyWord {
+		join = ` | `
+	}
+	return `COALESCE(` + exact + ` || NULLIF(array_to_string(ARRAY(
+		SELECT quote_literal(l)` + star + ` FROM unnest(tsvector_to_array(to_tsvector('maktaba_search', ` + content + `))) l),
+		'` + join + `'), '')::tsquery, ` + exact + `)`
+}
+
 // ftsPassages reads the videos' full-text matching segments of their active
-// transcripts, best rank first, at most perVideo per video.
-func (h *Handler) ftsPassages(ctx context.Context, q string, videoIDs []string, perVideo int) (map[string][]Hit, error) {
+// transcripts, best rank first, at most perVideo per video, and how many segments of
+// each video match (broad: lineQuery's).
+func (h *Handler) ftsPassages(ctx context.Context, q string, videoIDs []string, perVideo int, broad bool) (map[string][]Hit, map[string]int, error) {
 	var args []any
 	var query string
 	if isSQLite(h.DB) {
-		args = []any{"%" + escapeLike(strings.ToLower(q)) + "%", strings.ToLower(q)}
+		n := sqliteNeedle(q)
+		args = []any{"%" + escapeLike(n) + "%", n}
 		vids := placeholders(videoIDs, &args)
 		args = append(args, perVideo)
 		query = `
-			SELECT id, video_id, start_sec, end_sec, text, score FROM (
+			SELECT id, video_id, start_sec, end_sec, text, score, n FROM (
 				SELECT s.id, t.video_id, s.start_sec, s.end_sec, s.text, ` + sqliteScore + ` AS score,
-				       row_number() OVER (PARTITION BY t.video_id ORDER BY ` + sqliteScore + ` DESC, s.id) AS rn
+				       row_number() OVER (PARTITION BY t.video_id ORDER BY ` + sqliteScore + ` DESC, s.id) AS rn,
+				       count(*) OVER (PARTITION BY t.video_id) AS n
 				FROM transcripts t JOIN transcript_segments s ON s.transcript_id = t.id
 				WHERE t.video_id IN (` + vids + `) AND t.is_active AND lower(s.text) LIKE $1 ESCAPE '\'
 			) x WHERE rn <= $` + strconv.Itoa(len(args)) + ` ORDER BY video_id, rn`
@@ -1094,29 +1327,56 @@ func (h *Handler) ftsPassages(ctx context.Context, q string, videoIDs []string, 
 		args = []any{q}
 		vids := placeholders(videoIDs, &args)
 		args = append(args, perVideo)
-		query = `
-			SELECT id, video_id, start_sec, end_sec, text, score FROM (
+		perArg := len(args)
+		if !broad {
+			query = `
+			SELECT id, video_id, start_sec, end_sec, text, score, n FROM (
 				SELECT s.id, t.video_id::text AS video_id, s.start_sec, s.end_sec, s.text,
 				       ts_rank(s.search_tsv, plainto_tsquery('maktaba_search', $1)) AS score,
 				       row_number() OVER (PARTITION BY t.video_id
-				           ORDER BY ts_rank(s.search_tsv, plainto_tsquery('maktaba_search', $1)) DESC, s.id) AS rn
+				           ORDER BY ts_rank(s.search_tsv, plainto_tsquery('maktaba_search', $1)) DESC, s.id) AS rn,
+				       count(*) OVER (PARTITION BY t.video_id) AS n
 				FROM transcripts t JOIN transcript_segments s ON s.transcript_id = t.id
 				WHERE t.video_id IN (` + vids + `) AND t.is_active
 				  AND s.search_tsv @@ plainto_tsquery('maktaba_search', $1)
 			) x WHERE rn <= $` + strconv.Itoa(len(args)) + ` ORDER BY video_id, rn`
+		} else {
+			// the page's lines are read whole (MATERIALIZED: not through the GIN index, where a
+			// prefix of a common word costs seconds), a few thousand a video; a line that says
+			// every word ranks above one that says some of them
+			args = append(args, contentQuery(q))
+			query = `
+			WITH q AS (SELECT plainto_tsquery('maktaba_search', $1) AS e, ` + lineQuery(true, true, "$"+strconv.Itoa(len(args)), !stopOnly(q)) + ` AS m),
+			lines AS MATERIALIZED (
+				SELECT s.id, t.video_id, s.search_tsv
+				  FROM transcripts t JOIN transcript_segments s ON s.transcript_id = t.id
+				 WHERE t.video_id IN (` + vids + `) AND t.is_active)
+			SELECT x.id, x.video_id::text, s.start_sec, s.end_sec, s.text, x.score, x.n FROM (
+				SELECT l.id, l.video_id, ts_rank(l.search_tsv, q.m) AS score,
+				       row_number() OVER (PARTITION BY l.video_id
+				           ORDER BY l.search_tsv @@ q.e DESC, ts_rank(l.search_tsv, q.m) DESC, l.id) AS rn,
+				       count(*) OVER (PARTITION BY l.video_id) AS n
+				  FROM q, lines l
+				 WHERE l.search_tsv @@ q.m
+			) x JOIN transcript_segments s ON s.id = x.id
+			WHERE x.rn <= $` + strconv.Itoa(perArg) + ` ORDER BY x.video_id, x.rn`
+		}
 	}
 	rows, err := h.DB.QueryContext(ctx, query, args...)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	defer rows.Close()
 	out := map[string][]Hit{}
+	counts := map[string]int{}
 	for rows.Next() {
 		var hit Hit
-		if err := rows.Scan(&hit.SegmentID, &hit.VideoID, &hit.StartSec, &hit.EndSec, &hit.Snippet, &hit.Score); err != nil {
-			return nil, err
+		var n int
+		if err := rows.Scan(&hit.SegmentID, &hit.VideoID, &hit.StartSec, &hit.EndSec, &hit.Snippet, &hit.Score, &n); err != nil {
+			return nil, nil, err
 		}
 		out[hit.VideoID] = append(out[hit.VideoID], hit)
+		counts[hit.VideoID] = n
 	}
-	return out, rows.Err()
+	return out, counts, rows.Err()
 }

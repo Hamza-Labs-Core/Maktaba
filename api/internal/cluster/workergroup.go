@@ -122,6 +122,15 @@ GRANT SELECT ON components, component_overrides, component_status, component_met
 GRANT EXECUTE ON FUNCTION component_override_seed(uuid, jsonb) TO maktaba_worker;
 -- slot 0227: a broadcast ingest token is a credential
 REVOKE ALL ON broadcast_ingest_tokens FROM maktaba_worker;
+-- slot 0241
+REVOKE ALL ON search_translations FROM maktaba_worker;
+-- slot 0242 (Epic 61)
+REVOKE ALL ON correction_rules, eval_sets, eval_items, custom_models, eval_runs FROM maktaba_worker;
+GRANT SELECT, UPDATE ON correction_rules TO maktaba_worker;
+GRANT SELECT, INSERT, UPDATE ON eval_sets, eval_items, custom_models, eval_runs TO maktaba_worker;
+-- slot 0246 (Epic 62): the audit log's delete grants
+REVOKE ALL ON audit_log_delete_grants FROM maktaba_worker;
+GRANT SELECT, INSERT, DELETE ON audit_log_delete_grants TO maktaba_worker;
 `
 
 // groupNameRe is a group role's name groupSQL accepts.

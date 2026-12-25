@@ -3,9 +3,12 @@ package com.hamzalabs.maktaba.core.session
 import com.hamzalabs.maktaba.core.api.ApiClient
 import com.hamzalabs.maktaba.core.api.ApiException
 import com.hamzalabs.maktaba.core.api.ClientHeader
+import com.hamzalabs.maktaba.core.api.HomeTrust
 import com.hamzalabs.maktaba.core.api.exchange
 import com.hamzalabs.maktaba.core.compat.CompatHome
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import okhttp3.HttpUrl
@@ -131,12 +134,15 @@ class NotAHome(val tried: List<String>, val why: String?, val reason: FailReason
  * that does not answer within a few seconds (a home's local address seen from elsewhere).
  */
 class HomeProbe(private val get: suspend (HttpUrl) -> Pair<Int, String> = ::defaultGet) {
+    /** Reads a home's CA over TLS (story 35.17; [HomeTrust.firstContact], or a test's). */
+    internal var contact: suspend (HttpUrl) -> HomeTrust.FirstContact = { withContext(Dispatchers.IO) { HomeTrust.firstContact(it) } }
+
     /** What the home at [url] says about itself; [NotAHome] when it is not one. */
     suspend fun probe(url: String): HomeInfo {
         val base = url.toHttpUrlOrNull() ?: throw NotAHome(listOf(url), "not an address")
         val prefix = base.encodedPath.trimEnd('/')
         fun at(path: String) = base.newBuilder().encodedPath(prefix + path).query(null).build()
-        val (code, body) = get(at("/api/discovery/home"))
+        val (code, body) = trusted(base) { get(at("/api/discovery/home")) }
         if (code == 200) {
             val info = runCatching { ApiClient.json.decodeFromString(HomeInfo.serializer(), body) }.getOrNull()
             // a page that is not the home's JSON (a router, another app's catch-all) is not a home
@@ -151,6 +157,36 @@ class HomeProbe(private val get: suspend (HttpUrl) -> Pair<Int, String> = ::defa
         if (v?.version.isNullOrBlank()) throw NotAHome(listOf(url), "unexpected answer")
         if (v?.role == "node") throw NotAHome(listOf(url), "a machine that works for a home, not the home")
         return HomeInfo(id = v?.homeInstanceId?.takeIf { it.isNotBlank() }, version = v?.version)
+    }
+
+    /**
+     * Runs [call]; when TLS to [base] fails (story 35.17), reads the CA the home serves there
+     * and, once the person confirmed its code ([HomeTrust.ask]) or it is a CA they confirmed
+     * at another address, pins it and runs [call] again. A home that does not speak TLS is
+     * [FailReason.NeedsHttps]; one the person did not confirm, [FailReason.Untrusted]. Plain
+     * HTTP is never tried.
+     */
+    private suspend fun <T> trusted(base: HttpUrl, call: suspend () -> T): T {
+        try {
+            return call()
+        } catch (e: ApiException.Transport) {
+            if (!e.untrusted || !base.isHttps) throw e
+        }
+        val fc = try {
+            contact(base)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: HomeTrust.NoContact.NoTls) {
+            throw NotAHome(listOf(base.toString()), "no HTTPS: ${e.message}", FailReason.NeedsHttps)
+        } catch (e: HomeTrust.NoContact) {
+            throw NotAHome(listOf(base.toString()), e.message, FailReason.Untrusted)
+        }
+        val url = base.toString()
+        val changed = HomeTrust.pinned(url).isNotEmpty() && HomeTrust.pinned(url).none { it.contentEquals(fc.caDer) }
+        val ok = (!changed && HomeTrust.known(fc.caDer)) || HomeTrust.ask?.invoke(fc, changed) == true
+        if (!ok) throw NotAHome(listOf(url), "the home's code was not confirmed", FailReason.Untrusted)
+        HomeTrust.pin(url, fc.caDer, replace = changed)
+        return call()
     }
 
     /**

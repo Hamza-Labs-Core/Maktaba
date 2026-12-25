@@ -1,0 +1,12 @@
+// CI's test builds (.github/workflows/_apple-apps.yml: xcodebuild -configuration Release
+// -xcconfig Config/ReleaseTests.xcconfig): the Release configuration's optimised code, which is
+// what the App Store gets, with what the tests need added. No other build uses this file.
+//
+// DEBUG compiles in the tests' own hooks (the -maktaba-… launch arguments: a home with no
+// saved sign-in, the scripted permissions, the fake Cast). The app exactly as shipped, without
+// them, is built and opened by tools/apple/release-launch.py.
+SWIFT_ACTIVE_COMPILATION_CONDITIONS = $(inherited) DEBUG
+// @testable import
+ENABLE_TESTABILITY = YES
+// Release builds every architecture; the tests run on this machine's
+ONLY_ACTIVE_ARCH = YES

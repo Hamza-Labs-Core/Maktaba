@@ -424,10 +424,15 @@ private fun LiveRow(channels: List<NowEntry>, client: ApiClient, cardWidth: Dp, 
     }
 }
 
-/** A picture's address: a path on the home (`/api/…`) under its base path, or a URL as given. */
-internal fun homeUrl(client: ApiClient, path: String): String? =
-    if (path.startsWith("http://") || path.startsWith("https://")) path
-    else client.home.resolve(client.basePath + "/" + path.trimStart('/'))?.toString()
+/**
+ * A picture's address: a path on the home (`/api/…`) under its base path, or an https URL as
+ * given; a plain-HTTP URL is none (the app speaks no cleartext, story 35.17).
+ */
+internal fun homeUrl(client: ApiClient, path: String): String? = when {
+    path.startsWith("https://") -> path
+    path.startsWith("http://") -> null
+    else -> client.home.resolve(client.basePath + "/" + path.trimStart('/'))?.toString()
+}
 
 /** FR-13: nothing the person may watch on this home: says so, with Switch home and Sign out. */
 @OptIn(ExperimentalLayoutApi::class)

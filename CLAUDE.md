@@ -2,10 +2,12 @@
 
 1. **Start from the trail: the `trail` plugin** ([agent-trail](https://github.com/Hamza-Labs-Core/agent-trail),
    enabled in `.claude/settings.json`; its skill is `trail`, its settings `.trail.toml`; other
-   agents follow the same trail through `AGENTS.md`). Read
+   agents follow the same trail through `AGENTS.md`). Don't read
    [`docs/trail/current.md`](docs/trail/current.md), the newest snapshot of what sessions have
-   learned, then the events in `docs/trail/events/` merged since its `up_to_commit`
-   (`/trail:read` does both). [`docs/claude-trail.md`](docs/claude-trail.md) is the frozen
+   learned, whole: ask it. `trail recall "<a few words about the task>"` prints the lessons
+   that bear on the task, from the snapshot and the events merged since it. Run it again
+   whenever the work moves into a new area (`/trail:read <topic>` does this).
+   [`docs/claude-trail.md`](docs/claude-trail.md) is the frozen
    trail before 2026-11-05: read-only history, searched when a topic needs it.
 2. **For each pull request you merge, write its event** (`docs/trail/events/NNNN-slug.md`,
    `/trail:event`): what happened, what you learned, what to keep or stop doing, what is open.
@@ -24,7 +26,7 @@
    snapshot (`/trail:snapshot`, or `trail skeleton --tag vX.Y.Z`), as the skill says, in a
    trail-only pull request; a session that finds a tag without one builds it. `trail check`
    must pass (the lint job runs it through the agent-trail Action). Without the plugin, run
-   it as `uvx --from git+https://github.com/Hamza-Labs-Core/agent-trail@v0.2.0 trail check`.
+   it as `uvx --from git+https://github.com/Hamza-Labs-Core/agent-trail@v0 trail check`.
 4. Never write secrets in the trail or anywhere in the repo.
 5. **Never quote the owner's words in repo text** (specs, docs, the trail, comments, tests): state
    each requirement or decision neutrally, with no attribution to the owner.
@@ -38,21 +40,17 @@
    test data), the Plugins section, or a guide. The `affected-tests` job warns when such a pull
    request leaves the portal alone (`tools/ci/devportal_follows.py`); a `No-Portal-Change:
    <reason>` trailer says it needs nothing.
-8. **A changelog entry is a pair of files of its own, never a line in `CHANGELOG.md`:**
-   `changelog.d/YYYY-MM-DD-slug.md` and its Arabic `.ar.md`, each a section (`### Fixed` /
-   `### أُصلح`) and its entries ([`changelog.d/README.md`](changelog.d/README.md)); the lint job
-   checks them and refuses a new line under `[Unreleased]`. Nobody folds them at a release:
-   maktaba.dev's changelog reads them and the tags. **Bring main in with
-   `tools/dev/merge-main.sh`** (a branch that has no `tools/dev/changelog_fragment.py` runs its own
-   older script the first time, which keeps both sides; then run `convert`): where a branch begun
-   before the fragments conflicts in
-   `CHANGELOG.md` or `CHANGELOG.ar.md`, it moves the branch's entries to a fragment pair
-   (`python3 tools/dev/changelog_fragment.py convert` does it with no conflict) or, when it
-   cannot, keeps both sides entry by entry, and stops, the merge left in progress, on any other
-   conflict or a CHANGELOG change it cannot place. Never resolve a CHANGELOG hunk by hand without
-   reading the lines around it, and never use `merge=union` on them. A branch
-   that neither conflicts with main nor needs its changes needs no merge: the push would restart
-   its CI.
+8. **A changelog entry is a pair of files of its own** under `changelog.d/`, in English and
+   Arabic. Follow [the fragment format](changelog.d/README.md). CI validates the pairs and
+   protects the frozen release sections of both CHANGELOGs. The portal reads fragments and tags
+   directly for each release. **Bring main in with `tools/dev/merge-main.sh`.** The first run on
+   a branch that predates `tools/dev/changelog_fragment.py` uses its older merge script, which
+   keeps both sides. Run `python3 tools/dev/changelog_fragment.py convert` afterward or when a
+   clean merge leaves entries in the CHANGELOGs. The current script moves a branch's entries to
+   a fragment pair where it can and merges the other CHANGELOG entries individually. It leaves
+   the merge in progress on other conflicts or changes it cannot place. Read the surrounding
+   entries before resolving a CHANGELOG conflict by hand. Keep `merge=union` off these files.
+   Bring main in when the branch conflicts or needs its changes, since a push restarts CI.
 9. **Decisions for the owner go through the decisions inbox, never chat** (every agent, every
    provider): file a request with `~/.maktaba/decisions/bin/ask request.json` (title, context,
    2+ options with exactly one recommended, optional images, `from`), write

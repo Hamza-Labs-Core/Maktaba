@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/cluster"
+	"github.com/Hamza-Labs-Core/Maktaba/api/internal/directaccess"
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/discovery"
 	discoveryh "github.com/Hamza-Labs-Core/Maktaba/api/internal/handlers/discovery"
 	subh "github.com/Hamza-Labs-Core/Maktaba/api/internal/handlers/subscriptions"
@@ -44,8 +45,9 @@ type homeDirectory struct {
 	// HostName is the name until the instance identity answers (this machine's).
 	HostName string
 
-	mu    sync.RWMutex
-	store cluster.Store
+	mu     sync.RWMutex
+	store  cluster.Store
+	public *directaccess.Public
 }
 
 // newHomeDirectory reads the environment the supervisor sets.
@@ -70,12 +72,23 @@ func (d *homeDirectory) setStore(s cluster.Store) {
 	d.mu.Unlock()
 }
 
+// setPublic gives the directory the home's public name (story 50.37).
+func (d *homeDirectory) setPublic(p *directaccess.Public) {
+	if d == nil {
+		return
+	}
+	d.mu.Lock()
+	d.public = p
+	d.mu.Unlock()
+}
+
 // Info implements discoveryh.HomeFunc.
 func (d *homeDirectory) Info(ctx context.Context, _ *http.Request) discoveryh.HomeInfo {
 	info := discoveryh.HomeInfo{Version: version.Version, URLs: d.urls(), StreamPort: urlPort(d.StreamURL)}
 	d.mu.RLock()
-	store := d.store
+	store, pub := d.store, d.public
 	d.mu.RUnlock()
+	info.NameID = pub.NameID()
 	if store != nil {
 		cctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 		defer cancel()
@@ -90,7 +103,9 @@ func (d *homeDirectory) Info(ctx context.Context, _ *http.Request) discoveryh.Ho
 }
 
 // urls are the home's base URLs: its web address (unless it is loopback), the same on
-// this machine's .local name, then the relay address.
+// this machine's .local name, its public LAN names while its secure name is on and good for
+// another day (story 50.37: the TV launchers move to the one for the address they found it
+// at), then the relay address.
 func (d *homeDirectory) urls() []string {
 	var out []string
 	if u, err := url.Parse(strings.TrimRight(strings.TrimSpace(d.WebURL), "/")); err == nil && u.Host != "" {
@@ -106,6 +121,10 @@ func (d *homeDirectory) urls() []string {
 			out = append(out, local.String())
 		}
 	}
+	d.mu.RLock()
+	pub := d.public
+	d.mu.RUnlock()
+	out = append(out, pub.LANURLs()...)
 	if r := d.relayURL(); r != "" {
 		out = append(out, r)
 	}

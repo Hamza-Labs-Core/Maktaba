@@ -25,6 +25,7 @@ var routeScopes = map[string]string{
 	"events/emit":        "subjectScope(read): a granted library and the job's library; and the event's declared subject kind",
 	"queue/request":      "subjectScope(read), the stage's may_request and the lineage's loop check",
 	"trusted/service":    "an allow-listed service call: no id of a row",
+	"trusted/hostop":     "a Runner op the manifest lists, given the job from the token: the op checks its rows are the job subject's (review.fix_page: the run's library)",
 	"compute/embed":      "no id: a model call",
 	"compute/generate":   "no id: a model call",
 	// reads (README §15.12): readScope is a granted library and, for a first-party job, the

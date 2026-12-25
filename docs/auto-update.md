@@ -167,5 +167,7 @@ it verifies the next ones with the new key. Then put the new private key
 in the secrets.
 
 > Note: the updater signature is independent of OS code-signing
-> (Apple notarisation / Windows Authenticode), which remains the deferred
-> TODO in `desktop-release.yml`.
+> (Apple notarisation, Windows Authenticode). On Windows the Authenticode
+> signature goes on first (tauri's `signCommand`, Certum's certificate), so
+> the updater `.sig` is of the signed installer
+> ([tools/release/win-app/README.md](../tools/release/win-app/README.md#signing)).

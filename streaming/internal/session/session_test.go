@@ -286,3 +286,21 @@ func TestStore_OpenByUserVideo(t *testing.T) {
 		t.Fatalf("a closed session listed: %v", rows)
 	}
 }
+
+// A session is on the segment grid when it is an HLS transcode with the
+// video's length: not DASH, not a remux, not without a length.
+func TestRow_Grid(t *testing.T) {
+	for _, c := range []struct {
+		row  Row
+		want bool
+	}{
+		{Row{Mode: ModeTranscode, Format: FormatHLS, DurationSec: 60}, true},
+		{Row{Mode: ModeTranscode, Format: FormatHLS}, false},
+		{Row{Mode: ModeTranscode, Format: FormatDASH, DurationSec: 60}, false},
+		{Row{Mode: ModeRemux, Format: FormatHLS, DurationSec: 60}, false},
+	} {
+		if got := c.row.Grid(); got != c.want {
+			t.Errorf("%+v: Grid() = %v", c.row, got)
+		}
+	}
+}

@@ -74,6 +74,8 @@ _pipeline: &pipeline
   # the plugin SDK and Maktaba's first-party plugins ride in the pipeline's wheel
   - 'plugins/**'
   - 'tools/plugins/**'
+  # Colab training notebooks & validator (Epic 61, story 61.07)
+  - 'tools/ml/**'
   # the packaging files and docs its tests check
   - 'deploy/packaging/**'
   # test_help_coverage reads the web's help pages
@@ -118,6 +120,14 @@ _tokens: &tokens
   - 'web/packages/website/design/**'
   - 'web/packages/website/static/fonts/**'
   - 'web/packages/website/copy/**'
+  # what the mockups' make.mjs reads from the app: the help topics, their titles and the Search
+  # topic's text, and the icon (a topic removed without them being made again turned main red,
+  # 2026-11-24)
+  - 'web/src/help/topics.ts'
+  - 'web/src/help/content/*/search.md'
+  - 'web/src/i18n/en.json'
+  - 'web/src/i18n/ar.json'
+  - 'web/packages/website/static/icon.svg'
   - 'web/public/icons/icon-192.png'
   # the store gallery mockups' stand-in screens and art (story 60.14): the check that each
   # still exists and is not from the old demo library
@@ -127,6 +137,7 @@ _tokens: &tokens
   - 'apps/tv/android/app/src/test/screenshots/*.png'
   - 'web/public/art/library/**'
   - 'tools/icons/source/maktaba-icon.png'
+  - 'tools/icons/source/maktaba-art.png'
   - 'apps/apple/MaktabaKit/Sources/MaktabaKit/Tokens.swift'
   - 'apps/android/core/src/main/kotlin/com/hamzalabs/maktaba/core/ui/Tokens.kt'
   - 'apps/tv/roku/components/theme.brs'
@@ -353,6 +364,8 @@ plugins:
   - 'shared/plugins/**'
   - 'tools/plugin-sdk/**'
   - 'tools/ci/plugins/**'
+  # the store's isolated runner, on a plugin from the Rust template (selftest.sh, 54.16 C10)
+  - 'store/check-runner/**'
   # the Epic 53 line the host's log lines follow (a test reads its plugind example)
   - 'shared/log/schema/**'
   - 'cmd/maktaba-server/internal/appcontainer/**'
@@ -386,6 +399,7 @@ plugins:
   - 'pipeline/src/maktaba_pipeline/extensions/**'
   - 'pipeline/src/maktaba_pipeline/identity/**'
   - 'pipeline/src/maktaba_pipeline/integrations/**'
+  - 'pipeline/src/maktaba_pipeline/language_packs/**'
   - 'pipeline/src/maktaba_pipeline/library_mgmt/**'
   - 'pipeline/src/maktaba_pipeline/log/**'
   - 'pipeline/src/maktaba_pipeline/pipeline/**'
@@ -409,6 +423,8 @@ plugins:
   - 'api/tools/plugin-api-dev/**'
   # the release's first-party packages (54.27 §2): their packer and the trust check over them
   - 'api/tools/fp-packages/**'
+  # what submits them to the plugin store (54.45 §2)
+  - 'api/tools/fp-submit/**'
   - 'shared/go/componentpack/**'
 
 # Epic 54 (story 54.23): Maktaba's own stages through the worker's plugin path into their
@@ -491,6 +507,10 @@ broadcast_edge:
 store:
   - *ci
   - 'store/**'
+  # the store publishes the site's styles, fonts, icon and illustration (store/brand/build.ts)
+  - 'web/packages/website/design/*.css'
+  - 'web/packages/website/src/art/**'
+  - 'web/packages/website/static/**'
   - 'shared/plugins/**'
   # the Worker's WebAssembly is built from the home's package reader and manifest validator
   - 'plugind/Cargo.toml'
@@ -518,6 +538,8 @@ integration:
   - 'tools/ci/apt-install.sh'
   - 'tools/ci/integration-go.sh'
   - '.github/workflows/_integration.yml'
+  # the last release's cloud migrations, which the cloud's tests start from
+  - 'tools/ci/last_release_migrations.sh'
 
 # the previous release's api tests on this build's migrations
 compat_prev:
@@ -574,6 +596,7 @@ components:
   - 'pipeline/src/maktaba_pipeline/engine/propagate.py'
   - 'pipeline/src/maktaba_pipeline/engine/claim.py'
   - 'pipeline/src/maktaba_pipeline/engine/stages/component_catchup.py'
+  - 'pipeline/src/maktaba_pipeline/engine/stages/plugin_data_delete.py'
   - 'pipeline/src/maktaba_pipeline/pipeline/shutdown.py'
   - 'pipeline/src/maktaba_pipeline/pipeline/runner.py'
   - 'pipeline/tests/engine/migrate.py'
@@ -622,6 +645,7 @@ components_chaos:
   - 'pipeline/src/maktaba_pipeline/engine/sync.py'
   - 'pipeline/src/maktaba_pipeline/engine/enqueue.py'
   - 'pipeline/src/maktaba_pipeline/engine/stages/component_catchup.py'
+  - 'pipeline/src/maktaba_pipeline/engine/stages/plugin_data_delete.py'
   - 'shared/db/migrations/0180_component_stage_gate.sql'
   - 'tests/components/**'
   - '.github/workflows/_components.yml'
@@ -706,12 +730,15 @@ build_artifacts:
   - '.github/workflows/_build-artifacts.yml'
 
 # Story 23.7 AC2: the CVE gate (_cve-gate.yml) over the shipped components' locked
-# dependencies. On a pull request, what changes them: the dependency manifests and
-# lockfiles, the Go that builds the release (api/go.mod), the suppressions and the gate; a
-# push to main runs it always, so an advisory published after a merge stops the tag.
+# dependencies. On a pull request, `cve_gate` runs every ecosystem when manifests,
+# lockfiles, the Go toolchain pin (api/go.mod), suppressions or the gate itself change;
+# `cve_gate_go` runs govulncheck alone when Go sources in shipped modules (or shared Go
+# libraries) change, catching newly called vulnerable symbols before merge. A push to main
+# runs both (every ecosystem), and cve-gate-nightly.yml re-runs it nightly on main.
 cve_gate:
   - *ci
   - '.github/workflows/_cve-gate.yml'
+  - '.github/workflows/cve-gate-nightly.yml'
   - 'tools/security/**'
   - 'security/**'
   - 'api/go.mod'
@@ -732,6 +759,20 @@ cve_gate:
   - 'pipeline/uv.lock'
   - 'web/package.json'
   - 'web/pnpm-lock.yaml'
+  - 'plugind/Cargo.toml'
+  - 'plugind/Cargo.lock'
+  - 'plugind/crates/*/Cargo.toml'
+
+cve_gate_go:
+  - *ci
+  - '.github/workflows/_cve-gate.yml'
+  - 'api/**/*.go'
+  - 'streaming/**/*.go'
+  - 'cmd/maktaba-server/**/*.go'
+  - 'cloud/**/*.go'
+  - 'cmd/maktaba-launcher/**/*.go'
+  - 'tools/healthcheck/**/*.go'
+  - 'shared/**/*.go'
 
 # Story 22.3 AC4 / TC3: the four compose images built and held to their size budgets
 # (_images.yml). A budget measures the whole image, so every input of it: each tree the
@@ -865,6 +906,9 @@ win_app:
   - 'tools/release/fetch-pinned.sh'
   - '.github/workflows/desktop-release.yml'
   - 'Makefile'
+  # it signs the app with a throwaway certificate through the release's signing scripts
+  - 'tools/release/win-sign/**'
+  - '.github/actions/certum-sign/**'
 
 # The Linux app gate (x86_64 + aarch64, ~25 min each): what goes into the payload or the
 # app, or how they are built.
@@ -911,6 +955,8 @@ android_apps:
   # the Cast sender's app id and load vectors (58.06)
   - 'shared/cast/**'
   - '.github/workflows/_android-apps.yml'
+  # the release apps opened on an emulator
+  - 'tools/ci/android-release-launch.sh'
   # the wrapper's jar check and distribution fetch (tools/ci/gradle-wrapper.sh), through fetch-pinned.sh
   - 'tools/ci/gradle-wrapper.sh'
   - 'tools/release/fetch-pinned.sh'
@@ -932,6 +978,7 @@ android_tv:
   - '.github/workflows/tv-release.yml'
   - 'tools/release/amazon_submit.py'
   - 'tools/ci/firetv-journey.sh'
+  - 'tools/ci/android-release-launch.sh'
   # the wrapper's jar check and distribution fetch (tools/ci/gradle-wrapper.sh), through fetch-pinned.sh
   - 'tools/ci/gradle-wrapper.sh'
   - 'tools/release/fetch-pinned.sh'
@@ -1024,6 +1071,9 @@ desktop_player:
   - 'tools/release/fetch-pinned.sh'
   # its release legs build what this job builds, on the same pinned JetBrains Runtime (13.15)
   - '.github/workflows/desktop-release.yml'
+  # its Windows leg signs with the release's scripts and a throwaway certificate (the launcher
+  # hook, the .msi), and runs sign.ps1's file lists as a dry run
+  - 'tools/release/win-sign/**'
 
 # The Apple apps' build job: MaktabaKit's tests, a build of the Remote, the Player (iPhone
 # and Mac) and the TV app, their String Catalogs.
@@ -1068,6 +1118,7 @@ apple_player_ui:
   - 'tools/apple/ui-durations.json'
   - 'tools/apple/check-app-log.py'
   - 'tools/apple/sim-settle.py'
+  - 'tools/apple/sim-services.py'
   - 'tools/apple/export-shots.py'
   # the Xcode pick and the simulator pick (Xcode 27)
   - 'tools/apple/xcode.py'
@@ -1132,6 +1183,7 @@ website:
   - 'api/internal/security/disclosure.go'
   - 'web/design-system/tokens/**'
   - 'web/public/icons/**'
+  - 'web/public/favicon.ico'
   - 'tools/ci/website_nightly_state.sh'
   - 'tools/cloudflare/smoke.mjs'
   - 'tools/cloudflare/token-check.mjs'

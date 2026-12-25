@@ -50,13 +50,19 @@ touch the cloud.
 | C5 | **Capability audit**: declared but not imported → warn; `medium` capabilities without a stated reason in the notes → warn | — (warn) |
 | C6 | Strings: every key in `en` and `ar`; no URLs, emails or phone numbers in user-visible strings; reserved words (`Maktaba`, «مكتبة», `official`) not in names | missing string or reserved word; URLs → warn |
 | C7 | Malware scan of the package and source archive (ClamAV signatures, YARA rules for known Wasm cryptominer patterns) | hit |
-| C8 | **Sandbox run**: the plugin's fixtures plus generated events (50 videos, random metadata, the sample media set) through the harness (54.12) with `--limits strict`, recording calls, outputs and resources | any trap on fixtures; p95 memory > 80 % of declared; outputs violating rules |
+| C8 | **Sandbox run**: the plugin's fixtures plus generated events (50 videos, random metadata, the sample media set) through the harness (54.12) within the manifest's limits, recording calls, outputs and resources | any trap on fixtures; p95 memory > 80 % of declared; outputs violating rules |
 | C9 | **Diff vs previous version**: new capabilities, new panels, new exports, size jump > 3×, call pattern change > 5× | — (routes to human review) |
-| C10 | Source archive present (**required for every version**, kept private to reviewers; decided 2026-11-03; missing → blocked) and builds (`mkp build` in the language's container) to a component whose sha256 matches, when the language toolchain is reproducible (Rust, TinyGo); otherwise "not reproducible" noted | — (badge only) |
+| C10 | Source archive present (**required for every version**, kept private to reviewers; decided 2026-11-03; missing → blocked) and builds (`mkp build` in the language's container) to a component whose sha256 matches, when the language toolchain is reproducible (Rust today; TinyGo later): offline and `--locked`, with the Rust release pinned in `mkp new rust`'s `rust-toolchain.toml`, which the report names; otherwise "not reproducible" noted, and a mismatch goes to a person | — (badge only) |
 | C11 | Rating (54.08's shared function) | — |
 | C12 | **Flow check** (README §4.12, 54.39), with the SDK's TypeScript checker on 54.39's corpus: `flow.toml` present and valid; the package's manifest matches its member entry exactly; the leaf rule (no edge, request or event into a core stage or another plugin's stage); every payload schema valid; every referenced plugin and event exists in the store, or in the same submission, at a compatible version; no cycle in the flow plus everything it depends on; the longest chain within the 16-hop lineage cap | any refusal: the report names the code and the cycle path or the bad edge, in English and Arabic |
 
 Target: report ≤ 30 minutes p95 (N11). The report is shown to the developer and reviewers.
+
+**A check that never reports ends.** A cron sweep every 10 minutes ends a submission that has
+been `checking` for over 45 minutes as blocked with `runner_timeout`, and emails the developer.
+That fault, and `runner_failed`, are the store's own: the version is freed and may be submitted
+again. An upload not finished within 2 hours is withdrawn, and frees its version too. A report
+that arrives after the timeout changes nothing.
 
 **Flows are submitted with their plugins.** A developer or a publisher submits a flow
 together with the packages of the members that change in it (one upload of several
@@ -78,6 +84,11 @@ the store never saw together, and file installs skip the store.
 - a random 5 % sample of the rest.
 
 Other versions are approved automatically and countersigned with review level `automated`.
+
+Maktaba's own plugins, submitted by a release, follow these rules with two exceptions (54.45,
+"As built"): they are not in the random sample, and a plain update of one does not wait for
+the isolated run, since a native package has no component to run. A changed `[trusted]` table
+also goes to a person.
 
 ### 3. The review queue
 
@@ -140,6 +151,10 @@ alert (a Cron Trigger checks queue age and sends `store_review_backlog` by email
 - **Given** a flow whose member subscribes to an event of a plugin that is not in the store,
   **when** checked,
   **then** C12 refuses it with `flow_missing_plugin` naming the plugin and the range.
+- **Given** a submission whose runner never reports,
+  **when** it has been `checking` for over 45 minutes and the sweep runs,
+  **then** it is rejected with `runner_timeout`, the developer is emailed in English and
+  Arabic, and the same version can be submitted again.
 - **Given** a plugin whose C8 run tries to open a socket or resolve a name,
   **when** the isolated runner runs it,
   **then** the attempt fails inside the sandbox and the report records it; the runner's
@@ -158,14 +173,17 @@ alert (a Cron Trigger checks queue age and sends `store_review_backlog` by email
 | T08 | integration | isolated runner image (Container or the CI fallback) with an escape-probe plugin | run C8 | every probe fails; zero connections at the canary; no secret in the environment |
 | T07 | CI (`store`) | timing | full pipeline on the corpus | p95 ≤ 30 min (scaled) |
 | T09 | integration (ts, Miniflare) | a three-plugin flow with a cycle, submitted as one upload | check | refused at C12 with `flow_cycle` and the three-plugin path; nothing countersigned |
+| T11 | integration (ts, Miniflare) | a submission `checking` for 46 minutes; one for 44 | the sweep | the first ends with `runner_timeout` and an email, its version free again; the second still waits |
 | T10 | integration (ts) | 54.39's flow corpus through C12 | check | the same code and path as the Go checker for every case |
 
 ## Edge cases
 
 - **A plugin whose fixtures are empty**: C8 uses only generated events; the report says so.
 - **The isolated runner is unavailable** (Containers capacity, or the CI fallback queued):
-  submissions wait in `checking`; the SLA clock starts at report time, not upload.
-- **A developer resubmits the same version**: refused (`version_exists`); bump the version.
+  submissions wait in `checking` for up to 45 minutes, then end with `runner_timeout` (§1); the
+  SLA clock starts at report time, not upload.
+- **A developer resubmits the same version**: refused (`version_exists`); bump the version. A
+  version the store itself failed to check, or whose upload never finished, may be sent again.
 
 ## Build plan
 

@@ -177,6 +177,9 @@ type Agent struct {
 	OnRefused func(code int)
 	// RejoinState is this machine's request to be taken again, for Status (nil: none).
 	RejoinState func() *RejoinState
+	// Network is this machine's network toward its home, said in its update.state and
+	// again when it changes (checked every minute); nil: not said.
+	Network func() *Network
 
 	mu        sync.Mutex
 	send      func(any) // the session's, while connected
@@ -565,6 +568,7 @@ func (a *Agent) pump(ctx context.Context, c *websocket.Conn, c2s, s2c *cipher, v
 		a.send = nil
 		a.mu.Unlock()
 	}()
+	lastNet := ""
 	sendState := func() {
 		if a.State == nil {
 			return
@@ -583,6 +587,12 @@ func (a *Agent) pump(ctx context.Context, c *websocket.Conn, c2s, s2c *cipher, v
 		}
 		if st.HomeDB != nil {
 			f["home_db"] = st.HomeDB
+		}
+		if a.Network != nil {
+			if nw := a.Network(); nw != nil {
+				f["network"] = nw
+				lastNet = nw.Key()
+			}
 		}
 		send(f)
 	}
@@ -653,6 +663,13 @@ func (a *Agent) pump(ctx context.Context, c *websocket.Conn, c2s, s2c *cipher, v
 		case <-nudge:
 			sendState()
 		case <-linkCheck.C:
+			// a changed way to the home (Tailscale's subnets turned off, another network)
+			// is said at once, not at the next reconnect
+			if a.Network != nil {
+				if nw := a.Network(); nw != nil && nw.Key() != lastNet {
+					sendState()
+				}
+			}
 			if !viaLink && a.linkRequired(ctx) {
 				_ = c.Close(websocket.StatusNormalClosure, "normal moving to the cluster link")
 				return websocket.StatusNormalClosure, errors.New("machineagent: moving to the cluster link")

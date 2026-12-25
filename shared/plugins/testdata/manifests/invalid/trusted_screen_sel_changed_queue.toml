@@ -1,0 +1,38 @@
+# expect: manifest_bad_screen
+# mode: trusted
+schema = 1
+id = "tv.maktaba.review"
+version = "0.0.0-dev"
+plugin_api = "1.0"
+maktaba = ">=0.0.0"
+licence = "AGPL-3.0-only"
+runtime = "native-python"
+
+[strings]
+name = "plugin.name"
+summary = "plugin.summary"
+
+[trusted]
+runner = "light"
+db.write = ["word_flags"]
+
+[[trusted.screen]]
+id = "queue"
+path = "/review"
+file = "ui/screens/sel_queue_changed.json"
+role = "reviewer"
+apps = ["web"]
+
+[[trusted.action]]
+name = "flags.list"
+kind = "statement"
+statement = "review.flags_list"
+role = "reviewer"
+input = "actions/args.json"
+
+[[stage]]
+name = "word_check"
+subject = "video"
+export = "word-check"
+version = 1
+entry = "fp_review.word_check:IMPL"

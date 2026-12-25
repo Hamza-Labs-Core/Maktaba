@@ -2,7 +2,8 @@ schema = 1
 id = "{{id}}"
 version = "0.1.0"
 plugin_api = "1.0"
-maktaba = ">=0.3.84"
+# the store asks for an upper bound: raise it when you have tested a newer Maktaba
+maktaba = ">=0.3.84, <1.0.0"
 licence = "MIT"
 
 [strings]

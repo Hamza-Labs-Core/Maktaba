@@ -224,6 +224,17 @@ private fun Results(model: SearchModel, home: DesktopHome, features: Capabilitie
             LazyColumn(Modifier.fillMaxSize().testTag("results"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 item { refine() }
                 if (answer.degraded) item { Text(t["search.degraded"], color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("degraded")) }
+                // story 5.8: the keyword search also searched the query's translation
+                if (answer.alsoSearched.isNotEmpty()) {
+                    item {
+                        Text(
+                            t["search.alsoSearched", answer.alsoSearched.joinToString(t["search.alsoSearchedJoin"])],
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.testTag("also-searched"),
+                        )
+                    }
+                }
                 if (answer.titles.isNotEmpty()) {
                     item { Text(t["search.titles"], style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() }) }
                     item {

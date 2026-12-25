@@ -129,7 +129,7 @@ func TestStartWebServerBindFailure(t *testing.T) {
 	defer func() { _ = ln.Close() }()
 	cfg := config.Defaults()
 	cfg.Server.WebListen = ln.Addr().String()
-	srv, err := startWebServer(cfg, nil)
+	srv, err := startWebServer(cfg, nil, newWebTLS(nil, ""))
 	if err == nil {
 		_ = srv.Close()
 		t.Fatal("startWebServer on a taken port succeeded")

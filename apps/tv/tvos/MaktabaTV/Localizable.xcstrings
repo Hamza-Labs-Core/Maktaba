@@ -202,6 +202,22 @@
         }
       }
     },
+    "Crash reports stay on this Apple TV unless you turn on sharing or attach one to a problem report. Your home receives problem reports only when you send them." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تبقى تقارير الأعطال على جهاز Apple TV هذا ما لم تفعّل مشاركتها أو ترفق تقريرًا ببلاغ عن مشكلة. ولا يتلقّى جهازك الرئيسي بلاغات المشكلات إلا عندما ترسلها."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Crash reports stay on this Apple TV unless you turn on sharing or attach one to a problem report. Your home receives problem reports only when you send them."
+          }
+        }
+      }
+    },
     "Curated" : {
       "comment" : "Epic 56: the library view",
       "localizations" : {
@@ -251,17 +267,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "لك"
-          }
-        }
-      }
-    },
-    "From Plex" : {
-      "comment" : "Epic 56: the library view",
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "من Plex"
           }
         }
       }
@@ -419,6 +424,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "صورة البث المباشر"
+          }
+        }
+      }
+    },
+    "Maktaba on Apple TV uses no analytics and does not track you. You sign in directly to your home." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لا يستخدم تطبيق مكتبة على Apple TV أدوات تحليل ولا يتتبّعك. تسجّل الدخول مباشرةً إلى جهازك الرئيسي."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Maktaba on Apple TV uses no analytics and does not track you. You sign in directly to your home."
           }
         }
       }
@@ -687,17 +708,6 @@
         }
       }
     },
-    "Plex collection" : {
-      "comment" : "Epic 56: the library view",
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "مجموعة Plex"
-          }
-        }
-      }
-    },
     "Previous" : {
       "comment" : "Epic 56: the library view",
       "localizations" : {
@@ -715,6 +725,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "الخصوصية"
+          }
+        }
+      }
+    },
+    "Privacy Policy" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "سياسة الخصوصية"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Privacy Policy"
           }
         }
       }
@@ -779,6 +805,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "إزالة من قائمة التشغيل"
+          }
+        }
+      }
+    },
+    "Reports forwarded to Maktaba identify the home and its linked cloud account, but do not identify you." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تحدّد التقارير المُحالة إلى مكتبة الجهاز الرئيسي والحساب السحابي المرتبط به، ولا تكشف هويتك."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reports forwarded to Maktaba identify the home and its linked cloud account, but do not identify you."
           }
         }
       }
@@ -1209,17 +1251,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "السنوات"
-          }
-        }
-      }
-    },
-    "YouTube channel" : {
-      "comment" : "Epic 56: the library view",
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "قناة يوتيوب"
           }
         }
       }

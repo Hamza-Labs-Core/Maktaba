@@ -71,19 +71,28 @@ volume at the next start under the same guard. An older image never replaces a n
 
 When an update's migrations fail part way, the database step goes back the cheapest safe way
 (`updater.FailedBack`, `migrationGate.backWithoutDump`) and halts with one of three codes, each in
-every client's English and Arabic:
+every client's English and Arabic. No backup is ever put back by itself (since 2026-11-24):
 
 | Code | When | What the household sees |
 |---|---|---|
 | `db_kept` | every migration since the release before is rollback-safe and that release runs on a newer schema | nothing put back; the release before runs on the database as it is, in seconds |
 | `db_undone` | the recorded migrations are reversible and the one that failed part way left only additive work | `migrate down-to` ran their Down scripts, in seconds |
-| `db_restored` | anything else | the pre-update dump put back, hours for a large library |
+| `db_held` | anything else: the Down scripts failed, a migration that ran lost data, the way back cannot be told, or the launcher's guard gave up after the migrations ran | nothing put back; the update stops and asks. The record is `held`, every start (the release before too) stops on it, and the start page, the recovery page and the Updates page give the choices: put the pre-update backup back (**Restore** on `/recovery`), or install a newer release, which goes on from it |
+| `db_restored` | a release from before 2026-11-24 only | the pre-update dump put back, hours for a large library |
 
 The update's watch then rolls back to the release before and blocks the failed one. While
 migrations run, any session one of them has waited on for more than 10 s (a client backend or a
 joined machine's walsender) is ended (`pgbundle.EndBlockersSQL`), so a `CREATE INDEX
 CONCURRENTLY` no longer meets its lock timeout behind a copy's long snapshot. The guides'
 Troubleshooting page (`#update-failed`, `#update-disk`) says what each looks like.
+
+## Scheduled database backups
+
+For bundled PostgreSQL, scheduled dumps default to once a week from 03:00 local time. The supervisor retains the newest four dumps, the newest dump in each of the 12 most recent distinct months, and the newest in each of the five most recent distinct years. These tiers are combined. The configured disk limits still apply.
+
+After 60 days, the supervisor archives retained directory dumps in place. It compresses binary COPY chunks as `.bin.zst` and replaces existing `.dat.zst` files when they can be made smaller. Its restore tools read archived dumps directly. External PostgreSQL in-place restores expand the COPY chunks into a temporary directory for the transaction.
+
+Use **Settings → Storage → Backups** or `maktaba-server backups set` to change the schedule, `--keep`, `--keep-monthly`, `--keep-yearly`, or `--compress-after-days`. Set the monthly or yearly tier or compression age to zero to disable it.
 
 ## A NAS in a cluster (story 59.13)
 
@@ -96,6 +105,39 @@ Troubleshooting page (`#update-failed`, `#update-disk`) says what each looks lik
 - **Full node of a home elsewhere:** Standard and Strong. A Light NAS gets `cluster.join.light_nas`
   and joins only with `setup --node --light-nas` (`setup_node_nas.go`). Nothing hard-blocks.
 - **Storage only:** unchanged; a home on another computer reads the NAS's shares.
+
+## When a machine cannot read its shares
+
+Every machine's pipeline checks its storage every 5 minutes (`cluster/storage.py`): a sample of
+each library, opened through the machine's path map. A failed check names, per path-map folder,
+why (`diagnose`): `mount_missing`, `empty_mount_point` (a dropped mount leaves an empty folder
+that still lists), `permission` or `files_missing`.
+
+- **System health** shows one `storage_check` item per machine that cannot read
+  (`api/internal/handlers/systemstatus/storagecheck.go`), with the path map, the cause and the fix.
+- **Parked, not failed:** a missing or unreadable file of a library the machine's last check
+  found unreadable parks on `dependency:storage:<machine>` (`engine/failure_policy.py`); the
+  watchers release it once the check passes (`engine/watchers.py`).
+- **Remount:** while an NFS share is mounted the machine learns its definition (`nfsstat -m` on
+  macOS, `/proc/mounts` on Linux) into `app_settings` `storage.mounts.<machine>`
+  (`cluster/remount.py`). `POST /api/cluster/storage/remount` (admin only) writes
+  `storage.remount.<machine>`; one of the machine's workers takes it within 30 s and mounts as its
+  own user, never over files and never unmounting. macOS remounts by itself; Linux needs root, so
+  the item shows the command; SMB needs a password, which is never stored. The folder is looked
+  at with a time limit and under a lock of the computer that the `mount` program holds too, so a
+  dead mount never holds a worker and two mounts never race. `resvport` needs root: a worker that
+  is not root leaves it out, and a definition learned with it never replaces one without it.
+- **Automatic reconnect:** the same worker mounts a missing share by itself at its start and at
+  its 30 s refresh, waiting 1 minute after a failure and up to 30 (`remount.auto`; the waits are
+  in `storage.remount_backoff.<machine>`). `PUT /api/cluster/storage/auto-remount` turns it off
+  for every machine (`storage.auto_remount`).
+- **The folder picker** (`handlers/libraries/shares.go`) marks a path-map folder that is empty or
+  missing and not mounted as disconnected, and answers `409` (`reason: share_disconnected`)
+  for a folder inside it. `POST /api/cluster/storage/network-folders` adds an NFS export as a
+  network folder: the server names it, always `<network root>/<name>/`, and the worker mounts
+  only an admin's definition there. The root (`~/maktaba-network` on a Mac, `/mnt/maktaba` on
+  Linux, none in a container or on Windows) is outside the data folder, which is moved and
+  deleted as a whole; the worker reports it in its storage check (`mounting`).
 
 ## The install files and the guides
 

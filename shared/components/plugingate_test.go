@@ -113,3 +113,12 @@ func TestIsolationHeldGate(t *testing.T) {
 		t.Fatal("isolation_held is not a plugin reason in the catalog")
 	}
 }
+
+// A tagged release's v and stray spaces are not part of a version.
+func TestCleanVersion(t *testing.T) {
+	for in, want := range map[string]string{"v0.7.0": "0.7.0", "0.7.0": "0.7.0", " v1.2.3-rc.1\n": "1.2.3-rc.1", "dev": "dev", "": ""} {
+		if got := CleanVersion(in); got != want {
+			t.Errorf("CleanVersion(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

@@ -3,9 +3,9 @@
 // got it), the stages it implements with their queues, what it may do in Maktaba's words,
 // its status on each machine, what it uses, its errors (failed jobs and logs), its flow,
 // its settings, its versions, what it wrote, and its switches. A section that does not
-// apply to a plugin is absent, not empty: a plugin that comes with the Maktaba release has
-// no grants to tick, no writes to revert, and is updated and removed with Maktaba only
-// (until the store delivers it: stories 54.45 to 54.51), which its page says in words.
+// apply to a plugin is absent, not empty: a plugin Maktaba publishes has
+// no grants to tick, no writes to revert, and is updated with Maktaba only, which its page says
+// in words. The same holds for a Maktaba plugin installed from the store (54.45, 54.46).
 //
 // A plugin's own text (its name, summary, setting labels) is data: shown as text, never as
 // HTML, isolated for bidi.
@@ -35,6 +35,8 @@ import {
   type SettingProperty,
 } from "../../lib/pluginsApi";
 import { ApiError } from "../../lib/api";
+import { pluginDataApi, total } from "../../lib/pluginDataApi";
+import { pluralKey } from "../../lib/plural";
 import { logsPageLink } from "../../lib/logIndex";
 import { rulesApi } from "../../lib/rulesApi";
 import { localizeSections } from "./RulesSection";
@@ -47,11 +49,13 @@ import {
   capabilityTitle,
   failuresLink,
   jobTime,
+  maktabaFromStore,
+  notOnWords,
   pluginName,
   refusalWords,
+  sourceWords,
   stageTitle,
   statusWords,
-  withRelease,
   type T,
 } from "./pluginWords";
 
@@ -61,13 +65,16 @@ export function PublisherBadges({ plugin: p }: { plugin: Plugin }) {
   return (
     <>
       {byMaktaba(p) ? (
-        <Badge tone="success">
-          {t(
-            p.publisher?.verified
-              ? "plugins.publisher.maktaba_verified"
-              : "plugins.publisher.maktaba"
-          )}
-        </Badge>
+        <>
+          <Badge tone="success">
+            {t(
+              p.publisher?.verified
+                ? "plugins.publisher.maktaba_verified"
+                : "plugins.publisher.maktaba"
+            )}
+          </Badge>
+          {maktabaFromStore(p) && <Badge tone="neutral">{t("plugins.source.store")}</Badge>}
+        </>
       ) : (
         <Badge tone="neutral">{t(`plugins.source.${p.source ?? "file"}`)}</Badge>
       )}
@@ -92,7 +99,7 @@ export function PluginPage() {
   const [all, setAll] = useState<Plugin[]>([]);
   const [error, setError] = useState("");
   const [note, setNote] = useState("");
-  const [confirm, setConfirm] = useState<"remove" | "purge" | "clear" | null>(null);
+  const [confirm, setConfirm] = useState<"remove" | "clear" | null>(null);
   // the newest read wins: an answer for a plugin the page has left, or older than one
   // already shown, is dropped
   const asked = useRef(0);
@@ -134,17 +141,23 @@ export function PluginPage() {
     },
     [all, d, locale]
   );
-  const act = async (f: () => Promise<unknown>, done = "") => {
+  // short is what the answer says did not happen ("" when all did): it is shown for done
+  const act = async <R,>(f: () => Promise<R>, done = "", short?: (r: R) => string) => {
     try {
-      await f();
-      setNote(done);
+      const r = await f();
+      const why = short ? short(r) : "";
+      setNote(why ? "" : done);
       setError("");
-      await reload();
+      await reload(); // clears the error of a page that reads
+      if (why) setError(why);
     } catch (e) {
       if (pluginErrorCode(e) === "plugin_data_newer") setConfirm("clear");
       setError(refusalWords(t, e, locale));
     }
   };
+  // the rollback's clear is counted first: the exact rows it deletes, and the token that
+  // deletion's confirm needs (story 62.06)
+  const clear = useClearCount(id, confirm === "clear");
   const back = (
     <Link to="/settings/plugins" className="mkt-plugins__back">
       {t("plugins.page.back")}
@@ -160,7 +173,8 @@ export function PluginPage() {
   }
   const name = pluginName(d, locale);
   const queued = d.stages.reduce((s, x) => s + x.pending, 0);
-  const release = withRelease(d);
+  const release = byMaktaba(d);
+  const fromStore = maktabaFromStore(d);
   const queues = d.stages.map((s) => s.queue);
   const problems = d.activity?.problems ?? 0;
   return (
@@ -202,7 +216,13 @@ export function PluginPage() {
             {byMaktaba(d) ? t("plugins.publisher.maktaba_verified") : t("plugins.publisher.other")}
           </dd>
           <dt>{t("plugins.fact.source")}</dt>
-          <dd data-testid="plugin-source">{t(`plugins.source.long.${d.source ?? "file"}`)}</dd>
+          <dd data-testid="plugin-source">{sourceWords(t, d)}</dd>
+          {fromStore && (
+            <>
+              <dt>{t("plugins.fact.installed")}</dt>
+              <dd>{formatDate(d.installed_at)}</dd>
+            </>
+          )}
           {!release && (
             <>
               <dt>{t("plugins.fact.review")}</dt>
@@ -393,12 +413,23 @@ export function PluginPage() {
       {release ? <SettingsLinks plugin={d} /> : <SettingsSection id={d.id} />}
       {!release && <WritesSection id={d.id} />}
 
+      <section aria-labelledby="pl-data" id="data">
+        <h3 id="pl-data">{t("plugins.section.data")}</h3>
+        <p>{t("plugins.data.explain")}</p>
+        <Link
+          to={`/settings/plugins/${encodeURIComponent(d.id)}/data`}
+          data-testid="plugin-data-link"
+        >
+          {t("plugins.data.link")}
+        </Link>
+      </section>
+
       <section aria-labelledby="pl-versions" id="versions">
         <h3 id="pl-versions">{t("plugins.section.versions")}</h3>
         <p>{t("plugins.versions.current", { version: d.version })}</p>
         {release ? (
           <p data-testid="versions-with-release">
-            {t("plugins.versions.with_release")}{" "}
+            {t(fromStore ? "plugins.versions.maktaba_store" : "plugins.versions.with_release")}{" "}
             <Link to="/admin/updates">{t("plugins.versions.updates_link")}</Link>
           </p>
         ) : (
@@ -407,10 +438,7 @@ export function PluginPage() {
               <Button
                 variant="secondary"
                 onClick={() =>
-                  void act(
-                    () => pluginsApi.rollback(d.id, false),
-                    t("plugins.versions.rolled_back")
-                  )
+                  void act(() => pluginsApi.rollback(d.id), t("plugins.versions.rolled_back"))
                 }
               >
                 {t("plugins.versions.rollback", { version: d.previous_version })}
@@ -442,8 +470,9 @@ export function PluginPage() {
               variant="primary"
               onClick={() =>
                 void act(
-                  () => pluginsApi.installFromRelease(d.id, true),
-                  t("plugins.remove.installed_again")
+                  () => pluginsApi.installMaktaba(d.id, true),
+                  t("plugins.remove.installed_again"),
+                  (r) => notOnWords(t, locale, r.result, names)
                 )
               }
             >
@@ -456,21 +485,20 @@ export function PluginPage() {
             </Button>
           )}
           {!release && (
-            <>
-              <Button variant="destructive" onClick={() => setConfirm("remove")}>
-                {t("plugins.action.remove")}
-              </Button>
-              <Button variant="destructive" onClick={() => setConfirm("purge")}>
-                {t("plugins.action.purge")}
-              </Button>
-            </>
+            <Button variant="destructive" onClick={() => setConfirm("remove")}>
+              {t("plugins.action.remove")}
+            </Button>
           )}
         </div>
         <p className="mkt-plugins__hint">{t("plugins.switch.stop_hint")}</p>
         {release && (
           <p data-testid="remove-maktaba">
             {d.want === "absent"
-              ? t("plugins.remove.maktaba_absent")
+              ? t(
+                  d.source === "store"
+                    ? "plugins.remove.maktaba_absent_store"
+                    : "plugins.remove.maktaba_absent"
+                )
               : t("plugins.remove.maktaba_hint")}
           </p>
         )}
@@ -492,16 +520,20 @@ export function PluginPage() {
               </Button>
               <Button
                 variant="destructive"
+                disabled={confirm === "clear" && clear.phase !== "ready"}
+                data-testid="plugin-confirm"
                 onClick={() => {
                   const kind = confirm;
                   setConfirm(null);
-                  if (kind === "clear")
+                  if (kind === "clear") {
+                    if (clear.phase !== "ready") return;
+                    const { deletion_id, token } = clear;
                     void act(
-                      () => pluginsApi.rollback(d.id, true),
+                      () => pluginsApi.rollback(d.id, { deletion_id, token }),
                       t("plugins.versions.rolled_back")
                     );
-                  else
-                    void pluginsApi.remove(d.id, kind === "purge").then(
+                  } else
+                    void pluginsApi.remove(d.id).then(
                       () => navigate("/settings/plugins"),
                       (e) => setError(refusalWords(t, e, locale))
                     );
@@ -515,7 +547,20 @@ export function PluginPage() {
           }
         >
           {confirm === "clear" ? (
-            <p>{t("plugins.versions.clear_body")}</p>
+            <>
+              <p>{t("plugins.versions.clear_body")}</p>
+              <p data-testid="clear-count" aria-live="polite">
+                {clear.phase === "ready"
+                  ? t("plugins.versions.clear_count", {
+                      rows: t(pluralKey(locale, "pluginData.rows", clear.rows), {
+                        count: n(clear.rows),
+                      }),
+                    })
+                  : clear.phase === "failed"
+                    ? t("plugins.versions.clear_failed")
+                    : t("plugins.versions.clear_counting")}
+              </p>
+            </>
           ) : (
             <>
               <p>
@@ -523,19 +568,72 @@ export function PluginPage() {
                   ? t("plugins.remove.queued_parked", { n: n(queued) })
                   : t("plugins.remove.queued", { n: n(queued) })}
               </p>
-              {release ? (
-                <p>{t("plugins.remove.maktaba_keep")}</p>
-              ) : confirm === "purge" ? (
-                <p>{t("plugins.remove.purge_body", { n: n(d.writes) })}</p>
-              ) : (
-                <p>{t("plugins.remove.keep_body")}</p>
-              )}
+              {/* removing never deletes: a Maktaba plugin's data page lists its data too
+                  (Epic 62 story 62.11), and stays reachable once it is removed */}
+              {release && <p>{t("plugins.remove.maktaba_keep")}</p>}
+              <p data-testid="remove-keeps">
+                {t("plugins.remove.keep_data")}{" "}
+                <Link
+                  to={`/settings/plugins/${encodeURIComponent(d.id)}/data`}
+                  data-testid="remove-data-link"
+                >
+                  {t("plugins.remove.data_link")}
+                </Link>
+              </p>
             </>
           )}
         </Modal>
       )}
     </div>
   );
+}
+
+const CLEAR_POLL_MS = 1000;
+
+type ClearCount =
+  | { phase: "counting" }
+  | { phase: "failed" }
+  | { phase: "ready"; rows: number; deletion_id: string; token: string };
+
+/** While on, a preview of deleting the plugin's stored data, polled until the queue counted
+ * it: the exact rows, and the one-time token the rollback's clear sends. */
+function useClearCount(id: string, on: boolean): ClearCount {
+  const [state, setState] = useState<ClearCount>({ phase: "counting" });
+  useEffect(() => {
+    if (!on) return;
+    setState({ phase: "counting" });
+    let live = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const fail = () => {
+      if (live) setState({ phase: "failed" });
+    };
+    const poll = async (did: string) => {
+      try {
+        const got = await pluginDataApi.get(id, did);
+        if (!live) return;
+        if (got.state === "previewed" && got.token) {
+          setState({
+            phase: "ready",
+            rows: total(got.counted),
+            deletion_id: did,
+            token: got.token,
+          });
+        } else if (got.state === "counting") {
+          timer = setTimeout(() => void poll(did), CLEAR_POLL_MS);
+        } else fail();
+      } catch {
+        fail();
+      }
+    };
+    pluginDataApi.preview(id, [{ category: "stored_data" }]).then((r) => {
+      if (live) void poll(r.deletion_id);
+    }, fail);
+    return () => {
+      live = false;
+      if (timer) clearTimeout(timer);
+    };
+  }, [id, on]);
+  return state;
 }
 
 /** Where a stage runs, in words (plugins.group.<group>). */

@@ -278,12 +278,15 @@ jobs:
   ios:
     name: ios (ipa — signing deferred)
     needs: [guard]
-    runs-on: macos-latest
+    runs-on: xcode-27
     timeout-minutes: 45
     permissions:
       contents: write # gh release upload
     steps:
       - uses: actions/checkout@v6.0.2
+
+      - name: Select released Xcode
+        run: python3 tools/apple/xcode.py select --min 27 --sdk iphoneos
 
       - name: Set up pnpm
         uses: pnpm/action-setup@0e279bb959325dab635dd2c09392533439d90093 # v6.0.8
@@ -332,6 +335,9 @@ jobs:
         run: pod install
 
       # UNSIGNED archive — proves the project compiles + packs on CI.
+      # IPHONEOS_DEPLOYMENT_TARGET on the command line applies to every target, the
+      # Pods' too: Capacitor 6 scaffolds iOS 13, and Xcode 27 builds for 15 and later
+      # only (every Mobile Release from v0.3.168 failed so).
       # `exportArchive` → a distributable .ipa needs a Distribution cert +
       # provisioning profile (see the header TODO); that step is left out
       # until signing material is provisioned.
@@ -346,7 +352,8 @@ jobs:
             -sdk iphoneos \
             -archivePath "${RUNNER_TEMP}/Maktaba.xcarchive" \
             archive \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+            IPHONEOS_DEPLOYMENT_TARGET=15.0
 
       # TODO(signing): once Apple Distribution cert + provisioning profile
       # are imported into the keychain and an ExportOptions.plist exists,

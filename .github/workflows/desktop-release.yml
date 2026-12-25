@@ -82,8 +82,15 @@
 # timestamp; python3 with tools/release/mac-app/entitlements/python.plist), then
 # tauri signs + notarizes + staples the app, then the .dmg is notarized and
 # stapled here before it is staged for the publish job.
-# Windows (WINDOWS_CERTIFICATE / WINDOWS_CERTIFICATE_PASSWORD, Authenticode)
-# stays deferred (tools/release/win-app/README.md, Signing).
+# Windows: Authenticode with Maktaba's Certum Open Source Code Signing certificate, whose key
+# stays in Certum's SimplySign cloud (.github/actions/certum-sign, tools/release/win-sign):
+#   CERTUM_USERNAME     the SimplySign account's e-mail (an organization secret)
+#   CERTUM_TOTP_SECRET  the SimplySign app's TOTP seed, from which each sign-in's code is computed
+#   CERTUM_THUMBPRINT   optional variable: the certificate, when the account has more than one
+# The desktop leg signs the payload's own programs, then tauri signs Maktaba.exe, the NSIS
+# installer and its uninstaller (bundle.windows.signCommand) before the updater .sig; the player
+# leg signs the launcher and the .msi. Without the secrets: unsigned, with a warning. With them, a
+# failed sign-in or signing fails the leg (tools/release/win-app/README.md, Signing).
 # The updater key: TAURI_SIGNING_PRIVATE_KEY(_PASSWORD).
 name: Desktop Release
 
@@ -422,11 +429,37 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: tools/release/linux-app/tauri-tools.sh "$(uname -m)"
 
+      # Authenticode (Windows): the runner signs in to Certum's SimplySign and the payload's own
+      # programs (bin\maktaba-*.exe) are signed now; then tauri signs Maktaba.exe, the NSIS
+      # installer and its uninstaller through the same script (bundle.windows.signCommand,
+      # tools/release/win-sign/tauri_sign.py), before it writes the installer's updater .sig, so
+      # the updater signature is of the signed installer. The payload's third-party programs
+      # (Python, PostgreSQL, ffmpeg) stay as upstream ships them (MAKTABA_WIN_SIGN_SKIP_UNDER).
+      # A tag's run only. Without the CERTUM_* secrets the app is built unsigned, with a
+      # warning; with them, a sign-in or a signing that fails fails the leg.
+      - name: Sign in to SimplySign, sign the payload's programs
+        id: certum
+        if: matrix.payload == 'win-app' && startsWith(github.ref, 'refs/tags/v')
+        uses: ./.github/actions/certum-sign
+        with:
+          username: ${{ secrets.CERTUM_USERNAME }}
+          totp-secret: ${{ secrets.CERTUM_TOTP_SECRET }}
+          thumbprint: ${{ vars.CERTUM_THUMBPRINT }}
+          files: build/win-app/server/bin/maktaba-*.exe
+      - name: tauri signs the Windows app
+        if: steps.certum.outputs.signed == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          python tools/release/win-sign/tauri_sign.py build/win-app/tauri.win-app.conf.json "$MAKTABA_WIN_SIGN"
+          echo "MAKTABA_WIN_SIGN_SKIP_UNDER=$(cygpath -w "$PWD/build/win-app/server")" >>"$GITHUB_ENV"
+          echo "WIN_SIGNED=true" >>"$GITHUB_ENV"
+
       # `tauri build`, nothing published: it signs each updater bundle (.sig) when
       # the signing key secret is present (Story 28.4). A fork without
       # TAURI_SIGNING_* still produces UNSIGNED installers and no updater
       # signatures — the secrets resolve empty, so the build stays green
-      # (matching the deferred Apple/Windows cert posture).
+      # (as without the Apple or Certum secrets).
       - name: Build the Tauri bundles
         working-directory: apps/desktop
         shell: bash
@@ -474,6 +507,17 @@ jobs:
             pnpm tauri build "${words[@]}"
           fi
 
+      # tauri signs a patched copy of target\release\Maktaba.exe for the installer and then puts
+      # the unsigned build back (tauri-bundler's bundle_project); the portable .zip packs that
+      # file, so it is signed here (v0.3.189 found it unsigned)
+      - name: Sign the portable Maktaba.exe
+        if: env.WIN_SIGNED == 'true'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = (Get-Item -LiteralPath apps/desktop/src-tauri/target/release/Maktaba.exe).FullName
+          & $env:MAKTABA_WIN_SIGN $exe
+
       - name: Check the app bundle
         if: matrix.payload == 'mac-app'
         run: |
@@ -515,6 +559,21 @@ jobs:
           [ "${#setup[@]}" -eq 1 ] && [ -f "${setup[0]}" ] || { echo "::error::expected one NSIS installer, got: ${setup[*]}"; exit 1; }
           tools/release/win-app/check.sh --installer "${setup[0]}"
           du -sh build/win-app/server "${setup[0]}"
+
+      # What was meant to be signed is: the installer, the Maktaba.exe and payload programs it
+      # carries (read from the installer), the portable .zip's Maktaba.exe and the payload's own
+      # programs, each with Certum's certificate, a timestamp and a chain
+      # Windows trusts (signtool verify /pa). The same script checks a pull request's Windows app
+      # job, signed there with a throwaway certificate (build-app.sh, test-cert.ps1).
+      - name: Check the Windows signatures
+        if: env.WIN_SIGNED == 'true'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $setup = @(Get-ChildItem apps/desktop/src-tauri/target/release/bundle/nsis/*-setup.exe)
+          if ($setup.Count -ne 1) { throw "expected one NSIS installer, got $($setup.Count)" }
+          & tools/release/win-sign/check-desktop.ps1 -Setup $setup[0].FullName -Server build/win-app/server `
+            -Portable apps/desktop/src-tauri/target/release/Maktaba.exe
 
       # tauri notarizes the .app inside the .dmg; the .dmg itself is notarized
       # and stapled here (so it opens offline without a Gatekeeper prompt),
@@ -767,17 +826,35 @@ jobs:
           cp -R build/libmpv/. "resources/${{ matrix.mpv }}/"
           ls -l "resources/${{ matrix.mpv }}"
 
+      # Authenticode (Windows): signed in to Certum's SimplySign here, the build signs the
+      # launcher in createDistributable's app image, which packageMsi packs into the .msi
+      # (jpackage --app-image; build.gradle.kts, maktaba.winSign), and the .msi is signed below,
+      # before its updater signature. A tag's
+      # run only; without the CERTUM_* secrets the installer is unsigned, with a warning; with
+      # them, a sign-in or a signing that fails fails the leg.
+      - name: Sign in to SimplySign
+        id: certum
+        if: runner.os == 'Windows' && startsWith(github.ref, 'refs/tags/v')
+        uses: ./.github/actions/certum-sign
+        with:
+          username: ${{ secrets.CERTUM_USERNAME }}
+          totp-secret: ${{ secrets.CERTUM_TOTP_SECRET }}
+          thumbprint: ${{ vars.CERTUM_THUMBPRINT }}
+          description: Maktaba Player
+
       - name: Build and check the installers
         working-directory: apps/desktop-player
         env:
           TAG: ${{ github.ref_name }}
           UPDATER_PUBKEY: ${{ vars.TAURI_UPDATER_PUBKEY }}
           JBR: ${{ steps.jbr.outputs.home }}
+          WIN_SIGNED: ${{ steps.certum.outputs.signed }}
         run: |
           set -euo pipefail
           chmod +x ./gradlew
           args=(-Pmaktaba.version="${TAG#v}" "-Pmaktaba.jbr=${JBR}")
           [ -z "${UPDATER_PUBKEY}" ] || args+=(-Pmaktaba.updaterPubkey="${UPDATER_PUBKEY}")
+          [ "${WIN_SIGNED}" != true ] || args+=("-Pmaktaba.winSign=${MAKTABA_WIN_SIGN}")
           ./gradlew --no-daemon --stacktrace :client:test test ${{ matrix.tasks }} "${args[@]}"
           out=build/compose/binaries/main
           # the runtime the installers carry is the JetBrains Runtime (story 13.15)
@@ -819,6 +896,20 @@ jobs:
               ;;
           esac
           ls -l out/player
+
+      # the .msi (its launcher is signed already), then each file checked: Certum's certificate,
+      # a timestamp, a chain Windows trusts (signtool verify /pa); and the launcher the .msi
+      # installs is the signed one of the app image (check-msi.ps1 compares their bytes)
+      - name: Authenticode-sign the .msi
+        if: steps.certum.outputs.signed == 'true'
+        shell: pwsh
+        # (sign-msi.ps1: a pull request's Desktop Player (windows) job runs it too, with a
+        # throwaway certificate)
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $msi = @(Get-ChildItem out/player/*.msi)
+          if ($msi.Count -ne 1) { throw "expected one .msi, got $($msi.Count)" }
+          & tools/release/win-sign/sign-msi.ps1 -Msi $msi[0].FullName -AppImage apps/desktop-player/build/compose/binaries/main/app/maktaba-player
 
       - name: Set up pnpm
         if: ${{ env.SIGN == 'true' }}

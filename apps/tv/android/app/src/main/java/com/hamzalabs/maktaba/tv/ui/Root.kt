@@ -29,6 +29,8 @@ fun Root(app: MaktabaTVApp) {
     // signed out, the limits kept on this TV decide
     androidx.compose.runtime.LaunchedEffect(phase) { if (phase !is AppSession.Phase.SignedIn) app.guestGate.follow(null) }
     if (TvGuestDoor(app)) return
+    // story 35.17: a home's code to confirm, over whatever screen is up
+    com.hamzalabs.maktaba.core.ui.HomeTrustDialog(session)
     // story 58.01: this app and the home are too far apart: the page, instead of signing in
     session.compatBlock.collectAsState().value?.let {
         CompatScreen(it, onTryAgain = session::recheckCompat, onOtherHome = session::switchHome)

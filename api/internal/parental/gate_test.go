@@ -415,3 +415,40 @@ func TestGateReadsNoPolicyForAnOpenRoute(t *testing.T) {
 		}
 	}
 }
+
+func TestMLRoutesRefusedForRestricted(t *testing.T) {
+	for _, tc := range []struct{ method, path string }{
+		{"GET", "/api/ml/models"},
+		{"POST", "/api/ml/models/00000000-0000-0000-0000-000000000001/activate"},
+		{"POST", "/api/ml/models/00000000-0000-0000-0000-000000000001/deactivate"},
+		{"GET", "/api/ml/eval-runs"},
+	} {
+		s, ok := Surfaces.Lookup(tc.method, tc.path)
+		if !ok || s.Class != Refuse {
+			t.Errorf("Classify(%s %s) = (%+v, %v), want Refuse", tc.method, tc.path, s, ok)
+		}
+	}
+}
+
+func TestStudioSegmentClipRefusedForRestricted(t *testing.T) {
+	s, ok := Surfaces.Lookup("GET", "/api/videos/{id}/transcript/segments/{seq}/clip")
+	if !ok || s.Class != Refuse {
+		t.Errorf("Lookup segment clip = (%+v, %v), want Refuse", s, ok)
+	}
+}
+
+// Epic 62 story 62.02: a first-party plugin's screens, actions, uploads and downloads are
+// not for a restricted account.
+func TestPluginScreensAreRefused(t *testing.T) {
+	for _, c := range [][2]string{
+		{http.MethodGet, "/api/plugin-screens"},
+		{http.MethodGet, "/api/plugins/{id}/screens/{screen}"},
+		{http.MethodPost, "/api/plugins/{id}/actions/{name}"},
+		{http.MethodPost, "/api/plugins/{id}/uploads"},
+		{http.MethodGet, "/api/plugins/{id}/downloads/{token}"},
+	} {
+		if s, ok := Surfaces.Lookup(c[0], c[1]); !ok || s.Class != Refuse {
+			t.Errorf("%s %s = %+v, want refuse", c[0], c[1], s)
+		}
+	}
+}

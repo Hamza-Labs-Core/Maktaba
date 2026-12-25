@@ -4,6 +4,7 @@ import {
   type Account,
   type Ctx,
   type FactorKind,
+  REAUTH_MS,
   audit,
   confirmed,
   endSessions,
@@ -276,7 +277,8 @@ export async function reauth(ctx: Ctx): Promise<Response> {
     refuse(401, hasMFA(ctx) ? "code_wrong" : "signin_failed");
   }
   await confirmed(ctx, kind!);
-  return json({ status: "confirmed", kind });
+  // when the confirmation stops counting (staff decisions: auth.ts, reauthedPasskey), so a page can say so
+  return json({ status: "confirmed", kind, until: iso(new Date(Date.parse(ctx.session!.mfa_at) + REAUTH_MS)) });
 }
 
 /** POST /v1/reauth/passkey/options: a challenge to confirm with a passkey. */
@@ -468,7 +470,9 @@ export async function me(ctx: Ctx): Promise<Response> {
       device: s.user_agent,
       current: s.id_hash === ctx.session!.id_hash,
     })),
-    reauth_until: new Date(Date.parse(ctx.session!.mfa_at) + 5 * 60_000).toISOString(),
+    reauth_until: new Date(Date.parse(ctx.session!.mfa_at) + REAUTH_MS).toISOString(),
+    // a staff decision needs a passkey confirmed in the window (auth.ts, reauthedPasskey)
+    passkey_until: ctx.session!.mfa_kind === "passkey" ? new Date(Date.parse(ctx.session!.mfa_at) + REAUTH_MS).toISOString() : null,
   });
 }
 

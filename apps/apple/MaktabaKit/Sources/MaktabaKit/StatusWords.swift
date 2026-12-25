@@ -93,6 +93,7 @@ public enum StatusWords {
         "app_management": "macOS does not let Maktaba replace itself: it needs App Management permission, or the app's files are locked",
         "app_not_started": "The desktop app could not be started",
         "app_order_gone": "The desktop app's install order was withdrawn or replaced",
+        "app_no_answer": "The desktop app did not take the update in time: it is not running on this machine, could not be started, or did not finish its download",
         "app_request_failed": "The desktop app could not be reached",
         "apply_failed": "It could not be installed; the previous release runs",
         "apply_refused": "The machine refused to install it",
@@ -108,6 +109,10 @@ public enum StatusWords {
         "db_ahead": "The library database was changed by a newer Maktaba than this one",
         "db_dump_failed": "The library database could not be saved before the update, so nothing was changed",
         "db_migrate_failed": "The library database could not be brought up to date for the new release",
+        "db_down_failed": "The update's own Down scripts could not undo its database changes. Nothing was put back by itself: Maktaba stopped and waits for you to choose",
+        "db_held_lossy": "A database change of the update had already deleted or changed data its Down script cannot bring back. Nothing was put back by itself: Maktaba stopped and waits for you to choose",
+        "db_held_unknown": "How to undo the update's database changes could not be worked out. Nothing was put back by itself: Maktaba stopped and waits for you to choose",
+        "db_held_unasked": "The library database was marked to be put back from the backup without anyone asking. Nothing was put back by itself: Maktaba stopped and waits for you to choose",
         "db_refused_older": "This release is older than the library database: install the newer release again",
         "db_restore_failed": "The library database could not be put back as it was before the update",
         "did_not_start": "The new release did not start",
@@ -212,7 +217,9 @@ public enum StatusWords {
 
     /// Why a run waits now (`updates.waiting.*`)
     public static let waiting: [String: String] = [
+        "machine_copying": "The restart waits for a machine to finish copying a table of the home's database (ten minutes at most).",
         "needs_person": "The last try needs you (see its reason): the next window tries again, or Update now.",
+        "catalog_stale": "The list of releases could not be read for over 12 hours: nothing installs by itself until a check reads it again (Update now still installs).",
         "outside_window": "Waiting for the quiet window.",
         "retry_backoff": "The last try failed: the next one in a few minutes.",
         "retry_next_window": "Tried enough in this window: the next window tries again.",
@@ -397,12 +404,16 @@ public enum StatusWords {
         "db_record_failed": "The library database's record ({path}) cannot be read or saved.",
         "db_refused_older": "This Maktaba ({release}) is older than the one whose changes the library database holds ({needed}): install {needed} or later.",
         "db_refused_older.dump": "This Maktaba ({release}) is older than the one whose changes the library database holds ({needed}): install {needed} or later (the database from before the update to {needed} is in {dump}).",
-        "db_restore_backup_failed": "Putting the library database back from the backup {dump} failed. Nothing was changed; Maktaba stays stopped and its next start tries again.",
+        "db_restore_backup_failed": "Putting the library database back from the backup {dump} failed. Nothing was changed. Maktaba stays stopped; its next start tries again. The recovery page shows what else you can do.",
+        "db_restore_backup_part": "Putting the library database back from the backup {dump} failed, and the database may hold a part of it. Maktaba stays stopped; its next start tries again. On the recovery page you can put another backup back.",
+        "db_restore_backup_gone": "Putting the library database back from the backup {dump} failed, and the database is gone. Maktaba stays stopped; its next start tries again. On the recovery page you can put another backup back.",
+        "db_restore_no_copy": "The restore of the backup {dump} stopped: no copy of the library as it is now could be kept. This try changed nothing. The recovery page says why, and what you can do.",
         "db_restore_failed": "The update to {failed} could not change the library database, and putting it back from {dump} failed too. Maktaba stays stopped; its next start tries again.",
         "db_restore_unfinished": "The library database is being put back as it was before the update to {failed} (from {dump}): start the whole server to finish it.",
         "db_restored": "The update to {failed} could not change the library database. It is back as it was before the update (restored from {dump}), and Maktaba stays stopped: install {release} again to go on as before, or an update that fixes this; starting Maktaba again tries the update again.",
         "db_kept": "The update to {failed} could not change the library database. Nothing had to be put back: what it changed so far is additive, and {release} runs on the database as it is. Maktaba stays stopped: install {release} again to go on as before, or an update that fixes this; starting Maktaba again tries the update again.",
         "db_undone": "The update to {failed} could not change the library database. Its changes were undone by its own Down scripts, so nothing had to be put back from the backup, and the database is as {release} knows it. Maktaba stays stopped: install {release} again to go on as before, or an update that fixes this; starting Maktaba again tries the update again.",
+        "db_held": "The update to {failed} stopped: it could not change the library database, and its own Down scripts could not take it back. Nothing was put back by itself, and Maktaba stays stopped until you choose: put back the backup taken before the update ({dump}) on the recovery page, which brings {release} back and loses the changes made since that backup; or install a release newer than {failed} that fixes this, which goes on from here.",
         "db_restoring": "The update to {failed} could not change the library database: putting it back as it was.",
         "db_restoring_backup": "Putting the library database back from the backup {dump}, as {by} asked.",
         "db_waiting": "Waiting for the library database.",
@@ -424,6 +435,17 @@ public enum StatusWords {
         "check_failed": "Cannot check the database user's privileges: {error}",
         "no_worker_group": "The maktaba_worker role is missing (run the migrations as a user that may create roles).",
         "sqlite": "Joining machines needs a Postgres home (this home runs on SQLite).",
+    ]
+
+    /// Why an update check failed (`updates.checkFailed.*`)
+    public static let checkFailed: [String: String] = [
+        "too_large": "GitHub's list of releases is larger than this version of Maktaba reads",
+        "rate_limited": "GitHub asked Maktaba to wait (too many requests from this network)",
+        "http_error": "GitHub answered with an error",
+        "decode": "GitHub's answer could not be read",
+        "unreachable": "GitHub could not be reached",
+        "feed_refused": "Maktaba's release feed failed its signature or content checks, so it was not used",
+        "feed_old": "Maktaba's release feed is older than a week and GitHub could not be reached",
     ]
 
     /// A process's name: its role's words, a TV slot with its colour ("TV slot blue"), a
@@ -472,6 +494,7 @@ extension StatusWords {
     /// Each table with the web's key its values are under (en.json, ar.json and the catalog).
     public static let tables: [(prefix: String, words: [String: String])] = [
         ("updates.state.", states), ("updates.step.", steps), ("updates.code.", codes),
+        ("updates.checkFailed.", checkFailed),
         ("updates.waiting.", waiting), ("updates.plan.waiting.", planWaitingTable),
         ("updates.blocked.reason.", blockedReasons), ("machines.homeDb.code.", homeDBCodes),
         ("health.processes.state.", processStates), ("health.processes.role.", processRoles),
@@ -505,6 +528,14 @@ public enum UpdateWords {
     /// Who or what started a run (its trigger: auto, manual, catch_up, retry).
     public static func trigger(_ t: String, locale: Locale = AppLanguage.locale) -> String {
         words(StatusWords.triggers, "updates.trigger.", t, locale)
+    }
+
+    /// Why an update check failed (`last_check_code`), in the app's language (GitHub unreachable when unknown).
+    public static func checkFailed(_ code: String?, locale: Locale = AppLanguage.locale) -> String {
+        if let code, StatusWords.checkFailed[code] != nil {
+            return words(StatusWords.checkFailed, "updates.checkFailed.", code, locale)
+        }
+        return words(StatusWords.checkFailed, "updates.checkFailed.", "unreachable", locale)
     }
 
     /// An error code's words: its own, a check of the release's verification, a step's
@@ -562,7 +593,7 @@ public enum UpdateWords {
         let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: now), to: calendar.startOfDay(for: at)).day ?? 0
         if days == 0 { return kit("today", locale) }
         if days == 1 { return kit("tomorrow", locale) }
-        var style = Date.FormatStyle.dateTime.weekday(.wide).month(.abbreviated).day().locale(locale)
+        var style = Date.FormatStyle.dateTime.weekday(.wide).month(.abbreviated).day().locale(AppLanguage.westernDigits(locale))
         style.calendar = calendar
         style.timeZone = calendar.timeZone
         return at.formatted(style)

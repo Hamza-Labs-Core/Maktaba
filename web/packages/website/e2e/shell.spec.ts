@@ -61,9 +61,10 @@ test("the phone menu: the current page marked, Escape gives focus back", async (
   await settle(page);
   const button = page.locator(".menu-button");
   await button.click();
+  // the messages are part of Help: Help is their nav item
   await expect(page.locator('#site-nav a[aria-current="page"]')).toHaveAttribute(
     "href",
-    "/ar/problems/"
+    "/ar/help/"
   );
   await page.locator("#site-nav a").first().focus();
   await page.keyboard.press("Escape");

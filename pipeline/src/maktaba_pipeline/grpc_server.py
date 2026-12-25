@@ -11,6 +11,11 @@ The API talks to the pipeline over a small gRPC surface:
   query and return the top-k transcript segments from the vector index
   the engine ``index`` stage writes (segment_id, video_id, start_sec,
   end_sec, score), filtered by library when ``library_ids`` is given.
+- ``Translate({q, source, target, model}) -> {text, model}`` — translate a search query
+  between Arabic and English with a local model (story 5.8, search/translate.py), for
+  cross-language keyword search; the API names the model it expects and caches the
+  answer. Answers ``translation model loading`` while the model loads (the API searches
+  without it). Never logs the query.
 - ``ListBackends(Empty) -> BackendList`` — enumerate registered STT
   backends with availability + cost metadata (Story 7.15 AC-4).
 - ``ExtractEmbeddedSubtitle(ExtractRequest) -> ExtractResponse`` —
@@ -53,7 +58,9 @@ __all__ = [
     "PIPELINE_SERVICE_NAME",
     "PipelineService",
     "SemanticSearchFn",
+    "TranslateFn",
     "default_search_backends",
+    "default_translate_backend",
     "serve_grpc",
 ]
 
@@ -65,6 +72,9 @@ PIPELINE_SERVICE_NAME = "maktaba.pipeline.v1.Pipeline"
 #: ``(query, k, library_ids) -> hits`` (each hit a flat JSON dict)
 #: ``(query, k, library_ids, languages) -> hits`` (each hit a flat JSON dict)
 SemanticSearchFn = Callable[[str, int, list[str], list[str]], Awaitable[list[dict[str, Any]]]]
+
+#: ``(query, source, target) -> (model id, translation)`` (story 5.8)
+TranslateFn = Callable[[str, str, str], Awaitable[tuple[str, str]]]
 
 #: most hits one SemanticSearch call returns
 MAX_SEMANTIC_K = 200
@@ -171,8 +181,10 @@ class PipelineService:
         plan_preview: Any | None = None,
         semantic: SemanticSearchFn | None = None,
         embed_texts: EmbedTextsFn | None = None,
+        translate: TranslateFn | None = None,
     ) -> None:
         self._embedder = embedder
+        self._translate = translate
         self._embed_texts = embed_texts
         self._semantic = semantic
         self._stt_registry = stt_registry if stt_registry is not None else BackendRegistry()
@@ -230,6 +242,35 @@ class PipelineService:
             raise ValueError("semantic_search: languages must be a list of strings")
         hits = await self._semantic(q.strip(), min(k, MAX_SEMANTIC_K), list(libs), list(langs))
         return {"hits": hits}
+
+    async def translate(self, payload: dict[str, Any]) -> dict[str, Any]:
+        """Story 5.8: a search query in the other library language, by the model the API
+        names (its cache key), so a cached translation is always that model's."""
+        from .search.translate import (  # noqa: PLC0415 — stdlib only
+            MODELS,
+            TranslatorLoading,
+            TranslatorUnavailable,
+        )
+
+        q = payload.get("q")
+        if not isinstance(q, str) or not q.strip():
+            raise ValueError("translate: q is required")
+        source, target, model = payload.get("source"), payload.get("target"), payload.get("model")
+        if not isinstance(source, str) or not isinstance(target, str):
+            raise ValueError("translate: source and target are ar and en, either way")
+        spec = MODELS.get((source, target))
+        if spec is None:
+            raise ValueError("translate: source and target are ar and en, either way")
+        if model != spec.id:
+            raise ValueError(f"translate: model {model!r} is not served (this side has {spec.id})")
+        if self._translate is None:
+            raise RuntimeError("translation backend not configured (search extra not installed)")
+        try:
+            served, text = await self._translate(q.strip(), source, target)
+        except (TranslatorLoading, TranslatorUnavailable) as exc:
+            # in-band and unlogged: the load logged once; every search meanwhile asks
+            return {"error": str(exc)}
+        return {"text": text, "model": served}
 
     async def list_backends(self, _payload: dict[str, Any]) -> dict[str, Any]:
         rows: list[dict[str, Any]] = []
@@ -414,6 +455,9 @@ def _build_generic_handler(service: PipelineService) -> Any:
     async def _semantic_search(request: bytes, ctx: Any) -> bytes:
         return await _dispatch(request, service.semantic_search, ctx)
 
+    async def _translate(request: bytes, ctx: Any) -> bytes:
+        return await _dispatch(request, service.translate, ctx)
+
     async def _list_backends(request: bytes, ctx: Any) -> bytes:
         return await _dispatch(request, service.list_backends, ctx)
 
@@ -461,6 +505,7 @@ def _build_generic_handler(service: PipelineService) -> Any:
         "Embed": _h(_embed),
         "EmbedTexts": _h(_embed_texts),
         "SemanticSearch": _h(_semantic_search),
+        "Translate": _h(_translate),
         "ListBackends": _h(_list_backends),
         "ExtractEmbeddedSubtitle": _h(_extract),
         "Transcribe": _h(_transcribe),
@@ -589,6 +634,26 @@ def default_search_backends(
     return embed, semantic, embedder
 
 
+def default_translate_backend(translators: Any | None = None) -> TranslateFn | None:
+    """``Translate``'s backend (story 5.8), or None when CTranslate2 and SentencePiece are
+    not installed. The models load on their first query, in a thread
+    (search/translate.py); until then a call answers "loading" at once."""
+    from .search.translate import QueryTranslators, translate_available  # noqa: PLC0415
+
+    if translators is None:
+        if not translate_available():
+            return None
+        translators = QueryTranslators()
+    tr = translators
+
+    async def translate(q: str, source: str, target: str) -> tuple[str, str]:
+        spec = tr.spec(source, target)
+        text = await asyncio.to_thread(tr.translate, q, source, target)
+        return (spec.id if spec is not None else ""), text
+
+    return translate
+
+
 async def serve_grpc(
     *,
     addr: str,
@@ -620,17 +685,24 @@ async def serve_grpc(
             plan_preview = PlanPreview(database)
         embed: Callable[[str], Awaitable[list[float]]] | None = None
         search: SemanticSearchFn | None = None
+        translate: TranslateFn | None = None
         if not semantic:
             _log.info("pipeline_grpc_semantic_disabled", reason="served by the index worker")
         else:
             embed, search, warm = default_search_backends(database)
             if embed is None:
                 _log.info("pipeline_grpc_semantic_disabled", reason="search extra not installed")
+            # story 5.8: the search's query translation, beside SemanticSearch (the API asks
+            # the process that answers it)
+            translate = default_translate_backend()
+            if translate is None:
+                _log.info("pipeline_grpc_translate_disabled", reason="ctranslate2 not installed")
         service = PipelineService(
             embedder=embed,
             semantic=search,
             plan_preview=plan_preview,
             embed_texts=passages_fn(warm) if warm is not None else None,
+            translate=translate,
         )
 
     server = grpc.aio.server()

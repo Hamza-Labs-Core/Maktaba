@@ -61,6 +61,17 @@ class _Row(dict[str, Any]):
 _LIVE = {"claimed", "running", "resuming"}
 
 
+def _user_paused(row: Any) -> bool:
+    """``jobs_state.USER_PAUSED``."""
+    return bool(row.pause_requested) and (row.paused_reason or "").startswith("user")
+
+
+def _paused_for(row: Any, reason: str) -> None:
+    row.pause_requested = _user_paused(row)
+    if not row.pause_requested:
+        row.paused_reason = reason
+
+
 def _holds(row: FakeJobRow, owner: Any) -> bool:
     """The claim guard (``db/claim_owner.py``): no worker named, or the one holding it."""
     return owner is None or row.claimed_by == owner
@@ -193,11 +204,15 @@ class FakeDB:
             return self._exec_reap_select_sqlite(args, many)
 
         # Story 6.6 reaper SQLite UPDATE (paused_reason = 'crash')
-        if s.startswith("UPDATE processing_jobs") and "paused_reason = 'crash'" in s:
+        if s.startswith("UPDATE processing_jobs") and "ELSE 'crash' END" in s:
             return self._exec_reap_update_sqlite(args)
 
-        # Story 6.8 — shutdown force pause (paused_reason = 'shutdown')
-        if s.startswith("UPDATE processing_jobs") and "paused_reason = 'shutdown'" in s:
+        # Story 6.8 — shutdown force pause (state = 'paused', reason 'shutdown')
+        if (
+            s.startswith("UPDATE processing_jobs")
+            and "= 'paused'" in s
+            and "ELSE 'shutdown' END" in s
+        ):
             return self._exec_shutdown_force_pause(args, many)
 
         # Story 6.8 — shutdown pause_requested UPDATE (WHERE claimed_by)
@@ -323,8 +338,7 @@ class FakeDB:
         row.state = "paused"
         row.paused_at = self._now()
         row.paused_at_sec = float(at_sec)
-        row.paused_reason = str(reason)
-        row.pause_requested = False
+        _paused_for(row, str(reason))
         row.claimed_by = None
         return _Row({"id": row.id, "state": row.state, "paused_at_sec": row.paused_at_sec})
 
@@ -432,9 +446,8 @@ class FakeDB:
         row.state = "paused"
         row.paused_at = self._now()
         row.paused_at_sec = row.last_segment_end_sec
-        row.paused_reason = "crash"
+        _paused_for(row, "crash")
         row.claimed_by = None
-        row.pause_requested = False
         return _Row({"paused_at": row.paused_at, "paused_at_sec": row.paused_at_sec})
 
     def _do_reap(self, stale_sec: float) -> list[_Row]:
@@ -451,9 +464,8 @@ class FakeDB:
                 row.state = "paused"
                 row.paused_at = self._now()
                 row.paused_at_sec = row.last_segment_end_sec
-                row.paused_reason = "crash"
+                _paused_for(row, "crash")
                 row.claimed_by = None
-                row.pause_requested = False
                 out.append(
                     _Row(
                         {
@@ -478,6 +490,8 @@ class FakeDB:
         ids: list[_Row] = []
         for row in self.rows.values():
             if row.claimed_by == worker_id and row.state in _LIVE:
+                if not _user_paused(row):
+                    row.paused_reason = "shutdown"
                 row.pause_requested = True
                 ids.append(_Row({"id": row.id}))
         if many:
@@ -501,8 +515,7 @@ class FakeDB:
                 row.state = "paused"
                 row.paused_at = self._now()
                 row.paused_at_sec = row.last_segment_end_sec
-                row.paused_reason = "shutdown"
-                row.pause_requested = False
+                _paused_for(row, "shutdown")
                 row.claimed_by = None
                 ids.append(_Row({"id": row.id}))
         if many:

@@ -51,6 +51,8 @@
     <string name="search_kind_title">مقطع</string>
     <string name="search_kind_speaker">متحدث</string>
     <string name="search_did_you_mean">هل تقصد %1$s؟</string>
+    <string name="search_also_searched">بحثنا أيضًا عن: %1$s</string>
+    <string name="search_also_searched_join">"، "</string>
     <string name="search_sort">الترتيب حسب</string>
     <string name="search_sort_relevance">الأقرب صلة</string>
     <string name="search_sort_newest">الأحدث</string>
@@ -170,13 +172,10 @@
     <string name="collections_kind">النوع</string>
     <string name="collections_kind_all">الكل</string>
     <string name="collections_kind_youtube">من يوتيوب</string>
-    <string name="collections_kind_plex">من Plex</string>
     <string name="collections_kind_curated">مختارة</string>
     <string name="collections_kind_topics">المواضيع</string>
     <string name="collections_kind_clips">المقاطع القصيرة</string>
     <string name="collections_badge_youtube_playlist">قائمة تشغيل يوتيوب</string>
-    <string name="collections_badge_youtube_channel">قناة يوتيوب</string>
-    <string name="collections_badge_plex">مجموعة Plex</string>
     <string name="collections_badge_smart">ذكية</string>
     <string name="collections_empty">لا مجموعات في هذه المكتبة بعد.</string>
     <string name="playlists_title">قوائم التشغيل</string>
