@@ -46,7 +46,11 @@ export class FakePlayer implements CafPlayerManager {
   }
   async load(req: CafLoadRequest): Promise<void> {
     this.loads.push(req);
-    if (this.interceptor) this.answers.push(await this.interceptor(req));
+    if (!this.interceptor) return;
+    const answer = await this.interceptor(req);
+    this.answers.push(answer);
+    // as CAF: a load whose interceptor answers an error is rejected
+    if (answer && typeof answer === "object" && "type" in answer) throw answer;
   }
 }
 
@@ -146,6 +150,16 @@ export function fakeFramework(ctx: FakeContext): CafFramework {
         ERROR: "ERROR",
         REQUEST_STOP: "REQUEST_STOP",
       },
+      EndedReason: Object.fromEntries(
+        [
+          "END_OF_STREAM",
+          "ERROR",
+          "STOPPED",
+          "INTERRUPTED",
+          "SENDER_STOPPED",
+          "LOAD_INTERRUPTED",
+        ].map((r) => [r, r])
+      ),
     },
     system: {
       DeviceCapabilities: {

@@ -18,6 +18,11 @@ on:
 permissions:
   contents: read
 
+env:
+  # a checkout whose download goes silent for a minute is dropped, and the action tries again
+  GIT_HTTP_LOW_SPEED_LIMIT: "1"
+  GIT_HTTP_LOW_SPEED_TIME: "60"
+
 jobs:
   # The tier's Go modules, in two shards of about the same test time on two runners: api
   # (422-451 s of package time on 2026-11-14) and the rest (cmd/maktaba-server 365-395 s,

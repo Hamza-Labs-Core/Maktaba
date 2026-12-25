@@ -21,6 +21,11 @@ concurrency:
   group: store-check-${{ inputs.submission }}
   cancel-in-progress: false
 
+env:
+  # a checkout whose download goes silent for a minute is dropped, and the action tries again
+  GIT_HTTP_LOW_SPEED_LIMIT: "1"
+  GIT_HTTP_LOW_SPEED_TIME: "60"
+
 # The store gives a submission 45 minutes (web/checks.ts, CHECKS_TIMEOUT_MIN) before it tells
 # the developer the checks did not finish: the two jobs' limits together stay under it.
 jobs:

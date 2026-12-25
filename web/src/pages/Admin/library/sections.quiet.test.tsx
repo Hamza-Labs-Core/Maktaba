@@ -45,7 +45,7 @@ describe("library page: quiet hours and disk sleep", () => {
     expect(screen.queryByTestId("sweep-awake")).toBeNull();
   });
 
-  it("sets how often the library looks for new files, and keeps its other settings", async () => {
+  it("sets how often the library looks for new files: that setting alone, shown at once", async () => {
     const update = vi.spyOn(libraryAdminApi, "update").mockResolvedValue(undefined as never);
     const saved = vi.fn();
     const noop = () => undefined;
@@ -66,9 +66,13 @@ describe("library page: quiet hours and disk sleep", () => {
     expect(select).toHaveDisplayValue("Every 30 minutes");
     await userEvent.selectOptions(select, "Every hour");
     expect(update).toHaveBeenCalledWith("l1", {
-      settings: { language: "ar", sweep_interval_sec: 3600 },
+      settings: { sweep_interval_sec: 3600 },
     });
     expect(saved).toHaveBeenCalledOnce();
+    expect(select).toHaveDisplayValue("Every hour");
+    update.mockRejectedValueOnce(new Error("no"));
+    await userEvent.selectOptions(select, "Once a day");
+    expect(select).toHaveDisplayValue("Every 30 minutes");
   });
 
   it("offers Run now", async () => {

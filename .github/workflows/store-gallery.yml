@@ -34,6 +34,11 @@ concurrency:
   group: store-gallery-${{ github.ref_name }}
   cancel-in-progress: true
 
+env:
+  # a checkout whose download goes silent for a minute is dropped, and the action tries again
+  GIT_HTTP_LOW_SPEED_LIMIT: "1"
+  GIT_HTTP_LOW_SPEED_TIME: "60"
+
 jobs:
   compose:
     name: compose the store galleries

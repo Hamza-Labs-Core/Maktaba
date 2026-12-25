@@ -34,7 +34,7 @@ export function ShellDialog() {
     let live = true;
     // an answer that came late is not a newer error's
     const take = (c: DialogContent) =>
-      setContent((now) => (now && now.revision > c.revision ? now : c));
+      setContent((now) => (now && now.revision >= c.revision ? now : c));
     void loadDialogContent().then((c) => live && c && take(c));
     const stop = onDialogContent(take);
     return () => {

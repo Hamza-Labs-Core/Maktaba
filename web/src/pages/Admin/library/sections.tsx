@@ -597,18 +597,23 @@ export function SettingsSection({
   const keys = Object.keys(lib.settings ?? {});
   const toast = useToast();
   const [busy, setBusy] = useState(false);
-  const sweep = Number(lib.settings?.sweep_interval_sec ?? 0);
+  const kept = Number(lib.settings?.sweep_interval_sec ?? 0);
+  // the choice shows at once, not when the page has the library again
+  const [picked, setPicked] = useState<number | null>(null);
+  useEffect(() => setPicked(null), [kept]);
+  const sweep = picked ?? kept;
   const listed = SCAN_EVERY.some((s) => s === sweep);
   const setSweep = async (seconds: number) => {
     setBusy(true);
+    setPicked(seconds);
     try {
-      await libraryAdminApi.update(lib.id, {
-        settings: { ...lib.settings, sweep_interval_sec: seconds },
-      });
+      // the home merges it into the other settings, which this page may hold an old copy of
+      await libraryAdminApi.update(lib.id, { settings: { sweep_interval_sec: seconds } });
       toast.show({ tone: "success", message: t("libpage.settings.scanSaved") });
       forgetAnswers("admin:libraries");
       onSaved();
     } catch (e) {
+      setPicked(null);
       toast.show({ tone: "error", message: problemMessage(e, t("common.error")) });
     } finally {
       setBusy(false);

@@ -83,7 +83,20 @@ def test_review_fixs_steps_are_read() -> None:
     assert {"fix", "list", "undo"} <= app_words.steps()
 
 
-@pytest.mark.parametrize("src", ["await ctx.progress(name_of(job), 1, 2)", 'step = "warp"\nstep = step\nawait ctx.progress(step, 1, 2)'])
+@pytest.mark.parametrize(
+    "src",
+    [
+        "await ctx.progress(name_of(job), 1, 2)",
+        'step = "warp"\nstep = step\nawait ctx.progress(step, 1, 2)',
+        # a parameter is its callers' to say, whatever the name is elsewhere in the file
+        'async def tell(ctx, step):\n    await ctx.progress(step, 1, 2)\n\n\nstep = "plan"',
+        # another function's own name
+        'def other():\n    step = "plan"\n\n\nasync def tell(ctx):\n    await ctx.progress(step, 1, 2)',
+        'from .other import STEPS\nawait ctx.progress("plan", 1, 2, steps=STEPS)',
+        "from .other import STEPS\nawait ctx.progress(STEPS[0], 1, 2)",
+        'STEPS = [s.name for s in PARTS]\nawait ctx.progress("plan", 1, 2, steps=STEPS)',
+    ],
+)
 def test_a_step_it_cannot_read_fails(repo: Path, src: str) -> None:
     (repo / "pipeline/src/maktaba_pipeline/new_stage.py").write_text(src + "\n")
     with pytest.raises(SystemExit, match="new_stage.py:[0-9]+ reports a step this cannot read"):

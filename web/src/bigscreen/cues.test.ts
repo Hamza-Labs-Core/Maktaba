@@ -85,6 +85,24 @@ describe("raiseCues", () => {
     expect(after.line).toBe("auto");
   });
 
+  it("counts the lines in the window when it is narrower than the film, as it is resized", () => {
+    const long = cue("a".repeat(60)); // 30 ems: one line across a film, two in a square window
+    const { el } = video([long]);
+    let width = 1600;
+    Object.defineProperty(el, "clientWidth", { get: () => width });
+    Object.defineProperty(el, "clientHeight", { get: () => 900 });
+    const stop = raiseCues(el, 1);
+    expect(long.line).toBe(-2);
+    width = 900;
+    el.dispatchEvent(new Event("timeupdate"));
+    expect(long.line).toBe(-3);
+    width = 3000; // wider than the film: the film's own shape
+    el.dispatchEvent(new Event("timeupdate"));
+    expect(long.line).toBe(-2);
+    stop();
+    expect(long.line).toBe("auto");
+  });
+
   it("waits for a track to be turned on", () => {
     const a = cue("a");
     const { el, track, list } = video([a], "disabled");

@@ -87,8 +87,12 @@ export function onDialogContent(cb: (c: DialogContent) => void): () => void {
       })
     )
     .then((f) => {
-      if (live) stop = f;
-      else f();
+      if (!live) return f();
+      stop = f;
+      // an error that came before the page listened told nobody: ask once more
+      return loadDialogContent().then((c) => {
+        if (live && c) cb(c);
+      });
     })
     .catch(() => {});
   return () => {
