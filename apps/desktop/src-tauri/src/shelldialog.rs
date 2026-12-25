@@ -202,6 +202,8 @@ pub fn show(
 /// Makes the dialog's window `n`, hidden; gives the error to the system's box if it cannot be made
 /// or its page never asks for its words.
 fn build(app: &AppHandle, n: u64, title: &str, fallback: fn(&AppHandle, String)) {
+    // on its own thread (show): after an update, not before the older release's pages are cleared
+    crate::webcache::wait_cleared(app);
     let built = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App("index.html".into()))
         .initialization_script("window.__MAKTABA_PANEL__ = 'dialog';")
         .title(title)

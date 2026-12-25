@@ -24,7 +24,7 @@
 // store's service worker registrations, fetch (Cache Storage), disk and memory
 // caches. WebKitGTK (Linux): the website data manager's same four kinds.
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::time::Duration;
 
 use tauri::{AppHandle, Manager, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
@@ -116,17 +116,17 @@ impl Start {
 /// The window's loads while its caches are cleared: held, and the last one
 /// asked for loads once the clear is over. The load held while a clear runs;
 /// None once it is over (every load then goes at once).
-pub struct Gate(Mutex<Option<Url>>);
+pub struct Gate(Mutex<Option<Url>>, Condvar);
 
 impl Gate {
     /// Nothing to clear: every load goes at once.
     pub fn open() -> Self {
-        Self(Mutex::new(None))
+        Self(Mutex::new(None), Condvar::new())
     }
 
     /// A clear runs: `first` loads when it is over, unless another load is asked first.
     pub fn held(first: Url) -> Self {
-        Self(Mutex::new(Some(first)))
+        Self(Mutex::new(Some(first)), Condvar::new())
     }
 
     /// A load of `url`: Some(url) to load now; None while the clear runs (it
@@ -144,7 +144,23 @@ impl Gate {
 
     /// The clear is over (or was waited for long enough): the load to make now, once.
     pub fn finish(&self) -> Option<Url> {
-        self.0.locked().take()
+        let next = self.0.locked().take();
+        self.1.notify_all();
+        next
+    }
+
+    /// A clear runs now.
+    pub fn is_held(&self) -> bool {
+        self.0.locked().is_some()
+    }
+
+    /// Waits until the clear is over, `most` at the longest.
+    pub fn wait(&self, most: Duration) {
+        let held = self.0.locked();
+        let _ = self
+            .1
+            .wait_timeout_while(held, most, |h| h.is_some())
+            .unwrap_or_else(PoisonError::into_inner);
     }
 }
 
@@ -153,6 +169,21 @@ pub fn admit(app: &AppHandle, url: Url) -> Option<Url> {
     match app.try_state::<Gate>() {
         Some(gate) => gate.admit(url),
         None => Some(url),
+    }
+}
+
+/// Whether the caches are being cleared: another window of the app's own pages made now would
+/// load from them, and could get an older release's page.
+pub fn clearing(app: &AppHandle) -> bool {
+    app.try_state::<Gate>().is_some_and(|g| g.is_held())
+}
+
+/// Waits for that clear before a window of the app's own pages is made. Never on the main
+/// thread, which the clear needs. At once when no clear runs; at most the time the main
+/// window's own page waits for one.
+pub fn wait_cleared(app: &AppHandle) {
+    if let Some(gate) = app.try_state::<Gate>() {
+        gate.wait(CLEAR_WAIT);
     }
 }
 
@@ -568,7 +599,31 @@ mod tests {
         assert_eq!(g.finish(), Some(page));
         // nothing to clear: every load goes at once
         let g = Gate::open();
+        assert!(!g.is_held());
         assert_eq!(g.admit(url("/")), Some(url("/")));
         assert_eq!(g.finish(), None);
+    }
+
+    #[test]
+    fn another_window_of_the_app_s_pages_waits_for_the_clear() {
+        let page: Url = "http://tauri.localhost/".parse().unwrap();
+        let long = Duration::from_secs(60);
+        let g = Arc::new(Gate::held(page.clone()));
+        assert!(g.is_held());
+        let made = Arc::new(AtomicUsize::new(0));
+        let (gate, m) = (g.clone(), made.clone());
+        let window = std::thread::spawn(move || {
+            gate.wait(long);
+            m.fetch_add(1, Ordering::SeqCst);
+        });
+        std::thread::sleep(Duration::from_millis(100));
+        assert_eq!(made.load(Ordering::SeqCst), 0, "made while the clear runs");
+        assert_eq!(g.finish(), Some(page.clone()));
+        window.join().unwrap();
+        assert_eq!(made.load(Ordering::SeqCst), 1);
+        // over, or none due: no wait; one that never ends is waited for only so long
+        g.wait(long);
+        Gate::open().wait(long);
+        Gate::held(page).wait(Duration::from_millis(10));
     }
 }

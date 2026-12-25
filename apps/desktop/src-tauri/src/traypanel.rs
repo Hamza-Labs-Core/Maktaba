@@ -24,7 +24,7 @@ use tauri::{
     WindowEvent,
 };
 
-use crate::{applog, shell, tray::Entry};
+use crate::{applog, shell, tray::Entry, webcache};
 
 pub const LABEL: &str = "tray-panel";
 /// The event the panel gets when the tray's entries change: no words in it (an event of any
@@ -129,9 +129,22 @@ pub fn emit_state(app: &AppHandle) {
 }
 
 /// The panel's window, made hidden when the tray is (at start, not in an event handler: a
-/// window built in one can deadlock on Windows), so a click only shows it.
+/// window built in one can deadlock on Windows), so a click only shows it. While a release's
+/// first start clears the pages an older one left (webcache.rs), it is made once that is over,
+/// or it could be the older release's page; a click until then opens the window.
 pub fn prepare(app: &AppHandle) {
     app.manage(Panel::default());
+    if !webcache::clearing(app) {
+        return make(app);
+    }
+    let app = app.clone();
+    std::thread::spawn(move || {
+        webcache::wait_cleared(&app);
+        make(&app);
+    });
+}
+
+fn make(app: &AppHandle) {
     if let Err(e) = build(app) {
         // no panel: a left click opens the window, as it did before
         applog::warn("the tray's panel could not be made", e);

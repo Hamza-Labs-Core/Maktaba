@@ -133,7 +133,7 @@ fn the_tray_panel_may_call_its_own_commands_and_nothing_else() {
     for name in capabilities() {
         let windows = capability(&name)["windows"].clone();
         for w in windows.as_array().expect("windows") {
-            let w = w.as_str().unwrap_or_default();
+            let w = w.as_str().expect("a window named by its label");
             assert!(!w.contains('*'), "{name} names windows by a pattern: {w:?}");
             for (own, file) in [
                 ("tray-panel", "tray-panel.json"),
@@ -157,12 +157,14 @@ fn code(name: &str) -> String {
         .join("\n")
 }
 
-/// The modules that make a window of their own (the main one is tauri.conf.json's).
+/// The modules that make a window of their own (the main one is tauri.conf.json's, made in
+/// webcache.rs).
 fn window_makers() -> Vec<String> {
     let mut out: Vec<String> = std::fs::read_dir(root().join("src"))
         .expect("src/")
         .filter_map(|e| e.ok()?.file_name().into_string().ok())
-        .filter(|n| n.ends_with(".rs") && code(n).contains("WebviewWindowBuilder::new("))
+        .filter(|n| n.ends_with(".rs") && n != "webcache.rs")
+        .filter(|n| code(n).contains("WebviewWindowBuilder::"))
         .collect();
     out.sort();
     out
@@ -214,6 +216,18 @@ fn the_shell_s_own_windows_have_no_menu_bar_and_the_panel_is_never_closed() {
         .find("WindowEvent::CloseRequested")
         .expect("the panel's close")..];
     assert!(close[..close.find('}').unwrap_or(0) + 120].contains("prevent_close()"));
+}
+
+/// A release's first start clears the pages an older one left (webcache.rs). Every other window
+/// of the app's own pages is made after that, or it could show the older release's page.
+#[test]
+fn the_shell_s_own_windows_wait_for_the_cleared_caches() {
+    for file in window_makers() {
+        assert!(
+            code(&file).contains("webcache::wait_cleared("),
+            "{file} makes its window while the caches may hold an older release's pages"
+        );
+    }
 }
 
 /// An event sent to one window still reaches any page that listens for every window's: the
