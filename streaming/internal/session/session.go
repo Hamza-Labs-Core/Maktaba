@@ -23,10 +23,9 @@ import (
 type Mode string
 
 const (
-	ModeDirect         Mode = "direct"
-	ModeRemux          Mode = "remux"
-	ModeTranscode      Mode = "transcode"
-	ModeDirectDegraded Mode = "direct-degraded"
+	ModeDirect    Mode = "direct"
+	ModeRemux     Mode = "remux"
+	ModeTranscode Mode = "transcode"
 	// ModeChannel is a long-lived virtual session whose input is a
 	// channel schedule rather than one video (Epic 27 / Story 27.3,
 	// slot 0083 widens the streaming_sessions.mode CHECK to admit it).

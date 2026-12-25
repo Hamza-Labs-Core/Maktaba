@@ -27,7 +27,7 @@ fn public_json(s: &Signer) -> String {
 /// `mkp keys new`: a new key; prints its id (never the private key).
 pub fn new_key() -> Result<(), String> {
     let mut seed = [0u8; 32];
-    getrandom::getrandom(&mut seed).map_err(|e| format!("no randomness: {e}"))?;
+    getrandom::fill(&mut seed).map_err(|e| format!("no randomness: {e}"))?;
     let s = Signer::from_seed(&seed);
     let d = dir();
     std::fs::create_dir_all(&d).map_err(|e| format!("{}: {e}", d.display()))?;

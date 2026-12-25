@@ -71,7 +71,7 @@ Maktaba is safe to expose on a home LAN by default and safe to expose to the int
 
 ### Secrets management
 
-- **Canonical secrets** (per architecture §11.5): `MAKTABA_ADMIN_TOKEN`, `MAKTABA_DATABASE_URL`, `MAKTABA_JWT_PRIVATE_KEY_PEM`, `MAKTABA_JWT_PUBLIC_KEY_PEM`, `MAKTABA_KEY_ENCRYPTION_KEY`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`.
+- **Canonical secrets** (per architecture §11.5): `MAKTABA_ADMIN_TOKEN`, `MAKTABA_DATABASE_URL`, `MAKTABA_JWT_PRIVATE_KEY_PEM`, `MAKTABA_JWT_PUBLIC_KEY_PEM`, `MAKTABA_KEY_ENCRYPTION_KEY`.
 - **Source precedence:** `<KEY>_FILE` env (Docker secrets) > `<KEY>` env > config file value.
 - **Streaming binary allowlist:** loads only `MAKTABA_JWT_PUBLIC_KEY_PEM` (and read-only DB if present); `strings` binary contains no reference to private key or STT backend keys; CI lint enforces.
 - **Settings API:** `GET /api/settings` returns metadata only (`{name, configured, source}`), never values; write-only via `PUT /api/settings/<key>`.

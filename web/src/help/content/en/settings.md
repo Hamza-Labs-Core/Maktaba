@@ -46,7 +46,6 @@ Admins can:
 - **Test** a model to check it works. You see **Test passed** with the time it took, or **Test failed**.
 - **Delete** a downloaded model to free disk space.
 - Pick the **Active STT backend**: the speech-to-text model used for transcription. Only downloaded models are offered.
-- Enter an **OpenAI API key** and press **Save**, for the models that run at OpenAI.
 
 Other users see the list without these buttons.
 
@@ -120,9 +119,9 @@ Maktaba's makers, through Maktaba Cloud, to see which versions, systems and feat
 
 ### Test failed {#model-test-failed}
 
-- **What it means:** The model did not give a correct answer when tried. For a model that runs at OpenAI, the API key may be missing or wrong.
+- **What it means:** The model did not give a correct answer when tried.
 - **Does Maktaba fix it itself?** No.
-- **What you can do:** For an OpenAI model, enter the **OpenAI API key** again and press **Save**. For a local model, **Delete** it and **Download** it again. Keep the old model active until the new one passes.
+- **What you can do:** **Delete** it and **Download** it again. Keep the old model active until the new one passes.
 
 ### Could not collect diagnostics {#diagnostics-error}
 
