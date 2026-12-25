@@ -6,7 +6,7 @@
 #
 #   - name: Save the pnpm store
 #     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.pnpm-cache.outputs.key != '' && steps.pnpm-cache.outputs.cache-hit != 'true'
-#     uses: actions/cache/save@v4
+#     uses: actions/cache/save@v6
 #     with:
 #       path: ${{ steps.pnpm-cache.outputs.path }}
 #       key: ${{ steps.pnpm-cache.outputs.key }}
@@ -60,7 +60,7 @@ runs:
         } >> "${GITHUB_OUTPUT}"
 
     - id: restore
-      uses: actions/cache/restore@v4
+      uses: actions/cache/restore@v6
       with:
         path: ${{ steps.key.outputs.path }}
         key: ${{ steps.key.outputs.key }}
