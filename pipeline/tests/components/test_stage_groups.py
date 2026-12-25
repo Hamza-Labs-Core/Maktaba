@@ -472,6 +472,7 @@ async def test_a_cancel_left_is_done_unless_the_job_was_resumed(
     db: Database, monkeypatch: pytest.MonkeyPatch, resumed: bool
 ) -> None:
     from maktaba_pipeline.db import jobs_reaper
+    from maktaba_pipeline.db.jobs_state import mark_cancelled as cancel
 
     lib = await make_library(db)
     job_id = await _running(db, "transcribe", await make_video(db, lib))
@@ -480,7 +481,6 @@ async def test_a_cancel_left_is_done_unless_the_job_was_resumed(
         " WHERE id = $1",
         job_id,
     )
-    cancel = jobs_reaper.mark_cancelled
 
     async def after_the_look(db_: Any, **kwargs: Any) -> Any:
         if resumed:  # by its operator, between the look and the cancel
