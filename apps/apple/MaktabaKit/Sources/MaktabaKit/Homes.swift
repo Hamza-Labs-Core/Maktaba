@@ -122,6 +122,8 @@ public final class AppSession {
     public private(set) var phase: Phase = .choosingHome
     /// Saved homes' addresses where another home answered (`answer(at:of:)`).
     @ObservationIgnored private var otherHomeAt: Set<URL> = []
+    /// The connection whose home said it is the one saved.
+    @ObservationIgnored private weak var sameHome: APIClient?
     /// Asking who answers at the home in use, whose CA is not pinned yet: until it is known, the
     /// CA it pins may be another home's.
     @ObservationIgnored private var firstAnswer: Task<Void, Never>?
@@ -523,6 +525,7 @@ public final class AppSession {
             // the home just answered: its level decides here, with no second request
             let allowed = admit(found, r)
             use(found, ask: false, checked: true, allowed: allowed)
+            sameHome = client
             signInMethods = r.signIn
             return nil
         case let .failure(f):
@@ -688,31 +691,42 @@ public final class AppSession {
     /// Which home answers at `url`, saved as the home `id`. Asking pins its CA there when the
     /// person confirmed it (now, or at another address): when it is another home's, what was
     /// pinned before is put back and the address is remembered (`stillTheHome`). A home whose CA
-    /// was pinned already and says another id is itself, set up again.
+    /// was pinned already and says another id is itself, set up again, unless the id is another
+    /// saved home's: that one's CA has no place here either.
     private func answer(at url: URL, of id: String?) async -> Result<ReachedHome, ReachFailure> {
         let before = probe.trust.pinned(url)
         let answer = await probe.check(url)
         guard case let .success(r) = answer else { return answer }
         if let id, let its = r.id, its.lowercased() != id.lowercased() {
-            guard otherHomeAt.contains(url) || probe.trust.pinned(url) != before else { return answer }
-            probe.trust.putBack(url, before)
+            let known = homes.filter { $0.url != url && $0.homeID?.lowercased() == its.lowercased() }
+            guard otherHomeAt.contains(url) || probe.trust.pinned(url) != before || !known.isEmpty else { return answer }
+            let theirs = known.flatMap { probe.trust.pinned($0.url) }
+            probe.trust.putBack(url, before.filter { !theirs.contains($0) })
             otherHomeAt.insert(url)
             return .failure(.otherHome)
         }
         otherHomeAt.remove(url)
+        if id != nil, r.id != nil, client?.home == url { sameHome = client }
         return answer
     }
 
     /// Asked before a password, a pairing or a saved sign-in goes to `client`'s address: where
-    /// another home answered, which one does now. The pin put back is not enough: the
-    /// connection that home answered on can still be open, and is not checked again.
+    /// another home answered, which one does now (the pin put back is not enough: the
+    /// connection that home answered on can still be open, and is not checked again); where a CA
+    /// is trusted, once whose it is.
     func stillTheHome(_ client: APIClient) async throws {
         await firstAnswer?.value
         guard self.client === client else { throw CancellationError() }
-        guard otherHomeAt.contains(client.home) else { return }
+        let suspect = otherHomeAt.contains(client.home)
+        guard suspect || current?.homeID != nil && sameHome !== client && !probe.trust.pinned(client.home).isEmpty else { return }
         let answer = await self.answer(at: client.home, of: current?.homeID)
         guard self.client === client else { throw CancellationError() }
-        if case let .failure(f) = answer { throw f }
+        guard case let .failure(f) = answer else { return }
+        switch f {
+        case .otherHome, .needsHTTPS, .untrusted: throw f
+        // off, or busy as it starts: the sign-in itself says so
+        case .unreachable, .notAHome: if suspect { throw f }
+        }
     }
 
     /// Whether `client`'s home is worth asking again after `error`: a home whose CA is not
@@ -951,6 +965,7 @@ public final class AppSession {
         for u in r.addresses + home.addresses where u != r.url && !others.contains(u) { others.append(u) }
         use(Home(url: r.url, name: r.name ?? home.name, homeID: r.id, addresses: others.isEmpty ? nil : others,
                  cloudServerID: home.serverID), ask: false, quietCloud: false)
+        sameHome = client
         signInMethods = r.signIn
         guard let client else { return }
         if !restoring { publish(.signingIn(home: current?.name ?? home.name)) }

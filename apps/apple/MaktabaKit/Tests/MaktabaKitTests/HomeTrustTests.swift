@@ -295,6 +295,32 @@ final class TLSStub: URLProtocol, @unchecked Sendable {
         #expect(!TLSStub.lock.withLock { TLSStub.asked }.contains("/api/auth/me"))
     }
 
+    /// Two homes the person has, the other one's CA trusted at this one's address already (an
+    /// earlier release left it there): its id says it is the other.
+    @MainActor @Test func aSavedHomeTrustedAtAnothersAddressIsStillAnotherHome() async throws {
+        let trust = HomeTrust()
+        let elsewhere = URL(string: "https://192.0.2.41:8088")!
+        trust.pin(elsewhere, ca)
+        trust.pin(home, ca)
+        let s = try signingIn(trust)
+        s.use(Home(url: elsewhere, name: "Summer house", homeID: "home-1"))
+        s.use(Home(url: home, name: "Maktaba Home", homeID: "home-2"))
+        for _ in 1...2 {
+            await #expect(throws: ReachFailure.otherHome) { try await s.signIn(username: "tester", password: "pw") }
+        }
+        #expect(!TLSStub.lock.withLock { TLSStub.asked }.contains("/api/auth/login"))
+        #expect(trust.pinned(home).isEmpty && trust.pinned(elsewhere) == [ca])
+    }
+
+    @Test func lookingForAHomeTrustsNoOtherAtItsAddress() async {
+        let trust = HomeTrust()
+        trust.pin(URL(string: "https://other.local:8088")!, ca)
+        #expect(await probe(trust).reach([home], expectedID: "home-2") == .failure(.otherHome))
+        #expect(trust.pinned(home).isEmpty)
+        #expect(await (try? probe(trust).reach([home], expectedID: "home-1").get())?.id == "home-1")
+        #expect(trust.pinned(home) == [ca])
+    }
+
     @MainActor @Test func aRestoreSaysWhyTheHomeIsNotTrusted() async throws {
         let trust = HomeTrust()
         trust.ask = { _, _ in false }
