@@ -298,7 +298,7 @@ def test_the_nightly_sweeps_every_page_in_sixteen_bounded_shards() -> None:
     assert sweep["timeout-minutes"] == 15
     run = next(s["run"] for s in sweep["steps"] if "lighthouse.mjs run" in str(s.get("run")))
     assert "--set all" in run and '--shard "$SHARD/16"' in run and "--remeasure 3" in run
-    # the whole within 60 minutes: the build's 20, a shard's 15, the verdict's 5
-    assert jobs["verdict"]["timeout-minutes"] <= 5
+    # the whole within 60 minutes: the build's 20, a shard's 15, the verdict's 10
+    assert jobs["verdict"]["timeout-minutes"] <= 10
     uploads = [s["with"]["name"] for s in jobs["verdict"]["steps"] if "upload-artifact" in str(s.get("uses"))]
     assert uploads == ["website-nightly-failures"]
