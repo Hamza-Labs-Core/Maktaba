@@ -143,8 +143,9 @@ async def _reap_postgres(db: DBConn, stale_claim_sec: float) -> list[ReapedRow]:
 
 
 async def _reap_sqlite(db: DBConn, stale_claim_sec: float) -> list[ReapedRow]:
-    # `datetime('now', '-90 seconds')` — SQLite expects a signed offset.
-    offset = f"-{stale_claim_sec} seconds"
+    # `datetime('now', '-90 seconds')` — SQLite expects a signed offset; the unit is the
+    # statement's (twice, the modifier is no modifier, and nothing is ever stale).
+    offset = f"-{stale_claim_sec}"
     fetch = getattr(db, "fetch", None)
     if fetch is not None:
         candidates = list(await fetch(_REAP_SELECT_SQLITE, offset))
