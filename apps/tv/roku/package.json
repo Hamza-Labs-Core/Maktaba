@@ -15,7 +15,7 @@
     "@rokucommunity/bslint": "0.8.47",
     "brighterscript": "0.73.8",
     "brs-node": "2.6.2",
-    "canvas": "4.0.0-rc3",
+    "canvas": "4.0.0-rc5",
     "jszip": "3.10.2",
     "roku-deploy": "3.18.4"
   },
