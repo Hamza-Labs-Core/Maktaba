@@ -113,6 +113,20 @@ describe("approving a TV", () => {
     expect(reqs[0].headers.Authorization).toBe("Bearer tok");
   });
 
+  it("draws the only linked home already chosen, never unchosen first", async () => {
+    routes();
+    const seen: boolean[] = [];
+    const watch = new MutationObserver(() => {
+      const radio = document.querySelector<HTMLInputElement>('input[name="tv-home"]');
+      if (radio) seen.push(radio.checked);
+    });
+    watch.observe(document.body, { childList: true, subtree: true });
+    renderAt(`/tv?c=${CODE}`);
+    await screen.findByRole("radio", { name: /Kitchen/ });
+    watch.disconnect();
+    expect(seen[0]).toBe(true);
+  });
+
   it("asks without a country when the TV sent none", async () => {
     routes({ [`GET ${LOOKUP}`]: [200, { ...TV, country: "", platform: "roku" }] });
     renderAt(`/tv?c=abcd-2345`);
