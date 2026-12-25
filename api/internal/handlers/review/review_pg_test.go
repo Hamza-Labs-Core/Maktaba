@@ -233,10 +233,15 @@ func TestNameFixSettingsAndImport(t *testing.T) {
 		}
 	}
 	// a backfill job an operator paused is cancelled with the rest, and its pause goes with it
-	if _, err := f.db.Exec(`INSERT INTO processing_jobs (stage, state, subject_kind, subject_id, video_id, library_id, payload,
-		pause_requested, paused_reason) VALUES ('word_check', 'paused', 'video', $1, $1, $2, '{"backfill":true}', true, 'user')`,
-		f.w.VideoID, f.w.LibraryID); err != nil {
+	// (the name above left the video's check waiting: made one of a backfill's)
+	res, err := f.db.Exec(`UPDATE processing_jobs SET state = 'paused', payload = '{"backfill":true}', pause_requested = true,
+		paused_reason = 'user', library_id = $2 WHERE stage = 'word_check' AND subject_kind = 'video' AND subject_id = $1 AND state = 'pending'`,
+		f.w.VideoID, f.w.LibraryID)
+	if err != nil {
 		t.Fatal(err)
+	}
+	if n, _ := res.RowsAffected(); n != 1 {
+		t.Fatalf("%d checks of the video waiting, want 1", n)
 	}
 	f.json(f.do("PUT", "/api/libraries/"+f.w.LibraryID+"/word-review", `{"sensitivity":"low","backfill":false}`, f.w.AdminID), 200, nil)
 	var cancelled int
