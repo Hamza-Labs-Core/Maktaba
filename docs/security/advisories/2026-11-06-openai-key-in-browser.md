@@ -11,7 +11,7 @@ tablet, TV and computer apps, which have no such field.
 ## What it is
 
 The page saved the key in the browser's own storage (`localStorage`), in plain text, on that
-browser only. Maktaba never used it: no OpenAI model runs in Maktaba.
+browser only. Maktaba never used it: it sends nothing to OpenAI.
 Anyone who can read that browser's storage, someone else using the same browser profile among
 them, could read the key. Nothing was sent to the server or to anyone else.
 
@@ -44,7 +44,7 @@ server. Opening the page removes a key an earlier build kept.
 ## ما هو
 
 كانت الصفحة تحفظ المفتاح في تخزين المتصفح نفسه (`localStorage`) نصًا صريحًا، في ذلك المتصفح
-وحده. ولم تستعمله مكتبة أبدًا: فلا يعمل فيها أي نموذج من OpenAI. وكان يستطيع قراءة
+وحده. ولم تستعمله مكتبة أبدًا: فهي لا ترسل شيئًا إلى OpenAI. وكان يستطيع قراءة
 المفتاح كل من يقرأ تخزين ذلك المتصفح، ومنهم من يستعمل ملف المتصفح نفسه. ولم يُرسل شيء إلى الخادم
 ولا إلى أحد غيره.
 
