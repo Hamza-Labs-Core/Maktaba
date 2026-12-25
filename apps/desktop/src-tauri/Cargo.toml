@@ -108,7 +108,7 @@ rustls = { version = "0.23", default-features = false, features = ["ring"] }
 # past 0.21.1; no PR CI builds the Linux desktop. Drop it once deep-link
 # builds against current rust-ini.
 [target.'cfg(target_os = "linux")'.dependencies]
-rust-ini = "=0.21.1"
+rust-ini = "=0.21.3"
 # The window's service workers and caches cleared after an app update
 # (webcache.rs): WebKitGTK's website data manager. The version (and the
 # WebKitGTK API level) wry already uses.
