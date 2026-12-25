@@ -2,9 +2,10 @@
 #
 # Every Dependabot pull request runs the full CI (Mac jobs included), so updates are grouped:
 # each ecosystem opens at most one pull request a week for minor and patch updates across all
-# its directories, one for major updates, and one for security fixes (security updates are
-# turned on in the repository settings and open as soon as an alert does, outside the weekly
-# schedule). A major update's group is reviewed like any other change; nothing auto-merges.
+# its directories, one for major updates (none for npm: its entry says why), and one for
+# security fixes (security updates are turned on in the repository settings and open as soon as
+# an alert does, outside the weekly schedule). A major update's group is reviewed like any other
+# change; nothing auto-merges.
 #
 # Not covered: Dockerfile base images (their tags come from build args such as GO_VERSION,
 # which Dependabot cannot follow) and the Apple app's Swift packages (pinned in the Xcode
@@ -51,7 +52,7 @@ updates:
       - /web/wiki-app
     # No new majors: each is a migration done by hand (React, Vite, Vitest, TypeScript, Tailwind,
     # ESLint, Capacitor). The packages named below are held at every version: each is tied to
-    # something Dependabot does not change with it. Security updates still come for all of them.
+    # something the same pull request does not change. Security updates still come for all of them.
     # What waits, and what each one needs, is in #2017.
     ignore:
       - dependency-name: '*'
@@ -64,9 +65,9 @@ updates:
       - dependency-name: '@playwright/test'
       - dependency-name: axe-core
       - dependency-name: '@axe-core/playwright'
-      # the crate of the same minor version (apps/desktop/src-tauri)
-      - dependency-name: '@tauri-apps/api'
-      - dependency-name: '@tauri-apps/cli'
+      # the crates they are the other half of (tauri, tauri-plugin-*): the cargo entry's pull
+      # request updates those, and these are moved in it by hand
+      - dependency-name: '@tauri-apps/*'
       # every file formatted again; the built CSS's reference
       - dependency-name: prettier
       - dependency-name: lightningcss
