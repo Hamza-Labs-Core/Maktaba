@@ -49,7 +49,7 @@ stt = [
     # that cuBLAS, from PyPI (stt/ct2.py loads it from site-packages/nvidia/cublas): no
     # CUDA toolkit to install; the NVIDIA driver is all the machine needs
     # below 12.9.3: that release has no Windows wheel
-    "nvidia-cublas-cu12>=12.8,<12.9.3 ; (sys_platform == 'win32' and platform_machine == 'AMD64') or (sys_platform == 'linux' and platform_machine == 'x86_64')",
+    "nvidia-cublas-cu12>=12.8,<12.9.4 ; (sys_platform == 'win32' and platform_machine == 'AMD64') or (sys_platform == 'linux' and platform_machine == 'x86_64')",
     "silero-vad>=6.2 ; platform_machine == 'arm64' and sys_platform == 'darwin'",
     # the second listen (stt/refine.py): Cohere Transcribe Arabic on MLX, and the
     # CAMeL Tools MSA dictionary that respells the words it hears
