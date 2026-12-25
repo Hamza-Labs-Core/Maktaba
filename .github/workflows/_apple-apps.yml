@@ -876,7 +876,7 @@ jobs:
       DERIVED: ${{ github.workspace }}/build/remote-ui-derived
       RESULTS: ${{ github.workspace }}/build/remote-results
     steps:
-      - uses: actions/checkout@v6.0.2
+      - uses: actions/checkout@v7.0.1
 
       # the newest released Xcode, 27 or later, or the job fails (tools/apple/xcode.py)
       - name: Select Xcode
