@@ -40,6 +40,11 @@ concurrency:
   group: coverage-map${{ github.event.workflow_run.conclusion == 'cancelled' && format('-cancelled-{0}', github.run_id) || '' }}
   cancel-in-progress: true
 
+env:
+  # a checkout whose download goes silent for a minute is dropped, and the action tries again
+  GIT_HTTP_LOW_SPEED_LIMIT: "1"
+  GIT_HTTP_LOW_SPEED_TIME: "60"
+
 jobs:
   go:
     # a CI run of a push to main in this repository, or a manual run on main

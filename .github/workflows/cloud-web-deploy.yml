@@ -55,6 +55,11 @@ concurrency:
   group: cloud-web-deploy
   cancel-in-progress: false
 
+env:
+  # a checkout whose download goes silent for a minute is dropped, and the action tries again
+  GIT_HTTP_LOW_SPEED_LIMIT: "1"
+  GIT_HTTP_LOW_SPEED_TIME: "60"
+
 jobs:
   deploy:
     name: deploy (${{ matrix.worker }})
