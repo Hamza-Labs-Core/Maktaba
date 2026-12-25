@@ -30,7 +30,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v6.0.2
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
       # Each URL works once. They come from the event's file, not from an expression, so that
@@ -63,7 +63,7 @@ jobs:
       - name: Run the checks, isolated
         run: |
           sudo store/check-runner/isolate.sh run.sh /opt/store-check/in/package.mkplugin /opt/store-check/in/source.archive /opt/store-check/out/report.json
-      - uses: actions/upload-artifact@v7.0.1
+      - uses: actions/upload-artifact@v7.0.2
         with:
           name: report
           path: /opt/store-check/out/report.json
@@ -80,7 +80,7 @@ jobs:
         id: artifact-report
         if: needs.run.result == 'success'
         continue-on-error: true
-        uses: actions/download-artifact@v8.0.1
+        uses: actions/download-artifact@v8.0.2
         with:
           name: report
       - name: Wait 15s to retry the download of report
@@ -91,7 +91,7 @@ jobs:
         id: artifact-report-2
         if: steps.artifact-report.outcome == 'failure'
         continue-on-error: true
-        uses: actions/download-artifact@v8.0.1
+        uses: actions/download-artifact@v8.0.2
         with:
           name: report
       - name: Wait 45s to retry the download of report
@@ -102,7 +102,7 @@ jobs:
         id: artifact-report-3
         if: steps.artifact-report-2.outcome == 'failure'
         continue-on-error: true
-        uses: actions/download-artifact@v8.0.1
+        uses: actions/download-artifact@v8.0.2
         with:
           name: report
       - name: Check report downloaded

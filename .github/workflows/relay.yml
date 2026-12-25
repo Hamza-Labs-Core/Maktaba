@@ -100,9 +100,9 @@ jobs:
     runs-on: ubuntu-22.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v6.0.2
+      - uses: actions/checkout@v7.0.1
 
-      - uses: actions/setup-go@v6.4.0
+      - uses: actions/setup-go@v7.1.0
         with:
           go-version-file: cloud/go.mod
           cache: false
@@ -126,7 +126,7 @@ jobs:
         id: golangci-key
         run: echo "key=$(tools/ci/golangci-lint.sh --key)" >>"$GITHUB_OUTPUT"
       - id: golangci-cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           # the archive alone (bin/ is unpacked from it each run)
           path: |
@@ -139,7 +139,7 @@ jobs:
         run: tools/ci/golangci-lint.sh build/ci-pinned/golangci-lint
       - name: Save golangci-lint
         if: steps.golangci-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           # the archive alone (bin/ is unpacked from it each run)
           path: |
@@ -148,7 +148,7 @@ jobs:
           key: ${{ steps.golangci-key.outputs.key }}
 
       - name: golangci-lint (cloud)
-        uses: golangci/golangci-lint-action@v9.2.1
+        uses: golangci/golangci-lint-action@v10.0.0
         with:
           # the binary golangci-lint.sh put on the PATH (its version is pinned there)
           install-mode: none
@@ -186,9 +186,9 @@ jobs:
       MAKTABA_CLOUD_DB_URL: postgres://maktaba:maktaba@localhost:5432/maktaba?sslmode=disable
 
     steps:
-      - uses: actions/checkout@v6.0.2
+      - uses: actions/checkout@v7.0.1
 
-      - uses: actions/setup-go@v6.4.0
+      - uses: actions/setup-go@v7.1.0
         with:
           go-version-file: cloud/go.mod
           cache: false
@@ -257,9 +257,9 @@ jobs:
           - { goos: linux, goarch: amd64 }
           - { goos: linux, goarch: arm64 }
     steps:
-      - uses: actions/checkout@v6.0.2
+      - uses: actions/checkout@v7.0.1
 
-      - uses: actions/setup-go@v6.4.0
+      - uses: actions/setup-go@v7.1.0
         with:
           go-version-file: cloud/go.mod
           cache: false
@@ -297,7 +297,7 @@ jobs:
             -o "../dist/maktaba-cloud-${GOOS}-${GOARCH}" ./cmd/maktaba-cloud
 
       - name: Upload binary
-        uses: actions/upload-artifact@v7.0.1
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: maktaba-cloud-${{ matrix.goos }}-${{ matrix.goarch }}
           path: dist/*
@@ -323,14 +323,14 @@ jobs:
     outputs:
       digest: ${{ steps.build.outputs.digest }}
     steps:
-      - uses: actions/checkout@v6.0.2
+      - uses: actions/checkout@v7.0.1
 
-      - uses: docker/setup-qemu-action@v3.6.0
+      - uses: docker/setup-qemu-action@v4.4.0
 
-      - uses: docker/setup-buildx-action@v4.1.0
+      - uses: docker/setup-buildx-action@v4.4.1
 
       - name: Registry login
-        uses: docker/login-action@v4.2.0
+        uses: docker/login-action@v4.8.0
         with:
           registry: ${{ env.REGISTRY == 'ghcr.io/hamza-labs-core' && 'ghcr.io' || env.REGISTRY }}
           username: ${{ github.actor }}
@@ -339,7 +339,7 @@ jobs:
       # Tag policy (main pushes only): :edge + :sha-<short>. latest=false: the
       # action's default (latest=auto) also moved :latest, on an rc tag too.
       - name: Derive image tags
-        uses: docker/metadata-action@v5.7.0
+        uses: docker/metadata-action@v6.2.0
         id: meta
         with:
           images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
@@ -355,7 +355,7 @@ jobs:
       # already proved both arches compile.
       - name: Build and push
         id: build
-        uses: docker/build-push-action@v7.2.0
+        uses: docker/build-push-action@v7.4.0
         with:
           context: .
           file: cloud/Dockerfile
@@ -384,7 +384,7 @@ jobs:
     env:
       CADDY_IMAGE: ${{ vars.MAKTABA_REGISTRY || 'ghcr.io/hamza-labs-core' }}/maktaba-caddy
     steps:
-      - uses: actions/checkout@v6.0.2
+      - uses: actions/checkout@v7.0.1
       - name: Build (this runner's arch)
         run: docker build -t maktaba-caddy:check deploy/caddy
       - name: T01 the DNS modules are in
@@ -469,13 +469,13 @@ jobs:
           caddy="$(sed -n 's/^ARG CADDY_VERSION=v//p' deploy/caddy/Dockerfile)"
           cf="$(sed -n 's/^ARG CLOUDFLARE_VERSION=v//p' deploy/caddy/Dockerfile)"
           echo "tag=${caddy}-cf${cf}" >> "$GITHUB_OUTPUT"
-      - uses: docker/setup-qemu-action@v3.6.0
+      - uses: docker/setup-qemu-action@v4.4.0
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-      - uses: docker/setup-buildx-action@v4.1.0
+      - uses: docker/setup-buildx-action@v4.4.1
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
       - name: Registry login
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        uses: docker/login-action@v4.2.0
+        uses: docker/login-action@v4.8.0
         with:
           registry: ${{ env.REGISTRY == 'ghcr.io/hamza-labs-core' && 'ghcr.io' || env.REGISTRY }}
           username: ${{ github.actor }}
@@ -483,7 +483,7 @@ jobs:
       - name: Build and push
         id: push
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        uses: docker/build-push-action@v7.2.0
+        uses: docker/build-push-action@v7.4.0
         with:
           context: deploy/caddy
           platforms: linux/amd64,linux/arm64
@@ -524,9 +524,9 @@ jobs:
     outputs:
       deploy: ${{ steps.gate.outputs.deploy }}
     steps:
-      - uses: actions/checkout@v6.0.2
+      - uses: actions/checkout@v7.0.1
 
-      - uses: actions/setup-go@v6.4.0
+      - uses: actions/setup-go@v7.1.0
         with:
           go-version-file: tools/release/go.mod
           cache: false
@@ -624,7 +624,7 @@ jobs:
       name: production
       url: ${{ vars.RELAY_PUBLIC_URL }}
     steps:
-      - uses: actions/checkout@v6.0.2
+      - uses: actions/checkout@v7.0.1
 
       - name: The tag
         id: tag
@@ -637,7 +637,7 @@ jobs:
       # pushed and signed; checked here once more before the rollout.
       - name: Registry login
         if: startsWith(github.ref, 'refs/tags/v') && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.tag == github.ref_name))
-        uses: docker/login-action@v4.2.0
+        uses: docker/login-action@v4.8.0
         with:
           registry: ${{ env.REGISTRY == 'ghcr.io/hamza-labs-core' && 'ghcr.io' || env.REGISTRY }}
           username: ${{ github.actor }}

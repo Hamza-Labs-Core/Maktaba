@@ -60,7 +60,7 @@ def test_the_key_is_the_runner_and_go_version_and_every_go_sum() -> None:
     assert 'key=setup-go-${RUNNER_OS}-${arch}-go-${version#go}-${HASH}' in run
     assert "ImageOS" not in run, "the runner image is not in the key"
     restore = action["runs"]["steps"][1]
-    assert restore["uses"] == "actions/cache/restore@v4"
+    assert restore["uses"].startswith("actions/cache/restore@")
     assert "restore-keys" in restore["with"]
 
 

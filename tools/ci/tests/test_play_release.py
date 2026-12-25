@@ -40,8 +40,8 @@ def test_play_bundles_uploads_every_app_by_its_gradle_package() -> None:
 
 
 PLAY_BUNDLES = pr.ROOT / ".github/workflows/play-bundles.yml"
-# google-github-actions/auth v2.1.13
-GOOGLE_AUTH = "google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed"
+# google-github-actions/auth v3.1.0
+GOOGLE_AUTH = "google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77"
 
 
 def _play_bundles() -> dict[str, Any]:
@@ -97,7 +97,7 @@ def test_play_job_signs_in_with_pinned_auth_then_uploads_with_its_file() -> None
         "create_credentials_file": True,
     }
     text = PLAY_BUNDLES.read_text(encoding="utf-8")
-    assert f"# google-github-actions/auth v2.1.13\n        uses: {GOOGLE_AUTH}\n" in text
+    assert f"# google-github-actions/auth v3.1.0\n        uses: {GOOGLE_AUTH}\n" in text
     upload = steps[upload_at]["with"]
     credentials = f"${{{{ steps.{auth['id']}.outputs.credentials_file_path }}}}"
     assert upload["serviceAccountJson"] == credentials

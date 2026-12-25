@@ -22,6 +22,13 @@ with a quality cap or queue with "starting soon" UI hint.
 - **Then** the session is opened in direct mode capped at 720p, and the
   response carries `mode="direct-degraded"`.
 
+> **Not built that way.** AC-2's fallback is withdrawn: a session asks for a
+> transcode because its device cannot play the file as it is, or because the
+> chosen quality or a bitrate limit needs a smaller stream, and serving the
+> file is not a 720p cap. When slots are full the API answers 503
+> `transcode_busy` with `Retry-After: 10`, and every app waits and asks again
+> (Epic 59 story 59.05).
+
 **AC-3 — Queue mode.**
 - **Given** the request is queue-tolerant (web player passes
   `accept_queue=true`),

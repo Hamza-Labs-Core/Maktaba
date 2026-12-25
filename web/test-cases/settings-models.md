@@ -6,7 +6,7 @@
   - `GET /api/models` → a bare array `Model[]`, `Model = { id, type: "stt"|"embedding"|"diarization", name, size, platform, status: "active"|"downloaded"|"downloading"|"available", progress, active, last_test?: { ok, latency_ms, detail? } }`.
   - `POST /api/models/{id}/download` (202), `DELETE /api/models/{id}`, `PATCH /api/models/{id}/activate`, `POST /api/models/{id}/test`. After each, the list is reloaded.
   - Polling: while any model has `status: "downloading"`, `GET /api/models` every 600 ms; stops when none is downloading or on unmount.
-  - OpenAI API key: set on the server (`OPENAI_API_KEY`); the page only says so. It has no key field, and removes `localStorage["mkt:openai_api_key"]`, where an earlier build kept a typed key in plain text.
+  - OpenAI API key: no model runs at OpenAI, and the page does not speak of a key. It removes `localStorage["mkt:openai_api_key"]`, where an earlier build kept a typed key in plain text.
 - **Access:** signed-in user (`RequireAuth`). No admin gate in the UI and no admin check visible in the handler `Mount` (all users see Download / Delete / Activate). Server returns "pipeline offline" errors on mutations when no pipeline client is wired.
 - **Existing tests:** none. Gaps: all below.
 
@@ -146,7 +146,7 @@ Errors are shown in a `<p role="alert">` above the controls: `ApiError.message` 
 - **Preconditions / data:** `GET /api/models` → `[]`.
 - **Steps:**
   1. Open `/settings/models`.
-- **Expected:** Three groups, each "No models in this category."; select has no options; API key field still usable; no polling.
+- **Expected:** Three groups, each "No models in this category."; select has no options; no polling.
 
 ### SMD-11 — `GET /api/models` returns `null`: crash
 
@@ -216,7 +216,7 @@ Errors are shown in a `<p role="alert">` above the controls: `ApiError.message` 
 - **Preconditions / data:** `mkt:openai_api_key = "sk-old"` in storage (kept by an earlier build).
 - **Steps:**
   1. Open Settings → Models.
-- **Expected:** No "OpenAI API key" field and no password input; a note says the key is set on the server (`OPENAI_API_KEY`). `localStorage["mkt:openai_api_key"]` is removed, and no `api_key` entry is left in storage.
+- **Expected:** No "OpenAI API key" field and no password input, and no word of a key. `localStorage["mkt:openai_api_key"]` is removed, and no `api_key` entry is left in storage.
 
 ### SMD-18 — Non-admin sees model mutations
 

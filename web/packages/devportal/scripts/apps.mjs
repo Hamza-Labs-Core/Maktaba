@@ -386,8 +386,8 @@ export const APPS = [
                 "**قائمة الانتظار**: **شغّل تاليًا** و**أضف إلى قائمة الانتظار** في المقطع، ويبدأ «التالي» من قائمة الانتظار أولًا، و**تابع قائمة الانتظار** في الرئيسية. وعلى أندرويد **الحفظ كقائمة تشغيل ذكية** من مرشّحات المكتبة."
               ),
               t(
-                "**Live TV**: **Now**, with what is on each channel and how far it has gone, and the **Guide**; choose a channel to watch it live.",
-                "**البث المباشر**: قسم **الآن** بما يُعرض على كل قناة ومقدار ما مضى منه، و**الدليل**؛ اختر قناة لتشاهدها مباشرة."
+                "**Live TV**: **Now**, with what is on each channel and how far it has gone, and the **Guide**; choose a channel to watch it live. On Windows and Linux a channel plays with the same engine as the videos, libmpv: the next channel starts in the same player, its last picture held until the new one's first, and **Back to live** after a pause goes back to the live edge.",
+                "**البث المباشر**: قسم **الآن** بما يُعرض على كل قناة ومقدار ما مضى منه، و**الدليل**؛ اختر قناة لتشاهدها مباشرة. وعلى ويندوز ولينكس تُشغَّل القناة بالمحرّك نفسه الذي تُشغَّل به المقاطع، مكتبة libmpv: تبدأ القناة التالية في المشغّل نفسه وتبقى آخر صورة ظاهرة حتى تظهر أول صورة من القناة الجديدة، و**العودة إلى البث المباشر** بعد الإيقاف المؤقت تعود إلى أحدث نقطة في البث."
               ),
               t(
                 "**Search**: titles and transcripts; a transcript result plays the video at that moment. On Android and on Windows and Linux, suggestions as you type say what each one is (an earlier search, a word, a video's title, which opens it, or a speaker); **Did you mean** offers the closest spelling when a search finds few videos; **Filters** count the videos found by library, language, speaker, year and length (in a sheet on a phone, as chips above the results on a computer), several at once, each removable, with **Clear all filters**; and **Sort by** orders the results by relevance, newest or most matches.",
@@ -410,12 +410,12 @@ export const APPS = [
                 "**وضع الذكاء الاصطناعي** (آيفون وآيباد وماك): التبويب الثاني في البحث، بجانب **النتائج**. اطرح سؤالًا فيجيب نموذج اللغة في الجهاز الرئيسي نفسه من مقاطع مكتباتك: تظهر المصادر أولًا، ويفتح كلٌّ منها المشغّل عند مقطعه، ثم الجواب جملةً جملة، ولكل جملة استشهاداتها التي تشغّل المقطع من اللحظة المستشهد بها. وما دام جوابٌ آخر يُكتب، يظهر دور السؤال في الانتظار. وأسئلة المتابعة في التبويب نفسه، مع المحادثة حتى الآن، و**سؤال جديد** يبدأ من جديد. وإن لم تُجب المقاطع عن السؤال قال ذلك وأبقاها ظاهرة. والجهاز الرئيسي الذي لا نموذج لغة فيه يقول ذلك في التبويب (ويُخبَر المسؤول أين يُعدّه، مع صفحة المساعدة)، وكذلك الجهاز الرئيسي الذي أوقف فيه مسؤولٌ هذا الوضع، أو الأقدم من أن يكون فيه."
               ),
               t(
-                "**Profile**: watch history, favorites, playlists and sessions, **Approve a TV or device**, switch home, and this device's theme, language and playback settings.",
-                "**الملف الشخصي**: سجل المشاهدة والمفضلة وقوائم التشغيل والجلسات، و**الموافقة على تلفاز أو جهاز**، وتبديل الجهاز الرئيسي، وإعدادات المظهر واللغة والتشغيل على هذا الجهاز."
+                "**Profile**: watch history, favorites, playlists and sessions, **Approve a TV or device**, switch home, and this device's theme, language and playback settings. On the Mac, **Language** picks English, Arabic or the system's language in the Player itself: it asks first, in both languages, then starts the Player again in the one chosen.",
+                "**الملف الشخصي**: سجل المشاهدة والمفضلة وقوائم التشغيل والجلسات، و**الموافقة على تلفاز أو جهاز**، وتبديل الجهاز الرئيسي، وإعدادات المظهر واللغة والتشغيل على هذا الجهاز. وعلى الماك يختار خيار **اللغة** الإنجليزية أو العربية أو لغة النظام من داخل المشغّل نفسه: يسأل أولًا باللغتين، ثم يعيد تشغيل المشغّل باللغة المختارة."
               ),
               t(
-                "**Watching**: subtitles and audio tracks, the next lesson, AirPlay and Picture in Picture on Apple devices, **Cast** to a Chromecast or a Google TV from an iPhone or iPad (the TV list keeps AirPlay first, and the TV plays and reports where it is by itself, so the phone can lock), picture in picture, sound with the screen off and **Cast** to a Chromecast or a Google TV on Android (the TV plays and reports where it is by itself, so the phone can lock). On the Mac the video fills the window and the **Playback** menu has the keys. On Windows and Linux: the **Audio**, **Subtitles** and **Quality** menus, Up next, and the keys below; the Player plays with libmpv, which it carries, so a home that knows its `desktop-mpv` profile sends MKV, HEVC (10-bit too), AV1, AC-3, E-AC-3, DTS and 5.1 or 7.1 sound as they are instead of converting them first, and a file that does not play as it is opens once more converted. At start the Player also tells the home what this machine plays smoothly: which codecs its graphics card decodes, how sharp a picture its processor keeps up with, and how many speakers its sound has, so a slower laptop gets a smooth version of a 4K film instead of a stuttering one, and a converted film keeps its 5.1 sound on 5.1 speakers.",
-                "**المشاهدة**: الترجمات ومسارات الصوت، والدرس التالي، وAirPlay وصورة داخل صورة على أجهزة آبل، و**البث** إلى Chromecast أو Google TV من آيفون أو آيباد (تُبقي قائمة أجهزة التلفاز AirPlay أولًا، ويشغّل التلفاز ويبلّغ عن موضعه بنفسه، فيمكن قفل الهاتف)، وصورة داخل صورة واستمرار الصوت مع إطفاء الشاشة و**البث** إلى Chromecast أو Google TV على أندرويد (يشغّل التلفاز ويبلّغ عن موضعه بنفسه، فيمكن قفل الهاتف). وعلى الماك يملأ المقطع النافذة، وفي قائمة **التشغيل** اختصارات لوحة المفاتيح. وعلى ويندوز ولينكس: قوائم **الصوت** و**الترجمة** و**الجودة**، و«التالي»، والمفاتيح المبيّنة أدناه؛ ويشغّل المشغّل المقاطع بمكتبة libmpv التي يحملها معه، فالجهاز الرئيسي الذي يعرف ملف العميل `desktop-mpv` يرسل ملفات MKV وHEVC (بعمق 10 بت أيضًا) وAV1 وAC-3 وE-AC-3 وDTS والصوت 5.1 أو 7.1 كما هي بدل تحويلها أولًا، والملف الذي لا يعمل كما هو يُفتح مرة أخرى محوَّلًا. ويخبر المشغّل الجهاز الرئيسي أيضًا عند بدء تشغيله بما يشغّله هذا الحاسوب بسلاسة: أيّ المرمِّزات تفكّها بطاقة الرسوميات، وأيّ دقة صورة يواكبها المعالج، وكم سماعة في صوته، فيحصل الحاسوب المحمول الأبطأ على نسخة سلسة من فيلم بدقة 4K بدل نسخة متقطّعة، ويحتفظ الفيلم المحوَّل بصوته 5.1 على سماعات 5.1."
+                "**Watching**: subtitles and audio tracks, the next lesson, AirPlay and Picture in Picture on Apple devices, **Cast** to a Chromecast or a Google TV from an iPhone or iPad (the TV list keeps AirPlay first, and the TV plays and reports where it is by itself, so the phone can lock), picture in picture, sound with the screen off and **Cast** to a Chromecast or a Google TV on Android (the TV plays and reports where it is by itself, so the phone can lock). On the Mac the video fills the window and the **Playback** menu has the keys. On Windows and Linux: the **Audio**, **Subtitles** and **Quality** menus, Up next, and the keys below; the Player plays with libmpv, which it carries, so a home that knows its `desktop-mpv` profile sends MKV, HEVC (10-bit too), AV1, AC-3, E-AC-3, DTS and 5.1 or 7.1 sound as they are instead of converting them first, and a file that does not play as it is opens once more converted. At start the Player also tells the home what this machine plays smoothly: which codecs its graphics card decodes, how sharp a picture its processor keeps up with, and how many speakers its sound has, so a slower laptop gets a smooth version of a 4K film instead of a stuttering one, and a converted film keeps its 5.1 sound on 5.1 speakers. **Profile → Playback → Video engine** keeps **Automatic** (libmpv, and the older JavaFX engine only when libmpv cannot start on the computer) or chooses the **Older engine** for the next video, for a computer where videos do not play well; **Learn more** opens the home's help on it. On a file played as it is, **Subtitles** lists the home's subtitles (a file beside the video, Maktaba's transcription), then the file's own tracks, **In the file**, Blu-ray and DVD pictures included, all drawn by mpv, Arabic joined and right to left; **Profile → Playback** sets **Subtitle size** and **Subtitle colour** (white or yellow) for subtitles without their own styling.",
+                "**المشاهدة**: الترجمات ومسارات الصوت، والدرس التالي، وAirPlay وصورة داخل صورة على أجهزة آبل، و**البث** إلى Chromecast أو Google TV من آيفون أو آيباد (تُبقي قائمة أجهزة التلفاز AirPlay أولًا، ويشغّل التلفاز ويبلّغ عن موضعه بنفسه، فيمكن قفل الهاتف)، وصورة داخل صورة واستمرار الصوت مع إطفاء الشاشة و**البث** إلى Chromecast أو Google TV على أندرويد (يشغّل التلفاز ويبلّغ عن موضعه بنفسه، فيمكن قفل الهاتف). وعلى الماك يملأ المقطع النافذة، وفي قائمة **التشغيل** اختصارات لوحة المفاتيح. وعلى ويندوز ولينكس: قوائم **الصوت** و**الترجمة** و**الجودة**، و«التالي»، والمفاتيح المبيّنة أدناه؛ ويشغّل المشغّل المقاطع بمكتبة libmpv التي يحملها معه، فالجهاز الرئيسي الذي يعرف ملف العميل `desktop-mpv` يرسل ملفات MKV وHEVC (بعمق 10 بت أيضًا) وAV1 وAC-3 وE-AC-3 وDTS والصوت 5.1 أو 7.1 كما هي بدل تحويلها أولًا، والملف الذي لا يعمل كما هو يُفتح مرة أخرى محوَّلًا. ويخبر المشغّل الجهاز الرئيسي أيضًا عند بدء تشغيله بما يشغّله هذا الحاسوب بسلاسة: أيّ المرمِّزات تفكّها بطاقة الرسوميات، وأيّ دقة صورة يواكبها المعالج، وكم سماعة في صوته، فيحصل الحاسوب المحمول الأبطأ على نسخة سلسة من فيلم بدقة 4K بدل نسخة متقطّعة، ويحتفظ الفيلم المحوَّل بصوته 5.1 على سماعات 5.1. ويُبقي **الملف الشخصي ← التشغيل ← محرّك الفيديو** على **تلقائي** (libmpv، ولا يُستخدم محرّك JavaFX الأقدم إلا حين يتعذّر على libmpv أن يعمل على الحاسوب)، أو يختار **المحرّك الأقدم** للفيديو التالي، لحاسوب لا تُعرض عليه المقاطع جيدًا؛ و**اعرف المزيد** يفتح مساعدة الجهاز الرئيسي عنه. وللملف الذي يُشغَّل كما هو، تسرد قائمة **الترجمة** ترجمات الجهاز الرئيسي (ملف بجانب الفيديو، وتفريغ مكتبة الصوتي)، ثم مسارات الملف نفسه، **في الملف**، ومنها صور Blu-ray وDVD، ويرسمها كلها mpv، والعربية متصلة الحروف من اليمين إلى اليسار؛ ويضبط **الملف الشخصي ← التشغيل** **حجم الترجمة** و**لون الترجمة** (أبيض أو أصفر) للترجمات التي ليس لها تنسيق خاص."
               ),
               t(
                 "**The status strip**: when the home's streaming is down, the Player says so before you press play.",
@@ -429,8 +429,8 @@ export const APPS = [
           },
           {
             p: t(
-              "The layout follows the window: a tab bar on an iPhone and a sidebar on an iPad and the Mac; on Windows and Linux a rail at the start side (the right in Arabic) with **Home**, **Libraries**, **Live TV**, **Search** and **Profile**, each keeping its own pages; on Android a bar at the bottom of a phone, a rail or a drawer on a wider window, the list beside the page on a tablet, and the screen split at the hinge of a half-folded foldable. On Windows and Linux the window has Maktaba's own dark title bar: the menu button (**Account**, **Big screen**, **Language** and **Help**, in the Player's language), the app's name, **Big screen** and **Help**, with the system's own minimize, maximize and close; every question the Player asks, such as signing out, comes in its own dark dialog.",
-              "يتبع التصميم النافذة: شريط تبويب على آيفون وشريط جانبي على آيباد والماك؛ وعلى ويندوز ولينكس شريط في جهة البداية (اليمين بالعربية) فيه **الرئيسية** و**المكتبات** و**البث المباشر** و**البحث** و**الملف الشخصي**، ويحتفظ كل قسم بصفحاته؛ وعلى أندرويد شريط أسفل شاشة الهاتف، وشريط أو درج جانبي في النافذة الأعرض، والقائمة بجانب الصفحة على الجهاز اللوحي، والشاشة مقسومة عند مفصل الجهاز القابل للطي حين يكون نصف مطوي. وعلى ويندوز ولينكس للنافذة شريط عنوان داكن خاص بمكتبة: زر القائمة (**الحساب** و**الشاشة الكبيرة** و**اللغة** و**المساعدة**، بلغة المشغّل)، واسم التطبيق، و**الشاشة الكبيرة** و**المساعدة**، مع أزرار النظام نفسه للتصغير والتكبير والإغلاق؛ وكل سؤال يطرحه المشغّل، كتسجيل الخروج، يأتي في نافذة حوار داكنة خاصة به."
+              "The layout follows the window: a tab bar on an iPhone and a sidebar on an iPad and the Mac; on Windows and Linux a rail at the start side (the right in Arabic) with **Home**, **Libraries**, **Live TV**, **Search** and **Profile**, each keeping its own pages; on Android a bar at the bottom of a phone, a rail or a drawer on a wider window, the list beside the page on a tablet, and the screen split at the hinge of a half-folded foldable. On Windows and Linux the window has Maktaba's own dark title bar: the menu button (**Account**, **Big screen**, **Language** and **Help**, in the Player's language), the app's name, **Big screen** and **Help**, with the system's own minimize, maximize and close; every question the Player asks, such as signing out, comes in its own dark dialog. On the Mac the sidebar marks the section you are in with brass, with **Profile** at its bottom; drag a section to reorder it or hide it from its menu, and ⌘1 to ⌘5 follow its order. In Arabic the sidebar and the window's buttons are at the right.",
+              "يتبع التصميم النافذة: شريط تبويب على آيفون وشريط جانبي على آيباد والماك؛ وعلى ويندوز ولينكس شريط في جهة البداية (اليمين بالعربية) فيه **الرئيسية** و**المكتبات** و**البث المباشر** و**البحث** و**الملف الشخصي**، ويحتفظ كل قسم بصفحاته؛ وعلى أندرويد شريط أسفل شاشة الهاتف، وشريط أو درج جانبي في النافذة الأعرض، والقائمة بجانب الصفحة على الجهاز اللوحي، والشاشة مقسومة عند مفصل الجهاز القابل للطي حين يكون نصف مطوي. وعلى ويندوز ولينكس للنافذة شريط عنوان داكن خاص بمكتبة: زر القائمة (**الحساب** و**الشاشة الكبيرة** و**اللغة** و**المساعدة**، بلغة المشغّل)، واسم التطبيق، و**الشاشة الكبيرة** و**المساعدة**، مع أزرار النظام نفسه للتصغير والتكبير والإغلاق؛ وكل سؤال يطرحه المشغّل، كتسجيل الخروج، يأتي في نافذة حوار داكنة خاصة به. وعلى الماك يميّز الشريط الجانبي القسم الذي أنت فيه بالنحاسي، و**الملف الشخصي** في أسفله؛ اسحب قسمًا لتغيير ترتيبه أو أخفِه من قائمته، وتتبع ⌘1 إلى ⌘5 ترتيبه. وفي العربية يكون الشريط الجانبي وأزرار النافذة على اليمين."
             ),
           },
         ],
@@ -507,8 +507,8 @@ export const APPS = [
                   t("Windows 10 or later (x86-64)", "ويندوز 10 أو أحدث (x86-64)"),
                   t("Maktaba Player", "المشغّل"),
                   t(
-                    `\`Maktaba-Player_<v>_x64.msi\` from the [latest release](${RELEASES}); it updates itself`,
-                    `\`Maktaba-Player_<v>_x64.msi\` من [أحدث إصدار](${RELEASES})؛ ويحدّث نفسه`
+                    `\`Maktaba-Player_<v>_x64.msi\` from the [latest release](${RELEASES}); it updates itself, and its setup is in Maktaba's colours, in Arabic where Windows is`,
+                    `\`Maktaba-Player_<v>_x64.msi\` من [أحدث إصدار](${RELEASES})؛ ويحدّث نفسه، ويأتي إعداده بألوان مكتبة، وبالعربية حيث يكون ويندوز بالعربية`
                   ),
                 ],
                 [
@@ -674,6 +674,18 @@ export const APPS = [
                 "wide",
                 "Live TV's Now in the Player on Windows and Linux: three channels and what is on",
                 "قسم الآن في البث المباشر في المشغّل على ويندوز ولينكس: ثلاث قنوات وما يُعرض عليها"
+              ),
+              shot(
+                "desktop-player-playback",
+                "wide",
+                "Profile → Playback in the Player on Windows and Linux: the subtitle language, size and colour, the audio language, the quality, and the Video engine",
+                "الملف الشخصي ← التشغيل في المشغّل على ويندوز ولينكس: لغة الترجمة وحجمها ولونها، ولغة الصوت، والجودة، ومحرّك الفيديو"
+              ),
+              shot(
+                "desktop-player-subtitles",
+                "wide",
+                "The Subtitles menu over a file the Player on Windows and Linux plays as it is: the home's sidecar, then the file's own tracks, a Blu-ray picture track among them",
+                "قائمة الترجمة فوق ملف يشغّله المشغّل على ويندوز ولينكس كما هو: ملف الترجمة من الجهاز الرئيسي، ثم مسارات الملف نفسه، ومنها مسار صورة من Blu-ray"
               ),
             ],
           },
@@ -1266,6 +1278,14 @@ export const APPS = [
                 "يشغّل الخادم كله على هذا الحاسوب: قاعدة البيانات وخط المعالجة والبث. ويبدأ حين تسجّل الدخول إلى حاسوبك، ويستمر في العمل بعد إغلاق النافذة، ويعرض عنصر في شريط القوائم أو في منطقة الإشعارات حالته."
               ),
               t(
+                "**Its own dialog for errors**: when the app reports a problem (the server could not start, an update failed, a page could not open) it says so in its own window: what happened, the programs' own error as it is, a way to the logs when this computer runs the server, and Close. The system's message box is left only for a computer that cannot show it.",
+                "**نافذة خاصة للأخطاء**: حين يُبلغ التطبيق عن مشكلة (تعذّر تشغيل الخادم، أو فشل تحديث، أو تعذّر فتح صفحة) يقولها في نافذته الخاصة: ما حدث، وخطأ البرامج كما هو، وطريقًا إلى السجلات حين يشغّل هذا الحاسوب الخادم، وزر «إغلاق». ولا يبقى مربع رسائل النظام إلا لحاسوب لا يستطيع عرضها."
+              ),
+              t(
+                "**The tray's panel**: on Windows and the Mac a click on the tray or menu-bar icon opens a small panel beside it: how the server is doing, with its colour, what it waits on (the language model's download, a release the home ordered), the update when one waits for a restart, the tray's actions, and the two ways to quit. It says what the tray menu says, in the system's language; a right click still opens the menu itself, and the arrow keys and Escape work in the panel. On Linux the desktop draws the tray menu.",
+                "**لوحة منطقة الإشعارات**: على ويندوز والماك يفتح النقر على أيقونة منطقة الإشعارات أو شريط القوائم لوحة صغيرة بجانبها: حال الخادم ولونها، وما ينتظره (تنزيل النموذج اللغوي، أو إصدار طلبه الجهاز الرئيسي)، والتحديث حين ينتظر إعادة التشغيل، وإجراءات منطقة الإشعارات، وطريقتا الخروج. وتقول اللوحة ما تقوله القائمة، بلغة النظام؛ ويبقى النقر بالزر الأيمن يفتح القائمة نفسها، وتعمل الأسهم وزر Escape داخل اللوحة. أما على لينكس فيرسم سطح المكتب القائمة."
+              ),
+              t(
                 "**Its own window frame**: on Windows and Linux the window's top bar is Maktaba's, with the system's minimize, maximize and close buttons where each system puts them (Windows 11's Snap Layouts open when the pointer rests on maximize; on GNOME the buttons follow the desktop's layout), and a menu button that lists the menu bar's items. On the Mac the traffic lights stay and the bar is drawn under them; the Mac's menu bar is in English or Arabic, as the system is. In Arabic the bar mirrors. Connected to another Maktaba, the window keeps the system's own frame.",
                 "**إطار نافذة خاص به**: على ويندوز ولينكس يكون الشريط العلوي للنافذة شريط «مكتبة»، وفيه أزرار التصغير والتكبير والإغلاق حيث يضعها كل نظام (تُفتح تخطيطات الالتقاط في ويندوز 11 حين يستقر المؤشر على زر التكبير، وفي GNOME تتبع الأزرار ترتيب سطح المكتب)، وزر قائمة يعرض عناصر شريط القوائم. وعلى الماك تبقى أزرار النافذة الثلاثة ويُرسم الشريط تحتها، ويكون شريط قوائم الماك بالعربية أو الإنجليزية بحسب لغة النظام. وفي العربية ينعكس الشريط. وحين يتصل التطبيق بـ«مكتبة» أخرى تحتفظ النافذة بإطار النظام نفسه."
               ),
@@ -1274,8 +1294,12 @@ export const APPS = [
                 "أو يتصل بـ«مكتبة» أخرى: فتعرض النافذة حينئذ جهازًا رئيسيًا يعمل في مكان آخر، ولا يعمل شيء على هذا الحاسوب."
               ),
               t(
-                "First-run setup: the admin, the libraries, the models and the optional links to other services.",
-                "إعداد التشغيل الأول: المدير والمكتبات والنماذج والروابط الاختيارية بخدمات أخرى."
+                "**First-run setup in its own window**: the admin, the libraries, the models and the optional links to other services. A pane at the start lists the five steps (welcome, what will run, your admin account, your library folders, getting Maktaba ready) under the arch from the app's icon; the welcome offers this computer or another Maktaba as two cards, with the language switch beside them, and what will run shows each part with the memory and disk it needs and the data folder. Once the setup opens a server, the main window shows it.",
+                "**إعداد التشغيل الأول في نافذة خاصة به**: المدير والمكتبات والنماذج والروابط الاختيارية بخدمات أخرى. تسرد لوحة في البداية الخطوات الخمس (الترحيب، وما الذي سيعمل، وحساب المدير، ومجلدات مكتبتك، وتجهيز مكتبة) تحت القوس المأخوذ من أيقونة التطبيق؛ ويعرض الترحيب هذا الحاسوب أو «مكتبة» أخرى في بطاقتين، ومفتاح اللغة بجانبهما، وتعرض شاشة ما الذي سيعمل كل جزء مع الذاكرة والمساحة اللتين يحتاجهما ومجلد البيانات. وحين يفتح الإعداد خادمًا تعرضه النافذة الرئيسية."
+              ),
+              t(
+                "**Server status in its own window**: **Server status** in the tray or the menu-bar item (and in the **Server** menu on Linux without a tray) opens a window with the server's state, this computer's name, the release and since when it runs, a release on its way, and a tile for each part (the library database, the server, playback and Live TV, remote access, indexing, the language model with its download, plugins) with what it waits on. Its buttons pause or resume the server, open Maktaba, the logs, **Report a problem…**, and the libraries, devices and settings pages in the main window. Closing it keeps the server running.",
+                "**حالة الخادم في نافذة خاصة بها**: يفتح **حالة الخادم** في منطقة الإشعارات أو في عنصر شريط القوائم (وفي قائمة **الخادم** على لينكس بلا منطقة إشعارات) نافذةً فيها حالة الخادم، واسم هذا الحاسوب، والإصدار ومنذ متى يعمل، وإصدارًا في الطريق، وبطاقة لكل جزء (قاعدة بيانات المكتبة، والخادم، والتشغيل والبث المباشر، والوصول عن بُعد، والفهرسة، والنموذج اللغوي وتنزيله، والإضافات) مع ما ينتظره. وتوقف أزرارها الخادم مؤقتًا أو تستأنفه، وتفتح «مكتبة» والسجلات و**الإبلاغ عن مشكلة…** وصفحات المكتبات والأجهزة والإعدادات في النافذة الرئيسية. وإغلاقها يُبقي الخادم عاملًا."
               ),
               t(
                 "Updates itself through signed updates; **View → Big Screen** turns the window into the big-screen view.",
@@ -1370,15 +1394,15 @@ export const APPS = [
                     "ماك بمعالج آبل (macOS 15 أو أحدث)"
                   ),
                   t(
-                    "one `.dmg`, with the whole server inside; there is no Intel build",
-                    "ملف `.dmg` واحد، ومعه الخادم كاملًا؛ ولا توجد نسخة لمعالجات إنتل"
+                    "one `.dmg`, with the whole server inside: open it and drag Maktaba into Applications; there is no Intel build",
+                    "ملف `.dmg` واحد، ومعه الخادم كاملًا: افتحه واسحب مكتبة إلى مجلد التطبيقات؛ ولا توجد نسخة لمعالجات إنتل"
                   ),
                 ],
                 [
                   t("Windows", "ويندوز"),
                   t(
-                    "`Maktaba_<ver>_x64-setup.exe`, with the server inside, installed for the current user with no administrator",
-                    "ملف `Maktaba_<ver>_x64-setup.exe` ومعه الخادم، ويُثبَّت للمستخدم الحالي دون صلاحيات المدير"
+                    "`Maktaba_<ver>_x64-setup.exe`, with the server inside, installed for the current user with no administrator, in two pages (where it goes, then its progress) in English or Arabic, as Windows is",
+                    "ملف `Maktaba_<ver>_x64-setup.exe` ومعه الخادم، ويُثبَّت للمستخدم الحالي دون صلاحيات المدير، في صفحتين (مكان التثبيت ثم تقدّمه) بالعربية أو الإنجليزية بحسب لغة ويندوز"
                   ),
                 ],
                 [

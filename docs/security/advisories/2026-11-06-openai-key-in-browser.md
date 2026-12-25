@@ -11,7 +11,7 @@ tablet, TV and computer apps, which have no such field.
 ## What it is
 
 The page saved the key in the browser's own storage (`localStorage`), in plain text, on that
-browser only. Maktaba never used it: the server reads its OpenAI key from `OPENAI_API_KEY`.
+browser only. Maktaba never used it: it sends nothing to OpenAI.
 Anyone who can read that browser's storage, someone else using the same browser profile among
 them, could read the key. Nothing was sent to the server or to anyone else.
 
@@ -26,7 +26,6 @@ server. Opening the page removes a key an earlier build kept.
    each browser where a key was typed, to remove it.
 2. If a key was typed on a browser others use, or you are not sure, revoke it in your OpenAI
    account and make a new one.
-3. To use OpenAI for transcription, set `OPENAI_API_KEY` on the server.
 
 ---
 
@@ -45,7 +44,7 @@ server. Opening the page removes a key an earlier build kept.
 ## ما هو
 
 كانت الصفحة تحفظ المفتاح في تخزين المتصفح نفسه (`localStorage`) نصًا صريحًا، في ذلك المتصفح
-وحده. ولم تستعمله مكتبة أبدًا: فالخادم يقرأ مفتاح OpenAI من `OPENAI_API_KEY`. وكان يستطيع قراءة
+وحده. ولم تستعمله مكتبة أبدًا: فهي لا ترسل شيئًا إلى OpenAI. وكان يستطيع قراءة
 المفتاح كل من يقرأ تخزين ذلك المتصفح، ومنهم من يستعمل ملف المتصفح نفسه. ولم يُرسل شيء إلى الخادم
 ولا إلى أحد غيره.
 
@@ -60,4 +59,3 @@ server. Opening the page removes a key an earlier build kept.
    مفتاح، ليُحذف.
 2. إن كُتب المفتاح في متصفح يستعمله غيرك، أو لم تكن متأكدًا، فألغِه في حسابك على OpenAI وأنشئ
    مفتاحًا جديدًا.
-3. لاستعمال OpenAI في التفريغ النصي، اضبط `OPENAI_API_KEY` على الخادم.

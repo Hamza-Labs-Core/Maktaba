@@ -185,7 +185,6 @@ Story 23.4 + architecture §11.5.
 | `MAKTABA_JWT_PRIVATE_KEY_PEM` | RS256 signing key (API only). |
 | `MAKTABA_JWT_PUBLIC_KEY_PEM` | RS256 verify key (streaming). |
 | `MAKTABA_KEY_ENCRYPTION_KEY` | KEK that wraps the private signing key in DB. |
-| `OPENAI_API_KEY`, `ANTHROPIC_API_KEY` | Optional STT / LLM backends. |
 
 ### Source precedence
 

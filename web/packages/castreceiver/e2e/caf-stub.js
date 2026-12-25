@@ -8,7 +8,8 @@
   let interceptor = null;
   const state = { time: 0, duration: 0, started: null, sent: [], loads: [], answers: [] };
   const pm = {
-    setMessageInterceptor(_type, fn) {
+    setMessageInterceptor(type, fn) {
+      if (type !== "LOAD") return;
       interceptor = fn;
     },
     addEventListener(type, fn) {

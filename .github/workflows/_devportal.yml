@@ -24,9 +24,9 @@ jobs:
       run:
         working-directory: web/packages/devportal
     steps:
-      - uses: actions/checkout@v6.0.2
+      - uses: actions/checkout@v7.0.1
 
-      - uses: actions/setup-node@v6.4.0
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version-file: web/packages/devportal/.nvmrc
           package-manager-cache: false
@@ -74,7 +74,7 @@ jobs:
 
       - name: Upload the built site
         if: inputs.upload
-        uses: actions/upload-artifact@v7.0.1
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: devportal-site
           path: web/packages/devportal/dist/
@@ -85,7 +85,7 @@ jobs:
       # only a push to main writes the caches restored above (pull requests and tags read main's)
       - name: Save the npm cache
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.npm-cache.outputs.key != '' && steps.npm-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: ${{ steps.npm-cache.outputs.path }}
           key: ${{ steps.npm-cache.outputs.key }}

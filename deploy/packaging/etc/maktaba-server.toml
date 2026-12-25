@@ -40,8 +40,8 @@ url = "sqlite:///var/lib/maktaba/maktaba.db"
 roots = ["/var/lib/maktaba/media"]
 
 [transcription]
-# Whisper backend: "mlx-whisper" (Apple Silicon), "faster-whisper"
-# (CUDA/CPU), or "openai". Linux servers default to faster-whisper.
+# Whisper backend: "mlx-whisper" (Apple Silicon) or "faster-whisper"
+# (CUDA/CPU). Linux servers default to faster-whisper.
 backend = "faster-whisper"
 model = "large-v3"
 # Linux transcribes with CTranslate2 (faster-whisper's models): on an NVIDIA

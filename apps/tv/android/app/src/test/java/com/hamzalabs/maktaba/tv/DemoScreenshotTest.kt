@@ -8,21 +8,29 @@ import androidx.activity.ComponentActivity
 import androidx.annotation.OptIn
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.C
 import androidx.media3.common.Format
@@ -50,9 +58,15 @@ import com.google.common.util.concurrent.ListenableFuture
 import com.hamzalabs.maktaba.core.DemoLibrary
 import com.hamzalabs.maktaba.core.MemoryTokens
 import com.hamzalabs.maktaba.core.api.ApiClient
+import com.hamzalabs.maktaba.core.api.DeviceCode
 import com.hamzalabs.maktaba.core.api.User
 import com.hamzalabs.maktaba.core.jwt
+import com.hamzalabs.maktaba.tv.data.TvApi
 import com.hamzalabs.maktaba.tv.ui.SignedInApp
+import com.hamzalabs.maktaba.tv.ui.components.LibraryBackdrop
+import com.hamzalabs.maktaba.tv.ui.screens.CodeSignInContent
+import com.hamzalabs.maktaba.tv.ui.screens.Gutter
+import com.hamzalabs.maktaba.tv.ui.screens.library.SeriesScreen
 import com.hamzalabs.maktaba.tv.ui.theme.MaktabaTvTheme
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.boolean
@@ -79,8 +93,9 @@ import java.util.Collections
 import java.util.TimeZone
 
 /**
- * Android TV's product screenshots for maktaba.tv (story 60.09): Home, a library, the player and
- * the live guide on a 1080p TV, in English and Arabic, on the demo library
+ * Android TV's product screenshots for maktaba.tv and the store galleries (stories 60.09 and
+ * 60.14): Home, a library, the player, Live TV (On now, and the guide), search, a series (Caminandes) and
+ * signing in with a code, on a 1080p TV, in English and Arabic, on the demo library
  * (`tests/fixtures/demo-library`): every answer and picture comes from its route table, its
  * posters are the films' own art, its times follow the library's pinned clock. Written to
  * `src/test/screenshots/demo/<build>-<screen>-<lang>.png`, `<build>` being `androidtv` for the
@@ -88,9 +103,15 @@ import java.util.TimeZone
  * Fire TV build); CI's `verifyRoborazziGoogleDebug` and `verifyRoborazziAmazonDebug` fail when
  * one no longer matches.
  *
- * The player: Media3 cannot decode a stream on the JVM, so the shot is the TV player's own
- * transport ([PlayerView], set up as `PlayerScreen` sets it up) paused on Curiosity at its resume
- * point, with the film's subtitle tracks, over the film's backdrop where the picture would be.
+ * Search is the fixture's own query, with its title and the passages that say it. The series is
+ * its page as the app opens it (over the tabs, with nothing else on screen). The code is the
+ * sign-in screen as SignInScreen lays it out, for the demo home, with the code the Remote's demo
+ * shots approve and an approve page at a `.local` name (no address of a real network).
+ *
+ * The player: Media3 cannot decode a stream on the JVM, so the shot is the TV player's own view
+ * ([PlayerView], set up as `PlayerScreen` sets it up, its transport hidden as it is while a film
+ * plays) on Curiosity at its resume point, with the film's Arabic subtitle line (the one Apple's
+ * demo player shows), over the film's backdrop where the picture would be.
  */
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -187,6 +208,20 @@ class DemoScreenshotTest {
         shoot("guide")
     }
 
+    /** Live TV's On now: the channels, what plays on each and what comes next. */
+    private fun liveScreen() {
+        signedIn()
+        val live = compose.activity.getString(R.string.tab_live)
+        until("the Live TV tab") { compose.onAllNodes(hasText(live), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+        // a TV tab is chosen when it takes focus (the D-pad)
+        compose.onNode(hasText(live)).performSemanticsAction(SemanticsActions.RequestFocus)
+        val channels = Json.parseToJsonElement(String(demo.answer("GET", "/api/channels")!!.body)).jsonObject["items"]!!.jsonArray
+            .map { it.jsonObject["id"]!!.jsonPrimitive.content }
+        until("the channels $channels on now") { channels.all { count("live-channel-$it") > 0 } }
+        until("their pictures, every one drawn") { count("poster-loading") == 0 }
+        shoot("live")
+    }
+
     private fun playerScreen() {
         val film = Json.parseToJsonElement(String(demo.answer("GET", "/api/videos/$CURIOSITY")!!.body)).jsonObject
         val mine = Json.parseToJsonElement(String(demo.answer("GET", "/api/me/videos/$CURIOSITY")!!.body)).jsonObject
@@ -199,7 +234,7 @@ class DemoScreenshotTest {
             durationMs = film["duration_sec"]!!.jsonPrimitive.int * 1000L,
             positionMs = mine["position_sec"]!!.jsonPrimitive.int * 1000L,
             subtitles = subtitles.map { Triple(it["lang"]!!.jsonPrimitive.content, it["label"]!!.jsonPrimitive.content, it["default"]!!.jsonPrimitive.boolean) },
-            subtitleLine = DEMO_ARABIC_SUBTITLE,
+            line = subtitleLine(),
         )
         var view: PlayerView? = null
         compose.setContent {
@@ -209,12 +244,12 @@ class DemoScreenshotTest {
                     AndroidView(
                         modifier = Modifier.fillMaxSize(),
                         factory = { ctx ->
-                            // as PlayerScreen sets it up, its controls kept on screen for the shot
+                            // as PlayerScreen sets it up, its controls hidden, as while a film plays
                             com.hamzalabs.maktaba.core.i18n.applyWesternDigitsDefaultLocale()
                             PlayerView(ctx).apply {
                                 useController = true
+                                controllerAutoShow = false
                                 setShowSubtitleButton(true)
-                                controllerShowTimeoutMs = 0
                                 setShutterBackgroundColor(android.graphics.Color.TRANSPARENT)
                                 subtitleView?.apply {
                                     setStyle(
@@ -230,7 +265,7 @@ class DemoScreenshotTest {
                                     setBottomPaddingFraction(0.18f)
                                 }
                                 this.player = player
-                                showController()
+                                hideController()
                                 view = this
                             }
                         },
@@ -238,12 +273,88 @@ class DemoScreenshotTest {
                 }
             }
         }
-        until("the player's controls") {
+        until("the subtitle's view, with no controls") {
             shadowOf(Looper.getMainLooper()).idle()
-            view?.isControllerFullyVisible == true
+            (view?.subtitleView?.width ?: 0) > 0 && view?.isControllerFullyVisible == false
         }
         shoot("player")
         player.release()
+    }
+
+    /** Search: the fixture's query typed on the Search tab; its title and the passages that say it. */
+    private fun searchScreen() {
+        val library = Json.parseToJsonElement(java.io.File(demo.dir, "library.json").readText()).jsonObject
+        val query = library["search"]!!.jsonObject["query"]!!.jsonObject[lang()]!!.jsonPrimitive.content
+        val found = Json.parseToJsonElement(demo.text("post-search.json")).jsonObject
+        val title = found["videos"]!!.jsonArray.first().jsonObject["video_id"]!!.jsonPrimitive.content
+        val inTranscripts = found["transcript_videos"]!!.jsonArray.map { it.jsonObject["video_id"]!!.jsonPrimitive.content }
+        signedIn()
+        val search = compose.activity.getString(R.string.tab_search)
+        until("the Search tab") { compose.onAllNodes(hasText(search), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+        // a TV tab is chosen when it takes focus (the D-pad)
+        compose.onNode(hasText(search)).performSemanticsAction(SemanticsActions.RequestFocus)
+        until("the search field") { count("tv-search-field") > 0 }
+        val field = compose.onNode(hasSetTextAction())
+        field.performTextInput(query)
+        field.performImeAction()
+        until("the title $title") { count("tv-title-$title") > 0 }
+        // the passages' row is under the titles: down to it, as the D-pad goes
+        compose.onNodeWithTag("tv-search-list").performScrollToNode(hasTestTag("tv-search-transcripts"))
+        until("the passages of $inTranscripts, every poster drawn") {
+            inTranscripts.all { count("tv-transcript-$it") > 0 } && count("poster-shown") >= inTranscripts.size && count("poster-loading") == 0
+        }
+        // the D-pad's focus on the first passage, where OK plays from its moment
+        compose.onNodeWithTag("tv-transcript-${inTranscripts.first()}").performSemanticsAction(SemanticsActions.RequestFocus)
+        until("the passage focused") { count("poster-loading") == 0 }
+        shoot("search")
+    }
+
+    /** Caminandes: the series' page with its seasons and the episodes of the one to go on with. */
+    private fun seriesScreen() {
+        val client = ApiClient(server.url("/"), MemoryTokens(jwt(System.currentTimeMillis() / 1000 + 86_400), "refresh"))
+        val api = TvApi(client)
+        compose.setContent {
+            // as SignedInApp shows a pushed screen
+            MaktabaTvTheme {
+                Surface(Modifier.fillMaxSize(), colors = SurfaceDefaults.colors(containerColor = MaterialTheme.colorScheme.background)) {
+                    SeriesScreen(api, CAMINANDES)
+                }
+            }
+        }
+        until("the seasons and the episodes, every poster drawn") {
+            count("season-1") > 0 && count("season-2") > 0 && count("poster-shown") >= 2 && count("poster-loading") == 0
+        }
+        shoot("series")
+    }
+
+    /** Signing in with a code: the TV's code for the demo home, waiting for a phone to approve it. */
+    private fun codeScreen() {
+        compose.setContent {
+            MaktabaTvTheme {
+                // as SignInScreen lays it out
+                LibraryBackdrop {
+                    Column(
+                        Modifier.fillMaxSize().padding(horizontal = Gutter, vertical = 24.dp),
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        CodeSignInContent(
+                            homeName = demo.homeName,
+                            code = DeviceCode(code = CODE, deviceCode = "demo", verifyUrl = APPROVE),
+                            approveUrl = APPROVE,
+                            expiresInSec = 9 * 60 + 58L,
+                            lookedUp = false,
+                            renewed = false,
+                            problem = null,
+                            onNewCode = {},
+                            onPassword = {},
+                            onOtherHome = {},
+                        )
+                    }
+                }
+            }
+        }
+        until("the code") { count("signin-code") > 0 && count("signin-computer") > 0 }
+        shoot("code")
     }
 
     @Test @Config(qualifiers = TV)
@@ -270,11 +381,40 @@ class DemoScreenshotTest {
     @Test @Config(qualifiers = "ar-$TV")
     fun guideArabic() = guideScreen()
 
+    @Test @Config(qualifiers = TV)
+    fun liveEnglish() = liveScreen()
+
+    @Test @Config(qualifiers = "ar-$TV")
+    fun liveArabic() = liveScreen()
+
+    @Test @Config(qualifiers = TV)
+    fun searchEnglish() = searchScreen()
+
+    @Test @Config(qualifiers = "ar-$TV")
+    fun searchArabic() = searchScreen()
+
+    @Test @Config(qualifiers = TV)
+    fun seriesEnglish() = seriesScreen()
+
+    @Test @Config(qualifiers = "ar-$TV")
+    fun seriesArabic() = seriesScreen()
+
+    @Test @Config(qualifiers = TV)
+    fun codeEnglish() = codeScreen()
+
+    @Test @Config(qualifiers = "ar-$TV")
+    fun codeArabic() = codeScreen()
+
     private companion object {
         const val TV = "w960dp-h540dp-land-television-xhdpi"
         const val CURIOSITY = "v-curiosity"
-        // the demo fixture's Arabic subtitle cue (matches Apple players' demo-subs-ar.vtt)
-        const val DEMO_ARABIC_SUBTITLE = "تأكّد الهبوط. كيوريوسيتي بأمان على المريخ."
+        const val CAMINANDES = "s-caminandes"
+
+        /** The code the TV shows: the one the Remote's demo shots approve. */
+        const val CODE = "KQ7M4TXP"
+
+        /** The demo home's approve page, at a `.local` name. */
+        const val APPROVE = "http://maktaba.local:8088/pair?code=KQ7M-4TXP"
 
         // text is drawn by the host's font rasteriser: a reference recorded on a Mac still matches
         // on CI's Linux within a small share of pixels
@@ -283,9 +423,20 @@ class DemoScreenshotTest {
 }
 
 /**
+ * Curiosity's Arabic line, as Apple's demo player shows it (its WebVTT's last line of text). A
+ * device gives the line its first letter's direction; the JVM's StaticLayout lays it out left to
+ * right, so a right-to-left mark keeps its full stop where a device draws it.
+ */
+private fun subtitleLine(): String =
+    generateSequence(java.io.File("").absoluteFile) { it.parentFile }
+        .map { java.io.File(it, "apps/apple/UITests/Fixtures/Stream/demo-subs-ar.vtt") }
+        .first { it.exists() }
+        .readLines().last { it.isNotBlank() } + "\u200F"
+
+/**
  * A player paused at [positionMs] of a [durationMs] film, with a subtitle track per
- * [subtitles] (language, label, chosen) and an active [subtitleLine] cue: what the TV's
- * transport reads, with no stream behind it.
+ * [subtitles] (language, label, chosen) and [line] on screen: what the TV's player view reads,
+ * with no stream behind it.
  */
 private class PausedPlayer(
     id: String,
@@ -293,7 +444,7 @@ private class PausedPlayer(
     durationMs: Long,
     positionMs: Long,
     subtitles: List<Triple<String, String, Boolean>>,
-    subtitleLine: String? = null,
+    line: String,
 ) : SimpleBasePlayer(Looper.getMainLooper()) {
     private val state: State = State.Builder()
         .setAvailableCommands(
@@ -304,11 +455,7 @@ private class PausedPlayer(
                 Player.COMMAND_GET_TEXT,
             ).build(),
         )
-        .apply {
-            if (subtitleLine != null) {
-                setCurrentCues(CueGroup(listOf(Cue.Builder().setText(subtitleLine).build()), positionMs * 1000L))
-            }
-        }
+        .setCurrentCues(CueGroup(listOf(Cue.Builder().setText(line).build()), positionMs * 1000))
         .setPlaylist(
             listOf(
                 MediaItemData.Builder(id)

@@ -982,12 +982,6 @@ input[type="search"]:focus {
   margin-bottom: var(--space-4);
 }
 
-.mkt-models__apikey {
-  display: flex;
-  gap: var(--space-2);
-  align-items: flex-end;
-}
-
 .mkt-models__group {
   margin-top: var(--space-4);
 }

@@ -67,11 +67,11 @@ jobs:
           fi
           echo "tag guard: dispatched on ${REF}"
 
-      - uses: actions/checkout@v6.0.2
+      - uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0
 
-      - uses: actions/setup-go@v6.4.0
+      - uses: actions/setup-go@v7.1.0
         with:
           go-version-file: tools/release/go.mod
           cache: false

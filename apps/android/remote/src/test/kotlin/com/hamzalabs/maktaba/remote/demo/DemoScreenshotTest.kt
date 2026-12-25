@@ -11,6 +11,7 @@ import com.github.takahirom.roborazzi.RoborazziOptions
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.hamzalabs.maktaba.core.DemoLibrary
 import com.hamzalabs.maktaba.remote.FakeRemoteHome
+import com.hamzalabs.maktaba.remote.R
 import com.hamzalabs.maktaba.remote.RemoteForTest
 import com.hamzalabs.maktaba.remote.adaptiveInfo
 import com.hamzalabs.maktaba.remote.has
@@ -94,7 +95,9 @@ class DemoScreenshotTest {
     private fun queueScreen() {
         open("Queue")
         val first = films(DemoLibrary.load(lang())).first { it.first == RUNNING.first() }.second
-        compose.settledUntil { showing(first) && showing("Subtitles") }
+        // the stage's title in the app's own words, not the label the home sends
+        val stage = RuntimeEnvironment.getApplication().getString(R.string.w_queue_stage_subtitle_gen_title)
+        compose.settledUntil { showing(first) && showing(stage) }
         shoot("queue")
     }
 
@@ -109,7 +112,7 @@ class DemoScreenshotTest {
         val homeName = DemoLibrary.load(lang()).homeName
         // the processes load on their own after the machines: wait for them, or a slower machine
         // (CI) shoots "Loading…" under Processes
-        val loading = RuntimeEnvironment.getApplication().getString(com.hamzalabs.maktaba.remote.R.string.loading)
+        val loading = RuntimeEnvironment.getApplication().getString(R.string.loading)
         compose.settledUntil { showing(homeName) && showing(MACHINES.getValue(lang()).first()) && !showing(loading) }
         shoot("machines")
     }

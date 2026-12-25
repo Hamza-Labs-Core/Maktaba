@@ -742,6 +742,14 @@ fn a_compile_over_its_cap_is_refused() {
     g.host.preload(ID, VERSION, &q).unwrap();
 }
 
+/// The version the host reports and names its compile cache with is the one it is built on.
+#[test]
+fn the_reported_wasmtime_is_the_pinned_one() {
+    let manifest = include_str!("../../../Cargo.toml");
+    let pin = format!("wasmtime = {{ version = \"={}\"", plugind_core::engine::WASMTIME_VERSION);
+    assert!(manifest.contains(&pin), "engine.rs WASMTIME_VERSION is not the version in plugind/Cargo.toml: {pin}");
+}
+
 /// 54.02 §6: the compile cache names bind the Wasmtime version and the engine's settings, and
 /// an artifact the engine does not take is compiled again, never used.
 #[test]

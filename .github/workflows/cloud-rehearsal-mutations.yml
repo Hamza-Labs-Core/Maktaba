@@ -82,7 +82,7 @@ jobs:
           - pending-new-left
           - unhold-stopped-first
     steps:
-      - uses: actions/checkout@v6.0.2
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
       - name: The cases that must notice
@@ -101,7 +101,7 @@ jobs:
       matrix:
         mutation: [boots-a-failed-first, first-unsaved, half-removed, begin-no-heal]
     steps:
-      - uses: actions/checkout@v6.0.2
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
       - name: The cases that must notice

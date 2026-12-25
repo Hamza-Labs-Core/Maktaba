@@ -9,7 +9,7 @@ rust-version.workspace = true
 
 [dependencies]
 maktaba-plugin-manifest = { path = "../pluginmanifest" }
-wasmparser = { version = "=0.261.0", default-features = false, features = ["std", "component-model", "validate"] }
+wasmparser = { version = "=0.264.0", default-features = false, features = ["std", "component-model", "validate"] }
 
 [dev-dependencies]
 wat = "1"
