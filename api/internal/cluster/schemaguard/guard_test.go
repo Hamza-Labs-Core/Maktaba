@@ -75,8 +75,11 @@ func TestGuardKeepsTheVerdict(t *testing.T) {
 }
 
 // Every service ships the same SchemaRev: the API's, the streaming node's and the
-// pipeline's are raised together with each migration (slot 0230: broadcast_channels copied).
+// pipeline's are raised together with each migration (slot 0248: review_fix_runs, Fix everywhere's runs).
 func TestSchemaRevIsTheSameInEveryService(t *testing.T) {
+	if SchemaRev < 248 {
+		t.Fatalf("SchemaRev = %04d, want >= 0248", SchemaRev)
+	}
 	root := filepath.Join("..", "..", "..", "..")
 	for file, pattern := range map[string]string{
 		filepath.Join(root, "streaming", "internal", "cluster", "schema.go"):               `const SchemaRev = (\d+)`,

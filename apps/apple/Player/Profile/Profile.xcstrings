@@ -418,6 +418,22 @@
         }
       }
     },
+    "Privacy Policy" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "سياسة الخصوصية"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Privacy Policy"
+          }
+        }
+      }
+    },
     "Problems this app recorded on this device, without anything personal. Share one with whoever runs the home if they ask." : {
       "comment" : "Under the diagnostics list",
       "localizations" : {

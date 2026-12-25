@@ -61,6 +61,11 @@ export const PAGE_HELP: ReadonlyArray<readonly [path: string, ref: HelpRef]> = [
   ["/queue/:stage", { topic: "processing", anchor: "queue-page" }],
   ["/transcription", { topic: "transcription" }],
   ["/review", { topic: "word-review" }],
+  ["/review/studio", { topic: "word-review", anchor: "how-to-use" }],
+  ["/review/studio/:videoId", { topic: "word-review", anchor: "how-to-use" }],
+  ["/review/eval/:setId", { topic: "word-review", anchor: "how-to-use" }],
+  ["/review/similar", { topic: "word-review", anchor: "how-to-use" }],
+  ["/review/rules", { topic: "word-review", anchor: "how-to-use" }],
   ["/review/history", { topic: "word-review", anchor: "how-to-use" }],
   ["/review/vocabulary", { topic: "word-review", anchor: "what-it-is" }],
   ["/review/languages", { topic: "word-review", anchor: "troubleshooting" }],
@@ -72,6 +77,8 @@ export const PAGE_HELP: ReadonlyArray<readonly [path: string, ref: HelpRef]> = [
   ["/settings/about", { topic: "settings", anchor: "about-tab" }],
   ["/settings/storage", { topic: "storage" }],
   ["/settings/components", { topic: "components" }],
+  // the language packs, moved here from /review/languages (Epic 62 story 62.11)
+  ["/settings/components/languages", { topic: "word-review", anchor: "troubleshooting" }],
   ["/settings/*", { topic: "settings" }],
   ["/account", { topic: "account", anchor: "profile" }],
   ["/account/devices", { topic: "account", anchor: "devices" }],
@@ -280,6 +287,10 @@ export const SYSTEM_HEALTH_KINDS = [
   "plugin_runners",
   "host_load",
   "update_check",
+  "storage_check",
+  "disk_space",
+  "machine_path",
+  "file_check",
 ] as const;
 
 export function systemHealthHelp(kind: string): HelpRef {

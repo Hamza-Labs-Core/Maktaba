@@ -33,13 +33,6 @@
 	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>MaktabaCastReceiverAppID</key>
 	<string>$(MAKTABA_CAST_APP_ID)</string>
-	<key>NSAppTransportSecurity</key>
-	<dict>
-		<key>NSAllowsArbitraryLoads</key>
-		<true/>
-		<key>NSAllowsLocalNetworking</key>
-		<true/>
-	</dict>
 	<key>NSBonjourServices</key>
 	<array>
 		<string>_maktaba._tcp</string>

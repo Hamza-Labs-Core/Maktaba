@@ -14,10 +14,13 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
 	"github.com/Hamza-Labs-Core/Maktaba/cmd/maktaba-server/internal/apppayload"
+	"github.com/Hamza-Labs-Core/Maktaba/cmd/maktaba-server/internal/config"
+	"github.com/Hamza-Labs-Core/Maktaba/cmd/maktaba-server/internal/dbsafe"
 	"github.com/Hamza-Labs-Core/Maktaba/cmd/maktaba-server/internal/pgbundle"
 	"github.com/Hamza-Labs-Core/Maktaba/cmd/maktaba-server/internal/supervisor"
 	"github.com/Hamza-Labs-Core/Maktaba/cmd/maktaba-server/internal/updater"
@@ -48,15 +51,30 @@ func newExitsRig(t *testing.T) *exitsRig {
 	t.Cleanup(func() { makeRoomKeeping, roomKeeping = prevKeeping, prevCheck })
 	makeRoomKeeping = func(string, pgbundle.RoomPolicy, ...string) error { return nil }
 	roomKeeping = makeRoomKeeping
-	prevNow := roomNow
-	t.Cleanup(func() { roomNow = prevNow })
+	prevNow, prevAtLeast := roomNow, roomNowAtLeast
+	t.Cleanup(func() { roomNow, roomNowAtLeast = prevNow, prevAtLeast })
 	roomNow = func(string, pgbundle.RoomPolicy) error { return nil }
+	roomNowAtLeast = func(string, pgbundle.RoomPolicy, uint64) error { return nil }
+	prevVerify := verifyAside
+	t.Cleanup(func() { verifyAside = prevVerify })
+	verifyAside = func(_ context.Context, _ *migrationGate, p string) error {
+		if !pgbundle.HasDumpHeader(p) {
+			return errors.New("not a valid dump")
+		}
+		return nil
+	}
 	rig := newRestoreRig(t, map[string]int64{firstBackup: 140, otherBackup: 140})
 	e := &exitsRig{restoreRig: rig, t: t, f: installFakeDB(t, cfg), log: &syncBuf{}, dir: cfg.StateDir()}
 	rig.r.stateDir = e.dir
 	b := *testBundle(cfg)
 	b.Backups = rig.backups
 	rig.r.identity = func(ctx context.Context) (string, int64, error) { return dataIdentity(ctx, nil) }
+	rig.r.verifyAside = func(_ context.Context, p string) error {
+		if !pgbundle.HasDumpHeader(p) {
+			return errors.New("not a valid dump")
+		}
+		return nil
+	}
 	e.start = func(version string) error {
 		g := &migrationGate{stateDir: e.dir, version: version, pg: &b, api: exec.Command("maktaba-api"), keep: 3, log: e.log}
 		return g.run(context.Background(), noReport)
@@ -236,6 +254,83 @@ func TestOneAsideAndNoBackupGoes(t *testing.T) {
 	}
 	if pgbundle.BackupsHeld(e.backups) {
 		t.Fatal("still held after the restore")
+	}
+}
+
+// R2b: the set-aside a kill left between the dump and the record that names it: one more
+// start finds the dump at the record's path and takes no second one (the record still says
+// the data is what it was, so it is the same copy).
+func TestTheAsideAKillLeftIsNotTakenAgain(t *testing.T) {
+	e := newExitsRig(t)
+	rec := e.asked()
+	rec.Aside = filepath.Join(e.backups, "replaced-v0.3.0-20261126T000000.dump")
+	e.write(rec)
+	if err := os.WriteFile(rec.Aside, []byte("PGDMP"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	e.f.restoreErr = errors.New("no such file")
+	for i := 1; i <= 2; i++ { // the try fails, and a plain restart tries again
+		if code := haltCode(t, e.start("v0.2.0")); code != "db_restore_backup_failed" {
+			t.Fatalf("start %d: %s", i, code)
+		}
+		if len(e.f.asides) != 0 {
+			t.Fatalf("start %d: set aside again: %v", i, e.f.asides)
+		}
+		if got := e.rec(); filepath.Base(got.Aside) != filepath.Base(rec.Aside) || got.AsideBytes != 5 {
+			t.Fatalf("start %d: record %+v", i, got)
+		}
+	}
+}
+
+// R6: an ask whose record was written but whose switch to the release it is for was cut
+// short by a stop (a new mark: the record says what was there before): the newer release
+// still the one that starts does not put the backup back and migrate it — it waits for
+// that release's own start, which the person makes or gives up waiting for.
+func TestAnAskWhoseSwitchWasCutShortWaitsForItsRelease(t *testing.T) {
+	e := newExitsRig(t)
+	e.inst.running = "0.4.0"
+	kept := filepath.Join(t.TempDir(), "migrations")
+	if err := os.MkdirAll(kept, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(kept, "0140_m.sql"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	start := func(version string) error {
+		e.fresh()
+		g := &migrationGate{stateDir: e.dir, version: version, pg: &pgbundle.Bundle{Backups: e.backups},
+			api: exec.Command("maktaba-api"), keep: 3, log: e.log, prev: func(v string) string {
+				if sameRelease(v, "0.2.0") {
+					return kept
+				}
+				return ""
+			}}
+		return g.run(context.Background(), noReport)
+	}
+	e.write(e.asked())
+	e.f.restoreErr = errors.New("no such file")
+	if code := haltCode(t, start("v0.4.0")); code != "db_restore_for_release" {
+		t.Fatal(code)
+	}
+	if d, m, r := e.f.counts(); d != 0 || m != 0 || r != 0 {
+		t.Fatalf("%d dumps, %d migrations, %d restores: nothing was done", d, m, r)
+	}
+	if rec := e.rec(); rec.State != apppayload.DatabaseRestoring || rec.TriedBy != "" || rec.RestoreError != "" {
+		t.Fatalf("record %+v: it waits as it was asked", rec)
+	}
+	if !pgbundle.BackupsHeld(e.backups) {
+		t.Fatal("the backups are not held while it waits")
+	}
+	// the way out is on the recovery page: dedicated WaitingFor (no English Why in Arabic)
+	if s := stuckOf(e.r); s == nil || !s.CanGiveUp || s.WaitingFor != "0.2.0" || s.Why != "" {
+		t.Fatalf("stuck %+v", s)
+	}
+	// the release it is for starts: the restore runs there, as it was asked
+	if code := haltCode(t, start("v0.2.0")); code != "db_restore_backup_failed" {
+		t.Fatal(code)
+	}
+	if rec := e.rec(); rec.TriedBy != "v0.2.0" || len(e.f.asides) != 1 {
+		t.Fatalf("record %+v, asides %v", rec, e.f.asides)
 	}
 }
 
@@ -465,6 +560,7 @@ func TestTheRecordSaysWhatTheRestoreDid(t *testing.T) {
 		{"dropped", []string{pgbundle.StepGone}, false, apppayload.DataGone, "db_restore_backup_gone"},
 		{"dropped, then in part", []string{pgbundle.StepGone, pgbundle.StepReplaced}, false, apppayload.DataReplaced, "db_restore_backup_part"},
 		{"committed, then found not whole", []string{pgbundle.StepReplaced}, false, apppayload.DataReplaced, "db_restore_backup_part"},
+		{"a commit inside public that did not happen", []string{pgbundle.StepInside}, true, apppayload.DataUntouched, "db_restore_backup_failed"},
 		{"a commit that did not happen", []string{pgbundle.StepReplaced}, true, apppayload.DataUntouched, "db_restore_backup_failed"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -473,7 +569,7 @@ func TestTheRecordSaysWhatTheRestoreDid(t *testing.T) {
 			e.f.steps = c.steps
 			e.f.onRestore = func(context.Context) error {
 				rec := e.rec()
-				if n := len(c.steps); n > 0 && rec.Data != c.steps[n-1] {
+				if n := len(c.steps); n > 0 && rec.Data != replacing(apppayload.Database{}, c.steps[n-1]).Data {
 					t.Errorf("the record says %q while the restore is past %v", rec.Data, c.steps)
 				}
 				e.f.mu.Lock()
@@ -1030,7 +1126,7 @@ func manyBackups(t *testing.T, dir string) []string {
 	for i, n := range []string{"maktaba-20261101-030000.dump", "maktaba-20261102-030000.dump", "maktaba-20261103-030000.dump",
 		"pre-v0.1.0-to-v0.1.1.dump", "pre-v0.1.1-to-v0.2.0.dump", "replaced-v0.1.0-x.dump", "replaced-v0.1.1-x.dump"} {
 		p := filepath.Join(dir, n)
-		if err := os.WriteFile(p, []byte("x"), 0o600); err != nil {
+		if err := os.WriteFile(p, []byte("PGDMP"), 0o600); err != nil {
 			t.Fatal(err)
 		}
 		if err := os.Chtimes(p, old.Add(time.Duration(i)*time.Minute), old.Add(time.Duration(i)*time.Minute)); err != nil {
@@ -1217,7 +1313,7 @@ func TestOnlyWhatTheRestoreNeedsIsKept(t *testing.T) {
 	manyBackups(t, e.backups)
 	rec := e.asked()
 	rec.Before.Dump = filepath.Join(e.backups, "pre-v0.1.1-to-v0.2.0.dump")
-	rec.Aside, rec.AsideBytes, rec.Data = filepath.Join(e.backups, "replaced-v0.1.1-x.dump"), 1, apppayload.DataReplaced
+	rec.Aside, rec.AsideBytes, rec.Data = filepath.Join(e.backups, "replaced-v0.1.1-x.dump"), 5, apppayload.DataReplaced
 	e.write(rec)
 	e.f.id, e.f.schema = "9/9/9", 149
 	if _, err := e.r.restoreAs(context.Background(), otherBackup, "admin", restoreAsk{confirm: true, withoutCopy: true}); err != nil {
@@ -1229,6 +1325,230 @@ func TestOnlyWhatTheRestoreNeedsIsKept(t *testing.T) {
 	}
 	if want := []string{"pre-v0.1.1-to-v0.2.0.dump", otherBackup, "replaced-v0.1.1-x.dump"}; !slices.Equal(kept, want) {
 		t.Fatalf("kept %v\nwant %v", kept, want)
+	}
+}
+
+// Another backup asked for lets go what the one before it needed; a switch that fails does not.
+func TestAnotherBackupLetsGoOfTheFirst(t *testing.T) {
+	e := newExitsRig(t)
+	e.write(apppayload.Database{Version: "0.3.0", State: apppayload.DatabaseMigrated})
+	kept := func() string {
+		ps, _ := filepath.Glob(pgbundle.KeptPath(e.backups, "*"))
+		for i := range ps {
+			ps[i] = filepath.Base(ps[i])
+		}
+		return strings.Join(ps, " ")
+	}
+	if _, err := e.r.restore(context.Background(), firstBackup, "admin", true, false); err != nil || kept() != firstBackup {
+		t.Fatalf("%v, kept %s", err, kept())
+	}
+	e.fresh()
+	e.inst.runErr = errors.New("no space left on device")
+	if _, err := e.r.restore(context.Background(), otherBackup, "admin", true, false); restoreCode(err) != "restore_switch_failed" ||
+		!strings.Contains(kept(), firstBackup) || e.rec().Dump != pgbundle.KeptPath(e.backups, firstBackup) {
+		t.Fatalf("%v, kept %s, %+v", err, kept(), e.rec())
+	}
+	e.inst.runErr = nil
+	if _, err := e.r.restore(context.Background(), otherBackup, "admin", true, false); err != nil || kept() != otherBackup {
+		t.Fatalf("%v, kept %s", err, kept())
+	}
+}
+
+// The backups moved to another folder since a restore was asked: it goes on from there, and the
+// copy already set aside is the one it was.
+func TestARestoreGoesOnWhereTheBackupsMoved(t *testing.T) {
+	e := newExitsRig(t)
+	rec := e.asked()
+	old := t.TempDir()
+	const aside = "replaced-v0.3.0-x.dump"
+	rec.Dump, rec.Aside, rec.AsideBytes = pgbundle.KeptPath(old, firstBackup), filepath.Join(old, aside), 5
+	if err := os.WriteFile(filepath.Join(e.backups, aside), []byte("PGDMP"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	e.write(rec)
+	e.inst.running = "0.2.0"
+	roomKeeping = func(string, pgbundle.RoomPolicy, ...string) error { return &pgbundle.NoRoomError{Need: 1} }
+	if pl, err := e.r.plan(context.Background(), firstBackup); err != nil || pl.NoCopy != "" {
+		t.Fatalf("%+v %v", pl, err)
+	}
+	if _, err := e.r.restore(context.Background(), otherBackup, "admin", true, false); err != nil { // asked again instead
+		t.Fatal(err)
+	}
+	if got := e.rec().Aside; got != filepath.Join(e.backups, aside) {
+		t.Fatalf("its copy is in %s", got)
+	}
+	e.fresh()
+	e.write(rec)
+	if err := e.start("v0.2.0"); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, n := e.f.counts(); n != 1 || len(e.f.asides) != 0 || !strings.Contains(e.log.String(), "putting "+filepath.Join(e.backups, firstBackup)+" back") {
+		t.Fatalf("put back %v, set aside %v", e.f.restores, e.f.asides)
+	}
+}
+
+// What was said when a restore without a copy was confirmed is what it covers: a backups folder
+// that cannot be looked at is no want of room.
+func TestAConfirmationCoversWhatWasSaid(t *testing.T) {
+	for want, why := range map[string]error{
+		apppayload.NoCopyRoom: &pgbundle.NoRoomError{Need: 1},
+		apppayload.NoCopyAny:  errors.New("read backups: input/output error"),
+	} {
+		e := newExitsRig(t)
+		e.inst.running = "0.2.0"
+		e.write(e.asked())
+		roomKeeping = func(string, pgbundle.RoomPolicy, ...string) error { return why }
+		if _, err := e.r.restoreAs(context.Background(), firstBackup, "admin", restoreAsk{confirm: true, withoutCopy: true}); err != nil {
+			t.Fatal(err)
+		}
+		if got := e.rec().NoCopy; got != want {
+			t.Errorf("%v: %q, want %q", why, got, want)
+		}
+	}
+}
+
+// The plan says when an older release puts the backup back, whose own rules may remove others.
+func TestThePlanSaysAnOlderRelease(t *testing.T) {
+	e := newExitsRig(t)
+	for running, older := range map[string]bool{"0.3.0": true, "0.2.0": false} {
+		e.inst.running = running
+		pl, err := e.r.plan(context.Background(), firstBackup)
+		if err != nil || pl.Older != older {
+			t.Fatalf("on %s: %+v %v", running, pl, err)
+		}
+		var out strings.Builder
+		printPlan(&out, pl, false)
+		if strings.Contains(out.String(), "its own rules") != older {
+			t.Errorf("on %s:\n%s", running, out.String())
+		}
+	}
+}
+
+// A backup the database's user could not put back, on the release that would, is refused when it
+// is asked: nothing restarts for it. A database that does not answer is no reason.
+func TestARestoreTheUserCouldNotDoIsRefused(t *testing.T) {
+	const why = "the public schema is not the database user maktaba's to make again"
+	for name, c := range map[string]struct {
+		running string
+		inside  bool // of the kept release
+		check   func(context.Context, string) (bool, error)
+		want    string
+	}{
+		"not a Postgres of the person's own": {"0.3.0", false, nil, ""},
+		"made again":                         {"0.3.0", false, func(context.Context, string) (bool, error) { return false, nil }, ""},
+		"inside, by a release that can":      {"0.3.0", true, func(context.Context, string) (bool, error) { return true, nil }, ""},
+		"inside, by one from before":         {"0.3.0", false, func(context.Context, string) (bool, error) { return true, nil }, "0.2.0, the release that puts this backup back, cannot"},
+		"inside, by the one running":         {"0.2.0", false, func(context.Context, string) (bool, error) { return true, nil }, ""},
+		"not at all":                         {"0.2.0", true, func(context.Context, string) (bool, error) { return false, dbsafe.Cannot(why) }, why},
+		"no answer":                          {"0.3.0", false, func(context.Context, string) (bool, error) { return false, errors.New("connection refused") }, ""},
+	} {
+		e := newExitsRig(t)
+		e.write(apppayload.Database{Version: "0.3.0", State: apppayload.DatabaseMigrated})
+		e.inst.running, e.inst.kept[0].Inside, e.r.check = c.running, c.inside, c.check
+		e.inst.kept[1].Schema = 141 // the other that could
+		_, err := e.r.restore(context.Background(), firstBackup, "admin", true, false)
+		if (c.want == "") != (err == nil) || err != nil && (restoreCode(err) != "restore_database_user" || !strings.Contains(err.Error(), c.want)) {
+			t.Errorf("%s: %v", name, err)
+		}
+		if c.want != "" && (e.rec().State != apppayload.DatabaseMigrated || len(e.inst.ran) != 0) {
+			t.Errorf("%s: %+v", name, e.rec())
+		}
+	}
+}
+
+// When the release a backup was taken from cannot put it back inside public, another kept one of
+// its schema that can does, or the one running.
+func TestARestoreInsidePublicGoesToAReleaseThatCan(t *testing.T) {
+	for name, set := range map[string]func(e *exitsRig){
+		"another kept":    func(e *exitsRig) { e.inst.kept[1].Inside = true },
+		"the one running": func(e *exitsRig) { e.inst.running = "0.2.1" },
+	} {
+		e := newExitsRig(t)
+		e.write(apppayload.Database{Version: "0.3.0", State: apppayload.DatabaseMigrated})
+		e.r.check = func(context.Context, string) (bool, error) { return true, nil }
+		set(e)
+		pl, err := e.r.plan(context.Background(), firstBackup) // taken from 0.2.0
+		if err != nil || pl.Release != "0.2.1" {
+			t.Errorf("%s: %+v %v", name, pl, err)
+		}
+		e.r.check = func(context.Context, string) (bool, error) { return false, nil }
+		if pl, err := e.r.plan(context.Background(), firstBackup); err != nil || pl.Release != "0.2.0" {
+			t.Errorf("%s, where it takes none of it: %+v %v", name, pl, err)
+		}
+	}
+}
+
+// The home's own restorer looks before a restore on a Postgres the home does not bundle, and on
+// no other.
+func TestNewRestorerLooksBeforeARestore(t *testing.T) {
+	cfg := config.Config{}
+	cfg.Server.DataDir = t.TempDir()
+	for name, c := range map[string]struct {
+		db    *dbsafe.Target
+		looks bool
+	}{
+		"a person's own": {&dbsafe.Target{URL: "postgres://u@127.0.0.1:1/db"}, true},
+		"the bundled":    {&dbsafe.Target{URL: "postgres://u@127.0.0.1:1/db", Data: "/data/pg"}, false},
+		"none":           {nil, false},
+	} {
+		if r := newRestorer(cfg, c.db, nil, nil); (r.check != nil) != c.looks {
+			t.Errorf("%s: looks %v", name, r.check != nil)
+		}
+	}
+}
+
+// A restore inside public leaves the schema where it is: the table of the migrations tells the
+// database it left from the one before. A record from a release that did not look at the table
+// goes by the rest, and has it from then on.
+func TestTheTableTellsTheDataApart(t *testing.T) {
+	ctx := context.Background()
+	at := func(id string) dataProbe {
+		return dataProbe{identity: func(context.Context) (string, int64, error) { return id, 140, nil }}
+	}
+	for name, c := range map[string]struct {
+		rec       apppayload.Database
+		id        string
+		data, tbl string
+	}{
+		"the same":                           {apppayload.Database{DataID: "1/2/3", DataTable: "77"}, "1/2/3#77", apppayload.DataUntouched, "77"},
+		"put back inside public":             {apppayload.Database{DataID: "1/2/3", DataTable: "77", Data: apppayload.DataUntouched}, "1/2/3#99", apppayload.DataReplaced, "77"},
+		"another schema":                     {apppayload.Database{DataID: "1/2/3", DataTable: "77"}, "1/2/4#77", apppayload.DataReplaced, "77"},
+		"a record with no table":             {apppayload.Database{DataID: "1/2/3"}, "1/2/3#77", apppayload.DataUntouched, "77"},
+		"may be put back inside, and is not": {apppayload.Database{DataID: "1/2/3/inside", DataTable: "77"}, "1/2/3#77", apppayload.DataUntouched, "77"},
+		"asked with no database up":          {apppayload.Database{Data: apppayload.DataUntouched}, "1/2/3#77", apppayload.DataUntouched, "77"},
+	} {
+		rec, err := settleData(ctx, c.rec, at(c.id))
+		if err != nil || rec.Data != c.data || rec.DataTable != c.tbl || rec.DataID != "1/2/3" {
+			t.Errorf("%s: %+v %v", name, rec, err)
+		}
+	}
+	// put back inside public, the process gone before it could say so: a release that goes by
+	// DataID alone, and drops the table, reads another database, and so does this one after it
+	rec := replacing(apppayload.Database{DataID: "1/2/3", DataTable: "77", Data: apppayload.DataUntouched}, pgbundle.StepInside)
+	if rec.DataID == "1/2/3" || rec.Data != apppayload.DataReplaced {
+		t.Fatalf("%+v", rec)
+	}
+	for _, table := range []string{"77", ""} {
+		rec.DataTable = table
+		rec, err := settleData(ctx, rec, at("1/2/3#99"))
+		if err != nil || rec.Data != apppayload.DataReplaced {
+			t.Errorf("table %q: %+v %v", table, rec, err)
+		}
+	}
+	// the table dropped, it cannot be told even where nothing was committed
+	rec.DataTable = ""
+	if rec, err := settleData(ctx, rec, at("1/2/3#77")); err != nil || rec.Data != apppayload.DataReplaced {
+		t.Errorf("%+v %v", rec, err)
+	}
+	// and the record keeps it
+	e := newExitsRig(t)
+	e.write(apppayload.Database{Version: "0.3.0", State: apppayload.DatabaseMigrated})
+	e.f.id, e.f.schema = "1/2/3#77", 149
+	if _, err := e.r.restore(ctx, firstBackup, "admin", true, false); err != nil {
+		t.Fatal(err)
+	}
+	if rec := e.rec(); rec.DataID != "1/2/3" || rec.DataTable != "77" {
+		t.Fatalf("%+v", rec)
 	}
 }
 
@@ -1436,5 +1756,183 @@ func TestAKeptSchemaIsCarriedFromAKeptBackup(t *testing.T) {
 	}
 	if rec := e.rec(); rec.DumpKeptFor != "0.2.0" {
 		t.Fatalf("%+v", rec)
+	}
+}
+
+// Empty files, empty directories, and corrupt archives at Aside (AsideBytes == 0) or legacy
+// replaced-* paths are never reused as valid protection by copyNeeded or setAsideReplaced.
+func TestUnvalidatedReplacedDumpsAreNotReused(t *testing.T) {
+	makeCandidate := func(t *testing.T, p, kind string) {
+		t.Helper()
+		switch kind {
+		case "empty-file":
+			if err := os.WriteFile(p, nil, 0o600); err != nil {
+				t.Fatal(err)
+			}
+		case "empty-dir":
+			if err := os.MkdirAll(p, 0o700); err != nil {
+				t.Fatal(err)
+			}
+		case "dir-no-toc":
+			if err := os.MkdirAll(p, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(p, "1234.dat.gz"), []byte("x"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		case "corrupt-file":
+			if err := os.WriteFile(p, []byte("not-a-pg-dump"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		case "corrupt-archive":
+			if err := os.WriteFile(p, []byte("PGDMP-corrupt"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		at := time.Now().Add(time.Minute)
+		_ = os.Chtimes(p, at, at)
+	}
+
+	for _, kind := range []string{"empty-file", "empty-dir", "dir-no-toc", "corrupt-file", "corrupt-archive"} {
+		for _, mode := range []string{"named-zero-bytes", "named-same-size", "legacy-unknown"} {
+			if mode == "named-same-size" && kind != "corrupt-file" && kind != "corrupt-archive" {
+				continue
+			}
+			t.Run(mode+"/"+kind, func(t *testing.T) {
+				e := newExitsRig(t)
+				e.inst.running = "0.2.0"
+				if kind == "corrupt-archive" {
+					verifyAside = func(context.Context, *migrationGate, string) error {
+						return errors.New("pg_restore --file=-: corrupt archive")
+					}
+					e.r.verifyAside = func(context.Context, string) error {
+						return errors.New("pg_restore --file=-: corrupt archive")
+					}
+				}
+				p := filepath.Join(e.backups, "replaced-v0.3.0-20261126T000000.dump")
+				makeCandidate(t, p, kind)
+				rec := e.asked()
+				switch mode {
+				case "named-zero-bytes":
+					rec.Aside, rec.AsideBytes = p, 0
+				case "named-same-size":
+					rec.Aside, rec.AsideBytes = p, pgbundle.DumpBytes(p)
+				default:
+					rec.Data = apppayload.DataUnknown
+				}
+				e.write(rec)
+
+				// copyRoom / plan must still require room (not treat corrupt candidate as existing copy).
+				prevRK := roomKeeping
+				roomKeeping = func(string, pgbundle.RoomPolicy, ...string) error { return &pgbundle.NoRoomError{Need: 1} }
+				pl, err := e.r.plan(context.Background(), firstBackup)
+				roomKeeping = prevRK
+				if err != nil || pl.NoCopy == "" {
+					t.Fatalf("plan treated invalid %s as valid copy: pl=%+v err=%v", kind, pl, err)
+				}
+
+				// setAsideReplaced / restore must take a fresh copy instead of reusing the invalid candidate.
+				e.f.restoreErr = errors.New("stop after aside")
+				_ = haltCode(t, e.start("v0.2.0"))
+				if len(e.f.asides) != 1 {
+					t.Fatalf("expected 1 fresh aside taken for invalid %s (%s), got %v", kind, mode, e.f.asides)
+				}
+			})
+		}
+	}
+}
+
+// Even when pl.Backup is the newest update dump, a failed KeepForRestore must NOT fall back
+// silently when another required copy (rec.Aside or before(rec).Dump) also needs protection.
+func TestProtectRefusesNewestUpdateFallbackWhenOtherRequiredCopiesExist(t *testing.T) {
+	e := newExitsRig(t)
+	// Put a second required backup (Aside) alongside otherBackup (the newest update dump in newExitsRig).
+	aside := filepath.Join(e.backups, "replaced-v0.3.0-20261126T000000.dump")
+	if err := os.WriteFile(aside, []byte("PGDMP"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// Make KeepForRestore fail by placing a regular file where its kept directory would be created.
+	if err := os.WriteFile(filepath.Dir(pgbundle.KeptPath(e.backups, otherBackup)), []byte("blocker"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	rec := e.asked()
+	rec.Dump = filepath.Join(e.backups, otherBackup)
+	rec.Aside, rec.AsideBytes = aside, int64(len("PGDMP"))
+	pl := restorePlan{Backup: otherBackup, Release: "v0.2.0"}
+	if _, err := e.r.protect(pl, rec); restoreCode(err) != "restore_unprotected" {
+		t.Fatalf("protect allowed fallback despite unprotected aside copy: %v", err)
+	}
+	// Without any other required copy, the newest update dump alone may still fall back.
+	rec.Aside, rec.AsideBytes, rec.Before = "", 0, nil
+	got, err := e.r.protect(pl, rec)
+	if err != nil || got != rec.Dump {
+		t.Fatalf("newest update dump alone failed fallback: got=%q err=%v", got, err)
+	}
+}
+
+// olderRoom compares against max(liveDBSize, newestBackup * 1.25).
+func TestOlderRoomUsesLiveDBSizeFloor(t *testing.T) {
+	e := newExitsRig(t)
+	manyBackups(t, e.backups)
+	e.write(e.asked())
+	e.r.dbSize = func(context.Context) (int64, error) { return 80 << 20, nil }
+	var gotFloor uint64
+	roomNowAtLeast = func(_ string, _ pgbundle.RoomPolicy, minNext uint64) error {
+		gotFloor = minNext
+		return &pgbundle.NoRoomError{Dir: e.backups, Free: 20 << 20, Need: minNext}
+	}
+	_, err := e.r.plan(context.Background(), firstBackup)
+	if restoreCode(err) != "restore_older_no_room" || gotFloor != 80<<20 {
+		t.Fatalf("gotFloor=%d err=%v", gotFloor, err)
+	}
+	if !strings.Contains(err.Error(), "share of the disk") {
+		t.Fatalf("refusal missing dumps-share warning: %v", err)
+	}
+}
+
+// unprotectedAdvice surfaces disk-full, read-only, and permission errors clearly instead
+// of always recommending a hard-link disk.
+func TestUnprotectedAdviceSurfacesRealErrorCategory(t *testing.T) {
+	cases := []struct {
+		name      string
+		err       error
+		want      string
+		avoidHard bool
+	}{
+		{"enospc", &os.PathError{Op: "mkdir", Path: "/b", Err: syscall.ENOSPC}, "disk is full", true},
+		{"erofs", &os.PathError{Op: "mkdir", Path: "/b", Err: syscall.EROFS}, "read-only", true},
+		{"eacces", &os.PathError{Op: "mkdir", Path: "/b", Err: syscall.EACCES}, "permission", true},
+		{"enotsup-link", &os.LinkError{Op: "link", Old: "/a", New: "/b", Err: syscall.EOPNOTSUPP}, "hard links", false},
+		{"eperm-link", &os.LinkError{Op: "link", Old: "/a", New: "/b", Err: syscall.EPERM}, "hard links", false},
+		{"other-error", errors.New("i/o timeout"), "Fix the backups folder error", true},
+	}
+	for _, c := range cases {
+		got := unprotectedAdvice(c.err)
+		if !strings.Contains(got, c.want) {
+			t.Errorf("%s: got %q, want substring %q", c.name, got, c.want)
+		}
+		if c.avoidHard && strings.Contains(got, "hard links") {
+			t.Errorf("%s: unexpectedly recommended hard links: %q", c.name, got)
+		}
+	}
+}
+
+// A non-NoRoomError from copyRoom (e.g. permission denied) is never categorized as NoCopyRoom.
+func TestNonNoRoomErrorIsNeverRecordedAsNoCopyRoom(t *testing.T) {
+	e := newExitsRig(t)
+	e.inst.running = "0.2.0"
+	e.write(e.asked())
+	roomKeeping = func(string, pgbundle.RoomPolicy, ...string) error {
+		return &os.PathError{Op: "mkdir", Path: e.backups, Err: syscall.EACCES}
+	}
+	pl, err := e.r.restoreAs(context.Background(), firstBackup, "admin", restoreAsk{confirm: true, withoutCopy: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if pl.CopyNeed != 0 || pl.noCopyRoom {
+		t.Fatalf("non-NoRoomError set room fields: %+v", pl)
+	}
+	if rec := e.rec(); rec.NoCopy != apppayload.NoCopyAny {
+		t.Fatalf("rec.NoCopy = %q, want %q (never NoCopyRoom)", rec.NoCopy, apppayload.NoCopyAny)
 	}
 }

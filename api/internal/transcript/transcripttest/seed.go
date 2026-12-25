@@ -47,7 +47,11 @@ func WordData(text string) []byte {
 		t += 50
 		i = j
 	}
-	return worddata.Encode(slots)
+	data, err := worddata.Encode(slots)
+	if err != nil {
+		panic(err) // a seed's sentence is short
+	}
+	return data
 }
 
 // Seed makes a library, two home admins, a video and its active transcript.

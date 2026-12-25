@@ -1,0 +1,41 @@
+{
+  "$comment": "the input of the host op review.rule_update (api/internal/plugins/hostops/review)",
+  "additionalProperties": false,
+  "properties": {
+    "action": {
+      "maxLength": 20000,
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "enabled": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "id": {
+      "maxLength": 20000,
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "match_mode": {
+      "maxLength": 20000,
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "right_text": {
+      "maxLength": 20000,
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "type": "object"
+}

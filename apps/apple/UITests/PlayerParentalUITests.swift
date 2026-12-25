@@ -592,6 +592,32 @@ final class PlayerParentalUITests: PlayerUITestCase {
         XCTAssertEqual(count("POST", "/api/users/c2/parental/rules"), 2, "nothing more was sent")
     }
 
+    /// The parent PIN's form: a number pad has no Return, so the arrows above the keyboard are
+    /// the way from the PIN to the password and back.
+    func testTheArrowsMoveBetweenTheParentPINAndThePassword() {
+        guardian()
+        launchSignedIn(sections: ["profile"], section: "profile")
+        XCTAssertTrue(element("profile.family").waitForExistence(timeout: 20), "Family, for a guardian")
+        element("profile.family").tap()
+        XCTAssertTrue(element("screen.family").waitForExistence(timeout: 10), "the Family screen")
+        let row = element("family.pin")
+        if !row.waitForExistence(timeout: 5) || !row.isHittable { scrollUntil(row) }
+        row.tap()
+        let pin = app.secureTextFields["family.pin.new"], password = app.secureTextFields["family.pin.password"]
+        XCTAssertTrue(pin.waitForExistence(timeout: 10), "the PIN's form")
+        pin.tap()
+
+        let previous = app.buttons["keyboard.previous"], next = app.buttons["keyboard.next"]
+        XCTAssertTrue(next.waitForExistence(timeout: 5), "the arrows show above the number pad")
+        XCTAssertFalse(previous.isEnabled, "no field before the PIN")
+        next.tap()
+        let focused = { (e: XCUIElement) in (e.value(forKey: "hasKeyboardFocus") as? Bool) ?? false }
+        waitUntil("the down arrow moved the keyboard to the password") { focused(password) }
+        XCTAssertFalse(next.isEnabled, "no field after the password")
+        previous.tap()
+        waitUntil("the up arrow moved it back to the PIN") { focused(pin) }
+    }
+
     /// 57.07: an admin makes one of the home's accounts restricted (the accounts the home
     /// lists to admins, `GET /api/admin/library-acl`) with a limit, and names a guardian on a
     /// child's page.

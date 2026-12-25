@@ -6,7 +6,7 @@ package main
 // One code path, in the home's supervisor: the Updates page asks it through the API
 // (admin, audited), `maktaba-server restore --backup <file> --confirm` through its
 // loopback admin, or does the same itself when no server runs. It marks the database's
-// record restoring with the dump (state/database.json), points the install at the
+// record restoring with the dump (selected by apppayload.ClusterMajorIn), points the install at the
 // matching release and restarts (exit 75): that release's database step puts the dump
 // back before any role runs — the put-back a failed update uses (one transaction, the
 // machines' copies made anew), with the database it replaces set aside first
@@ -55,8 +55,16 @@ type restorer struct {
 	exitDelay time.Duration
 	// room is what a dump leaves on its disk
 	room pgbundle.RoomPolicy
+	// check says whether the database's user can put a dump back, and whether inside public
+	// (dbsafe's CheckRestore, for a Postgres the home does not bundle; nil: it can)
+	check func(ctx context.Context, path string) (inside bool, err error)
 	// identity looks at the library database (dbsafe's Identity; tests replace it)
 	identity func(ctx context.Context) (string, int64, error)
+	// dbSize reads the live library database's size in bytes (dbsafe's Size; nil/error:
+	// fall back to newest backup size)
+	dbSize func(ctx context.Context) (int64, error)
+	// verifyAside checks a candidate replaced-* dump before copyNeeded reuses it
+	verifyAside func(ctx context.Context, path string) error
 	// tell records a restore the Updates page did not ask for (the command line's) where
 	// the page's is recorded: this machine's API audits it and tells the machines the home
 	// goes away (best effort; nil: nothing to tell)
@@ -102,13 +110,16 @@ type restorePlan struct {
 	Running string `json:"running"`
 	// At is when the dump was taken: every change since then is lost.
 	At time.Time `json:"at"`
+	// Older: Release is older than the one running, and its own rules may remove other backups.
+	Older bool `json:"older,omitempty"`
 	// NoCopy is why no copy of the database it replaces can be kept now ("": it can):
 	// CopyFree bytes are free for one, CopyNeed needed. It is then restored only once the
 	// person confirms that none is (restoreAsk.withoutCopy). Never on an older release, which
 	// is refused instead (olderRoom).
-	NoCopy   string `json:"no_copy,omitempty"`
-	CopyFree uint64 `json:"copy_free,omitempty"`
-	CopyNeed uint64 `json:"copy_need,omitempty"`
+	NoCopy     string `json:"no_copy,omitempty"`
+	CopyFree   uint64 `json:"copy_free,omitempty"`
+	CopyNeed   uint64 `json:"copy_need,omitempty"`
+	noCopyRoom bool   // true only when copyRoom returned *pgbundle.NoRoomError
 }
 
 // restoreError is a refusal with its code (the page says it in its language).
@@ -244,19 +255,55 @@ func (r *restorer) plan(ctx context.Context, name string) (restorePlan, error) {
 	if err != nil {
 		return restorePlan{}, err
 	}
+	if rel, err = r.mayRestore(ctx, p, rel, func() (updater.KeptRelease, error) {
+		able := slices.DeleteFunc(slices.Clone(kept), func(k updater.KeptRelease) bool { return !r.restoresInside(k) })
+		return chooseRelease(able, schema, b.From)
+	}); err != nil {
+		return restorePlan{}, err
+	}
 	pl := restorePlan{Backup: name, Schema: schema, Release: rel.Version, Running: r.running(), At: st.ModTime().UTC()}
-	if newerThan(r.running(), pl.Release) {
-		if err := r.olderRoom(pl.Release); err != nil {
+	if pl.Older = newerThan(r.running(), pl.Release); pl.Older {
+		if err := r.olderRoom(ctx, pl.Release); err != nil {
 			return pl, err
 		}
-	} else if err := r.copyRoom(name); err != nil {
+	} else if err := r.copyRoom(ctx, name); err != nil {
 		pl.NoCopy = err.Error()
 		var room *pgbundle.NoRoomError
 		if errors.As(err, &room) {
+			pl.noCopyRoom = true
 			pl.CopyFree, pl.CopyNeed = room.Free, room.Need
 		}
 	}
 	return pl, nil
+}
+
+// mayRestore is the release that can put a backup back as the database's user: rel, or, when it
+// takes a restore inside public that rel does not do, another that does (able). It refuses when
+// there is none, before the home restarts for it. A database that does not answer now says
+// nothing: the restore itself looks again before it touches anything.
+func (r *restorer) mayRestore(ctx context.Context, path string, rel updater.KeptRelease, able func() (updater.KeptRelease, error)) (updater.KeptRelease, error) {
+	if r.check == nil {
+		return rel, nil
+	}
+	inside, err := r.check(ctx, path)
+	switch {
+	case dbsafe.CannotRestore(err):
+		return rel, refuse("restore_database_user", "the database cannot take the backup back as it is: %v", err)
+	case err == nil && inside && !r.restoresInside(rel):
+		other, oerr := able()
+		if oerr != nil {
+			return rel, refuse("restore_database_user", "the database's user may not make the public schema and its extensions again, "+
+				"and %s, the release that puts this backup back, cannot do without, nor is another kept that can: put back a backup "+
+				"that a newer release puts back, or make the user a superuser for the restore", rel.Version)
+		}
+		return other, nil
+	}
+	return rel, nil
+}
+
+// restoresInside reports whether release k can put a backup back inside public.
+func (r *restorer) restoresInside(k updater.KeptRelease) bool {
+	return k.Inside || sameRelease(k.Version, r.running())
 }
 
 // journal is the update run under way, nil when none is.
@@ -408,26 +455,30 @@ func (r *restorer) mark(ctx context.Context, pl restorePlan, by string, withoutC
 		data.Data = apppayload.DataUnknown
 	}
 	rec := apppayload.Database{Version: held, State: apppayload.DatabaseRestoring, From: pl.Release, Dump: p, By: by,
-		Error: "restore asked by " + by, Before: was, Data: data.Data, DataID: data.DataID}
-	if asideThere(data) {
+		Error: "restore asked by " + by, Before: was, Data: data.Data, DataID: data.DataID, DataTable: data.DataTable}
+	if data.Aside = pgbundle.MovedDump(r.db.Backups, data.Aside); asideThere(data) && validAsideCandidate(ctx, data.Aside, r.verifyAside) {
 		rec.Aside, rec.AsideBytes = data.Aside, data.AsideBytes
 	}
 	if withoutCopy && !older { // an older release keeps one whatever it is told
-		// what was said when it was confirmed, and no more
+		// what was said when it was confirmed, and no more: only a real *NoRoomError
+		// records NoCopyRoom; any other failure records NoCopyAny
 		switch {
-		case pl.NoCopy != "":
+		case pl.noCopyRoom:
 			rec.NoCopy = apppayload.NoCopyRoom
-		case data.CopyError != "":
+		case pl.NoCopy != "" || data.CopyError != "":
 			rec.NoCopy = apppayload.NoCopyAny
 		}
 	}
 	slices.Sort(maybe)
 	rec.MaybeSchemas = slices.Compact(maybe)
 	for _, o := range []*apppayload.Database{orig, was} {
-		if o != nil && pgbundle.OriginalPath(o.Dump) == p && o.DumpKeptFor != "" && sameRelease(o.DumpKeptFor, pl.Release) {
+		if o != nil && pgbundle.OriginalPath(o.Dump) == p && o.DumpKeptFor != "" &&
+			(sameRelease(o.DumpKeptFor, pl.Release) ||
+				(o.DumpSchemaRelease != "" && apppayload.Older(o.DumpKeptFor, pl.Release) && apppayload.Older(pl.Release, o.DumpSchemaRelease))) {
 			// the dump of a schema kept for the release it goes back for (a held update from a
 			// kept schema): put back, it is that schema again, kept for it
 			rec.DumpKeptFor = o.DumpKeptFor
+			rec.DumpSchemaRelease = o.DumpSchemaRelease
 		}
 	}
 	if older {
@@ -436,7 +487,14 @@ func (r *restorer) mark(ctx context.Context, pl restorePlan, by string, withoutC
 			return err
 		}
 	}
-	return r.leaveFor(ctx, rec, orig, pl.Release)
+	if err := r.leaveFor(ctx, rec, orig, pl.Release); err != nil {
+		return err
+	}
+	if err := pgbundle.KeepOnly(r.db.Backups, asideKeeps(rec)...); err != nil { // an earlier one's, replaced by this
+		fmt.Fprintf(orDiscardW(r.log), "[serve] level=warn what an earlier restore kept in %s stays until this one is done: %v\n",
+			r.db.Backups, err)
+	}
+	return nil
 }
 
 func orDiscardW(w io.Writer) io.Writer {
@@ -461,7 +519,10 @@ func newRestorer(cfg config.Config, db *dbsafe.Target, inst updater.Installer, e
 		exitDelay: restoreExitDelay, tell: apiRestoreNotice(cfg), room: roomOf(cfg)}
 	if db != nil {
 		t := *db
-		r.schema, r.identity = t.DumpSchema, t.Identity
+		r.schema, r.identity, r.dbSize, r.verifyAside = t.DumpSchema, t.Identity, t.Size, t.VerifyAside
+		if t.Data == "" { // not the bundled one
+			r.check = t.CheckRestore
+		}
 	}
 	return r
 }

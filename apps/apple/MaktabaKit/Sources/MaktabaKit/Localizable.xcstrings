@@ -863,6 +863,16 @@
         }
       }
     },
+    "Next field" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "الحقل التالي"
+          }
+        }
+      }
+    },
     "Next try in %@" : {
       "localizations" : {
         "ar" : {
@@ -5517,6 +5527,125 @@
         }
       }
     },
+    "updates.checkFailed.decode" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GitHub's answer could not be read"
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تعذّرت قراءة جواب GitHub"
+          }
+        }
+      }
+    },
+    "updates.checkFailed.feed_old" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Maktaba's release feed is older than a week and GitHub could not be reached"
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "موجز إصدارات مكتبة أقدم من أسبوع وتعذّر الوصول إلى GitHub"
+          }
+        }
+      }
+    },
+    "updates.checkFailed.feed_refused" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Maktaba's release feed failed its signature or content checks, so it was not used"
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لم يجتز موجز إصدارات مكتبة فحص توقيعه أو محتواه، فلم يُستعمل"
+          }
+        }
+      }
+    },
+    "updates.checkFailed.http_error" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GitHub answered with an error"
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "أجاب GitHub بخطأ"
+          }
+        }
+      }
+    },
+    "updates.checkFailed.rate_limited" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GitHub asked Maktaba to wait (too many requests from this network)"
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "طلب GitHub من مكتبة أن تنتظر (طلبات كثيرة من هذه الشبكة)"
+          }
+        }
+      }
+    },
+    "updates.checkFailed.too_large" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GitHub's list of releases is larger than this version of Maktaba reads"
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "قائمة الإصدارات على GitHub أكبر مما يقرؤه هذا الإصدار من مكتبة"
+          }
+        }
+      }
+    },
+    "updates.checkFailed.unreachable" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GitHub could not be reached"
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تعذّر الوصول إلى GitHub"
+          }
+        }
+      }
+    },
     "updates.code.admin" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -9087,6 +9216,23 @@
         }
       }
     },
+    "updates.waiting.machine_copying" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The restart waits for a machine to finish copying a table of the home's database (ten minutes at most)."
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "إعادة التشغيل تنتظر أن ينهي جهاز نسخ جدول من قاعدة بيانات الجهاز الرئيسي (عشر دقائق على الأكثر)."
+          }
+        }
+      }
+    },
     "updates.waiting.needs_person" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -9255,6 +9401,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "البحث غير متاح الآن."
+          }
+        }
+      }
+    },
+    "Previous field" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "الحقل السابق"
           }
         }
       }
@@ -13781,6 +13937,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "عرض المصادر كلها: %lld"
+          }
+        }
+      }
+    },
+    "This home does not speak HTTPS yet. Update the home to connect securely." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لا يتحدث هذا الجهاز الرئيسي HTTPS بعد. حدّث الجهاز الرئيسي ليتصل بأمان."
+          }
+        }
+      }
+    },
+    "The home's code was not confirmed, so the app did not connect." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لم يُؤكَّد رمز الجهاز الرئيسي، فلم يتصل التطبيق."
           }
         }
       }

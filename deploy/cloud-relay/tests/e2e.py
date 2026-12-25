@@ -32,7 +32,11 @@ What it proves, each a check in the summary:
   broadcast-off  broadcasting is off: every public broadcast and moderation route answers 404
              (with and without a signed-in account), the providers and plans lists offer
              none, no home is a test publisher, and only the node's six services run
-  firewall   from outside, only 22, 80 and 443 answer on TCP; UFW denies the rest
+  firewall   from outside, only 22, 80 and 443 answer on TCP (and 53 with direct names on);
+             UFW denies the rest
+  direct-dns with the target's DIRECT_DOMAINS: the node answers a direct name's A record from
+             the name alone, over UDP and TCP, names its own name servers, and refuses a name
+             outside its domains (no open resolver); without them, nothing answers on 53
   backup     the nightly backup's timer is on; a backup taken now restores into a scratch
              database with the live accounts and homes
   load       (full) N players through the relay for a minute while the node's CPU, memory
@@ -44,7 +48,8 @@ are made here and masked in the CI log (::add-mask::) before any use.
 Env: RELAY_DOMAIN, API_DOMAIN, APP_DOMAIN, NODE_IP, HOME_IMAGE, NODE_SSH (a command that runs
 its arguments on the node, stdin passed through), RUN_ID, DEPLOY_ID (the deploy whose lease to renew), OUT (the results folder), CA_FILE
 (optional: the node's own CA, RELAY_TLS=internal), PIN_HOSTS=1 (names not in public DNS yet:
-the runner's /etc/hosts points them at NODE_IP), LOAD_PLAYERS (8), LOAD_SECONDS (60).
+the runner's /etc/hosts points them at NODE_IP), LOAD_PLAYERS (8), LOAD_SECONDS (60),
+DIRECT_DOMAINS (the target's direct-name domains, with commas; empty: off).
 """
 from __future__ import annotations
 
@@ -235,13 +240,26 @@ def check_tls() -> str:
                      for h in (RELAY, API_HOST, APP_HOST))
 
 
-def check_health() -> str:
+def mail_status(ready: Any, full: bool) -> str:
+    """How the node's mails go (the api's /readyz; a release from before it says nothing). A node the
+    whole test runs on (QA) that really sends must be kept to its own recipients."""
+    m = (ready or {}).get("mail")
+    if not m:
+        return "mail not stated"
+    if full and m.get("delivers") and m.get("recipients") != "listed":
+        raise AssertionError(f"QA could mail a stranger: {m}")
+    return f"mail {m.get('driver')} ({'sent' if m.get('delivers') else 'not delivered'}, recipients {m.get('recipients')})"
+
+
+def check_health(full: bool) -> str:
     out = []
     for base in (f"https://{RELAY}", API):
         for path in ("/healthz", "/readyz"):
             s, b = http("GET", base + path)
             need(s, b, (200,), f"{base}{path}")
             out.append(f"{base.split('//')[1]}{path} 200")
+            if base == API and path == "/readyz":
+                out.append(mail_status(b, full))
     s, b = http("GET", f"https://{APP_HOST}/", raw=True)
     need(s, b, (200,), "the cloud web app")
     if b"<html" not in b.lower() and b"<!doctype" not in b.lower():
@@ -302,7 +320,9 @@ BROADCAST_ROUTES = (
     ("GET", "/v1/admin/broadcast/analytics"), ("GET", "/v1/admin/broadcast/revocations"),
     ("POST", f"/v1/admin/servers/{ZERO}/broadcast"),
 )
-SERVICES = {"caddy", "maktaba-cloud", "api", "worker", "postgres", "redis"}
+# the direct-name domains (the target's; docs/cloud-dns.md): the dns role runs with them
+DIRECT_DOMAINS = [d for d in os.environ.get("DIRECT_DOMAINS", "").lower().replace(" ", "").split(",") if d]
+SERVICES = {"caddy", "maktaba-cloud", "api", "worker", "postgres", "redis"} | ({"dns"} if DIRECT_DOMAINS else set())
 
 
 def check_broadcast_off(acct: Account) -> str:
@@ -634,8 +654,9 @@ def check_firewall() -> str:
 
     with cf.ThreadPoolExecutor(64) as ex:
         open_ports = [p for p, o in zip(ports, ex.map(is_open, ports)) if o]
-    if open_ports != [22, 80, 443]:
-        raise AssertionError(f"open TCP ports from outside: {open_ports}, want [22, 80, 443]")
+    want = sorted([22, 80, 443] + ([53] if DIRECT_DOMAINS else []))
+    if open_ports != want:
+        raise AssertionError(f"open TCP ports from outside: {open_ports}, want {want}")
     ufw = node("ufw status verbose")
     if "Status: active" not in ufw or "deny (incoming)" not in ufw:
         raise AssertionError("UFW is not active with incoming denied")
@@ -643,7 +664,75 @@ def check_firewall() -> str:
     leaks = [l for l in published.splitlines() if "0.0.0.0:" in l and "caddy" not in l]
     if leaks:
         raise AssertionError(f"a container other than Caddy publishes a port: {leaks}")
-    return f"{len(ports)} TCP ports probed from outside: only 22, 80, 443 open; UFW active, incoming denied; only Caddy publishes"
+    return f"{len(ports)} TCP ports probed from outside: only {', '.join(map(str, want))} open; UFW active, incoming denied; only Caddy publishes"
+
+
+def dns_query(name: str, qtype: int, tcp: bool = False) -> tuple[int, list[tuple[int, bytes]]]:
+    """One question to the node's port 53: (rcode, [(type, rdata)] of the answer section)."""
+    qid = secrets.randbelow(65536)
+    q = qid.to_bytes(2, "big") + b"\x00\x00\x00\x01\x00\x00\x00\x00\x00\x00"
+    q += b"".join(len(l).to_bytes(1, "big") + l.encode() for l in name.rstrip(".").split(".")) + b"\x00"
+    q += qtype.to_bytes(2, "big") + b"\x00\x01"
+    if tcp:
+        with socket.create_connection((NODE_IP, 53), timeout=5) as c:
+            c.sendall(len(q).to_bytes(2, "big") + q)
+            buf = b""
+            while len(buf) < 2 or len(buf) < 2 + int.from_bytes(buf[:2], "big"):
+                part = c.recv(4096)
+                if not part:
+                    break
+                buf += part
+            r = buf[2:]
+    else:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as c:
+            c.settimeout(5)
+            c.sendto(q, (NODE_IP, 53))
+            r = c.recv(4096)
+    if int.from_bytes(r[:2], "big") != qid:
+        raise AssertionError(f"{name}: an answer to another question")
+    rcode, an = r[3] & 0x0F, int.from_bytes(r[6:8], "big")
+
+    def skip(i: int) -> int:
+        while r[i]:
+            if r[i] & 0xC0 == 0xC0:
+                return i + 2
+            i += r[i] + 1
+        return i + 1
+
+    i = skip(12) + 4
+    out = []
+    for _ in range(an):
+        i = skip(i)
+        rtype, rdlen = int.from_bytes(r[i:i + 2], "big"), int.from_bytes(r[i + 8:i + 10], "big")
+        out.append((rtype, r[i + 10:i + 10 + rdlen]))
+        i += 10 + rdlen
+    return rcode, out
+
+
+def check_direct_dns() -> str:
+    if not DIRECT_DOMAINS:
+        try:
+            dns_query("example.com", 1)
+        except OSError:
+            return "direct names off: nothing answers on 53"
+        raise AssertionError("direct names are off, yet something answers on UDP 53")
+    conf = tomllib.loads(node("cat /opt/maktaba-relay/cloud.toml")).get("direct", {})
+    if conf.get("domains") != DIRECT_DOMAINS or conf.get("enabled") is not True:
+        raise AssertionError(f"cloud.toml's [direct] is not the target's: {conf.get('domains')} enabled={conf.get('enabled')}")
+    home = secrets.token_hex(16)
+    for domain in DIRECT_DOMAINS:
+        for tcp in (False, True):
+            rcode, ans = dns_query(f"81-2-3-4.{home}.{domain}", 1, tcp)
+            if rcode != 0 or (1, bytes([81, 2, 3, 4])) not in ans:
+                raise AssertionError(f"81-2-3-4.<home>.{domain} ({'tcp' if tcp else 'udp'}): rcode {rcode}, {ans}")
+        rcode, ans = dns_query(f"ns1.{domain}", 1)
+        if rcode != 0 or (1, socket.inet_aton(conf["ns1"])) not in ans:
+            raise AssertionError(f"ns1.{domain}: rcode {rcode}, {ans}, want {conf['ns1']}")
+    rcode, ans = dns_query("example.com", 1)
+    if rcode != 5 or ans:  # REFUSED
+        raise AssertionError(f"a name outside the domains: rcode {rcode}, {ans} (an open resolver?)")
+    return (f"{len(DIRECT_DOMAINS)} domain(s) answered by name over UDP and TCP, ns1 is the node's "
+            f"{conf['ns1']}; a name outside them refused")
 
 
 def check_backup() -> str:
@@ -780,8 +869,9 @@ def main() -> int:
     threading.Thread(target=keep_renewing, args=(done,), daemon=True).start()
     try:
         check("tls", check_tls)
-        check("health", check_health)
+        check("health", lambda: check_health(mode == "full"))
         check("firewall", check_firewall)
+        check("direct-dns", check_direct_dns)
         check("backup", check_backup)
         a = check("account", lambda: check_account(acct))
         check("broadcast-off", lambda: check_broadcast_off(acct), needs=(a,))

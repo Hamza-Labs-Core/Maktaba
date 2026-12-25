@@ -6,9 +6,9 @@ import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import { Root, emptyState } from "../../signing/verify";
 import { capabilitiesSHA256 } from "../../signing/sig";
-import { countersign } from "../../web/publish";
-import { inspect } from "../../web/wasm";
-import { E, account, addPasskey, buildPackage, call, developer, grant, submit } from "./helpers";
+import { countersign, descriptionKey } from "../../web/publish";
+import { inspect, pack } from "../../web/wasm";
+import { E, account, addPasskey, buildPackage, call, developer, grant, manifestOf, submit } from "./helpers";
 
 const writer = () => E.CATALOG_WRITER.get(E.CATALOG_WRITER.idFromName("main"));
 const keys = async () => (await Root.parse(E.PLUGINS_ROOT)).verifyStoreKeys(E.TEST_STORE_KEYS, emptyState(), new Date());
@@ -44,6 +44,33 @@ describe("submit, countersign, publish", () => {
       review_level: "reviewed",
       url: `https://plugins-cdn.maktaba.tv/${out.sha256}.mkplugin`,
     });
+  });
+
+  it("the listing's description is the package's own `….description` string, in both languages", async () => {
+    // the manifest's `strings` may name only name and summary: the home's validator refuses more
+    const dev = await developer();
+    const id = `${dev.prefix}.described`;
+    const enc = new TextEncoder();
+    const named = manifestOf(id, "1.0.0", { optional: ["tags.write"] }).replace(
+      'summary = "plugin.summary"',
+      'summary = "plugin.summary"\ndescription = "plugin.description"',
+    );
+    await expect(inspect(await pack({ "manifest.toml": enc.encode(named), "plugin.wasm": enc.encode("x") }))).rejects.toThrow(/manifest_/);
+    const files = {
+      "i18n/en.json": enc.encode('{"plugin.name":"Tagger","plugin.summary":"Adds tags.","plugin.description":"Reads titles.\\nAdds tags."}'),
+      "i18n/ar.json": enc.encode('{"plugin.name":"الوسّام","plugin.summary":"يضيف الوسوم.","plugin.description":"يقرأ العناوين ويضيف الوسوم."}'),
+    };
+    const sid = await submit(dev, id, "1.0.0", await buildPackage(id, "1.0.0", dev.key, { capabilities: { optional: ["tags.write"] }, files }));
+    await countersign(env as never, sid, "reviewed");
+    const row = await E.DB_CATALOG.prepare("SELECT summaries, descriptions FROM plugins WHERE id = ?").bind(id).first<Record<string, string>>();
+    expect(JSON.parse(row!.summaries!)).toEqual({ en: "Adds tags.", ar: "يضيف الوسوم." });
+    expect(JSON.parse(row!.descriptions!)).toEqual({ en: "Reads titles.\nAdds tags.", ar: "يقرأ العناوين ويضيف الوسوم." });
+    await writer().regenerate();
+    const { exports } = await import("cloudflare:workers");
+    const page = await (exports as unknown as { default: Fetcher }).default.fetch(`https://plugins.maktaba.tv/ar/p/${id}`);
+    expect(await page.text()).toContain("يقرأ العناوين ويضيف الوسوم.");
+    expect(descriptionKey("fp.dedup.summary")).toBe("fp.dedup.description");
+    expect(descriptionKey("about")).toBeUndefined();
   });
 
   it("a withdrawn plugin leaves the catalog; its file stays", async () => {

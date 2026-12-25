@@ -38,10 +38,11 @@ type TOCEntry struct {
 
 // tocDescs are the kinds of a TOC line, the longest first (a kind is a prefix of another).
 var tocDescs = []string{"MATERIALIZED VIEW DATA", "MATERIALIZED VIEW", "TEXT SEARCH CONFIGURATION",
-	"TEXT SEARCH DICTIONARY", "SEQUENCE OWNED BY", "PUBLICATION TABLE", "CHECK CONSTRAINT", "FK CONSTRAINT",
-	"DEFAULT ACL", "SEQUENCE SET", "TABLE DATA", "INDEX ATTACH", "ROW SECURITY", "CONSTRAINT", "PUBLICATION",
-	"EXTENSION", "AGGREGATE", "PROCEDURE", "SEQUENCE", "FUNCTION", "TRIGGER", "COMMENT", "DEFAULT", "DOMAIN",
-	"POLICY", "SCHEMA", "INDEX", "TABLE", "VIEW", "TYPE", "RULE", "ACL"}
+	"TEXT SEARCH DICTIONARY", "FOREIGN DATA WRAPPER", "USER MAPPING", "SEQUENCE OWNED BY", "PUBLICATION TABLE",
+	"CHECK CONSTRAINT", "FK CONSTRAINT", "DEFAULT ACL", "SEQUENCE SET", "TABLE DATA", "INDEX ATTACH",
+	"EVENT TRIGGER", "FOREIGN TABLE", "ROW SECURITY", "CONSTRAINT", "PUBLICATION", "EXTENSION", "BLOBS",
+	"AGGREGATE", "PROCEDURE", "SEQUENCE", "FUNCTION", "TRIGGER", "COMMENT", "DEFAULT", "DOMAIN",
+	"POLICY", "SCHEMA", "INDEX", "SERVER", "TABLE", "VIEW", "TYPE", "RULE", "BLOB", "ACL"}
 
 // ParseTOC reads pg_restore -l's output: the items it lists, but those commented out (a
 // line that starts with ';' is not restored).
@@ -389,6 +390,17 @@ func verifyRows(ctx context.Context, dump string, dataTables []string, query Que
 		}
 		var size int64
 		for _, f := range files {
+			if strings.HasSuffix(f, ".zst") {
+				rows, err := countChunkRows(f)
+				if err != nil {
+					return fmt.Errorf("verify %s: %w", filepath.Base(f), err)
+				}
+				if rows > 0 {
+					nonEmpty[table] = true
+					break
+				}
+				continue
+			}
 			if st, err := os.Stat(f); err == nil {
 				size += st.Size() - chunkHeader
 			}

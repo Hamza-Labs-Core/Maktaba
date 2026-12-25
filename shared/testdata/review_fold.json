@@ -1,0 +1,50 @@
+{
+  "description": "Shared Arabic folding and punctuation-preserving span fixture read by both Go (api/internal/handlers/review) and Python (pipeline/tests/word_review).",
+  "fold_cases": [
+    { "input": "البخاري", "key": "البخاري" },
+    { "input": "البُخاري", "key": "البخاري" },
+    { "input": "البخارى", "key": "البخاري" },
+    { "input": "البخـــاري", "key": "البخاري" },
+    { "input": "الإمام البخاري", "key": "الامامالبخاري" },
+    { "input": "أحمد إبراهيم آدم ٱلله", "key": "احمدابراهيمادمالله" },
+    { "input": "علي،", "key": "علي" },
+    { "input": "«الصلاة»!", "key": "الصلاه" },
+    { "input": "الصلوة؛", "key": "الصلوه" },
+    { "input": "ؤئیک", "key": "وييك" },
+    { "input": "١٢٣٤٥٦٧٨٩٠", "key": "1234567890" },
+    { "input": "۱۲۳۴۵۶۷۸۹۰", "key": "1234567890" },
+    { "input": "Hello, World!", "key": "helloworld" },
+    { "input": "ＡＢＣ_123", "key": "abc123" },
+    { "input": "فِي\u200f الْكِتَابِ", "key": "فيالكتاب" },
+    { "input": "«...»", "key": "" }
+  ],
+  "span_cases": [
+    {
+      "text": "قال علي، ثم ذهب",
+      "query": "علي",
+      "mode": "exact",
+      "replacement": "عمر",
+      "expected_spans": [{ "char_start": 4, "char_len": 3, "matched": "علي" }],
+      "expected_after": "قال عمر، ثم ذهب"
+    },
+    {
+      "text": "روى «البخارى»، وفي «البخارى» باب",
+      "query": "البخارى",
+      "mode": "exact",
+      "replacement": "البخاري",
+      "expected_spans": [
+        { "char_start": 5, "char_len": 7, "matched": "البخارى" },
+        { "char_start": 20, "char_len": 7, "matched": "البخارى" }
+      ],
+      "expected_after": "روى «البخاري»، وفي «البخاري» باب"
+    },
+    {
+      "text": "قال (الإمام البُخاري)!",
+      "query": "الامام البخاري",
+      "mode": "folded",
+      "replacement": "الإمام البخاري",
+      "expected_spans": [{ "char_start": 5, "char_len": 15, "matched": "الإمام البُخاري" }],
+      "expected_after": "قال (الإمام البخاري)!"
+    }
+  ]
+}

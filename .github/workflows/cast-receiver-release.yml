@@ -53,6 +53,8 @@ jobs:
       options: --ipc=host --init
     defaults:
       run:
+        # a job in a container runs `sh` unless told: the live check needs bash's pipefail
+        shell: bash
         working-directory: web/packages/castreceiver
     steps:
       - uses: actions/checkout@v6.0.2

@@ -21,7 +21,8 @@ import (
 //	                           R6 schedules on catalog
 //	                              stages
 //
-// R7–R9 need the package's files and are skipped when files is nil.
+// R7–R9 need the package's files and are skipped when files is nil. A trusted manifest's
+// Epic 62 keys follow (trusted.go: T1–T5, then T6–T10 with the files).
 func rules(m map[string]any, files Files, trusted bool) Errors {
 	var errs Errors
 	id := m["id"].(string)
@@ -167,10 +168,13 @@ func rules(m map[string]any, files Files, trusted bool) Errors {
 			errs = append(errs, Error{Code: CodeBadSchedule, Path: "schedule/" + strconv.Itoa(i) + "/stage", Detail: stage})
 		}
 	}
+	// T1-T5: the trusted keys of Epic 62 (trusted.go)
+	errs = append(errs, trustedRules(m, subjects)...)
 	if files == nil || len(errs) > 0 {
 		return errs
 	}
-	return append(errs, packageRules(m, files)...)
+	errs = append(errs, packageRules(m, files)...)
+	return append(errs, trustedPackageRules(m, files)...)
 }
 
 func packageRules(m map[string]any, files Files) Errors {

@@ -9,6 +9,9 @@
 #   redis 7                a cache only, no persistence (nothing uses it yet;
 #                          cloud/README.md "Redis is a cache", story 50.05)
 #   caddy 2                reverse proxy + certificates (Caddyfile, RELAY_TLS)
+#   dns                    the same image, role=dns: the direct-name domains' name server
+#                          (Epic 50 stories 50.15, 50.37), only with DIRECT_DOMAINS set (the
+#                          "direct" profile, which setup.sh turns on in .env)
 #
 # Bring up:  docker compose --env-file .env up -d
 # (setup.sh wires this into a systemd unit on the host.)
@@ -16,9 +19,10 @@
 # TLS terminates at Caddy; the relay speaks plain HTTP on :8443 behind
 # it and does Host-based subdomain routing in user space (see
 # cloud/cmd/maktaba-cloud/role_relay.go). Only Caddy publishes ports
-# (80/443) to the host — postgres/redis/relay stay on the internal
-# network and are never exposed. The host firewall (UFW, see setup.sh)
-# enforces the same at the kernel level.
+# (80/443) to the host, and the dns role 53 (UDP and TCP) on the node's
+# own address when direct names are on — postgres/redis/relay stay on the
+# internal network and are never exposed. The host firewall (UFW, see
+# setup.sh) enforces the same at the kernel level.
 
 name: maktaba-relay
 
@@ -154,6 +158,8 @@ services:
       MAKTABA_CLOUD_STAFF_TOKEN_SECRET: ${MAKTABA_CLOUD_STAFF_TOKEN_SECRET:-}
       MAKTABA_CLOUD_STAFF_SECRET_KEY: ${MAKTABA_CLOUD_STAFF_SECRET_KEY:-}
       MAKTABA_LOG_KEY: /etc/maktaba/cloud/secrets/log.key
+      # the bot check's secret (cloud.toml turnstile)
+      MAKTABA_CLOUD_TURNSTILE_SECRET: ${TURNSTILE_SECRET_KEY:-}
       MAKTABA_CLOUD_BILLING_PROVIDER: ${BILLING_PROVIDER:-none}
       MAKTABA_CLOUD_OAUTH_GOOGLE_SECRET: ${GOOGLE_CLIENT_SECRET:-}
       MAKTABA_CLOUD_SYMBOLS_TOKEN_FILE: ${MAKTABA_CLOUD_SYMBOLS_TOKEN_FILE:-}
@@ -190,6 +196,10 @@ services:
       MAKTABA_CLOUD_RELAY_PUBLIC_HOST: ${RELAY_DOMAIN}
       MAKTABA_CLOUD_TOKEN_SECRET: ${MAKTABA_CLOUD_TOKEN_SECRET}
       MAKTABA_LOG_KEY: /etc/maktaba/cloud/secrets/log.key
+      # the overflow CAs' external account binding (direct names, docs/cloud-dns.md): setup.sh
+      # names them in .env from the environment's secrets; empty, that CA is left out
+      MAKTABA_CLOUD_DIRECT_ZEROSSL_EAB_HMAC: ${MAKTABA_CLOUD_DIRECT_ZEROSSL_EAB_HMAC:-}
+      MAKTABA_CLOUD_DIRECT_GOOGLE_EAB_HMAC: ${MAKTABA_CLOUD_DIRECT_GOOGLE_EAB_HMAC:-}
       HEALTHCHECK_URL: http://127.0.0.1:9090/healthz
     volumes:
       - ./cloud.toml:/etc/maktaba/cloud/cloud.toml:ro
@@ -200,6 +210,41 @@ services:
       timeout: 5s
       retries: 5
       start_period: 40s
+
+  # The direct-name domains' authoritative name server (Epic 50 stories 50.15 and 50.37): A and
+  # AAAA computed from the name, the ACME challenges read from Postgres, every other name
+  # refused. Only with DIRECT_DOMAINS set: setup.sh writes COMPOSE_PROFILES=direct in .env, and
+  # the deploy then starts it. It listens on 5353 in the container (no root), published on the
+  # node's own address as 53 (not on every address: systemd-resolved holds 127.0.0.53:53).
+  dns:
+    image: ${MAKTABA_CLOUD_IMAGE:-ghcr.io/hamza-labs-core/maktaba-cloud}:${MAKTABA_CLOUD_TAG:-latest}
+    profiles: ["direct"]
+    restart: *restart
+    labels:
+      maktaba.config: "${MAKTABA_CONFIG_SHA:-}"
+    command: ["serve", "--role", "dns", "--config", "/etc/maktaba/cloud/cloud.toml"]
+    user: "${MAKTABA_UID:?run setup.sh}:${MAKTABA_GID:?run setup.sh}"
+    stop_grace_period: 10s
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "${DIRECT_DNS_IP:-127.0.0.1}:53:5353/udp"
+      - "${DIRECT_DNS_IP:-127.0.0.1}:53:5353/tcp"
+    environment:
+      MAKTABA_CLOUD_DB_URL: ${MAKTABA_CLOUD_DB_URL}
+      MAKTABA_LOG_KEY: /etc/maktaba/cloud/secrets/log.key
+      # its control port (the role's health)
+      HEALTHCHECK_URL: http://127.0.0.1:9091/healthz
+    volumes:
+      - ./cloud.toml:/etc/maktaba/cloud/cloud.toml:ro
+      - ./secrets:/etc/maktaba/cloud/secrets:ro
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/healthcheck"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
 
   caddy:
     # Caddy with the Cloudflare DNS module (deploy/caddy): the wildcard certificate

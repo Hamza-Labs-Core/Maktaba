@@ -76,12 +76,26 @@ func Decode(data []byte) ([]Slot, error) {
 	return out, nil
 }
 
-// Encode writes slots (each field already in range).
-func Encode(slots []Slot) []byte {
-	out := make([]byte, headSize+len(slots)*wordSize)
+// ErrRange is a word whose field does not fit the layout (a char_start past 65535 code
+// points, a word longer than 255, a time or a count past its width, or a negative one).
+var ErrRange = errors.New("worddata: a word's field does not fit the layout")
+
+// Encode writes slots, refusing one whose fields do not fit the layout. Each field is
+// bounded right before its narrowing conversion.
+func Encode(slots []Slot) ([]byte, error) {
+	n := len(slots)
+	if n > math.MaxUint16 {
+		return nil, ErrRange
+	}
+	out := make([]byte, headSize+n*wordSize)
 	out[0] = Version
-	binary.LittleEndian.PutUint16(out[1:3], uint16(len(slots)))
+	binary.LittleEndian.PutUint16(out[1:3], uint16(n))
 	for i, s := range slots {
+		if s.CharStart < 0 || s.CharStart > math.MaxUint16 || s.CharLen < 0 || s.CharLen > math.MaxUint8 ||
+			s.StartCS < 0 || s.StartCS > math.MaxUint16 || s.DurCS < 0 || s.DurCS > math.MaxUint16 ||
+			s.Prob < 0 || s.Prob > math.MaxUint8 || s.Flags < 0 || s.Flags > math.MaxUint8 {
+			return nil, fmt.Errorf("%w: word %d %+v", ErrRange, i, s)
+		}
 		b := out[headSize+i*wordSize:]
 		binary.LittleEndian.PutUint16(b[0:2], uint16(s.CharStart))
 		b[2] = byte(s.CharLen)
@@ -90,7 +104,7 @@ func Encode(slots []Slot) []byte {
 		b[7] = byte(s.Prob)
 		b[8] = byte(s.Flags)
 	}
-	return out
+	return out, nil
 }
 
 // ShiftAfter moves every word at or after charStart by delta code points.
@@ -104,7 +118,7 @@ func ShiftAfter(data []byte, charStart, delta int) ([]byte, error) {
 			slots[i].CharStart += delta
 		}
 	}
-	return Encode(slots), nil
+	return Encode(slots)
 }
 
 func touches(s Slot, a, b int) bool {
@@ -199,7 +213,11 @@ func Edit(text string, data []byte, charStart, charLen int, after string) (strin
 			out = append(out, Slot{CharStart: r.a, CharLen: r.b - r.a, StartCS: at, Prob: 255})
 		}
 		out = append(out, shifted(rest)...)
-		return newText, Encode(out), nil
+		enc, err := Encode(out)
+		if err != nil {
+			return "", nil, err
+		}
+		return newText, enc, nil
 	}
 	first, last := slots[hit[0]], slots[hit[len(hit)-1]]
 	uStart := min(charStart, first.CharStart)
@@ -226,5 +244,9 @@ func Edit(text string, data []byte, charStart, charLen int, after string) (strin
 		}
 	}
 	out = append(out, shifted(slots[hit[len(hit)-1]+1:])...)
-	return newText, Encode(out), nil
+	enc, err := Encode(out)
+	if err != nil {
+		return "", nil, err
+	}
+	return newText, enc, nil
 }

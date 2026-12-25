@@ -88,6 +88,12 @@ describe("readCapabilities", () => {
     expect(c?.admin?.off.live_tv).toEqual({ components: ["livetv.slots"], reason: "switched_off" });
   });
 
+  it("reads plugin_screens beside features (story 62.04)", () => {
+    expect(readCapabilities({ features: {}, plugin_screens: "on" })?.screens).toBe(true);
+    expect(readCapabilities({ features: { plugin_screens: "on" } })?.screens).toBe(false);
+    expect(readCapabilities({ features: {} })?.screens).toBe(false);
+  });
+
   it("refuses what is not an answer", () => {
     expect(readCapabilities(null)).toBeNull();
     expect(readCapabilities({ etag: "x" })).toBeNull();

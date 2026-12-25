@@ -127,6 +127,35 @@ class Pending(unittest.TestCase):
             self.assertIs(c.results[-1]["ok"], False)
 
 
+class HTTPSToTheHome(unittest.TestCase):
+    """Story 35.17: an app's plain HTTP from another address answers 426 https_required; the
+    harness then trusts the home's CA and asks again over HTTPS, once."""
+
+    def test_a_426_moves_the_harness_to_https(self) -> None:
+        api = cell.API("http://127.0.0.1:8088")
+        answers: list[tuple[int, object]] = [(426, {"code": "https_required"}), (200, {"ok": 1})]
+        bases: list[str] = []
+
+        def fake_call(*_a: object) -> tuple[int, object]:
+            bases.append(api.base)
+            return answers.pop(0)
+
+        def fake_https() -> None:
+            api.tls = cell.ssl.create_default_context()
+            api.base = "https://127.0.0.1:8088"
+
+        api._call = fake_call  # type: ignore[method-assign]
+        api.to_https = fake_https  # type: ignore[method-assign]
+        self.assertEqual(api.get("/api/system/health"), (200, {"ok": 1}))
+        self.assertEqual(bases, ["http://127.0.0.1:8088", "https://127.0.0.1:8088"])
+
+    def test_another_426_is_an_answer(self) -> None:
+        api = cell.API("http://127.0.0.1:8088")
+        api._call = lambda *_a: (426, {"code": "client_too_old"})  # type: ignore[method-assign]
+        self.assertEqual(api.get("/api/x")[0], 426)
+        self.assertIsNone(api.tls)
+
+
 class RatePacing(unittest.TestCase):
     """The harness waits out the server's per-user rate limit instead of failing on it."""
 

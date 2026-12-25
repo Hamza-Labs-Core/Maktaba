@@ -11,7 +11,11 @@ from maktaba_pipeline.engine.enqueue import enqueue_job
 from maktaba_pipeline.engine.graph import GRAPH
 from maktaba_pipeline.engine.sql import now, to_ts
 from maktaba_pipeline.engine.stages import component_catchup
-from maktaba_pipeline.engine.stages.component_catchup import catch_up, entries_of
+from maktaba_pipeline.engine.stages.component_catchup import (
+    catch_up,
+    catchup_statement,
+    entries_of,
+)
 from maktaba_pipeline.runtime import Database
 from tests.components._helpers import set_stage
 from tests.engine.factory import make_library, make_video
@@ -111,3 +115,58 @@ async def test_off_again_mid_catchup_ends_that_components_walk(db: Database) -> 
     assert got["media.thumbnails"]["skipped"] == 1
     assert got["media.thumbnails"]["upstream"] == 1
     assert await _thumbs(db) == 0 and await _thumbs(db, "thumb_small") == 0
+
+
+@pytest.mark.asyncio
+async def test_review_on_again_clears_the_marks_no_rule_covers(db: Database) -> None:
+    """Story 62.10: a transcript marked ``rules_skipped`` that no enabled automatic rule
+    covers loses its mark when review.words is caught up; other components leave it."""
+    import uuid
+
+    from maktaba_pipeline.engine.sql import is_pg
+    from maktaba_pipeline.engine.stages.component_catchup import clear_review_marks
+
+    assert await clear_review_marks(db, {"transcription": None}) is None
+    if not is_pg(db):
+        assert await clear_review_marks(db, {"review.words": None}) == 0  # nothing is marked
+        return
+    v = await make_video(db, await make_library(db))
+    await db.execute("INSERT INTO audio_tracks (video_id, track_index) VALUES ($1, 0)", str(v))
+    track = await db.fetchval("SELECT id FROM audio_tracks WHERE video_id = $1", str(v))
+    tid = str(uuid.uuid4())
+    await db.execute(
+        "INSERT INTO transcripts (id, video_id, audio_track_id, language, backend, model,"
+        " is_active, metadata) VALUES ($1, $2, $3, 'ar', 't', 't', true,"
+        " '{\"rules_skipped\": true}'::jsonb)",
+        tid,
+        str(v),
+        track,
+    )
+    assert await clear_review_marks(db, {"review.words": None}) == 1
+    left = await db.fetchval(
+        "SELECT metadata->>'rules_skipped' FROM transcripts WHERE id = $1", tid
+    )
+    assert left is None
+
+
+@pytest.mark.asyncio
+async def test_a_component_with_no_catchup_key_is_caught_up_as_before(
+    db: Database, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Story 62.11: the per-stage ``catchup`` statement is asked of each of the component's
+    stages; a core component has none, so its catch-up is the edge walk alone and no
+    review_fix job is made."""
+    asked: list[str] = []
+    real = component_catchup.catchup_statement
+
+    def spy(stage: str) -> tuple[str, str] | None:
+        asked.append(stage)
+        return real(stage)
+
+    monkeypatch.setattr(component_catchup, "catchup_statement", spy)
+    got = await catch_up(db, STAGES, {"media.thumbnails": None})
+    assert got["media.thumbnails"] == {"queued": 0, "coalesced": 0, "upstream": 0, "skipped": 0}
+    assert asked, "the catch-up asks each stage for its statement"
+    assert all(catchup_statement(s) is None for s in asked)
+    n = await db.fetchval("SELECT count(*) FROM processing_jobs WHERE stage = 'review_fix'")
+    assert int(n) == 0

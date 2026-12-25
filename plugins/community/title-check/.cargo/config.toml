@@ -1,0 +1,5 @@
+# A no_std component on wasm32-wasip2 links no libc, but comparing strings or slices (and
+# serde_json) calls memcmp. This takes it, and only what is called, from the C library Rust ships
+# for the target. It imports nothing: `mkp check` still sees maktaba:plugin alone.
+[target.wasm32-wasip2]
+rustflags = ["-C", "link-arg=-lc"]

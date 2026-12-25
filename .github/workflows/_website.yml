@@ -530,7 +530,7 @@ jobs:
           fi
           echo "$(wc -l < web/packages/website/logs/changed.txt) file(s) changed"
 
-      - name: T02, the positive control (an unsized image fails the bar)
+      - name: T02, the positive controls (an unsized image and an oversized image fail the bar)
         run: node scripts/lighthouse.mjs control --out lighthouse-out/control
 
       - name: Lighthouse under wrangler dev

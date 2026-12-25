@@ -80,6 +80,11 @@ sub onResult(ev as Object)
         ui_Navigate({action: "compat", verdict: r.verdict, home: r.home})
         return
     end if
+    if r.error <> invalid and r.error = "https_required" then
+        p = m.top.params
+        ui_Navigate({action: "compat", verdict: "secure_name", home: {id: p.id, name: p.name, base: p.base}})
+        return
+    end if
     if not r.ok then
         m.state.text = ui_Tr("code.failed")
         return

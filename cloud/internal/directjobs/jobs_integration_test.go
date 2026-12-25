@@ -96,3 +96,45 @@ func TestIssuingAndChecking(t *testing.T) {
 		t.Fatalf("reachable %+v", r)
 	}
 }
+
+// Story 50.37: a home named by its key is issued as a linked one is (the overflow CA when Let's
+// Encrypt refuses a first certificate), and one with no account is forgotten when it lapses.
+func TestKeyHomesIssuedAndForgotten(t *testing.T) {
+	pool := dbtest.Migrated(t)
+	ctx := context.Background()
+	st := stores.NewDirect(pool.DB)
+	pick := func(use []direct.DomainUse) (string, string, bool) {
+		return direct.Pick([]string{"direct-a.example"}, use, 45)
+	}
+	id := direct.KeyHomeID([]byte("a key"))
+	if _, _, _, err := st.NameKeyHome(ctx, id, []byte("a key"), pick, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	_ = st.PutKeyHomeCSR(ctx, id, []byte("csr"))
+	iss := &fakeIssuer{refuse: map[string]bool{direct.CALetsEncrypt: true}}
+	var overflowed []string
+	j := &Jobs{Store: st, Issuer: iss, Checker: fakeChecker{direct.CheckOK}, Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Overflow: func(domain, ca string) { overflowed = append(overflowed, ca) }}
+	if n := j.IssueOnce(ctx); n != 1 {
+		t.Fatalf("issued %d", n)
+	}
+	h, _ := st.KeyHome(ctx, id)
+	if h.CA != direct.CAZeroSSL || h.CertPEM == "" || h.CSR != nil || len(overflowed) != 1 {
+		t.Fatalf("issued: %+v %v", h, overflowed)
+	}
+	// the renewal stays with ZeroSSL; a refusal keeps the chain and drops the CSR
+	iss.refuse, iss.asked = map[string]bool{direct.CAZeroSSL: true}, nil
+	_ = st.PutKeyHomeCSR(ctx, id, []byte("csr2"))
+	j.IssueOnce(ctx)
+	if h, _ := st.KeyHome(ctx, id); len(iss.asked) != 1 || iss.asked[0] != direct.CAZeroSSL || h.CertPEM == "" || h.CSR != nil || h.Error == "" {
+		t.Fatalf("a refused renewal: %v %+v", iss.asked, h)
+	}
+
+	if n := j.PurgeOnce(ctx); n != 0 {
+		t.Fatalf("a home seen now was forgotten: %d", n)
+	}
+	j.Now = func() time.Time { return time.Now().Add(KeepKeyHomes + time.Hour) }
+	if n := j.PurgeOnce(ctx); n != 1 {
+		t.Fatalf("forgot %d", n)
+	}
+}

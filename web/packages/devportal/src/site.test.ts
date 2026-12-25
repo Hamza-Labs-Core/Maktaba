@@ -21,6 +21,8 @@ import {
   WIKI_ALLOW,
   arabicWikiIndex,
   checkSources,
+  clip,
+  firstParagraph,
   wikiSitePath,
   expiresAt,
   readDisclosurePolicy,
@@ -706,6 +708,60 @@ describe("security.txt, robots.txt, sitemap", () => {
   it("the policy and hall-of-fame pages security.txt names exist", () => {
     expect(fs.existsSync(path.join(DIST, "security/policy/index.html"))).toBe(true);
     expect(fs.existsSync(path.join(DIST, "security/hall-of-fame/index.html"))).toBe(true);
+  });
+
+  it("every page has a description of its own, and tells crawlers and link previews what it is", () => {
+    const pages = files(DIST).filter((f) => f.endsWith("index.html"));
+    const seen = new Map<string, string>();
+    for (const f of pages) {
+      const all = elements(parse(read(f)));
+      const meta = (name: string) =>
+        all.filter(
+          (e) => e.tagName === "meta" && (attr(e, "name") ?? attr(e, "property")) === name
+        );
+      const one = (name: string) => {
+        expect(meta(name).length, `${f}: ${name}`).toBe(1);
+        return attr(meta(name)[0]!, "content")!;
+      };
+      const link = (rel: string, lang?: string) =>
+        all
+          .filter(
+            (e) => e.tagName === "link" && attr(e, "rel") === rel && attr(e, "hreflang") === lang
+          )
+          .map((e) => attr(e, "href"));
+      const description = one("description");
+      expect(description.length, f).toBeGreaterThan(30);
+      expect(description.length, f).toBeLessThanOrEqual(201);
+      expect(description, f).not.toMatch(/:$/);
+      expect(seen.get(description), `${f} has another page's description`).toBeUndefined();
+      seen.set(description, f);
+
+      const lang = f.startsWith("ar/") ? "ar" : "en";
+      const en = `https://maktaba.dev/${f.replace(/^ar\//, "").replace(/index\.html$/, "")}`;
+      const here = lang === "ar" ? en.replace("maktaba.dev/", "maktaba.dev/ar/") : en;
+      expect(link("canonical"), f).toEqual([here]);
+      expect(link("alternate", "x-default"), f).toEqual([en]);
+      expect(one("og:url"), f).toBe(here);
+      expect(one("og:description"), f).toBe(description);
+      expect(one("og:title").length, f).toBeGreaterThan(0);
+      expect(one("twitter:card"), f).toBe("summary_large_image");
+      expect(one("og:image"), f).toBe(`https://maktaba.dev/assets/card-${lang}.png`);
+    }
+    for (const lang of ["en", "ar"]) {
+      const png = fs.readFileSync(path.join(DIST, `assets/card-${lang}.png`));
+      expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([1200, 630]);
+    }
+  });
+
+  it("a guide's description is its first paragraph, plain, whole or cut at a word", () => {
+    expect(firstParagraph("# T\n\n> note\n\nSee `x` and [the **guide**](a.md).\n\nMore.")).toBe(
+      "See x and the guide."
+    );
+    expect(firstParagraph("# T\n\nA plugin adds a function. It:\n\n- runs")).toBe(
+      "A plugin adds a function."
+    );
+    expect(firstParagraph("# T\n\nHold to these:\n\n- one")).toBe("Hold to these.");
+    expect(clip("one two, three", 10)).toBe("one two…");
   });
 
   it("robots.txt allows all and names the sitemap", () => {

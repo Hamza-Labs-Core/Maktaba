@@ -248,13 +248,15 @@ func runServe(cfg config.Config, opts serveOptions) (err error) {
 	// Start the in-process web server (and mDNS) when web is in scope.
 	var webSrv *http.Server
 	if serveWeb && !opts.noWeb {
-		webSrv, err = startWebServer(cfg, node)
+		wt := newWebTLS(webCertDirs(), publicNameDir())
+		webSrv, err = startWebServer(cfg, node, wt)
 		if err != nil {
 			return err
 		}
-		fmt.Fprintf(os.Stderr, "[serve] web UI on %s (embedded=%v)\n", cfg.Server.WebListen, webui.Embedded)
-		// story 35.16 AC15: the same pages on 8443 while the API keeps a web certificate
-		go serveHTTPS(ctx, webSrv.Handler, webCertDirs(), httpsAddr, 30*time.Second)
+		fmt.Fprintf(os.Stderr, "[serve] web UI on %s, HTTPS and HTTP (embedded=%v)\n", cfg.Server.WebListen, webui.Embedded)
+		// story 35.17: the web certificate and its policy read again every 30 s; story
+		// 35.16 AC15: the same pages on 8443 while the policy says so
+		go serveHTTPS(ctx, webSrv.Handler, wt, httpsAddr, 30*time.Second)
 	}
 
 	// Epic 35 story 35.11: the supervisor is the machine's one mDNS advertiser
@@ -667,15 +669,17 @@ func containsRole(roles []supervisor.Role, want supervisor.Role) bool {
 
 // startWebServer stands up the in-process SPA server. It serves the
 // embedded UI and reverse-proxies /api to the API listen address so the
-// whole app is reachable from a single origin (the web port).
+// whole app is reachable from a single origin (the web port). The port speaks
+// TLS with wt's certificate and plain HTTP where story 35.17 allows it
+// (serve_web_tls.go).
 //
 // On a full node (node != nil) live TV, the guide and the lineup go to the home's front
 // door, and a VOD session the home serves (the fallback) to the home's streaming port;
 // VOD stays on this machine's streaming role (Epic 35 design §11.3).
-func startWebServer(cfg config.Config, node *nodeServices) (*http.Server, error) {
+func startWebServer(cfg config.Config, node *nodeServices, wt *webTLS) (*http.Server, error) {
 	srv := &http.Server{
 		Addr:              cfg.Server.WebListen,
-		Handler:           webHandler(cfg, node),
+		Handler:           plainGate(webHandler(cfg, node)),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 	// Bind before returning: a web port that cannot be bound stops serve with the
@@ -684,8 +688,9 @@ func startWebServer(cfg config.Config, node *nodeServices) (*http.Server, error)
 	if err != nil {
 		return nil, fmt.Errorf("web UI cannot listen on %s (web_listen in %s): %w", cfg.Server.WebListen, config.Path(), err)
 	}
+	sl := newSniffListener(ln, wt.config())
 	go func() {
-		if err := srv.Serve(ln); err != nil && err != http.ErrServerClosed {
+		if err := srv.Serve(sl); err != nil && err != http.ErrServerClosed {
 			fmt.Fprintf(os.Stderr, "[serve] web server error: %v\n", err)
 		}
 	}()
@@ -798,8 +803,27 @@ func webHandler(cfg config.Config, node *nodeServices) http.Handler {
 	// Epic 53 story 53.04: the recovery console, the supervisor's own page
 	mux.Handle("/recovery", http.HandlerFunc(serveRecoveryHTTP))
 	mux.Handle("/recovery/", http.HandlerFunc(serveRecoveryHTTP))
+	// the metrics are the API admin's (loopback): the web port says where, never the
+	// app's page with a 200 a scraper would take for metrics
+	mux.Handle("/metrics", metricsElsewhere(cfg.Server.AdminAddr))
 	mux.Handle("/", webui.Handler("/api/", "/stream/"))
 	return mux
+}
+
+// metricsElsewhere answers /metrics on the web port: a 404 that names the address
+// Prometheus scrapes, the API's admin listener ([server] admin_addr, 127.0.0.1:9100 by
+// default), which carries the API's, its plugins' (maktaba_plugin_relay_*), the
+// supervisor's and the joined machines' families. The web port listens on the network, so
+// it does not proxy them.
+func metricsElsewhere(adminAddr string) http.Handler {
+	at := "http://" + supervisor.LocalAddr(adminAddr, ports.APIAdmin.PortString()) + "/metrics"
+	return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-store")
+		w.WriteHeader(http.StatusNotFound)
+		_, _ = io.WriteString(w, "metrics are not served on the web port: scrape "+at+
+			" on this machine ([server] admin_addr)\n")
+	})
 }
 
 // publicStreamPaths are the web-port paths the streaming service serves

@@ -3,6 +3,7 @@ package dbsafe
 import (
 	"bytes"
 	"fmt"
+	"strings"
 )
 
 // copyScan reads a pg_restore script with the tables and their rows as it goes to psql: the COPY blocks
@@ -63,4 +64,23 @@ func (s *copyScan) whole(tables int) error {
 		return fmt.Errorf("it holds the rows of %d tables, not %d: some are cut short (the dump is damaged)", s.copies, tables)
 	}
 	return nil
+}
+
+// withoutItems is list (pg_restore -l's) without the items named (their kind, schema and name:
+// "EXTENSION - vector"): commented out, as pg_restore's --use-list wants.
+func withoutItems(list string, skip map[string]bool) string {
+	lines := strings.Split(list, "\n")
+	for i, line := range lines {
+		_, rest, ok := strings.Cut(line, "; ")
+		f := strings.SplitN(rest, " ", 3) // the catalog's and the object's oids, then the rest
+		if !ok || strings.HasPrefix(line, ";") || len(f) < 3 {
+			continue
+		}
+		item := strings.TrimRight(f[2], " \r")
+		at := strings.LastIndex(item, " ") // its owner last, when it has one
+		if skip[item] || (at > 0 && skip[item[:at]]) {
+			lines[i] = ";" + line
+		}
+	}
+	return strings.Join(lines, "\n")
 }

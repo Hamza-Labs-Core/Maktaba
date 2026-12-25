@@ -4,8 +4,8 @@ package plugins
 //
 // A plugin Maktaba publishes (an id under tv.maktaba., from this release's embedded
 // bundle) is listed, shown and switched as any other plugin: the same View, with its
-// publisher (Maktaba, verified) and where it came from (this release, until the store
-// delivers it: stories 54.45 to 54.51). Its switch is its own: the plugin routes write the
+// publisher (Maktaba, verified) and where it came from (this release, or the store: stories
+// 54.45 and 54.46). Its switch is its own: the plugin routes write the
 // desired row of the Epic 51 component whose stages it implements (README §15.7), through
 // the components service, so there is one source of truth for on and off and the
 // Components page shows the same switch.
@@ -37,8 +37,9 @@ import (
 // Who publishes a plugin, and where this home got it.
 const (
 	PublisherMaktaba = "maktaba"
-	// SourceRelease: it came with this Maktaba release (it is updated with Maktaba and
-	// cannot be removed until the store delivers it).
+	// SourceRelease: it came with this Maktaba release (it is updated with Maktaba).
+	// SourceStore: installed from the plugin store; a Maktaba plugin's is kept in
+	// StorePackage, and it is updated with Maktaba too.
 	SourceRelease = "release"
 	SourceStore   = "store"
 	SourceFile    = "file"
@@ -48,10 +49,6 @@ const (
 // or roll back on its own, grants, schema settings, reverting writes (409). Removing and
 // installing it again are its component's (story 54.46).
 const CodeWithRelease = "plugin_with_release"
-
-// CodeDataKept refuses a purge of a Maktaba plugin: the data it wrote is the library's own
-// and stays when it is removed (story 54.46 §3).
-const CodeDataKept = "plugin_data_kept"
 
 // Published answers one Maktaba-published plugin (core's is not one), nil for any other id.
 func Published(id string) *firstparty.FirstParty {
@@ -256,6 +253,7 @@ type pageData struct {
 	status   map[string][]store.Status // component -> its supervisor rows, by machine
 	activity map[string]stageActivity  // stage (queue) -> its jobs
 	impl     map[string]string         // stage -> inproc | plugin
+	packages map[string]StorePackage   // Maktaba plugin -> the store package it came in
 }
 
 type stageActivity struct {
@@ -290,6 +288,10 @@ func (l *Lifecycle) loadPage(ctx context.Context, stages []string) (*pageData, e
 	}
 	if l.DB == nil {
 		return d, nil
+	}
+	var err error
+	if d.packages, err = l.storePackages(ctx); err != nil {
+		return nil, err
 	}
 	if err := l.each(ctx, `SELECT stage, impl FROM job_stages WHERE stage = ANY($1)`, pq.Array(publishedStages()), func(scan func(...any) error) error {
 		var stage, impl string
@@ -467,15 +469,11 @@ func publishedStages() []string {
 
 // publishedView is one Maktaba-published plugin as the list shows it.
 func (l *Lifecycle) publishedView(fp *firstparty.FirstParty, d *pageData) View {
-	v := View{ID: fp.ID, Component: fp.Trusted.Component, Version: fp.Version, Digest: fp.Digest, Names: fpNames(fp),
+	v := View{ID: fp.ID, Component: fp.Trusted.Component, Version: l.publishedVersion(fp), Digest: fp.Digest, Names: fpNames(fp),
 		ReviewLevel: "reviewed", Publisher: Publisher{ID: PublisherMaktaba, Verified: true}, Source: SourceRelease,
 		Grants: GrantSet{Capabilities: []string{}, Libraries: []string{}}, Required: []string{}, Optional: []string{},
 		Health: Health{Recent: json.RawMessage("[]")}, Want: components.WantEnabled, StageNames: nonNil(fp.Stages), Queues: nonNil(fp.Stages),
 		Settings: []string{}}
-	// its version is the server's (README §15.6); a build with no version keeps the manifest's
-	if l.Version != "" && l.Version != "unknown" {
-		v.Version = l.Version
-	}
 	if c, ok := d.comps[v.Component]; ok {
 		v.Want, v.Generation, v.Phase, v.Reason, v.ReasonParams = c.Want, c.Generation, c.Phase, c.Reason, c.ReasonParams
 		v.Settings = nonNil(c.Settings)
@@ -487,10 +485,26 @@ func (l *Lifecycle) publishedView(fp *firstparty.FirstParty, d *pageData) View {
 			v.SwitchLocked = "licence_missing"
 		}
 	}
+	// a plugin installed from the store says so; one that is not here says where it can be
+	// taken from: this release when it carries it, else the store
+	if p, ok := d.packages[fp.ID]; ok && v.Want != components.WantAbsent {
+		v.Source, v.InstalledAt = SourceStore, p.InstalledAt
+	} else if !l.IsBundled(fp.ID) {
+		v.Source = SourceStore
+	}
 	v.Activity = d.activityOf(fp.Stages)
 	v.Health.JobsDone, v.Health.JobsFailed = int64(v.Activity.Done24h), int64(v.Activity.Failed24h)
 	v.Resources = l.publishedResources(fp, d)
 	return v
+}
+
+// publishedVersion is a Maktaba plugin's version: the server's (README §15.6), written as its
+// package and the store write it; a build with no version keeps the manifest's.
+func (l *Lifecycle) publishedVersion(fp *firstparty.FirstParty) string {
+	if l.Version != "" && l.Version != "unknown" {
+		return components.CleanVersion(l.Version)
+	}
+	return fp.Version
 }
 
 // lockOf is why a plugin cannot be turned on from its switch: a gate no switch opens, or

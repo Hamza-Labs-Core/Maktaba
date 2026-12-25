@@ -218,6 +218,7 @@ internal object WebWords {
     val updateWaiting: Map<String, Int> = mapOf(
         "tv_busy" to R.string.w_updates_waiting_tv_busy,
         "tv_swapping" to R.string.w_updates_waiting_tv_swapping,
+        "machine_copying" to R.string.w_updates_waiting_machine_copying,
         "outside_window" to R.string.w_updates_waiting_outside_window,
         "retry_backoff" to R.string.w_updates_waiting_retry_backoff,
         "retry_next_window" to R.string.w_updates_waiting_retry_next_window,
@@ -494,5 +495,16 @@ internal object WebWords {
         "menu" to R.string.w_updates_trigger_menu,
         "order" to R.string.w_updates_trigger_order,
         "start" to R.string.w_updates_trigger_start,
+    )
+
+    /** `updates.checkFailed.*` */
+    val checkFailed: Map<String, Int> = mapOf(
+        "too_large" to R.string.w_updates_checkFailed_too_large,
+        "rate_limited" to R.string.w_updates_checkFailed_rate_limited,
+        "http_error" to R.string.w_updates_checkFailed_http_error,
+        "decode" to R.string.w_updates_checkFailed_decode,
+        "unreachable" to R.string.w_updates_checkFailed_unreachable,
+        "feed_refused" to R.string.w_updates_checkFailed_feed_refused,
+        "feed_old" to R.string.w_updates_checkFailed_feed_old,
     )
 }

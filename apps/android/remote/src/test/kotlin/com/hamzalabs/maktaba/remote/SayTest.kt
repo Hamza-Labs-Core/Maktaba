@@ -199,7 +199,7 @@ class SayTest {
             waiting = listOf(HealthWaiting(on = "component:transcription", count = 1840, component = "transcription", phase = "off")),
         )
         assertEquals(listOf("Waiting: the Transcription component is off · 1840 queued"), en.health(off, 0))
-        assertEquals(listOf("في الانتظار: المكوّن التفريغ النصي متوقف · ١٨٤٠ في الطابور"), ar.health(off, 0))
+        assertEquals(listOf("في الانتظار: المكوّن التفريغ النصي متوقف · 1840 في الطابور"), ar.health(off, 0))
         val held = off.copy(waiting = listOf(off.waiting[0].copy(phase = "stopped")))
         assertEquals(listOf("Waiting: the Transcription component is stopped until you turn it on · 1840 queued"), en.health(held, 0))
         assertEquals("Transcription", en.waitingOn("component:transcription"))
@@ -226,9 +226,9 @@ class SayTest {
             "الإصدار 0.3.44 متاح؛ التثبيت التلقائي متوقف.",
             ar.planNext(plan(UpdatesPlan(target = target, waiting = "auto_install_off"))),
         )
-        // the day, the month and the digits are Arabic; the version stays as the home sent it
+        // the day and the month are Arabic; digits stay Western across clients
         assertEquals(
-            "يُثبَّت الإصدار 0.3.44 في الأحد ١ نوفمبر, ٠٢:٠٠.",
+            "يُثبَّت الإصدار 0.3.44 في الأحد 1 نوفمبر, 02:00.",
             ar.planNext(plan(UpdatesPlan(target = target, nextRunAt = "2026-11-01T02:00:00Z"))),
         )
         assertEquals(
@@ -274,7 +274,7 @@ class SayTest {
     fun webWordsHaveTheirStringsInBothLanguages() {
         val maps = listOf(
             WebWords.updateState, WebWords.updateStep, WebWords.updateCode, WebWords.updateWaiting, WebWords.blockedReason,
-            WebWords.blocker, WebWords.processState, WebWords.processRole, WebWords.queueState, WebWords.jobState, WebWords.machineStatus,
+            WebWords.blocker, WebWords.checkFailed, WebWords.processState, WebWords.processRole, WebWords.queueState, WebWords.jobState, WebWords.machineStatus,
             WebWords.tvCheck, WebWords.tvResult, WebWords.trigger, WebWords.componentTitle,
         )
         for (lookup in listOf(XmlLookup.english, XmlLookup.arabic)) {
@@ -343,7 +343,21 @@ class SayTest {
     fun aMachineCopyingIsSaid() {
         val id = WebWords.blocker.getValue("machine_copying")
         assertTrue(XmlLookup.english.text(id).contains("copying the home's database"))
+        assertTrue(XmlLookup.english.text(id).contains("waits for the table it is copying"))
         assertTrue(XmlLookup.arabic.text(id).contains("ينسخ قاعدة بيانات"))
+        assertTrue(XmlLookup.arabic.text(id).contains("الجدول الذي ينسخه"))
+        // a run whose restart waits for one
+        val waits = WebWords.updateWaiting.getValue("machine_copying")
+        assertTrue(XmlLookup.english.text(waits).contains("ten minutes at most"))
+        assertTrue(XmlLookup.arabic.text(waits).contains("عشر دقائق على الأكثر"))
+    }
+
+    // #1668: an update feed older than a week when GitHub cannot be reached
+    @Test
+    fun anOldFeedIsSaid() {
+        assertEquals("Maktaba's release feed is older than a week and GitHub could not be reached", en.checkFailed("feed_old"))
+        assertEquals("موجز إصدارات مكتبة أقدم من أسبوع وتعذّر الوصول إلى GitHub", ar.checkFailed("feed_old"))
+        assertEquals("GitHub could not be reached", en.checkFailed("something_new"))
     }
 
     // #1605: an update that stopped and asks says why (nothing put back by itself)

@@ -126,6 +126,9 @@ func startNodeServices(ctx context.Context, cfg config.Config, commands machinea
 			// the cluster link (story 35.16): its certificate beside node.json, and the
 			// node api's loopback route to the home's channel over it
 			CertDir: filepath.Dir(config.LocalNodeConfigPath()), LocalURL: supervisor.LocalAgentURL(cfg)},
+		// this machine's addresses and its way to the home, which the home compares with
+		// where it sees this machine's connections come from (help topic machine-network)
+		Network: nodeNetwork(n.HomeURL()),
 		State: func() machineagent.UpdateState {
 			st := machineagent.UpdateState{Version: version.Version, Platform: runtime.GOOS + "-" + runtime.GOARCH,
 				Layout: "flat"}
@@ -422,4 +425,12 @@ func learnHomeStreamPort(ctx context.Context, n config.NodeConfig, client *http.
 		}
 		return
 	}
+}
+
+// nodeNetwork is the machine agent's network report for a node of the home at homeURL: this
+// machine's addresses and the one it reaches the home from, read at most once a minute. The
+// home compares it with where it sees this machine's connections come from (help topic
+// machine-network). No home URL: no report.
+func nodeNetwork(homeURL string) func() *machineagent.Network {
+	return (&machineagent.NetworkProbe{HomeURL: homeURL}).Get
 }

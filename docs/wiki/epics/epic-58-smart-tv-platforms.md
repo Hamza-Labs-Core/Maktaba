@@ -48,3 +48,4 @@ anywhere through Maktaba Cloud.
 | 58.16 | [CI for each TV: emulators where they exist, real-device checklists where they don't, logs kept](../../../specs/epics/58-smart-tv-platforms/story-58-16-ci-per-platform.md) | 1 |
 | 58.17 | [OpenAPI, role tests and the new-clients rehearsal](../../../specs/epics/58-smart-tv-platforms/story-58-17-openapi-roles-rehearsal.md) | 5 |
 | 58.18 | [Amazon Vega OS: a React Native app, built when Vega devices are a real share](../../../specs/epics/58-smart-tv-platforms/story-58-18-vega-os.md) | 6 |
+| 58.19 | [Roku: reaching an unlinked home by pinning its CA](../../../specs/epics/58-smart-tv-platforms/story-58-19-roku-pins-home-ca.md) | 4 |

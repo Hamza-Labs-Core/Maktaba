@@ -2,9 +2,9 @@
   "schema_version": 2,
   "generated_for": "Maktaba",
   "totals": {
-    "epics": 60,
-    "stories": 751,
-    "plans": 372,
+    "epics": 62,
+    "stories": 775,
+    "plans": 373,
     "diagrams": 14,
     "mockups": 63
   },
@@ -428,6 +428,20 @@
       "title": "maktaba.tv، الموقع الذي تجد فيه الأسر Maktaba",
       "description": "maktaba.tv، الموقع الذي تجد فيه الأسر Maktaba.\n\nالمتطلب: كل عنوان على maktaba.tv يطبعه المنتج يفتح صفحة حقيقية بالإنجليزية والعربية، والأسرة التي تسمع عن Maktaba تستطيع أن تعرف ما هو، وأن تراه، وأن تنزّله لكل أجهزتها، وأن تثبّته وتجد المساعدة، على موقع يبدو جميلًا كجمال التطبيقات.",
       "readme": "specs/epics/60-website/README.md"
+    },
+    {
+      "id": "61",
+      "slug": "speech-search-training",
+      "title": "خط أنابيب تدريب نماذج تحويل الكلام والبحث",
+      "description": "خط أنابيب تدريب نماذج تحويل الكلام والبحث.\n\nيفرّغ Maktaba عشرات الآلاف من ساعات المحاضرات العربية ويفهرس عشرات الملايين من المقاطع للبحث الدلالي والبحث بالكلمات المفتاحية. وتُخطئ النماذج العامة (`whisper-large-v3-turbo` و`intfloat/multilingual-e5-small`) في أسماء المتحدثين المتكررة، والمصطلحات العلمية، وعبارات القرآن والحديث، والنطق باللهجات عبر القنوات التي يتكرر فيها المتحدث نفسه بكثرة.",
+      "readme": "specs/epics/61-speech-search-training/README.md"
+    },
+    {
+      "id": "62",
+      "slug": "review-plugin",
+      "title": "المراجعة والتصحيح: إضافة المراجعة الخاصة بـ Maktaba، مع شاشات تفاعلية وجرد للبيانات",
+      "description": "المراجعة والتصحيح: إضافة المراجعة الخاصة بـ Maktaba، مع شاشات تفاعلية وجرد للبيانات.\n\nيصحّح المستخدمون ما أخطأ فيه التفريغ، وينبغي أن يصلح التصحيح الواحد الخطأ نفسه في كل مكان: في السطر الذي ينظرون إليه، وفي كل سطر مشابه في المكتبة، وفي النصوص التي لم تُفرَّغ بعد. الأجزاء موجودة اليوم لكنها لا تتصل. فالإصلاح في الطابور أو في الاستوديو تعديل واحد؛ و«البحث عن المشابه» صفحة منفصلة يطبّق فيها الطلب الواحد 500 عنصر على الأكثر (`api/internal/handlers/review/similar.go:30`) من 500 فيديو مرشّح على الأكثر (`similar.go:33-35`)؛ وقاعدة النصوص القادمة صفحة ثالثة.",
+      "readme": "specs/epics/62-review-plugin/README.md"
     }
   ],
   "stories": [
@@ -770,6 +784,17 @@
       "story_file": "specs/epics/05-search-indexing/story-05-07-chapter-inference.md",
       "plan_files": [
         "specs/epics/05-search-indexing/plan-05-07-chapter-inference.md"
+      ]
+    },
+    {
+      "id": "05.08",
+      "epic": 5,
+      "num": "08",
+      "slug": "query-translation",
+      "title": "البحث بالكلمات عبر اللغات: ترجمة الاستعلام مرة واحدة في كل بحث",
+      "story_file": "specs/epics/05-search-indexing/story-05-08-query-translation.md",
+      "plan_files": [
+        "specs/epics/05-search-indexing/plan-05-08-query-translation.md"
       ]
     },
     {
@@ -4545,6 +4570,15 @@
       ]
     },
     {
+      "id": "35.17",
+      "epic": 35,
+      "num": "17",
+      "slug": "https-to-the-home",
+      "title": "HTTPS إلى الجهاز الرئيسي: كل تطبيق يثبّت سلطة الشهادات الخاصة بالجهاز الرئيسي",
+      "story_file": "specs/epics/35-cluster-full-nodes-and-updates/story-35-17-https-to-the-home.md",
+      "plan_files": []
+    },
+    {
       "id": "36.01",
       "epic": 36,
       "num": "01",
@@ -6174,6 +6208,15 @@
       "plan_files": []
     },
     {
+      "id": "50.37",
+      "epic": 50,
+      "num": "37",
+      "slug": "public-names-without-account",
+      "title": "اسم عام وشهادة لكل بيت، دون حساب",
+      "story_file": "specs/epics/50-cloud-no-downtime/story-50-37-public-names-without-account.md",
+      "plan_files": []
+    },
+    {
       "id": "51.01",
       "epic": 51,
       "num": "01",
@@ -7659,6 +7702,15 @@
       "plan_files": []
     },
     {
+      "id": "58.19",
+      "epic": 58,
+      "num": "19",
+      "slug": "roku-pins-home-ca",
+      "title": "Roku: الوصول إلى جهاز رئيسي غير مرتبط بتثبيت سلطة شهاداته",
+      "story_file": "specs/epics/58-smart-tv-platforms/story-58-19-roku-pins-home-ca.md",
+      "plan_files": []
+    },
+    {
       "id": "59.01",
       "epic": 59,
       "num": "01",
@@ -7926,6 +7978,186 @@
       "slug": "store-gallery",
       "title": "صور معرض المتاجر: صفحة كل تطبيق، في كل متجر يُنشر فيه، بالإنجليزية والعربية",
       "story_file": "specs/epics/60-website/story-60-14-store-gallery.md",
+      "plan_files": []
+    },
+    {
+      "id": "61.01",
+      "epic": 61,
+      "num": "01",
+      "slug": "ml-training-schema",
+      "title": "نموذج البيانات وترحيل الفتحة 0242 لتدريب التعلم الآلي وقواعد التصحيح",
+      "story_file": "specs/epics/61-speech-search-training/story-61-01-ml-training-schema.md",
+      "plan_files": []
+    },
+    {
+      "id": "61.02",
+      "epic": 61,
+      "num": "02",
+      "slug": "listen-correct-studio",
+      "title": "استوديو الاستماع والتصحيح (مقاطع صوتية حتى 30 ثانية، واجهة توثيق التقييم ومنصة عمل من اليمين إلى اليسار)",
+      "story_file": "specs/epics/61-speech-search-training/story-61-02-listen-correct-studio.md",
+      "plan_files": []
+    },
+    {
+      "id": "61.03",
+      "epic": 61,
+      "num": "03",
+      "slug": "similar-correction-rules",
+      "title": "العثور على الأخطاء المشابهة في كل مكان وقواعد التصحيح المتعلَّمة",
+      "story_file": "specs/epics/61-speech-search-training/story-61-03-similar-correction-rules.md",
+      "plan_files": []
+    },
+    {
+      "id": "61.04",
+      "epic": 61,
+      "num": "04",
+      "slug": "eval-sampler-metrics",
+      "title": "أخذ عينات تقييم طبقية محجوزة وحساب معدل خطأ الكلمات والأحرف للعربية",
+      "story_file": "specs/epics/61-speech-search-training/story-61-04-eval-sampler-metrics.md",
+      "plan_files": []
+    },
+    {
+      "id": "61.05",
+      "epic": 61,
+      "num": "05",
+      "slug": "asr-dataset-export",
+      "title": "تصدير مجموعة تدريب التعرف على الكلام (موثّقة بشريًا واتفاق التسميات الزائفة، مع منع التسرب)",
+      "story_file": "specs/epics/61-speech-search-training/story-61-05-asr-dataset-export.md",
+      "plan_files": []
+    },
+    {
+      "id": "61.06",
+      "epic": 61,
+      "num": "06",
+      "slug": "embedder-dataset-eval",
+      "title": "تصدير مجموعة بيانات نموذج التضمين للبحث (استعلامات مولَّدة وأمثلة سلبية صعبة) وتقييم الاسترجاع",
+      "story_file": "specs/epics/61-speech-search-training/story-61-06-embedder-dataset-eval.md",
+      "plan_files": []
+    },
+    {
+      "id": "61.07",
+      "epic": 61,
+      "num": "07",
+      "slug": "colab-notebooks",
+      "title": "دفاتر تدريب غوغل كولاب القابلة للاستئناف (ويسبر السريع ونموذج التضمين)",
+      "story_file": "specs/epics/61-speech-search-training/story-61-07-colab-notebooks.md",
+      "plan_files": []
+    },
+    {
+      "id": "61.08",
+      "epic": 61,
+      "num": "08",
+      "slug": "model-import-ab",
+      "title": "استيراد النماذج المدرَّبة ومحلّل النماذج المخصصة والمقارنة الثنائية والتبديل الآمن",
+      "story_file": "specs/epics/61-speech-search-training/story-61-08-model-import-ab.md",
+      "plan_files": []
+    },
+    {
+      "id": "61.09",
+      "epic": 61,
+      "num": "09",
+      "slug": "embedder-rollout",
+      "title": "ترحيل آمن دون فقدان لنماذج التضمين المخصصة عبر جدول جانبي",
+      "story_file": "specs/epics/61-speech-search-training/story-61-09-embedder-rollout.md",
+      "plan_files": []
+    },
+    {
+      "id": "62.01",
+      "epic": 62,
+      "num": "01",
+      "slug": "trusted-screens-manifest",
+      "title": "مفاتيح البيان الموثوق للشاشات والإجراءات والبيانات، ومخطط screen@1",
+      "story_file": "specs/epics/62-review-plugin/story-62-01-trusted-screens-manifest.md",
+      "plan_files": []
+    },
+    {
+      "id": "62.02",
+      "epic": 62,
+      "num": "02",
+      "slug": "screens-actions-api",
+      "title": "واجهة الشاشات والإجراءات: عمليات المضيف والنطاقات والرفع والتنزيل والتدقيق",
+      "story_file": "specs/epics/62-review-plugin/story-62-02-screens-actions-api.md",
+      "plan_files": []
+    },
+    {
+      "id": "62.03",
+      "epic": 62,
+      "num": "03",
+      "slug": "reviewer-right",
+      "title": "حق المراجعة: تصحيح النصوص المفرّغة دون أن تكون مسؤولًا",
+      "story_file": "specs/epics/62-review-plugin/story-62-03-reviewer-right.md",
+      "plan_files": []
+    },
+    {
+      "id": "62.04",
+      "epic": 62,
+      "num": "04",
+      "slug": "web-screen-renderer",
+      "title": "تطبيق الويب يرسم الشاشات: الكتل والمسارات والتنقل واللغة والمفاتيح وإمكانية الوصول",
+      "story_file": "specs/epics/62-review-plugin/story-62-04-web-screen-renderer.md",
+      "plan_files": []
+    },
+    {
+      "id": "62.05",
+      "epic": 62,
+      "num": "05",
+      "slug": "data-inventory",
+      "title": "جرد البيانات المُعلَن: تقديرات، ومعاينات دقيقة، وحذف مرتّب على صفحات، وسجلات الإجراءات",
+      "story_file": "specs/epics/62-review-plugin/story-62-05-data-inventory.md",
+      "plan_files": []
+    },
+    {
+      "id": "62.06",
+      "epic": 62,
+      "num": "06",
+      "slug": "itemised-third-party",
+      "title": "العرض المفصّل لكل إضافة؛ لا مسار يحذف شيئًا عند الإزالة",
+      "story_file": "specs/epics/62-review-plugin/story-62-06-itemised-third-party.md",
+      "plan_files": []
+    },
+    {
+      "id": "62.07",
+      "epic": 62,
+      "num": "07",
+      "slug": "review-plugin-package",
+      "title": "حزمة tv.maktaba.review، وانتقال word_check إليها",
+      "story_file": "specs/epics/62-review-plugin/story-62-07-review-plugin-package.md",
+      "plan_files": []
+    },
+    {
+      "id": "62.08",
+      "epic": 62,
+      "num": "08",
+      "slug": "review-screens",
+      "title": "عمليات المضيف للمراجعة وشاشاتها على العناوين نفسها؛ والنواة تحتفظ بمساراتها",
+      "story_file": "specs/epics/62-review-plugin/story-62-08-review-screens.md",
+      "plan_files": []
+    },
+    {
+      "id": "62.09",
+      "epic": 62,
+      "num": "09",
+      "slug": "fix-runs",
+      "title": "أصلِح في كل مكان: من سطر مصحَّح واحد إلى جولة على المكتبة كلها قابلة للتراجع، وإلى النصوص القادمة",
+      "story_file": "specs/epics/62-review-plugin/story-62-09-fix-runs.md",
+      "plan_files": []
+    },
+    {
+      "id": "62.10",
+      "epic": 62,
+      "num": "10",
+      "slug": "rules-gated",
+      "title": "القواعد تبقى في حفظ النص المفرّغ، مشروطةً بتشغيل المراجعة",
+      "story_file": "specs/epics/62-review-plugin/story-62-10-rules-gated.md",
+      "plan_files": []
+    },
+    {
+      "id": "62.11",
+      "epic": 62,
+      "num": "11",
+      "slug": "lifecycle-rollout",
+      "title": "إيقاف، وإزالة، وتثبيت من جديد؛ وإحالة الصفحات القديمة إلى التقاعد",
+      "story_file": "specs/epics/62-review-plugin/story-62-11-lifecycle-rollout.md",
       "plan_files": []
     }
   ],

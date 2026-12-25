@@ -13,6 +13,7 @@ import (
 
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/components"
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/plugins"
+	"github.com/Hamza-Labs-Core/Maktaba/api/internal/plugins/inventory"
 	catalog "github.com/Hamza-Labs-Core/Maktaba/shared/components"
 )
 
@@ -22,7 +23,7 @@ type fakePlugins struct {
 	installs []plugins.InstallRequest
 	digests  []string
 	applied  []components.Change
-	purged   []string
+	cleared  []*inventory.ClearData
 	grants   []plugins.GrantSet
 	policy   plugins.Policy
 	refuse   error
@@ -66,7 +67,10 @@ func (f *fakePlugins) SetPolicy(_ context.Context, p plugins.Policy, _ component
 	return p, nil
 }
 
-func (f *fakePlugins) Rollback(context.Context, string, bool, components.Actor) error {
+func (f *fakePlugins) Rollback(_ context.Context, _ string, clearReq *inventory.ClearData, _ components.Actor) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.cleared = append(f.cleared, clearReq)
 	return f.refuse
 }
 
@@ -75,11 +79,6 @@ func (f *fakePlugins) Apply(_ context.Context, req components.Request, _ compone
 	defer f.mu.Unlock()
 	f.applied = append(f.applied, req.Changes...)
 	return components.Result{}, nil
-}
-
-func (f *fakePlugins) Purge(_ context.Context, id string, _ components.Actor) (int, error) {
-	f.purged = append(f.purged, id)
-	return 3, nil
 }
 
 func pluginsRun(t *testing.T, f *fakePlugins, tty bool, in string, argv ...string) (int, string, string) {
@@ -146,9 +145,26 @@ func TestPluginsCLISwitchesRemoveGrantsPolicy(t *testing.T) {
 			t.Fatalf("%s applied %+v", tc.action, last)
 		}
 	}
-	if code, out, _ := pluginsRun(t, f, false, "", "remove", "dev.example.tagger", "--purge", "--yes"); code != 0 ||
-		f.applied[len(f.applied)-1].Want != catalog.WantAbsent || len(f.purged) != 1 || !strings.Contains(out, "3 writes reverted") {
-		t.Fatalf("remove --purge: %d %q %v", code, out, f.purged)
+	// Epic 62 story 62.06 §4: --purge is refused as the route's purge=true is, and nothing
+	// changes; a plain remove keeps the data and names the data page
+	applied := len(f.applied)
+	if code, _, errOut := pluginsRun(t, f, false, "", "remove", "dev.example.tagger", "--purge", "--yes"); code != exitComponentsFailed ||
+		len(f.applied) != applied || !strings.Contains(errOut, "plugin_delete_itemised") ||
+		!strings.Contains(errOut, "/settings/plugins/dev.example.tagger/data") {
+		t.Fatalf("remove --purge: %d %q %d", code, errOut, len(f.applied))
+	}
+	if code, out, _ := pluginsRun(t, f, false, "", "remove", "dev.example.tagger", "--yes"); code != 0 ||
+		f.applied[len(f.applied)-1].Want != catalog.WantAbsent || !strings.Contains(out, "/settings/plugins/dev.example.tagger/data") {
+		t.Fatalf("remove: %d %q", code, out)
+	}
+	// rollback --clear-data needs the confirm of a preview of the stored data
+	if code, _, errOut := pluginsRun(t, f, false, "", "rollback", "dev.example.tagger", "--clear-data", "--yes"); code != exitComponentsFailed ||
+		len(f.cleared) != 0 || !strings.Contains(errOut, "plugin_delete_token") {
+		t.Fatalf("rollback --clear-data alone: %d %q", code, errOut)
+	}
+	if code, _, _ := pluginsRun(t, f, false, "", "rollback", "dev.example.tagger", "--clear-data", "--deletion", "d1", "--token", "t1", "--yes"); code != 0 ||
+		len(f.cleared) != 1 || f.cleared[0] == nil || f.cleared[0].DeletionID != "d1" || f.cleared[0].Token != "t1" {
+		t.Fatalf("rollback --clear-data: %d %+v", code, f.cleared)
 	}
 	if code, _, _ := pluginsRun(t, f, false, "", "grants", "dev.example.tagger", "--grant", "media.read", "--all-libraries", "--yes"); code != 0 {
 		t.Fatal("grants")

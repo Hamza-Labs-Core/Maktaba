@@ -588,6 +588,27 @@
       "install": null
     },
     {
+      "slug": "cloud-link-refused",
+      "status": 422,
+      "area": "accounts",
+      "audience": "person",
+      "codes": [],
+      "title": {
+        "en": "The link with Maktaba Cloud wasn't accepted",
+        "ar": "لم يُقبل الربط بسحابة مكتبة"
+      },
+      "means": {
+        "en": "Your home could not accept the confirmation from Maktaba Cloud. The link step may have expired, been used already, or been started for a different account.",
+        "ar": "تعذّر على الجهاز الرئيسي قبول التأكيد القادم من سحابة مكتبة. ربما انتهت مهلة خطوة الربط، أو استُخدمت من قبل، أو بدأت لحساب آخر."
+      },
+      "do": {
+        "en": "Start linking your account to Maktaba Cloud again from your profile page.",
+        "ar": "ابدؤوا ربط حسابكم بسحابة مكتبة من جديد من صفحة ملفكم الشخصي."
+      },
+      "help": "account#linked-accounts",
+      "install": null
+    },
+    {
       "slug": "cloud-not-linked",
       "status": 409,
       "area": "accounts",
@@ -2391,6 +2412,236 @@
       "install": null
     },
     {
+      "slug": "plugin-action-forbidden",
+      "status": 403,
+      "area": "plugins",
+      "audience": "person",
+      "codes": [
+        "plugin_action_forbidden"
+      ],
+      "title": {
+        "en": "Your account can't do this",
+        "ar": "لا يستطيع حسابكم فعل هذا"
+      },
+      "means": {
+        "en": "This step of the plugin is for people with a role your account doesn't have, such as a reviewer or the home's admin. Nothing was changed.",
+        "ar": "هذه الخطوة من الإضافة مخصّصة لمن لهم دور لا يملكه حسابكم، كالمراجِع أو المسؤول. ولم يتغيّر شيء."
+      },
+      "do": {
+        "en": "If you should be able to do this, ask your home's admin to give your account the role.",
+        "ar": "إن كان ينبغي أن تستطيعوا ذلك، فاطلبوا من المسؤول أن يمنح حسابكم هذا الدور."
+      },
+      "help": null,
+      "install": null
+    },
+    {
+      "slug": "plugin-action-invalid",
+      "status": 422,
+      "area": "plugins",
+      "audience": "person",
+      "codes": [
+        "plugin_action_invalid"
+      ],
+      "title": {
+        "en": "This request is not in the form the plugin expects",
+        "ar": "هذا الطلب ليس بالشكل الذي تنتظره الإضافة"
+      },
+      "means": {
+        "en": "The page sent the plugin values it does not accept, such as a missing field or text that is too long. Nothing was changed.",
+        "ar": "أرسلت الصفحة إلى الإضافة قيمًا لا تقبلها، كحقل ناقص أو نص أطول من المسموح. ولم يتغيّر شيء."
+      },
+      "do": {
+        "en": "Reload the page and try again. If it happens again, tell Maktaba what you were doing.",
+        "ar": "أعيدوا تحميل الصفحة وحاولوا مجددًا. وإن تكرّر ذلك، فأخبروا مكتبة بما كنتم تفعلونه."
+      },
+      "help": null,
+      "install": null
+    },
+    {
+      "slug": "plugin-action-library",
+      "status": 403,
+      "area": "plugins",
+      "audience": "person",
+      "codes": [
+        "plugin_action_library"
+      ],
+      "title": {
+        "en": "This is in a library you can't change",
+        "ar": "هذا في مكتبة لا تستطيعون تعديلها"
+      },
+      "means": {
+        "en": "The video or item you chose is in a library your account can only watch, or cannot open. Nothing was changed.",
+        "ar": "الفيديو أو العنصر الذي اخترتموه في مكتبة يستطيع حسابكم مشاهدتها فقط، أو لا يستطيع فتحها. ولم يتغيّر شيء."
+      },
+      "do": {
+        "en": "Ask your home's admin to give your account write access to that library.",
+        "ar": "اطلبوا من المسؤول أن يمنح حسابكم صلاحية التعديل على تلك المكتبة."
+      },
+      "help": null,
+      "install": null
+    },
+    {
+      "slug": "plugin-action-needs-postgres",
+      "status": 409,
+      "area": "plugins",
+      "audience": "person",
+      "codes": [
+        "plugin_action_needs_postgres"
+      ],
+      "title": {
+        "en": "This needs a home that runs on Postgres",
+        "ar": "هذا يحتاج إلى بيت يعمل بـPostgres"
+      },
+      "means": {
+        "en": "This screen or step of the plugin searches in a way only a Postgres database can, and this home runs on SQLite. Nothing was changed.",
+        "ar": "هذه الشاشة أو الخطوة من الإضافة تبحث بطريقة لا تقدر عليها إلا قاعدة بيانات Postgres، وهذا البيت يعمل بـSQLite. ولم يتغيّر شيء."
+      },
+      "do": {
+        "en": "Use the plugin's other screens. Your home's admin can move the home to Postgres to use this one.",
+        "ar": "استعملوا شاشات الإضافة الأخرى. ويستطيع المسؤول نقل البيت إلى Postgres لاستعمال هذه الشاشة."
+      },
+      "help": null,
+      "install": null
+    },
+    {
+      "slug": "plugin-action-unknown",
+      "status": 404,
+      "area": "plugins",
+      "audience": "person",
+      "codes": [
+        "plugin_action_unknown"
+      ],
+      "title": {
+        "en": "This plugin has no such step",
+        "ar": "لا توجد هذه الخطوة في الإضافة"
+      },
+      "means": {
+        "en": "The page asked a plugin for a screen or a step it doesn't have. The plugin may have been updated since the page was opened.",
+        "ar": "طلبت الصفحة من الإضافة شاشة أو خطوة ليست فيها، وربما حُدّثت الإضافة بعد فتح الصفحة."
+      },
+      "do": {
+        "en": "Reload the page. If it happens again, tell Maktaba what you were doing.",
+        "ar": "أعيدوا تحميل الصفحة. وإن تكرّر ذلك، فأخبروا مكتبة بما كنتم تفعلونه."
+      },
+      "help": null,
+      "install": null
+    },
+    {
+      "slug": "plugin-delete-finished",
+      "status": 409,
+      "area": "plugins",
+      "audience": "person",
+      "codes": [
+        "plugin_delete_finished"
+      ],
+      "title": {
+        "en": "This deletion has already ended",
+        "ar": "انتهى هذا الحذف من قبل"
+      },
+      "means": {
+        "en": "The deletion you tried to stop is already done, failed, cancelled or expired, so there is nothing left to stop.",
+        "ar": "الحذف الذي حاولتم إيقافه قد تمّ أو فشل أو أُلغي أو انتهت مهلته، فلم يبقَ شيء لإيقافه."
+      },
+      "do": {
+        "en": "Reload the plugin's data page to see what the deletion did.",
+        "ar": "أعيدوا تحميل صفحة بيانات الإضافة لتروا ما فعله الحذف."
+      },
+      "help": null,
+      "install": null
+    },
+    {
+      "slug": "plugin-delete-itemised",
+      "status": 409,
+      "area": "plugins",
+      "audience": "admin",
+      "codes": [
+        "plugin_delete_itemised"
+      ],
+      "title": {
+        "en": "Removing a plugin keeps its data",
+        "ar": "إزالة الإضافة تُبقي بياناتها"
+      },
+      "means": {
+        "en": "You asked to remove a plugin and clear its data in one step. Removing a plugin never deletes its data: you see exactly what it kept first, then delete what you choose. Nothing changed.",
+        "ar": "طلبتم إزالة إضافة ومسح بياناتها في خطوة واحدة. وإزالة الإضافة لا تحذف بياناتها أبدًا: ترون أولًا ما أبقته بالضبط، ثم تحذفون ما تختارون. ولم يتغيّر شيء."
+      },
+      "do": {
+        "en": "Remove the plugin on its own. Then open its data page (Settings, Plugins, the plugin, Data) to see what it kept and delete it item by item.",
+        "ar": "أزيلوا الإضافة وحدها. ثم افتحوا صفحة بياناتها (الإعدادات، ثم الإضافات، ثم الإضافة، ثم البيانات) لتروا ما أبقته وتحذفوه عنصرًا عنصرًا."
+      },
+      "help": null,
+      "install": null
+    },
+    {
+      "slug": "plugin-delete-token",
+      "status": 409,
+      "area": "plugins",
+      "audience": "person",
+      "codes": [
+        "plugin_delete_token"
+      ],
+      "title": {
+        "en": "This deletion needs a new count",
+        "ar": "يحتاج هذا الحذف إلى عدّ جديد"
+      },
+      "means": {
+        "en": "A deletion runs only with the confirm code its exact count gave, within 10 minutes of that count. This code is wrong, was already used, or is older than 10 minutes. Nothing was deleted.",
+        "ar": "لا يجري الحذف إلا برمز التأكيد الذي أعطاه عدّه الدقيق، وخلال 10 دقائق من ذلك العدّ. وهذا الرمز خاطئ أو استُعمل من قبل أو مضت عليه أكثر من 10 دقائق. ولم يُحذف شيء."
+      },
+      "do": {
+        "en": "Choose Count exactly again, check the numbers, then confirm the deletion.",
+        "ar": "اختاروا «العدّ بدقة» مرة أخرى، وراجعوا الأرقام، ثم أكّدوا الحذف."
+      },
+      "help": null,
+      "install": null
+    },
+    {
+      "slug": "plugin-off",
+      "status": 409,
+      "area": "plugins",
+      "audience": "person",
+      "codes": [
+        "plugin_off"
+      ],
+      "title": {
+        "en": "This plugin is turned off",
+        "ar": "هذه الإضافة متوقفة"
+      },
+      "means": {
+        "en": "The page or button you used belongs to a plugin that is turned off on your home, so Maktaba did nothing.",
+        "ar": "الصفحة أو الزر الذي استخدمتموه تابع لإضافة متوقفة على جهازكم الرئيسي، فلم يفعل برنامج مكتبة شيئًا."
+      },
+      "do": {
+        "en": "Ask your home's admin to turn the plugin on from the Components page, then reload the page.",
+        "ar": "اطلبوا من المسؤول تشغيل الإضافة من صفحة المكوّنات، ثم أعيدوا تحميل الصفحة."
+      },
+      "help": null,
+      "install": null
+    },
+    {
+      "slug": "plugin-upload-invalid",
+      "status": 422,
+      "area": "plugins",
+      "audience": "person",
+      "codes": [
+        "plugin_upload_invalid"
+      ],
+      "title": {
+        "en": "This file can't be used here",
+        "ar": "لا يمكن استخدام هذا الملف هنا"
+      },
+      "means": {
+        "en": "The plugin takes only a CSV file of up to 8 MB, used once within 10 minutes of sending it. This file is of another kind, too large, or has expired.",
+        "ar": "تقبل الإضافة ملف CSV فقط لا يتجاوز 8 ميغابايت، ويُستخدم مرة واحدة خلال 10 دقائق من إرساله. وهذا الملف من نوع آخر أو أكبر من المسموح أو انتهت مدّته."
+      },
+      "do": {
+        "en": "Save the file as CSV, check its size, and send it again.",
+        "ar": "احفظوا الملف بصيغة CSV، وتأكدوا من حجمه، ثم أرسلوه مجددًا."
+      },
+      "help": null,
+      "install": null
+    },
+    {
       "slug": "seat-read-only",
       "status": 403,
       "area": "licensing",
@@ -4053,6 +4304,27 @@
         "ar": "لا حاجة إلى فعل شيء. حدّثوا قائمة الطلبات لتروا ما تقرّر."
       },
       "help": null,
+      "install": null
+    },
+    {
+      "slug": "pairing-code-expired",
+      "status": 410,
+      "area": "accounts",
+      "audience": "person",
+      "codes": [],
+      "title": {
+        "en": "The sign-in code has expired",
+        "ar": "انتهت صلاحية رمز تسجيل الدخول"
+      },
+      "means": {
+        "en": "The code shown on the device ran out, was already used, or is no longer held by your home. Codes only wait a short time for approval.",
+        "ar": "انتهت مدة الرمز الظاهر على الجهاز، أو استُخدم من قبل، أو لم يعد الجهاز الرئيسي يحتفظ به. تبقى الرموز بانتظار الموافقة مدة قصيرة فقط."
+      },
+      "do": {
+        "en": "Ask the device for a new sign-in code and approve it again.",
+        "ar": "اطلبوا رمز تسجيل دخول جديدًا على الجهاز ووافقوا عليه مجددًا."
+      },
+      "help": "account#sign-in-with-a-code",
       "install": null
     },
     {
@@ -7171,6 +7443,52 @@
         "ar": "اقرؤوا الرمز على الجهاز مجددًا وأعيدوا كتابته، ولا بأس بالأرقام العربية. وإن أُغلق الطلب فاطلبوا الانضمام من الجهاز مجددًا."
       },
       "help": "machines#wrong-code",
+      "install": null
+    },
+    {
+      "slug": "no-copy",
+      "status": 409,
+      "area": "machines",
+      "audience": "admin",
+      "codes": [
+        "no_copy"
+      ],
+      "title": {
+        "en": "This machine keeps no copy of the home's database",
+        "ar": "لا يحتفظ هذا الجهاز بنسخة من قاعدة بيانات المنزل"
+      },
+      "means": {
+        "en": "Only an approved full machine keeps a copy of this home's database, so there is no copy to show or repair.",
+        "ar": "لا يحتفظ بنسخة من قاعدة بيانات هذا المنزل إلا جهاز كامل معتمد، فلا توجد نسخة لعرضها أو إصلاحها."
+      },
+      "do": {
+        "en": "Reload Machines. To give this machine a copy, allow it one on its card.",
+        "ar": "أعيدوا تحميل صفحة الأجهزة. ولمنح هذا الجهاز نسخة، اسمحوا له بها من بطاقته."
+      },
+      "help": null,
+      "install": null
+    },
+    {
+      "slug": "copies-not-kept",
+      "status": 409,
+      "area": "machines",
+      "audience": "admin",
+      "codes": [
+        "copies_not_kept"
+      ],
+      "title": {
+        "en": "This home keeps no copies of its database",
+        "ar": "لا يحتفظ هذا المنزل بنسخ من قاعدة بياناته"
+      },
+      "means": {
+        "en": "The machines' copies are kept only by a home whose database the machines can copy, and this home isn't keeping any now.",
+        "ar": "لا يحتفظ بنسخ الأجهزة إلا منزل تستطيع الأجهزة نسخ قاعدة بياناته، وهذا المنزل لا يحتفظ بأي نسخة الآن."
+      },
+      "do": {
+        "en": "Reload Machines in a minute. If this persists, check System health for the home's database.",
+        "ar": "أعيدوا تحميل صفحة الأجهزة بعد دقيقة. وإن استمر ذلك، فافحصوا صحة النظام بحثًا عن مشكلة في قاعدة بيانات المنزل."
+      },
+      "help": null,
       "install": null
     }
   ]

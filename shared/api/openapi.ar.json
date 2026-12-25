@@ -5593,6 +5593,10 @@
       "en": "The home's base URLs: the LAN ones first, then the relay one; the request's own origin when the home knows none.",
       "ar": "عناوين المنزل الأساسية: عناوين الشبكة المحلية أولًا ثم عنوان المُرحِّل، وأصل الطلب نفسه حين لا يعرف المنزل أي عنوان."
     },
+    "/components/schemas/DiscoveryHome/properties/name_id/description": {
+      "en": "The second label of the home's public LAN names among `urls` (`https://<ip label>.<name id>.<domain>`), while it has a secure name; absent otherwise.",
+      "ar": "الجزء الثاني من أسماء المنزل العامة على الشبكة المحلية بين `urls` (`https://<ip label>.<name id>.<domain>`)، ما دام له اسم آمن؛ ولا يظهر في غير ذلك."
+    },
     "/components/schemas/DiscoveryHome/properties/sign_in/description": {
       "en": "How one signs in here: a password, and a code approved from a phone when the home can hand out tokens.",
       "ar": "طرق تسجيل الدخول هنا: كلمة مرور، ورمز يُعتمد من هاتف حين يستطيع المنزل إصدار الرموز المميزة."
@@ -6685,6 +6689,26 @@
       "en": "When the search found fewer than 5 videos: the query with each word that the caller's libraries hold rarely or not at all replaced by the closest frequent word, as written in the transcripts (`مدرسة` for `مدرصة`). Absent when nothing would change, and for a restricted account (one under parental controls).",
       "ar": "حين يجد البحث أقل من 5 فيديوهات: الاستعلام وقد استُبدلت كل كلمة نادرة أو غائبة في مكتبات المستخدم بأقرب كلمة شائعة، كما تُكتب في النصوص المفرغة (`مدرسة` بدل `مدرصة`). يغيب حين لا يتغير شيء، ولحساب مقيّد (تحت الرقابة الأبوية)."
     },
+    "/components/schemas/SearchResponse/properties/translations/description": {
+      "en": "The query's translation into the library's other language (Arabic to English, English to Arabic) that the keyword legs also searched (story 5.8), made on the home. Matches of the query itself rank first. Absent when nothing was translated.",
+      "ar": "ترجمة الاستعلام إلى لغة المكتبة الأخرى (من العربية إلى الإنجليزية، ومن الإنجليزية إلى العربية) التي بحث بها البحث بالكلمات أيضًا (القصة 5.8)، وتُصنع على المنزل. تأتي مطابقات الاستعلام نفسه أولًا. تغيب حين لا يُترجم شيء."
+    },
+    "/components/schemas/SearchResponse/properties/translation_skipped/description": {
+      "en": "Why the query was not translated: `unavailable` (no translation model), `loading` (the model is loading), `timeout` (no answer within the budget) or `error`. The search ran on the query alone. Absent when not skipped.",
+      "ar": "سبب عدم ترجمة الاستعلام: `unavailable` (لا نموذج ترجمة)، أو `loading` (النموذج يُحمَّل)، أو `timeout` (لا جواب في المهلة)، أو `error`. جرى البحث بالاستعلام وحده. يغيب حين لا تُتخطّى الترجمة."
+    },
+    "/components/schemas/SearchTranslation/properties/source/description": {
+      "en": "The query's language (`ar` or `en`).",
+      "ar": "لغة الاستعلام (`ar` أو `en`)."
+    },
+    "/components/schemas/SearchTranslation/properties/target/description": {
+      "en": "The translation's language.",
+      "ar": "لغة الترجمة."
+    },
+    "/components/schemas/SearchTranslation/properties/text/description": {
+      "en": "The translation that was searched.",
+      "ar": "الترجمة التي بُحث بها."
+    },
     "/components/schemas/SearchResponse/properties/facets/description": {
       "en": "Counts of the videos found (the titles and transcripts lists, up to 1,000 videos), with the first page of a search. Absent when no video was found.",
       "ar": "أعداد الفيديوهات التي وُجدت (قائمتا العناوين والنصوص المفرغة، حتى 1,000 فيديو)، مع الصفحة الأولى من البحث. تغيب حين لا يوجد فيديو."
@@ -6744,6 +6768,1122 @@
     "/paths/~1search~1ai/post/responses/429/description": {
       "en": "Eight questions are already waiting: `code` is `ai-busy`, `position` the place this one would have had; `Retry-After` says when to ask again.",
       "ar": "ثمانية أسئلة تنتظر بالفعل: `code` هو `ai-busy`، و`position` المكان الذي كان سيأخذه هذا السؤال؛ ويبيّن `Retry-After` متى يُعاد السؤال."
+    },
+    "/paths/~1cluster~1storage~1mounts~1{machine}/put/summary": {
+      "en": "Say how a machine mounts a folder (admin)",
+      "ar": "تحديد طريقة ربط جهاز لمجلد (للمشرف)"
+    },
+    "/paths/~1cluster~1storage~1mounts~1{machine}/put/description": {
+      "en": "Admin only. How a machine (`home` or a node's id) mounts a folder its path map reads: an NFS export with its options, no credentials. It replaces the definition the machine's storage check learnt from the live mount, and is what Remount uses.",
+      "ar": "للمشرف فقط. طريقة ربط جهاز (`home` أو معرّف العقدة) لمجلد يقرأ منه عبر خريطة المسارات: تصدير NFS مع خياراته، بلا بيانات اعتماد. يحلّ محلّ التعريف الذي تعلّمه فحص التخزين على الجهاز من الربط القائم، وهو ما تستخدمه إعادة الربط."
+    },
+    "/paths/~1cluster~1storage~1mounts~1{machine}/put/requestBody/description": {
+      "en": "The folder, the NFS server, its export path and the mount options (letters, digits and =,._- only).",
+      "ar": "المجلد وخادم NFS ومسار التصدير وخيارات الربط (حروف وأرقام و =,._- فقط)."
+    },
+    "/paths/~1cluster~1storage~1mounts~1{machine}/put/responses/200/description": {
+      "en": "The machine's mount definitions as saved.",
+      "ar": "تعريفات الربط على الجهاز كما حُفظت."
+    },
+    "/paths/~1cluster~1storage~1mounts~1{machine}/put/responses/400/description": {
+      "en": "A definition that cannot be handed to mount: a host with other characters, an export or folder that is not an absolute path, options with spaces.",
+      "ar": "تعريف لا يمكن تمريره إلى أمر الربط: مضيف فيه محارف أخرى، أو تصدير أو مجلد ليس مسارًا مطلقًا، أو خيارات فيها مسافات."
+    },
+    "/paths/~1cluster~1storage~1mounts~1{machine}/put/responses/401/description": {
+      "en": "Not signed in.",
+      "ar": "لم يُسجَّل الدخول."
+    },
+    "/paths/~1cluster~1storage~1mounts~1{machine}/put/responses/403/description": {
+      "en": "Admin only.",
+      "ar": "للمشرف فقط."
+    },
+    "/paths/~1cluster~1storage~1mounts~1{machine}/put/responses/404/description": {
+      "en": "No such machine.",
+      "ar": "لا يوجد جهاز كهذا."
+    },
+    "/paths/~1cluster~1storage~1remount/post/summary": {
+      "en": "Remount a folder on a machine (admin)",
+      "ar": "إعادة ربط مجلد على جهاز (للمشرف)"
+    },
+    "/paths/~1cluster~1storage~1remount/post/description": {
+      "en": "Admin only. Asks the machine to mount the folder again with its stored definition, when its storage check finds its libraries unreadable (a dropped mount, an empty mount point). The machine's worker takes the request within 30 seconds, never mounts over a folder that has files and never unmounts; System health shows the outcome. A machine that cannot mount as its user (Linux without root, Windows, SMB shares) says what to run instead.",
+      "ar": "للمشرف فقط. يطلب من الجهاز أن يربط المجلد من جديد بتعريفه المحفوظ، حين يجد فحص التخزين أن مكتباته لا تُقرأ (ربط سقط، أو نقطة ربط فارغة). يأخذ عامل الجهاز الطلب خلال 30 ثانية، ولا يربط فوق مجلد فيه ملفات، ولا يفكّ أي ربط أبدًا؛ وتعرض صفحة صحة النظام النتيجة. والجهاز الذي لا يستطيع الربط بمستخدمه (لينكس بلا صلاحيات الجذر، وويندوز، ومشاركات SMB) يقول ما يجب تشغيله بدلًا من ذلك."
+    },
+    "/paths/~1cluster~1storage~1remount/post/requestBody/description": {
+      "en": "The machine (`home` or a node's id) and the folder to remount.",
+      "ar": "الجهاز (`home` أو معرّف العقدة) والمجلد المطلوب إعادة ربطه."
+    },
+    "/paths/~1cluster~1storage~1remount/post/responses/202/description": {
+      "en": "The request, waiting for the machine.",
+      "ar": "الطلب، بانتظار الجهاز."
+    },
+    "/paths/~1cluster~1storage~1remount/post/responses/400/description": {
+      "en": "The folder is not an absolute path.",
+      "ar": "المجلد ليس مسارًا مطلقًا."
+    },
+    "/paths/~1cluster~1storage~1remount/post/responses/401/description": {
+      "en": "Not signed in.",
+      "ar": "لم يُسجَّل الدخول."
+    },
+    "/paths/~1cluster~1storage~1remount/post/responses/403/description": {
+      "en": "Admin only.",
+      "ar": "للمشرف فقط."
+    },
+    "/paths/~1cluster~1storage~1remount/post/responses/404/description": {
+      "en": "No such machine, or no mount is defined for that folder on it.",
+      "ar": "لا يوجد جهاز كهذا، أو لا يوجد تعريف ربط لهذا المجلد عليه."
+    },
+    "/paths/~1cluster~1storage~1remount/post/responses/409/description": {
+      "en": "A remount of this machine is already waiting.",
+      "ar": "إعادة ربط لهذا الجهاز بانتظار التنفيذ بالفعل."
+    },
+    "/paths/~1cluster~1nodes~1{id}~1copy/get/summary": {
+      "en": "A machine's copy of the home's database (admin)",
+      "ar": "نسخة جهاز من قاعدة بيانات الجهاز الرئيسي (للمدراء)"
+    },
+    "/paths/~1cluster~1nodes~1{id}~1copy/get/description": {
+      "en": "Admin only. A full machine's copy of this home's database (Epic 37) as its admin sees it: its state as the machine reported it, the slots the home keeps for it with the WAL each holds and the cap, and each table whose first copy is not done, from both ends (what the machine received, what the home sent, how long it moved nothing; stuck past five minutes).",
+      "ar": "للمدراء فقط. نسخة جهاز كامل من قاعدة بيانات هذا الجهاز الرئيسي (الملحمة 37) كما يراها مديره: حالتها كما أبلغ عنها الجهاز، والفتحات التي يحتفظ بها الجهاز الرئيسي لها مع ما تحفظه كل منها من سجل WAL والحدّ، وكل جدول لم يكتمل نسخه الأول، من الطرفين (ما استلمه الجهاز، وما أرسله الجهاز الرئيسي، والمدة التي لم يتقدّم فيها؛ ويُعدّ عالقًا بعد خمس دقائق)."
+    },
+    "/paths/~1cluster~1nodes~1{id}~1copy/get/responses/200/description": {
+      "en": "The copy.",
+      "ar": "النسخة."
+    },
+    "/paths/~1cluster~1nodes~1{id}~1copy/get/responses/401/description": {
+      "en": "Not signed in.",
+      "ar": "لم يُسجَّل الدخول."
+    },
+    "/paths/~1cluster~1nodes~1{id}~1copy/get/responses/403/description": {
+      "en": "Admin only.",
+      "ar": "للمدراء فقط."
+    },
+    "/paths/~1cluster~1nodes~1{id}~1copy/get/responses/404/description": {
+      "en": "No such machine.",
+      "ar": "لا يوجد جهاز بهذا المعرّف."
+    },
+    "/paths/~1cluster~1nodes~1{id}~1copy/get/responses/409/description": {
+      "en": "The machine keeps no copy (no_copy: not an approved full machine), or this home keeps none (copies_not_kept).",
+      "ar": "لا يحتفظ الجهاز بنسخة (no_copy: ليس جهازًا كاملًا معتمدًا)، أو لا يحتفظ هذا الجهاز الرئيسي بأي نسخة (copies_not_kept)."
+    },
+    "/paths/~1cluster~1nodes~1{id}~1copy~1repair/post/summary": {
+      "en": "Repair a machine's copy (admin)",
+      "ar": "إصلاح نسخة جهاز (للمدراء)"
+    },
+    "/paths/~1cluster~1nodes~1{id}~1copy~1repair/post/description": {
+      "en": "Admin only. Runs now, for this machine, what the home does every minute for the machines' copies: a table's COPY the home sent nothing for five minutes is ended (the machine copies that table anew; the tables already copied are kept), one whose slot lost its changes to the cap is ended, and a table-sync slot the machine's subscription no longer needs (seen so twice, with a report of the machine's between) is dropped. Answers the copy after, with what was done.",
+      "ar": "للمدراء فقط. ينفّذ الآن، لهذا الجهاز، ما يفعله الجهاز الرئيسي كل دقيقة لنسخ الأجهزة: يُنهى أمر COPY لجدول لم يرسل له الجهاز الرئيسي شيئًا منذ خمس دقائق (فينسخ الجهاز ذلك الجدول من جديد، وتبقى الجداول المنسوخة كما هي)، ويُنهى أمر COPY لجدول فقدت فتحته تغييراتها بسبب الحدّ، وتُحذف فتحة مزامنة جدول لم يعد اشتراك الجهاز يحتاجها (بعد رؤيتها كذلك مرتين بينهما تقرير من الجهاز). ويجيب بالنسخة بعد الإصلاح مع ما نُفّذ."
+    },
+    "/paths/~1cluster~1nodes~1{id}~1copy~1repair/post/responses/200/description": {
+      "en": "The copy after the repair, with actions.",
+      "ar": "النسخة بعد الإصلاح، مع الإجراءات المنفّذة."
+    },
+    "/paths/~1cluster~1nodes~1{id}~1copy~1repair/post/responses/401/description": {
+      "en": "Not signed in.",
+      "ar": "لم يُسجَّل الدخول."
+    },
+    "/paths/~1cluster~1nodes~1{id}~1copy~1repair/post/responses/403/description": {
+      "en": "Admin only.",
+      "ar": "للمدراء فقط."
+    },
+    "/paths/~1cluster~1nodes~1{id}~1copy~1repair/post/responses/404/description": {
+      "en": "No such machine.",
+      "ar": "لا يوجد جهاز بهذا المعرّف."
+    },
+    "/paths/~1cluster~1nodes~1{id}~1copy~1repair/post/responses/409/description": {
+      "en": "The machine keeps no copy (no_copy: not an approved full machine), or this home keeps none (copies_not_kept).",
+      "ar": "لا يحتفظ الجهاز بنسخة (no_copy: ليس جهازًا كاملًا معتمدًا)، أو لا يحتفظ هذا الجهاز الرئيسي بأي نسخة (copies_not_kept)."
+    },
+    "/components/schemas/CopyHealth/properties/cap_bytes/description": {
+      "en": "The home's cap on what a slot holds (max_slot_wal_keep_size; -1: none).",
+      "ar": "حدّ الجهاز الرئيسي لما تحفظه الفتحة (max_slot_wal_keep_size؛ ‎-1: لا حدّ)."
+    },
+    "/components/schemas/CopyHealth/properties/slots/items/properties/held_bytes/description": {
+      "en": "WAL the slot holds on the home (-1: none, or lost).",
+      "ar": "ما تحفظه الفتحة من سجل WAL على الجهاز الرئيسي (‎-1: لا شيء، أو فُقد)."
+    },
+    "/components/schemas/CopyHealth/properties/tables/items/properties/received_bytes/description": {
+      "en": "What the machine's COPY received (-1: none under way).",
+      "ar": "ما استلمه أمر COPY على الجهاز (‎-1: لا أمر جارٍ)."
+    },
+    "/components/schemas/CopyHealth/properties/tables/items/properties/sent_bytes/description": {
+      "en": "What the home's COPY sent (-1: none under way).",
+      "ar": "ما أرسله أمر COPY على الجهاز الرئيسي (‎-1: لا أمر جارٍ)."
+    },
+    "/components/schemas/CopyHealth/properties/tables/items/properties/idle_s/description": {
+      "en": "Seconds its COPY moved nothing.",
+      "ar": "عدد الثواني التي لم يتقدّم فيها أمر COPY."
+    },
+    "/components/schemas/CopyHealth/properties/tables/items/properties/wait/description": {
+      "en": "What the machine's worker waits on (a Postgres wait event).",
+      "ar": "ما ينتظره عامل الجهاز (حدث انتظار في Postgres)."
+    },
+    "/components/schemas/CopyHealth/properties/actions/description": {
+      "en": "What a repair did (the repair's answer only).",
+      "ar": "ما نفّذه الإصلاح (في إجابة الإصلاح فقط)."
+    },
+    "/paths/~1videos~1{id}~1transcript~1segments~1{seq}~1clip/get/summary": {
+      "en": "Signed audio clip URL for a transcript segment (admin)",
+      "ar": "رابط مقطع صوتي موقّع لمقطع تفريغ نصي (للمسؤول)"
+    },
+    "/paths/~1videos~1{id}~1transcript~1segments~1{seq}~1clip/get/description": {
+      "en": "Admin only. Returns a signed streaming clip URL centered on a transcript segment for Listen-and-Correct Studio (Epic 61).",
+      "ar": "للمسؤول فقط. يعيد رابط مقطع صوتي موقّع لمقطع تفريغ نصي لاستوديو الاستماع والتصحيح (الملحمة 61)."
+    },
+    "/paths/~1videos~1{id}~1transcript~1segments~1{seq}~1clip/get/responses/200/description": {
+      "en": "Signed clip URL",
+      "ar": "رابط المقطع الموقّع"
+    },
+    "/paths/~1review~1eval-sets/get/summary": {
+      "en": "List ML evaluation sets",
+      "ar": "سرد مجموعات تقييم التعلم الآلي"
+    },
+    "/paths/~1review~1eval-sets/get/description": {
+      "en": "Reviewers and admins. Lists held-out and training evaluation sets with verification progress counts (Epic 61). Since story 62.08 an alias of the review plugin's eval.sets action: 409 plugin_off while the plugin is off, 403 plugin_action_library for a library the caller cannot write.",
+      "ar": "للمراجعين والمسؤولين. يسرد مجموعات التقييم والتدريب مع نسب التقدّم في التحقق (الملحمة 61). منذ القصة 62.08 اسم بديل لإجراء eval.sets في إضافة المراجعة: 409 plugin_off والإضافة معطّلة، و403 plugin_action_library لمكتبة لا يستطيع المستدعي الكتابة فيها."
+    },
+    "/paths/~1review~1eval-sets/get/responses/200/description": {
+      "en": "Evaluation sets list",
+      "ar": "قائمة مجموعات التقييم"
+    },
+    "/paths/~1review~1eval-sets/post/summary": {
+      "en": "Create an evaluation set (admin)",
+      "ar": "إنشاء مجموعة تقييم (للمسؤول)"
+    },
+    "/paths/~1review~1eval-sets/post/description": {
+      "en": "Admin only. Creates a new evaluation set for human verification in Listen-and-Correct Studio (Epic 61). Since story 62.08 an alias of the review plugin's eval.create action: 409 plugin_off while the plugin is off, 403 plugin_action_library for a library the caller cannot write.",
+      "ar": "للمسؤول فقط. ينشئ مجموعة تقييم جديدة للتحقق البشري في استوديو الاستماع والتصحيح (الملحمة 61). منذ القصة 62.08 اسم بديل لإجراء eval.create في إضافة المراجعة: 409 plugin_off والإضافة معطّلة، و403 plugin_action_library لمكتبة لا يستطيع المستدعي الكتابة فيها."
+    },
+    "/paths/~1review~1eval-sets/post/responses/201/description": {
+      "en": "Evaluation set created",
+      "ar": "تم إنشاء مجموعة التقييم"
+    },
+    "/paths/~1review~1eval-sets~1{id}~1items/get/summary": {
+      "en": "List evaluation set items",
+      "ar": "سرد عناصر مجموعة التقييم"
+    },
+    "/paths/~1review~1eval-sets~1{id}~1items/get/description": {
+      "en": "Reviewers and admins. Lists segments in an evaluation set for Listen-and-Correct review (Epic 61). Since story 62.08 an alias of the review plugin's eval.items action: 409 plugin_off while the plugin is off, 403 plugin_action_library for a library the caller cannot write.",
+      "ar": "للمراجعين والمسؤولين. يسرد مقاطع مجموعة التقييم لمراجعتها في استوديو الاستماع والتصحيح (الملحمة 61). منذ القصة 62.08 اسم بديل لإجراء eval.items في إضافة المراجعة: 409 plugin_off والإضافة معطّلة، و403 plugin_action_library لمكتبة لا يستطيع المستدعي الكتابة فيها."
+    },
+    "/paths/~1review~1eval-sets~1{id}~1items/get/responses/200/description": {
+      "en": "Evaluation items list",
+      "ar": "قائمة عناصر التقييم"
+    },
+    "/paths/~1review~1eval-sets~1{id}~1items~1{itemId}~1verify/post/summary": {
+      "en": "Verify or correct an evaluation item",
+      "ar": "التحقق من عنصر تقييم أو تصحيحه"
+    },
+    "/paths/~1review~1eval-sets~1{id}~1items~1{itemId}~1verify/post/description": {
+      "en": "Reviewers in the item's library and admins. Marks an evaluation segment verified or skipped and persists any text correction via transcript_edits (Epic 61). Since story 62.08 an alias of the review plugin's eval.verify action: 409 plugin_off while the plugin is off, 403 plugin_action_library for a library the caller cannot write.",
+      "ar": "لمراجعي مكتبة العنصر وللمسؤولين. يعلّم مقطع التقييم بأنه متحقق منه أو متخطّى ويحفظ أي تصحيح نصي عبر transcript_edits (الملحمة 61). منذ القصة 62.08 اسم بديل لإجراء eval.verify في إضافة المراجعة: 409 plugin_off والإضافة معطّلة، و403 plugin_action_library لمكتبة لا يستطيع المستدعي الكتابة فيها."
+    },
+    "/paths/~1review~1eval-sets~1{id}~1items~1{itemId}~1verify/post/responses/200/description": {
+      "en": "Evaluation item updated",
+      "ar": "تم تحديث عنصر التقييم"
+    },
+    "/paths/~1review~1eval-sets~1{id}~1items~1{itemId}~1undo/post/summary": {
+      "en": "Undo verification of an evaluation item",
+      "ar": "التراجع عن التحقق من عنصر تقييم"
+    },
+    "/paths/~1review~1eval-sets~1{id}~1items~1{itemId}~1undo/post/description": {
+      "en": "Reviewers in the item's library and admins. Undoes any linked transcript edit and resets an evaluation item back to pending (Epic 61). Since story 62.08 an alias of the review plugin's eval.undo action: 409 plugin_off while the plugin is off, 403 plugin_action_library for a library the caller cannot write.",
+      "ar": "لمراجعي مكتبة العنصر وللمسؤولين. يتراجع عن أي تعديل تفريغ نصي مرتبط ويعيد عنصر التقييم إلى قيد الانتظار (الملحمة 61). منذ القصة 62.08 اسم بديل لإجراء eval.undo في إضافة المراجعة: 409 plugin_off والإضافة معطّلة، و403 plugin_action_library لمكتبة لا يستطيع المستدعي الكتابة فيها."
+    },
+    "/paths/~1review~1eval-sets~1{id}~1items~1{itemId}~1undo/post/responses/200/description": {
+      "en": "Evaluation item reset to pending",
+      "ar": "أُعيد عنصر التقييم إلى قيد الانتظار"
+    },
+    "/paths/~1review~1similar~1search/post/summary": {
+      "en": "Find similar transcript spans",
+      "ar": "البحث عن مواضع متشابهة في النصوص"
+    },
+    "/paths/~1review~1similar~1search/post/description": {
+      "en": "Reviewers (in their libraries) and admins (across libraries), on a Postgres home. Searches exact, Arabic-normalized, and fuzzy occurrences of a phrase plus open word flags across active transcripts (Epic 61). Since story 62.08 an alias of the review plugin's similar.search action: 409 plugin_off while the plugin is off, 403 plugin_action_library for a library the caller cannot write.",
+      "ar": "للمراجعين (في مكتباتهم) وللمسؤولين (عبر المكتبات)، على بيت يعمل بـPostgres. يبحث عن التطابقات الدقيقة والموحّدة عربيًا والتقريبية لعبارة مع علامات الكلمات المفتوحة عبر النصوص الفعّالة (الملحمة 61). منذ القصة 62.08 اسم بديل لإجراء similar.search في إضافة المراجعة: 409 plugin_off والإضافة معطّلة، و403 plugin_action_library لمكتبة لا يستطيع المستدعي الكتابة فيها."
+    },
+    "/paths/~1review~1similar~1search/post/responses/200/description": {
+      "en": "Matching spans list",
+      "ar": "قائمة المواضع المطابقة"
+    },
+    "/paths/~1review~1similar~1apply/post/summary": {
+      "en": "Bulk-apply a correction across similar occurrences",
+      "ar": "تطبيق تصحيح جماعي على المواضع المتشابهة"
+    },
+    "/paths/~1review~1similar~1apply/post/description": {
+      "en": "Reviewers (in their libraries) and admins, on a Postgres home. Applies a correction across selected occurrences in one transaction under one undoable batch_id and optionally saves a correction rule (Epic 61). Since story 62.08 an alias of the review plugin's similar.apply action: 409 plugin_off while the plugin is off, 403 plugin_action_library for a library the caller cannot write.",
+      "ar": "للمراجعين (في مكتباتهم) وللمسؤولين، على بيت يعمل بـPostgres. يطبّق التصحيح على المواضع المحددة في معاملة واحدة ضمن دفعة واحدة قابلة للتراجع مع إمكانية حفظ قاعدة تصحيح (الملحمة 61). منذ القصة 62.08 اسم بديل لإجراء similar.apply في إضافة المراجعة: 409 plugin_off والإضافة معطّلة، و403 plugin_action_library لمكتبة لا يستطيع المستدعي الكتابة فيها."
+    },
+    "/paths/~1review~1similar~1apply/post/responses/200/description": {
+      "en": "Batch apply summary",
+      "ar": "ملخص التطبيق الجماعي"
+    },
+    "/paths/~1review~1rules/get/summary": {
+      "en": "List learned correction rules",
+      "ar": "سرد قواعد التصحيح المتعلّمة"
+    },
+    "/paths/~1review~1rules/get/description": {
+      "en": "Reviewers see their libraries' rules, admins every rule. Lists scoped wrong-to-right Arabic correction rules (Epic 61). Since story 62.08 an alias of the review plugin's rules.list action: 409 plugin_off while the plugin is off, 403 plugin_action_library for a library the caller cannot write.",
+      "ar": "يرى المراجعون قواعد مكتباتهم، ويرى المسؤولون كل القواعد. يسرد قواعد تصحيح العربية محددة النطاق من الخطأ إلى الصواب (الملحمة 61). منذ القصة 62.08 اسم بديل لإجراء rules.list في إضافة المراجعة: 409 plugin_off والإضافة معطّلة، و403 plugin_action_library لمكتبة لا يستطيع المستدعي الكتابة فيها."
+    },
+    "/paths/~1review~1rules/get/responses/200/description": {
+      "en": "Correction rules list",
+      "ar": "قائمة قواعد التصحيح"
+    },
+    "/paths/~1review~1rules/post/summary": {
+      "en": "Create a learned correction rule",
+      "ar": "إنشاء قاعدة تصحيح متعلّمة"
+    },
+    "/paths/~1review~1rules/post/description": {
+      "en": "Reviewers create library rules for their libraries; global, channel and speaker rules are admin only. Creates a scoped wrong-to-right correction rule applied to future transcripts (Epic 61). Since story 62.08 an alias of the review plugin's rules.create action: 409 plugin_off while the plugin is off, 403 plugin_action_library for a library the caller cannot write.",
+      "ar": "ينشئ المراجعون قواعد المكتبة لمكتباتهم، أما قواعد النطاق العام والقناة والمتحدث فللمسؤول فقط. ينشئ قاعدة تصحيح محددة النطاق تُطبّق على النصوص المستقبلية (الملحمة 61). منذ القصة 62.08 اسم بديل لإجراء rules.create في إضافة المراجعة: 409 plugin_off والإضافة معطّلة، و403 plugin_action_library لمكتبة لا يستطيع المستدعي الكتابة فيها."
+    },
+    "/paths/~1review~1rules/post/responses/201/description": {
+      "en": "Correction rule created",
+      "ar": "تم إنشاء قاعدة التصحيح"
+    },
+    "/paths/~1review~1rules~1{id}/put/summary": {
+      "en": "Update a learned correction rule",
+      "ar": "تحديث قاعدة تصحيح متعلّمة"
+    },
+    "/paths/~1review~1rules~1{id}/put/description": {
+      "en": "Reviewers for their libraries' rules, admins for every rule. Updates a correction rule's mode, scope, replacement, or enabled state (Epic 61). Since story 62.08 an alias of the review plugin's rules.update action: 409 plugin_off while the plugin is off, 403 plugin_action_library for a library the caller cannot write.",
+      "ar": "للمراجعين في قواعد مكتباتهم، وللمسؤولين في كل القواعد. يحدّث نمط قاعدة التصحيح أو نطاقها أو نص الاستبدال أو حالة تفعيلها (الملحمة 61). منذ القصة 62.08 اسم بديل لإجراء rules.update في إضافة المراجعة: 409 plugin_off والإضافة معطّلة، و403 plugin_action_library لمكتبة لا يستطيع المستدعي الكتابة فيها."
+    },
+    "/paths/~1review~1rules~1{id}/put/responses/200/description": {
+      "en": "Correction rule updated",
+      "ar": "تم تحديث قاعدة التصحيح"
+    },
+    "/paths/~1review~1rules~1{id}/delete/summary": {
+      "en": "Delete a learned correction rule",
+      "ar": "حذف قاعدة تصحيح متعلّمة"
+    },
+    "/paths/~1review~1rules~1{id}/delete/description": {
+      "en": "Reviewers for their libraries' rules, admins for every rule. Removes a learned correction rule (Epic 61). Since story 62.08 an alias of the review plugin's rules.delete action: 409 plugin_off while the plugin is off, 403 plugin_action_library for a library the caller cannot write.",
+      "ar": "للمراجعين في قواعد مكتباتهم، وللمسؤولين في كل القواعد. يحذف قاعدة تصحيح متعلّمة (الملحمة 61). منذ القصة 62.08 اسم بديل لإجراء rules.delete في إضافة المراجعة: 409 plugin_off والإضافة معطّلة، و403 plugin_action_library لمكتبة لا يستطيع المستدعي الكتابة فيها."
+    },
+    "/paths/~1review~1rules~1{id}/delete/responses/200/description": {
+      "en": "Correction rule deleted",
+      "ar": "تم حذف قاعدة التصحيح"
+    },
+    "/paths/~1ml~1models/get/summary": {
+      "en": "List custom ML models (admin)",
+      "ar": "سرد نماذج التعلم الآلي المخصصة (للمسؤول)"
+    },
+    "/paths/~1ml~1models/get/description": {
+      "en": "Admin only. Lists custom speech-to-text and embedding models imported into this home (Epic 61).",
+      "ar": "للمسؤول فقط. يسرد نماذج تحويل الكلام إلى نص ونماذج التضمين المخصصة المستوردة إلى هذا المنزل (الملحمة 61)."
+    },
+    "/paths/~1ml~1models/get/responses/200/description": {
+      "en": "Custom models list",
+      "ar": "قائمة النماذج المخصصة"
+    },
+    "/paths/~1ml~1models/post/summary": {
+      "en": "Register a verified custom ML model (admin)",
+      "ar": "تسجيل نموذج تعلم آلي مخصص متحقق منه (للمسؤول)"
+    },
+    "/paths/~1ml~1models/post/description": {
+      "en": "Admin only. Registers or updates a SHA-256-verified custom model manifest in custom_models (Epic 61).",
+      "ar": "للمسؤول فقط. يسجل أو يحدّث بيان نموذج مخصص متحقق منه عبر SHA-256 في custom_models (الملحمة 61)."
+    },
+    "/paths/~1ml~1models/post/responses/201/description": {
+      "en": "Custom model registered",
+      "ar": "تم تسجيل النموذج المخصص"
+    },
+    "/paths/~1ml~1models/post/responses/200/description": {
+      "en": "Existing custom model updated",
+      "ar": "تم تحديث النموذج المخصص الموجود"
+    },
+    "/paths/~1ml~1models~1{id}~1activate/post/summary": {
+      "en": "Activate a custom ML model (admin)",
+      "ar": "تفعيل نموذج تعلم آلي مخصص (للمسؤول)"
+    },
+    "/paths/~1ml~1models~1{id}~1activate/post/description": {
+      "en": "Admin only. Activates a custom STT model via the normal rules write path after passing the non-regression A/B gate (unless force=true). Defaults to reprocess_scope='none' (reprocess_mode='lazy': no immediate bulk sweep; newly ingested videos and any later cascade/re-run use the new model). Passing 'library' or 'videos' additionally enqueues those targets (reprocess_mode='scoped_and_lazy'). Returns 409 embedder_activation_unsupported for custom embedding models (deferred to story 61.09).",
+      "ar": "للمسؤول فقط. يفعّل نموذج تحويل كلام مخصص عبر مسار كتابة القواعد القياسي بعد اجتياز بوابة عدم التراجع (ما لم يُمرّر force=true). الافتراضي reprocess_scope='none' ‏(reprocess_mode='lazy': دون مسح فوري شامل، بينما تستخدم الفيديوهات الجديدة وأي إعادة تشغيل لاحقة النموذج الجديد). تمرير 'library' أو 'videos' يدرج تلك الأهداف فورًا (reprocess_mode='scoped_and_lazy'). يُعيد 409 ‏embedder_activation_unsupported لنماذج التضمين المخصصة (مؤجّل إلى القصة 61.09)."
+    },
+    "/paths/~1ml~1models~1{id}~1activate/post/responses/200/description": {
+      "en": "Custom model activated (includes reprocess_scope, reprocess_mode, and enqueued count)",
+      "ar": "تم تفعيل النموذج المخصص (يتضمن reprocess_scope وreprocess_mode وعدد المهام المدرجة)"
+    },
+    "/paths/~1ml~1models~1{id}~1activate/post/responses/409/description": {
+      "en": "A/B gate refused activation or embedder_activation_unsupported (story 61.09)",
+      "ar": "رفضت بوابة المقارنة التفعيل أو embedder_activation_unsupported (القصة 61.09)"
+    },
+    "/paths/~1ml~1models~1{id}~1deactivate/post/summary": {
+      "en": "Deactivate a custom ML model (admin)",
+      "ar": "إلغاء تفعيل نموذج تعلم آلي مخصص (للمسؤول)"
+    },
+    "/paths/~1ml~1models~1{id}~1deactivate/post/description": {
+      "en": "Admin only. Returns an active custom STT model to evaluated status and resets rules.transcription.custom_model back to the built-in default via the normal rules write path (Epic 61). Returns 409 embedder_activation_unsupported for custom embedding models (story 61.09).",
+      "ar": "للمسؤول فقط. يعيد نموذج تحويل كلام مخصصًا نشطًا إلى حالة evaluated ويعيد ضبط rules.transcription.custom_model إلى الإعداد الافتراضي عبر مسار كتابة القواعد القياسي (الملحمة 61). يُعيد 409 ‏embedder_activation_unsupported لنماذج التضمين المخصصة (القصة 61.09)."
+    },
+    "/paths/~1ml~1models~1{id}~1deactivate/post/responses/200/description": {
+      "en": "Custom model deactivated",
+      "ar": "تم إلغاء تفعيل النموذج المخصص"
+    },
+    "/paths/~1ml~1models~1{id}~1deactivate/post/responses/409/description": {
+      "en": "Custom embedding deactivation unsupported (embedder_activation_unsupported, story 61.09)",
+      "ar": "إلغاء تفعيل نموذج التضمين المخصص غير مدعوم (embedder_activation_unsupported، القصة 61.09)"
+    },
+    "/paths/~1ml~1eval-runs/get/summary": {
+      "en": "List ML evaluation runs (admin)",
+      "ar": "سرد جولات تقييم نماذج التعلم الآلي (للمسؤول)"
+    },
+    "/paths/~1ml~1eval-runs/get/description": {
+      "en": "Admin only. Lists stored baseline vs candidate A/B evaluation runs from eval_runs (Epic 61).",
+      "ar": "للمسؤول فقط. يسرد جولات المقارنة المحفوظة بين النموذج الأساسي والمرشح من eval_runs (الملحمة 61)."
+    },
+    "/paths/~1ml~1eval-runs/get/responses/200/description": {
+      "en": "Evaluation runs list",
+      "ar": "قائمة جولات التقييم"
+    },
+    "/paths/~1plugin-screens/get/summary": {
+      "en": "List the plugin screens you can open",
+      "ar": "عرض شاشات الإضافات التي يمكنكم فتحها"
+    },
+    "/paths/~1plugin-screens/get/description": {
+      "en": "The screens Maktaba's own plugins add to the apps, for the person signed in: an admin sees every screen with its plugin's `state` (`on` or `off`); anyone else sees the screens of the plugins that are on and whose role they hold (`reviewer` or `admin`). A screen with a menu entry has `nav`, its label already in the person's language in `text`. Not open to a restricted account, a cast session or a Maktaba Cloud sign-in.",
+      "ar": "الشاشات التي تضيفها إضافات مكتبة نفسها إلى التطبيقات، للشخص الذي سجّل الدخول: يرى المسؤول كل شاشة مع `state` إضافتها (`on` أو `off`)، ويرى غيره شاشات الإضافات المشغّلة التي يحمل دورها (`reviewer` أو `admin`). وللشاشة التي لها مدخل في القائمة `nav`، وتسميتها في `text` بلغة الشخص. ولا تُفتح لحساب مقيَّد ولا لجلسة بثّ إلى جهاز ولا لتسجيل دخول عبر مكتبة السحابية."
+    },
+    "/paths/~1plugin-screens/get/responses/200/description": {
+      "en": "The screens.",
+      "ar": "الشاشات."
+    },
+    "/paths/~1plugin-screens/get/responses/200/content/application~1json/schema/properties/screens/items/properties/plugin/description": {
+      "en": "The plugin's id.",
+      "ar": "معرّف الإضافة."
+    },
+    "/paths/~1plugin-screens/get/responses/200/content/application~1json/schema/properties/screens/items/properties/name/description": {
+      "en": "The plugin's name in the person's language (its id when it has none).",
+      "ar": "اسم الإضافة بلغة الشخص (ومعرّفها إن لم يكن لها اسم)."
+    },
+    "/paths/~1plugin-screens/get/responses/200/content/application~1json/schema/properties/screens/items/properties/id/description": {
+      "en": "The screen's id within the plugin.",
+      "ar": "معرّف الشاشة داخل الإضافة."
+    },
+    "/paths/~1plugin-screens/get/responses/200/content/application~1json/schema/properties/screens/items/properties/path/description": {
+      "en": "The app path it opens at, such as `/review`.",
+      "ar": "مسار التطبيق الذي تُفتح عليه، مثل `/review`."
+    },
+    "/paths/~1plugin-screens/get/responses/200/content/application~1json/schema/properties/screens/items/properties/apps/description": {
+      "en": "The apps that show it (`web`).",
+      "ar": "التطبيقات التي تعرضها (`web`)."
+    },
+    "/paths/~1plugin-screens/get/responses/200/content/application~1json/schema/properties/screens/items/properties/role/description": {
+      "en": "Who may open it.",
+      "ar": "من يحق له فتحها."
+    },
+    "/paths/~1plugin-screens/get/responses/200/content/application~1json/schema/properties/screens/items/properties/db/description": {
+      "en": "`postgres` when it works only on a home that runs PostgreSQL.",
+      "ar": "`postgres` إن كانت لا تعمل إلا على جهاز رئيسي يعمل بقاعدة PostgreSQL."
+    },
+    "/paths/~1plugin-screens/get/responses/200/content/application~1json/schema/properties/screens/items/properties/version/description": {
+      "en": "The plugin's version.",
+      "ar": "إصدار الإضافة."
+    },
+    "/paths/~1plugin-screens/get/responses/200/content/application~1json/schema/properties/screens/items/properties/state/description": {
+      "en": "Whether the plugin is on. Only an admin is shown `off`.",
+      "ar": "هل الإضافة مشغّلة. ولا تظهر `off` إلا للمسؤول."
+    },
+    "/paths/~1plugin-screens/get/responses/200/content/application~1json/schema/properties/screens/items/properties/nav/description": {
+      "en": "Its menu entry: `section`, `label` (the string key), `text` (the label in the person's language), `icon`, `order`.",
+      "ar": "مدخلها في القائمة: `section` و`label` (مفتاح النص) و`text` (التسمية بلغة الشخص) و`icon` و`order`."
+    },
+    "/paths/~1plugin-screens/get/responses/403/description": {
+      "en": "A restricted account, a cast session or a Maktaba Cloud sign-in.",
+      "ar": "حساب مقيَّد أو جلسة بثّ إلى جهاز أو تسجيل دخول عبر مكتبة السحابية."
+    },
+    "/paths/~1plugins~1{id}~1screens~1{screen}/get/summary": {
+      "en": "Get a plugin screen",
+      "ar": "جلب شاشة إضافة"
+    },
+    "/paths/~1plugins~1{id}~1screens~1{screen}/get/description": {
+      "en": "One screen's document, checked against the screen schema, with the plugin's strings it uses in the person's language (`lang`, `dir`), the confirm texts of the actions it calls among them. The app renders the document; it holds no code.",
+      "ar": "وثيقة شاشة واحدة، بعد التحقق منها وفق مخطط الشاشات، مع نصوص الإضافة التي تستخدمها بلغة الشخص (`lang` و`dir`)، ومنها نصوص التأكيد للإجراءات التي تستدعيها. يعرض التطبيق الوثيقة، ولا تحمل أي شيفرة."
+    },
+    "/paths/~1plugins~1{id}~1screens~1{screen}/get/parameters/0/description": {
+      "en": "The plugin's id, such as `tv.maktaba.review`.",
+      "ar": "معرّف الإضافة، مثل `tv.maktaba.review`."
+    },
+    "/paths/~1plugins~1{id}~1screens~1{screen}/get/parameters/1/description": {
+      "en": "The screen's id, such as `queue`.",
+      "ar": "معرّف الشاشة، مثل `queue`."
+    },
+    "/paths/~1plugins~1{id}~1screens~1{screen}/get/responses/200/description": {
+      "en": "The screen.",
+      "ar": "الشاشة."
+    },
+    "/paths/~1plugins~1{id}~1screens~1{screen}/get/responses/200/content/application~1json/schema/properties/plugin/description": {
+      "en": "The plugin's id.",
+      "ar": "معرّف الإضافة."
+    },
+    "/paths/~1plugins~1{id}~1screens~1{screen}/get/responses/200/content/application~1json/schema/properties/name/description": {
+      "en": "The plugin's name in the person's language (its id when it has none).",
+      "ar": "اسم الإضافة بلغة الشخص (ومعرّفها إن لم يكن لها اسم)."
+    },
+    "/paths/~1plugins~1{id}~1screens~1{screen}/get/responses/200/content/application~1json/schema/properties/id/description": {
+      "en": "The screen's id.",
+      "ar": "معرّف الشاشة."
+    },
+    "/paths/~1plugins~1{id}~1screens~1{screen}/get/responses/200/content/application~1json/schema/properties/path/description": {
+      "en": "The app path it opens at.",
+      "ar": "مسار التطبيق الذي تُفتح عليه."
+    },
+    "/paths/~1plugins~1{id}~1screens~1{screen}/get/responses/200/content/application~1json/schema/properties/role/description": {
+      "en": "Who may open it.",
+      "ar": "من يحق له فتحها."
+    },
+    "/paths/~1plugins~1{id}~1screens~1{screen}/get/responses/200/content/application~1json/schema/properties/version/description": {
+      "en": "The plugin's version.",
+      "ar": "إصدار الإضافة."
+    },
+    "/paths/~1plugins~1{id}~1screens~1{screen}/get/responses/200/content/application~1json/schema/properties/state/description": {
+      "en": "Whether the plugin is on.",
+      "ar": "هل الإضافة مشغّلة."
+    },
+    "/paths/~1plugins~1{id}~1screens~1{screen}/get/responses/200/content/application~1json/schema/properties/lang/description": {
+      "en": "The language of `strings`.",
+      "ar": "لغة `strings`."
+    },
+    "/paths/~1plugins~1{id}~1screens~1{screen}/get/responses/200/content/application~1json/schema/properties/dir/description": {
+      "en": "The text direction of `lang`.",
+      "ar": "اتجاه النص في `lang`."
+    },
+    "/paths/~1plugins~1{id}~1screens~1{screen}/get/responses/200/content/application~1json/schema/properties/document/description": {
+      "en": "The screen document (`ui/screens/<id>.json` of the plugin).",
+      "ar": "وثيقة الشاشة (`ui/screens/<id>.json` في الإضافة)."
+    },
+    "/paths/~1plugins~1{id}~1screens~1{screen}/get/responses/200/content/application~1json/schema/properties/strings/description": {
+      "en": "The plugin's strings the screen uses, by key.",
+      "ar": "نصوص الإضافة التي تستخدمها الشاشة، حسب المفتاح."
+    },
+    "/paths/~1plugins~1{id}~1screens~1{screen}/get/responses/200/content/application~1json/schema/properties/actions/description": {
+      "en": "What the app needs of the actions the screen calls (with `fix.preview` and `fix.start` when it has a Fix everywhere button), by name: `undo`, the action an answer's `undo_args` go to, and `confirm`, the key of the question asked before it runs. An action with neither is left out.",
+      "ar": "ما يحتاجه التطبيق من الإجراءات التي تستدعيها الشاشة (ومعها `fix.preview` و`fix.start` إن كان فيها زر «أصلِح في كل مكان»)، بأسمائها: `undo`، الإجراء الذي تُرسَل إليه `undo_args` من الجواب، و`confirm`، مفتاح السؤال الذي يُطرح قبل تشغيله. ويُترك الإجراء الذي ليس له أيّ منهما."
+    },
+    "/paths/~1plugins~1{id}~1screens~1{screen}/get/responses/403/description": {
+      "en": "`plugin_action_forbidden`: your account does not hold the screen's role.",
+      "ar": "`plugin_action_forbidden`: لا يحمل حسابكم دور الشاشة."
+    },
+    "/paths/~1plugins~1{id}~1screens~1{screen}/get/responses/404/description": {
+      "en": "`plugin_action_unknown`: no such plugin or screen.",
+      "ar": "`plugin_action_unknown`: لا توجد هذه الإضافة أو هذه الشاشة."
+    },
+    "/paths/~1plugins~1{id}~1screens~1{screen}/get/responses/409/description": {
+      "en": "`plugin_off`: the plugin is turned off (`reason` is `component_off:<component>`). An admin still gets a screen, with `state` `off`. `plugin_action_needs_postgres`: the screen needs a Postgres home and this one runs on SQLite.",
+      "ar": "`plugin_off`: الإضافة متوقفة (و`reason` هو `component_off:<component>`). ويحصل المسؤول على الشاشة مع ذلك، و`state` فيها `off`. `plugin_action_needs_postgres`: الشاشة تحتاج إلى بيت يعمل بـPostgres، وهذا البيت يعمل بـSQLite."
+    },
+    "/paths/~1plugins~1{id}~1actions~1{name}/post/summary": {
+      "en": "Run a plugin action",
+      "ar": "تشغيل إجراء إضافة"
+    },
+    "/paths/~1plugins~1{id}~1actions~1{name}/post/description": {
+      "en": "Runs one action a plugin's screen calls: a statement the plugin declares, run under the plugin's own database role over the libraries you may change, or a host operation of Maktaba's closed list. The checks, in order: signed in (401); the plugin on (409 `plugin_off`); the action's role (403 `plugin_action_forbidden`); the body against the action's input schema (422 `plugin_action_invalid`); every library the action touches is one you may change (403 `plugin_action_library`). Every action that writes adds an audit row (`plugin.action`) with ids and counts only, never text you typed. At most 20 actions a second for each person.",
+      "ar": "يشغّل إجراءً واحدًا تستدعيه شاشة إضافة: إمّا استعلامًا تعلنه الإضافة، يعمل بدور قاعدة البيانات الخاص بالإضافة على المكتبات التي يحق لكم تعديلها، وإمّا عملية مضيف من قائمة مكتبة المغلقة. والفحوص بالترتيب: تسجيل الدخول (401)، وتشغيل الإضافة (409 `plugin_off`)، ودور الإجراء (403 `plugin_action_forbidden`)، ومطابقة الجسم لمخطط مدخلات الإجراء (422 `plugin_action_invalid`)، وأن تكون كل مكتبة يمسّها الإجراء ممّا يحق لكم تعديله (403 `plugin_action_library`). ويضيف كل إجراء يكتب سطرًا في سجل التدقيق (`plugin.action`) فيه المعرّفات والأعداد فقط، ولا يحوي أبدًا نصًا كتبتموه. وبحدّ أقصى 20 إجراءً في الثانية لكل شخص."
+    },
+    "/paths/~1plugins~1{id}~1actions~1{name}/post/parameters/0/description": {
+      "en": "The plugin's id, such as `tv.maktaba.review`.",
+      "ar": "معرّف الإضافة، مثل `tv.maktaba.review`."
+    },
+    "/paths/~1plugins~1{id}~1actions~1{name}/post/parameters/1/description": {
+      "en": "The action's name, such as `flags.list`.",
+      "ar": "اسم الإجراء، مثل `flags.list`."
+    },
+    "/paths/~1plugins~1{id}~1actions~1{name}/post/requestBody/description": {
+      "en": "The action's input, as its input schema says. At most 64 KiB.",
+      "ar": "مدخلات الإجراء كما يصفها مخططها. وبحدّ أقصى 64 كيلوبايت."
+    },
+    "/paths/~1plugins~1{id}~1actions~1{name}/post/responses/200/description": {
+      "en": "What the action answered.",
+      "ar": "ما أجاب به الإجراء."
+    },
+    "/paths/~1plugins~1{id}~1actions~1{name}/post/responses/200/content/application~1json/schema/properties/result/description": {
+      "en": "A read statement's `rows` (at most 200, with `more`), a write statement's `count`, or a host operation's answer.",
+      "ar": "صفوف `rows` لاستعلام قراءة (200 بحدّ أقصى، مع `more`)، أو `count` لاستعلام كتابة، أو جواب عملية المضيف."
+    },
+    "/paths/~1plugins~1{id}~1actions~1{name}/post/responses/200/content/application~1json/schema/properties/undo_args/description": {
+      "en": "The input of the action's undo, when it has one.",
+      "ar": "مدخلات التراجع عن الإجراء، إن كان له تراجع."
+    },
+    "/paths/~1plugins~1{id}~1actions~1{name}/post/responses/403/description": {
+      "en": "`plugin_action_forbidden` (the role) or `plugin_action_library` (a library you may not change).",
+      "ar": "`plugin_action_forbidden` (الدور) أو `plugin_action_library` (مكتبة لا يحق لكم تعديلها)."
+    },
+    "/paths/~1plugins~1{id}~1actions~1{name}/post/responses/404/description": {
+      "en": "`plugin_action_unknown`: no such plugin or action.",
+      "ar": "`plugin_action_unknown`: لا توجد هذه الإضافة أو هذا الإجراء."
+    },
+    "/paths/~1plugins~1{id}~1actions~1{name}/post/responses/409/description": {
+      "en": "`plugin_off`: the plugin is turned off (`reason` is `component_off:<component>`). Nothing was written. `plugin_action_needs_postgres`: the action needs a Postgres home and this one runs on SQLite.",
+      "ar": "`plugin_off`: الإضافة متوقفة (و`reason` هو `component_off:<component>`). ولم يُكتب شيء. `plugin_action_needs_postgres`: الإجراء يحتاج إلى بيت يعمل بـPostgres، وهذا البيت يعمل بـSQLite."
+    },
+    "/paths/~1plugins~1{id}~1actions~1{name}/post/responses/413/description": {
+      "en": "The body is over 64 KiB, or the answer over 1 MiB (`answer_too_large`).",
+      "ar": "الجسم أكبر من 64 كيلوبايت، أو الجواب أكبر من 1 ميغابايت (`answer_too_large`)."
+    },
+    "/paths/~1plugins~1{id}~1actions~1{name}/post/responses/422/description": {
+      "en": "`plugin_action_invalid`: the body does not match the action's input schema.",
+      "ar": "`plugin_action_invalid`: الجسم لا يطابق مخطط مدخلات الإجراء."
+    },
+    "/paths/~1plugins~1{id}~1uploads/post/summary": {
+      "en": "Send a file to a plugin action",
+      "ar": "إرسال ملف إلى إجراء إضافة"
+    },
+    "/paths/~1plugins~1{id}~1uploads/post/description": {
+      "en": "Keeps one CSV file (`text/csv`, at most 8 MiB) for 10 minutes and answers its `upload_id`, which an action of the same plugin then reads once, for you only. You need the role of one of the plugin's actions.",
+      "ar": "يحفظ ملف CSV واحدًا (`text/csv`، بحدّ أقصى 8 ميغابايت) مدّة 10 دقائق ويجيب بمعرّفه `upload_id`، الذي يقرؤه بعد ذلك إجراء من الإضافة نفسها مرة واحدة، ولكم وحدكم. ويلزمكم دور أحد إجراءات الإضافة."
+    },
+    "/paths/~1plugins~1{id}~1uploads/post/parameters/0/description": {
+      "en": "The plugin's id, such as `tv.maktaba.review`.",
+      "ar": "معرّف الإضافة، مثل `tv.maktaba.review`."
+    },
+    "/paths/~1plugins~1{id}~1uploads/post/requestBody/description": {
+      "en": "A form with one file part named `file`.",
+      "ar": "نموذج فيه جزء ملف واحد اسمه `file`."
+    },
+    "/paths/~1plugins~1{id}~1uploads/post/requestBody/content/multipart~1form-data/schema/properties/file/description": {
+      "en": "The CSV file.",
+      "ar": "ملف CSV."
+    },
+    "/paths/~1plugins~1{id}~1uploads/post/responses/200/description": {
+      "en": "The file is kept.",
+      "ar": "حُفظ الملف."
+    },
+    "/paths/~1plugins~1{id}~1uploads/post/responses/200/content/application~1json/schema/properties/upload_id/description": {
+      "en": "The id an action reads the file by.",
+      "ar": "المعرّف الذي يقرأ به الإجراء الملف."
+    },
+    "/paths/~1plugins~1{id}~1uploads/post/responses/200/content/application~1json/schema/properties/expires_at/description": {
+      "en": "When the file is dropped if no action read it.",
+      "ar": "موعد حذف الملف إن لم يقرأه أي إجراء."
+    },
+    "/paths/~1plugins~1{id}~1uploads/post/responses/403/description": {
+      "en": "`plugin_action_forbidden`: you hold the role of none of the plugin's actions.",
+      "ar": "`plugin_action_forbidden`: لا تحملون دور أيٍّ من إجراءات الإضافة."
+    },
+    "/paths/~1plugins~1{id}~1uploads/post/responses/404/description": {
+      "en": "`plugin_action_unknown`: no such plugin.",
+      "ar": "`plugin_action_unknown`: لا توجد هذه الإضافة."
+    },
+    "/paths/~1plugins~1{id}~1uploads/post/responses/409/description": {
+      "en": "`plugin_off`: the plugin is turned off.",
+      "ar": "`plugin_off`: الإضافة متوقفة."
+    },
+    "/paths/~1plugins~1{id}~1uploads/post/responses/422/description": {
+      "en": "`plugin_upload_invalid`: not one CSV file of at most 8 MiB.",
+      "ar": "`plugin_upload_invalid`: ليس ملف CSV واحدًا لا يتجاوز 8 ميغابايت."
+    },
+    "/paths/~1plugins~1{id}~1downloads~1{token}/get/summary": {
+      "en": "Download a file a plugin action made",
+      "ar": "تنزيل ملف أعدّه إجراء إضافة"
+    },
+    "/paths/~1plugins~1{id}~1downloads~1{token}/get/description": {
+      "en": "Serves a file an action of the plugin made for you, such as an export, as an attachment. The token comes in the action's answer; it serves once, for you only, within 5 minutes, and answers 404 after that.",
+      "ar": "يقدّم ملفًا أعدّه لكم إجراء من الإضافة، كملف تصدير، بوصفه مرفقًا. ويأتي الرمز في جواب الإجراء، ويصلح مرة واحدة ولكم وحدكم خلال 5 دقائق، ثم يجيب بالرمز 404."
+    },
+    "/paths/~1plugins~1{id}~1downloads~1{token}/get/parameters/0/description": {
+      "en": "The plugin's id, such as `tv.maktaba.review`.",
+      "ar": "معرّف الإضافة، مثل `tv.maktaba.review`."
+    },
+    "/paths/~1plugins~1{id}~1downloads~1{token}/get/parameters/1/description": {
+      "en": "The download token from the action's answer.",
+      "ar": "رمز التنزيل من جواب الإجراء."
+    },
+    "/paths/~1plugins~1{id}~1downloads~1{token}/get/responses/200/description": {
+      "en": "The file.",
+      "ar": "الملف."
+    },
+    "/paths/~1plugins~1{id}~1downloads~1{token}/get/responses/404/description": {
+      "en": "No such download: it expired, was used, or is another person's.",
+      "ar": "لا يوجد هذا التنزيل: انتهت مدّته أو استُخدم أو يخصّ شخصًا آخر."
+    },
+    "/paths/~1capabilities/get/responses/200/content/application~1json/schema/properties/plugin_screens/description": {
+      "en": "`on` when this server serves plugin screens (`GET /plugin-screens`); an app that finds it shows the screens' menu entries.",
+      "ar": "`on` إن كان هذا الخادم يقدّم شاشات الإضافات (`GET /plugin-screens`)، فيعرض التطبيق الذي يجده مداخل تلك الشاشات في القائمة."
+    },
+    "/paths/~1users~1{id}~1rights/get/summary": {
+      "en": "List a user's rights",
+      "ar": "عرض حقوق مستخدم"
+    },
+    "/paths/~1users~1{id}~1rights/get/description": {
+      "en": "Admins only. The rights the user holds beside `is_admin`; an admin holds every right and has no row.",
+      "ar": "للمسؤولين فقط. الحقوق التي يحملها المستخدم إلى جانب `is_admin`؛ ويحمل المسؤول كل الحقوق دون صف لها."
+    },
+    "/paths/~1users~1{id}~1rights/get/responses/200/description": {
+      "en": "The user's rights.",
+      "ar": "حقوق المستخدم."
+    },
+    "/paths/~1users~1{id}~1rights/get/responses/200/content/application~1json/schema/properties/rights/description": {
+      "en": "The rights the user holds beside `is_admin`. `review`: correcting transcripts in the libraries where their library role is `write` or `admin`. An admin holds every right.",
+      "ar": "الحقوق التي يحملها المستخدم إلى جانب `is_admin`. `review`: تصحيح النصوص المفرّغة في المكتبات التي دوره فيها `write` أو `admin`. ويحمل المسؤول كل الحقوق."
+    },
+    "/paths/~1users~1{id}~1rights/get/responses/403/description": {
+      "en": "Only an admin can do this.",
+      "ar": "لا يستطيع هذا إلا المسؤول."
+    },
+    "/paths/~1users~1{id}~1rights/get/responses/404/description": {
+      "en": "No user with this id.",
+      "ar": "لا مستخدم بهذا المعرّف."
+    },
+    "/paths/~1users~1{id}~1rights~1review/put/summary": {
+      "en": "Grant the review right",
+      "ar": "منح حق المراجعة"
+    },
+    "/paths/~1users~1{id}~1rights~1review/put/description": {
+      "en": "Admins only. The user may then correct transcripts in the libraries where their library role is `write` or `admin`. A grant that changes something writes one audit row (category `admin`, action `user.right.grant`) and sends `user.rights` on `/ws/home`; granting a right already held, or to an admin, changes nothing.",
+      "ar": "للمسؤولين فقط. يستطيع المستخدم بعدها تصحيح النصوص المفرّغة في المكتبات التي دوره فيها `write` أو `admin`. والمنح الذي يغيّر شيئًا يكتب صفًّا واحدًا في سجل التدقيق (الفئة `admin`، والإجراء `user.right.grant`) ويرسل `user.rights` على `/ws/home`؛ ومنح حق يحمله المستخدم من قبل، أو منحه لمسؤول، لا يغيّر شيئًا."
+    },
+    "/paths/~1users~1{id}~1rights~1review/put/responses/200/description": {
+      "en": "The user's rights after the grant.",
+      "ar": "حقوق المستخدم بعد المنح."
+    },
+    "/paths/~1users~1{id}~1rights~1review/put/responses/200/content/application~1json/schema/properties/rights/description": {
+      "en": "The rights the user holds beside `is_admin`. `review`: correcting transcripts in the libraries where their library role is `write` or `admin`. An admin holds every right.",
+      "ar": "الحقوق التي يحملها المستخدم إلى جانب `is_admin`. `review`: تصحيح النصوص المفرّغة في المكتبات التي دوره فيها `write` أو `admin`. ويحمل المسؤول كل الحقوق."
+    },
+    "/paths/~1users~1{id}~1rights~1review/put/responses/403/description": {
+      "en": "Only an admin can do this.",
+      "ar": "لا يستطيع هذا إلا المسؤول."
+    },
+    "/paths/~1users~1{id}~1rights~1review/put/responses/404/description": {
+      "en": "No user with this id.",
+      "ar": "لا مستخدم بهذا المعرّف."
+    },
+    "/paths/~1users~1{id}~1rights~1review/delete/summary": {
+      "en": "Revoke the review right",
+      "ar": "سحب حق المراجعة"
+    },
+    "/paths/~1users~1{id}~1rights~1review/delete/description": {
+      "en": "Admins only. The user's next review action is refused. A revoke that changes something writes one audit row (category `admin`, action `user.right.revoke`) and sends `user.rights` on `/ws/home`; an admin keeps every right.",
+      "ar": "للمسؤولين فقط. يُرفض إجراء المراجعة التالي للمستخدم. والسحب الذي يغيّر شيئًا يكتب صفًّا واحدًا في سجل التدقيق (الفئة `admin`، والإجراء `user.right.revoke`) ويرسل `user.rights` على `/ws/home`؛ ويبقى للمسؤول كل حق."
+    },
+    "/paths/~1users~1{id}~1rights~1review/delete/responses/200/description": {
+      "en": "The user's rights after the revoke.",
+      "ar": "حقوق المستخدم بعد السحب."
+    },
+    "/paths/~1users~1{id}~1rights~1review/delete/responses/200/content/application~1json/schema/properties/rights/description": {
+      "en": "The rights the user holds beside `is_admin`. `review`: correcting transcripts in the libraries where their library role is `write` or `admin`. An admin holds every right.",
+      "ar": "الحقوق التي يحملها المستخدم إلى جانب `is_admin`. `review`: تصحيح النصوص المفرّغة في المكتبات التي دوره فيها `write` أو `admin`. ويحمل المسؤول كل الحقوق."
+    },
+    "/paths/~1users~1{id}~1rights~1review/delete/responses/403/description": {
+      "en": "Only an admin can do this.",
+      "ar": "لا يستطيع هذا إلا المسؤول."
+    },
+    "/paths/~1users~1{id}~1rights~1review/delete/responses/404/description": {
+      "en": "No user with this id.",
+      "ar": "لا مستخدم بهذا المعرّف."
+    },
+    "/paths/~1auth~1me/get/responses/200/content/application~1json/schema/allOf/1/properties/rights/description": {
+      "en": "The rights this session may use beside `is_admin`: every right for an admin, the user's own on a sign-in of their own, none through Maktaba Cloud. An app shows the review entry for `review`, and reads this again on the `user.rights` event of `/ws/home`.",
+      "ar": "الحقوق التي تستطيع هذه الجلسة استعمالها إلى جانب `is_admin`: كل الحقوق للمسؤول، وحقوق المستخدم نفسه في تسجيل دخول خاص به، ولا شيء عبر مكتبة السحابية. ويعرض التطبيق مدخل المراجعة عند `review`، ويقرأ هذا من جديد عند الحدث `user.rights` على `/ws/home`."
+    },
+    "/paths/~1plugins~1{id}~1data/get/summary": {
+      "en": "Show a plugin's data",
+      "ar": "عرض بيانات إضافة"
+    },
+    "/paths/~1plugins~1{id}~1data/get/description": {
+      "en": "Admins only. What the plugin keeps, per category: its declared tables with their estimated rows and size (about, never counted on demand), up to 5 examples and its groups; and the categories every plugin has, a third-party plugin's included: stored data by subject kind and key, its files and their bytes, its suggestions, its writes (still revertible, changed since, undone), its health and activity, its action records, its settings one by one with their values, and its grants. Works with the plugin on, off or removed.",
+      "ar": "للمسؤولين فقط. ما تحفظه الإضافة، فئةً فئة: جداولها المُعلَنة بعدد صفوفها وحجمها التقديريين (تقريبًا، ولا تُعدّ عند الطلب)، وحتى 5 أمثلة ومجموعاتها؛ والفئات التي لكل إضافة، ومنها إضافات الجهات الأخرى: البيانات المخزّنة بحسب نوع الموضوع والمفتاح، وملفاتها وأحجامها، واقتراحاتها، وكتاباتها (ما زال التراجع عنها ممكنًا، وما تغيّر بعدها، وما تُرُجع عنه)، وصحتها ونشاطها، وسجلّات أفعالها، وإعداداتها واحدًا واحدًا بقيمها، وصلاحياتها. تعمل والإضافة مفعّلة أو متوقفة أو مُزالة."
+    },
+    "/paths/~1plugins~1{id}~1data/get/parameters/0/description": {
+      "en": "The plugin's id, such as `tv.maktaba.review`.",
+      "ar": "معرّف الإضافة، مثل `tv.maktaba.review`."
+    },
+    "/paths/~1plugins~1{id}~1data/get/parameters/1/description": {
+      "en": "The language of the words.",
+      "ar": "لغة الكلمات."
+    },
+    "/paths/~1plugins~1{id}~1data/get/responses/200/description": {
+      "en": "The plugin's data.",
+      "ar": "بيانات الإضافة."
+    },
+    "/paths/~1plugins~1{id}~1data/get/responses/200/content/application~1json/schema/properties/label/description": {
+      "en": "The plugin's name.",
+      "ar": "اسم الإضافة."
+    },
+    "/paths/~1plugins~1{id}~1data/get/responses/200/content/application~1json/schema/properties/state/description": {
+      "en": "Whether the plugin is on, off or removed: the page works in all three.",
+      "ar": "هل الإضافة مشغّلة أم متوقفة أم مُزالة: تعمل الصفحة في الحالات الثلاث."
+    },
+    "/paths/~1plugins~1{id}~1data/get/responses/200/content/application~1json/schema/properties/categories/description": {
+      "en": "The plugin's declared data, one entry per category.",
+      "ar": "بيانات الإضافة المعلنة، مدخل لكل فئة."
+    },
+    "/paths/~1plugins~1{id}~1data/get/responses/200/content/application~1json/schema/properties/categories/items/properties/what/description": {
+      "en": "What this data is, in one sentence.",
+      "ar": "ما هذه البيانات، في جملة واحدة."
+    },
+    "/paths/~1plugins~1{id}~1data/get/responses/200/content/application~1json/schema/properties/categories/items/properties/on_delete/description": {
+      "en": "What deleting it changes.",
+      "ar": "ما يغيّره حذفها."
+    },
+    "/paths/~1plugins~1{id}~1data/get/responses/200/content/application~1json/schema/properties/categories/items/properties/rows_about/description": {
+      "en": "An estimate (shown as about), never counted on demand; null when unknown.",
+      "ar": "تقدير (يُعرض على أنه «نحو»)، لا يُعدّ عند الطلب؛ وهو null إن لم يُعرف."
+    },
+    "/paths/~1plugins~1{id}~1data/get/responses/200/content/application~1json/schema/properties/categories/items/properties/bytes_about/description": {
+      "en": "An estimate (shown as about), never counted on demand; null when unknown.",
+      "ar": "تقدير (يُعرض على أنه «نحو»)، لا يُعدّ عند الطلب؛ وهو null إن لم يُعرف."
+    },
+    "/paths/~1plugins~1{id}~1data/get/responses/200/content/application~1json/schema/properties/categories/items/properties/examples_complete/description": {
+      "en": "False when the examples could not all be read within 5 seconds.",
+      "ar": "خطأ إن تعذّرت قراءة كل الأمثلة خلال 5 ثوانٍ."
+    },
+    "/paths/~1plugins~1{id}~1data/get/responses/200/content/application~1json/schema/properties/categories/items/properties/batch/description": {
+      "en": "Rows deleted per transaction.",
+      "ar": "الصفوف المحذوفة في كل معاملة."
+    },
+    "/paths/~1plugins~1{id}~1data/get/responses/200/content/application~1json/schema/properties/builtin/description": {
+      "en": "The categories every plugin has, in this order: `stored_data`, `files`, `suggestions`, `writes`, `health`, `action_records`, `settings`, `grants`. Each is counted (at most 100000 rows, `more` past that).",
+      "ar": "الفئات التي لكل إضافة، بهذا الترتيب: `stored_data` و`files` و`suggestions` و`writes` و`health` و`action_records` و`settings` و`grants`. تُعدّ كل فئة (حتى 100000 صف، و`more` بعد ذلك)."
+    },
+    "/paths/~1plugins~1{id}~1data/get/responses/403/description": {
+      "en": "Only an admin can do this.",
+      "ar": "لا يستطيع هذا إلا المسؤول."
+    },
+    "/paths/~1plugins~1{id}~1data/get/responses/404/description": {
+      "en": "`plugin_action_unknown`: no such plugin or deletion.",
+      "ar": "`plugin_action_unknown`: لا إضافة ولا حذف بهذا المعرّف."
+    },
+    "/paths/~1plugins~1{id}~1data~1deletions/post/summary": {
+      "en": "Count data before deleting it",
+      "ar": "عدّ البيانات قبل حذفها"
+    },
+    "/paths/~1plugins~1{id}~1data~1deletions/post/description": {
+      "en": "Admins only. Starts a deletion as a preview: the queue counts each item exactly, per table (every table a cascade reaches included), and the deletion becomes `previewed`. Nothing is deleted until it is confirmed. Writes one audit row (`plugin.data_delete.requested`).",
+      "ar": "للمسؤولين فقط. يبدأ الحذف معاينةً: يعدّ الطابور كل عنصر بدقة، لكل جدول (ومنها كل جدول يبلغه الحذف المتتالي)، فيصير الحذف `previewed`. ولا يُحذف شيء حتى يُؤكَّد. ويكتب صفًّا واحدًا في سجل التدقيق (`plugin.data_delete.requested`)."
+    },
+    "/paths/~1plugins~1{id}~1data~1deletions/post/parameters/0/description": {
+      "en": "The plugin's id, such as `tv.maktaba.review`.",
+      "ar": "معرّف الإضافة، مثل `tv.maktaba.review`."
+    },
+    "/paths/~1plugins~1{id}~1data~1deletions/post/requestBody/content/application~1json/schema/properties/items/description": {
+      "en": "The categories, or groups of a category, to count.",
+      "ar": "الفئات، أو مجموعات فئة، المراد عدّها."
+    },
+    "/paths/~1plugins~1{id}~1data~1deletions/post/responses/202/description": {
+      "en": "The count is queued.",
+      "ar": "العدّ في الطابور."
+    },
+    "/paths/~1plugins~1{id}~1data~1deletions/post/responses/403/description": {
+      "en": "Only an admin can do this.",
+      "ar": "لا يستطيع هذا إلا المسؤول."
+    },
+    "/paths/~1plugins~1{id}~1data~1deletions/post/responses/404/description": {
+      "en": "`plugin_action_unknown`: no such plugin or deletion.",
+      "ar": "`plugin_action_unknown`: لا إضافة ولا حذف بهذا المعرّف."
+    },
+    "/paths/~1plugins~1{id}~1data~1deletions/post/responses/422/description": {
+      "en": "`plugin_action_invalid`: no items, an unknown category, a group the category does not have, or the grants of a plugin still installed.",
+      "ar": "`plugin_action_invalid`: لا عناصر، أو فئة غير معروفة، أو مجموعة ليست في الفئة، أو صلاحيات إضافة ما زالت مثبّتة."
+    },
+    "/paths/~1plugins~1{id}~1data~1deletions/get/summary": {
+      "en": "List a plugin's data deletions",
+      "ar": "عرض عمليات حذف بيانات إضافة"
+    },
+    "/paths/~1plugins~1{id}~1data~1deletions/get/description": {
+      "en": "Admins only. The plugin's deletions, newest first (50), with their progress.",
+      "ar": "للمسؤولين فقط. عمليات حذف بيانات الإضافة، الأحدث أولًا (50)، مع تقدّمها."
+    },
+    "/paths/~1plugins~1{id}~1data~1deletions/get/parameters/0/description": {
+      "en": "The plugin's id, such as `tv.maktaba.review`.",
+      "ar": "معرّف الإضافة، مثل `tv.maktaba.review`."
+    },
+    "/paths/~1plugins~1{id}~1data~1deletions/get/responses/200/description": {
+      "en": "The deletions.",
+      "ar": "عمليات الحذف."
+    },
+    "/paths/~1plugins~1{id}~1data~1deletions/get/responses/403/description": {
+      "en": "Only an admin can do this.",
+      "ar": "لا يستطيع هذا إلا المسؤول."
+    },
+    "/paths/~1plugins~1{id}~1data~1deletions/get/responses/404/description": {
+      "en": "`plugin_action_unknown`: no such plugin or deletion.",
+      "ar": "`plugin_action_unknown`: لا إضافة ولا حذف بهذا المعرّف."
+    },
+    "/paths/~1plugins~1{id}~1data~1deletions~1{did}/get/summary": {
+      "en": "Show a data deletion",
+      "ar": "عرض حذف بيانات"
+    },
+    "/paths/~1plugins~1{id}~1data~1deletions~1{did}/get/description": {
+      "en": "Admins only. One deletion with its exact counts and progress. To the admin who asked for it, a previewed deletion answers its confirm token once; a preview older than 10 minutes becomes `expired`.",
+      "ar": "للمسؤولين فقط. حذف واحد مع أعداده الدقيقة وتقدّمه. وللمسؤول الذي طلبه، يجيب الحذف المُعايَن برمز تأكيده مرة واحدة؛ والمعاينة التي مضت عليها أكثر من 10 دقائق تصير `expired`."
+    },
+    "/paths/~1plugins~1{id}~1data~1deletions~1{did}/get/parameters/0/description": {
+      "en": "The plugin's id, such as `tv.maktaba.review`.",
+      "ar": "معرّف الإضافة، مثل `tv.maktaba.review`."
+    },
+    "/paths/~1plugins~1{id}~1data~1deletions~1{did}/get/parameters/1/description": {
+      "en": "The deletion's id.",
+      "ar": "معرّف الحذف."
+    },
+    "/paths/~1plugins~1{id}~1data~1deletions~1{did}/get/responses/200/description": {
+      "en": "The deletion.",
+      "ar": "الحذف."
+    },
+    "/paths/~1plugins~1{id}~1data~1deletions~1{did}/get/responses/403/description": {
+      "en": "Only an admin can do this.",
+      "ar": "لا يستطيع هذا إلا المسؤول."
+    },
+    "/paths/~1plugins~1{id}~1data~1deletions~1{did}/get/responses/404/description": {
+      "en": "`plugin_action_unknown`: no such plugin or deletion.",
+      "ar": "`plugin_action_unknown`: لا إضافة ولا حذف بهذا المعرّف."
+    },
+    "/paths/~1plugins~1{id}~1data~1deletions~1{did}~1confirm/post/summary": {
+      "en": "Confirm a data deletion",
+      "ar": "تأكيد حذف بيانات"
+    },
+    "/paths/~1plugins~1{id}~1data~1deletions~1{did}~1confirm/post/description": {
+      "en": "Admins only. With the preview's token, within 10 minutes of the count, queues the deletion: the queue deletes it in batches, leaf tables first, and writes one audit row when it ends (`plugin.data_delete.finished`), which cannot be deleted.",
+      "ar": "للمسؤولين فقط. برمز المعاينة، وخلال 10 دقائق من العدّ، يضع الحذف في الطابور: فيحذفه الطابور على دفعات، الجداول الفرعية أولًا، ويكتب صفًّا واحدًا في سجل التدقيق حين ينتهي (`plugin.data_delete.finished`)، ولا يمكن حذف هذا الصف."
+    },
+    "/paths/~1plugins~1{id}~1data~1deletions~1{did}~1confirm/post/parameters/0/description": {
+      "en": "The plugin's id, such as `tv.maktaba.review`.",
+      "ar": "معرّف الإضافة، مثل `tv.maktaba.review`."
+    },
+    "/paths/~1plugins~1{id}~1data~1deletions~1{did}~1confirm/post/parameters/1/description": {
+      "en": "The deletion's id.",
+      "ar": "معرّف الحذف."
+    },
+    "/paths/~1plugins~1{id}~1data~1deletions~1{did}~1confirm/post/responses/200/description": {
+      "en": "The deletion.",
+      "ar": "الحذف."
+    },
+    "/paths/~1plugins~1{id}~1data~1deletions~1{did}~1confirm/post/responses/403/description": {
+      "en": "Only an admin can do this.",
+      "ar": "لا يستطيع هذا إلا المسؤول."
+    },
+    "/paths/~1plugins~1{id}~1data~1deletions~1{did}~1confirm/post/responses/404/description": {
+      "en": "`plugin_action_unknown`: no such plugin or deletion.",
+      "ar": "`plugin_action_unknown`: لا إضافة ولا حذف بهذا المعرّف."
+    },
+    "/paths/~1plugins~1{id}~1data~1deletions~1{did}~1confirm/post/responses/409/description": {
+      "en": "`plugin_delete_token`: a wrong or used token, a count older than 10 minutes (the deletion becomes `expired`), or a deletion not waiting for its confirm.",
+      "ar": "`plugin_delete_token`: رمز خاطئ أو مستعمل، أو عدّ مضت عليه أكثر من 10 دقائق (فيصير الحذف `expired`)، أو حذف لا ينتظر تأكيده."
+    },
+    "/paths/~1plugins~1{id}~1data~1deletions~1{did}~1confirm/post/responses/422/description": {
+      "en": "`plugin_action_invalid`: no token.",
+      "ar": "`plugin_action_invalid`: لا رمز."
+    },
+    "/paths/~1plugins~1{id}~1data~1deletions~1{did}~1cancel/post/summary": {
+      "en": "Cancel a data deletion",
+      "ar": "إلغاء حذف بيانات"
+    },
+    "/paths/~1plugins~1{id}~1data~1deletions~1{did}~1cancel/post/description": {
+      "en": "Admins only. Stops a deletion: one that runs stops after its current batch, and what it already deleted stays deleted; the record says how much.",
+      "ar": "للمسؤولين فقط. يوقف الحذف: فالحذف الجاري يتوقف بعد دفعته الحالية، وما حذفه يبقى محذوفًا؛ ويقول السجل كم حذف."
+    },
+    "/paths/~1plugins~1{id}~1data~1deletions~1{did}~1cancel/post/parameters/0/description": {
+      "en": "The plugin's id, such as `tv.maktaba.review`.",
+      "ar": "معرّف الإضافة، مثل `tv.maktaba.review`."
+    },
+    "/paths/~1plugins~1{id}~1data~1deletions~1{did}~1cancel/post/parameters/1/description": {
+      "en": "The deletion's id.",
+      "ar": "معرّف الحذف."
+    },
+    "/paths/~1plugins~1{id}~1data~1deletions~1{did}~1cancel/post/responses/200/description": {
+      "en": "The deletion.",
+      "ar": "الحذف."
+    },
+    "/paths/~1plugins~1{id}~1data~1deletions~1{did}~1cancel/post/responses/403/description": {
+      "en": "Only an admin can do this.",
+      "ar": "لا يستطيع هذا إلا المسؤول."
+    },
+    "/paths/~1plugins~1{id}~1data~1deletions~1{did}~1cancel/post/responses/404/description": {
+      "en": "`plugin_action_unknown`: no such plugin or deletion.",
+      "ar": "`plugin_action_unknown`: لا إضافة ولا حذف بهذا المعرّف."
+    },
+    "/paths/~1plugins~1{id}~1data~1deletions~1{did}~1cancel/post/responses/409/description": {
+      "en": "`plugin_delete_finished`: the deletion has already ended.",
+      "ar": "`plugin_delete_finished`: انتهى الحذف من قبل."
+    },
+    "/components/schemas/PluginDataDeletion/properties/plugin/description": {
+      "en": "The plugin's id.",
+      "ar": "معرّف الإضافة."
+    },
+    "/components/schemas/PluginDataDeletion/properties/state/description": {
+      "en": "`counting` until the exact count is done, `previewed` while it waits for its confirm (10 minutes), `queued` and `running` while it deletes, then `done`, `failed`, `cancelled` or `expired`.",
+      "ar": "`counting` حتى ينتهي العدّ الدقيق، و`previewed` ما دام ينتظر تأكيده (10 دقائق)، و`queued` و`running` ما دام يحذف، ثم `done` أو `failed` أو `cancelled` أو `expired`."
+    },
+    "/components/schemas/PluginDataDeletion/properties/items/description": {
+      "en": "What it deletes: categories, or one group of a category; `action_records` is the plugin's action records.",
+      "ar": "ما يحذفه: فئات، أو مجموعة واحدة من فئة؛ و`action_records` سجلّات أفعال الإضافة."
+    },
+    "/components/schemas/PluginDataDeletion/properties/counted/description": {
+      "en": "The exact rows per item (`category` or `category:group`) and table, from the preview; null until it is counted.",
+      "ar": "عدد الصفوف الدقيق لكل عنصر (`category` أو `category:group`) ولكل جدول، من المعاينة؛ وهو null حتى يُعدّ."
+    },
+    "/components/schemas/PluginDataDeletion/properties/deleted/description": {
+      "en": "The rows deleted so far, per item and table: already deleted rows stay deleted when a deletion stops.",
+      "ar": "الصفوف المحذوفة حتى الآن، لكل عنصر ولكل جدول: وما حُذف يبقى محذوفًا إذا توقّف الحذف."
+    },
+    "/components/schemas/PluginDataDeletion/properties/cursor/description": {
+      "en": "Where a restart resumes: the item, the table and the last key deleted.",
+      "ar": "حيث يستأنف الحذف بعد إعادة التشغيل: العنصر والجدول وآخر مفتاح حُذف."
+    },
+    "/components/schemas/PluginDataDeletion/properties/error/description": {
+      "en": "Why it failed, such as `plugin_role_unusable`: the plugin's own database role cannot be used on this machine, so nothing was deleted with wider rights.",
+      "ar": "سبب الفشل، مثل `plugin_role_unusable`: لا يمكن استعمال دور الإضافة في قاعدة البيانات على هذا الجهاز، فلم يُحذف شيء بصلاحيات أوسع."
+    },
+    "/components/schemas/PluginDataDeletion/properties/waiting/description": {
+      "en": "True when another deletion runs first: they run one at a time, oldest first.",
+      "ar": "صحيح إن كان حذف آخر يجري أولًا: فهي تجري واحدًا بعد واحد، الأقدم أولًا."
+    },
+    "/components/schemas/PluginDataDeletion/properties/token/description": {
+      "en": "The confirm token, given once to the admin who asked for the deletion, when it is previewed. Good for 10 minutes after the count.",
+      "ar": "رمز التأكيد، يُعطى مرة واحدة للمسؤول الذي طلب الحذف حين تنتهي معاينته. وهو صالح 10 دقائق بعد العدّ."
+    },
+    "/paths/~1plugins~1{id}~1data/get/responses/200/content/application~1json/schema/properties/builtin/items/properties/bytes/description": {
+      "en": "The bytes the stored data or the files take.",
+      "ar": "البايتات التي تشغلها البيانات المخزّنة أو الملفات."
+    },
+    "/paths/~1plugins~1{id}~1data/get/responses/200/content/application~1json/schema/properties/builtin/items/properties/more/description": {
+      "en": "More rows than were counted: the deletion's exact count says how many.",
+      "ar": "صفوف أكثر مما عُدّ: يقول العدّ الدقيق للحذف كم هي."
+    },
+    "/paths/~1plugins~1{id}~1data/get/responses/200/content/application~1json/schema/properties/builtin/items/properties/parts/description": {
+      "en": "The breakdown: stored data by subject kind, files by kind, suggestions by status, writes by target (each split by state), health by table, settings by section.",
+      "ar": "التفصيل: البيانات المخزّنة بحسب نوع الموضوع، والملفات بحسب نوعها، والاقتراحات بحسب حالتها، والكتابات بحسب هدفها (مقسومة بحسب الحالة)، والصحة بحسب الجدول، والإعدادات بحسب القسم."
+    },
+    "/paths/~1plugins~1{id}~1data/get/responses/200/content/application~1json/schema/properties/builtin/items/properties/groups/description": {
+      "en": "What a deletion may name on its own: `kind:<kind>` and `key:<kind>:<key>` (stored data), `unused` (files no row uses), `open` and `decided` (suggestions), `undone` and `changed` (writes).",
+      "ar": "ما يمكن أن يسمّيه الحذف وحده: `kind:<kind>` و`key:<kind>:<key>` (البيانات المخزّنة)، و`unused` (الملفات التي لا يستعملها صف)، و`open` و`decided` (الاقتراحات)، و`undone` و`changed` (الكتابات)."
+    },
+    "/paths/~1plugins~1{id}~1data/get/responses/200/content/application~1json/schema/properties/builtin/items/properties/deletable/description": {
+      "en": "Whether a deletion may name the whole category now.",
+      "ar": "هل يمكن أن يسمّي الحذف الفئة كلها الآن."
+    },
+    "/paths/~1plugins~1{id}~1data/get/responses/200/content/application~1json/schema/properties/builtin/items/properties/note/description": {
+      "en": "Why the category cannot be deleted now: `installed` (the grants of a plugin still installed), `revertible_only` (only writes that can be undone, which Undo its changes handles), `all_used` (every file is one a live row uses).",
+      "ar": "لماذا لا يمكن حذف الفئة الآن: `installed` (صلاحيات إضافة ما زالت مثبّتة)، و`revertible_only` (كتابات يمكن التراجع عنها فقط، ويتولاها «التراجع عن تغييراتها»)، و`all_used` (كل ملف يستعمله صف قائم)."
+    },
+    "/paths/~1plugins~1{id}~1data/get/responses/200/content/application~1json/schema/properties/builtin/items/properties/writes/description": {
+      "en": "The plugin's writes by state: `revertible` (the value is still the plugin's), `changed` (someone changed it since), `undone`.",
+      "ar": "كتابات الإضافة بحسب الحالة: `revertible` (ما زالت القيمة قيمة الإضافة)، و`changed` (غيّرها أحد بعدها)، و`undone` (تُرُجع عنها)."
+    },
+    "/paths/~1plugins~1{id}~1data/get/responses/200/content/application~1json/schema/properties/builtin/items/properties/settings/description": {
+      "en": "The plugin's settings one by one, with their current values. Resetting the category resets only the plugin's declared sections.",
+      "ar": "إعدادات الإضافة واحدًا واحدًا بقيمها الحالية. وإعادة ضبط الفئة لا تعيد إلا الأقسام التي أعلنتها الإضافة."
+    },
+    "/paths/~1plugins~1{id}~1data/get/responses/200/content/application~1json/schema/properties/builtin/items/properties/used_files/description": {
+      "en": "Files a live row uses (a poster, a subtitle not deleted), each with the write that made it: such a file goes only with undoing that write.",
+      "ar": "ملفات يستعملها صف قائم (ملصق، أو ترجمة غير محذوفة)، ومع كل منها الكتابة التي أنشأته: لا يذهب هذا الملف إلا بالتراجع عن تلك الكتابة."
+    },
+    "/paths/~1plugins~1data-kept/get/summary": {
+      "en": "List the removed plugins that left data",
+      "ar": "عرض الإضافات المُزالة التي تركت بيانات"
+    },
+    "/paths/~1plugins~1data-kept/get/description": {
+      "en": "Admins only. The plugins that are removed and still have data: stored data, files, suggestions, writes, health, action records, settings or grants. Removing a plugin never deletes its data; each one's data page (`/settings/plugins/{id}/data`) shows it and deletes it item by item.",
+      "ar": "للمسؤولين فقط. الإضافات المُزالة التي ما زالت لها بيانات: بيانات مخزّنة أو ملفات أو اقتراحات أو كتابات أو صحة أو سجلّات أفعال أو إعدادات أو صلاحيات. إزالة الإضافة لا تحذف بياناتها أبدًا؛ وصفحة بيانات كل منها (`/settings/plugins/{id}/data`) تعرضها وتحذفها عنصرًا عنصرًا."
+    },
+    "/paths/~1plugins~1data-kept/get/parameters/0/description": {
+      "en": "The language of the plugins' names.",
+      "ar": "لغة أسماء الإضافات."
+    },
+    "/paths/~1plugins~1data-kept/get/responses/200/description": {
+      "en": "The removed plugins with data, by id.",
+      "ar": "الإضافات المُزالة التي لها بيانات، بحسب المعرّف."
+    },
+    "/paths/~1plugins~1data-kept/get/responses/200/content/application~1json/schema/properties/plugins/items/properties/label/description": {
+      "en": "The plugin's name, or its id when its name is not known.",
+      "ar": "اسم الإضافة، أو معرّفها إن لم يُعرف اسمها."
+    },
+    "/paths/~1plugins~1data-kept/get/responses/403/description": {
+      "en": "Only an admin can do this.",
+      "ar": "لا يستطيع هذا إلا المسؤول."
+    },
+    "/paths/~1cluster~1storage~1auto-remount/put/summary": {
+      "en": "Turn the automatic reconnect on or off (admin)",
+      "ar": "تشغيل إعادة الوصل التلقائية أو إيقافها (للمشرف)"
+    },
+    "/paths/~1cluster~1storage~1auto-remount/put/description": {
+      "en": "Admin only. On by default: each machine mounts its dropped NFS shares again by itself, at its start and later with a growing wait (a minute, doubling up to half an hour), where it can mount as its own user. Off, only Remount does.",
+      "ar": "للمشرف فقط. مفعّلة افتراضيًا: يعيد كل جهاز ربط مشاركات NFS المنقطعة من تلقاء نفسه، عند بدئه ثم بانتظار متزايد (دقيقة تتضاعف حتى نصف ساعة)، حيث يستطيع الربط بمستخدمه. وحين تُوقف لا يعيد الربط إلا زر إعادة الربط."
+    },
+    "/paths/~1cluster~1storage~1auto-remount/put/requestBody/description": {
+      "en": "Whether dropped shares are connected again by themselves.",
+      "ar": "هل تُوصل المشاركات المنقطعة من تلقاء نفسها."
+    },
+    "/paths/~1cluster~1storage~1auto-remount/put/responses/200/description": {
+      "en": "The switch as saved.",
+      "ar": "حالة المفتاح كما حُفظت."
+    },
+    "/paths/~1cluster~1storage~1auto-remount/put/responses/400/description": {
+      "en": "The on field is missing.",
+      "ar": "الحقل on ناقص."
+    },
+    "/paths/~1cluster~1storage~1auto-remount/put/responses/401/description": {
+      "en": "Not signed in.",
+      "ar": "لم يُسجَّل الدخول."
+    },
+    "/paths/~1cluster~1storage~1auto-remount/put/responses/403/description": {
+      "en": "Admin only.",
+      "ar": "للمشرف فقط."
+    },
+    "/paths/~1cluster~1storage~1network-folders/post/summary": {
+      "en": "Add an NFS share as a folder of the home (admin)",
+      "ar": "إضافة مشاركة NFS مجلدًا على الجهاز الرئيسي (للمشرف)"
+    },
+    "/paths/~1cluster~1storage~1network-folders/post/description": {
+      "en": "Admin only. Keeps the NFS export (no credentials) and asks the home to mount it as a new folder, named after the export, under the one folder it mounts such shares in; the caller does not choose the place. An export the home already has is asked for again. Where the home cannot mount as its own user (Linux without root) `remount` is null and the folder picker shows the command to run.",
+      "ar": "للمشرف فقط. يحفظ تصدير NFS (دون بيانات دخول) ويطلب من الجهاز الرئيسي ربطه مجلدًا جديدًا باسم التصدير، داخل المجلد الوحيد الذي يربط فيه هذه المشاركات؛ ولا يختار صاحب الطلب المكان. والتصدير الموجود لدى الجهاز يُطلب ربطه من جديد. وحيث لا يستطيع الجهاز الربط بمستخدمه (لينكس دون صلاحيات الجذر) تكون `remount` فارغة ويعرض منتقي المجلدات الأمر الذي يُشغَّل."
+    },
+    "/paths/~1cluster~1storage~1network-folders/post/requestBody/description": {
+      "en": "The NFS server, its export path and, optionally, the mount options (letters, digits and =,._- only).",
+      "ar": "خادم NFS ومسار التصدير، وخيارات الربط إن لزمت (حروف لاتينية وأرقام و=,._- فقط)."
+    },
+    "/paths/~1cluster~1storage~1network-folders/post/responses/202/description": {
+      "en": "The folder, and the request waiting for the home.",
+      "ar": "المجلد، والطلب الذي ينتظر الجهاز الرئيسي."
+    },
+    "/paths/~1cluster~1storage~1network-folders/post/responses/400/description": {
+      "en": "The address, the export or the options cannot be used.",
+      "ar": "لا يمكن استخدام العنوان أو التصدير أو الخيارات."
+    },
+    "/paths/~1cluster~1storage~1network-folders/post/responses/401/description": {
+      "en": "Not signed in.",
+      "ar": "لم يُسجَّل الدخول."
+    },
+    "/paths/~1cluster~1storage~1network-folders/post/responses/403/description": {
+      "en": "Admin only.",
+      "ar": "للمشرف فقط."
+    },
+    "/paths/~1cluster~1storage~1network-folders/post/responses/409/description": {
+      "en": "Another share is being mounted (reason `pending`), or no network folder can be added here (reason `container`, `unsupported_platform`, or `not_ready` before the first storage check).",
+      "ar": "تُربط مشاركة أخرى الآن (السبب `pending`)، أو لا يمكن إضافة مجلد شبكة هنا (السبب `container` أو `unsupported_platform`، أو `not_ready` قبل أول فحص للتخزين)."
+    },
+    "/paths/~1cluster~1storage~1network-folders/delete/summary": {
+      "en": "Forget an added network folder (admin)",
+      "ar": "نسيان مجلد شبكة مُضاف (للمشرف)"
+    },
+    "/paths/~1cluster~1storage~1network-folders/delete/description": {
+      "en": "Admin only. The home no longer mounts the share by itself, and the folder leaves the folder picker. Nothing is unmounted and no file is touched.",
+      "ar": "للمشرف فقط. لا يعود الجهاز الرئيسي يربط المشاركة من تلقاء نفسه، ويخرج المجلد من منتقي المجلدات. لا يُفكّ أي ربط ولا يُمسّ أي ملف."
+    },
+    "/paths/~1cluster~1storage~1network-folders/delete/parameters/0/description": {
+      "en": "The folder, as the home reaches it.",
+      "ar": "المجلد كما يصل إليه الجهاز الرئيسي."
+    },
+    "/paths/~1cluster~1storage~1network-folders/delete/responses/204/description": {
+      "en": "Forgotten.",
+      "ar": "نُسي المجلد."
+    },
+    "/paths/~1cluster~1storage~1network-folders/delete/responses/401/description": {
+      "en": "Not signed in.",
+      "ar": "لم يُسجَّل الدخول."
+    },
+    "/paths/~1cluster~1storage~1network-folders/delete/responses/403/description": {
+      "en": "Admin only.",
+      "ar": "للمشرف فقط."
+    },
+    "/paths/~1cluster~1storage~1network-folders/delete/responses/404/description": {
+      "en": "Not an added network folder.",
+      "ar": "ليس مجلد شبكة مُضافًا."
+    },
+    "/paths/~1cluster~1storage~1network-folders/delete/responses/409/description": {
+      "en": "A library is in this folder (reason `in_use`).",
+      "ar": "في هذا المجلد مكتبة (السبب `in_use`)."
     }
   }
 }

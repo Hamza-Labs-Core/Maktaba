@@ -142,6 +142,11 @@ func (m *Minter) SignStreamURL(rawURL, sessionID, userID, libraryID string, ttl 
 		Iss: "maktaba", Aud: aud, Sub: sub, Iat: now.Unix(), Exp: exp.Unix(),
 		Usr: userID, Lib: []string{libraryID},
 	}
+	if strings.HasPrefix(u.Path, "/stream/clip/") {
+		if mode := u.Query().Get("mode"); mode != "" {
+			claims.ClipMode = mode
+		}
+	}
 	if m.kept != nil {
 		on, err := m.kept(userID)
 		if err != nil {

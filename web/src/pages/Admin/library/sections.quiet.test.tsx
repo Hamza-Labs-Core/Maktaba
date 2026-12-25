@@ -1,9 +1,10 @@
 import { describe, it, expect, vi } from "vitest";
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { ToastProvider } from "@ds/components/Toast/Toast";
 import { QueueSection, SettingsSection } from "./sections";
 import { renderAt } from "../../../test/queueHarness";
-import type { ManagedLibrary } from "../../../lib/libraryAdminApi";
+import { libraryAdminApi, type ManagedLibrary } from "../../../lib/libraryAdminApi";
 
 const lib = (settings: Record<string, unknown>) =>
   ({ id: "l1", name: "Lectures", roots: [], settings }) as unknown as ManagedLibrary;
@@ -14,22 +15,60 @@ describe("library page: quiet hours and disk sleep", () => {
   it("says a sweep keeps the disks awake, and nothing without one", () => {
     const noop = () => undefined;
     const { unmount } = renderAt(
-      <SettingsSection
-        lib={lib({ sweep_interval_sec: 21600 })}
-        onEdit={noop}
-        onMerge={noop}
-        onRemove={noop}
-        canMerge
-      />,
+      <ToastProvider>
+        <SettingsSection
+          lib={lib({ sweep_interval_sec: 21600 })}
+          onSaved={noop}
+          onEdit={noop}
+          onMerge={noop}
+          onRemove={noop}
+          canMerge
+        />
+      </ToastProvider>,
       "/admin/libraries/l1"
     );
     expect(screen.getByText("A regular scan keeps the disks of this library awake.")).toBeTruthy();
     unmount();
     renderAt(
-      <SettingsSection lib={lib({})} onEdit={noop} onMerge={noop} onRemove={noop} canMerge />,
+      <ToastProvider>
+        <SettingsSection
+          lib={lib({})}
+          onSaved={noop}
+          onEdit={noop}
+          onMerge={noop}
+          onRemove={noop}
+          canMerge
+        />
+      </ToastProvider>,
       "/admin/libraries/l1"
     );
     expect(screen.queryByTestId("sweep-awake")).toBeNull();
+  });
+
+  it("sets how often the library looks for new files, and keeps its other settings", async () => {
+    const update = vi.spyOn(libraryAdminApi, "update").mockResolvedValue(undefined as never);
+    const saved = vi.fn();
+    const noop = () => undefined;
+    renderAt(
+      <ToastProvider>
+        <SettingsSection
+          lib={lib({ language: "ar", sweep_interval_sec: 1800 })}
+          onSaved={saved}
+          onEdit={noop}
+          onMerge={noop}
+          onRemove={noop}
+          canMerge
+        />
+      </ToastProvider>,
+      "/admin/libraries/l1"
+    );
+    const select = screen.getByLabelText("Look for new files");
+    expect(select).toHaveDisplayValue("Every 30 minutes");
+    await userEvent.selectOptions(select, "Every hour");
+    expect(update).toHaveBeenCalledWith("l1", {
+      settings: { language: "ar", sweep_interval_sec: 3600 },
+    });
+    expect(saved).toHaveBeenCalledOnce();
   });
 
   it("offers Run now", async () => {

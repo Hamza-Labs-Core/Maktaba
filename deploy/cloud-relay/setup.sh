@@ -17,7 +17,7 @@
 #      entitlement key if not already set
 #   5. installs a systemd unit that runs `docker compose up`
 #   6. caps container log growth (docker json-file rotation)
-#   7. configures UFW to allow only SSH + 80 + 443
+#   7. configures UFW to allow only SSH + 80 + 443 (and 53, with direct names on)
 #   8. installs the nightly database backup (maktaba-cloud-backup.timer)
 #   9. pulls images and brings the stack up (SETUP_START=no: only enables it at boot;
 #      the CI deploy starts it, ops/rollout.sh)
@@ -25,8 +25,14 @@
 # Settings a deploy hands in (.github/workflows/cloud-deploy.yml), written into .env when set
 # in this script's environment, never printed: RELAY_DOMAIN, API_DOMAIN, APP_DOMAIN,
 # ACME_EMAIL, RELAY_TLS, RELAY_PLANS_ENFORCE, MAKTABA_CLOUD_TAG, MAKTABA_CADDY_TAG (and
-# MAKTABA_CLOUD_IMAGE, MAKTABA_CADDY_IMAGE: another registry, the rehearsal's) and the
-# secrets CF_API_TOKEN and LICENSE_SIGNING_KEY.
+# MAKTABA_CLOUD_IMAGE, MAKTABA_CADDY_IMAGE: another registry, the rehearsal's), MAIL_ALLOW,
+# MAIL_SUBJECT_PREFIX, MAIL_DAILY_LIMIT, MAIL_MONTHLY_LIMIT and the secrets CF_API_TOKEN,
+# LICENSE_SIGNING_KEY, RESEND_API_KEY, RESEND_WEBHOOK_SECRET and TURNSTILE_SECRET_KEY (with
+# TURNSTILE_SITE_KEY); the last four set but empty: this node has none any more. Direct names
+# (docs/cloud-dns.md, "The direct-name domains"): DIRECT_DOMAINS (empty: off), DIRECT_NS1,
+# DIRECT_NS2, DIRECT_LETSENCRYPT, DIRECT_ANONYMOUS, and the overflow CAs' account bindings
+# DIRECT_ZEROSSL_EAB_KID, DIRECT_ZEROSSL_EAB_HMAC, DIRECT_GOOGLE_EAB_KID, DIRECT_GOOGLE_EAB_HMAC
+# (secrets; each set but empty: that CA has none any more).
 set -euo pipefail
 
 DEPLOY_DIR=${DEPLOY_DIR:-/opt/maktaba-relay}
@@ -160,6 +166,13 @@ for k in RELAY_DOMAIN API_DOMAIN APP_DOMAIN ACME_EMAIL RELAY_TLS RELAY_PLANS_ENF
 		set_env "$k" "${!k}"
 	fi
 done
+# (a setting handed in empty is none: a line taken out of the target's file does not stay)
+for k in MAIL_ALLOW MAIL_SUBJECT_PREFIX MAIL_DAILY_LIMIT MAIL_MONTHLY_LIMIT TURNSTILE_SITE_KEY TURNSTILE_SECRET_KEY \
+	DIRECT_DOMAINS DIRECT_NS1 DIRECT_NS2 DIRECT_LETSENCRYPT DIRECT_ANONYMOUS DIRECT_ZEROSSL_EAB_KID DIRECT_GOOGLE_EAB_KID; do
+	if [ -n "${!k+x}" ]; then
+		set_env "$k" "${!k}"
+	fi
+done
 if [ -n "$(get_env RELAY_DOMAIN)" ]; then
 	set_env MAKTABA_CLOUD_PUBLIC_URL "https://$(get_env RELAY_DOMAIN)"
 fi
@@ -230,6 +243,197 @@ if [ ! -s "$LOG_KEY" ]; then
 	openssl rand 32 > "$LOG_KEY"
 fi
 
+# --- mail: begin (tools/ci/tests/test_cloud_deploy.py runs this block)
+# The mail provider's key (docs/cloud-mail.md), never printed: the api reads the file at each
+# send. The node sends mail only with a key, a stated MAIL_ALLOW ("everyone", or the addresses
+# and @domains it may write to) and a release that can (asked of its image: an older one refuses
+# to start on a driver it does not know); else its driver stays log, and this says so.
+RESEND_KEY="$DEPLOY_DIR/secrets/resend.key"
+if [ -n "${RESEND_API_KEY:-}" ]; then
+	[[ "$RESEND_API_KEY" == re_* ]] || die "RESEND_API_KEY is not a Resend key (it begins with re_)"
+	( umask 077; printf '%s' "$RESEND_API_KEY" > "$RESEND_KEY.new" )
+	mv "$RESEND_KEY.new" "$RESEND_KEY"
+elif [ -n "${RESEND_API_KEY+x}" ]; then
+	rm -f "$RESEND_KEY"
+fi
+RESEND_WEBHOOK_KEY="$DEPLOY_DIR/secrets/resend-webhook.key"
+if [ -n "${RESEND_WEBHOOK_SECRET:-}" ]; then
+	[[ "$RESEND_WEBHOOK_SECRET" =~ ^whsec_[A-Za-z0-9+/=]+$ ]] || die "RESEND_WEBHOOK_SECRET is not a Resend webhook secret (it begins with whsec_)"
+	( umask 077; printf '%s' "$RESEND_WEBHOOK_SECRET" > "$RESEND_WEBHOOK_KEY.new" )
+	mv "$RESEND_WEBHOOK_KEY.new" "$RESEND_WEBHOOK_KEY"
+elif [ -n "${RESEND_WEBHOOK_SECRET+x}" ]; then
+	rm -f "$RESEND_WEBHOOK_KEY"
+fi
+# release_sends: the release's image says it has the driver. One from before the question exits 2
+# at once (it serves, and no role is named); anything else is no answer, and nothing goes on.
+release_sends() {
+	local image tag out rc=0
+	image="$(get_env MAKTABA_CLOUD_IMAGE)"; tag="$(get_env MAKTABA_CLOUD_TAG)"
+	image="${image:-ghcr.io/hamza-labs-core/maktaba-cloud}:${tag:-latest}"
+	# (a hand-run setup may not have it yet: its pull has no clock on it)
+	docker image inspect "$image" >/dev/null 2>&1 || docker pull -q "$image" >/dev/null || die "the release's image can't be pulled"
+	out="$(timeout -k 5 60 docker run --rm --pull never --network none "$image" mail drivers </dev/null 2>"$DEPLOY_DIR/.drivers.err")" || rc=$?
+	if [ "$rc" != 0 ] && [ "$rc" != 2 ]; then
+		warn "$(head -c 400 "$DEPLOY_DIR/.drivers.err")"
+		rm -f "$DEPLOY_DIR/.drivers.err"
+		die "the release's image could not be asked for its mail drivers ($rc)"
+	fi
+	rm -f "$DEPLOY_DIR/.drivers.err"
+	[ "$rc" = 0 ] && [[ $'\n'"$out"$'\n' == *$'\nresend\n'* ]]
+}
+MAIL_DRIVER=log
+MAIL_ALLOW_TOML=""
+mail_to=everyone
+mail_allow="$(get_env MAIL_ALLOW)"
+mail_prefix="$(get_env MAIL_SUBJECT_PREFIX)"
+mail_day="$(get_env MAIL_DAILY_LIMIT)"; mail_day="${mail_day:-80}"
+mail_month="$(get_env MAIL_MONTHLY_LIMIT)"; mail_month="${mail_month:-2700}"
+mail_entry='[A-Za-z0-9._+-]*@[A-Za-z0-9-]+([.][A-Za-z0-9-]+)+'
+[ -z "$mail_allow" ] || [[ "$mail_allow" =~ ^(everyone|$mail_entry(,$mail_entry)*)$ ]] || die "MAIL_ALLOW is everyone, or addresses and @domains with commas"
+[[ "$mail_prefix" =~ ^[][A-Za-z0-9\ ._-]*$ ]] || die "MAIL_SUBJECT_PREFIX holds a character it may not"
+for n in "$mail_day" "$mail_month"; do
+	[[ "$n" =~ ^[1-9][0-9]*$ ]] || die "MAIL_DAILY_LIMIT and MAIL_MONTHLY_LIMIT are numbers above 0"
+done
+if [ -n "$mail_allow" ] && [ "$mail_allow" != everyone ]; then
+	mail_to="the listed ones only"
+	MAIL_ALLOW_TOML="\"${mail_allow//,/\", \"}\""
+fi
+if [ ! -s "$RESEND_KEY" ]; then
+	warn "mail: no RESEND_API_KEY for this node: the mail driver is log (mails go to the api's log, nothing is delivered)"
+elif [ -z "$mail_allow" ]; then
+	warn "mail: MAIL_ALLOW is not set: the mail driver is log (nothing is delivered)"
+elif ! release_sends; then
+	warn "mail: this release has no resend driver: the mail driver is log (nothing is delivered)"
+else
+	MAIL_DRIVER=resend
+	log "mail: the driver is resend (recipients: $mail_to; at most $mail_day a day, $mail_month in 30 days)"
+fi
+# The bot check on the web app's sign-up, reset, resend and sign-in pages (Cloudflare Turnstile):
+# on with both its keys, for a release that leaves the node's private console out of it. Without
+# it strangers' mails have a smaller share of the day (docs/cloud-mail.md).
+TURNSTILE_ENABLED=false
+turnstile_site="$(get_env TURNSTILE_SITE_KEY)"
+turnstile_secret="$(get_env TURNSTILE_SECRET_KEY)"
+[[ "$turnstile_site" =~ ^[A-Za-z0-9._-]*$ ]] || die "TURNSTILE_SITE_KEY holds a character it may not"
+[[ "$turnstile_secret" =~ ^[A-Za-z0-9._-]*$ ]] || die "TURNSTILE_SECRET_KEY holds a character it may not"
+if [ -z "$turnstile_site" ] || [ -z "$turnstile_secret" ]; then
+	warn "bot check: TURNSTILE_SITE_KEY and TURNSTILE_SECRET_KEY are not both set: it is off"
+elif ! release_sends; then
+	warn "bot check: this release is from before it could be used here: it is off"
+else
+	# a wrong secret closes every web sign-in: Cloudflare is asked once, with a token that is none
+	# (on stdin, not on a command line). A good secret's answer is about the token.
+	answer="$(printf 'secret=%s&response=deploy-check' "$turnstile_secret" | curl -sS -m 20 --retry 2 --data-binary @- \
+		https://challenges.cloudflare.com/turnstile/v0/siteverify 2>/dev/null)" || answer=""
+	case "$answer" in
+		*invalid-input-secret* | *missing-input-secret*) die "TURNSTILE_SECRET_KEY is not a secret Cloudflare knows (is it the site key?)" ;;
+		*invalid-input-response* | *'"success":true'* | *'"success": true'*) ;;
+		*) warn "bot check: Cloudflare could not be asked about TURNSTILE_SECRET_KEY; it is not checked" ;;
+	esac
+	TURNSTILE_ENABLED=true
+	log "bot check: on (Turnstile)"
+fi
+# --- mail: end
+
+# --- direct: begin (tools/ci/tests/test_cloud_deploy.py runs this block)
+# Direct names (Epic 50 stories 50.15 and 50.37; docs/cloud-dns.md, "The direct-name domains"):
+# with DIRECT_DOMAINS set, this node is the domains' name server (the dns role on 53, the
+# "direct" compose profile), its worker orders each home's certificate by DNS-01, and the api
+# names homes, with or without an account. Empty: none of it, and [direct] is not written.
+DIRECT_TOML=""
+direct_domains="$(get_env DIRECT_DOMAINS | tr '[:upper:]' '[:lower:]' | tr -d ' ')"
+direct_label='[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?'
+# the overflow CAs' HMACs are secrets: written to .env (0600), never printed
+for ca in ZEROSSL GOOGLE; do
+	h="DIRECT_${ca}_EAB_HMAC"
+	if [ -n "${!h+x}" ]; then
+		[[ "${!h}" =~ ^[A-Za-z0-9_=+/-]*$ ]] || die "$h holds a character it may not"
+		set_env "MAKTABA_CLOUD_${h}" "${!h}"
+	fi
+done
+if [ -n "$direct_domains" ]; then
+	[[ "$direct_domains" =~ ^$direct_label(\.$direct_label)+(,$direct_label(\.$direct_label)+)*$ ]] \
+		|| die "DIRECT_DOMAINS is domain names with commas (direct-a.example,direct-b.example)"
+	IFS=, read -r -a direct_list <<< "$direct_domains"
+	for d in "${direct_list[@]}"; do
+		case "$d" in
+			maktaba.tv | *.maktaba.tv | maktaba.dev | *.maktaba.dev) die "DIRECT_DOMAINS: $d: direct names never go under maktaba.tv or maktaba.dev (story 50.15 §4)" ;;
+		esac
+	done
+	# the name server's address: the node's own public IPv4 by default. One node is both ns1 and
+	# ns2 (the same glue twice); two addresses are the two-node deploy's (deploy/cloud-ha)
+	route="$(ip -4 route get 1.1.1.1 2>/dev/null || true)"
+	node_ip="$(printf '%s\n' "$route" | sed -n '1s/.* src \([0-9.]*\).*/\1/p')"
+	ns1="$(get_env DIRECT_NS1)"; ns1="${ns1:-$node_ip}"
+	ns2="$(get_env DIRECT_NS2)"; ns2="${ns2:-$ns1}"
+	[ "$ns2" = "$ns1" ] || die "DIRECT_NS2 ($ns2) is not DIRECT_NS1 ($ns1): one node answers on one address (two are deploy/cloud-ha's)"
+	python3 -c 'import ipaddress, sys; a = ipaddress.ip_address(sys.argv[1]); sys.exit(a.is_private or a.is_loopback or a.is_unspecified)' "$ns1" 2>/dev/null \
+		|| [ "${DIRECT_ALLOW_PRIVATE_NS:-no}" = yes ] || die "DIRECT_NS1: '$ns1' is not a public IP address (the node's own, its glue at the registrar)"
+	addrs="$(ip -o addr show)"
+	case "$addrs" in *" $ns1/"*) ;; *) die "DIRECT_NS1: $ns1 is not an address of this node" ;; esac
+	le="$(get_env DIRECT_LETSENCRYPT)"; le="${le:-production}"
+	case "$le" in
+		production) le_dir="https://acme-v02.api.letsencrypt.org/directory" ;;
+		staging) le_dir="https://acme-staging-v02.api.letsencrypt.org/directory" ;;
+		*) die "DIRECT_LETSENCRYPT is production or staging" ;;
+	esac
+	anon="$(get_env DIRECT_ANONYMOUS)"; anon="${anon:-true}"
+	case "$anon" in true | false) ;; *) die "DIRECT_ANONYMOUS is true or false" ;; esac
+	acme_email="$(get_env ACME_EMAIL)"
+	# each CA's ACME account key (P-256, SEC1 PEM: direct.LoadOrCreateKey), made once and kept
+	for ca in letsencrypt zerossl google; do
+		k="$DEPLOY_DIR/secrets/acme-$ca.key"
+		[ -s "$k" ] || { ( umask 077; openssl ecparam -name prime256v1 -genkey -noout -out "$k.new" ) && mv "$k.new" "$k"; }
+		chmod 0600 "$k"
+	done
+	domains_toml="\"${direct_domains//,/\", \"}\""
+	DIRECT_TOML="
+# Direct names (written by setup.sh from DIRECT_DOMAINS and the others; docs/cloud-dns.md)
+[direct]
+enabled = true
+anonymous = $anon
+domains = [$domains_toml]
+ns1 = \"$ns1\"
+ns2 = \"$ns2\"
+# in the dns container; compose publishes it as 53 on ns1's address
+dns_listen = \":5353\"
+
+[direct.acme.letsencrypt]
+directory = \"$le_dir\"
+account_key = \"/etc/maktaba/cloud/secrets/acme-letsencrypt.key\"
+contact = \"mailto:$acme_email\"
+"
+	# an overflow CA only with its account binding: the key id here, its HMAC in the worker's
+	# environment (MAKTABA_CLOUD_DIRECT_<CA>_EAB_HMAC); without both it is left out
+	overflow=""
+	for pair in "zerossl ZEROSSL https://acme.zerossl.com/v2/DV90" "google GOOGLE https://dv.acme-v02.api.pki.goog/directory"; do
+		read -r ca CA dir <<< "$pair"
+		kid="$(get_env "DIRECT_${CA}_EAB_KID")"
+		hmac="$(get_env "MAKTABA_CLOUD_DIRECT_${CA}_EAB_HMAC")"
+		[[ "$kid" =~ ^[A-Za-z0-9_-]*$ ]] || die "DIRECT_${CA}_EAB_KID holds a character it may not"
+		if [ -n "$kid" ] && [ -n "$hmac" ]; then
+			DIRECT_TOML+="
+[direct.acme.$ca]
+directory = \"$dir\"
+account_key = \"/etc/maktaba/cloud/secrets/acme-$ca.key\"
+eab_kid = \"$kid\"
+contact = \"mailto:$acme_email\"
+"
+			overflow+=" $ca"
+		elif [ -n "$kid$hmac" ]; then
+			warn "direct names: DIRECT_${CA}_EAB_KID and DIRECT_${CA}_EAB_HMAC go together: $ca is left out"
+		fi
+	done
+	set_env COMPOSE_PROFILES direct
+	set_env DIRECT_DNS_IP "$ns1"
+	log "direct names: on for ${direct_domains//,/, } (name server $ns1; Let's Encrypt $le; overflow:${overflow:- none})"
+else
+	set_env COMPOSE_PROFILES ""
+	set_env DIRECT_DNS_IP ""
+	log "direct names: off (no DIRECT_DOMAINS)"
+fi
+# --- direct: end
+
 # cloud.toml, from its template and .env's names (the compose mounts it read-only into every
 # role). Only the named placeholders are replaced.
 RELAY_PLANS_ENFORCE_V="$(get_env RELAY_PLANS_ENFORCE)"
@@ -238,7 +442,15 @@ sed -e "s|\${RELAY_DOMAIN}|$(get_env RELAY_DOMAIN)|g" \
 	-e "s|\${API_DOMAIN}|$(get_env API_DOMAIN)|g" \
 	-e "s|\${APP_DOMAIN}|$(get_env APP_DOMAIN)|g" \
 	-e "s|\${RELAY_PLANS_ENFORCE}|${RELAY_PLANS_ENFORCE_V:-false}|g" \
+	-e "s|\${MAIL_DRIVER}|$MAIL_DRIVER|g" \
+	-e "s|\${TURNSTILE_ENABLED}|$TURNSTILE_ENABLED|g" \
+	-e "s|\${TURNSTILE_SITE_KEY}|$turnstile_site|g" \
+	-e "s|\${MAIL_ALLOW}|$MAIL_ALLOW_TOML|g" \
+	-e "s|\${MAIL_SUBJECT_PREFIX}|$mail_prefix|g" \
+	-e "s|\${MAIL_DAILY_LIMIT}|$mail_day|g" \
+	-e "s|\${MAIL_MONTHLY_LIMIT}|$mail_month|g" \
 	"$DEPLOY_DIR/cloud.toml.template" > "$DEPLOY_DIR/cloud.toml.new"
+printf '%s' "$DIRECT_TOML" >> "$DEPLOY_DIR/cloud.toml.new"
 mv "$DEPLOY_DIR/cloud.toml.new" "$DEPLOY_DIR/cloud.toml"
 # what the containers read as files: compose recreates a container when its file changed
 set_env MAKTABA_CONFIG_SHA "$(sha256sum "$DEPLOY_DIR/cloud.toml" | cut -c1-16)"
@@ -299,11 +511,19 @@ esac
 # ---------------------------------------------------------------------
 # 7. Firewall — SSH + 80 + 443 only
 # ---------------------------------------------------------------------
-log "Configuring UFW (allow SSH, 80, 443; deny the rest)..."
+log "Configuring UFW (allow SSH, 80, 443, and 53 with direct names; deny the rest)..."
 ufw allow OpenSSH       >/dev/null 2>&1 || ufw allow 22/tcp
 ufw allow 80/tcp        >/dev/null
 ufw allow 443/tcp       >/dev/null
 ufw allow 443/udp       >/dev/null   # HTTP/3 (QUIC)
+# the direct-name domains' name server (docker publishes it either way: UFW says the same)
+if [ -n "$DIRECT_TOML" ]; then
+	ufw allow 53/udp >/dev/null
+	ufw allow 53/tcp >/dev/null
+else
+	ufw delete allow 53/udp >/dev/null 2>&1 || true
+	ufw delete allow 53/tcp >/dev/null 2>&1 || true
+fi
 ufw default deny incoming  >/dev/null
 ufw default allow outgoing >/dev/null
 ufw --force enable

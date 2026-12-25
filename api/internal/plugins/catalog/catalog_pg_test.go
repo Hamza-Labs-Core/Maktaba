@@ -291,8 +291,9 @@ func TestHeadMismatchAndRollbackAreRefused(t *testing.T) {
 }
 
 type installer struct {
-	calls []string
-	err   error
+	calls     []string
+	published []plugins.InstallRequest
+	err       error
 }
 
 func (f *installer) Install(_ context.Context, req plugins.InstallRequest, _ svc.Actor) (*plugins.InstallResult, error) {
@@ -300,12 +301,22 @@ func (f *installer) Install(_ context.Context, req plugins.InstallRequest, _ svc
 	return &plugins.InstallResult{PluginID: req.ExpectID}, f.err
 }
 
+func (f *installer) InstallPublished(_ context.Context, req plugins.InstallRequest, _ svc.Actor) (*plugins.InstallResult, error) {
+	f.published = append(f.published, req)
+	return &plugins.InstallResult{PluginID: req.ExpectID}, f.err
+}
+
 func (k *kit) catalog(versions ...pluginsig.CatalogVersion) {
+	k.t.Helper()
+	k.catalogOf("dev.example.p", versions...)
+}
+
+func (k *kit) catalogOf(id string, versions ...pluginsig.CatalogVersion) {
 	k.t.Helper()
 	k.cat++
 	raw, err := pluginsig.SignEnvelope(pluginsig.KindCatalog, pluginsig.CatalogSigned{Version: k.cat, Issued: pluginsig.FormatTime(k.now.Add(-time.Minute)),
 		Expires: pluginsig.FormatTime(k.now.Add(6 * 24 * time.Hour)), APIMajor: 1, Plugins: []pluginsig.CatalogPlugin{{
-			ID: "dev.example.p", Developer: "Dev", Names: map[string]string{"en": "P", "ar": "ب"}, Summaries: map[string]string{"en": "", "ar": ""},
+			ID: id, Developer: "Dev", Names: map[string]string{"en": "P", "ar": "ب"}, Summaries: map[string]string{"en": "", "ar": ""},
 			Tags: []string{}, Price: k.priceOr(), Machine: []string{}, Versions: versions}}}, k.store)
 	if err != nil {
 		k.t.Fatal(err)
@@ -380,6 +391,182 @@ func TestUpdatesAndDownloads(t *testing.T) {
 	var p *Problem
 	if !errors.As(err, &p) || p.Code != "package_digest_mismatch" || len(f.calls) != 1 {
 		t.Fatalf("a bad download: %v (calls %v)", err, f.calls)
+	}
+}
+
+// home is what Browse asks of this home's Maktaba plugins.
+type home struct {
+	in      map[string]string
+	bundled bool
+}
+
+func (h home) PublishedInstalled(context.Context) (map[string]string, error) { return h.in, nil }
+func (h home) IsBundled(string) bool                                         { return h.bundled }
+
+// Stories 54.45 and 54.46: a Maktaba plugin in the catalog is marked as Maktaba's, installed
+// by its own component's state, never offered an update of its own, and installs by the
+// Maktaba rule with no grant sent; the package it came in keeps the lists fetched.
+func TestAMaktabaPluginInTheCatalog(t *testing.T) {
+	const id = "tv.maktaba.subtitles"
+	k := newKit(t)
+	ctx := context.Background()
+	k.publish()
+	_ = k.svc.Load(ctx)
+	_ = k.svc.FetchRevoked(ctx, nil)
+	k.catalogOf(id, k.version("0.7.0", []byte("sub")), k.version("0.7.1", []byte("next")))
+	_ = k.svc.FetchCatalog(ctx)
+	one := func() Entry {
+		t.Helper()
+		v, err := k.svc.Browse(ctx, "0.7.0", "darwin-arm64", false)
+		if err != nil || len(v.Plugins) != 1 {
+			t.Fatalf("browse: %+v %v", v, err)
+		}
+		return v.Plugins[0]
+	}
+	k.svc.Published = home{in: map[string]string{}, bundled: true}
+	if e := one(); !e.Maktaba || !e.Bundled || e.Installed != "" {
+		t.Fatalf("removed, and carried by the release: %+v", e)
+	}
+	k.svc.Published = home{in: map[string]string{id: "0.7.0"}}
+	if e := one(); !e.Maktaba || e.Bundled || e.Installed != "0.7.0" || e.Update != "" {
+		t.Fatalf("installed from the store: %+v", e)
+	}
+	f := &installer{}
+	if _, err := k.svc.InstallFromStore(ctx, f, id, "0.7.0", &plugins.InstallRequest{Enable: true, GrantsSet: true,
+		Grants: []string{"tags.write"}}, svc.Actor{By: "owner"}); err != nil {
+		t.Fatal(err)
+	}
+	if len(f.calls) != 0 || len(f.published) != 1 || !f.published[0].Enable || f.published[0].ExpectID != id || f.published[0].Grants != nil {
+		t.Fatalf("installs %v, published %+v", f.calls, f.published)
+	}
+	// the loop runs while a store package is here, though no third-party plugin is
+	if _, err := k.db.Exec(`DELETE FROM app_settings WHERE key = 'plugins.browse_opened_at'`); err != nil {
+		t.Fatal(err)
+	}
+	if k.svc.Active(ctx) {
+		t.Fatal("active with nothing installed")
+	}
+	if _, err := k.db.Exec(`INSERT INTO app_settings (key, value) VALUES ($1, '{}')`, plugins.StorePackageKey+id); err != nil {
+		t.Fatal(err)
+	}
+	if !k.svc.Active(ctx) {
+		t.Fatal("not active with a store package installed")
+	}
+}
+
+// Story 54.45: a tagged release's server says v0.7.0 and its packages 0.7.0: they are the same
+// version.
+func TestATaggedServerInstallsItsOwnVersion(t *testing.T) {
+	const id = "tv.maktaba.subtitles"
+	k := newKit(t)
+	ctx := context.Background()
+	k.publish()
+	_ = k.svc.FetchRevoked(ctx, nil)
+	k.catalogOf(id, k.version("0.7.0", []byte("sub")))
+	_ = k.svc.FetchCatalog(ctx)
+	f := &installer{}
+	if _, err := k.svc.InstallFromStore(ctx, f, id, "v0.7.0", nil, svc.Actor{By: "owner"}); err != nil || len(f.published) != 1 {
+		t.Fatalf("install on v0.7.0: %v, published %+v", err, f.published)
+	}
+	k.svc.Published = home{in: map[string]string{}}
+	if v, err := k.svc.Browse(ctx, "v0.7.0", "darwin-arm64", false); err != nil || len(v.Plugins) != 1 || v.Plugins[0].Newest == nil {
+		t.Fatalf("browse on v0.7.0: %+v %v", v, err)
+	}
+	if cmpVersion("v0.7.0", "0.7.0") != 0 || cmpVersion("0.7.1", "v0.7.0") != 1 || cmpVersion("v0.7.0", "0.7.1") != -1 {
+		t.Fatal("a version with its v is not compared as the version")
+	}
+}
+
+// Stories 54.17 §1 and 54.45: the first install of a home that never opened Browse fetches the
+// lists it is checked against, and wakes the idle loop, which then keeps fetching them.
+func TestAFirstInstallFetchesTheListsAndWakesTheLoop(t *testing.T) {
+	const id = "tv.maktaba.subtitles"
+	k := newKit(t)
+	ctx, stop := context.WithCancel(context.Background())
+	k.publish()
+	k.catalogOf(id, k.version("0.7.0", []byte("sub")))
+	heads := func() int {
+		k.cdn.mu.Lock()
+		defer k.cdn.mu.Unlock()
+		n := 0
+		for _, g := range k.cdn.gets {
+			if g == "revoked-head.json" {
+				n++
+			}
+		}
+		return n
+	}
+	done := make(chan struct{})
+	go func() { defer close(done); k.svc.Run(ctx) }()
+	defer func() { stop(); <-done }()
+	time.Sleep(200 * time.Millisecond) // the loop looked once, and is idle
+	k.cdn.mu.Lock()
+	if len(k.cdn.gets) != 0 {
+		t.Errorf("an idle home fetched %v", k.cdn.gets)
+	}
+	k.cdn.mu.Unlock()
+
+	f := &installer{}
+	if _, err := k.svc.InstallFromStore(ctx, f, id, "0.7.0", nil, svc.Actor{By: "owner"}); err != nil || len(f.published) != 1 {
+		t.Fatalf("a first install: %v, published %+v", err, f.published)
+	}
+	if !k.svc.Active(ctx) {
+		t.Fatal("the loop is not active after an install from the store")
+	}
+	for end := time.Now().Add(10 * time.Second); heads() == 0; time.Sleep(20 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatal("the idle loop did not wake")
+		}
+	}
+}
+
+// The first time Browse opens, the plugins it shows can be installed: it does not wait for the
+// loop to fetch the withdrawn list.
+func TestAFirstBrowseCanInstall(t *testing.T) {
+	k := newKit(t)
+	k.publish()
+	k.catalog(k.version("0.7.0", []byte("x")))
+	v, err := k.svc.Browse(context.Background(), "0.7.0", "darwin-arm64", false)
+	if err != nil || !v.Trust.StoreInstallsOK || len(v.Plugins) != 1 {
+		t.Fatalf("a first Browse: %+v %v", v, err)
+	}
+}
+
+// A version published since this home last looked is fetched for its install; a catalog that
+// cannot be reached is said to be so, and is not a plugin the store does not list.
+func TestAnInstallLooksAgainForAVersionItLacks(t *testing.T) {
+	k := newKit(t)
+	ctx := context.Background()
+	k.publish()
+	_ = k.svc.FetchRevoked(ctx, nil)
+	k.catalog(k.version("1.0.0", []byte("old")))
+	_ = k.svc.FetchCatalog(ctx)
+	code := func(version string) string {
+		t.Helper()
+		_, err := k.svc.InstallFromStore(ctx, &installer{}, "dev.example.p", version, nil, svc.Actor{By: "owner"})
+		var p *Problem
+		if errors.As(err, &p) {
+			return p.Code
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ""
+	}
+	k.catalog(k.version("1.0.0", []byte("old")), k.version("1.1.0", []byte("new")))
+	if c := code("1.1.0"); c != "" {
+		t.Fatalf("a version published since: %s", c)
+	}
+	if c := code("9.9.9"); c != CodeDelisted {
+		t.Fatalf("a version the store never had: %s", c)
+	}
+	delete(k.cdn.files, "catalog-1.json")
+	if c := code("1.2.0"); c != CodeDownloadFailed {
+		t.Fatalf("the catalog cannot be reached: %s", c)
+	}
+	// what is kept still installs while the store's list is out of reach
+	if c := code("1.0.0"); c != "" {
+		t.Fatalf("a version the kept catalog has: %s", c)
 	}
 }
 

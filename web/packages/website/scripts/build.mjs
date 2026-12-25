@@ -36,6 +36,7 @@ import { stripTypeScriptTypes } from "node:module";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { ART_SIZES, artPicture } from "./art.mjs";
 import { bLinks, inShell, page, shellAssets } from "./shell.mjs";
 import { homeCardTitle, homePage, homeScriptFile } from "./home.mjs";
 import { completeHead, readHead } from "./head.mjs";
@@ -90,6 +91,10 @@ export const PAGES = [
     }))
   ),
 ];
+
+/** Where a hand-made page of src/pages/ draws the hero illustration: the build puts its
+ * <picture> there, with the published files' names. */
+export const ART_SLOT = "<!-- hero-art -->";
 
 /** A page source: a leading comment of `key: value` lines (title, description, meta), then the
  * body. */
@@ -409,7 +414,9 @@ export async function build({
         path: p.path,
         title: src.title,
         description: src.description,
-        body: src.body,
+        body: src.body.replace(ART_SLOT, () =>
+          artPicture(shellAssets().art, { sizes: ART_SIZES.lost })
+        ),
         meta: src.meta,
         mainClass: src.main,
         variant: "b",
@@ -434,7 +441,7 @@ export async function build({
 
   // 5. what every page carries: the head tags, a card, the sitemap
   const pages = sitePages(walk(dist));
-  for (const p of pages) {
+  const finish = async (p) => {
     const file = path.join(dist, p.file);
     const html = fs.readFileSync(file, "utf8");
     const head = readHead(html, p.file);
@@ -451,7 +458,9 @@ export async function build({
         path: p.path,
       })
     );
-  }
+  };
+  // eight at a time: a card's palette is made off the main thread, and its pixels are 3 MB
+  for (let i = 0; i < pages.length; i += 8) await Promise.all(pages.slice(i, i + 8).map(finish));
   write("sitemap.xml", sitemapXml(pages.map((p) => p.path)));
   write("robots.txt", ROBOTS);
 

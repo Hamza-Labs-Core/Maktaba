@@ -315,8 +315,10 @@ func (t Target) EndBlockers(ctx context.Context, grace time.Duration) ([]pgbundl
 }
 
 // Identity names the data the database holds: its cluster, the database and its public
-// schema (their oids). Whatever puts a dump back makes another database, or another public
-// schema, so the same identity is the same database that a restore found there. A session a
+// schema (their oids), and after a # the table of its migrations (a restore inside public, which
+// the schema stays for, makes another). Whatever puts a dump back makes another database,
+// another public schema or another such table, so the same identity is the same database that a
+// restore found there. A session a
 // restore cut short left (its program killed: the server goes on with what it was sent, and
 // may still commit it) is ended first, and none is left when it answers. "" when
 // there is none (dropped). schema is the newest migration it records (0: none; -1: it cannot
@@ -342,9 +344,10 @@ func (t Target) Identity(ctx context.Context) (id string, schema int64, err erro
 	if err := endRestores(ctx, d); err != nil {
 		return "", 0, err
 	}
-	var db, ns string
-	if err := d.QueryRowContext(ctx, `SELECT d.oid::text, coalesce((SELECT n.oid::text FROM pg_namespace n WHERE n.nspname = 'public'), '')
-		FROM pg_database d WHERE d.datname = current_database()`).Scan(&db, &ns); err != nil {
+	var db, ns, table string
+	if err := d.QueryRowContext(ctx, `SELECT d.oid::text, coalesce((SELECT n.oid::text FROM pg_namespace n WHERE n.nspname = 'public'), ''),
+		coalesce((SELECT c.oid::text FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public' AND c.relname = 'goose_db_version'), '')
+		FROM pg_database d WHERE d.datname = current_database()`).Scan(&db, &ns, &table); err != nil {
 		return "", 0, err
 	}
 	if ns == "" {
@@ -357,7 +360,7 @@ func (t Target) Identity(ctx context.Context) (id string, schema int64, err erro
 	if schema, err = appliedVersion(cctx, d); err != nil {
 		schema = -1
 	}
-	return sys + "/" + db + "/" + ns, schema, ctx.Err()
+	return sys + "/" + db + "/" + ns + "#" + table, schema, ctx.Err()
 }
 
 // reopen lets sessions into the database again.
@@ -432,6 +435,46 @@ func (t Target) GrantWorkersConnect(ctx context.Context) error {
 	return err
 }
 
+// VerifyAside checks that path is a non-empty, readable PostgreSQL dump whose archive
+// payload streams cleanly end-to-end (opening and decompressing every table-data member
+// without executing SQL), whose tables match the live database (VerifyDump), and whose
+// counts and chunks are whole (CheckCounts, CheckChunks). Empty files, empty directories,
+// and missing/truncated/corrupt archive members are rejected so they are never reused as
+// protection before overwriting live data.
+func (t Target) VerifyAside(ctx context.Context, path string) error {
+	if !pgbundle.HasDumpHeader(path) {
+		return fmt.Errorf("dump_unreadable: %s is empty or not a PostgreSQL dump", path)
+	}
+	if err := pgbundle.CheckCounts(path); err != nil {
+		return err
+	}
+	list, err := t.list(ctx, path)
+	if err != nil {
+		return err
+	}
+	if err := pgbundle.CheckAsideChunks(path, list); err != nil {
+		return err
+	}
+	// Stream the full archive through pg_restore to /dev/null (io.Discard) without touching
+	// any database so every table-data member (.dat / .dat.gz / .dat.zst / custom data block)
+	// is actually opened, decompressed, and verified end-to-end.
+	cmd := exec.CommandContext(ctx, t.bin("pg_restore"), "--file=-", path)
+	cmd.Stdout = io.Discard
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	if err := cmd.Run(); err != nil {
+		return fmt.Errorf("dump_corrupt: pg_restore %s: %w: %s", path, err, tail(stderr.Bytes()))
+	}
+	n, err := t.VerifyDump(ctx, path)
+	if err != nil {
+		return err
+	}
+	if n == 0 && len(pgbundle.ParseTOC(list)) == 0 {
+		return fmt.Errorf("dump_incomplete: %s holds no objects", path)
+	}
+	return nil
+}
+
 // VerifyDump checks a dump reads back: pg_restore --list parses it and names every
 // table the database has now in public (a dump of an empty database lists none). It
 // returns how many tables the dump holds.
@@ -504,7 +547,8 @@ type Result struct {
 // Rehearse dumps the database, restores the dump into a scratch database, runs api's
 // migrations (dir) on it and drops it: a migration that fails on the real data fails
 // here, before anything is installed. Skipped (Result.Skipped) above maxGB, or when the
-// role cannot create databases.
+// role cannot create databases, or the database's extensions in another (a restore inside
+// public keeps those that are there: a scratch database has none).
 func (t Target) Rehearse(ctx context.Context, api, dir string, maxGB int, log io.Writer) (Result, error) {
 	return t.rehearse(ctx, api, dir, int64(maxGB)<<30, log)
 }
@@ -542,6 +586,21 @@ func (t Target) rehearse(ctx context.Context, api, dir string, maxBytes int64, l
 		r.Skipped = "the release adds no migrations"
 		return r, nil
 	}
+	scratch := RehearsePrefix + randHex(4)
+	if _, err := d.ExecContext(ctx, `CREATE DATABASE `+scratch+` TEMPLATE template0 ENCODING 'UTF8'`); err != nil {
+		return r, fmt.Errorf("rehearsal_scratch: %w", err)
+	}
+	defer func() {
+		dctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+		defer cancel()
+		_, _ = d.ExecContext(dctx, `DROP DATABASE IF EXISTS `+scratch+` WITH (FORCE)`)
+	}()
+	if ext, err := t.mayNotMakeIn(ctx, d, scratch); err != nil {
+		return r, fmt.Errorf("rehearsal_scratch: %w", err)
+	} else if ext != "" {
+		r.Skipped = "the database role may not make the extension " + ext + " in a scratch database (it needs a superuser)"
+		return r, nil
+	}
 	tmp, err := os.MkdirTemp(t.Backups, ".rehearse-")
 	if err != nil {
 		if err := os.MkdirAll(t.Backups, 0o700); err != nil {
@@ -556,15 +615,6 @@ func (t Target) rehearse(ctx context.Context, api, dir string, maxBytes int64, l
 	if err := t.Dump(ctx, dump); err != nil {
 		return r, fmt.Errorf("rehearsal_dump: %w", err)
 	}
-	scratch := RehearsePrefix + randHex(4)
-	if _, err := d.ExecContext(ctx, `CREATE DATABASE `+scratch+` TEMPLATE template0 ENCODING 'UTF8'`); err != nil {
-		return r, fmt.Errorf("rehearsal_scratch: %w", err)
-	}
-	defer func() {
-		dctx, cancel := context.WithTimeout(context.Background(), time.Minute)
-		defer cancel()
-		_, _ = d.ExecContext(dctx, `DROP DATABASE IF EXISTS `+scratch+` WITH (FORCE)`)
-	}()
 	if err := t.restoreInto(ctx, scratch, dump); err != nil {
 		return r, fmt.Errorf("rehearsal_restore: %w", err)
 	}
@@ -584,6 +634,8 @@ func (t Target) rehearse(ctx context.Context, api, dir string, maxBytes int64, l
 	if err != nil {
 		return r, err
 	}
+	// the passfile is the scratch database's own (its name is random): it goes with it
+	defer removeScratchPassFile(env, scratch)
 	cmd.Env = env
 	var out bytes.Buffer
 	cmd.Stdout = io.MultiWriter(&out, orDiscard(log))
@@ -671,6 +723,50 @@ func (t Target) DropScratch(ctx context.Context) error {
 	return nil
 }
 
+// removeScratchPassFile removes the passfile dsn.ProcessEnv wrote for a rehearsal's
+// migrate (PGPASSFILE in env), once it has run: only one named by the scratch database,
+// never one other connections share.
+func removeScratchPassFile(env []string, scratch string) {
+	for _, e := range env {
+		if p, ok := strings.CutPrefix(e, "PGPASSFILE="); ok && scratch != "" &&
+			strings.HasPrefix(filepath.Base(p), "pgpass-") && strings.Contains(filepath.Base(p), scratch) {
+			_ = os.Remove(p)
+		}
+	}
+}
+
+// rehearsePassRe names a rehearsal's passfile: one of its connections (joined by "+") is
+// a scratch database (dsn.ProcessEnv's "pgpass-user@host-port-db").
+var rehearsePassRe = regexp.MustCompile(`^pgpass-.*-` + RehearsePrefix + `[0-9a-f]{8}(\+.*)?$`)
+
+// SweepRehearsePassFiles removes the passfiles rehearsals left in dir (the keys dir)
+// before their removal was made: regular files only, last written before now-olderThan
+// (a rehearsal running now keeps its own).
+func SweepRehearsePassFiles(dir string, olderThan time.Duration, now time.Time) (removed int, err error) {
+	ents, err := os.ReadDir(dir)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return 0, nil
+		}
+		return 0, err
+	}
+	for _, e := range ents {
+		if !e.Type().IsRegular() || !rehearsePassRe.MatchString(e.Name()) {
+			continue
+		}
+		info, ierr := e.Info()
+		if ierr != nil || now.Sub(info.ModTime()) < olderThan {
+			continue
+		}
+		if rerr := os.Remove(filepath.Join(dir, e.Name())); rerr == nil {
+			removed++
+		} else if !errors.Is(rerr, os.ErrNotExist) && err == nil {
+			err = rerr
+		}
+	}
+	return removed, err
+}
+
 var identRe = regexp.MustCompile(`^[a-z_][a-z0-9_]*$`)
 
 func validIdent(s string) bool { return identRe.MatchString(s) }
@@ -680,10 +776,10 @@ func validIdent(s string) bool { return identRe.MatchString(s) }
 // are ended, and the public schema made afresh with the dump restored in it, all in one
 // transaction (psql over pg_restore's script): a restore that fails leaves the database
 // as it was, never empty. Not its publications, which outlive the schema and are brought
-// up to date with the restored tables at a machine's next grant. Without psql, the schema
-// is made afresh and the dump restored in a transaction of its own (as before). For a
-// Postgres the home does not bundle (the bundled one is restored by
-// pgbundle.RestoreRunning).
+// up to date with the restored tables at a machine's next grant. Without psql beside
+// pg_restore nothing is done at all: such a restore cannot be made whole or nothing, so
+// it is refused (nothing changed). For a Postgres the home does not bundle (the bundled
+// one is restored by pgbundle.RestoreRunning).
 func (t Target) Restore(ctx context.Context, dump string, log io.Writer) error {
 	return t.RestoreWith(ctx, dump, nil, log)
 }
@@ -716,47 +812,54 @@ func (t Target) RestoreWith(ctx context.Context, dump string, before func(step s
 		return err
 	}
 	defer d.Close()
+	psql := havePSQL(t.bin("psql"))
+	how, err := t.howTo(ctx, d, dump, list, psql)
+	if err != nil {
+		return fmt.Errorf("restore %s (nothing changed): %w", dump, err)
+	}
+	if how.inside {
+		outer := tell
+		tell = func(step string) error {
+			if step == pgbundle.StepReplaced {
+				step = pgbundle.StepInside
+			}
+			return outer(step)
+		}
+	}
+	only, err := listFile(how.list, list)
+	if err != nil {
+		return fmt.Errorf("restore %s (nothing changed): %w", dump, err)
+	}
+	if only != "" {
+		defer func() { _ = os.Remove(only) }()
+	}
+	chunks, cleanup, err := prepareCopyChunks(ctx, dump, t.Backups)
+	if err != nil {
+		return fmt.Errorf("restore %s (nothing changed): %w", dump, err)
+	}
+	defer cleanup()
 	if _, err := d.ExecContext(ctx, pgbundle.DropSlotsSQL("")); err != nil {
 		// a database user without REPLICATION made no copies; one whose sessions it may
 		// not end keeps the copies streaming what is about to go
 		_, _ = fmt.Fprintf(orDiscard(log), "[database] the machines' copies keep their slots (%v): drop them "+
 			"(pg_drop_replication_slot) so each machine copies the restored database anew\n", err)
 	}
-	_, _ = d.ExecContext(ctx, `SELECT pg_terminate_backend(pid) FROM pg_stat_activity
-		WHERE datname = current_database() AND pid <> pg_backend_pid()`)
-	if havePSQL(t.bin("psql")) {
-		if err := t.restoreAtomic(ctx, dump, list, tell, log); err != nil {
-			return err
-		}
-		_, _ = d.ExecContext(ctx, `ANALYZE`)
-		return t.verifyRestore(ctx, d, dump)
+	if _, err := d.ExecContext(ctx, `SELECT pg_terminate_backend(pid) FROM pg_stat_activity
+		WHERE datname = current_database() AND pid <> pg_backend_pid()`); err != nil {
+		// one it may not end (a superuser's) stops that at once: those it may, then
+		_, _ = d.ExecContext(ctx, pgbundle.EndSessionsSQL(""))
 	}
-	if len(pgbundle.Chunks(dump)) > 0 {
-		return fmt.Errorf("restore %s: its vectors are binary chunks that psql loads, and there is no psql beside "+
-			"pg_restore (install the PostgreSQL client programs, or set MAKTABA_PG_BIN): nothing was changed", dump)
-	}
-	if err := tell(pgbundle.StepGone); err != nil {
-		return fmt.Errorf("restore %s (nothing changed): %w", dump, err)
-	}
-	if _, err := d.ExecContext(ctx, `DROP SCHEMA public CASCADE; CREATE SCHEMA public`); err != nil {
-		return fmt.Errorf("make the public schema afresh: %w", err)
-	}
-	cmd, err := t.command(ctx, "pg_restore", "", "--no-owner", "--no-publications", "--exit-on-error", "--single-transaction", dump)
-	if err != nil {
+	if err := t.restoreAtomic(ctx, dump, list, how.empty, how.after, only, chunks, tell, log); err != nil {
 		return err
 	}
-	if err := tell(pgbundle.StepReplaced); err != nil {
-		return fmt.Errorf("restore %s: %w", dump, err)
-	}
-	var out bytes.Buffer
-	cmd.Stdout = io.MultiWriter(&out, orDiscard(log))
-	cmd.Stderr = cmd.Stdout
-	if err := cmd.Run(); err != nil {
-		return fmt.Errorf("pg_restore %s: %v: %s", dump, err, tail(out.Bytes()))
-	}
 	_, _ = d.ExecContext(ctx, `ANALYZE`)
-	return t.verifyRestore(ctx, d, dump)
+	return t.verifyRestore(ctx, d, dump, how.list)
 }
+
+// childWaitDelay is how long a child's pipes may stay open after the child itself ended
+// (exec.Cmd's WaitDelay): psql's own, and pg_restore's, whose stdout a grandchild may hold
+// (tests shorten it).
+var childWaitDelay = 10 * time.Second
 
 // psqlLookEvery is how often a restore looks at its psql's session (tests look more often),
 // and psqlLooks how many looks in a row that say its transaction is over end it.
@@ -877,14 +980,10 @@ func (s *signal) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-// verifyRestore checks the database put back against the dump (pgbundle.VerifyRestore:
-// every object, grant and default privilege, every table's rows): a restore is recorded
-// done only when it is whole, and one that is not says what it lacks.
-func (t Target) verifyRestore(ctx context.Context, d *sql.DB, dump string) error {
-	toc, err := t.list(ctx, dump)
-	if err != nil {
-		return err
-	}
+// verifyRestore checks the database put back against the dump, by the list it was restored by
+// (pgbundle.VerifyRestore: every object, grant and default privilege, every table's rows): a
+// restore is recorded done only when it is whole, and one that is not says what it lacks.
+func (t Target) verifyRestore(ctx context.Context, d *sql.DB, dump, toc string) error {
 	query := func(ctx context.Context, q string) ([]string, error) {
 		rows, err := d.QueryContext(ctx, q)
 		if err != nil {
@@ -924,9 +1023,9 @@ var havePSQL = func(psql string) bool {
 	return exec.Command(psql, "--version").Run() == nil
 }
 
-// restoreAtomic makes the public schema afresh and restores the dump in it in one
+// restoreAtomic empties the public schema (empty: howTo's) and restores the dump in it in one
 // transaction: pg_restore's script (no publications, no owners) streams into psql, which
-// runs it after BEGIN and the schema's drop and creation, stopping at the first error (the
+// runs it after BEGIN and that, stopping at the first error (the
 // transaction rolls back: the database stays as it was). Nothing is written to disk (a plain
 // script is several times the dump's size, which the space check does not count). COMMIT is
 // the script's own last line, written once psql ran all of it (tell first): an end of
@@ -940,7 +1039,13 @@ var havePSQL = func(psql string) bool {
 // short goes no further), a \copy of each chunk of its chunked tables (pgbundle.Chunked;
 // CheckChunks refused a damaged one before), with every table's rows counted, and its indexes
 // and constraints.
-func (t Target) restoreAtomic(ctx context.Context, dump, list string, tell func(step string) error, log io.Writer) error {
+// pipeSetReadDeadline sets a read deadline on an os.Pipe reader (tests replace it to
+// exercise the Windows / non-pollable pipe fallback deterministically on Unix).
+var pipeSetReadDeadline = func(f *os.File, t time.Time) error {
+	return f.SetReadDeadline(t)
+}
+
+func (t Target) restoreAtomic(ctx context.Context, dump, list, empty, after, only string, chunks map[string][]string, tell func(step string) error, log io.Writer) error {
 	pctx, kill := context.WithCancel(ctx)
 	defer kill()
 	counts, err := pgbundle.CountsScript(dump, list)
@@ -966,7 +1071,7 @@ func (t Target) restoreAtomic(ctx context.Context, dump, list string, tell func(
 	var out bytes.Buffer // read once psql ended
 	word := "maktaba-restore-" + randHex(8)
 	ran, at := newSignal(word+"-ran"), &psqlSession{word: word + "-session"}
-	cmd.WaitDelay = 10 * time.Second // its output pipe, should a child outlive it
+	cmd.WaitDelay = childWaitDelay // its output pipe, should a child outlive it
 	cmd.Stdout = io.MultiWriter(&out, orDiscard(log), ran, at)
 	cmd.Stderr = cmd.Stdout
 	if err := cmd.Start(); err != nil {
@@ -1007,45 +1112,162 @@ func (t Target) restoreAtomic(ctx context.Context, dump, list string, tell func(
 	// URL or a pooler, is another)
 	if err := write("BEGIN;\nSET LOCAL application_name = '" + pgbundle.RestoreApp + "';\n" +
 		"SELECT pg_catalog.pg_backend_pid() AS mk_pid, extract(epoch FROM pg_catalog.pg_postmaster_start_time()) AS mk_server \\gset\n" +
-		"\\warn " + at.word + " :mk_pid :mk_server\nDROP SCHEMA public CASCADE;\nCREATE SCHEMA public;\n"); err != nil {
+		"\\warn " + at.word + " :mk_pid :mk_server\n" + empty); err != nil {
 		return stopped(err)
 	}
 	for part := dataPart; part <= postPart; part++ {
-		args := []string{"--no-owner", "--no-publications", "--section=post-data", "--file=-", dump}
+		args := []string{"--no-owner", "--no-publications", "--section=post-data", "--file=-"}
 		switch part {
 		case chunkPart:
 			// the chunks, then every table's rows counted, before the indexes are built
-			if err := write(pgbundle.CopyScript(pgbundle.Chunks(dump)) + counts); err != nil {
+			if err := write(pgbundle.CopyScript(chunks) + counts); err != nil {
 				return stopped(err)
 			}
 			continue
 		case dataPart:
-			args = []string{"--no-owner", "--no-publications", "--section=pre-data", "--section=data", "--file=-", dump}
+			args = []string{"--no-owner", "--no-publications", "--section=pre-data", "--section=data", "--file=-"}
 		}
-		gen := exec.CommandContext(pctx, t.bin("pg_restore"), args...)
-		script, err := gen.StdoutPipe()
+		gen := exec.CommandContext(pctx, t.bin("pg_restore"), append(append(args, useList(only)...), dump)...)
+		// Own the stdout pipe ourselves instead of gen.StdoutPipe(): calling gen.Wait()
+		// concurrently with reading StdoutPipe() violates os/exec's contract and closes the
+		// pipe before unread output drains when psql backpressures. With an owned os.Pipe,
+		// gen.Wait() never touches pr; once pg_restore exits, post-exit reads from pr are
+		// bounded by childWaitDelay so a grandchild inheriting stdout cannot hang forever,
+		// while slow psql writes still drain every buffered byte without truncation.
+		pr, pw, err := os.Pipe()
 		if err != nil {
 			return stopped(err)
 		}
 		var genErr bytes.Buffer
+		gen.Stdout = pw
 		gen.Stderr = &genErr
-		gen.WaitDelay = 10 * time.Second // as psql's
+		gen.WaitDelay = childWaitDelay // bounds stderr if a grandchild holds it
 		if err := gen.Start(); err != nil {
+			_ = pr.Close()
+			_ = pw.Close()
 			return stopped(fmt.Errorf("pg_restore: %w", err))
 		}
+		_ = pw.Close() // only pg_restore (and any inheriting child) holds the write end now
 		var scan copyScan
-		if _, copyErr := io.Copy(io.MultiWriter(in, &scan), script); copyErr != nil {
-			// pg_restore would wait on the pipe for ever: stopped with psql
-			err := stopped(copyErr)
-			_ = script.Close() // what is left of it is written nowhere
-			_ = gen.Wait()
+		copyDone := make(chan error, 1)
+		dst := io.MultiWriter(in, &scan)
+		// Post-exit read watchdog: charges only idle time spent blocked in pr.Read AFTER
+		// pg_restore exits (doneAt), never pre-exit read time and never time spent writing
+		// to a backpressured psql. When SetReadDeadline is unsupported (Windows), the timer
+		// is armed ONLY while blocked in pr.Read after doneAt and stopped before dst.Write.
+		var (
+			wdMu      sync.Mutex
+			inRead    bool
+			readGen   uint64
+			doneAt    time.Time
+			readBegan time.Time
+			waitLeft  = childWaitDelay
+			wdTimer   *time.Timer
+			timedOut  bool
+		)
+		armWatchdogLocked := func(now time.Time, gen uint64) {
+			if waitLeft <= 0 {
+				timedOut = true
+				_ = pr.Close()
+				return
+			}
+			if derr := pipeSetReadDeadline(pr, now.Add(waitLeft)); derr != nil {
+				wdTimer = time.AfterFunc(waitLeft, func() {
+					wdMu.Lock()
+					shouldClose := inRead && readGen == gen
+					if shouldClose {
+						timedOut = true
+					}
+					wdMu.Unlock()
+					if shouldClose {
+						_ = pr.Close()
+					}
+				})
+			}
+		}
+		go func() {
+			buf := make([]byte, 32<<10)
+			for {
+				wdMu.Lock()
+				now := time.Now()
+				readGen++
+				myGen := readGen
+				inRead = true
+				readBegan = now
+				if !doneAt.IsZero() {
+					if waitLeft <= 0 {
+						inRead = false
+						wdMu.Unlock()
+						copyDone <- fmt.Errorf("pg_restore stdout stayed open after it exited: %w", os.ErrDeadlineExceeded)
+						return
+					}
+					armWatchdogLocked(now, myGen)
+				}
+				wdMu.Unlock()
+
+				n, rerr := pr.Read(buf)
+
+				wdMu.Lock()
+				inRead = false
+				if wdTimer != nil {
+					wdTimer.Stop()
+					wdTimer = nil
+				}
+				if !doneAt.IsZero() {
+					since := readBegan
+					if doneAt.After(since) {
+						since = doneAt
+					}
+					if elapsed := time.Since(since); elapsed > 0 {
+						waitLeft -= elapsed
+					}
+				}
+				wasTimedOut := timedOut
+				wdMu.Unlock()
+
+				if n > 0 {
+					if _, werr := dst.Write(buf[:n]); werr != nil {
+						copyDone <- werr
+						return
+					}
+				}
+				if errors.Is(rerr, io.EOF) {
+					copyDone <- nil
+					return
+				}
+				if rerr != nil {
+					if wasTimedOut {
+						copyDone <- fmt.Errorf("pg_restore stdout stayed open after it exited: %w", os.ErrDeadlineExceeded)
+						return
+					}
+					copyDone <- rerr
+					return
+				}
+			}
+		}()
+		waitDone := make(chan error, 1)
+		go func() {
+			werr := gen.Wait()
+			wdMu.Lock()
+			doneAt = time.Now()
+			if inRead {
+				armWatchdogLocked(doneAt, readGen)
+			}
+			wdMu.Unlock()
+			waitDone <- werr
+		}()
+		cerr := <-copyDone
+		_ = pr.Close()
+		if cerr != nil {
+			err := stopped(cerr)
+			<-waitDone // psql's end (killed by the same context) ends pg_restore too
 			return err
 		}
-		if err := gen.Wait(); err != nil {
+		if werr := <-waitDone; werr != nil {
 			// the script is not whole: psql ends before its input does, with no commit
 			kill()
 			<-ended
-			return fmt.Errorf("pg_restore %s (nothing changed: one transaction): %v: %s", dump, err, tail(genErr.Bytes()))
+			return fmt.Errorf("pg_restore %s (nothing changed: one transaction): %v: %s", dump, werr, tail(genErr.Bytes()))
 		}
 		if part == dataPart {
 			if err := scan.whole(tables); err != nil {
@@ -1054,6 +1276,13 @@ func (t Target) restoreAtomic(ctx context.Context, dump, list string, tell func(
 				<-ended
 				return fmt.Errorf("restore %s (nothing changed: one transaction): %w", dump, err)
 			}
+		}
+	}
+	// post-restore SQL (e.g. publicAfresh's GRANT USAGE ON SCHEMA public TO PUBLIC after any
+	// retained dump ACL) runs before \warn ran and COMMIT.
+	if after != "" {
+		if err := write(after); err != nil {
+			return stopped(err)
 		}
 	}
 	// the whole script: once psql ran all of it (it says so), the commit, its last line
@@ -1070,8 +1299,13 @@ func (t Target) restoreAtomic(ctx context.Context, dump, list string, tell func(
 		<-ended
 		return fmt.Errorf("restore %s (nothing changed: one transaction): %w", dump, err)
 	}
-	if err := write("COMMIT;\n"); err != nil {
-		return stopped(err)
+	if n, err := io.WriteString(in, "COMMIT;\n"); err != nil {
+		if n == 0 {
+			return stopped(err) // COMMIT was never written to psql: nothing committed
+		}
+		kill()
+		<-ended
+		return fmt.Errorf("restore %s (one transaction, not known to be committed): %v: %s", dump, err, tail(out.Bytes()))
 	}
 	_ = in.Close()
 	if <-ended; werr != nil {
@@ -1177,3 +1411,47 @@ func randHex(n int) string {
 
 // ErrNoDump: nothing to put back.
 var ErrNoDump = errors.New("no dump")
+
+func prepareCopyChunks(ctx context.Context, dump, backups string) (map[string][]string, func(), error) {
+	chunks := pgbundle.Chunks(dump)
+	var dir string
+	cleanup := func() {
+		if dir != "" {
+			_ = os.RemoveAll(dir)
+		}
+	}
+	for _, files := range chunks {
+		for i, path := range files {
+			if !strings.HasSuffix(path, ".zst") {
+				continue
+			}
+			if dir == "" {
+				var err error
+				if backups != "" {
+					dir, err = os.MkdirTemp(backups, pgbundle.RestoreChunksPrefix)
+				}
+				if dir == "" {
+					dir, err = os.MkdirTemp("", pgbundle.RestoreChunksPrefix)
+				}
+				if err != nil {
+					return nil, nil, err
+				}
+			}
+			plain := filepath.Join(dir, strings.TrimSuffix(filepath.Base(path), ".zst"))
+			if err := expandCopyChunk(ctx, path, plain); err != nil {
+				cleanup()
+				return nil, nil, err
+			}
+			files[i] = plain
+		}
+	}
+	return chunks, cleanup, nil
+}
+
+func expandCopyChunk(ctx context.Context, src, dst string) error {
+	f, err := os.OpenFile(dst, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600) //nolint:gosec // inside a private temporary directory
+	if err != nil {
+		return err
+	}
+	return errors.Join(pgbundle.ExpandChunk(ctx, f, src), f.Close())
+}

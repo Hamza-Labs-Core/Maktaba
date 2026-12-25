@@ -106,6 +106,8 @@ import Testing
         // a value with no words shows as the home sent it, in Arabic too
         #expect(UpdateWords.state("quantum_superposition", locale: ar) == "quantum superposition")
         #expect(UpdateWords.state("rolling_out", locale: Locale(identifier: "en")) == "updating the machines")
+        #expect(UpdateWords.checkFailed("feed_old", locale: Locale(identifier: "en")) == "Maktaba's release feed is older than a week and GitHub could not be reached")
+        #expect(UpdateWords.checkFailed("feed_old", locale: ar) == "موجز إصدارات مكتبة أقدم من أسبوع وتعذّر الوصول إلى GitHub")
     }
 
     /// Every word of the home's values has its Arabic in the catalog (the web's ar.json).
@@ -414,6 +416,14 @@ import Testing
         let ar = words(StatusWords.waiting, "updates.waiting.", "catalog_stale", Locale(identifier: "ar"))
         #expect(en.contains("could not be read for over 12 hours"), "\(en)")
         #expect(ar.contains("تعذّرت قراءة قائمة الإصدارات"), "\(ar)")
+    }
+
+    /// Research item 5: a run whose restart waits for a machine's copy says so in both languages.
+    @Test func aMachineCopyingHasWords() {
+        let en = words(StatusWords.waiting, "updates.waiting.", "machine_copying", Locale(identifier: "en"))
+        let ar = words(StatusWords.waiting, "updates.waiting.", "machine_copying", Locale(identifier: "ar"))
+        #expect(en.contains("ten minutes at most"), "\(en)")
+        #expect(ar.contains("عشر دقائق على الأكثر"), "\(ar)")
     }
 
     /// Research P10: an update that stopped waiting for a desktop app that never took it says

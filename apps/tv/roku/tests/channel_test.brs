@@ -69,10 +69,37 @@ sub t_Client()
     ck_Eq("503 on refresh: tokens kept", c.session.refresh, "R1")
 
     ' 426 on refresh: this app is below the home's floor
-    tr = ck_FakeTransport([{status: 401, body: ""}, {status: 426, body: "{}"}])
+    tr = ck_FakeTransport([{status: 401, body: ""}, {status: 426, body: "{""code"":""client_too_old""}"}])
     c = ApiClientNew(t_Session(), tr)
     c.Request("GET", "/api/home", invalid)
     ck_Eq("426 on refresh", c.tooOld, true)
+    ck_Eq("426 client_too_old is not https_required", c.httpsRequired, false)
+
+    ' 426 https_required (story 35.17 EC5): the home refuses plain HTTP, the app is not too old
+    refused = "{""status"":426,""code"":""https_required"",""title"":""Update this app""}"
+    tr = ck_FakeTransport([{status: 401, body: ""}, {status: 426, body: refused}])
+    c = ApiClientNew(t_Session(), tr)
+    c.Request("GET", "/api/home", invalid)
+    ck_Eq("https_required on refresh", c.httpsRequired, true)
+    ck_Eq("https_required on refresh is not too old", c.tooOld, false)
+    tr = ck_FakeTransport([{status: 426, body: refused}])
+    c = ApiClientNew(t_Session(), tr)
+    r = c.Request("GET", "/api/home", invalid)
+    ck_Eq("https_required on a call", c.httpsRequired, true)
+    ck_Eq("https_required on a call: no refresh", tr.sent.Count(), 1)
+    ck_Eq("https_required on a call: signed in", c.signedOut, false)
+    ck_Eq("NetHttpsRequired: another 426", NetHttpsRequired(426, {code: "client_too_old"}), false)
+    ck_Eq("NetHttpsRequired: no body", NetHttpsRequired(426, invalid), false)
+    ck_Eq("NetHttpsRequired: no code", NetHttpsRequired(426, {}), false)
+    ck_Eq("NetHttpsRequired: another status", NetHttpsRequired(400, {code: "https_required"}), false)
+
+    ' a home reached at a plain http address: turn on its secure name, or the router blocks the
+    ' one it named (story 35.17 EC5, story 50.37)
+    ck_Eq("plain http: secure_name", NetReachVerdict("ok", "http://10.0.0.2:8088"), "secure_name")
+    ck_Eq("plain http, a name named: router_blocks", NetReachVerdict("ok", "http://10.0.0.2:8088", true), "router_blocks")
+    ck_Eq("https name: ok", NetReachVerdict("ok", "https://10-0-0-2.h1.direct.example"), "ok")
+    ck_Eq("plain http, home too old: update_home first", NetReachVerdict("update_home", "http://10.0.0.2:8088"), "update_home")
+    ck_Eq("plain http, app too old: update_app first", NetReachVerdict("update_app", "http://10.0.0.2:8088"), "update_app")
 
     ' no refresh token: a 401 signs out at once
     s = t_Session()
@@ -138,6 +165,11 @@ sub t_Net()
     ck_Eq("another home", NetDirectNameOf("https://192-168-1-20.h2.direct.example", "http://192.168.1.20:8088", "h1"), false)
     ck_Eq("plain http name", NetDirectNameOf("http://192-168-1-20.h1.direct.example", "http://192.168.1.20:8088", "h1"), false)
     ck_Eq("found by name", NetDirectNameOf("https://192-168-1-20.h1.direct.example", "http://home.local:8088", "h1"), false)
+    ' story 50.37: the secure name's label is the home's name id
+    ck_True("secure name", NetDirectNameOf("https://192-168-1-20.k9.direct.example:8088", "http://192.168.1.20:8088", "h1", "K9"))
+    ck_Eq("another name id", NetDirectNameOf("https://192-168-1-20.k8.direct.example", "http://192.168.1.20:8088", "h1", "k9"), false)
+    named = {id: "h1", name_id: "k9", urls: ["https://192-168-1-20.k9.d.example:8088", "https://192-168-1-20.k8.d.example"]}
+    ck_Eq("secure names", NetDirectNames(named, "http://192.168.1.20:8088"), ["https://192-168-1-20.k9.d.example:8088"])
     ans = {id: "h1", urls: ["https://evil.example", "https://192-168-1-20.h1.d.example:8443/", "https://relay.example/h1"]}
     ck_Eq("direct names", NetDirectNames(ans, "http://192.168.1.20:8088"), ["https://192-168-1-20.h1.d.example:8443"])
 

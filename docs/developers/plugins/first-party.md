@@ -113,6 +113,276 @@ version    = 1
 entry      = "maktaba_fp_classify.stages.promo_links:IMPL"
 ```
 
+### Screens, actions and data
+
+A built-in plugin can also bring pages to the web app, the actions those pages call, and the
+rows it keeps that Settings can count and delete (Epic 62). Only the trusted mode reads these
+keys. A third party's manifest that has them is refused with one `plugin_trusted_field` per
+key, for example `trusted.screen`.
+
+```toml
+[trusted]
+owns     = ["word_flags"]                       # the tables its data categories cover
+host_ops = []                                   # host operations its actions may call
+catchup  = { review_fix = "review.fix_catchup_libraries" }  # a read per stage it catches up
+
+[[trusted.screen]]
+id   = "queue"
+path = "/review"                  # under the plugin's prefixes (shared/plugins/screen-routes.json)
+file = "ui/screens/queue.json"    # a screen@1 document (shared/plugins/screen.schema.json)
+role = "reviewer"                 # reviewer or admin
+apps = ["web"]
+nav  = { section = "manage", label = "screen.queue.nav", icon = "check", order = 10 }
+db   = "any"                      # or postgres
+
+[[trusted.action]]
+name      = "flags.resolve"
+kind      = "statement"           # a statement it names, or kind = "host" with op = "..."
+statement = "review.flags_resolve"
+role      = "reviewer"
+input     = "actions/args.json"   # the JSON Schema its arguments must meet
+undo      = "flags.reopen"
+confirm   = "confirm.resolve"     # an i18n key
+
+[[trusted.data]]
+id        = "word_flags"
+label     = "data.word_flags.title"
+what      = "data.word_flags.what"
+on_delete = "data.word_flags.on_delete"
+tables    = ["word_flags"]
+estimate  = ["word_flags"]
+count     = "review.data_word_flags_count"
+delete    = ["review.data_word_flags_delete"]
+batch     = 5000                  # 100 to 20000 rows a pass
+```
+
+The rules each validator applies (Go, Rust, Python and the TypeScript SDK agree on the shared
+corpus in `shared/plugins/testdata/manifests`):
+
+- **A screen's path** is under one of the plugin's prefixes. A path a core page already takes
+  is refused unless the plugin's entry in `screen-routes.json` lists it under `replaces_core`.
+  Its `:params` are the only `$param.<name>` its screen may read. Refused:
+  `manifest_bad_screen`.
+- **An action** names a statement its package has, or a host operation the host knows. Its
+  `input` file is a JSON object of at most 16 KiB. Its `undo` is another of its actions. A
+  reviewer's read must be scoped to the libraries the reviewer may see (`-- scope: libraries
+  $n`). Refused: `manifest_bad_action`.
+- **A data category** counts with a read, and deletes with writes scoped to the inventory, one
+  table each, in pages of `batch` rows. A category with `groups` has a `_group` twin of each
+  delete. Its categories together cover every table in `owns`. Refused: `manifest_bad_data`.
+- **Every i18n key** a screen, action or category names is in both `i18n/en.json` and
+  `i18n/ar.json` (`manifest_missing_string`).
+
+A screen@1 file is at most 64 KiB of JSON: a `title`, a `layout` (`workbench`, `list`, `form`
+or `dashboard`), named `sources` (each an action and its arguments), and 1 to 20 `blocks` of
+fixed types (`header`, `filters`, `queue`, `table`, `lines`, `clip_player`, `transcript_line`,
+`word_picker`, `actions`, `form`, `progress`, `kv`, `badges`, `text`, `notice`). Each string is
+at most 200 characters, with no HTML and no script. A value that starts with `$` is a binding:
+`$param.<name>`, `$filter.<key>`, `$sel.<block>.<field>`, `$checked.<block>`, `$value.<block>`,
+`$row.<field>` or `$result.<field>`. A button's `key` may not clash with a key its blocks
+reserve, such as `J` and `K` in a queue. `tools/plugins/bundle.py` checks each built-in
+manifest this way with its package's files, and carries those files in the bundle.
+
+### The screens and actions API
+
+The API serves these screens and runs their actions itself (`api/internal/plugins/actions`).
+None of these routes is open to a restricted account, a cast session or a Maktaba Cloud
+sign-in, and `GET /api/capabilities` answers `plugin_screens: "on"` on a server that has them.
+
+| Route | What it does |
+|---|---|
+| `GET /api/plugin-screens` | The screens the person may open, each with its menu entry in their language. An admin sees every screen, with `state` `on` or `off`. |
+| `GET /api/plugins/{id}/screens/{screen}` | One screen's document, with the plugin's strings it uses in the person's language. |
+| `POST /api/plugins/{id}/actions/{name}` | Runs one action. The body is the action's input. |
+| `POST /api/plugins/{id}/uploads` | Keeps one CSV file (`text/csv`, at most 8 MiB) for 10 minutes. An action reads it once by its `upload_id`, for the same person and plugin only. |
+| `GET /api/plugins/{id}/downloads/{token}` | Serves a file an action made, once, to the person it was made for, within 5 minutes. |
+
+An action's checks run in this order, and the first that fails answers:
+
+1. signed in (`401`);
+2. the plugin on (`409 plugin_off`, with `reason` `component_off:<component>`);
+3. the action's role (`403 plugin_action_forbidden`): `admin`, or `reviewer` for a person who
+   holds the review right;
+4. the body against the action's `input` schema (`422 plugin_action_invalid`);
+5. every library the action touches is one the person may change, `write` or `admin` in
+   `library_acl` (`403 plugin_action_library`).
+
+**The review right.** A person who is not an admin passes a `reviewer` check only while they
+hold the `review` right (`user_rights`), on a sign-in of their own: a sign-in through Maktaba
+Cloud, a restricted TV and a cast session hold no right. An admin holds every right. One rule,
+`authz.CanReview(ctx, source, principal, library)` in `api/internal/auth/authz/review.go`,
+decides it: an admin, or the right and a `write` or `admin` role on that library.
+`authz.ReviewLibraries` is the set a session scope binds. An admin grants the right in
+Settings → Users, or through the API:
+
+| Route | What it does |
+|---|---|
+| `GET /api/users/{id}/rights` | `{"rights": ["review"]}`: the rights the user holds (every right for an admin). Admins only. |
+| `PUT /api/users/{id}/rights/review` | Grants it. A change writes one `audit_log` row (category `admin`, action `user.right.grant`). Admins only. |
+| `DELETE /api/users/{id}/rights/review` | Revokes it (`user.right.revoke`); the person's next action answers `403`. Admins only. |
+
+`GET /api/auth/me` answers the session's `rights`, and a change sends `user.rights` (no
+payload) on `/ws/home`, so an app reads its session again and shows or hides its review
+entry. A deleted user's rights go with them; their edits keep their user id.
+
+The `input` schema is a strict part of JSON Schema: `type`, `properties`, `required`,
+`additionalProperties`, `enum`, `const`, `pattern`, `minLength`, `maxLength`, `minimum`,
+`maximum`, `items`, `minItems`, `maxItems`, `uniqueItems` and `format: uuid`. Annotations
+(`title`, `description`, `default`, `$schema`) and `x-` keys are ignored. Any other keyword
+makes the action fail, so a schema can never let through a value it was meant to refuse. A
+statement action lists its positional arguments in `x-args`, in order: each is a property of
+the input, and `libraries` is the slot the host fills.
+
+A statement action runs as `session:<user>`. Its header says `-- scope: libraries $n`, and the
+host writes the person's libraries into `$n`, whatever the screen sent: every library for an
+admin, otherwise those the person may change. A row the statement names by id must be in one
+of them. A session may not call a statement scoped to a job (`subject`, `library` and the
+rest), and a job may not call a `libraries` statement. A statement scoped `inventory` (the
+deletes of a data category) is never served through the plugin API at all: only Settings
+runs it. A read answers `{rows, more}`, at most 200 rows. A write answers `{count}`.
+
+A host action calls an operation of the host's closed list
+(`api/internal/plugins/hostops`, exported to `shared/plugins/hostops.json` by
+`go run ./cmd/hostops-export`, which `-check` keeps current). An operation decodes its own
+input, names the libraries it touches, and runs a write in one transaction with its audit
+row.
+
+Every action that writes adds an `audit_log` row: category `data`, action `plugin.action`,
+target the plugin, `actor_source` `screen`. Its payload holds the action's name, the ids
+it touched and its counts, never a text the person typed. The body is at most 64 KiB, an
+answer at most 1 MiB, and a person may run 20 actions a second (40 at once), then `429`.
+
+### How the web app draws a screen
+
+The web app draws a screen itself, from its document, in `web/src/components/PluginScreen`.
+A plugin ships no code to the browser. The screen's answer also carries `name` (the plugin's
+name in the person's language) and `actions`: for each action the screen calls that has an
+`undo` or a `confirm`, those two names. When the screen has a Fix everywhere button, `actions`
+also lists `fix.preview` and `fix.start`.
+
+- **Where it opens.** A screen at a path a core page uses (`replaces_core` in
+  `shared/plugins/screen-routes.json`) takes that page's place while the plugin is on. When
+  the plugin is off, the core page shows. A screen at a new path opens there. When its plugin
+  is off, an admin sees "{name} is off." with a link to Settings → Components, and anyone
+  else sees the app's 404. A screen with a `nav` entry joins the Manage menu, in place of the
+  core entry with the same path. A reviewer who is not an admin sees the Manage menu with
+  only these entries.
+- **Values are text.** A value from a source or an answer is shown as plain text, never as
+  HTML. A link opens only on this home. A clip is played only from a path on this home. A
+  download is followed only from the plugin's own download route. A lint rule keeps
+  `dangerouslySetInnerHTML` and `innerHTML` out of the renderer.
+- **Bindings.** An argument is `$param.x`, `$filter.x`, `$sel.<block>.<field>`,
+  `$sel.<line>.changed`, `$checked.<block>`, `$value.<block>`, `$row.<field>` or
+  `$result.<field>`, with at most three names after the root. Any other string is a literal,
+  and the app never evaluates it. An argument whose value is absent is left out of the call.
+- **Paging.** A source with `page: "cursor"` is asked for its next page with a `cursor`
+  argument. The app takes the cursor from the answer's `next` or `cursor`, else from the last
+  row's `cursor` or `id`.
+- **After an action.** `then: "next"` takes the item off the queue and moves to the next one.
+  `refresh` reads the sources again; it is the default. `stay` changes nothing, `download`
+  follows the file, and `navigate:<screen>` opens another screen. An action with an `undo`
+  that answers `undo_args` goes on the plugin's undo stack, and U, Ctrl+Z or the toast's
+  Undo button runs the undo action. An action with a `confirm` asks first.
+- **A correction.** A `transcript_line` shows what the person changed in the line, word by
+  word, as "before → after" spans in code points. The Fix everywhere button opens a dialog
+  that previews the matches per library with `fix.preview` ("at least" while the count is
+  incomplete), with three example lines and their clips. The dialog offers the matching
+  mode, `exact` or `folded`, and the switch "Also fix future transcripts". A future fix from
+  an exact run is applied automatically. A future fix from a folded run is only suggested in
+  review. For an admin, the dialog also offers the libraries (this one, all, or some) and the
+  scope of the future rule. It starts the run with `fix.start`
+  `{before, after, match_mode, libraries, future: {on, scope}}`.
+- **Keys.** Shortcuts use the physical key (`KeyboardEvent.code`), so they work the same on
+  an Arabic layout. J and K (or ↓ and ↑) move, Space plays, Shift+Space plays slowly, R
+  replays, L loops, [ and ] nudge, E edits the line, 1 to 5 pick a candidate, X checks and P
+  plays a row, / searches, U undoes and ? lists the keys. A button's `key` runs it. In the
+  line, Enter runs the Enter button, Esc leaves the line and Alt+Space replays. A focused
+  button keeps Enter and Space.
+- **A refusal.** Each problem the actions API answers has its own words in English and
+  Arabic (`plugins.error.*`). `plugin_off` turns the open screen into its off state.
+
+### A plugin's data: the inventory and its deletes
+
+Settings shows each plugin's declared data at `/settings/plugins/{id}/data`, from
+`GET /api/plugins/{id}/data` (admins only, story 62.05). The page works with the plugin on, off
+or removed: the categories come from the manifest built into the release, and no plugin code
+runs. Each category shows its tables with their rows and size **about**: the planner's
+estimates (`pg_class.reltuples` and `pg_total_relation_size`; on SQLite a count under 100,000
+rows, else `sqlite_stat1`), never a count on demand. Its examples and groups are its own reads,
+run as the plugin's role for at most 5 seconds. Every plugin also has its **action records**,
+the `plugin.action` rows of `audit_log` that name it.
+
+Deleting is always a separate choice, in three steps:
+
+1. **Count exactly.** `POST /api/plugins/{id}/data/deletions` with `{"items": [{"category",
+   "group"}]}` records the deletion as `counting` and queues the core stage
+   `plugin_data_delete`, which runs each category's `count` read (its `_group` twin, with `$1`
+   the group, for one group) and moves the deletion to `previewed`.
+2. **Confirm.** The admin who asked reads the confirm token once from
+   `GET …/deletions/{did}`. `POST …/deletions/{did}/confirm` with it, within 10 minutes of the
+   count, queues the deletion; later it answers `409 plugin_delete_token` and the deletion is
+   `expired`.
+3. **Run.** The same stage runs the category's deletes in order, leaf tables first, `batch`
+   rows a transaction. After each batch it stores the running totals and the keyset cursor in
+   the deletion's row, in that transaction, so a restart resumes there; `POST …/cancel` stops
+   it after the batch it is in. On Postgres each transaction is `SET LOCAL ROLE
+   maktaba_fp_<plugin>`; where this machine cannot take that role the deletion fails with
+   `plugin_role_unusable` and deletes nothing with the worker's rights. When it ends, one
+   `plugin.data_delete.finished` row in `audit_log` says what was deleted, by whom and when.
+
+The stage keeps one job: deletions run one at a time, oldest first, and a later one shows as
+**Waiting**. Action records are deleted by the core, `(occurred_at, id)` a page over the
+`audit_log_target` index: `audit_log` stays append-only, except that a grant in
+`audit_log_delete_grants` bound to `txid_current()` lets the transaction that wrote it delete
+that plugin's `plugin.action` rows (slot 0246).
+
+A delete statement is one table's keyset page, and only this form is accepted (the validators
+and `tools/plugins/statements_build.py check`); the `_group` twin adds `group_col = $3 AND`
+in both places:
+
+```sql
+DELETE FROM eval_items WHERE id > $2 AND id <= (
+  SELECT id FROM (SELECT id FROM eval_items WHERE id > $2 ORDER BY id LIMIT $1) page
+  ORDER BY id DESC LIMIT 1)
+RETURNING id
+```
+
+The form `id IN (SELECT … LIMIT $1)` is refused: Postgres plans it as a scan of the whole table
+when the page is large. `statements_build.py check --db sqlite --db postgres` also checks each
+category against a migrated database: a key that cascades or sets null into a category's table
+must come from a table in the category, a grouped delete needs an index on (group column,
+primary key), and the deletes go leaf tables first.
+
+### The categories every plugin has
+
+The same page and the same count, confirm and run steps serve every plugin, a third-party one
+included (story 62.06). Beside a Maktaba plugin's declared categories, `builtin` in
+`GET /api/plugins/{id}/data` lists, in order:
+
+| `id` | What it holds | Its groups |
+|---|---|---|
+| `stored_data` | `plugin_data` by subject kind and key, with examples and bytes | `kind:<kind>`, `key:<kind>:<key>` |
+| `files` | the files under `<data>/plugins/artifacts/<id>/`; `used_files` are those a live row uses (a video's poster, a subtitle not deleted), each with the write that made it | `unused` |
+| `suggestions` | `plugin_suggestions` by status | `open`, `decided` |
+| `writes` | `plugin_writes` as `revertible`, `changed` (since) and `undone`, by the shared test `shared/plugins/write_revertible.sql` | `undone`, `changed` |
+| `health` | `plugin_invocations`, `plugin_compute_usage`, `plugin_write_lineage`, `plugin_health` | none |
+| `action_records` | the `plugin.action` rows of `audit_log` | none |
+| `settings` | each setting of the plugin's declared sections, with its value: `rules.<section>` for a Maktaba plugin's `[trusted] settings`, `plugins.<id>` for any other | none |
+| `grants` | `plugin_grants`, deletable only once the plugin is removed | none |
+
+The core stage deletes these as the worker, never as the plugin's role, a page of row addresses
+at a time (`ctid` on Postgres, `rowid` on SQLite), so a restart resumes where it stopped. A
+revertible write is never deleted: **Undo its changes** (`POST /api/plugins/{id}/writes/revert`
+with `{"all": true}`) reverts it first. A file a live row uses stays; the settings reset takes
+the same lock and writes the same `settings.reset` audit row as the Components page's reset.
+`GET /api/plugins/data-kept` lists the removed plugins that left any of this.
+
+Removing a plugin deletes none of it, and runs no migration: `DELETE /api/plugins/{id}?purge=true`
+and `DELETE /api/components/{id}?purge=true` (for a component a plugin implements) answer
+`409 plugin_delete_itemised` with `data_page`, and `maktaba-server plugins remove --purge` does the
+same. A rollback to a version that cannot read the data (`plugin_data_newer`) clears only
+`plugin_data`, with the token of a confirmed count of that category: `{"deletion_id", "token"}`.
+
 ## Named statements
 
 A first-party plugin never runs SQL text. Its code keeps the pipeline's database interface
@@ -218,6 +488,19 @@ compares a `$N` to:
 A header with fewer checks than its comparisons need is stale, and `check` fails it until
 `sync` rewrites it. A read the parse tree cannot type gets its checks by hand in
 `statements.toml`, with its `reason`, as a write does.
+
+### The API's connections for statements
+
+The plugin API runs every plugin's statements on a pool of its own, apart from the API's
+(`api/internal/plugins/statements/pool.go`), so plugins can never take the connections logins and
+pages need. It holds at most 12 connections at once (kept between calls, running a statement or
+holding a transaction). One plugin holds at most two thirds of them (8): the rest are there for the
+other plugins, whose next call starts at once however long one plugin's statements run. A call
+of a plugin that holds its whole share waits up to 2 minutes for one of its own connections: the
+job slows down instead of failing. A call that finds all 12 busy waits up to 10 s, then fails
+as retryable (`503 plugin_database`, `DatabaseUnavailable` in the SDK), and the job is tried
+again. A freed connection goes to the waiting plugin that holds the fewest. The admin's health
+shows what each plugin holds (`plugin_relay.held_by_plugin`).
 
 ## Where a stage runs: the switch
 
@@ -411,6 +694,7 @@ against the job before it writes it with its own database connection:
 | `service_request` (a Plex call on a joined machine) | the service is one the stage's plugin lists; the worker forwards it through its channel to the home's service door |
 | `advance` (a video's state, from `advance_after_stage`) | only `probe`, `thumbnail` and `extract` may ask, each by its own trigger, and only for the job's own video; the state machine checks the outcome |
 | `requeue_failed` (a video's failed stages queued again) | `access_check` for the job's own video, `scan` for a video of the job's library |
+| `cancel_backfill` (a library's waiting word-review backfill jobs cancelled) | only `word_check` may ask, for the job's own library, from that library's plan |
 | `storage_canonicalize` (the home's path conversion) | only that stage's job may ask; the worker runs the conversion with its own mounts, and the plugin sends nothing else |
 
 The same code runs in-process, where these calls write directly. Writes go only to the
@@ -548,6 +832,210 @@ settings    = ["queue_health"]
   fingerprint, style sample and access check; the video's state is written by the engine on
   both sides. Rows, the queue and the job log are compared, then N16.
 
+## Word review: `tv.maktaba.review`
+
+Story 62.07 moves `word_check`, the stage of the `review.words` component, into
+`tv.maktaba.review`. The stage keeps its name, so its queued jobs carry over when the
+release's graph sync switches it to the plugin.
+
+```toml
+[trusted]
+runner     = "light"
+component  = "review.words"
+settings   = ["word_review"]
+files.read = ["models"]         # the language packs (lang.*) are in this area
+owns       = ["correction_rules", "eval_items", "eval_runs", "eval_sets",
+              "vocab_pairs", "vocabulary", "word_flags"]
+```
+
+- **Its data stays where it is.** The plugin owns the review tables, but none moves or is
+  rewritten: word flags, rules, vocabulary and evaluation sets keep their rows. Settings lists
+  them as four categories (suspect words, correction rules, vocabulary, evaluation sets) and
+  the action records.
+- **The backfill plan.** A library job of `word_check` queues the library's unchecked
+  transcripts, or, with the backfill off, cancels the backfill jobs still waiting. In a runner
+  the cancel is the worker's (`cancel_backfill` above).
+- **Tables granted ahead.** `statements.toml` may list under `[ahead]` a table the manifest
+  grants before any statement uses it, each with its reason (the next story's statements).
+  `statements_build.py check` refuses an entry with no reason, one the manifest does not grant,
+  and one a statement now uses.
+- **The language packs.** In a plugin database `language_packs.registry.load` reads the packs
+  but does not write their report to `language_packs`: that stays the worker's.
+- **Parity** checks two libraries' transcripts: new flags, a resolved flag kept, a gone flag
+  deleted, a flag the vocabulary now knows accepted, the backfill planned and run, and a
+  library with its backfill off cancelling its waiting job.
+
+### Its screens and host operations (story 62.08)
+
+The review pages are the plugin's screens now, at the same URLs and with the same keys:
+`queue` (`/review`), `studio` and `studio_video` (`/review/studio`, `/review/studio/:videoId`),
+`eval` (`/review/eval/:setId`), `similar` (`/review/similar`), `rules`, `history`,
+`vocabulary` and `settings` (`/review/settings`, admins only). Their words are in the plugin's
+`i18n/`, in English and Arabic.
+
+- **Host operations.** The review handlers moved to `api/internal/plugins/hostops/review/` as
+  32 host operations (`review.flags`, `review.similar_apply`, `review.rule_create` and the
+  rest), listed in the manifest's `host_ops` and in `shared/plugins/hostops.json`. Each one
+  that writes does it, and its audit row, in one transaction. `review.vocabulary_import`
+  reads an upload (up to 8 MiB) and `review.corrections_export` and
+  `review.vocabulary_export` answer a one-use download.
+- **Who may do what.** A reviewer works in the libraries they may write to. A reviewer's
+  rules are `library` rules of those libraries; `global`, `channel` and `speaker` rules are
+  for admins (a reviewer's list leaves them out, and a write answers
+  `403 plugin_action_library`). Creating an evaluation set and a library's word review
+  settings are for admins.
+- **Fix checked.** The `similar` screen applies a correction to the matches you checked (at
+  most 500) in one transaction, as one batch that U undoes. Saving it as a rule is in the same
+  transaction: if the rule fails, nothing is applied.
+- **Postgres only.** Find Similar searches with Postgres' trigram index, so `similar.search`
+  and `similar.apply` declare `db = "postgres"`. On a SQLite home the `similar` screen is not
+  listed, and the screen and its actions answer `409 plugin_action_needs_postgres`. A screen's
+  Fix everywhere button shows only once the home can run `fix.start`.
+- **The old routes are aliases.** `/api/review/*`, `/api/vocabulary` and
+  `/api/libraries/{id}/word-review` stay for the apps, each one the plugin's action
+  (`Door.Alias` in `api/internal/plugins/actions/alias.go`): the same checks, audit and
+  answer, and `409 plugin_off` while the plugin is off.
+- **What stays in the core.** The video page's word fix (`POST
+  /api/videos/{id}/transcript/words`), its undo (`POST /api/review/edits/{id}/undo`,
+  `POST /api/review/batches/{id}/undo`), a video's edit history, the segment clip and
+  `GET /api/language-packs` work with the plugin off. The screens reach them through thin
+  host operations (`transcript.undo`, `transcript.undo_batch`, `transcript.history`,
+  `transcript.fix_word`, `clip.segment`), so a fix made from a screen is audited too.
+
+### Fix everywhere and fix runs (story 62.09)
+
+Fix everywhere applies one correction to every matching line of a library, or, for an admin,
+of several. Each library gets a run: a `review_fix_runs` row (slot 0248) with its words, its
+matching (`exact` or `folded`), its state and its counts. The videos it visits are listed in
+`review_fix_run_videos`.
+
+- **The actions.** `fix.preview` counts the matches per library among the 2,000 best-scoring
+  videos of the keyword index, for at most 3 seconds. When there may be more, the dialog says
+  "at least". `fix.start` writes one run per library under one `group_id` and enqueues the
+  stage `review_fix` for each library, in the same transaction. Its undo is `fix.undo_run`,
+  which takes a `run_id` or a `group_id`. `fix.cancel` cancels a waiting or running run.
+  `runs.list` and `runs.get` read the runs. Fuzzy matching is not offered: a fuzzy match needs
+  a person to look at it, on the similar screen.
+- **Who may do what.** A reviewer fixes the one library of the line, and only a library they
+  may write to. An admin may name several, or none for every library. A reviewer sees and
+  undoes only the runs of their libraries.
+- **The stage.** `review_fix` is a library stage placed on the home. Its job carries no run:
+  it drains the library's waiting runs one at a time, oldest first. There is one live job per
+  library, so the runs never race. A run started while the job runs sets `rerun_requested`,
+  and the engine runs one more job when this one ends. The stage's Python only loops. Each
+  page is a host operation that the runner calls through `trusted/hostop`:
+  - `review.fix_page` first lists the run's videos, 5,000 a call. The listing keeps the
+    videos whose search document matches (the same BM25 score as Find Similar's, as a
+    filter, by video id from a cursor), and the videos with no document yet. Both passes
+    read the same range of ids in one statement, so a document rewritten meanwhile never
+    hides a video. Without the keyword index, every video with an active transcript is
+    listed. Then each call fixes the next 50 videos: every match in their active
+    transcripts, with `ApplyEdit` under the run's `batch_id`. A line that changed meanwhile
+    is skipped and counted. There is no cap on the number of matches.
+  - `review.undo_page` undoes 200 of the run's edits a call, newest first. An edit that a
+    person changed since is kept and counted.
+  - `review.fix_fail` marks a run the stage gave up on.
+
+  Each page is one transaction that moves the run's cursor. A killed job resumes where it
+  stopped, and no match is edited twice.
+- **`trusted/hostop`.** A first-party runner may call a host operation only when its
+  manifest lists it in `host_ops` and the registry marks it `Runner`. Otherwise the call
+  answers `403 plugin_capability`. The operation gets the job from the token and checks that
+  the run is of the job's library. A joined machine refuses the route.
+- **Undo.** Undo run undoes the run's edits as one batch and disables the rule the run made.
+  A person's later edit on a fixed line stays. A waiting run is cancelled. A running run is
+  undone after its current page.
+- **Future transcripts.** With "also fix future transcripts", the start also saves a
+  correction rule. An exact run's rule applies automatically. A folded run's rule only
+  suggests, because an automatic rule needs exact matching. The dialog says so.
+- **The runs screen.** `/review/runs` lists the runs, newest first, with their state, videos,
+  fixed and skipped lines, who started them and when. Each run has Show lines (Find Similar
+  on its new words), Undo run, Undo all its libraries and Cancel. The selected run's progress
+  bar follows its job and reads the run again every 5 seconds while it is active.
+- **Data.** Settings lists the runs as the category "Fix runs". Deleting it forgets the runs;
+  the lines they fixed stay fixed.
+- **Postgres only.** The listing filters by the keyword index, so every Fix everywhere action
+  and the runs screen declare `db = "postgres"`. On a SQLite home the screen is not listed,
+  the Fix everywhere button does not show, and the actions and `trusted/hostop` answer
+  `409 plugin_action_needs_postgres`. The SQLite migration has the two tables only.
+
+### Correction rules while review is off (story 62.10)
+
+The correction rules stay in the transcription plugin's commit, so a new transcript is saved
+already fixed, before its subtitles and index are built. They follow the review switch.
+
+- **The gate.** The worker reads the home's own state of `review.words` (`review_on`:
+  `_own` over the home's `components` row; no row, or `enabled` with no hold, is on) and
+  sends it in the job frame of `transcribe` and `second_listen`. It is the home's state, not
+  the machine's: a machine that cannot run `word_check` still applies the rules the home
+  wants. `carry_over_edits` always runs.
+- **Off.** The commit applies no rule and writes no flag. On Postgres it marks the new
+  transcript `metadata.rules_skipped = true` in the same savepoint. A SQLite home marks
+  nothing, because it has no fix runs to catch up with.
+- **The catch-up.** The runs screen lists, per library, the active transcripts marked
+  `rules_skipped` that an enabled automatic rule covers (`rules.catchup_offer`). **Apply rules
+  to transcripts made while Review & correct was off** (`rules.catchup`) starts one group of
+  fix runs: one per enabled `auto_apply` rule and library in the rule's scope. Each run carries
+  its rule (`rule_id`, `rule_scope`, `rule_scope_id`) and `only_rules_skipped`, and lists only
+  the marked transcripts in that scope: the library, or the speaker. When every run of the
+  group is done, the stage's next calls clear the marks of the transcripts the group listed.
+  A group with a cancelled or failed run keeps its marks, so the catch-up is offered again.
+  Undoing a catch-up run leaves its rule on: the run did not make it. `suggest` rules are not
+  caught up: they only propose flags, and `word_check` still checks those transcripts.
+- **Nothing to apply.** A mark that no enabled automatic rule covers would never go. When
+  `review.words` opens again (`component_catchup`) and before the offer is answered, those
+  marks are cleared: an `UPDATE` in batches of 5,000, each its own transaction, with no
+  cursor (a cleared row leaves the partial index of slot 0248). A rule covers a transcript as
+  the commit would have applied it: enabled, `auto_apply` with exact matching, in the
+  transcript's language, and global, of its library, or of one of its video's speakers. A
+  channel rule covers nothing, because the commit resolves no channel. Marks on transcripts
+  no longer active, or on deleted videos, are cleared the same way.
+- **Apply to existing transcripts.** The rules screen's button (`rules.apply_existing`) starts
+  a fix run from the rule's wrong and right text, its mode and its language, in its library.
+  A global rule starts one run per library, and a speaker rule one run over that speaker's
+  videos; both are an admin's. A channel rule answers `422`.
+- **Postgres only.** The three actions declare `db = "postgres"`, like the other fix-run
+  actions.
+
+### Off, removed and installed again (story 62.11)
+
+Turning Review & correct off (`POST /api/plugins/tv.maktaba.review/disable`) or removing it
+(`DELETE /api/plugins/tv.maktaba.review`, its component's want `absent`) hides it and parks
+its work. It never deletes a row or a file, and never runs a migration.
+
+- **Screens and actions.** `GET /api/plugin-screens` lists its screens to an admin with
+  `state: "off"` and to no one else, so the Manage entry goes. Its actions and the old
+  `/api/review/*`, `/api/vocabulary` and `/api/libraries/{id}/word-review` routes answer
+  `409 plugin_off` from the plugin's door. The router lists those routes as the plugin's
+  (`PluginRoutes` in `api/internal/router/components_routes.go`). The `component_off`
+  exemption covers only the core's routes: an edit's and a batch's undo, the video routes
+  and `GET /api/language-packs`. A new `/api/review/` route is in neither list until someone
+  puts it in one.
+- **Jobs.** `word_check` and `review_fix` jobs stay pending with
+  `component_off:review.words`, and a running one is paused with its checkpoint. Rules stop
+  applying in the transcript commit (story 62.10).
+- **What keeps working.** The video page's word fix, its undo and its history. The language
+  packs moved to Settings → Components (`/settings/components/languages`), and
+  `/review/languages` leads there. The removal's answer names the data page
+  (`/settings/plugins/tv.maktaba.review/data`), which lists every category and stays
+  reachable after the removal.
+- **Installed again.** `POST /api/plugins/tv.maktaba.review/install` with `{"enable": true}`
+  turns the component on. The components leader queues `component_catchup` whenever
+  `review.words` opens again, whatever opened it: its switch, a released hold, or
+  `runtime.lang` back on. `review_fix` has no graph edge, so an enqueue made while it was off
+  made no job (`skipped_component_off`). After its edge walk the catch-up runs the stage's
+  `catchup` statement, `review.fix_catchup_libraries`. It reads the statement from the
+  release's bundle and runs it as `maktaba_fp_review`, or as the worker when the machine may
+  not take that role, as an in-process stage does. It enqueues `review_fix` for each library
+  with a run `queued`, `running`, `undo_queued` or `undoing`. A library whose job survived
+  coalesces with it. The runs resume at their cursor.
+- **The old pages.** The hand-written review pages are gone. `/review`, `/review/studio`,
+  `/review/studio/:videoId`, `/review/eval/:setId`, `/review/similar`, `/review/rules`,
+  `/review/history` and `/review/vocabulary` stay core paths that open the plugin's screen.
+  With the plugin off, an admin is told it is off and given the data page, and anyone else
+  gets the 404. `screen-routes.json` keeps them in `replaces_core`, so old bookmarks keep
+  working. A library's page links to `/review/settings?library=<id>`.
+
 ## The repo layout
 
 ```
@@ -596,6 +1084,13 @@ refused with `plugin_trusted_unsigned`, and nothing of it runs.
 - The store countersigned it.
 - Its developer key is one the server binary pins (`shared/plugins/maktaba-keys.json`).
 - Its manifest, strings and statements are exactly the server's own, at the server's version.
+- Its code is exactly the plugin's code in the pipeline installed on the home, by the digests in
+  that installation's `RECORD`. A developer's checkout (an editable install) has no such list, so
+  it installs no Maktaba plugin from the store.
+
+The package's code is compared, not run: a home always runs the plugin's code from its own signed
+pipeline, whether the plugin came with the release or from the store. So both run the same.
+Installing one sets its component's `want`, as turning it on and off does.
 
 A Maktaba plugin's database statements change only with a server release, so a store package
 can never bring SQL the server did not ship.
@@ -604,4 +1099,20 @@ In the store, only Maktaba's publisher account, which a store admin sets, may su
 `tv.maktaba.*` id; the community prefixes `tv.maktaba.community.*` stay open to everyone. The
 store reads such a package's manifest in the trusted mode. A native package has no component to
 audit or run, so the store checks that it holds exactly its manifest, strings, statements and
-wheel, and a person reviews every version.
+wheel.
+
+Each release submits its packages to the store itself (`api/tools/fp-submit`, the
+`plugin-store` job of `release.yml`), each with its source archive and notes in English and
+Arabic. The requests are signed by the same developer key; no session or password is involved.
+A pre-release has no packages and submits none. The job fails when the store refuses a package
+or has not finished checking it; run again, it goes on where it was. A person reviews a plugin's first version,
+and any later one that:
+
+- adds a capability, a panel or a stage;
+- changes its `[trusted]` table;
+- draws a warning from a check;
+- comes while a malware or data-misuse report on the plugin is open.
+
+Any other version from a release is approved automatically once its checks pass. If you change a
+plugin's `[trusted]` table, expect its next version to wait for a reviewer: until then, homes on
+that release cannot install it from the store.

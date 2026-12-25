@@ -111,6 +111,12 @@ schema = "ui/settings.schema.json"
 | `settings.schema` | ملف في `ui/` (راجع [مراحل الطابور والواجهة البرمجية للإضافات](queue-and-api.ar.md#الإعدادات)) |
 | `panel[]` | المرحلة 3؛ يُقبل ويُتجاهَل حتى ذلك الحين |
 
+### وصف صفحة الإضافة
+
+يعرض المتجر وصفًا أطول تحت الملخص. لا يسمّيه البيان: فلا يقبل `strings` إلا `name` و`summary`. ضعه في ملفي
+`i18n` كليهما تحت المفتاح المجاور لمفتاح الملخص، مع `description` مكان `summary`. فمع
+`summary = "plugin.summary"` يكون المفتاح `plugin.description`. ومن دونه تكون الصفحة بلا وصف.
+
 ### المعرّفات المحجوزة
 
 هذه البادئات محجوزة ومرفوضة: `tv.maktaba.` (عدا `tv.maktaba.community.`)، و`dev.maktaba.`،

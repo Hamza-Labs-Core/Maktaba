@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -136,17 +137,18 @@ func TestBackupsCommandOffline(t *testing.T) {
 	cmd := newBackupsCmd()
 	var out bytes.Buffer
 	cmd.SetOut(&out)
-	cmd.SetArgs([]string{"set", "--nightly", "off", "--every-days", "7", "--hour", "0", "--pre-update", "off"})
+	cmd.SetArgs([]string{"set", "--nightly", "off", "--every-days", "7", "--hour", "0", "--pre-update", "off",
+		"--keep-monthly", "6", "--keep-yearly", "0", "--compress-after-days", "90"})
 	if err := cmd.ExecuteContext(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	cfg, _, _ := config.LoadFrom(cfgPath)
 	s := cfg.Backups.Settings()
-	if s.Nightly || s.EveryDays != 7 || s.Hour != 0 || s.PreUpdate {
+	if s.Nightly || s.EveryDays != 7 || s.Hour != 0 || s.PreUpdate || s.KeepMonthly != 6 || s.KeepYearly != 0 || s.CompressAfterDays != 90 {
 		t.Errorf("saved %+v", s)
 	}
 	for _, w := range []string{"Scheduled dump:      off, every week from 00:00", "Warning: with no dump before an update",
-		"2 dumps"} {
+		"6 months, 0 years", "after 90 days", "2 dumps"} {
 		if !strings.Contains(out.String(), w) {
 			t.Errorf("output lacks %q:\n%s", w, out.String())
 		}
@@ -224,5 +226,122 @@ func TestAHeldUpdatesBackupIsNotDeleted(t *testing.T) {
 	}
 	if err := deleteBackup(cfgPath, "pre-v1-to-v2.dump"); err != nil {
 		t.Fatalf("once the record moved on: %v", err)
+	}
+}
+
+// The backups moved while a restore waits: its record names them where they are, kept there as
+// they were when an older release is to put one back. Never while a try runs, and what did not
+// move is still found.
+func TestMovingTheBackupsMovesTheRestore(t *testing.T) {
+	const first, other = "pre-v1-to-v2.dump", "maktaba-20261025-030000.dump"
+	for name, kept := range map[string]bool{"an older release's": true, "this release's": false} {
+		t.Run(name, func(t *testing.T) {
+			cfgPath, data, backups := backupsEnv(t)
+			cfg, _, err := config.LoadFrom(cfgPath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			rec := apppayload.Database{Version: "v2", State: apppayload.DatabaseRestoring, From: "v1", By: "admin",
+				Dump: filepath.Join(backups, first), Aside: filepath.Join(backups, other), AsideBytes: 4}
+			if kept {
+				if err := pgbundle.KeepForRestore(backups, first, other); err != nil {
+					t.Fatal(err)
+				}
+				rec.Dump = pgbundle.KeptPath(backups, first)
+			}
+			if err := pgbundle.HoldBackups(backups); err != nil {
+				t.Fatal(err)
+			}
+			if err := apppayload.WriteDatabase(cfg.StateDir(), rec); err != nil {
+				t.Fatal(err)
+			}
+			dir, yes := filepath.Join(filepath.Dir(data), "B"), true
+			ch := backupsChange{MoveDumps: &yes}
+			ch.Dir = &dir
+			g := restoreGuardOf(cfg.StateDir())
+			_, end, _ := g.begin(context.Background())
+			if _, err := applyBackups(cfgPath, ch); restoreCode(err) != "restore_under_way" {
+				t.Fatalf("while a try runs: %v", err)
+			}
+			if c, _, _ := config.LoadFrom(cfgPath); c.Backups.Dir != "" {
+				t.Fatalf("saved %q", c.Backups.Dir)
+			}
+			end()
+			if _, err := applyBackups(cfgPath, ch); err != nil {
+				t.Fatal(err)
+			}
+			now, _, err := apppayload.ReadDatabase(cfg.StateDir())
+			if err != nil {
+				t.Fatal(err)
+			}
+			c, _, _ := config.LoadFrom(cfgPath)
+			dir = c.Backups.Dir
+			want := filepath.Join(dir, first)
+			if kept {
+				want = pgbundle.KeptPath(dir, first)
+			}
+			if now.Dump != want || now.Aside != filepath.Join(dir, other) || !pgbundle.BackupsHeld(dir) || pgbundle.BackupsHeld(backups) {
+				t.Fatalf("%+v", now)
+			}
+			if _, err := os.Stat(now.Dump); err != nil || !asideThere(now) {
+				t.Fatalf("%v, %v", err, asideThere(now))
+			}
+			if _, err := os.Stat(pgbundle.KeptPath(dir, other)); kept != (err == nil) {
+				t.Fatalf("the copy kept: %v", err)
+			}
+			if left, _ := filepath.Glob(filepath.Join(backups, "*")); len(left) != 0 {
+				t.Fatalf("left %v", left)
+			}
+		})
+	}
+}
+
+func TestBackupsFolderRejectsBundledClusters(t *testing.T) {
+	cfg := config.Defaults()
+	cfg.Server.DataDir = t.TempDir()
+	for _, cluster := range []string{"postgres", "postgres-18", "postgres-19", "postgres.pg16-20261126-120000", "postgres-18.pg18-20261126-120000"} {
+		for _, path := range []string{cluster, filepath.Join(cluster, "nested", "backups")} {
+			dir := filepath.Join(cfg.StateDir(), path)
+			if got := backupsFolderProblem(dir, cfg); got != "the backups cannot go inside the database's own folder" {
+				t.Errorf("%s: %q", path, got)
+			}
+			if _, err := os.Stat(dir); !os.IsNotExist(err) {
+				t.Errorf("%s should not be created: %v", path, err)
+			}
+		}
+	}
+}
+
+func TestBackupsFolderAllowsPostgresNamedSiblings(t *testing.T) {
+	prev := storageDiskOf
+	t.Cleanup(func() { storageDiskOf = prev })
+	storageDiskOf = func(string) (storage.Disk, error) { return storage.Disk{Suitable: true}, nil }
+	cfg := config.Defaults()
+	cfg.Server.DataDir = t.TempDir()
+	for _, name := range []string{"postgres-backups", "postgres-dumps"} {
+		if got := backupsFolderProblem(filepath.Join(cfg.StateDir(), name), cfg); got != "" {
+			t.Errorf("%s: %q", name, got)
+		}
+	}
+}
+
+func TestBackupsFolderRejectsAliasedUncreatedState(t *testing.T) {
+	parent := t.TempDir()
+	actual := filepath.Join(parent, "actual")
+	if err := os.Mkdir(actual, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	alias := filepath.Join(parent, "alias")
+	if err := os.Symlink(actual, alias); err != nil {
+		if runtime.GOOS == "windows" {
+			t.Skipf("creating symlinks requires privileges: %v", err)
+		}
+		t.Fatal(err)
+	}
+	cfg := config.Defaults()
+	cfg.Server.DataDir = filepath.Join(alias, "not-yet-created")
+	dir := filepath.Join(actual, "not-yet-created", "postgres-18", "backups")
+	if got := backupsFolderProblem(dir, cfg); got != "the backups cannot go inside the database's own folder" {
+		t.Fatalf("aliased database directory: %q", got)
 	}
 }

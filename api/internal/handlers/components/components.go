@@ -38,6 +38,8 @@ import (
 	svc "github.com/Hamza-Labs-Core/Maktaba/api/internal/components"
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/handlers/common"
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/httperror"
+	pl "github.com/Hamza-Labs-Core/Maktaba/api/internal/plugins"
+	"github.com/Hamza-Labs-Core/Maktaba/api/internal/plugins/inventory"
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/subscriptions"
 	"github.com/Hamza-Labs-Core/Maktaba/shared/components"
 	"github.com/Hamza-Labs-Core/Maktaba/shared/components/runner"
@@ -117,6 +119,11 @@ func (h *Handler) log() *slog.Logger {
 
 // fail writes err: a refusal as its problem, anything else as 503 (the database) or 500.
 func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
+	var p *pl.Problem
+	if errors.As(err, &p) && p != nil {
+		httperror.Write(w, r, pluginProblem(p))
+		return
+	}
 	if ref, ok := svc.AsRefusal(err); ok {
 		httperror.Write(w, r, refusalProblem(ref))
 		return
@@ -131,6 +138,35 @@ func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 		return
 	}
 	httperror.Write(w, r, httperror.Internal("components"))
+}
+
+// reservedProblemKeys are top-level RFC 9457 / envelope keys that a plugin
+// problem's extra params must never overwrite.
+var reservedProblemKeys = map[string]bool{
+	"type":      true,
+	"status":    true,
+	"title":     true,
+	"detail":    true,
+	"instance":  true,
+	"requestId": true,
+	"code":      true,
+}
+
+// pluginProblem renders a plugin lifecycle refusal (*plugins.Problem) with its
+// HTTP status, problem type, code, detail, and non-reserved params.
+func pluginProblem(p *pl.Problem) *httperror.Error {
+	status := p.Status
+	if status < 400 || status > 599 {
+		status = http.StatusInternalServerError
+	}
+	e := problem(status, p.Code, strings.ReplaceAll(p.Code, "_", " "), p.Detail)
+	for k, v := range p.Params {
+		if reservedProblemKeys[k] {
+			continue
+		}
+		e = e.With(k, v)
+	}
+	return e
 }
 
 // refusalProblem is a refusal as its problem+json, with its extras.
@@ -276,6 +312,13 @@ func (h *Handler) remove(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.URL.Query().Get("purge") == "true" {
+		// Epic 62 story 62.06 §4: removing a plugin never deletes its data. A plugin's
+		// component (plugin.<id>, or one a first-party plugin implements) refuses the purge
+		// before anything changes, naming the data page where each part is deleted alone.
+		if pid := h.Service.PluginOf(id); pid != "" {
+			httperror.Write(w, r, inventory.ItemisedRefusal(pid))
+			return
+		}
 		// story 51.13: the settings part of a purge. Removed first (a refusal leaves the
 		// settings as they are), then its settings reset; its data (caches, models) is
 		// story 51.16's.
@@ -284,12 +327,6 @@ func (h *Handler) remove(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if _, err := h.Service.ResetSettings(r.Context(), id, h.actor(r)); err != nil {
-			h.fail(w, r, err)
-			return
-		}
-		// Epic 54 (story 54.07 §7): a plugin's purge also deletes its data and artifacts
-		// and reverts its writes no one changed since
-		if _, err := h.Service.PurgePlugin(r.Context(), id, h.actor(r)); err != nil {
 			h.fail(w, r, err)
 			return
 		}

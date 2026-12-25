@@ -41,7 +41,7 @@ type Guard struct {
 	// bundle); PreviousRuntime the runtime directory that did (runtime copy).
 	PreviousPayload string `json:"previous_payload,omitempty"`
 	PreviousRuntime string `json:"previous_runtime,omitempty"`
-	// Record is the database's record (state/database.json) the fallback marks held
+	// Record is the database's record (state/database.json on 16 or state/database-pg18.json on 18) the fallback marks held
 	// (MarkRecordHeld; a home's, "" on a node).
 	Record string `json:"record,omitempty"`
 }
@@ -154,7 +154,7 @@ func trimSpace(b []byte) []byte {
 	return b
 }
 
-// MarkRecordRestoring marks the database's record (state/database.json, written by the
+// MarkRecordRestoring marks the database's record (state/database.json on 16 or state/database-pg18.json on 18, written by the
 // server's database step at its start) so that the next start puts back the dump taken
 // before failed's migrations: when the record says failed's migrations ran (or were
 // running) over a database it dumped first, its state becomes "restoring" with failed
@@ -444,7 +444,7 @@ func UnmarkRecordKept(path, failed string) (bool, error) {
 		return false, nil
 	}
 	// from starts on it as on its own: the release that ran last is from
-	for _, k := range []string{"kept_for", "kept_reason", "release", "dump_kept_for"} {
+	for _, k := range []string{"kept_for", "kept_reason", "release", "dump_kept_for", "dump_schema_release", "schema_release"} {
 		delete(rec, k)
 	}
 	rec["at"] = time.Now().UTC().Format(time.RFC3339Nano)
@@ -531,13 +531,18 @@ func MarkRecordDown(path, failed, from, reason string) (bool, error) {
 	}
 	rec["down_from"], rec["down_reason"] = str("version"), reason
 	rec["version"] = back
-	onKept := str("dump_kept_for") != ""
+	dumpKeptFor := str("dump_kept_for")
+	dumpSchemaRelease := str("dump_schema_release")
+	onKept := dumpKeptFor != ""
 	// from starts on it as on its own: the release that ran last is from
-	for _, k := range []string{"kept_for", "kept_reason", "release", "dump_kept_for", "schema_before"} {
+	for _, k := range []string{"kept_for", "kept_reason", "release", "dump_kept_for", "dump_schema_release", "schema_release", "schema_before"} {
 		delete(rec, k)
 	}
 	if onKept {
-		rec["kept_for"] = NormalizeVersion(from)
+		rec["kept_for"] = NormalizeVersion(dumpKeptFor)
+		if dumpSchemaRelease != "" {
+			rec["schema_release"] = dumpSchemaRelease
+		}
 		rec["kept_reason"] = "kept before the update to " + failed + ", which was undone"
 	}
 	rec["at"] = time.Now().UTC().Format(time.RFC3339Nano)

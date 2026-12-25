@@ -16,6 +16,8 @@
     <string name="search_empty_hint">ابحث عن عنوان، أو عن كلمات قيلت في فيديو.</string>
     <string name="search_no_results">لا شيء يطابق «%1$s».</string>
     <string name="search_degraded">مطابقات نصية فقط: لم يستجب البحث بالمعنى.</string>
+    <string name="search_also_searched">بحثنا أيضًا عن: %1$s</string>
+    <string name="search_also_searched_join">"، "</string>
     <string name="search_failed">تعذّر البحث</string>
     <string name="search_preview_hint">اختر نتيجة لتراها في هذه الصفحة.</string>
     <!-- Story 49.11، بكلمات الويب (web/src/i18n/ar.json، search.*). -->

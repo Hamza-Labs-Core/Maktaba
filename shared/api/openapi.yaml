@@ -266,6 +266,13 @@ paths:
                     age_ceiling:
                       type: integer
                       description: 'The age limit this sign-in''s device gave (-1 nothing, 0, 9, 13, 16, 18). Absent when the device gave none.'
+                    rights:
+                      type: array
+                      items:
+                        type: string
+                        enum:
+                        - review
+                      description: 'The rights this session may use beside `is_admin`: every right for an admin, the user''s own on a sign-in of their own, none through Maktaba Cloud. An app shows the review entry for `review`, and reads this again on the `user.rights` event of `/ws/home`.'
         '401':
           $ref: '#/components/responses/Unauthorized'
         default:
@@ -4514,6 +4521,11 @@ paths:
                 properties:
                   parental:
                     $ref: '#/components/schemas/ParentalCapabilities'
+                  plugin_screens:
+                    type: string
+                    enum:
+                    - 'on'
+                    description: '`on` when this server serves plugin screens (`GET /plugin-screens`); an app that finds it shows the screens'' menu entries.'
         default:
           $ref: '#/components/responses/InternalError'
         '429':
@@ -6804,6 +6816,341 @@ paths:
               schema:
                 $ref: '#/components/schemas/ProblemDetails'
       operationId: putHomeShares
+  /cluster/storage/mounts/{machine}:
+    put:
+      tags:
+      - System
+      summary: Say how a machine mounts a folder (admin)
+      description: 'Admin only. How a machine (`home` or a node''s id) mounts a folder its path map reads: an NFS export with its options, no credentials. It replaces the definition the machine''s storage check learnt from the live mount, and is what Remount uses.'
+      x-maktaba-role: admin
+      parameters:
+      - name: machine
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        description: The folder, the NFS server, its export path and the mount options (letters, digits and =,._- only).
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - local
+              - host
+              - export
+              properties:
+                local:
+                  type: string
+                host:
+                  type: string
+                export:
+                  type: string
+                options:
+                  type: string
+      responses:
+        '200':
+          description: 'The machine''s mount definitions as saved.'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  machine:
+                    type: string
+                  mounts:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        local:
+                          type: string
+                        protocol:
+                          type: string
+                        host:
+                          type: string
+                        export:
+                          type: string
+                        options:
+                          type: string
+                        origin:
+                          type: string
+        '400':
+          description: 'A definition that cannot be handed to mount: a host with other characters, an export or folder that is not an absolute path, options with spaces.'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '401':
+          description: Not signed in.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '403':
+          description: Admin only.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '404':
+          description: No such machine.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+      operationId: putStorageMount
+  /cluster/storage/remount:
+    post:
+      tags:
+      - System
+      summary: Remount a folder on a machine (admin)
+      description: 'Admin only. Asks the machine to mount the folder again with its stored definition, when its storage check finds its libraries unreadable (a dropped mount, an empty mount point). The machine''s worker takes the request within 30 seconds, never mounts over a folder that has files and never unmounts; System health shows the outcome. A machine that cannot mount as its user (Linux without root, Windows, SMB shares) says what to run instead.'
+      x-maktaba-role: admin
+      requestBody:
+        required: true
+        description: 'The machine (`home` or a node''s id) and the folder to remount.'
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - machine
+              - local
+              properties:
+                machine:
+                  type: string
+                local:
+                  type: string
+      responses:
+        '202':
+          description: The request, waiting for the machine.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  machine:
+                    type: string
+                  remount:
+                    type: object
+                    properties:
+                      id:
+                        type: string
+                      local:
+                        type: string
+                      state:
+                        type: string
+                        enum:
+                        - requested
+                        - running
+                        - done
+                        - failed
+                      requested_by:
+                        type: string
+                      requested_at:
+                        type: string
+                        format: date-time
+        '400':
+          description: The folder is not an absolute path.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '401':
+          description: Not signed in.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '403':
+          description: Admin only.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '404':
+          description: No such machine, or no mount is defined for that folder on it.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '409':
+          description: A remount of this machine is already waiting.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+      operationId: postStorageRemount
+  /cluster/storage/auto-remount:
+    put:
+      tags:
+      - System
+      summary: Turn the automatic reconnect on or off (admin)
+      description: 'Admin only. On by default: each machine mounts its dropped NFS shares again by itself, at its start and later with a growing wait (a minute, doubling up to half an hour), where it can mount as its own user. Off, only Remount does.'
+      x-maktaba-role: admin
+      requestBody:
+        required: true
+        description: Whether dropped shares are connected again by themselves.
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - 'on'
+              properties:
+                'on':
+                  type: boolean
+      responses:
+        '200':
+          description: The switch as saved.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  'on':
+                    type: boolean
+        '400':
+          description: The on field is missing.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '401':
+          description: Not signed in.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '403':
+          description: Admin only.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+      operationId: putStorageAutoRemount
+  /cluster/storage/network-folders:
+    post:
+      tags:
+      - System
+      summary: Add an NFS share as a folder of the home (admin)
+      description: Admin only. Keeps the NFS export (no credentials) and asks the home to mount it as a new folder, named after the export, under the one folder it mounts such shares in; the caller does not choose the place. An export the home already has is asked for again. Where the home cannot mount as its own user (Linux without root) `remount` is null and the folder picker shows the command to run.
+      x-maktaba-role: admin
+      requestBody:
+        required: true
+        description: The NFS server, its export path and, optionally, the mount options (letters, digits and =,._- only).
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - host
+              - export
+              properties:
+                host:
+                  type: string
+                export:
+                  type: string
+                options:
+                  type: string
+      responses:
+        '202':
+          description: The folder, and the request waiting for the home.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  machine:
+                    type: string
+                  local:
+                    type: string
+                  code:
+                    type: string
+                  remount:
+                    type:
+                    - object
+                    - 'null'
+                    properties:
+                      id:
+                        type: string
+                      local:
+                        type: string
+                      state:
+                        type: string
+                      requested_by:
+                        type: string
+                      requested_at:
+                        type: string
+                        format: date-time
+        '400':
+          description: The address, the export or the options cannot be used.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '401':
+          description: Not signed in.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '403':
+          description: Admin only.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '409':
+          description: Another share is being mounted (reason `pending`), or no network folder can be added here (reason `container`, `unsupported_platform`, or `not_ready` before the first storage check).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+      operationId: postNetworkFolder
+    delete:
+      tags:
+      - System
+      summary: Forget an added network folder (admin)
+      description: Admin only. The home no longer mounts the share by itself, and the folder leaves the folder picker. Nothing is unmounted and no file is touched.
+      x-maktaba-role: admin
+      parameters:
+      - name: local
+        in: query
+        required: true
+        description: The folder, as the home reaches it.
+        schema:
+          type: string
+      responses:
+        '204':
+          description: Forgotten.
+        '401':
+          description: Not signed in.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '403':
+          description: Admin only.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '404':
+          description: Not an added network folder.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '409':
+          description: A library is in this folder (reason `in_use`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+      operationId: deleteNetworkFolder
   /server/settings:
     get:
       tags:
@@ -7711,6 +8058,59 @@ paths:
         default:
           $ref: '#/components/responses/InternalError'
       operationId: putPluginIsolation
+  /plugins/data-kept:
+    get:
+      tags:
+      - Plugins
+      summary: List the removed plugins that left data
+      description: 'Admins only. The plugins that are removed and still have data: stored data, files, suggestions, writes, health, action records, settings or grants. Removing a plugin never deletes its data; each one''s data page (`/settings/plugins/{id}/data`) shows it and deletes it item by item.'
+      x-maktaba-role: admin
+      parameters:
+      - name: lang
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - en
+          - ar
+        description: The language of the plugins' names.
+      responses:
+        '200':
+          description: The removed plugins with data, by id.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - plugins
+                properties:
+                  plugins:
+                    type: array
+                    items:
+                      type: object
+                      required:
+                      - id
+                      - label
+                      properties:
+                        id:
+                          type: string
+                        label:
+                          type: string
+                          description: The plugin's name, or its id when its name is not known.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Only an admin can do this.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        default:
+          $ref: '#/components/responses/InternalError'
+      operationId: listPluginsDataKept
   /plugins/{id}/install:
     post:
       tags:
@@ -7775,6 +8175,976 @@ paths:
         default:
           $ref: '#/components/responses/InternalError'
       operationId: installPluginFromRelease
+  /plugin-screens:
+    get:
+      tags:
+      - Plugins
+      summary: List the plugin screens you can open
+      description: 'The screens Maktaba''s own plugins add to the apps, for the person signed in: an admin sees every screen with its plugin''s `state` (`on` or `off`); anyone else sees the screens of the plugins that are on and whose role they hold (`reviewer` or `admin`). A screen with a menu entry has `nav`, its label already in the person''s language in `text`. Not open to a restricted account, a cast session or a Maktaba Cloud sign-in.'
+      responses:
+        '200':
+          description: The screens.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                properties:
+                  screens:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: true
+                      properties:
+                        plugin:
+                          type: string
+                          description: 'The plugin''s id.'
+                        name:
+                          type: string
+                          description: 'The plugin''s name in the person''s language (its id when it has none).'
+                        id:
+                          type: string
+                          description: 'The screen''s id within the plugin.'
+                        path:
+                          type: string
+                          description: 'The app path it opens at, such as `/review`.'
+                        apps:
+                          type: array
+                          items:
+                            type: string
+                          description: 'The apps that show it (`web`).'
+                        role:
+                          type: string
+                          enum:
+                          - reviewer
+                          - admin
+                          description: Who may open it.
+                        db:
+                          type: string
+                          enum:
+                          - any
+                          - postgres
+                          description: '`postgres` when it works only on a home that runs PostgreSQL.'
+                        version:
+                          type: string
+                          description: 'The plugin''s version.'
+                        state:
+                          type: string
+                          enum:
+                          - 'on'
+                          - 'off'
+                          description: 'Whether the plugin is on. Only an admin is shown `off`.'
+                        nav:
+                          type: object
+                          additionalProperties: true
+                          description: 'Its menu entry: `section`, `label` (the string key), `text` (the label in the person''s language), `icon`, `order`.'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: A restricted account, a cast session or a Maktaba Cloud sign-in.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        default:
+          $ref: '#/components/responses/InternalError'
+      operationId: listPluginScreens
+  /plugins/{id}/screens/{screen}:
+    get:
+      tags:
+      - Plugins
+      summary: Get a plugin screen
+      description: 'One screen''s document, checked against the screen schema, with the plugin''s strings it uses in the person''s language (`lang`, `dir`), the confirm texts of the actions it calls among them. The app renders the document; it holds no code.'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+        description: 'The plugin''s id, such as `tv.maktaba.review`.'
+      - name: screen
+        in: path
+        required: true
+        schema:
+          type: string
+        description: 'The screen''s id, such as `queue`.'
+      responses:
+        '200':
+          description: The screen.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                properties:
+                  plugin:
+                    type: string
+                    description: 'The plugin''s id.'
+                  name:
+                    type: string
+                    description: 'The plugin''s name in the person''s language (its id when it has none).'
+                  id:
+                    type: string
+                    description: 'The screen''s id.'
+                  path:
+                    type: string
+                    description: The app path it opens at.
+                  role:
+                    type: string
+                    description: Who may open it.
+                  version:
+                    type: string
+                    description: 'The plugin''s version.'
+                  state:
+                    type: string
+                    enum:
+                    - 'on'
+                    - 'off'
+                    description: Whether the plugin is on.
+                  lang:
+                    type: string
+                    enum:
+                    - en
+                    - ar
+                    description: 'The language of `strings`.'
+                  dir:
+                    type: string
+                    enum:
+                    - ltr
+                    - rtl
+                    description: 'The text direction of `lang`.'
+                  document:
+                    type: object
+                    additionalProperties: true
+                    description: 'The screen document (`ui/screens/<id>.json` of the plugin).'
+                  strings:
+                    type: object
+                    additionalProperties:
+                      type: string
+                    description: 'The plugin''s strings the screen uses, by key.'
+                  actions:
+                    type: object
+                    additionalProperties:
+                      type: object
+                      additionalProperties: false
+                      properties:
+                        undo:
+                          type: string
+                        confirm:
+                          type: string
+                    description: 'What the app needs of the actions the screen calls (with `fix.preview` and `fix.start` when it has a Fix everywhere button), by name: `undo`, the action an answer''s `undo_args` go to, and `confirm`, the key of the question asked before it runs. An action with neither is left out.'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: '`plugin_action_forbidden`: your account does not hold the screen''s role.'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '404':
+          description: '`plugin_action_unknown`: no such plugin or screen.'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '409':
+          description: '`plugin_off`: the plugin is turned off (`reason` is `component_off:<component>`). An admin still gets a screen, with `state` `off`. `plugin_action_needs_postgres`: the screen needs a Postgres home and this one runs on SQLite.'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        default:
+          $ref: '#/components/responses/InternalError'
+      operationId: getPluginScreen
+  /plugins/{id}/actions/{name}:
+    post:
+      tags:
+      - Plugins
+      summary: Run a plugin action
+      description: 'Runs one action a plugin''s screen calls: a statement the plugin declares, run under the plugin''s own database role over the libraries you may change, or a host operation of Maktaba''s closed list. The checks, in order: signed in (401); the plugin on (409 `plugin_off`); the action''s role (403 `plugin_action_forbidden`); the body against the action''s input schema (422 `plugin_action_invalid`); every library the action touches is one you may change (403 `plugin_action_library`). Every action that writes adds an audit row (`plugin.action`) with ids and counts only, never text you typed. At most 20 actions a second for each person.'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+        description: 'The plugin''s id, such as `tv.maktaba.review`.'
+      - name: name
+        in: path
+        required: true
+        schema:
+          type: string
+        description: 'The action''s name, such as `flags.list`.'
+      requestBody:
+        required: true
+        description: 'The action''s input, as its input schema says. At most 64 KiB.'
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          description: What the action answered.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                properties:
+                  result:
+                    type: object
+                    additionalProperties: true
+                    description: 'A read statement''s `rows` (at most 200, with `more`), a write statement''s `count`, or a host operation''s answer.'
+                  undo_args:
+                    type: object
+                    additionalProperties: true
+                    description: 'The input of the action''s undo, when it has one.'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: '`plugin_action_forbidden` (the role) or `plugin_action_library` (a library you may not change).'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '404':
+          description: '`plugin_action_unknown`: no such plugin or action.'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '409':
+          description: '`plugin_off`: the plugin is turned off (`reason` is `component_off:<component>`). Nothing was written. `plugin_action_needs_postgres`: the action needs a Postgres home and this one runs on SQLite.'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '413':
+          description: 'The body is over 64 KiB, or the answer over 1 MiB (`answer_too_large`).'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '422':
+          description: '`plugin_action_invalid`: the body does not match the action''s input schema.'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        default:
+          $ref: '#/components/responses/InternalError'
+      operationId: runPluginAction
+  /plugins/{id}/uploads:
+    post:
+      tags:
+      - Plugins
+      summary: Send a file to a plugin action
+      description: 'Keeps one CSV file (`text/csv`, at most 8 MiB) for 10 minutes and answers its `upload_id`, which an action of the same plugin then reads once, for you only. You need the role of one of the plugin''s actions.'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+        description: 'The plugin''s id, such as `tv.maktaba.review`.'
+      requestBody:
+        required: true
+        description: 'A form with one file part named `file`.'
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required:
+              - file
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: The CSV file.
+      responses:
+        '200':
+          description: The file is kept.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                properties:
+                  upload_id:
+                    type: string
+                    description: The id an action reads the file by.
+                  expires_at:
+                    type: string
+                    format: date-time
+                    description: When the file is dropped if no action read it.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: '`plugin_action_forbidden`: you hold the role of none of the plugin''s actions.'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '404':
+          description: '`plugin_action_unknown`: no such plugin.'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '409':
+          description: '`plugin_off`: the plugin is turned off.'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '422':
+          description: '`plugin_upload_invalid`: not one CSV file of at most 8 MiB.'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+        default:
+          $ref: '#/components/responses/InternalError'
+      operationId: uploadPluginFile
+  /plugins/{id}/downloads/{token}:
+    get:
+      tags:
+      - Plugins
+      summary: Download a file a plugin action made
+      description: 'Serves a file an action of the plugin made for you, such as an export, as an attachment. The token comes in the action''s answer; it serves once, for you only, within 5 minutes, and answers 404 after that.'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+        description: 'The plugin''s id, such as `tv.maktaba.review`.'
+      - name: token
+        in: path
+        required: true
+        schema:
+          type: string
+        description: 'The download token from the action''s answer.'
+      responses:
+        '200':
+          description: The file.
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Restricted'
+        '404':
+          description: 'No such download: it expired, was used, or is another person''s.'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        default:
+          $ref: '#/components/responses/InternalError'
+      operationId: downloadPluginFile
+  /plugins/{id}/data:
+    get:
+      tags:
+      - Plugins
+      summary: Show a plugin's data
+      description: 'Admins only. What the plugin keeps, per category: its declared tables with their estimated rows and size (about, never counted on demand), up to 5 examples and its groups; and the categories every plugin has, a third-party plugin''s included: stored data by subject kind and key, its files and their bytes, its suggestions, its writes (still revertible, changed since, undone), its health and activity, its action records, its settings one by one with their values, and its grants. Works with the plugin on, off or removed.'
+      x-maktaba-role: admin
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+        description: The plugin's id, such as `tv.maktaba.review`.
+      - name: lang
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - en
+          - ar
+        description: The language of the words.
+      responses:
+        '200':
+          description: The plugin's data.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - plugin
+                - label
+                - state
+                - categories
+                - builtin
+                properties:
+                  plugin:
+                    type: string
+                  label:
+                    type: string
+                    description: The plugin's name.
+                  state:
+                    type: string
+                    enum:
+                    - enabled
+                    - 'off'
+                    - absent
+                    description: 'Whether the plugin is on, off or removed: the page works in all three.'
+                  categories:
+                    type: array
+                    description: The plugin's declared data, one entry per category.
+                    items:
+                      type: object
+                      properties:
+                        id:
+                          type: string
+                        label:
+                          type: string
+                        what:
+                          type: string
+                          description: What this data is, in one sentence.
+                        on_delete:
+                          type: string
+                          description: What deleting it changes.
+                        rows_about:
+                          type:
+                          - integer
+                          - 'null'
+                          description: An estimate (shown as about), never counted on demand; null when unknown.
+                        bytes_about:
+                          type:
+                          - integer
+                          - 'null'
+                          description: An estimate (shown as about), never counted on demand; null when unknown.
+                        tables:
+                          type: array
+                          items:
+                            type: object
+                            properties:
+                              table:
+                                type: string
+                              rows_about:
+                                type:
+                                - integer
+                                - 'null'
+                              bytes_about:
+                                type:
+                                - integer
+                                - 'null'
+                        examples:
+                          type: array
+                          items:
+                            type: object
+                            properties:
+                              title:
+                                type: string
+                              detail:
+                                type: string
+                              at:
+                                type:
+                                - string
+                                - 'null'
+                        examples_complete:
+                          type: boolean
+                          description: False when the examples could not all be read within 5 seconds.
+                        has_groups:
+                          type: boolean
+                        groups:
+                          type: array
+                          items:
+                            type: object
+                            properties:
+                              group:
+                                type: string
+                              label:
+                                type: string
+                        groups_complete:
+                          type: boolean
+                        batch:
+                          type: integer
+                          description: Rows deleted per transaction.
+                  builtin:
+                    type: array
+                    description: 'The categories every plugin has, in this order: `stored_data`, `files`, `suggestions`, `writes`, `health`, `action_records`, `settings`, `grants`. Each is counted (at most 100000 rows, `more` past that).'
+                    items:
+                      type: object
+                      required:
+                      - id
+                      - rows
+                      - parts
+                      - groups
+                      - examples
+                      - deletable
+                      properties:
+                        id:
+                          type: string
+                          enum:
+                          - stored_data
+                          - files
+                          - suggestions
+                          - writes
+                          - health
+                          - action_records
+                          - settings
+                          - grants
+                        rows:
+                          type: integer
+                        bytes:
+                          type: integer
+                          description: The bytes the stored data or the files take.
+                        more:
+                          type: boolean
+                          description: 'More rows than were counted: the deletion''s exact count says how many.'
+                        oldest:
+                          type:
+                          - string
+                          - 'null'
+                          format: date-time
+                        newest:
+                          type:
+                          - string
+                          - 'null'
+                          format: date-time
+                        parts:
+                          type: array
+                          description: 'The breakdown: stored data by subject kind, files by kind, suggestions by status, writes by target (each split by state), health by table, settings by section.'
+                          items:
+                            type: object
+                            properties:
+                              name:
+                                type: string
+                              rows:
+                                type: integer
+                              bytes:
+                                type: integer
+                              revertible:
+                                type: integer
+                              changed:
+                                type: integer
+                              undone:
+                                type: integer
+                        groups:
+                          type: array
+                          description: 'What a deletion may name on its own: `kind:<kind>` and `key:<kind>:<key>` (stored data), `unused` (files no row uses), `open` and `decided` (suggestions), `undone` and `changed` (writes).'
+                          items:
+                            type: object
+                            properties:
+                              group:
+                                type: string
+                              label:
+                                type: string
+                              rows:
+                                type: integer
+                              bytes:
+                                type: integer
+                        examples:
+                          type: array
+                          items:
+                            type: object
+                            properties:
+                              title:
+                                type: string
+                              detail:
+                                type: string
+                              at:
+                                type:
+                                - string
+                                - 'null'
+                        deletable:
+                          type: boolean
+                          description: Whether a deletion may name the whole category now.
+                        note:
+                          type: string
+                          enum:
+                          - installed
+                          - revertible_only
+                          - all_used
+                          description: 'Why the category cannot be deleted now: `installed` (the grants of a plugin still installed), `revertible_only` (only writes that can be undone, which Undo its changes handles), `all_used` (every file is one a live row uses).'
+                        writes:
+                          type: object
+                          description: 'The plugin''s writes by state: `revertible` (the value is still the plugin''s), `changed` (someone changed it since), `undone`.'
+                          properties:
+                            revertible:
+                              type: integer
+                            changed:
+                              type: integer
+                            undone:
+                              type: integer
+                        settings:
+                          type: array
+                          description: The plugin's settings one by one, with their current values. Resetting the category resets only the plugin's declared sections.
+                          items:
+                            type: object
+                            properties:
+                              section:
+                                type: string
+                              key:
+                                type: string
+                              name:
+                                type: string
+                              value: {}
+                        grants:
+                          type: object
+                          properties:
+                            capabilities:
+                              type: array
+                              items:
+                                type: string
+                            libraries:
+                              type: array
+                              items:
+                                type: string
+                            all_libraries:
+                              type: boolean
+                        used_files:
+                          type: array
+                          description: 'Files a live row uses (a poster, a subtitle not deleted), each with the write that made it: such a file goes only with undoing that write.'
+                          items:
+                            type: object
+                            properties:
+                              path:
+                                type: string
+                              kind:
+                                type: string
+                              bytes:
+                                type: integer
+                              write:
+                                type: integer
+                              target:
+                                type: string
+                              subject:
+                                type: string
+        '403':
+          description: Only an admin can do this.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '404':
+          description: '`plugin_action_unknown`: no such plugin or deletion.'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        default:
+          $ref: '#/components/responses/InternalError'
+      operationId: getPluginData
+  /plugins/{id}/data/deletions:
+    post:
+      tags:
+      - Plugins
+      summary: Count data before deleting it
+      description: 'Admins only. Starts a deletion as a preview: the queue counts each item exactly, per table (every table a cascade reaches included), and the deletion becomes `previewed`. Nothing is deleted until it is confirmed. Writes one audit row (`plugin.data_delete.requested`).'
+      x-maktaba-role: admin
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+        description: The plugin's id, such as `tv.maktaba.review`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - items
+              additionalProperties: false
+              properties:
+                items:
+                  type: array
+                  minItems: 1
+                  maxItems: 20
+                  items:
+                    type: object
+                    required:
+                    - category
+                    properties:
+                      category:
+                        type: string
+                      group:
+                        type:
+                        - string
+                        - 'null'
+                  description: The categories, or groups of a category, to count.
+      responses:
+        '202':
+          description: The count is queued.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - deletion_id
+                properties:
+                  deletion_id:
+                    type: string
+                    format: uuid
+        '403':
+          description: Only an admin can do this.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '404':
+          description: '`plugin_action_unknown`: no such plugin or deletion.'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '422':
+          description: '`plugin_action_invalid`: no items, an unknown category, a group the category does not have, or the grants of a plugin still installed.'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        default:
+          $ref: '#/components/responses/InternalError'
+      operationId: requestPluginDataDeletion
+    get:
+      tags:
+      - Plugins
+      summary: List a plugin's data deletions
+      description: Admins only. The plugin's deletions, newest first (50), with their progress.
+      x-maktaba-role: admin
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+        description: The plugin's id, such as `tv.maktaba.review`.
+      responses:
+        '200':
+          description: The deletions.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - deletions
+                properties:
+                  deletions:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/PluginDataDeletion'
+        '403':
+          description: Only an admin can do this.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '404':
+          description: '`plugin_action_unknown`: no such plugin or deletion.'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        default:
+          $ref: '#/components/responses/InternalError'
+      operationId: listPluginDataDeletions
+  /plugins/{id}/data/deletions/{did}:
+    get:
+      tags:
+      - Plugins
+      summary: Show a data deletion
+      description: Admins only. One deletion with its exact counts and progress. To the admin who asked for it, a previewed deletion answers its confirm token once; a preview older than 10 minutes becomes `expired`.
+      x-maktaba-role: admin
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+        description: The plugin's id, such as `tv.maktaba.review`.
+      - name: did
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: The deletion's id.
+      responses:
+        '200':
+          description: The deletion.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PluginDataDeletion'
+        '403':
+          description: Only an admin can do this.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '404':
+          description: '`plugin_action_unknown`: no such plugin or deletion.'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        default:
+          $ref: '#/components/responses/InternalError'
+      operationId: getPluginDataDeletion
+  /plugins/{id}/data/deletions/{did}/confirm:
+    post:
+      tags:
+      - Plugins
+      summary: Confirm a data deletion
+      description: 'Admins only. With the preview''s token, within 10 minutes of the count, queues the deletion: the queue deletes it in batches, leaf tables first, and writes one audit row when it ends (`plugin.data_delete.finished`), which cannot be deleted.'
+      x-maktaba-role: admin
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+        description: The plugin's id, such as `tv.maktaba.review`.
+      - name: did
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: The deletion's id.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - token
+              properties:
+                token:
+                  type: string
+      responses:
+        '200':
+          description: The deletion.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PluginDataDeletion'
+        '403':
+          description: Only an admin can do this.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '404':
+          description: '`plugin_action_unknown`: no such plugin or deletion.'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '409':
+          description: '`plugin_delete_token`: a wrong or used token, a count older than 10 minutes (the deletion becomes `expired`), or a deletion not waiting for its confirm.'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '422':
+          description: '`plugin_action_invalid`: no token.'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        default:
+          $ref: '#/components/responses/InternalError'
+      operationId: confirmPluginDataDeletion
+  /plugins/{id}/data/deletions/{did}/cancel:
+    post:
+      tags:
+      - Plugins
+      summary: Cancel a data deletion
+      description: 'Admins only. Stops a deletion: one that runs stops after its current batch, and what it already deleted stays deleted; the record says how much.'
+      x-maktaba-role: admin
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+        description: The plugin's id, such as `tv.maktaba.review`.
+      - name: did
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: The deletion's id.
+      responses:
+        '200':
+          description: The deletion.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PluginDataDeletion'
+        '403':
+          description: Only an admin can do this.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '404':
+          description: '`plugin_action_unknown`: no such plugin or deletion.'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '409':
+          description: '`plugin_delete_finished`: the deletion has already ended.'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        default:
+          $ref: '#/components/responses/InternalError'
+      operationId: cancelPluginDataDeletion
   /system/updates:
     get:
       tags:
@@ -12412,6 +13782,155 @@ paths:
         default:
           $ref: '#/components/responses/InternalError'
       operationId: createUser
+  /users/{id}/rights:
+    get:
+      tags:
+      - Auth
+      summary: List a user's rights
+      description: Admins only. The rights the user holds beside `is_admin`; an admin holds every right and has no row.
+      x-maktaba-role: admin
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The user's rights.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - rights
+                properties:
+                  rights:
+                    type: array
+                    items:
+                      type: string
+                      enum:
+                      - review
+                    description: 'The rights the user holds beside `is_admin`. `review`: correcting transcripts in the libraries where their library role is `write` or `admin`. An admin holds every right.'
+        '403':
+          description: Only an admin can do this.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '404':
+          description: No user with this id.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        default:
+          $ref: '#/components/responses/InternalError'
+      operationId: listUserRights
+  /users/{id}/rights/review:
+    put:
+      tags:
+      - Auth
+      summary: Grant the review right
+      description: Admins only. The user may then correct transcripts in the libraries where their library role is `write` or `admin`. A grant that changes something writes one audit row (category `admin`, action `user.right.grant`) and sends `user.rights` on `/ws/home`; granting a right already held, or to an admin, changes nothing.
+      x-maktaba-role: admin
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The user's rights after the grant.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - rights
+                properties:
+                  rights:
+                    type: array
+                    items:
+                      type: string
+                      enum:
+                      - review
+                    description: 'The rights the user holds beside `is_admin`. `review`: correcting transcripts in the libraries where their library role is `write` or `admin`. An admin holds every right.'
+        '403':
+          description: Only an admin can do this.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '404':
+          description: No user with this id.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        default:
+          $ref: '#/components/responses/InternalError'
+      operationId: grantReviewRight
+    delete:
+      tags:
+      - Auth
+      summary: Revoke the review right
+      description: Admins only. The user's next review action is refused. A revoke that changes something writes one audit row (category `admin`, action `user.right.revoke`) and sends `user.rights` on `/ws/home`; an admin keeps every right.
+      x-maktaba-role: admin
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The user's rights after the revoke.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - rights
+                properties:
+                  rights:
+                    type: array
+                    items:
+                      type: string
+                      enum:
+                      - review
+                    description: 'The rights the user holds beside `is_admin`. `review`: correcting transcripts in the libraries where their library role is `write` or `admin`. An admin holds every right.'
+        '403':
+          description: Only an admin can do this.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '404':
+          description: No user with this id.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        default:
+          $ref: '#/components/responses/InternalError'
+      operationId: revokeReviewRight
   /tv/broadcast:
     get:
       tags:
@@ -14112,6 +15631,293 @@ paths:
         default:
           "$ref": "#/components/responses/InternalError"
       operationId: "revokeBroadcastInviteDevice"
+  /videos/{id}/transcript/segments/{seq}/clip:
+    get:
+      tags:
+        - Review
+      summary: Signed audio clip URL for a transcript segment (admin)
+      description: Admin only. Returns a signed streaming clip URL centered on a transcript segment for Listen-and-Correct Studio (Epic 61).
+      x-maktaba-role: admin
+      operationId: getSegmentClip
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: seq
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Signed clip URL
+        '403':
+          $ref: '#/components/responses/Restricted'
+  /review/eval-sets:
+    get:
+      tags:
+        - Review
+      summary: List ML evaluation sets
+      description: 'Reviewers and admins. Lists held-out and training evaluation sets with verification progress counts (Epic 61). Since story 62.08 an alias of the review plugin''s eval.sets action: 409 plugin_off while the plugin is off, 403 plugin_action_library for a library the caller cannot write.'
+      operationId: listReviewEvalSets
+      responses:
+        '200':
+          description: Evaluation sets list
+        '403':
+          $ref: '#/components/responses/Restricted'
+    post:
+      tags:
+        - Review
+      summary: Create an evaluation set (admin)
+      description: 'Admin only. Creates a new evaluation set for human verification in Listen-and-Correct Studio (Epic 61). Since story 62.08 an alias of the review plugin''s eval.create action: 409 plugin_off while the plugin is off, 403 plugin_action_library for a library the caller cannot write.'
+      operationId: createReviewEvalSet
+      responses:
+        '201':
+          description: Evaluation set created
+        '403':
+          $ref: '#/components/responses/Restricted'
+  /review/eval-sets/{id}/items:
+    get:
+      tags:
+        - Review
+      summary: List evaluation set items
+      description: 'Reviewers and admins. Lists segments in an evaluation set for Listen-and-Correct review (Epic 61). Since story 62.08 an alias of the review plugin''s eval.items action: 409 plugin_off while the plugin is off, 403 plugin_action_library for a library the caller cannot write.'
+      operationId: listReviewEvalItems
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Evaluation items list
+        '403':
+          $ref: '#/components/responses/Restricted'
+  /review/eval-sets/{id}/items/{itemId}/verify:
+    post:
+      tags:
+        - Review
+      summary: Verify or correct an evaluation item
+      description: 'Reviewers in the item''s library and admins. Marks an evaluation segment verified or skipped and persists any text correction via transcript_edits (Epic 61). Since story 62.08 an alias of the review plugin''s eval.verify action: 409 plugin_off while the plugin is off, 403 plugin_action_library for a library the caller cannot write.'
+      operationId: verifyReviewEvalItem
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: itemId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Evaluation item updated
+        '403':
+          $ref: '#/components/responses/Restricted'
+  /review/eval-sets/{id}/items/{itemId}/undo:
+    post:
+      tags:
+        - Review
+      summary: Undo verification of an evaluation item
+      description: 'Reviewers in the item''s library and admins. Undoes any linked transcript edit and resets an evaluation item back to pending (Epic 61). Since story 62.08 an alias of the review plugin''s eval.undo action: 409 plugin_off while the plugin is off, 403 plugin_action_library for a library the caller cannot write.'
+      operationId: undoReviewEvalItem
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: itemId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Evaluation item reset to pending
+        '403':
+          $ref: '#/components/responses/Restricted'
+  /ml/models:
+    get:
+      tags:
+        - System
+      summary: List custom ML models (admin)
+      description: Admin only. Lists custom speech-to-text and embedding models imported into this home (Epic 61).
+      x-maktaba-role: admin
+      operationId: listCustomMLModels
+      responses:
+        '200':
+          description: Custom models list
+        '403':
+          $ref: '#/components/responses/Restricted'
+    post:
+      tags:
+        - System
+      summary: Register a verified custom ML model (admin)
+      description: Admin only. Registers or updates a SHA-256-verified custom model manifest in custom_models (Epic 61).
+      x-maktaba-role: admin
+      operationId: registerCustomMLModel
+      responses:
+        '201':
+          description: Custom model registered
+        '200':
+          description: Existing custom model updated
+        '403':
+          $ref: '#/components/responses/Restricted'
+  /ml/models/{id}/activate:
+    post:
+      tags:
+        - System
+      summary: Activate a custom ML model (admin)
+      description: "Admin only. Activates a custom STT model via the normal rules write path after passing the non-regression A/B gate (unless force=true). Defaults to reprocess_scope='none' (reprocess_mode='lazy': no immediate bulk sweep; newly ingested videos and any later cascade/re-run use the new model). Passing 'library' or 'videos' additionally enqueues those targets (reprocess_mode='scoped_and_lazy'). Returns 409 embedder_activation_unsupported for custom embedding models (deferred to story 61.09)."
+      x-maktaba-role: admin
+      operationId: activateCustomMLModel
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Custom model activated (includes reprocess_scope, reprocess_mode, and enqueued count)
+        '403':
+          $ref: '#/components/responses/Restricted'
+        '409':
+          description: A/B gate refused activation or embedder_activation_unsupported (story 61.09)
+  /ml/models/{id}/deactivate:
+    post:
+      tags:
+        - System
+      summary: Deactivate a custom ML model (admin)
+      description: Admin only. Returns an active custom STT model to evaluated status and resets rules.transcription.custom_model back to the built-in default via the normal rules write path (Epic 61). Returns 409 embedder_activation_unsupported for custom embedding models (story 61.09).
+      x-maktaba-role: admin
+      operationId: deactivateCustomMLModel
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Custom model deactivated
+        '403':
+          $ref: '#/components/responses/Restricted'
+        '409':
+          description: Custom embedding deactivation unsupported (embedder_activation_unsupported, story 61.09)
+  /ml/eval-runs:
+    get:
+      tags:
+        - System
+      summary: List ML evaluation runs (admin)
+      description: Admin only. Lists stored baseline vs candidate A/B evaluation runs from eval_runs (Epic 61).
+      x-maktaba-role: admin
+      operationId: listMLEvalRuns
+      responses:
+        '200':
+          description: Evaluation runs list
+        '403':
+          $ref: '#/components/responses/Restricted'
+
+  /review/similar/search:
+    post:
+      tags:
+        - Review
+      summary: Find similar transcript spans
+      description: 'Reviewers (in their libraries) and admins (across libraries), on a Postgres home. Searches exact, Arabic-normalized, and fuzzy occurrences of a phrase plus open word flags across active transcripts (Epic 61). Since story 62.08 an alias of the review plugin''s similar.search action: 409 plugin_off while the plugin is off, 403 plugin_action_library for a library the caller cannot write.'
+      operationId: searchSimilarTranscriptSpans
+      responses:
+        '200':
+          description: Matching spans list
+        '403':
+          $ref: '#/components/responses/Restricted'
+  /review/similar/apply:
+    post:
+      tags:
+        - Review
+      summary: Bulk-apply a correction across similar occurrences
+      description: 'Reviewers (in their libraries) and admins, on a Postgres home. Applies a correction across selected occurrences in one transaction under one undoable batch_id and optionally saves a correction rule (Epic 61). Since story 62.08 an alias of the review plugin''s similar.apply action: 409 plugin_off while the plugin is off, 403 plugin_action_library for a library the caller cannot write.'
+      operationId: applySimilarTranscriptSpans
+      responses:
+        '200':
+          description: Batch apply summary
+        '403':
+          $ref: '#/components/responses/Restricted'
+  /review/rules:
+    get:
+      tags:
+        - Review
+      summary: List learned correction rules
+      description: 'Reviewers see their libraries'' rules, admins every rule. Lists scoped wrong-to-right Arabic correction rules (Epic 61). Since story 62.08 an alias of the review plugin''s rules.list action: 409 plugin_off while the plugin is off, 403 plugin_action_library for a library the caller cannot write.'
+      operationId: listCorrectionRules
+      responses:
+        '200':
+          description: Correction rules list
+        '403':
+          $ref: '#/components/responses/Restricted'
+    post:
+      tags:
+        - Review
+      summary: Create a learned correction rule
+      description: 'Reviewers create library rules for their libraries; global, channel and speaker rules are admin only. Creates a scoped wrong-to-right correction rule applied to future transcripts (Epic 61). Since story 62.08 an alias of the review plugin''s rules.create action: 409 plugin_off while the plugin is off, 403 plugin_action_library for a library the caller cannot write.'
+      operationId: createCorrectionRule
+      responses:
+        '201':
+          description: Correction rule created
+        '403':
+          $ref: '#/components/responses/Restricted'
+  /review/rules/{id}:
+    put:
+      tags:
+        - Review
+      summary: Update a learned correction rule
+      description: 'Reviewers for their libraries'' rules, admins for every rule. Updates a correction rule''s mode, scope, replacement, or enabled state (Epic 61). Since story 62.08 an alias of the review plugin''s rules.update action: 409 plugin_off while the plugin is off, 403 plugin_action_library for a library the caller cannot write.'
+      operationId: updateCorrectionRule
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Correction rule updated
+        '403':
+          $ref: '#/components/responses/Restricted'
+    delete:
+      tags:
+        - Review
+      summary: Delete a learned correction rule
+      description: 'Reviewers for their libraries'' rules, admins for every rule. Removes a learned correction rule (Epic 61). Since story 62.08 an alias of the review plugin''s rules.delete action: 409 plugin_off while the plugin is off, 403 plugin_action_library for a library the caller cannot write.'
+      operationId: deleteCorrectionRule
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Correction rule deleted
+        '403':
+          $ref: '#/components/responses/Restricted'
+
 components:
   securitySchemes:
     bearerAuth:
@@ -14493,6 +16299,106 @@ components:
           items:
             $ref: '#/components/schemas/FieldError'
           description: Present on validation failures.
+    PluginDataDeletion:
+      type: object
+      required:
+      - id
+      - plugin
+      - state
+      - items
+      - deleted
+      - requested_by
+      - requested_at
+      - waiting
+      properties:
+        id:
+          type: string
+          format: uuid
+        plugin:
+          type: string
+          description: The plugin's id.
+        state:
+          type: string
+          enum:
+          - counting
+          - previewed
+          - queued
+          - running
+          - done
+          - failed
+          - cancelled
+          - expired
+          description: '`counting` until the exact count is done, `previewed` while it waits for its confirm (10 minutes), `queued` and `running` while it deletes, then `done`, `failed`, `cancelled` or `expired`.'
+        items:
+          type: array
+          items:
+            type: object
+            required:
+            - category
+            properties:
+              category:
+                type: string
+              group:
+                type:
+                - string
+                - 'null'
+          description: 'What it deletes: categories, or one group of a category; `action_records` is the plugin''s action records.'
+        counted:
+          type:
+          - object
+          - 'null'
+          additionalProperties:
+            type: object
+            additionalProperties:
+              type: integer
+          description: The exact rows per item (`category` or `category:group`) and table, from the preview; null until it is counted.
+        deleted:
+          type:
+          - object
+          - 'null'
+          additionalProperties:
+            type: object
+            additionalProperties:
+              type: integer
+          description: 'The rows deleted so far, per item and table: already deleted rows stay deleted when a deletion stops.'
+        cursor:
+          type:
+          - object
+          - 'null'
+          additionalProperties: true
+          description: 'Where a restart resumes: the item, the table and the last key deleted.'
+        requested_by:
+          type: string
+          format: uuid
+        requested_at:
+          type: string
+          format: date-time
+        previewed_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        confirmed_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        finished_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        error:
+          type:
+          - string
+          - 'null'
+          description: 'Why it failed, such as `plugin_role_unusable`: the plugin''s own database role cannot be used on this machine, so nothing was deleted with wider rights.'
+        waiting:
+          type: boolean
+          description: 'True when another deletion runs first: they run one at a time, oldest first.'
+        token:
+          type: string
+          description: The confirm token, given once to the admin who asked for the deletion, when it is previewed. Good for 10 minutes after the count.
     FieldError:
       type: object
       required:
@@ -15333,6 +17239,35 @@ components:
         did_you_mean:
           type: string
           description: 'When the search found fewer than 5 videos: the query with each word that the caller''s libraries hold rarely or not at all replaced by the closest frequent word, as written in the transcripts (`مدرسة` for `مدرصة`). Absent when nothing would change, and for a restricted account (one under parental controls).'
+        translations:
+          type: array
+          items:
+            $ref: '#/components/schemas/SearchTranslation'
+          description: "The query's translation into the library's other language (Arabic to English, English to Arabic) that the keyword legs also searched (story 5.8), made on the home. Matches of the query itself rank first. Absent when nothing was translated."
+        translation_skipped:
+          type: string
+          enum:
+          - unavailable
+          - loading
+          - timeout
+          - error
+          description: 'Why the query was not translated: `unavailable` (no translation model), `loading` (the model is loading), `timeout` (no answer within the budget) or `error`. The search ran on the query alone. Absent when not skipped.'
+    SearchTranslation:
+      type: object
+      required:
+      - source
+      - target
+      - text
+      properties:
+        source:
+          type: string
+          description: The query's language (`ar` or `en`).
+        target:
+          type: string
+          description: The translation's language.
+        text:
+          type: string
+          description: The translation that was searched.
     SearchFacets:
       type: object
       properties:

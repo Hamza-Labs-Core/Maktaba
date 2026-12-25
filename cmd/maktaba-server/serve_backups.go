@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 
 	"github.com/Hamza-Labs-Core/Maktaba/cmd/maktaba-server/internal/apppayload"
@@ -181,13 +182,25 @@ func applyBackups(path string, ch backupsChange) ([]string, error) {
 		return nil, ref
 	}
 	cfg.Backups = next.Section()
-	if err := cfg.SaveTo(path); err != nil {
-		return nil, err
-	}
 	if moving && ch.MoveDumps != nil && *ch.MoveDumps {
-		if _, err := pgbundle.MoveDumps(oldDir, newDir); err != nil {
+		// never in the middle of a restore, which reads one and records its own path
+		saved := false
+		err := restoreGuardOf(cfg.StateDir()).exclusive(nil, func() (bool, error) {
+			if err := cfg.SaveTo(path); err != nil {
+				return false, err
+			}
+			saved = true
+			_, err := pgbundle.MoveDumps(oldDir, newDir)
+			return false, errors.Join(err, moveRestore(cfg.StateDir(), newDir))
+		})
+		switch {
+		case err != nil && saved:
 			return changed, fmt.Errorf("the settings are saved, but the dumps did not all move to %s: %w", newDir, err)
+		case err != nil:
+			return nil, err
 		}
+	} else if err := cfg.SaveTo(path); err != nil {
+		return nil, err
 	}
 	if next.UpdateKeep > 0 {
 		// the database step's pruning reads it there (rules.updates.backups_keep's record)
@@ -198,11 +211,49 @@ func applyBackups(path string, ch backupsChange) ([]string, error) {
 	return changed, nil
 }
 
+// moveRestore makes a restore that is not done name its backups where they were moved, kept there
+// as they were (an older release, which puts back what the record names, may be the one that
+// starts).
+func moveRestore(stateDir, dir string) error {
+	rec, ok, err := apppayload.ReadDatabase(stateDir)
+	if err != nil || !ok || !asked(rec) {
+		return err
+	}
+	kept := pgbundle.OriginalPath(rec.Dump) != rec.Dump
+	rec.Dump, rec.Aside = pgbundle.MovedDump(dir, rec.Dump), pgbundle.MovedDump(dir, rec.Aside)
+	if err := pgbundle.HoldBackups(dir); err != nil {
+		return err
+	}
+	if kept && filepath.Dir(rec.Dump) == filepath.Clean(dir) {
+		var names []string
+		for _, n := range asideKeeps(rec) {
+			if _, err := os.Lstat(filepath.Join(dir, n)); err == nil {
+				names = append(names, n)
+			}
+		}
+		if err := pgbundle.KeepForRestore(dir, names...); err != nil {
+			fmt.Fprintf(os.Stderr, "[serve] level=warn the backups a restore needs cannot be kept from an older release in %s: %v\n", dir, err)
+		} else {
+			rec.Dump = pgbundle.KeptPath(dir, filepath.Base(rec.Dump))
+		}
+	}
+	return writeRecord(stateDir, rec)
+}
+
 // backupsFolderProblem says why dir cannot hold the dumps ("": it can): not a local
 // disk the database's dumps can live on, inside the database's own folder, too little
 // room, or not writable.
 func backupsFolderProblem(dir string, cfg config.Config) string {
-	if config.Within(dir, filepath.Join(cfg.StateDir(), "postgres")) {
+	root := cfg.StateDir()
+	resolvedRoot, err := storage.ResolvePath(root)
+	if err != nil {
+		return fmt.Sprintf("cannot resolve the database's state folder %s: %v", root, err)
+	}
+	resolvedDir, err := storage.ResolvePath(dir)
+	if err != nil {
+		return fmt.Sprintf("cannot resolve the backups folder %s: %v", dir, err)
+	}
+	if insideBundledCluster(root, dir) || insideBundledCluster(resolvedRoot, resolvedDir) {
 		return "the backups cannot go inside the database's own folder"
 	}
 	disk, err := storageDiskOf(dir)
@@ -225,6 +276,20 @@ func backupsFolderProblem(dir string, cfg config.Config) string {
 	_ = f.Close()
 	_ = os.Remove(f.Name())
 	return ""
+}
+
+func insideBundledCluster(root, dir string) bool {
+	if runtime.GOOS == "darwin" || runtime.GOOS == "windows" {
+		root, dir = strings.ToLower(root), strings.ToLower(dir)
+	}
+	rel, err := filepath.Rel(root, dir)
+	if err != nil {
+		return false
+	}
+	top, _, _ := strings.Cut(rel, string(filepath.Separator))
+	major, versioned := strings.CutPrefix(top, "postgres-")
+	return top == "postgres" || versioned && major != "" && strings.Trim(major, "0123456789") == "" ||
+		config.IsSetAsideClusterName(top)
 }
 
 // deleteBackup removes one dump of the server.toml at path's backups folder, never the
