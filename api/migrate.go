@@ -65,6 +65,10 @@ Actions:
                (up does this before and after it runs)
   down         Roll back the most recently applied migration
   down-to <v>  Roll back until the schema is at version <v>
+  undo-failed  Undo what the first migration not recorded did before it failed
+               part way (a NO TRANSACTION one: its Down script), then drop the
+               INVALID indexes its cancelled builds left (a failed update runs
+               it before down-to)
 
 A database holding migrations newer than these (a newer Maktaba migrated
 it) is refused by up: exit status 3 (any other failure: 1).
@@ -113,7 +117,7 @@ Flags:`)
 	// when the guard is set or the target is malformed. Mirrors the
 	// `validate` short-circuit above.
 	var downToTarget int64
-	if action == "down" || action == "down-to" {
+	if action == "down" || action == "down-to" || action == "undo-failed" {
 		if err := guardDown(); err != nil {
 			return err
 		}
@@ -199,8 +203,12 @@ Flags:`)
 		fmt.Fprintf(os.Stderr, "migrate: rolling back to schema version %d in %s against %s\n",
 			downToTarget, dir, redactDSN(dsn))
 		return runGooseDownTo(ctx, db, dir, downToTarget)
+	case "undo-failed":
+		fmt.Fprintf(os.Stderr, "migrate: undoing a migration that failed part way in %s against %s\n",
+			dir, redactDSN(dsn))
+		return runUndoFailed(ctx, db, dir)
 	default:
-		return fmt.Errorf("unknown migrate action %q (try 'up', 'down', 'down-to', 'status', 'version', 'validate', 'drop-invalid')", action)
+		return fmt.Errorf("unknown migrate action %q (try 'up', 'down', 'down-to', 'undo-failed', 'status', 'version', 'validate', 'drop-invalid')", action)
 	}
 }
 
@@ -236,14 +244,26 @@ func runGooseUp(ctx context.Context, db *sql.DB, dir string) error {
 		return err
 	}
 	defer os.RemoveAll(stage)
-	if err := repairInvalidIndexes(ctx, db, stage); err != nil {
+	if err := repairInvalidIndexes(ctx, db, stage, migrateOffline()); err != nil {
 		return fmt.Errorf("the invalid indexes a cancelled migration left: %w", err)
+	}
+	if migrateOffline() {
+		// nothing else uses the database (the server's database step, the library stopped):
+		// the index builds run plainly (migrate_offline.go)
+		n, err := plainIndexBuildsIn(stage)
+		if err != nil {
+			return fmt.Errorf("the migrations' index builds: %w", err)
+		}
+		if n > 0 {
+			// counted over every migration file, applied or not: goose runs only the pending ones
+			fmt.Fprintln(os.Stderr, "migrate: the library is stopped: the index builds run plainly, not CONCURRENTLY")
+		}
 	}
 	if err := goose.UpContext(ctx, db, stage); err != nil {
 		return err
 	}
 	// a build cut short while goose ran (and taken for done by IF NOT EXISTS) is built again
-	if err := repairInvalidIndexes(ctx, db, stage); err != nil {
+	if err := repairInvalidIndexes(ctx, db, stage, migrateOffline()); err != nil {
 		return fmt.Errorf("the migrations left an invalid index: %w", err)
 	}
 	return nil
@@ -259,7 +279,7 @@ func runDropInvalid(ctx context.Context, db *sql.DB, dir string) error {
 		return err
 	}
 	defer os.RemoveAll(stage)
-	return repairInvalidIndexes(ctx, db, stage)
+	return repairInvalidIndexes(ctx, db, stage, migrateOffline())
 }
 
 // guardDown refuses a rollback when MAKTABA_DISABLE_DOWN is truthy.

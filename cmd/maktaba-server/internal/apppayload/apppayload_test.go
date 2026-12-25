@@ -2,6 +2,7 @@ package apppayload
 
 import (
 	"encoding/binary"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"testing"
@@ -148,5 +149,68 @@ func TestClusterInUseAfterARollback(t *testing.T) {
 	put(filepath.Join("postgres-18", "maktaba-upgraded-from.json"), []byte(`{"major":"16"}`))
 	if got := ClusterMajorIn(root); got != "" {
 		t.Fatalf("an upgrade that did not finish: %q, want 16's", got)
+	}
+}
+
+// An update's record not confirmed is written with its dump withheld from older code, and
+// read with it; confirmed, held, restoring and restored ones name it.
+func TestDatabaseWithholdsAnUnconfirmedDump(t *testing.T) {
+	for state, withheld := range map[string]bool{DatabaseMigrating: true, DatabaseMigrated: true, DatabaseHeld: false,
+		DatabaseRestoring: false, DatabaseRestored: false} {
+		for _, confirmed := range []bool{false, true} {
+			dir := t.TempDir()
+			if err := os.MkdirAll(filepath.Join(dir, "state"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			in := Database{Version: "v0.3.0", State: state, Dump: "/b/d.dump", Confirmed: confirmed}
+			if err := WriteDatabase(dir, in); err != nil {
+				t.Fatal(err)
+			}
+			raw, err := os.ReadFile(DatabasePath(dir))
+			if err != nil {
+				t.Fatal(err)
+			}
+			var doc map[string]any
+			if err := json.Unmarshal(raw, &doc); err != nil {
+				t.Fatal(err)
+			}
+			if _, named := doc["dump"]; named == (withheld && !confirmed) {
+				t.Errorf("%s confirmed %v: dump named %v\n%s", state, confirmed, named, raw)
+			}
+			got, ok, err := ReadDatabase(dir)
+			if err != nil || !ok || got.Dump != "/b/d.dump" || got.Unconfirmed != "" {
+				t.Errorf("%s confirmed %v: read %+v %v", state, confirmed, got, err)
+			}
+		}
+	}
+}
+
+// #1666: SchemaOwner prefers SchemaRelease over Version, and both schema_release and
+// dump_schema_release round-trip through database.json.
+func TestDatabaseSchemaOwnerAndRoundTrip(t *testing.T) {
+	if got := (Database{Version: "v0.2.5"}).SchemaOwner(); got != "v0.2.5" {
+		t.Fatalf("SchemaOwner without SchemaRelease = %q, want v0.2.5", got)
+	}
+	if got := (Database{Version: "v0.2.0", SchemaRelease: "v0.2.5"}).SchemaOwner(); got != "v0.2.5" {
+		t.Fatalf("SchemaOwner with SchemaRelease = %q, want v0.2.5", got)
+	}
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "state"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	in := Database{
+		Version:           "v0.2.0",
+		State:             DatabaseMigrated,
+		KeptFor:           "0.2.0",
+		SchemaRelease:     "v0.2.5",
+		DumpKeptFor:       "0.2.0",
+		DumpSchemaRelease: "v0.2.5",
+	}
+	if err := WriteDatabase(dir, in); err != nil {
+		t.Fatal(err)
+	}
+	got, ok, err := ReadDatabase(dir)
+	if err != nil || !ok || got.SchemaRelease != "v0.2.5" || got.DumpSchemaRelease != "v0.2.5" || got.SchemaOwner() != "v0.2.5" {
+		t.Fatalf("round-trip got %+v ok=%v err=%v", got, ok, err)
 	}
 }

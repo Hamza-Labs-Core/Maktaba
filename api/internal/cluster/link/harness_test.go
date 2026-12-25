@@ -57,6 +57,7 @@ func newHarness(t *testing.T, api http.Handler, opts ...func(*harness)) *harness
 	mux.HandleFunc(PathLink, h.srv.ServeLink)
 	mux.HandleFunc(PathStream, h.srv.ServeStream)
 	mux.HandleFunc(PathCACert, h.srv.ServeCACert)
+	mux.HandleFunc(PathCAJSON, h.srv.ServeCAJSON)
 	if api != nil {
 		mux.Handle("/", api)
 	}

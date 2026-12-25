@@ -471,6 +471,8 @@ type Place struct {
 	Name      string `json:"name"`
 	Path      string `json:"path"`
 	LocalPath string `json:"local_path"`
+	// Share is set on a network share's folder (shares.go).
+	Share *PlaceShare `json:"share,omitempty"`
 }
 
 // FolderEntry is one sub-folder in a listing.
@@ -509,7 +511,7 @@ func (h *Handler) Folders(w http.ResponseWriter, r *http.Request) {
 			httperror.Write(w, r, httperror.Internal("load libraries").Wrap(err))
 			return
 		}
-		common.WriteJSON(w, r, http.StatusOK, map[string]any{"places": places})
+		common.WriteJSON(w, r, http.StatusOK, places)
 		return
 	}
 
@@ -519,15 +521,26 @@ func (h *Handler) Folders(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	local = filepath.Clean(local)
-	places, err := h.places(r.Context())
+	start, err := h.places(r.Context())
 	if err != nil {
 		httperror.Write(w, r, httperror.Internal("load libraries").Wrap(err))
 		return
 	}
+	places := start.Places
 	// the picker lists only folders inside its places, never the rest of the
 	// disk (a system folder is no library)
 	if !insidePlaces(local, places) {
 		httperror.Write(w, r, httperror.NotFound("folder "+q))
+		return
+	}
+	// a share that is not mounted leaves an empty folder: never shown as one
+	if sh := shareOf(local, places); sh != nil && sh.State == shareDisconnected {
+		httperror.Write(w, r, (&httperror.Error{
+			Type:   httperror.TypeConflict,
+			Title:  "share not connected",
+			Status: http.StatusConflict,
+			Detail: "folder " + q + " is on a network share that is not connected",
+		}).With("reason", "share_disconnected"))
 		return
 	}
 	// a mount that stopped answering would hold the request (and the
@@ -647,12 +660,15 @@ func insidePlaces(local string, places []Place) bool {
 // places are the picker's starting folders, in this order: the path map's
 // targets, the server's media roots, the folders holding the libraries,
 // /Volumes on macOS and the home folder. Only folders this machine can open
-// are listed, each once.
-func (h *Handler) places(ctx context.Context) ([]Place, error) {
+// are listed, each once, and the network shares that are not connected.
+func (h *Handler) places(ctx context.Context) (PlacesResponse, error) {
+	net := h.networkShares(ctx)
+	resp := PlacesResponse{Places: []Place{}, Network: net.offer}
 	var locals []string
 	for _, p := range libpaths.Pairs() {
 		locals = append(locals, p.Local)
 	}
+	locals = append(locals, net.folders...)
 	for _, root := range strings.Split(os.Getenv(EnvMediaRoots), ",") {
 		if root = strings.TrimSpace(root); root != "" {
 			locals = append(locals, libpaths.ToLocal(root))
@@ -660,24 +676,25 @@ func (h *Handler) places(ctx context.Context) ([]Place, error) {
 	}
 	rows, err := h.DB.QueryContext(ctx, `SELECT roots FROM libraries`)
 	if err != nil {
-		return nil, err
+		return resp, err
 	}
-	var parents []string
+	var parents, roots []string
 	for rows.Next() {
-		var roots stringArray
-		if err := rows.Scan(&roots); err != nil {
+		var stored stringArray
+		if err := rows.Scan(&stored); err != nil {
 			rows.Close()
-			return nil, err
+			return resp, err
 		}
-		for _, root := range roots {
+		for _, root := range stored {
 			if local := libpaths.ToLocal(root); filepath.IsAbs(local) {
+				roots = append(roots, filepath.Clean(local))
 				parents = append(parents, filepath.Dir(filepath.Clean(local)))
 			}
 		}
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
-		return nil, err
+		return resp, err
 	}
 	sort.Strings(parents)
 	locals = append(locals, parents...)
@@ -688,7 +705,7 @@ func (h *Handler) places(ctx context.Context) ([]Place, error) {
 		locals = append(locals, home)
 	}
 
-	out := []Place{}
+	uniq := []string{}
 	seen := map[string]bool{}
 	for _, local := range locals {
 		if !filepath.IsAbs(local) {
@@ -699,7 +716,12 @@ func (h *Handler) places(ctx context.Context) ([]Place, error) {
 			continue
 		}
 		seen[local] = true
-		if fi, err := os.Stat(local); err != nil || !fi.IsDir() {
+		uniq = append(uniq, local)
+	}
+	looks := lookAll(uniq)
+	for _, local := range uniq {
+		share, show := net.share(local, looks[local], roots)
+		if !show {
 			continue
 		}
 		path := libpaths.ToDB(local)
@@ -707,7 +729,7 @@ func (h *Handler) places(ctx context.Context) ([]Place, error) {
 		if name == string(filepath.Separator) || name == "." {
 			name = path
 		}
-		out = append(out, Place{Name: name, Path: path, LocalPath: local})
+		resp.Places = append(resp.Places, Place{Name: name, Path: path, LocalPath: local, Share: share})
 	}
-	return out, nil
+	return resp, nil
 }

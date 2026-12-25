@@ -83,7 +83,7 @@ var rowKinds = map[string]rowKind{
 // KnownScope reports whether the API checks a scope of this kind.
 func KnownScope(kind string) bool {
 	switch kind {
-	case "subject", "library", "settings":
+	case "subject", "library", "settings", ScopeLibraries:
 		return true
 	}
 	_, ok := rowKinds[kind]
@@ -102,7 +102,8 @@ func RowScopes() []string {
 // checkRow checks an id of a row kind: allowed when no row has it (an insert's new id, or a
 // write that matches nothing), when the row is no library's, or when one of its owners is
 // the job's library (and, for a video job, the job's video or no video). A job with no
-// library (the catalog's) spans every library.
+// library (the catalog's) spans every library. For a session (story 62.02), an owner must
+// be one of the session's libraries (an admin's session: any).
 func (e *Executor) checkRow(ctx context.Context, sc Scope, st *Statement, kind, v string) *Error {
 	rk := rowKinds[kind]
 	key := v
@@ -120,7 +121,10 @@ func (e *Executor) checkRow(ctx context.Context, sc Scope, st *Statement, kind, 
 		}
 		key = strconv.FormatInt(n, 10)
 	}
-	if sc.LibraryID == "" && sc.SubjectKind != "video" {
+	if sc.Session() && sc.Libraries == nil {
+		return nil // an admin's session: every library
+	}
+	if !sc.Session() && sc.LibraryID == "" && sc.SubjectKind != "video" {
 		return nil
 	}
 	rows, err := e.DB.QueryContext(ctx, rk.query, key)
@@ -137,6 +141,12 @@ func (e *Executor) checkRow(ctx context.Context, sc Scope, st *Statement, kind, 
 		found = true
 		if !lib.Valid {
 			return nil // a row no library owns
+		}
+		if sc.Session() {
+			if inLibraries(lib.String, sc.Libraries) {
+				return nil
+			}
+			continue
 		}
 		if sc.LibraryID != "" && !sameID(lib.String, sc.LibraryID) {
 			continue

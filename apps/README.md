@@ -28,8 +28,8 @@ update, and attaches the installable files to the
 
 | App | Platform | How to get it | Built by |
 |---|---|---|---|
-| **Maktaba Player** (watch) | iPhone · iPad (*Maktaba Player for iPad*) · Mac, macOS 15+ (*Maktaba Player for Mac*) | TestFlight | [`testflight.yml`](../.github/workflows/testflight.yml) |
-| **Maktaba Remote** (run the home; admins only) | iPhone · iPad (*Maktaba Remote iPad*) | TestFlight | [`testflight.yml`](../.github/workflows/testflight.yml) |
+| **Maktaba Player** (watch) | iPhone and iPad (one app) · Mac, macOS 15+ (*Maktaba Player for Mac*) | TestFlight | [`testflight.yml`](../.github/workflows/testflight.yml) |
+| **Maktaba Remote** (run the home; admins only) | iPhone and iPad (one app) | TestFlight | [`testflight.yml`](../.github/workflows/testflight.yml) |
 | **Maktaba TV** | Apple TV (tvOS 27) | TestFlight on the Apple TV | [`testflight.yml`](../.github/workflows/testflight.yml) |
 | **Maktaba Player** and **Maktaba Remote** | Android phones, foldables and tablets | Google Play internal testing (`maktaba-player-<version>.aab`, `maktaba-remote-<version>.aab`, signed with the Play upload key) | [`play-bundles.yml`](../.github/workflows/play-bundles.yml) |
 | **Maktaba TV** | Android TV and Google TV | Google Play internal testing (`maktaba-tv-<version>.aab`); or sideload `maktaba-tv-<version>.apk` when a release carries it (only signed builds are attached) | [`play-bundles.yml`](../.github/workflows/play-bundles.yml), [`tv-release.yml`](../.github/workflows/tv-release.yml) |
@@ -63,8 +63,11 @@ release exists ([docs/auto-update.md](../docs/auto-update.md)).
 The user guide for every app is in the web app at `/help` (Help → Apps), in English and Arabic.
 
 **Signing status.** The TestFlight builds are signed by Xcode's cloud signing, and the Play
-bundles with the upload key. The desktop installers are signed and notarized only when the
-Apple Developer ID and Windows Authenticode secrets are set; until then they are **unsigned**.
+bundles with the upload key. The Mac installers are signed and notarized when the Apple
+Developer ID secrets are set, and unsigned until then. The Windows releases (the desktop app's
+installer and `Maktaba.exe`, the Player's `.msi` and its launcher, the server's Windows archive)
+are **Authenticode-signed** with Maktaba's Certum Open Source Code Signing certificate, held in
+Certum's SimplySign cloud ([tools/release/win-app/README.md](../tools/release/win-app/README.md#signing)).
 The desktop apps' **updates are signed** with the Tauri updater key: the release workflow signs
 them with the repository's secret and stamps the public key (the `TAURI_UPDATER_PUBKEY`
 variable) into `tauri.conf.json` at build time, so the apps take only updates signed with it
@@ -100,8 +103,8 @@ To build any client package locally, mirror CI with the `make package-*` targets
 The wrappers expect `web/dist/` to exist; their build scripts call
 `pnpm --filter maktaba-web build` to produce it before bundling.
 
-The native apps use `com.hamzalabs.maktaba.player` (`.player.tablet` on iPad, `.player.mac` on
-the Mac), `com.hamzalabs.maktaba.remote` (`.remote.tablet` on iPad) and
+The native apps use `com.hamzalabs.maktaba.player` (iPhone and iPad; `.player.mac` on the
+Mac), `com.hamzalabs.maktaba.remote` (iPhone and iPad) and
 `com.hamzalabs.maktaba.tv`; the Capacitor and Tauri wrappers share `com.hamzalabs.maktaba`. All
 take `maktaba://connect` links. Generated native projects (`apps/mobile/{ios,android}`,
 `apps/desktop/src-tauri/{target,gen}`, the TV build outputs) and signing material are not

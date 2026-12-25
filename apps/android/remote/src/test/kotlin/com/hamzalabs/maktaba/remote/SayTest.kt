@@ -136,10 +136,12 @@ class SayTest {
         )
         assertEquals("something new", en.processDetail(ProcessStatus(role = "pipeline", detailCode = "brand_new", detail = "something new")))
         // a failed update whose database was kept, or undone by its Down scripts (#1538)
-        val versions = buildJsonObject { put("failed", "0.3.158"); put("release", "0.3.153") }
+        val versions = buildJsonObject { put("failed", "0.3.158"); put("release", "0.3.153"); put("dump", "pre-0.3.153-to-0.3.158.dump") }
         for ((code, en1, ar1) in listOf(
             Triple("db_kept", "Nothing had to be put back", "لم يلزم إرجاع شيء"),
             Triple("db_undone", "undone by its own Down scripts", "أُلغيت تغييراته بنصوص التراجع"),
+            // the update stopped and asks: nothing put back by itself, the choices named
+            Triple("db_held", "Nothing was put back by itself", "لم يُرجَع شيء تلقائيًا"),
         )) {
             val st = ProcessStatus(role = "api", detailCode = code, detail = "english from the server", detailParams = versions)
             val e = en.processDetail(st).orEmpty()
@@ -197,7 +199,7 @@ class SayTest {
             waiting = listOf(HealthWaiting(on = "component:transcription", count = 1840, component = "transcription", phase = "off")),
         )
         assertEquals(listOf("Waiting: the Transcription component is off · 1840 queued"), en.health(off, 0))
-        assertEquals(listOf("في الانتظار: المكوّن التفريغ النصي متوقف · ١٨٤٠ في الطابور"), ar.health(off, 0))
+        assertEquals(listOf("في الانتظار: المكوّن التفريغ النصي متوقف · 1840 في الطابور"), ar.health(off, 0))
         val held = off.copy(waiting = listOf(off.waiting[0].copy(phase = "stopped")))
         assertEquals(listOf("Waiting: the Transcription component is stopped until you turn it on · 1840 queued"), en.health(held, 0))
         assertEquals("Transcription", en.waitingOn("component:transcription"))
@@ -224,9 +226,9 @@ class SayTest {
             "الإصدار 0.3.44 متاح؛ التثبيت التلقائي متوقف.",
             ar.planNext(plan(UpdatesPlan(target = target, waiting = "auto_install_off"))),
         )
-        // the day, the month and the digits are Arabic; the version stays as the home sent it
+        // the day and the month are Arabic; digits stay Western across clients
         assertEquals(
-            "يُثبَّت الإصدار 0.3.44 في الأحد ١ نوفمبر, ٠٢:٠٠.",
+            "يُثبَّت الإصدار 0.3.44 في الأحد 1 نوفمبر, 02:00.",
             ar.planNext(plan(UpdatesPlan(target = target, nextRunAt = "2026-11-01T02:00:00Z"))),
         )
         assertEquals(
@@ -272,7 +274,7 @@ class SayTest {
     fun webWordsHaveTheirStringsInBothLanguages() {
         val maps = listOf(
             WebWords.updateState, WebWords.updateStep, WebWords.updateCode, WebWords.updateWaiting, WebWords.blockedReason,
-            WebWords.blocker, WebWords.processState, WebWords.processRole, WebWords.queueState, WebWords.jobState, WebWords.machineStatus,
+            WebWords.blocker, WebWords.checkFailed, WebWords.processState, WebWords.processRole, WebWords.queueState, WebWords.jobState, WebWords.machineStatus,
             WebWords.tvCheck, WebWords.tvResult, WebWords.trigger, WebWords.componentTitle,
         )
         for (lookup in listOf(XmlLookup.english, XmlLookup.arabic)) {
@@ -318,5 +320,71 @@ class SayTest {
         assertEquals("النافذة الهادئة", ar.trigger("auto"))
         assertEquals("جهاز يلحق بالبقية", ar.trigger("catch_up"))
         assertEquals("solar flare", ar.trigger("solar_flare"))
+    }
+
+    // research B3: an automatic update that waits for a fresh read of the list of releases
+    @Test
+    fun aStaleListOfReleasesIsSaid() {
+        val id = WebWords.updateWaiting.getValue("catalog_stale")
+        assertTrue(XmlLookup.english.text(id).contains("could not be read for over 12 hours"))
+        assertTrue(XmlLookup.arabic.text(id).contains("تعذّرت قراءة قائمة الإصدارات"))
+    }
+
+    // research P10: an update that stopped waiting for a desktop app that never took it
+    @Test
+    fun anAppThatNeverAnswersIsSaid() {
+        val id = WebWords.updateCode.getValue("app_no_answer")
+        assertTrue(XmlLookup.english.text(id).contains("not running on this machine"))
+        assertTrue(XmlLookup.arabic.text(id).contains("لا يعمل على هذا الجهاز"))
+    }
+
+    // research item 5: an automatic update that waits for a machine's copy of the database
+    @Test
+    fun aMachineCopyingIsSaid() {
+        val id = WebWords.blocker.getValue("machine_copying")
+        assertTrue(XmlLookup.english.text(id).contains("copying the home's database"))
+        assertTrue(XmlLookup.english.text(id).contains("waits for the table it is copying"))
+        assertTrue(XmlLookup.arabic.text(id).contains("ينسخ قاعدة بيانات"))
+        assertTrue(XmlLookup.arabic.text(id).contains("الجدول الذي ينسخه"))
+        // a run whose restart waits for one
+        val waits = WebWords.updateWaiting.getValue("machine_copying")
+        assertTrue(XmlLookup.english.text(waits).contains("ten minutes at most"))
+        assertTrue(XmlLookup.arabic.text(waits).contains("عشر دقائق على الأكثر"))
+    }
+
+    // #1668: an update feed older than a week when GitHub cannot be reached
+    @Test
+    fun anOldFeedIsSaid() {
+        assertEquals("Maktaba's release feed is older than a week and GitHub could not be reached", en.checkFailed("feed_old"))
+        assertEquals("موجز إصدارات مكتبة أقدم من أسبوع وتعذّر الوصول إلى GitHub", ar.checkFailed("feed_old"))
+        assertEquals("GitHub could not be reached", en.checkFailed("something_new"))
+    }
+
+    // #1605: an update that stopped and asks says why (nothing put back by itself)
+    @Test
+    fun aHeldUpdateSaysWhy() {
+        for (code in listOf("db_down_failed", "db_held_lossy", "db_held_unknown", "db_held_unasked")) {
+            val id = WebWords.updateCode.getValue(code)
+            assertTrue(code, XmlLookup.english.text(id).contains("Nothing was put back by itself"))
+            assertTrue(code, XmlLookup.arabic.text(id).contains("لم يُرجَع شيء تلقائيًا"))
+        }
+    }
+
+    // #1670: a restore that failed says what the library database is since, and the backup
+    @Test
+    fun aFailedRestoreSaysWhatTheDatabaseIs() {
+        for ((code, en, ar) in listOf(
+            Triple("db_restore_backup_failed", "Nothing was changed", "لم يتغيّر شيء"),
+            Triple("db_restore_backup_part", "may hold a part of it", "وقد تحوي القاعدة جزءًا منها"),
+            Triple("db_restore_backup_gone", "the database is gone", "ولم تعد القاعدة موجودة"),
+            Triple("db_restore_no_copy", "no copy of the library as it is now could be kept", "تعذّر الاحتفاظ بنسخة من المكتبة كما هي الآن"),
+        )) {
+            val t = WebWords.processDetail.getValue(code)
+            assertEquals(code, listOf("dump"), t.args)
+            val e = XmlLookup.english.text(t.id, "pre-1-to-2.dump")
+            val a = XmlLookup.arabic.text(t.id, "pre-1-to-2.dump")
+            assertTrue("$code en: $e", e.contains(en) && e.contains("pre-1-to-2.dump"))
+            assertTrue("$code ar: $a", a.contains(ar) && a.contains("pre-1-to-2.dump"))
+        }
     }
 }

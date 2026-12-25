@@ -75,7 +75,9 @@ test("the Download button has a label for no system, Mac and Windows", () => {
 test("60.09 T04: every picture has its width, height and an alt text, in the page's language", () => {
   for (const lang of ["en", "ar"]) {
     const html = homePage(lang, { links: bLinks(none) }).body;
-    const imgs = [...html.matchAll(/<img\b[^>]*>/g)].map((m) => m[0]);
+    // the screenshots; the hero illustration is a decoration (scripts/art.test.mjs)
+    const shots = html.replace(/<picture class="hero-art"[\s\S]*?<\/picture>/g, "");
+    const imgs = [...shots.matchAll(/<img\b[^>]*>/g)].map((m) => m[0]);
     assert.equal(imgs.length, 8, "the hero, five screens and the pair");
     for (const img of imgs) {
       assert.match(img, /\swidth="\d+"/, img);
@@ -88,7 +90,7 @@ test("60.09 T04: every picture has its width, height and an alt text, in the pag
     // only the hero is fetched first; every other picture is lazy
     assert.equal(imgs.filter((i) => i.includes('fetchpriority="high"')).length, 1);
     assert.equal(imgs.filter((i) => i.includes('loading="lazy"')).length, 7);
-    assert.equal((html.match(/<source type="image\/avif"/g) ?? []).length, 8);
+    assert.equal((shots.match(/<source type="image\/avif"/g) ?? []).length, 8);
   }
 });
 

@@ -50,8 +50,11 @@ type Driver struct {
 	Viewers func(ctx context.Context) int
 	// QuietMaxViewers is tv_staging.quiet_max_viewers (nil: 0).
 	QuietMaxViewers func(ctx context.Context) int
-	Log             *slog.Logger
-	Now             func() time.Time
+	// Copying is how many tables the joined machines copy from the home's database now
+	// (nil: machinesCopying of the store's).
+	Copying func(ctx context.Context) int
+	Log     *slog.Logger
+	Now     func() time.Time
 	// Tick is how often the run is looked at (3 s).
 	Tick time.Duration
 	// Getenv reads the watch overrides (tests; nil: os.Getenv).
@@ -372,6 +375,10 @@ func (d *Driver) prefetch(ctx context.Context, run Run) {
 
 // platforms are the platforms the cluster's approved machines run (their rows, and what
 // their agents say).
+// Platforms are the release.json platforms ("linux/amd64") the cluster's machines run
+// (the release feed reads each one's).
+func (d *Driver) Platforms(ctx context.Context) []string { return d.platforms(ctx) }
+
 func (d *Driver) platforms(ctx context.Context) []string {
 	nodes, _ := d.nodes(ctx)
 	_, states := d.agentStates()
@@ -877,6 +884,88 @@ func (d *Driver) tvSwapWait(ctx context.Context, run Run, det *RunDetail) bool {
 	return false
 }
 
+// CopyWait is how long the home waits, before it applies a release, for a joined machine's
+// copy of a table (machinesCopying), from when it first saw one: the restart ends the COPY,
+// and that machine starts that table again. Here, while the library serves: the new release's
+// own start has nothing left to wait for. A copy that begins after it, during the backup an
+// update with migrations takes first, is ended all the same.
+const CopyWait = 10 * time.Minute
+
+// WaitMachineCopying is the restart's wait for a machine's copy.
+const WaitMachineCopying = BlockMachineCopying
+
+// pauseCopyWait folds any running copy-wait interval into det.CopyWaitMS when the
+// restart stops waiting for copies (another gate took over, or copies ended / timed out).
+func (d *Driver) pauseCopyWait(det *RunDetail, now time.Time) bool {
+	if det.CopyTickAt == nil {
+		return false
+	}
+	if delta := now.Sub(*det.CopyTickAt); delta > 0 {
+		det.CopyWaitMS += delta.Milliseconds()
+	}
+	det.CopyTickAt = nil
+	return true
+}
+
+// noteCopyWaitOver records that the restart actually proceeded past machines' copies
+// (called only once apply succeeds), with the time spent actually waiting for copies.
+func (d *Driver) noteCopyWaitOver(ctx context.Context, run Run, det *RunDetail, copies int) {
+	if copies <= 0 || det.CopyPast {
+		return
+	}
+	det.CopyPast = true
+	waited := time.Duration(det.CopyWaitMS) * time.Millisecond
+	d.log().Warn("update goes on: a machine still copies the home's database and starts that table again",
+		"event", "update_copy_wait_over", "run_id", run.ID, "copies", copies, "waited", waited.String())
+	d.audit(ctx, run, "copy_wait_over", map[string]any{"copies": copies, "waited_sec": int(waited.Seconds())})
+}
+
+// copyWait reports whether the restart waits (true: the next tick asks again) for a
+// machine's copy, CopyWait in all for the run whatever begins meanwhile. When not
+// waiting, pastCopies is how many copies still run so the caller audits copy_wait_over
+// only once the restart actually proceeds (apply succeeds).
+func (d *Driver) copyWait(ctx context.Context, run Run, det *RunDetail) (waiting bool, pastCopies int) {
+	n, now := 0, d.now()
+	if d.Copying != nil {
+		n = d.Copying(ctx)
+	} else {
+		n = machinesCopying(ctx, d.Store.DB)
+	}
+	changed := false
+	if n > 0 && det.CopySince == nil {
+		det.CopySince = &now
+		changed = true
+		d.log().Info("update restart waits for a machine's copy of the home's database", "event", "update_machine_copying",
+			"run_id", run.ID, "copies", n, "max_wait", CopyWait.String())
+	}
+	wait := n > 0 && now.Sub(*det.CopySince) < CopyWait
+	if wait {
+		if det.CopyTickAt == nil {
+			det.CopyTickAt = &now
+			changed = true
+		}
+		if det.Waiting != WaitMachineCopying {
+			det.Waiting = WaitMachineCopying
+			changed = true
+		}
+	} else {
+		if d.pauseCopyWait(det, now) {
+			changed = true
+		}
+		if det.Waiting == WaitMachineCopying {
+			det.Waiting = ""
+			changed = true
+		}
+	}
+	if changed {
+		noteStore(d.log(), "SetRunDetail", d.Store.SetRunDetail(ctx, run.ID, "", *det), "run_id", run.ID)
+	}
+	if wait {
+		return true, 0
+	}
+	return false, n
+}
+
 // homeGates waits for the window and the TV (an automatic run restarts the home only
 // inside its window, with nobody watching beyond tv_staging.quiet_max_viewers: the
 // spec's fallback while TV processes are not handed over across a restart), then drains
@@ -982,11 +1071,15 @@ func (d *Driver) draining(ctx context.Context, run Run, det RunDetail) error {
 		waited = d.now().Sub(*det.DrainSince)
 	}
 	if n := d.runningJobs(ctx); n > 0 && waited < time.Duration(pol.DrainTimeoutMinutes)*time.Minute {
+		if d.pauseCopyWait(&det, d.now()) {
+			noteStore(d.log(), "SetRunDetail", d.Store.SetRunDetail(ctx, run.ID, "", det), "run_id", run.ID)
+		}
 		return nil // jobs finish (or checkpoint at the restart once the timeout passes)
 	}
 	// the gates again, right before the restart: viewers may have come during the drain
 	if run.Trigger != TriggerManual && !homeHandsOver(det) {
 		if busy, n := d.tvBusy(ctx); busy {
+			d.pauseCopyWait(&det, d.now())
 			if deadline := d.windowDeadline(run, pol); !deadline.IsZero() && d.now().After(deadline) {
 				return d.gateFailed(ctx, run, det, "tv_busy")
 			}
@@ -999,7 +1092,7 @@ func (d *Driver) draining(ctx context.Context, run Run, det RunDetail) error {
 		}
 	}
 	if d.switchoverOpen(ctx) {
-		if det.Waiting != "switchover_open" {
+		if d.pauseCopyWait(&det, d.now()) || det.Waiting != "switchover_open" {
 			det.Waiting = "switchover_open"
 			noteStore(d.log(), "SetRunDetail", d.Store.SetRunDetail(ctx, run.ID, "", det), "run_id", run.ID)
 		}
@@ -1007,6 +1100,10 @@ func (d *Driver) draining(ctx context.Context, run Run, det RunDetail) error {
 	}
 	if d.withdrawn(ctx, run.Version, true) {
 		return nil // the next step ends the run (stopWithdrawn)
+	}
+	copyWaiting, pastCopies := d.copyWait(ctx, run, &det)
+	if copyWaiting {
+		return nil // a machine copies a table: the restart would end it
 	}
 	if d.tvSwapWait(ctx, run, &det) {
 		return nil // a TV change switches channels: the restart waits for it, briefly
@@ -1033,6 +1130,7 @@ func (d *Driver) draining(ctx context.Context, run Run, det RunDetail) error {
 		}
 		return err
 	}
+	d.noteCopyWaitOver(ctx, run, &det, pastCopies)
 	now := d.now()
 	det.Waiting, det.ApplySince = "", &now
 	noteStore(d.log(), "SetRunDetail", d.Store.SetRunDetail(ctx, run.ID, "", det), "run_id", run.ID)
@@ -1097,7 +1195,8 @@ func (d *Driver) homeStaged(ctx context.Context, run Run, det RunDetail) error {
 	}
 	if run.Trigger != TriggerManual && !homeHandsOver(det) {
 		if busy, n := d.tvBusy(ctx); busy {
-			if det.Waiting != "tv_busy" {
+			paused := d.pauseCopyWait(&det, d.now())
+			if paused || det.Waiting != "tv_busy" {
 				det.Waiting = "tv_busy"
 				noteStore(d.log(), "SetRunDetail", d.Store.SetRunDetail(ctx, run.ID, "", det), "run_id", run.ID)
 				d.log().Info("update waits for the TV to be quiet", "event", "update_tv_busy", "viewers", n, "run_id", run.ID)
@@ -1108,7 +1207,7 @@ func (d *Driver) homeStaged(ctx context.Context, run Run, det RunDetail) error {
 			return nil
 		}
 	}
-	if det.Waiting != "" {
+	if det.Waiting != "" && det.Waiting != WaitMachineCopying && det.Waiting != WaitTVSwapping { // the restart's own waits end themselves
 		det.Waiting = ""
 		noteStore(d.log(), "SetRunDetail", d.Store.SetRunDetail(ctx, run.ID, "", det), "run_id", run.ID)
 	}
@@ -1124,15 +1223,22 @@ func (d *Driver) homeStaged(ctx context.Context, run Run, det RunDetail) error {
 		waited = d.now().Sub(*det.DrainSince)
 	}
 	if n := d.runningJobs(ctx); n > 0 && waited < time.Duration(pol.DrainTimeoutMinutes)*time.Minute {
+		if d.pauseCopyWait(&det, d.now()) {
+			noteStore(d.log(), "SetRunDetail", d.Store.SetRunDetail(ctx, run.ID, "", det), "run_id", run.ID)
+		}
 		return nil
 	}
 	if d.switchoverOpen(ctx) {
+		if d.pauseCopyWait(&det, d.now()) {
+			noteStore(d.log(), "SetRunDetail", d.Store.SetRunDetail(ctx, run.ID, "", det), "run_id", run.ID)
+		}
 		return nil // the home switches release once the switch of the home is over
 	}
 	if d.withdrawn(ctx, run.Version, true) {
 		return nil // the next step ends the run and takes the order back (stopWithdrawn)
 	}
-	if d.tvSwapWait(ctx, run, &det) {
+	copyWaiting, pastCopies := d.copyWait(ctx, run, &det)
+	if copyWaiting || d.tvSwapWait(ctx, run, &det) {
 		return nil // as for any home (draining)
 	}
 	apply := map[string]any{"run_id": run.ID}
@@ -1142,6 +1248,7 @@ func (d *Driver) homeStaged(ctx context.Context, run Run, det RunDetail) error {
 	if _, err := d.Home.Do(ctx, "apply", apply); err != nil {
 		return err // the next tick asks again
 	}
+	d.noteCopyWaitOver(ctx, run, &det, pastCopies)
 	now := d.now()
 	det.ApplySince = &now
 	noteStore(d.log(), "SetRunDetail", d.Store.SetRunDetail(ctx, run.ID, "", det), "run_id", run.ID)
@@ -1948,7 +2055,10 @@ var needsPersonCodes = map[string]bool{"not_self_managed": true, "old_launcher":
 	// macOS refused the server's login item of the new app (not code-signed): its fix is a
 	// signed app, or codesign; a release whose bundled Postgres major is not this one's (no
 	// upgrade path: its data directory would not open)
-	"login_item_unsigned": true, "pg_major_change": true}
+	"login_item_unsigned": true, "pg_major_change": true,
+	// the desktop app of the machine never took its order (it was not running): opening it is
+	// a person's, and says nothing of the release
+	"app_no_answer": true}
 
 func needsPerson(doc map[string]any) bool {
 	code, _ := doc["code"].(string)

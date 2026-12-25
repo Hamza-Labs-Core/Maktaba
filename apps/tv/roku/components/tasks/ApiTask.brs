@@ -64,6 +64,10 @@ sub send(req as Object)
     resp = {status: r.status, data: r.data}
     if req.raw then resp.text = r.body
     req.response = resp
+    if client.httpsRequired then
+        client.httpsRequired = false
+        m.top.httpsRequired = true
+    end if
     if client.tooOld then
         client.tooOld = false
         m.top.tooOld = true

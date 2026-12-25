@@ -1,9 +1,13 @@
 # Reusable gate for the native Apple apps (Epic 42, `apps/apple` and the Apple TV app in
-# `apps/tv/tvos`): MaktabaKit's tests, a build of each app (Maktaba Remote for iPhone and
-# iPad, Maktaba Player for iPhone and the Mac, Maktaba TV), and their String Catalogs in
+# `apps/tv/tvos`): MaktabaKit's tests, a build of each app (Maktaba Remote and Maktaba
+# Player, each one app for iPhone and iPad; the Mac Player; Maktaba TV), and their String Catalogs in
 # English and Arabic; and, in other jobs, the Player's UI tests on throwaway iPhone and iPad
 # simulators and the Apple TV app's Live TV, Home and Libraries UI tests on a throwaway Apple
 # TV simulator.
+#
+# Release, not only Debug: MaktabaKit's tests run in both; the UI tests run on Release's optimised
+# code with the tests' hooks (apps/apple/Config/ReleaseTests.xcconfig); and each app exactly as it
+# ships is built and opened (tools/apple/release-launch.py).
 #
 # The catalogs: tools/apple/check-string-catalogs.py fails on a key without its Arabic
 # (state "translated") and, reading the .stringsdata the builds write (project.yml sets
@@ -65,6 +69,10 @@ jobs:
       - name: A simulator's settle check reads its own processes
         run: python3 tools/apple/sim-settle.py --self-test
 
+      # how a UI job turns its simulator's own services off, or starts one, and sees that it took
+      - name: A simulator's services are asked for until they are gone, or run
+        run: python3 tools/apple/sim-services.py --self-test
+
       # how a UI job keeps its simulator's logs and the app's crash reports
       - name: A simulator's logs and the app's crash reports are kept
         run: python3 tools/apple/sim-log.py --self-test
@@ -91,6 +99,12 @@ jobs:
             -derivedDataPath "$RUNNER_TEMP/maktabakit" CODE_SIGNING_ALLOWED=NO \
             -enableCodeCoverage YES -resultBundlePath "$RUNNER_TEMP/maktabakit.xcresult"
 
+      - name: MaktabaKit tests, Release
+        working-directory: apps/apple/MaktabaKit
+        run: |
+          xcodebuild test -scheme MaktabaKit -configuration Release -xcconfig ../Config/ReleaseTests.xcconfig \
+            -destination 'platform=macOS' -derivedDataPath "$RUNNER_TEMP/maktabakit-release" CODE_SIGNING_ALLOWED=NO
+
       # tools/affected-tests: which source files MaktabaKit's tests execute (coverage-map.yml
       # builds the map from it). Never fails the gate.
       - name: Coverage for the affected-tests map
@@ -110,7 +124,8 @@ jobs:
           if-no-files-found: ignore
           retention-days: 3
 
-      # unsigned simulator and Mac builds: compiling each app writes its .stringsdata
+      # unsigned simulator and Mac builds of the apps as they ship: compiling each app writes its
+      # .stringsdata
       - name: Build the apps
         working-directory: apps/apple
         run: |
@@ -118,17 +133,25 @@ jobs:
           build() {
             echo "::group::$1"
             xcodebuild build -project Maktaba.xcodeproj -scheme "$1" -destination "$2" \
+              -configuration Release ARCHS=arm64 ONLY_ACTIVE_ARCH=YES \
               -derivedDataPath "$DERIVED" CODE_SIGNING_ALLOWED=NO -quiet
             echo "::endgroup::"
           }
           build "Maktaba Remote" "generic/platform=iOS Simulator"
-          build "Maktaba Remote iPad" "generic/platform=iOS Simulator"
           build "Maktaba Player" "generic/platform=iOS Simulator"
           build "Maktaba Player Mac" "platform=macOS"
           build "Maktaba TV" "generic/platform=tvOS Simulator"
+          # the Player's Cast receiver and Bonjour services are app.json's, and no other's
+          python3 "$GITHUB_WORKSPACE/tools/apple/cast-app-id.py" --built \
+            "$DERIVED/Build/Products/Release-iphonesimulator/Maktaba Player.app"
 
       - name: Every string the code uses is in its catalog
         run: python3 tools/apple/check-string-catalogs.py --stringsdata "$DERIVED"
+
+      - name: The Release apps open and stay open
+        run: |
+          python3 tools/apple/release-launch.py --self-test
+          python3 tools/apple/release-launch.py "$DERIVED/Build/Products"
 
   # The Player's UI tests (Epic 48: its shell, then each screen) on iPhone and iPad, against
   # MockHome (apps/apple/UITests, served by the test runner; no real home). Every test of
@@ -141,20 +164,34 @@ jobs:
   # (test-without-building), each its own job: a shard no longer spends ten minutes building
   # the same app. The tests are split by how long each took on CI (tools/apple/ui-shard.py,
   # tools/apple/ui-durations.json), so the shards end together.
-  player-ui-build:
+  #
+  # No Mac runner is held waiting for another job (tools/ci/tests/test_no_held_runners.py): a
+  # shard `needs:` its device's build and is queued once the app is there. It used to start
+  # beside the build, its simulator settling meanwhile, and ask the API for the app for up to
+  # 30 minutes; with many pull requests queued the shards had the runners their own builds were
+  # queued for, and failed with no test run. A build takes 3 to 4 minutes, a simulator 6 to 14
+  # to boot and settle, so the overlap only ever saved the build's. The simulator still settles
+  # before the first test (sim-settle.py): one made for the run is busy for minutes after it
+  # boots, and a test in that time ran slowly enough to fail on time (CI: an accessibility audit
+  # "failed to complete in time"; a page took 31 s to idle).
+  #
+  # Each device has a build job and a test job of its own, not one matrix of both: `needs:` on
+  # a matrix waits for all of it, and a failed iPad build would skip the iPhone's shards too.
+  # The steps are shared by YAML anchors (GitHub expands them; it has no `<<` merge). The job
+  # names are as before: tools/release/tag-guard.sh and web/packages/website/shots.config.json
+  # find the jobs by them.
+  player-ui-build-iphone:
     name: Player UI tests build (${{ matrix.device }})
     if: inputs.player_ui
     runs-on: xcode-27
     timeout-minutes: 30
     strategy:
-      fail-fast: false
       matrix:
         include:
           - { device: iphone, scheme: "Maktaba Player" }
-          - { device: ipad, scheme: "Maktaba Player iPad" }
-    env:
+    env: &player-ui-build-env
       DERIVED: ${{ github.workspace }}/build/player-ui-derived
-    steps:
+    steps: &player-ui-build-steps
       - uses: actions/checkout@v6.0.2
 
       # the newest released Xcode, 27 or later, or the job fails (tools/apple/xcode.py)
@@ -162,50 +199,72 @@ jobs:
         run: python3 tools/apple/xcode.py select --min 27
 
       # for the runner's own simulators (arm64), with the .xctestrun the shards run from
+      # Cast on, with Google's public Default Media Receiver: PlayerCastUITests runs the real
+      # Google Cast SDK, which iOS lets search only for the Bonjour services in Info.plist.
+      # Player UI tests default to Cast off. The TestFlight and App Store builds take
+      # their receiver from app.json.
+      # The build number has the form TestFlight's has (testflight.yml): Cast SDK 4.8.6 ended the
+      # app over its 8 digits when it found a TV, which a build numbered 1 never showed (#1705).
       - name: Build the app and its UI tests
         working-directory: apps/apple
+        env:
+          CAST_RECEIVER: CC1AD845
+          BUILD: "20261224.093100"
         run: |
           set -euo pipefail
           xcodebuild build-for-testing -project Maktaba.xcodeproj -scheme "${{ matrix.scheme }}" \
+            -configuration Release -xcconfig Config/ReleaseTests.xcconfig \
             -destination 'generic/platform=iOS Simulator' ARCHS=arm64 ONLY_ACTIVE_ARCH=YES \
+            MAKTABA_CAST_APP_ID="$CAST_RECEIVER" MAKTABA_CAST_ENABLED=YES CURRENT_PROJECT_VERSION="$BUILD" \
             -derivedDataPath "$DERIVED" CODE_SIGNING_ALLOWED=NO -quiet
+          python3 "$GITHUB_WORKSPACE/tools/apple/cast-app-id.py" --receiver "$CAST_RECEIVER" --built \
+            "$DERIVED/Build/Products/Release-iphonesimulator/${{ matrix.scheme }}.app"
           # one archive: an artifact keeps no file modes, and the app's binaries need theirs
           tar -C "$DERIVED/Build" -cf "$RUNNER_TEMP/player-ui-build.tar" Products
           ls -la "$RUNNER_TEMP/player-ui-build.tar"
 
+      # kept a week: a failed shard run again (a later attempt of this run) downloads the app its
+      # first attempt built
       - uses: actions/upload-artifact@v7.0.1
         with:
           name: player-ui-build-${{ matrix.device }}
           path: ${{ runner.temp }}/player-ui-build.tar
           if-no-files-found: error
-          retention-days: 1
+          retention-days: 7
           compression-level: 1
 
-  # Each shard starts beside the builds, not after them: its simulator boots and settles while
-  # the app builds. A simulator made for the run is busy for minutes after it boots, and a test
-  # in that time ran slowly enough to fail on time (CI: an accessibility audit "failed to
-  # complete in time" five to eight minutes after the simulator was made; a page took 31 s to
-  # idle). On main each shard built for ten minutes after booting, which hid it.
-  player-ui-tests:
+  player-ui-build-ipad:
+    name: Player UI tests build (${{ matrix.device }})
+    if: inputs.player_ui
+    runs-on: xcode-27
+    timeout-minutes: 30
+    strategy:
+      matrix:
+        include:
+          # the same universal app as the iPhone's (one app for iPhone and iPad), built again
+          # here so each device's shards need only their own build
+          - { device: ipad, scheme: "Maktaba Player" }
+    env: *player-ui-build-env
+    steps: *player-ui-build-steps
+
+  player-ui-tests-iphone:
     name: Player UI tests (${{ matrix.device }} ${{ matrix.shard }}/${{ matrix.shards }})
+    needs: [player-ui-build-iphone]
     if: inputs.player_ui
     runs-on: xcode-27
     timeout-minutes: 60
-    permissions:
-      contents: read
-      actions: read # the build's artifact, as soon as it is uploaded
     strategy:
       fail-fast: false
       matrix:
-        device: [iphone, ipad]
+        device: [iphone]
         # `shots`: the product screenshots (PlayerDemoShots, story 60.09), on a shard of their own
         shard: ${{ fromJSON(inputs.shots_only && '["shots"]' || '["1", "2", "3", "4", "5", "6", "shots"]') }}
         shards: [6]
-    env:
+    env: &player-ui-tests-env
       PRODUCTS: ${{ github.workspace }}/build/player-ui-products
       SHOTS: ${{ github.workspace }}/build/player-shots
       RESULTS: ${{ github.workspace }}/build/player-results
-    steps:
+    steps: &player-ui-tests-steps
       - uses: actions/checkout@v6.0.2
 
       # the newest released Xcode, 27 or later, or the job fails (tools/apple/xcode.py)
@@ -247,6 +306,19 @@ jobs:
             echo "UDID=$udid" >> "$GITHUB_ENV"
             boot "$udid"
           fi
+          # two of the simulator's own services are turned off, which no test here uses:
+          # - PosterBoard draws every wallpaper of the gallery a few minutes after a first boot
+          #   (the background task `com.apple.springboard.posterboardupdate.prewarm`; with it off
+          #   the task ends at once). On these runners, with no GPU and 7 GB, that is about two
+          #   minutes in which xcodebuild, testmanagerd and the app hardly run. Five failures of
+          #   five began in it ("Failed to terminate" in runs 45492257208, 45444285100 and
+          #   45495588048, twice; "does not have a process ID" in 45513857454).
+          # - apsd retries its push connection 8 to 17 times a second for good: it has no device
+          #   identity here. Each try writes some 80 log lines. It and diagnosticd, which reads
+          #   them, held up to more than one of the three cores (136 % of one at the most), and
+          #   kept 3 of 8 simulators from ever settling below.
+          # until a list shows neither, in one budget (the calls are slow just after a boot)
+          python3 tools/apple/sim-services.py "$udid" --off com.apple.PosterBoard --off com.apple.apsd
           xcrun simctl ui "$udid" appearance dark
           # the simulator keeps the app's info and debug lines too (its subsystem is its bundle
           # id; a parent's config is not inherited): by default `log show` finds its errors and
@@ -254,7 +326,7 @@ jobs:
           # audits timed out), and the other subsystems stay as they are
           case "$device" in
             iphone) bundle=com.hamzalabs.maktaba.player ;;
-            ipad) bundle=com.hamzalabs.maktaba.player.tablet ;;
+            ipad) bundle=com.hamzalabs.maktaba.player ;;
           esac
           xcrun simctl spawn "$udid" log config --subsystem "$bundle" --mode "level:debug,persist:debug"
           # the keyboard types only what a test types: no suggestions, autocorrection or
@@ -272,24 +344,7 @@ jobs:
           # minutes: the tests run anyway, and the log says so.
           python3 tools/apple/sim-settle.py "$udid" "$RESULTS/$device-$shard-settle.log" --max 480
 
-      # The build's artifact, once its job has uploaded it (a failed build fails this shard).
-      - name: Wait for the build
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          name="player-ui-build-${{ matrix.device }}" job="Player UI tests build (${{ matrix.device }})"
-          start=$(date +%s)
-          while :; do
-            found=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?name=$name" --jq '.total_count' || echo 0)
-            if [ "$found" -ge 1 ]; then echo "built after $(( $(date +%s) - start ))s here"; break; fi
-            ended=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" \
-              --jq ".jobs[] | select(.name | endswith(\"$job\")) | .conclusion // \"\"" || true)
-            case "$ended" in failure|cancelled|timed_out) echo "the build ended: $ended"; exit 1 ;; esac
-            if [ $(( $(date +%s) - start )) -ge 1800 ]; then echo "no build in 30 minutes"; exit 1; fi
-            sleep 15
-          done
-
+      # the app its device's build job built, in this attempt or an earlier one
       - name: Download player-ui-build-${{ matrix.device }}
         id: artifact-player-ui-build
         continue-on-error: true
@@ -338,7 +393,7 @@ jobs:
           device="${{ matrix.device }}" shard="${{ matrix.shard }}" shards="${{ matrix.shards }}"
           case "$device" in
             iphone) scheme="Maktaba Player" target="Maktaba Player UITests" ;;
-            ipad) scheme="Maktaba Player iPad" target="Maktaba Player iPad UITests" ;;
+            ipad) scheme="Maktaba Player" target="Maktaba Player UITests" ;;
           esac
           tar -xf "$RUNNER_TEMP/player-ui-build.tar" -C "$PRODUCTS"
           only=()
@@ -362,7 +417,7 @@ jobs:
           # shard until the job's 60 minutes ran out, and no later test ran (PR #1550's run
           # 45264580791, iPhone 2/6, twice)
           run_tests() {
-            TEST_RUNNER_MAKTABA_SHOTS="$SHOTS" xcodebuild test-without-building -xctestrun "$xctestrun" \
+            TEST_RUNNER_MAKTABA_REQUIRE_CAST_SDK=1 TEST_RUNNER_MAKTABA_SHOTS="$SHOTS" xcodebuild test-without-building -xctestrun "$xctestrun" \
               -destination "id=$UDID" -resultBundlePath "$RESULTS/$device-$shard.xcresult" \
               -test-timeouts-enabled YES -default-test-execution-time-allowance 600 \
               -maximum-test-execution-time-allowance 600 "${only[@]}" 2>&1 | tee "$RESULTS/$device-$shard-xcodebuild.log"
@@ -408,16 +463,18 @@ jobs:
           APP_DOWNLOAD: ${{ steps.artifact-player-ui-build-check.outcome }}
           APP_ARTIFACT: player-ui-build-${{ matrix.device }}
         run: |
+          status=0
           log="$RESULTS/${{ matrix.device }}-${{ matrix.shard }}-app.log"
           # the app's log, the system's word on its processes ending, its crash reports; a
           # simulator that stopped under the tests is said and booted again to read its log
-          python3 tools/apple/sim-log.py "$UDID" "$RESULTS" "${{ matrix.device }}-${{ matrix.shard }}" || true
+          python3 tools/apple/sim-log.py "$UDID" "$RESULTS" "${{ matrix.device }}-${{ matrix.shard }}" || status=1
           if [ "$APP_DOWNLOAD" = failure ]; then
             echo "::error::no line of the app at all: the app artifact $APP_ARTIFACT never downloaded, so no test ran"
-            exit 1
+            status=1
           fi
           # checked whole: every launch's info and debug lines are in it
-          python3 tools/apple/check-app-log.py "$log"
+          python3 tools/apple/check-app-log.py "$log" || status=1
+          exit "$status"
 
       # the product screenshots (60.09), `<device>-<screen>-<language>.png`, for
       # web/packages/website/scripts/shots.mjs --from-run
@@ -447,6 +504,24 @@ jobs:
             build/player-results
           if-no-files-found: warn
           retention-days: 14
+
+  player-ui-tests-ipad:
+    name: Player UI tests (${{ matrix.device }} ${{ matrix.shard }}/${{ matrix.shards }})
+    needs: [player-ui-build-ipad]
+    if: inputs.player_ui
+    runs-on: xcode-27
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        device: [ipad]
+        # the iPad's test shards on main and release/** only: a pull request (and a branch head)
+        # runs its build and its `shots` shard (the iPad product screenshots), and the iPhone's
+        # shards; every push to main runs them all. Saves ~75k Mac minutes a month.
+        shard: ${{ fromJSON((inputs.shots_only || !(github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release/'))) && '["shots"]' || '["1", "2", "3", "4", "5", "6", "shots"]') }}
+        shards: [6]
+    env: *player-ui-tests-env
+    steps: *player-ui-tests-steps
 
   # The Mac Player (story 48.25): its menus read in-process, then driven from outside by
   # PlayerMacTests/UI against MockHome. A macOS UI-test runner must be signed, so the
@@ -482,6 +557,13 @@ jobs:
           # (no `simctl ui appearance` here: the tvOS runtime does not support it)
           xcrun simctl bootstatus "$udid" -b > /dev/null
           xcrun simctl spawn "$udid" log config --subsystem com.hamzalabs.maktaba.tv --mode "level:debug,persist:debug"
+          python3 tools/apple/sim-services.py "$udid" --off com.apple.apsd
+          # the keyboard's daemon, which a new simulator starts when a keyboard first opens: in two
+          # jobs' first test the simulator's new processes were all held for 15 and 27 s then, and
+          # the address typed meanwhile came in after the test had failed (jobs 138956933820 and
+          # 139001674314; a new process takes 25 ms, and kbd, once there, stays). So it runs before
+          # the first test.
+          python3 tools/apple/sim-services.py "$udid" --start system/com.apple.TextInput.kbd
           python3 tools/apple/sim-settle.py "$udid" "$RESULTS/tv-settle.log" --max 480
 
       - name: Run the TV UI tests
@@ -498,6 +580,7 @@ jobs:
           fi
           printf '%s\n' "${only[@]}" > "$RESULTS/tv.selection"
           TEST_RUNNER_MAKTABA_SHOTS="$SHOTS" xcodebuild test -project Maktaba.xcodeproj -scheme "Maktaba TV" \
+            -configuration Release -xcconfig Config/ReleaseTests.xcconfig \
             -destination "id=$UDID" -derivedDataPath "$DERIVED" -resultBundlePath "$RESULTS/tv.xcresult" \
             CODE_SIGNING_ALLOWED=NO "${only[@]}"
 
@@ -581,6 +664,7 @@ jobs:
           if [ "$SHOTS_ONLY" = true ]; then only=(-only-testing "Maktaba Player Mac UITests/PlayerMacDemoShotsUITests"); fi
           printf '%s\n' "${only[@]}" > "$RESULTS/mac.selection"
           TEST_RUNNER_MAKTABA_SHOTS="$SHOTS" xcodebuild test -project Maktaba.xcodeproj -scheme "Maktaba Player Mac" \
+            -configuration Release -xcconfig Config/ReleaseTests.xcconfig \
             -destination platform=macOS -derivedDataPath "$DERIVED-mac" ${cover[@]+"${cover[@]}"} \
             CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER= \
             CODE_SIGN_ENTITLEMENTS="$PWD/PlayerMacTests/UI/PlayerMacUITests.entitlements" \
@@ -594,7 +678,7 @@ jobs:
           mkdir -p "$RESULTS/mac-crashes"
           find "$HOME/Library/Logs/DiagnosticReports" -maxdepth 1 -iname '*maktaba*' -newer "$RESULTS/mac.selection" \
             -exec cp {} "$RESULTS/mac-crashes/" \; 2>/dev/null || true
-          ls "$RESULTS/mac-crashes" | sed 's/^/crash report kept: /'
+          find "$RESULTS/mac-crashes" -maxdepth 1 -type f -exec basename {} \; | sed 's/^/crash report kept: /'
           python3 ../../tools/apple/check-app-log.py "$RESULTS/mac-app.log" || status=1
           exit $status
 
@@ -679,6 +763,7 @@ jobs:
             xcrun simctl spawn "$udid" defaults write com.apple.Preferences "$key" -bool false
           done
           xcrun simctl spawn "$udid" defaults write com.apple.Preferences DidShowContinuousPathIntroduction -bool true
+          python3 tools/apple/sim-services.py "$udid" --off com.apple.apsd
           python3 tools/apple/sim-settle.py "$udid" "$RESULTS/remote-settle.log" --max 480
 
       - name: Run the Remote's diagnostics UI tests
@@ -696,6 +781,7 @@ jobs:
           if [ "$SHOTS_ONLY" != true ]; then only+=(-only-testing "Maktaba Remote UITests/RemoteDiagnosticsUITests"); fi
           printf '%s\n' "${only[@]}" > "$RESULTS/remote.selection"
           TEST_RUNNER_MAKTABA_SHOTS="$SHOTS" xcodebuild test -project Maktaba.xcodeproj -scheme "Maktaba Remote" \
+            -configuration Release -xcconfig Config/ReleaseTests.xcconfig \
             -destination "id=$UDID" -derivedDataPath "$DERIVED" -resultBundlePath "$RESULTS/remote.xcresult" \
             CODE_SIGNING_ALLOWED=NO "${only[@]}"
 

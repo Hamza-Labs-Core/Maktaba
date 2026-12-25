@@ -150,7 +150,24 @@ func (hl *homeLink) run(ctx context.Context) {
 		if n%10 == 0 {
 			hl.refreshServerCert(ctx) // every 5 minutes: the home's addresses may move (EC1)
 		}
+	}
+}
+
+// runWebCert keeps the home's web certificate and the web port's policy (story 35.17),
+// at once and then every 30 seconds. It is a loop of core.api, not of the cluster
+// component: the apps reach every home over HTTPS, one with no cluster too (a core
+// bundle), so the certificate cannot wait for that component.
+func (hl *homeLink) runWebCert(ctx context.Context) {
+	t := time.NewTicker(30 * time.Second)
+	defer t.Stop()
+	for {
+		hl.refreshRules(ctx)
 		hl.keepWebCert(ctx)
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
 	}
 }
 
@@ -178,14 +195,15 @@ func (hl *homeLink) settings() link.Settings {
 		WebHTTPS: lr.WebHTTPS}
 }
 
-// keepWebCert keeps the home's own web certificate (browser HTTPS on 8443, AC15) beside
-// the CA while the rule is on, issued again when its addresses moved or it nears its
-// end; removed when the rule is off (the supervisor serves 8443 while it is there).
+// keepWebCert keeps the home's own web certificate beside the CA, issued again when its
+// addresses moved or it nears its end: the supervisor's web port speaks TLS with it
+// (story 35.17 AC1), and 8443 too while cluster.tls_web_https is on (AC15). The web
+// port's policy (WebPolicyFile) is kept beside it.
 func (hl *homeLink) keepWebCert(ctx context.Context) {
 	files := link.CertFiles{Dir: ca.Dir(os.Getenv)}
-	if !hl.linkRules().WebHTTPS {
-		_ = files.SaveWeb(nil, nil)
-		return
+	lr := hl.linkRules()
+	if err := files.SaveWebPolicy(link.WebPolicy{HTTPS8443: lr.WebHTTPS}); err != nil {
+		hl.logger.Warn("link: the web port's policy could not be kept", "err", err, "event", "link_web_policy_failed")
 	}
 	sans := hl.homeSANs(ctx)
 	if pair, err := tls.LoadX509KeyPair(filepath.Join(files.Dir, link.WebCertFile), filepath.Join(files.Dir, link.WebKeyFile)); err == nil {
@@ -194,12 +212,16 @@ func (hl *homeLink) keepWebCert(ctx context.Context) {
 			return
 		}
 	}
-	pair, _, err := hl.ca.IssueHome(ctx, ca.KindWeb, sans, "", 365)
+	// 90 days, as a node's (Apple refuses a long-lived leaf even under the app's own anchor);
+	// issued again 30 days before its end
+	pair, _, err := hl.ca.IssueHome(ctx, ca.KindWeb, sans, "", 90)
 	if err != nil {
+		hl.logger.Warn("link: the home's web certificate could not be issued", "err", err, "event", "link_web_cert_failed")
 		return
 	}
 	keyPEM, err := ca.KeyPEM(pair)
 	if err != nil {
+		hl.logger.Warn("link: the home's web certificate could not be kept", "err", err, "event", "link_web_cert_failed")
 		return
 	}
 	certPEM := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: pair.Certificate[0]})
@@ -464,7 +486,9 @@ type LinkInfo struct {
 	AutoRequire bool   `json:"auto_require"`
 	CASHA256    string `json:"ca_sha256"`
 	CAURL       string `json:"ca_url"`
-	WebHTTPS    bool   `json:"web_https"`
+	// CACode is the home's code the apps ask the person to compare (story 35.17 D5).
+	CACode   string `json:"ca_code"`
+	WebHTTPS bool   `json:"web_https"`
 	// Ready / Machines: the approved machines that held their link a day, of all.
 	Ready    int                 `json:"ready"`
 	Machines int                 `json:"machines"`
@@ -513,7 +537,7 @@ func blocks(n LinkNode, full bool, skew time.Duration, now time.Time) string {
 func (hl *homeLink) info(ctx context.Context) any {
 	lr := hl.linkRules()
 	out := LinkInfo{Mode: lr.Mode, AutoRequire: lr.AutoRequire, CASHA256: hl.ca.SHA256, CAURL: link.PathCACert,
-		WebHTTPS: lr.WebHTTPS, Nodes: map[string]LinkNode{}}
+		CACode: hl.ca.Code(), WebHTTPS: lr.WebHTTPS, Nodes: map[string]LinkNode{}}
 	out.Ready, out.Machines, _ = hl.linkReady(ctx)
 	var skews map[string]time.Duration
 	if hl.skews != nil {
@@ -557,6 +581,7 @@ func (hl *homeLink) mount(r chi.Router) {
 	r.Get(link.PathLink, hl.srv.ServeLink)
 	r.Get(link.PathStream, hl.srv.ServeStream)
 	r.Get(link.PathCACert, hl.srv.ServeCACert)
+	r.Get(link.PathCAJSON, hl.srv.ServeCAJSON)
 	r.Get(link.PathPull, hl.servePull)
 }
 

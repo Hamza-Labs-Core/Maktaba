@@ -1,0 +1,144 @@
+{
+  "screen": 1,
+  "title": "screen.studio.title",
+  "layout": "dashboard",
+  "sources": {
+    "video": {
+      "action": "flags.summary",
+      "args": {
+        "video": "$param.videoId"
+      }
+    },
+    "rows": {
+      "action": "flags.list",
+      "args": {
+        "video": "$param.videoId",
+        "limit": 50
+      },
+      "page": "cursor"
+    }
+  },
+  "blocks": [
+    {
+      "type": "kv",
+      "id": "facts",
+      "source": "video",
+      "fields": [
+        "open",
+        "today"
+      ]
+    },
+    {
+      "type": "badges",
+      "id": "b",
+      "source": "video",
+      "field": "badges"
+    },
+    {
+      "type": "text",
+      "id": "t",
+      "source": "video",
+      "field": "note"
+    },
+    {
+      "type": "progress",
+      "id": "p",
+      "source": "video",
+      "fields": [
+        "done",
+        "total"
+      ]
+    },
+    {
+      "type": "table",
+      "id": "rows",
+      "source": "rows",
+      "select": true,
+      "columns": [
+        {
+          "label": "column.word",
+          "kind": "text",
+          "value": "$row.original"
+        },
+        {
+          "label": "column.count",
+          "kind": "number",
+          "value": "$row.count"
+        },
+        {
+          "label": "column.at",
+          "kind": "time",
+          "value": "$row.at"
+        },
+        {
+          "label": "column.state",
+          "kind": "badge",
+          "value": "$row.state"
+        },
+        {
+          "label": "column.clip",
+          "kind": "clip",
+          "clip": {
+            "action": "flags.clip",
+            "args": {
+              "flag": "$row.id"
+            }
+          }
+        }
+      ],
+      "buttons": [
+        {
+          "label": "action.skip",
+          "action": "flags.skip",
+          "args": {
+            "flag": "$row.id"
+          }
+        }
+      ]
+    },
+    {
+      "type": "form",
+      "id": "edit",
+      "source": "video",
+      "fields": [
+        {
+          "key": "text",
+          "kind": "text",
+          "label": "field.text",
+          "required": true
+        },
+        {
+          "key": "language",
+          "kind": "language-picker",
+          "label": "field.language"
+        },
+        {
+          "key": "mode",
+          "kind": "select",
+          "label": "field.mode",
+          "options": [
+            [
+              "exact",
+              "mode.exact"
+            ],
+            [
+              "folded",
+              "mode.folded"
+            ]
+          ]
+        }
+      ],
+      "submit": {
+        "label": "action.accept",
+        "action": "flags.resolve",
+        "args": {
+          "form": "$value.edit",
+          "rows": "$checked.rows",
+          "video": "$param.videoId"
+        },
+        "then": "navigate:queue",
+        "confirm": "confirm.resolve"
+      }
+    }
+  ]
+}

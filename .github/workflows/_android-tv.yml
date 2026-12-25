@@ -96,6 +96,11 @@ jobs:
           chmod +x ./gradlew
           ./gradlew --no-daemon --stacktrace :app:testGoogleDebugUnitTest :app:verifyRoborazziGoogleDebug :app:lintGoogleDebug :app:assembleGoogleDebug :app:bundleGoogleRelease
 
+      # the same tests on the release variant, the screenshots against the same references
+      - name: Unit tests, release
+        run: |
+          ./gradlew --no-daemon --stacktrace -Pmaktaba.releaseTests -Proborazzi.test.verify=true :app:testGoogleReleaseUnitTest
+
       # Story 58.05: the Fire TV build. T01 and T05 (no Google Play code, the manifest), its
       # screens from the amazon flavor (T02: the demo shots, Update this app and the cloud code
       # picker, en and ar, dark),
@@ -213,11 +218,11 @@ jobs:
           path: build/ci-pinned/gradle
           key: ${{ steps.gradle-dist-key.outputs.key }}
 
-      - name: Build the Fire TV debug APK and its tests
+      - name: Build the Fire TV debug APK and its tests, and the release APK
         run: |
           set -euo pipefail
           chmod +x ./gradlew
-          ./gradlew --no-daemon --stacktrace :app:assembleAmazonDebug :app:assembleAmazonDebugAndroidTest
+          ./gradlew --no-daemon --stacktrace :app:assembleAmazonDebug :app:assembleAmazonDebugAndroidTest :app:assembleAmazonRelease
 
       # the emulator needs /dev/kvm, which the runner has but does not open to the user
       - name: Enable KVM

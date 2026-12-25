@@ -1,0 +1,94 @@
+{
+  "screen": 1,
+  "title": "screen.studio_video.title",
+  "layout": "workbench",
+  "sources": {
+    "segments": {
+      "action": "segments",
+      "args": {
+        "video": "$param.videoId"
+      }
+    }
+  },
+  "blocks": [
+    {
+      "type": "queue",
+      "id": "q",
+      "source": "segments",
+      "primary": "$row.text",
+      "dir": "$row.direction"
+    },
+    {
+      "type": "clip_player",
+      "id": "clip",
+      "clip": {
+        "action": "clip.segment",
+        "args": {
+          "video": "$param.videoId",
+          "seq": "$sel.q.seq"
+        }
+      },
+      "rates": [
+        0.75,
+        1,
+        1.25
+      ],
+      "loop": false,
+      "nudge_ms": 500,
+      "autoplay": true
+    },
+    {
+      "type": "kv",
+      "id": "ctx",
+      "source": "segments",
+      "fields": [
+        "before",
+        "after"
+      ]
+    },
+    {
+      "type": "transcript_line",
+      "id": "line",
+      "text": "$sel.q.text",
+      "dir": "$sel.q.direction",
+      "editable": true
+    },
+    {
+      "type": "actions",
+      "id": "a",
+      "buttons": [
+        {
+          "label": "action.save_line",
+          "action": "transcript.fix",
+          "key": "Enter",
+          "tone": "primary",
+          "then": "refresh",
+          "args": {
+            "video": "$param.videoId",
+            "segment_seq": "$sel.q.seq",
+            "line": "$value.line"
+          }
+        },
+        {
+          "label": "action.fix_everywhere",
+          "key": "KeyF",
+          "fix": {
+            "line": "line",
+            "library": "$sel.q.library_id"
+          }
+        },
+        {
+          "label": "action.history",
+          "navigate": "history",
+          "key": "KeyH"
+        }
+      ]
+    },
+    {
+      "type": "notice",
+      "id": "n",
+      "text": "notice.studio_video",
+      "tone": "info"
+    }
+  ]
+}

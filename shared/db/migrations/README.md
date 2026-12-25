@@ -41,9 +41,30 @@ DATABASE_URL=... make migrate-status
 5. **Backfills are separate jobs.** DDL ships in one migration;
    idempotent backfill work is queued via `processing_jobs`
    (architecture §7).
-6. **Down migrations are dev-only.** `+goose Down` blocks may exist for
-   local convenience but are never run in production paths. Rollback
-   in production is handled at the artifact layer (Story 22.6).
+6. **Every migration has a Down script, and it is the way back.** A failed
+   update is undone by its migrations' own Down scripts
+   (`cmd/maktaba-server/internal/updater/failedback.go`): the one that
+   failed part way by its own (`maktaba-api migrate undo-failed`), the
+   ones that ran by `migrate down-to`. The whole pre-update dump goes back
+   only when they fail, and that is logged at level=error and named on the
+   Updates page. So every file has a `+goose Down` section with its
+   statements. A NO TRANSACTION file's Down runs after any part of its Up,
+   so each Down statement is harmless when what it undoes is not there
+   (`DROP … IF EXISTS`, `ALTER TABLE … DROP COLUMN IF EXISTS`, `CREATE OR
+   REPLACE`, a constraint dropped `IF EXISTS` before it is added back, a
+   `DO` block that checks first). An Up statement that deletes,
+   overwrites, recasts or drops data (`DELETE`, `UPDATE … SET`,
+   `TRUNCATE`, `ALTER … TYPE`, `DROP TABLE`/`COLUMN`) loses what no Down
+   script gives back, and a failed update across it puts the dump back.
+   Keep the data instead (copy it aside, rename rather than drop, backfill
+   in the pipeline), or say which it is in a comment of the file: `--
+   +maktaba down-restores: <how>` when its Down script gives the data back
+   (a backfill of a column the Down drops, a setting the Down sets back:
+   the way back then takes the file as lossless), or `-- +maktaba
+   lossy-up: <why>`. migration-lint enforces the three from slot 0237
+   (the Down section in every file), and the update rehearsal's kit job
+   runs every Down script after each partial Up of its file and after its
+   whole Up on the bundled PostgreSQL (`api/migrate_down_e2e_test.go`).
 7. **Numbering only goes up.** Slots are claimed in
    [`MANIFEST.md`](MANIFEST.md) at the next integer after the highest slot
    on `main`; if two PRs race for the next slot, the later one renumbers
@@ -85,7 +106,8 @@ DATABASE_URL=... make migrate-status
    retypes, sets NOT NULL or truncates in its Up section
    (`cmd/maktaba-server/internal/updater/schemakeep.go`); any of those puts the
    pre-update dump back. `meta/schema-keep.json` says this release starts on
-   such a kept schema (keep it in the folder).
+   such a kept schema (keep it in the folder), and `meta/restore.json` what its
+   restore can do (`cmd/maktaba-server/internal/dbsafe/inside.go`).
 11. **A NO TRANSACTION file runs again whole.** A crash part way through a
    file goose runs without a transaction leaves it unapplied, and the next
    start runs it again from the top: every statement of its Up section is
@@ -93,6 +115,19 @@ DATABASE_URL=... make migrate-status
    `INSERT … ON CONFLICT` or `WHERE NOT EXISTS`, a constraint added again
    after `DROP CONSTRAINT IF EXISTS`, a `DO` block that checks first).
    migration-lint enforces it (Epic 35 story 35.5 AC5).
+12. **A table's GRANT or REVOKE waits for the machines' copy grants.** A
+   machine logging in during an update grants its copy every table it lacks
+   (`cluster_copy_publication`, under a share lock on `cluster_nodes`), and
+   Postgres takes no lock for a GRANT or REVOKE: a migration's GRANT or
+   REVOKE on the same table at that moment fails with "tuple concurrently
+   updated" and the update rolls back. So, from slot 0245, a statement that
+   grants or revokes on a table (`tools/plugins/roles.py`'s role blocks
+   among them) first runs
+   `IF to_regclass('public.cluster_nodes') IS NOT NULL THEN LOCK TABLE cluster_nodes IN EXCLUSIVE MODE; END IF;`
+   in the same `DO` block, or an earlier statement of a section that runs in
+   one transaction does. migration-lint enforces it (`rules_acl_lock.go`),
+   and its append-only rule lets an edit add exactly that lock to an
+   existing file.
 
 ## File naming
 
@@ -132,7 +167,10 @@ siblings are never applied to a Postgres connection.
 3. Mirror the schema in `NNNN_<topic>.sqlite.sql`.
 4. Wrap each statement in `+goose StatementBegin` / `+goose StatementEnd`.
 5. Use `IF [NOT] EXISTS` everywhere; use `CREATE INDEX CONCURRENTLY`
-   when the index is non-trivial.
+   when the index is non-trivial. An update's database step runs the migrations with the
+   library stopped and drops that `CONCURRENTLY` at run time (`MAKTABA_MIGRATE_OFFLINE`,
+   `api/migrate_offline.go`: top-level `CREATE`/`DROP INDEX` statements of the Up section
+   only, never a function's body), so write a migration that is right both ways.
 6. Run `make lint-migrations` locally before pushing.
 
 ## Pitfall: never write the literal `+goose` in prose comments

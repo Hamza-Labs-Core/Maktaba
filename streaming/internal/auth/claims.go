@@ -61,6 +61,8 @@ type Claims struct {
 	// question about the viewer, so the answer is held to the device's limit too.
 	Fam string `json:"fam,omitempty"`
 	Ac  *int   `json:"ac,omitempty"`
+	// ClipMode is the signed mode for a /stream/clip URL (e.g. "segment").
+	ClipMode string `json:"cm,omitempty"`
 }
 
 // LibIDs parses the lib[] claim into UUIDs. Returns an error if any

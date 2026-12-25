@@ -3,6 +3,7 @@
 import { type FormEvent, useState } from "react";
 import { api } from "../api";
 import { useShell } from "../App";
+import { Go, Outcome, SectionHead } from "../portal/kit";
 import { useReauth } from "./Auth";
 
 export function Link() {
@@ -11,43 +12,93 @@ export function Link() {
   const [code, setCode] = useState("");
   const [home, setHome] = useState<{ name: string; server_version: string; platform: string } | null>(null);
   const [done, setDone] = useState(false);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  if (!s.me) return <p>{s.t("link.signin")}</p>;
-  if (done) return <p role="status">{s.t("link.done")}</p>;
   const find = (e: FormEvent) => {
     e.preventDefault();
     setError("");
-    run(async () => setHome(await api("POST", "/v1/homes/link", { user_code: code }))).catch((err) => setError(s.errorText(err)));
+    setBusy(true);
+    run(async () => setHome(await api("POST", "/v1/homes/link", { user_code: code })))
+      .catch((err) => setError(s.errorText(err)))
+      .finally(() => setBusy(false));
   };
-  const confirm = () =>
+  const confirm = () => {
+    setBusy(true);
     run(async () => {
       await api("POST", "/v1/homes/link", { user_code: code, confirm: true });
       setDone(true);
-    }).catch((err) => setError(s.errorText(err)));
+    })
+      .catch((err) => setError(s.errorText(err)))
+      .finally(() => setBusy(false));
+  };
   return (
-    <section>
-      <h1>{s.t("link.title")}</h1>
+    <section aria-labelledby="portal-h1">
+      <SectionHead title={s.t("link.title")} lead={s.t("portal.link.lead")} />
       {dialog}
-      <form onSubmit={find}>
-        <label>
-          {s.t("link.code")}
-          <input
-            value={code}
-            onChange={(e) => setCode(e.target.value.toUpperCase())}
-            autoComplete="off"
-            dir="ltr"
-            maxLength={9}
-            placeholder="XXXX-XXXX"
-          />
-        </label>
-        <button type="submit">{s.t("link.find")}</button>
-      </form>
-      {home && (
-        <button type="button" onClick={confirm}>
-          {s.t("link.confirm", { name: home.name || "—", version: home.server_version, platform: home.platform })}
-        </button>
+      {done ? (
+        <div className="card">
+          <p role="status" className="outcome ok">
+            {s.t("link.done")}
+          </p>
+          <Go to="/account/homes" className="button-link">
+            {s.t("portal.nav.homes")}
+          </Go>
+        </div>
+      ) : (
+        <div className="card link-card">
+          <form onSubmit={find} className="inline-form">
+            <label>
+              {s.t("link.code")}
+              <input
+                className="code-input"
+                value={code}
+                onChange={(e) => {
+                  setCode(e.target.value.toUpperCase());
+                  setHome(null);
+                }}
+                autoComplete="off"
+                spellCheck={false}
+                dir="ltr"
+                maxLength={9}
+                placeholder="XXXX-XXXX"
+                required
+              />
+            </label>
+            <button type="submit" disabled={busy || !code.trim()}>
+              {s.t("link.find")}
+            </button>
+          </form>
+          <p className="muted small">{s.t("portal.link.where")}</p>
+          {home && (
+            <div className="found">
+              <dl className="meta">
+                <div>
+                  <dt>{s.t("portal.link.home")}</dt>
+                  <dd>
+                    <bdi>{home.name || "—"}</bdi>
+                  </dd>
+                </div>
+                <div>
+                  <dt>{s.t("portal.link.version")}</dt>
+                  <dd>
+                    <bdi dir="ltr">{home.server_version}</bdi>
+                  </dd>
+                </div>
+                <div>
+                  <dt>{s.t("portal.link.platform")}</dt>
+                  <dd>
+                    <bdi dir="ltr">{home.platform}</bdi>
+                  </dd>
+                </div>
+              </dl>
+              <button type="button" className="primary" disabled={busy} onClick={confirm}>
+                {s.t("link.confirm", { name: home.name || "—", version: home.server_version, platform: home.platform })}
+              </button>
+            </div>
+          )}
+          <Outcome ok={false} text={error} />
+        </div>
       )}
-      {error && <p role="alert">{error}</p>}
     </section>
   );
 }

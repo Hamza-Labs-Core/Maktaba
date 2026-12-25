@@ -109,6 +109,25 @@ var copyReviewed = []string{
 	// credential); copied so channel_publishable_only() limits a published channel on a
 	// machine running on its copy as it does on the home
 	"broadcast_channels",
+	// slot 0241 (story 5.8): search queries' translations (words and a model id, no user,
+	// no secret); a promoted copy translates a repeated query without the model
+	"search_translations",
+	// slot 0242 (Epic 61, story 61.01): learned correction rules, stratified eval sets/items,
+	// locally registered custom models, and A/B eval runs (no secrets)
+	"correction_rules", "custom_models", "eval_items", "eval_runs", "eval_sets",
+	// slot 0245 (Epic 62, story 62.03): the review right per user (user ids, a right's name
+	// and who granted it, no secret); a promoted copy keeps who may review, as it keeps
+	// users and library_acl
+	"user_rights",
+	// slot 0246 (Epic 62, story 62.05): the record of each plugin data deletion (ids, counts,
+	// a cursor key, times and a 10-minute confirm token's hash, no secret), and the audit
+	// log's delete grants (always empty outside the one transaction that writes them); a
+	// promoted copy keeps the record of what was deleted
+	"plugin_data_deletions", "audit_log_delete_grants",
+	// slot 0248 (Epic 62, story 62.09): Fix everywhere's runs (the words before and after, ids,
+	// counts, a keyset cursor and times, no secret) and the videos each visits; a promoted copy
+	// keeps the runs a person can undo
+	"review_fix_runs", "review_fix_run_videos",
 }
 
 // Every table of a migrated database is either reviewed as copied or left out.
@@ -173,6 +192,103 @@ func TestThePublishableRuleTravelsToTheCopy(t *testing.T) {
 	// the ingest tokens, a credential, still are not
 	if err := db.QueryRow(`SELECT EXISTS (SELECT 1 FROM cluster_copy_tables() c WHERE c::text = 'broadcast_ingest_tokens')`).Scan(&copied); err != nil || copied {
 		t.Fatalf("broadcast_ingest_tokens in cluster_copy_tables() = %v (%v)", copied, err)
+	}
+}
+
+// A copied table's replica identity never holds a generated column (slot 0237): PostgreSQL 18
+// refuses every UPDATE and DELETE on a published table whose identity holds one the
+// publication does not send, and a machine's publication sends none. A copied table with a
+// generated column has a primary key (its identity; cluster_copy_publication makes a table
+// without one FULL, every column) and is not FULL.
+func TestNoCopiedTableHasAGeneratedColumnInItsIdentity(t *testing.T) {
+	if os.Getenv("MAKTABA_TEST_PG_URL") == "" {
+		t.Skip("MAKTABA_TEST_PG_URL unset")
+	}
+	db, _ := clustertest.ScratchDB(t)
+	bad := tablesOf(t, db, `SELECT c::text FROM cluster_copy_tables() c JOIN pg_class k ON k.oid = c
+	    WHERE EXISTS (SELECT 1 FROM pg_attribute a WHERE a.attrelid = c AND a.attnum > 0
+	                     AND NOT a.attisdropped AND a.attgenerated <> '')
+	      AND (k.relreplident = 'f'
+	           OR NOT EXISTS (SELECT 1 FROM pg_index i WHERE i.indrelid = c AND i.indisprimary))`)
+	if len(bad) > 0 {
+		t.Fatalf("copied tables with a generated column and no primary key as their identity: %v "+
+			"(PostgreSQL 18 would refuse their updates once a machine's copy is published)", bad)
+	}
+	// and slot 0237 gives one at FULL its primary key back
+	var tab string
+	if err := db.QueryRow(`SELECT c::text FROM cluster_copy_tables() c
+	    WHERE EXISTS (SELECT 1 FROM pg_attribute a WHERE a.attrelid = c AND a.attnum > 0
+	                     AND NOT a.attisdropped AND a.attgenerated <> '') LIMIT 1`).Scan(&tab); err != nil {
+		t.Fatalf("a copied table with a generated column (transcript_segments): %v", err)
+	}
+	if _, err := db.Exec(`ALTER TABLE ` + tab + ` REPLICA IDENTITY FULL`); err != nil {
+		t.Fatal(err)
+	}
+	up, err := os.ReadFile("../../../shared/db/migrations/0237_replica_identity_generated.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	section, _, _ := strings.Cut(string(up), "-- +goose Down")
+	if _, err := db.Exec(section); err != nil {
+		t.Fatalf("slot 0237's Up: %v", err)
+	}
+	var ident string
+	if err := db.QueryRow(`SELECT relreplident::text FROM pg_class WHERE oid = $1::regclass`, tab).Scan(&ident); err != nil || ident != "d" {
+		t.Fatalf("%s's replica identity after slot 0237 = %q (%v), want d", tab, ident, err)
+	}
+}
+
+// No copied table with a primary key is at REPLICA IDENTITY FULL (slot 0238), even once a
+// machine's publication is made: its primary key is its identity. FULL writes the whole old
+// row to the WAL with every change, and on PostgreSQL 18 stops every update of a published
+// table that has a generated column (slot 0237). Only a table without a primary key is FULL,
+// which cluster_copy_publication sets so the home can still update it.
+func TestNoCopiedTableWithAPrimaryKeyIsFull(t *testing.T) {
+	if os.Getenv("MAKTABA_TEST_PG_URL") == "" {
+		t.Skip("MAKTABA_TEST_PG_URL unset")
+	}
+	db, _ := clustertest.ScratchDB(t)
+	if _, err := db.Exec(`SELECT cluster_copy_publication('00000000-0000-0000-0000-000000000238'::uuid)`); err != nil {
+		t.Fatalf("a machine's publication: %v", err)
+	}
+	const withKey = `SELECT c::text FROM cluster_copy_tables() c JOIN pg_class k ON k.oid = c
+	    WHERE k.relreplident = 'f'
+	      AND EXISTS (SELECT 1 FROM pg_index i WHERE i.indrelid = c AND i.indisprimary)`
+	const withoutKey = `SELECT c::text FROM cluster_copy_tables() c JOIN pg_class k ON k.oid = c
+	    WHERE k.relreplident = 'f'
+	      AND NOT EXISTS (SELECT 1 FROM pg_index i WHERE i.indrelid = c AND i.indisprimary)`
+	if full := tablesOf(t, db, withKey); len(full) > 0 {
+		t.Fatalf("copied tables with a primary key at REPLICA IDENTITY FULL: %v (their primary key is their identity)", full)
+	}
+	keyless := tablesOf(t, db, withoutKey)
+
+	// a home with them at FULL (as one had on 2026-11-20): slot 0238 gives them their key back,
+	// and leaves the tables without one at FULL
+	if _, err := db.Exec(`DO $$ DECLARE t regclass; BEGIN
+	    FOR t IN SELECT c FROM cluster_copy_tables() c
+	              WHERE EXISTS (SELECT 1 FROM pg_index i WHERE i.indrelid = c AND i.indisprimary) LOOP
+	        EXECUTE format('ALTER TABLE %s REPLICA IDENTITY FULL', t);
+	    END LOOP; END $$`); err != nil {
+		t.Fatal(err)
+	}
+	if len(tablesOf(t, db, withKey)) == 0 {
+		t.Fatal("no copied table with a primary key was made FULL")
+	}
+	up, err := os.ReadFile("../../../shared/db/migrations/0238_replica_identity_default.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	section, _, _ := strings.Cut(string(up), "-- +goose Down")
+	for range 2 { // run again whole, as after a crash part way: nothing left to do
+		if _, err := db.Exec(section); err != nil {
+			t.Fatalf("slot 0238's Up: %v", err)
+		}
+	}
+	if full := tablesOf(t, db, withKey); len(full) > 0 {
+		t.Fatalf("after slot 0238, copied tables with a primary key still FULL: %v", full)
+	}
+	if got := tablesOf(t, db, withoutKey); strings.Join(got, ",") != strings.Join(keyless, ",") {
+		t.Fatalf("the copied tables without a primary key at FULL were %v, after slot 0238 %v", keyless, got)
 	}
 }
 

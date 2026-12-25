@@ -5,62 +5,31 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"net/http"
 	"os"
-	"path/filepath"
 	"strings"
 	"time"
 
 	"github.com/lib/pq"
 
 	svc "github.com/Hamza-Labs-Core/Maktaba/api/internal/components"
+	"github.com/Hamza-Labs-Core/Maktaba/api/internal/plugins/inventory"
 	"github.com/Hamza-Labs-Core/Maktaba/shared/components"
 )
 
-// Purge deletes what a plugin stored and reverts what it wrote that no one changed since
-// (story 54.07 §7): its plugin_data, its artifacts (subtitles and artwork files under
-// <data>/plugins/artifacts/<id>), its suggestions, and each attributed write whose target
-// still holds the value the plugin left (someone else's later change wins). Its settings
-// are the components service's reset (the same route calls both). It answers how many
-// writes it reverted.
-func (l *Lifecycle) Purge(ctx context.Context, cid string, actor svc.Actor) (int, error) {
-	id := strings.TrimPrefix(cid, components.PluginPrefix)
-	reverted, err := l.Revert(ctx, id, nil, actor)
-	if err != nil {
-		return reverted, err
-	}
-	tx, err := l.DB.BeginTx(ctx, nil)
-	if err != nil {
-		return reverted, err
-	}
-	defer func() { _ = tx.Rollback() }()
-	var data int64
-	res, err := tx.ExecContext(ctx, `DELETE FROM plugin_data WHERE plugin_id = $1`, id)
-	if err != nil {
-		return reverted, err
-	}
-	data, _ = res.RowsAffected()
-	if _, err := tx.ExecContext(ctx, `DELETE FROM plugin_suggestions WHERE plugin_id = $1 AND status = 'open'`, id); err != nil {
-		return reverted, err
-	}
-	if _, err := tx.ExecContext(ctx, `DELETE FROM plugin_health WHERE plugin_id = $1`, id); err != nil {
-		return reverted, err
-	}
-	if err := audit(ctx, tx, "plugin.purge", cid, actor, nil, nil,
-		map[string]any{"data_rows": data, "writes_reverted": reverted}); err != nil {
-		return reverted, err
-	}
-	if err := tx.Commit(); err != nil {
-		return reverted, err
-	}
-	if l.ArtifactsDir != "" && pluginIDOK(id) {
-		_ = os.RemoveAll(filepath.Join(l.ArtifactsDir, id))
-	}
-	return reverted, nil
-}
+// Removing a plugin never deletes what it stored or wrote (Epic 62 README §1, story 62.06
+// §4): there is no purge. Its data page lists each part of it (the built-in categories of
+// api/internal/plugins/inventory), and deleting is a separate, previewed choice there. What
+// it wrote is undone through Revert, which touches only the writes whose target still
+// holds the plugin's value: RevertDryRun says which those are.
 
-// pluginIDOK: an id that is one path element (a manifest id always is).
-func pluginIDOK(id string) bool {
-	return id != "" && !strings.ContainsAny(id, `/\`) && !strings.Contains(id, "..") && !strings.HasPrefix(id, ".")
+// WriteStates are a plugin's attributed writes by state: still revertible (the target
+// still holds the plugin's value), changed since by someone else (an undo never touches
+// them), or already undone. It is Revert's dry run: the same test revertOne makes, as one
+// query (inventory.RevertibleSQL).
+func (l *Lifecycle) RevertDryRun(ctx context.Context, id string) (inventory.WriteCounts, error) {
+	c, _, err := inventory.CountWrites(ctx, l.DB, id)
+	return c, err
 }
 
 // Write is one plugin_writes row as GET /api/plugins/{id}/writes shows it.
@@ -75,19 +44,33 @@ type Write struct {
 	After      json.RawMessage `json:"after"`
 	At         time.Time       `json:"at"`
 	RevertedAt *time.Time      `json:"reverted_at,omitempty"`
+	// State is revertible, changed (since, by someone else) or undone.
+	State string `json:"state"`
 }
 
-// Writes are a plugin's writes, newest first, below beforeID (0: from the newest).
-func (l *Lifecycle) Writes(ctx context.Context, id string, beforeID int64, limit int) ([]Write, error) {
+// Writes are a plugin's writes, newest first, below beforeID (0: from the newest); with a
+// state (revertible, changed, undone), only those.
+func (l *Lifecycle) Writes(ctx context.Context, id, state string, beforeID int64, limit int) ([]Write, error) {
 	if limit <= 0 || limit > 200 {
 		limit = 50
 	}
 	if beforeID <= 0 {
 		beforeID = 1<<62 - 1
 	}
-	rows, err := l.DB.QueryContext(ctx, `SELECT id, version, job_id, target, CAST(subject_id AS text), field,
-		COALESCE(before, 'null'::jsonb), COALESCE(after, 'null'::jsonb), at, reverted_at
-		FROM plugin_writes WHERE plugin_id = $1 AND id < $2 ORDER BY id DESC LIMIT $3`, id, beforeID, limit)
+	q := `SELECT * FROM (SELECT w.id, w.version, w.job_id, w.target, CAST(w.subject_id AS text) AS subject, w.field,
+		COALESCE(w.before, 'null'::jsonb) AS before, COALESCE(w.after, 'null'::jsonb) AS after, w.at, w.reverted_at,
+		` + inventory.StateSQL(false) + ` AS state
+		FROM plugin_writes w WHERE w.plugin_id = $1 AND w.id < $2) x`
+	args := []any{id, beforeID, limit}
+	switch state {
+	case "":
+	case inventory.WriteRevertible, inventory.WriteChanged, inventory.WriteUndone:
+		q += ` WHERE x.state = $4`
+		args = append(args, state)
+	default:
+		return nil, problem(http.StatusBadRequest, CodeInvalid, "state is revertible, changed or undone")
+	}
+	rows, err := l.DB.QueryContext(ctx, q+` ORDER BY x.id DESC LIMIT $3`, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -98,7 +81,7 @@ func (l *Lifecycle) Writes(ctx context.Context, id string, beforeID int64, limit
 		var job sql.NullInt64
 		var rev sql.NullTime
 		var b, a []byte
-		if err := rows.Scan(&w.ID, &w.Version, &job, &w.Target, &w.SubjectID, &w.Field, &b, &a, &w.At, &rev); err != nil {
+		if err := rows.Scan(&w.ID, &w.Version, &job, &w.Target, &w.SubjectID, &w.Field, &b, &a, &w.At, &rev, &w.State); err != nil {
 			return nil, err
 		}
 		w.Before, w.After = b, a

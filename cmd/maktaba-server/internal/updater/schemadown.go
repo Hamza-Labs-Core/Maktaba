@@ -7,8 +7,9 @@ package updater
 // and a Down script (goose). When the schema cannot be kept (schemakeep.go) and every
 // migration since the release before loses no data on its way up, the rollback runs their
 // Down scripts back to the release before's schema (`maktaba-api migrate down-to`): only
-// the tables they touched change, every other table, index and row stays. The dump goes
-// back only when an Up script lost data a Down script cannot bring back, or a Down fails.
+// the tables they touched change, every other table, index and row stays. When an
+// Up script lost data a Down script cannot bring back, or a Down fails, the update is held:
+// nothing is put back by itself (MarkHeld).
 
 import (
 	"context"
@@ -23,7 +24,17 @@ import (
 // SchemaReverter is an installer that can tell whether its rollback may run the new
 // release's Down scripts back to the release before's schema, and which schema that is.
 type SchemaReverter interface {
-	DownTo(j *Journal) (schema int64, ok bool, why string)
+	// before is the slot the database was at before the new release's migrations (0: not
+	// recorded), onKept whether that was a newer release's schema, kept (Records'
+	// SchemaBeforeRecords).
+	DownTo(j *Journal, before int64, onKept bool) (schema int64, ok bool, why string)
+}
+
+// SchemaBeforeRecords is a Records that says which slot the database was at before
+// version's migrations (schema_before; 0: not recorded) and whether that was a schema kept
+// from an earlier rollback (layout.RecordSchemaBefore).
+type SchemaBeforeRecords interface {
+	SchemaBefore(version string) (slot int64, onKept bool, err error)
 }
 
 // DownRecords is a Records that can say the database is back on the release before's
@@ -35,18 +46,39 @@ type DownRecords interface {
 
 // DownToFrom decides a rollback from the release whose migrations folder is to back to
 // the one whose migrations folder is from: the Down scripts of to's migrations above
-// from's newest may run when every one has a Down script and loses no data on its way up
-// (Reversible). schema is from's newest migration.
-func DownToFrom(from, to string) (schema int64, ok bool, why string) {
+// the slot the database was at before to's migrations (before) may run when every one has
+// a Down script and loses no data on its way up (Reversible). schema is that slot.
+//
+// On a database an earlier rollback left on a newer release's schema, kept (onKept), that
+// slot is above from's newest. Until 2026-11-24 the target was always from's newest, so
+// the Down scripts also undid the migrations kept before this update, and dropped what
+// they held. The Down scripts now never go below before, nor below from's newest; and a
+// kept schema whose slot is not recorded is not undone at all.
+func DownToFrom(from, to string, before int64, onKept bool) (schema int64, ok bool, why string) {
 	if from == "" || to == "" {
 		return 0, false, "the releases' migrations are not known"
 	}
-	fromSchema, toSchema := newestMigration(from), newestMigration(to)
+	fromSchema, toSchema := NewestMigration(from), NewestMigration(to)
 	if fromSchema == 0 || toSchema == 0 {
 		return 0, false, "the releases' schemas are not known"
 	}
-	ok, why = Reversible(to, fromSchema, toSchema)
-	return fromSchema, ok, why
+	target := fromSchema
+	switch {
+	case before > fromSchema && !onKept:
+		return 0, false, fmt.Sprintf("the database was at slot %04d before the update, ahead of the release "+
+			"before's %04d, and is not recorded as kept for it", before, fromSchema)
+	case before > fromSchema:
+		target = before
+	case onKept && before == 0:
+		return 0, false, "the database before the update was a newer release's schema, kept, and the slot it was " +
+			"at is not recorded"
+	}
+	if target > toSchema {
+		return 0, false, fmt.Sprintf("the database before the update (slot %04d) was ahead of this release's "+
+			"migrations (to %04d)", target, toSchema)
+	}
+	ok, why = Reversible(to, target, toSchema)
+	return target, ok, why
 }
 
 // lossy are the statements of an Up script whose change a Down script cannot undo: rows
@@ -97,7 +129,7 @@ func Reversible(dir string, fromSchema, toSchema int64) (bool, string) {
 		if strings.TrimSpace(down) == "" {
 			return false, name + " has no Down script"
 		}
-		if what := losesData(up); what != "" {
+		if what := losesData(up); what != "" && !downRestores.Match(b) {
 			return false, name + " " + what
 		}
 		n++
@@ -107,6 +139,11 @@ func Reversible(dir string, fromSchema, toSchema int64) (bool, string) {
 	}
 	return true, fmt.Sprintf("the %d migrations since the release before lose no data: their Down scripts undo them", n)
 }
+
+// downRestores is a migration's word that its Down script gives back what its Up script
+// overwrites or deletes (migration-lint rule 10: a backfill of a column the Down drops, a
+// setting the Down sets back): its Down scripts take an update back with nothing lost.
+var downRestores = regexp.MustCompile(`(?im)^\s*--\s*\+maktaba\s+down-restores:\s*\S`)
 
 // sections are a migration's Up and Down scripts without their comments and goose's
 // directives.
@@ -175,16 +212,25 @@ func losesData(up string) string {
 // migrateDown runs the new release's Down scripts back to the release before's schema
 // when the rollback may (SchemaReverter, DownRecords, MigrateDown), and marks the record
 // so the release before starts on it. It reports whether the database is back that way;
-// otherwise the dump goes back, as before.
+// otherwise the update is held (MarkHeld): nothing is put back by itself.
 func (m *Machine) migrateDown(j *Journal, reason string) bool {
 	rv, ok := m.Installer.(SchemaReverter)
 	dr, ok2 := m.Records.(DownRecords)
 	if !ok || !ok2 || m.MigrateDown == nil || j.From == "" {
 		return false
 	}
-	schema, safe, why := rv.DownTo(j)
+	before, onKept := int64(0), false
+	if sb, ok := m.Records.(SchemaBeforeRecords); ok {
+		var err error
+		if before, onKept, err = sb.SchemaBefore(j.Job.Version); err != nil {
+			m.errorf("the slot the database was at before %s cannot be read (%v): its Down scripts do not run, the "+
+				"update is held instead (nothing is put back by itself)", j.Job.Version, err)
+			return false
+		}
+	}
+	schema, safe, why := rv.DownTo(j, before, onKept)
 	if !safe {
-		m.logf("%s's Down scripts cannot undo it: %s", j.Job.Version, why)
+		m.errorf("%s's Down scripts cannot undo it (%s): the update is held instead (nothing is put back by itself)", j.Job.Version, why)
 		return false
 	}
 	m.logf("undoing %s's migrations with their Down scripts, back to slot %04d (%s): nothing else in the "+
@@ -192,12 +238,12 @@ func (m *Machine) migrateDown(j *Journal, reason string) bool {
 	ctx, cancel := context.WithCancel(m.ctx())
 	defer cancel()
 	if err := m.MigrateDown(ctx, j, schema); err != nil {
-		m.errorf("the Down scripts of %s failed (%v): the dump goes back instead", j.Job.Version, err)
+		m.errorf("the Down scripts of %s failed (%v): the update is held instead", j.Job.Version, err)
 		return false
 	}
 	marked, err := dr.MarkDown(j.Job.Version, j.From, reason)
 	if err != nil || !marked {
-		m.errorf("the database is on %s's schema, but its record cannot say so (%v): the dump goes back instead",
+		m.errorf("the database is on %s's schema, but its record cannot say so (%v): the update is held instead",
 			orNone(j.From), err)
 		return false
 	}

@@ -1,0 +1,21 @@
+{
+  "$comment": "the input of the host op review.fix_cancel (api/internal/plugins/hostops/review): a run, or every run of a group",
+  "additionalProperties": false,
+  "properties": {
+    "group_id": {
+      "format": "uuid",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "run_id": {
+      "format": "uuid",
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "type": "object"
+}

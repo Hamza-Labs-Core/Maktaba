@@ -16,8 +16,9 @@ struct SettingsView: View {
             Form {
                 // story 50.27: Watch a broadcast, apart from the home and its account; only once
                 // the home said there is no parental limit (Epic 57): a broadcast is outside the
-                // home's ratings, and the entry fails closed
-                if session.guestGate.allowed {
+                // home's ratings, and the entry fails closed; never while the build has
+                // broadcasting off (`GuestBroadcast`)
+                if session.showsWatchBroadcast {
                     Section {
                         Button {
                             watchingBroadcast = true
@@ -50,6 +51,18 @@ struct SettingsView: View {
                 // Epic 53: crash reports to the home (off until turned on), Report a problem
                 Section("Privacy") {
                     CrashReportsToggle(session: session)
+                    NavigationLink("Privacy Policy") {
+                        VStack(alignment: .leading, spacing: 32) {
+                            Text("Maktaba on Apple TV uses no analytics and does not track you. You sign in directly to your home.")
+                            Text("Crash reports stay on this Apple TV unless you turn on sharing or attach one to a problem report. Your home receives problem reports only when you send them.")
+                            Text("Reports forwarded to Maktaba identify the home and its linked cloud account, but do not identify you.")
+                            Text(verbatim: "maktaba.tv/legal/privacy")
+                            Text(verbatim: "privacy@maktaba.tv")
+                        }
+                        .frame(maxWidth: 1200)
+                        .navigationTitle("Privacy Policy")
+                    }
+                    .accessibilityIdentifier("settings.privacyPolicy")
                 }
                 Section("Help") {
                     Button {

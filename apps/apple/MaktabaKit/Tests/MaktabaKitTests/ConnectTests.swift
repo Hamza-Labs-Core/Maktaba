@@ -9,8 +9,8 @@ import Testing
         let link = try #require(ConnectLink(string: "maktaba://connect?id=home-1&n=Living%20room&u=http://192.0.2.20:8088&u=https://abc.relay.maktaba.tv/&u=http://192.0.2.20:8088&u=ftp://x&u=notaurl%20at%20all"))
         #expect(link.homeID == "home-1")
         #expect(link.name == "Living room")
-        // in the link's order (local first), once each, http(s) only, no trailing slash
-        #expect(link.urls.map(\.absoluteString) == ["http://192.0.2.20:8088", "https://abc.relay.maktaba.tv"])
+        // in the link's order (local first), once each, over HTTPS (story 35.17), no trailing slash
+        #expect(link.urls.map(\.absoluteString) == ["https://192.0.2.20:8088", "https://abc.relay.maktaba.tv"])
     }
 
     @Test func keepsAHomesBasePath() throws {
@@ -24,7 +24,7 @@ import Testing
         "MAKTABA://CONNECT?u=http://198.51.100.5:8088",
     ])
     func readsEitherForm(text: String) {
-        #expect(ConnectLink(string: text)?.urls.first?.absoluteString == "http://198.51.100.5:8088")
+        #expect(ConnectLink(string: text)?.urls.first?.absoluteString == "https://198.51.100.5:8088")
     }
 
     @Test(arguments: [
@@ -46,9 +46,9 @@ import Testing
         #expect(ScannedCode.parse("http://192.0.2.20:8088/pair?code=abcd-1234") == .signInCode("ABCD-1234"))
         #expect(ScannedCode.parse("https://h.example.com/maktaba/pair?code=ABCD1234") == .signInCode("ABCD-1234"))
         #expect(ScannedCode.parse("abcd 1234") == .signInCode("ABCD-1234"))
-        #expect(ScannedCode.parse("http://192.0.2.20:8088") == .address(URL(string: "http://192.0.2.20:8088")!))
+        #expect(ScannedCode.parse("http://192.0.2.20:8088") == .address(URL(string: "https://192.0.2.20:8088")!))
         // a page with ?code= that is not the approve page is an address
-        #expect(ScannedCode.parse("http://h:8088/videos?code=ABCD1234") == .address(URL(string: "http://h:8088")!))
+        #expect(ScannedCode.parse("http://h:8088/videos?code=ABCD1234") == .address(URL(string: "https://h:8088")!))
         #expect(ScannedCode.parse("   ") == nil)
     }
 
@@ -70,9 +70,9 @@ import Testing
 
 @Suite struct Announcements {
     @Test(arguments: [
-        ("nas.local.", ["web": "8088", "path": "/maktaba/"], "http://nas.local:8088/maktaba"),
-        ("nas.local.", ["web": "8088", "path": "maktaba"], "http://nas.local:8088/maktaba"),
-        ("nas.local.", ["web": "8088", "path": "/"], "http://nas.local:8088"),
+        ("nas.local.", ["web": "8088", "path": "/maktaba/"], "https://nas.local:8088/maktaba"),
+        ("nas.local.", ["web": "8088", "path": "maktaba"], "https://nas.local:8088/maktaba"),
+        ("nas.local.", ["web": "8088", "path": "/"], "https://nas.local:8088"),
         ("nas.local.", ["web": "8443", "tls": "true"], "https://nas.local:8443"),
     ])
     func aHomesAddressWithItsPath(host: String, txt: [String: String], want: String) {
@@ -83,7 +83,7 @@ import Testing
         let f = try #require(HomeBrowser.found(instance: "Maktaba on nas", host: "nas.local.", apiPort: 8080,
                                                txt: ["id": "home-1", "name": "Living room", "web": "8088", "protocol": "1", "version": "0.40.0", "schema_rev": "90", "tls": "0"]))
         #expect(f.id == "home-1" && f.homeID == "home-1" && f.name == "Living room")
-        #expect(f.url.absoluteString == "http://nas.local:8088")
+        #expect(f.url.absoluteString == "https://nas.local:8088")
         // an older home: no id or name
         let old = try #require(HomeBrowser.found(instance: "Maktaba on box", host: "box.local.", apiPort: 8080, txt: ["web": "8088"]))
         #expect(old.homeID == nil && old.name == "Maktaba on box" && old.id == "box.local:8088")
@@ -120,13 +120,13 @@ import Testing
 }
 
 @Suite struct TypedAddresses {
-    @Test func triesWhatWasTypedThenTheHostThenTheOtherScheme() {
+    // story 35.17: only HTTPS is tried, whatever was typed; this device itself keeps http
+    @Test func triesWhatWasTypedThenTheHostOverHTTPS() {
         #expect(Home.candidates(for: "nas.example.com/maktaba/").map(\.absoluteString)
-            == ["https://nas.example.com/maktaba", "https://nas.example.com", "http://nas.example.com/maktaba", "http://nas.example.com"])
-        #expect(Home.candidates(for: "maktaba.local:8088").map(\.absoluteString)
-            == ["http://maktaba.local:8088", "https://maktaba.local:8088"])
-        // a scheme typed is kept
-        #expect(Home.candidates(for: "http://198.51.100.5:8088").map(\.absoluteString) == ["http://198.51.100.5:8088"])
+            == ["https://nas.example.com/maktaba", "https://nas.example.com"])
+        #expect(Home.candidates(for: "maktaba.local:8088").map(\.absoluteString) == ["https://maktaba.local:8088"])
+        #expect(Home.candidates(for: "http://198.51.100.5:8088").map(\.absoluteString) == ["https://198.51.100.5:8088"])
+        #expect(Home.candidates(for: "http://127.0.0.1:8080").map(\.absoluteString) == ["http://127.0.0.1:8080"])
         #expect(Home.candidates(for: "  ").isEmpty && Home.candidates(for: "ftp://x").isEmpty)
     }
 
@@ -286,7 +286,7 @@ extension RouteStub.Answer {
 
 /// One stub for all of these: they run one at a time.
 @Suite(.serialized) struct AgainstAStubHome {
-    static let discovery = #"{"id":"home-1","name":"Living room","version":"0.40.0","urls":["http://lan.test:8088","https://relay.test"],"sign_in":{"password":true,"code":true}}"#
+    static let discovery = #"{"id":"home-1","name":"Living room","version":"0.40.0","urls":["https://lan.test:8088","https://relay.test"],"sign_in":{"password":true,"code":true}}"#
 
     @Suite struct Reaching {
         let probe = HomeProbe(session: RouteStub.session(), timeout: 2)
@@ -295,10 +295,10 @@ extension RouteStub.Answer {
             RouteStub.reset()
             // lan.test does not answer (another network); the relay does
             RouteStub.on("GET relay.test/api/discovery/home", .json(200, AgainstAStubHome.discovery))
-            let r = try await probe.reach([URL(string: "http://lan.test:8088")!, URL(string: "https://relay.test")!]).get()
+            let r = try await probe.reach([URL(string: "https://lan.test:8088")!, URL(string: "https://relay.test")!]).get()
             #expect(r.url.absoluteString == "https://relay.test")
             #expect(r.id == "home-1" && r.name == "Living room" && r.signIn == SignInMethods(password: true, code: true))
-            #expect(r.addresses.map(\.absoluteString) == ["http://lan.test:8088"])
+            #expect(r.addresses.map(\.absoluteString) == ["https://lan.test:8088"])
             #expect(RouteStub.seen.map(\.route) == ["GET lan.test/api/discovery/home", "GET relay.test/api/discovery/home"])
             #expect(RouteStub.seen.allSatisfy { $0.client == ClientHeader.value })
         }
@@ -307,7 +307,7 @@ extension RouteStub.Answer {
             RouteStub.reset()
             RouteStub.on("GET old.test/api/discovery/home", .text(404, "404 page not found"))
             RouteStub.on("GET old.test/api/system/version", .json(200, #"{"version":"0.36.2","schema_revision":80,"role":"home","home_instance_id":"inst-9"}"#))
-            let r = try await probe.reach([URL(string: "http://old.test:8088")!]).get()
+            let r = try await probe.reach([URL(string: "https://old.test:8088")!]).get()
             #expect(r.id == "inst-9" && r.version == "0.36.2" && r.signIn == nil && r.name == nil)
         }
 
@@ -316,9 +316,9 @@ extension RouteStub.Answer {
             RouteStub.on("GET router.test/api/discovery/home", .text(200, "<html>router</html>"))
             RouteStub.on("GET printer.test/api/discovery/home", .text(404, "nope"))
             RouteStub.on("GET printer.test/api/system/version", .text(404, "nope"))
-            #expect(await probe.reach([URL(string: "http://router.test")!]) == .failure(.notAHome))
-            #expect(await probe.reach([URL(string: "http://printer.test")!]) == .failure(.notAHome))
-            if case .failure(.unreachable) = await probe.reach([URL(string: "http://gone.test")!]) {} else {
+            #expect(await probe.reach([URL(string: "https://router.test")!]) == .failure(.notAHome))
+            #expect(await probe.reach([URL(string: "https://printer.test")!]) == .failure(.notAHome))
+            if case .failure(.unreachable) = await probe.reach([URL(string: "https://gone.test")!]) {} else {
                 Issue.record("an address that does not answer is unreachable")
             }
         }
@@ -327,9 +327,9 @@ extension RouteStub.Answer {
             RouteStub.reset()
             RouteStub.on("GET lan.test/api/discovery/home", .json(200, #"{"id":"neighbour","urls":[]}"#))
             RouteStub.on("GET relay.test/api/discovery/home", .json(200, AgainstAStubHome.discovery))
-            let r = try await probe.reach([URL(string: "http://lan.test:8088")!, URL(string: "https://relay.test")!], expectedID: "home-1").get()
+            let r = try await probe.reach([URL(string: "https://lan.test:8088")!, URL(string: "https://relay.test")!], expectedID: "home-1").get()
             #expect(r.url.absoluteString == "https://relay.test")
-            #expect(await probe.reach([URL(string: "http://lan.test:8088")!], expectedID: "home-1") == .failure(.otherHome))
+            #expect(await probe.reach([URL(string: "https://lan.test:8088")!], expectedID: "home-1") == .failure(.otherHome))
         }
     }
 
@@ -343,11 +343,11 @@ extension RouteStub.Answer {
             RouteStub.reset()
             RouteStub.on("GET relay.test/api/discovery/home", .json(200, AgainstAStubHome.discovery))
             let (s, defaults) = try session()
-            let link = try #require(ConnectLink(string: "maktaba://connect?id=home-1&n=Home&u=http://lan.test:8088&u=https://relay.test"))
+            let link = try #require(ConnectLink(string: "maktaba://connect?id=home-1&n=Home&u=https://lan.test:8088&u=https://relay.test"))
             #expect(await s.connect(to: link.urls, name: link.name, homeID: link.homeID) == nil)
             #expect(s.current?.url.absoluteString == "https://relay.test")
             #expect(s.current?.name == "Living room" && s.current?.homeID == "home-1")
-            #expect(s.current?.addresses?.map(\.absoluteString) == ["http://lan.test:8088"])
+            #expect(s.current?.addresses?.map(\.absoluteString) == ["https://lan.test:8088"])
             #expect(s.signInMethods == SignInMethods(password: true, code: true))
             #expect(s.phase == .signingIn)
             // remembered across starts
@@ -357,7 +357,7 @@ extension RouteStub.Answer {
         @Test func aFailedAddressSaysWhy() async throws {
             RouteStub.reset()
             let (s, _) = try session()
-            let f = await s.connect(to: [URL(string: "http://gone.test")!])
+            let f = await s.connect(to: [URL(string: "https://gone.test")!])
             #expect(f != nil && s.connectProblem == f && s.current == nil && s.phase == .choosingHome)
         }
 
@@ -365,7 +365,7 @@ extension RouteStub.Answer {
         /// same one. Tokens stay with the address they were issued at.
         @Test func theSameIdAtANewAddressGetsNoTokens() throws {
             let (s, _) = try session()
-            let lan = URL(string: "http://lan.test:8088")!, rogue = URL(string: "http://rogue.test:8088")!
+            let lan = URL(string: "https://lan.test:8088")!, rogue = URL(string: "https://rogue.test:8088")!
             let real = TokenStore(app: "test.homes", home: lan)
             let other = TokenStore(app: "test.homes", home: rogue)
             other.clear()
@@ -384,7 +384,7 @@ extension RouteStub.Answer {
         @Test func aSavedHomeAtADeadAddressConnectsThroughItsOther() async throws {
             RouteStub.reset()
             RouteStub.on("GET lan.test/api/discovery/home", .json(200, AgainstAStubHome.discovery))
-            let dead = URL(string: "http://oldname.test:8088")!, lan = URL(string: "http://lan.test:8088")!
+            let dead = URL(string: "https://oldname.test:8088")!, lan = URL(string: "https://lan.test:8088")!
             let defaults = try saved(Home(url: dead, name: "Grandma's", homeID: "home-1", addresses: [lan]), renamed: true)
             let old = TokenStore(app: "test.homes.moved", home: dead), new = TokenStore(app: "test.homes.moved", home: lan)
             new.clear()
@@ -407,7 +407,7 @@ extension RouteStub.Answer {
         /// moved there. Another home's id moves nothing.
         @Test func aSavedHomeAtADeadAddressIsFoundAgainThroughDiscovery() async throws {
             RouteStub.reset()
-            let dead = URL(string: "http://oldname.test:8088")!, lan = URL(string: "http://lan.test:8088")!
+            let dead = URL(string: "https://oldname.test:8088")!, lan = URL(string: "https://lan.test:8088")!
             let defaults = try saved(Home(url: dead, name: "oldname.test", homeID: "home-1"))
             let network = FakeDiscovery()
             let s = launched("test.homes.browsed", defaults, discovery: network)
@@ -416,7 +416,7 @@ extension RouteStub.Answer {
             #expect(s.progress?.step == .lookingNearby && s.connectProblem == nil, "looked for on the network, no failure yet")
             RouteStub.on("GET lan.test/api/discovery/home", .json(200, AgainstAStubHome.discovery))
             RouteStub.on("GET other.test/api/discovery/home", .json(200, #"{"id":"neighbour","urls":[]}"#))
-            network.announce([HomeBrowser.Found(name: "Neighbour", url: URL(string: "http://other.test:8088")!, homeID: "neighbour")])
+            network.announce([HomeBrowser.Found(name: "Neighbour", url: URL(string: "https://other.test:8088")!, homeID: "neighbour")])
             try await Task.sleep(for: .milliseconds(100))
             #expect(s.current == nil && !RouteStub.seen.contains { $0.route.contains("other.test") }, "another home is not asked")
             // the announcement's id as the TXT record says it (lower-cased)
@@ -434,8 +434,8 @@ extension RouteStub.Answer {
         /// asked until one of them is gone.
         @Test func aSavedHomeWithNoIdIsFoundAgainAsTheOnlyHomeNearby() async throws {
             RouteStub.reset()
-            let dead = URL(string: "http://oldname.test:8088")!, lan = URL(string: "http://lan.test:8088")!
-            let neighbour = URL(string: "http://other.test:8088")!
+            let dead = URL(string: "https://oldname.test:8088")!, lan = URL(string: "https://lan.test:8088")!
+            let neighbour = URL(string: "https://other.test:8088")!
             let defaults = try saved(Home(url: dead, name: "oldname.test"))
             let network = FakeDiscovery()
             let s = launched("test.homes.noid", defaults, discovery: network)
@@ -456,8 +456,8 @@ extension RouteStub.Answer {
         }
 
         @Test func aHomeWithNoIdMatchesOnlyALoneAnnouncement() {
-            let a = HomeBrowser.Found(name: "A", url: URL(string: "http://a.test:8088")!, homeID: "a")
-            let b = HomeBrowser.Found(name: "B", url: URL(string: "http://b.test:8088")!, homeID: "b")
+            let a = HomeBrowser.Found(name: "A", url: URL(string: "https://a.test:8088")!, homeID: "a")
+            let b = HomeBrowser.Found(name: "B", url: URL(string: "https://b.test:8088")!, homeID: "b")
             #expect(AppSession.announced(nil, in: [a], besides: []) == a.url)
             #expect(AppSession.announced(nil, in: [a, b], besides: []) == nil)
             #expect(AppSession.announced(nil, in: [a], besides: [a.url]) == nil, "already asked there")
@@ -468,14 +468,14 @@ extension RouteStub.Answer {
         /// Not announced while it is looked for: why, and Retry. Announced later: asked there.
         @Test func aSavedHomeNotAnnouncedSaysWhyThenIsAskedWhenItIs() async throws {
             RouteStub.reset()
-            let dead = URL(string: "http://oldname.test:8088")!, lan = URL(string: "http://lan.test:8088")!
+            let dead = URL(string: "https://oldname.test:8088")!, lan = URL(string: "https://lan.test:8088")!
             let defaults = try saved(Home(url: dead, name: "Living room", homeID: "home-1"))
             let network = FakeDiscovery()
             // the look's time passes at once
             let s = launched("test.homes.unannounced", defaults, discovery: network, clock: ConnectClock(now: { Date() }, sleep: { _ in }))
             s.discover(true)
             for _ in 0..<100 where s.connectProblem == nil { try await Task.sleep(for: .milliseconds(20)) }
-            #expect(s.progress == ConnectProgress(.failed(reason: .unreachable, tried: ["http://oldname.test:8088"])))
+            #expect(s.progress == ConnectProgress(.failed(reason: .unreachable, tried: ["https://oldname.test:8088"])))
             RouteStub.on("GET lan.test/api/discovery/home", .json(200, AgainstAStubHome.discovery))
             network.announce([HomeBrowser.Found(name: "Studio", url: lan, homeID: "home-1")])
             for _ in 0..<100 where s.current == nil { try await Task.sleep(for: .milliseconds(20)) }
@@ -485,7 +485,7 @@ extension RouteStub.Answer {
         /// Discovery runs while the app is in front: stopped in the background, browsed afresh
         /// when it comes back, and what it hears then still reaches the saved homes.
         @Test func discoveryStartsAgainWhenTheAppComesBack() throws {
-            let lan = URL(string: "http://lan.test:8088")!, studio = URL(string: "http://studio.test:8088")!
+            let lan = URL(string: "https://lan.test:8088")!, studio = URL(string: "https://studio.test:8088")!
             let network = FakeDiscovery()
             let s = launched("test.homes.front", try saved(Home(url: lan, name: "Living room", homeID: "home-1")), discovery: network)
             s.switchHome()
@@ -508,7 +508,7 @@ extension RouteStub.Answer {
         /// launch cannot open on what this device kept from before.
         @Test func aHomeReopenedAtLaunchKeepsTheGuestGateClosed() throws {
             RouteStub.reset()
-            let lan = URL(string: "http://lan.test:8088")!
+            let lan = URL(string: "https://lan.test:8088")!
             let s = launched("test.homes.gate", try saved(Home(url: lan, name: "Living room", homeID: "home-1")))
             #expect(s.connecting && !s.signedIn)
             #expect(s.guestGate == .checking)
@@ -531,7 +531,7 @@ extension RouteStub.Answer {
 
         @Test func thePersonsNameStays() throws {
             let (s, _) = try session()
-            s.use(Home(url: URL(string: "http://lan.test:8088")!, name: "lan.test", homeID: "home-1"))
+            s.use(Home(url: URL(string: "https://lan.test:8088")!, name: "lan.test", homeID: "home-1"))
             s.rename(s.current!, to: "Grandma's")
             // the home's own name does not replace the person's
             s.named("Living room")
@@ -564,7 +564,7 @@ extension RouteStub.Answer {
 
         @Test func theLastUsedComesFirst() throws {
             let (s, _) = try session()
-            let a = URL(string: "http://a.test")!, b = URL(string: "http://b.test")!
+            let a = URL(string: "https://a.test")!, b = URL(string: "https://b.test")!
             s.use(Home(url: a, name: "A"))
             s.use(Home(url: b, name: "B"))
             #expect(s.recentHomes.map(\.name) == ["B", "A"])
@@ -576,7 +576,7 @@ extension RouteStub.Answer {
     }
 
     @MainActor @Suite struct SigningInByCode {
-        let home = URL(string: "http://code.test:8088")!
+        let home = URL(string: "https://code.test:8088")!
         static let pairing1 = #"{"code":"AAAA-1111","device_code":"dc1","expires_at":"2099-01-01T00:00:00Z","verify_path":"/pair?code=AAAA-1111","interval":2}"#
         static let pairing2 = #"{"code":"BBBB-2222","device_code":"dc2","expires_at":"2099-01-01T00:00:00Z","verify_path":"/pair?code=BBBB-2222","interval":2}"#
 
@@ -631,13 +631,13 @@ extension RouteStub.Answer {
 
     /// A home's token goes only to the origin it was issued by, redirects included.
     @Suite struct Credentials {
-        let home = URL(string: "http://tokens.test:8088")!
+        let home = URL(string: "https://tokens.test:8088")!
 
         @Test func aRedirectToAnotherOriginDropsTheToken() async throws {
             RouteStub.reset()
-            RouteStub.on("GET tokens.test/api/libraries", .init(status: 302, body: "", redirect: "http://evil.test/api/libraries"))
+            RouteStub.on("GET tokens.test/api/libraries", .init(status: 302, body: "", redirect: "https://evil.test/api/libraries"))
             RouteStub.on("GET evil.test/api/libraries", .json(200, #"{"items":[],"next":null}"#))
-            RouteStub.on("GET tokens.test/api/videos/a", .init(status: 302, body: "", redirect: "http://tokens.test:8088/api/videos/b"))
+            RouteStub.on("GET tokens.test/api/videos/a", .init(status: 302, body: "", redirect: "https://tokens.test:8088/api/videos/b"))
             RouteStub.on("GET tokens.test/api/videos/b", .json(200, #"{"id":"b","library_id":"l","filename":"b.mp4"}"#))
             let tokens = TokenStore(app: "test.redirect", home: home)
             tokens.save(AuthTokens(accessToken: "secret.access.token", refreshToken: "r", user: nil))
@@ -657,10 +657,10 @@ extension RouteStub.Answer {
         /// followed ends at its target every time, one not followed with the 3xx answer.
         @Test func aRedirectEndsOneWayEveryTime() async throws {
             RouteStub.reset()
-            RouteStub.on("GET tokens.test/api/libraries", .init(status: 302, body: "", redirect: "http://evil.test/api/libraries"))
+            RouteStub.on("GET tokens.test/api/libraries", .init(status: 302, body: "", redirect: "https://evil.test/api/libraries"))
             RouteStub.on("GET evil.test/api/libraries", .json(200, #"{"items":[],"next":null}"#))
             let s = RouteStub.session()
-            let req = URLRequest(url: URL(string: "http://tokens.test:8088/api/libraries")!)
+            let req = URLRequest(url: URL(string: "https://tokens.test:8088/api/libraries")!)
             for _ in 0..<200 {
                 let (_, followed) = try await s.data(for: req, delegate: SameOriginRedirects.shared)
                 #expect((followed as? HTTPURLResponse)?.statusCode == 200 && followed.url?.host() == "evil.test")
@@ -690,7 +690,7 @@ extension RouteStub.Answer {
     }
 
     @Suite struct Approving {
-        let home = URL(string: "http://approve.test:8088")!
+        let home = URL(string: "https://approve.test:8088")!
 
         func client() -> APIClient {
             APIClient(home: home, tokens: TokenStore(app: "test.approve", home: home), session: RouteStub.session())
@@ -808,5 +808,22 @@ extension RouteStub.Answer {
 
     @Test func anOrdinaryLaunchBrowsesBonjour() {
         #expect(BonjourDiscovery.forThisApp(arguments: ["app"], environment: [:]) is BonjourDiscovery)
+    }
+}
+
+@Suite struct PrivacyLinksTests {
+    @Test func privacyPolicyFollowsAppLanguage() {
+        for language in ["ar", "ar-EG", "ar-SA-u-nu-latn"] {
+            #expect(AppLanguage.privacyPolicyURL(for: Locale(identifier: language)).absoluteString == "https://maktaba.tv/ar/legal/privacy/")
+        }
+        for language in ["en-US", "fr", "fa-IR"] {
+            #expect(AppLanguage.privacyPolicyURL(for: Locale(identifier: language)).absoluteString == "https://maktaba.tv/legal/privacy/")
+        }
+        #expect(AppLanguage.privacyPolicyURL() == AppLanguage.privacyPolicyURL(for: AppLanguage.locale))
+    }
+
+    @Test func manageAccountIsTranslated() {
+        #expect(ConnectStrings.en[.manageAccount] == "Manage or delete account")
+        #expect(ConnectStrings.ar[.manageAccount] == "إدارة الحساب أو حذفه")
     }
 }

@@ -169,6 +169,36 @@
     "lines": 3
   },
   "compat.updateApp.roku": "Roku updates channels by itself. Restart the Roku to get the update now.",
+  "@compat.secureName.title": {
+    "widthChars": 48,
+    "lines": 1
+  },
+  "compat.secureName.title": "Turn on this home's secure name",
+  "@compat.secureName.why": {
+    "widthChars": 60,
+    "lines": 3
+  },
+  "compat.secureName.why": "To watch %1$s on this TV, turn on A secure name for this home in the home's Settings, under Storage & discovery.",
+  "@compat.secureName.how": {
+    "widthChars": 60,
+    "lines": 3
+  },
+  "compat.secureName.how": "Or play it here with AirPlay from Maktaba on your phone, if this TV supports AirPlay.",
+  "@compat.routerBlocks.title": {
+    "widthChars": 48,
+    "lines": 1
+  },
+  "compat.routerBlocks.title": "Your router blocks this home's name",
+  "@compat.routerBlocks.why": {
+    "widthChars": 60,
+    "lines": 3
+  },
+  "compat.routerBlocks.why": "%1$s has a secure name, but your router won't let this TV look it up (DNS rebinding protection). Allow the name in your router's settings.",
+  "@compat.routerBlocks.how": {
+    "widthChars": 60,
+    "lines": 3
+  },
+  "compat.routerBlocks.how": "Or play it here with AirPlay from Maktaba on your phone, if this TV supports AirPlay.",
   "@roku.notAvailable": {
     "widthChars": 60,
     "lines": 2
@@ -428,6 +458,17 @@
     "lines": 1
   },
   "search.didYouMean": "Did you mean %1$s?",
+  "@search.alsoSearched": {
+    "widthChars": 56,
+    "lines": 1
+  },
+  "search.alsoSearched": "Also searched: %1$s",
+  "@search.alsoSearchedJoin": {
+    "widthChars": 4,
+    "lines": 1,
+    "value": true
+  },
+  "search.alsoSearchedJoin": ", ",
   "@search.sort.relevance": {
     "widthChars": 14,
     "lines": 1

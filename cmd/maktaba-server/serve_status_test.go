@@ -45,3 +45,23 @@ func TestWebPortServesStatusJSON(t *testing.T) {
 		t.Fatalf("with the board: %+v", d)
 	}
 }
+
+// #1799's follow-up: /metrics on the web port (8088) served the app's page with a 200, so a
+// scraper there read HTML. It is a 404 naming the API admin's address, which serves them.
+func TestWebPortSaysWhereMetricsAre(t *testing.T) {
+	for _, admin := range []string{"", "127.0.0.1:9100", ":9200"} {
+		cfg := config.Defaults()
+		cfg.Server.Listen = "127.0.0.1:1"
+		cfg.Server.AdminAddr = admin
+		rec := httptest.NewRecorder()
+		webHandler(cfg, nil).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+		want := "http://127.0.0.1:9100/metrics"
+		if admin == ":9200" {
+			want = "http://127.0.0.1:9200/metrics"
+		}
+		if rec.Code != http.StatusNotFound || !strings.HasPrefix(rec.Header().Get("Content-Type"), "text/plain") ||
+			!strings.Contains(rec.Body.String(), want) || strings.Contains(rec.Body.String(), "<html") {
+			t.Fatalf("admin %q: %d %v %q", admin, rec.Code, rec.Header(), rec.Body.String())
+		}
+	}
+}

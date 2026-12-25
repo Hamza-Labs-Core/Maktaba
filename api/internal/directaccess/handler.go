@@ -61,3 +61,26 @@ func (h *Routes) check(w http.ResponseWriter, r *http.Request) {
 	}
 	w.WriteHeader(http.StatusAccepted)
 }
+
+// PublicRoutes serves the settings page's public name (story 50.37, admins only):
+//
+//	GET /api/public-name  PublicStatus: the state, the name, its end and the LAN names
+//
+// The switch is rules.public_name (PATCH /api/rules/public_name).
+type PublicRoutes struct {
+	Public *Public
+}
+
+// Mount wires the route.
+func (h *PublicRoutes) Mount(r chi.Router) {
+	r.Get("/api/public-name", h.status)
+}
+
+func (h *PublicRoutes) status(w http.ResponseWriter, r *http.Request) {
+	if !admin(w, r) {
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	_ = json.NewEncoder(w).Encode(h.Public.Status())
+}

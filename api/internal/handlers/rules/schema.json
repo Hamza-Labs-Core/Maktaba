@@ -5732,8 +5732,8 @@
      "name": "tls_web_https",
      "kind": "bool",
      "group": "Cluster link",
-     "label": "HTTPS on port 8443",
-     "help": "Every machine also serves its web pages on port 8443 over HTTPS, with a certificate from this home's cluster CA. Install the CA (Machines page) on a device to open them without a warning.",
+     "label": "HTTPS on port 8443 too",
+     "help": "Every machine's web port already speaks HTTPS with a certificate from this home's cluster CA. On: the same pages on port 8443 as well, for addresses saved with it. Install the CA (Machines page) on a device to open them without a warning.",
      "default": false
     }
    ]
@@ -5793,6 +5793,14 @@
      "help": "Raise this by one to give every transcript the second listen stopped on its tries again, for example once its share or its model is reachable again. A second-listen model, or a machine's GPU, driver or packages, the home has not seen before does the same for them by itself.",
      "default": 0,
      "minimum": 0
+    },
+    {
+     "name": "custom_model",
+     "kind": "str",
+     "group": "Transcription",
+     "label": "Custom speech model",
+     "help": "Locally imported fine-tuned Whisper model ref (custom:<slug>). Empty uses the built-in default model.",
+     "default": ""
     }
    ]
   },
@@ -6161,6 +6169,25 @@
      "default": 0,
      "minimum": 0,
      "maximum": 65535
+    }
+   ]
+  },
+  {
+   "key": "public_name",
+   "title": "A secure name for this home",
+   "what": "a public name and certificate from Maktaba Cloud, with no account, so TVs and AirPlay reach the home on its network",
+   "version": [
+    1,
+    0
+   ],
+   "fields": [
+    {
+     "name": "enabled",
+     "kind": "bool",
+     "group": "A secure name for this home",
+     "label": "Get a secure name for this home from Maktaba, so TVs and AirPlay can reach it on your network",
+     "help": "The home sends Maktaba its public key and a certificate request, with no account. Maktaba never sees your library or your addresses.",
+     "default": true
     }
    ]
   }

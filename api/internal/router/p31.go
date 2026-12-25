@@ -12,6 +12,7 @@
 package router
 
 import (
+	"context"
 	"database/sql"
 	"log/slog"
 
@@ -43,15 +44,31 @@ func MountP31(r chi.Router, d P31Deps) *clusterh.Handler {
 		h.Store = cluster.NewMemoryStore()
 		h.Roles = cluster.Unsupported{Reason: cluster.ReasonSQLite}
 		h.Storage = &cluster.MemoryStorage{}
+		h.Mounts = &cluster.MemoryMounts{}
 	case d.DB != nil:
 		h.Store = &cluster.PGStore{DB: d.DB}
 		h.Roles = &cluster.PGRoles{DB: d.DB}
 		h.Storage = &cluster.PGStorage{DB: d.DB}
+		h.Mounts = &cluster.PGMounts{DB: d.DB}
 		wireMachineComponents(h, d.DB, d.Logger) // Epic 51 story 51.12
+		// the machines' copies of this database, as the home keeps them (Epic 37)
+		h.Copies = activeCopies
+		// where the database sees each machine's sessions come from (its way to the home)
+		db := d.DB
+		h.SeenAddrs = func(ctx context.Context) (map[string][]string, error) { return cluster.SeenAddrs(ctx, db) }
 	default:
 		return nil
 	}
 	h.Mount(r)
 	dashboardMachines.Store(h) // the dashboards' offline machines (story 53.12)
 	return h
+}
+
+// activeCopies is the home's side of the machines' copies it runs, as the cluster handler
+// takes it: nil itself (never a nil *cluster.Copies in the interface) when it runs none.
+func activeCopies() clusterh.CopyKeeper {
+	if c := cluster.ActiveCopies(); c != nil {
+		return c
+	}
+	return nil
 }

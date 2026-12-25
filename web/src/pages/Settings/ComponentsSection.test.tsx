@@ -199,8 +199,13 @@ describe("Components page (story 51.10)", () => {
     expect(groups).toEqual(expected);
     expect(groups.at(-1)).toBe("core");
     expect(screen.getByRole("heading", { name: "Always on" })).toBeInTheDocument();
-    // every catalog component has its row, in its group
+    // every catalog component has its row, in its group; broadcasting's only while the licence
+    // carries the broadcast flag (off by default, 2026-11-24)
     for (const c of DUMP.components) {
+      if (c.licence === "broadcast") {
+        expect(document.querySelector(`[data-component="${c.id}"]`), c.id).toBeNull();
+        continue;
+      }
       const r = row(c.id);
       expect(r.closest("[data-group]")?.getAttribute("data-group")).toBe(c.group);
       expect(within(r).getByText(EN[c.title_key]!)).toBeInTheDocument();
@@ -238,6 +243,15 @@ describe("Components page (story 51.10)", () => {
     // a part of Maktaba itself is not a plugin, whatever implements its stages
     expect(within(row("core.pipeline")).queryByText(EN["components.row.plugin"]!)).toBeNull();
     expect(within(row("llm")).queryByText(EN["components.row.plugin"]!)).toBeNull();
+  });
+
+  it("62.11: links the language packs, which moved here from /review/languages", async () => {
+    open();
+    await loaded();
+    expect(screen.getByRole("link", { name: EN["wordReview.packs.title"]! })).toHaveAttribute(
+      "href",
+      "/settings/components/languages"
+    );
   });
 
   it("T02: turning llm off shows what else stops and the parked jobs first; Cancel changes nothing", async () => {
@@ -1435,7 +1449,7 @@ describe("Components page: the settings-reset dialog (story 51.13 §5)", () => {
       within(drawer).getByRole("button", { name: AR["components.settings.reset"]! })
     );
     expect(await screen.findByTestId("comp-reset-text")).toHaveTextContent(
-      "هل تريد إعادة إعدادات التفريغ النصي إلى الافتراضية؟ ستفقد تغييراتك على ٧ من الإعدادات."
+      "هل تريد إعادة إعدادات التفريغ النصي إلى الافتراضية؟ ستفقد تغييراتك على 7 من الإعدادات."
     );
   });
 });

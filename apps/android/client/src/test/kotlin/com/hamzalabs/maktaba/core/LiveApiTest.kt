@@ -155,6 +155,8 @@ class LiveApiTest {
         val byHand = LiveChannel(id = "c2", logo = "https://cdn.example.org/talks.png")
         assertEquals("https://cdn.example.org/talks.png".toHttpUrl(), api.logoUrl(byHand))
         assertNull(api.logoUrl(LiveChannel(id = "c3")))
+        // story 35.17: no cleartext, so a plain-HTTP logo is none
+        assertNull(api.logoUrl(LiveChannel(id = "c5", logo = "http://cdn.example.org/talks.png")))
         assertNull(api.logoUrl(LiveChannel(id = "c4", logo = "/var/lib/logo.png")))
 
         val stream = api.streamUrl("c 1")

@@ -2138,6 +2138,39 @@
       }
     },
     {
+      "id": "story-35.17",
+      "type": "story",
+      "title": "HTTPS to the home: every app pins the home's own CA",
+      "epic": "35-cluster-full-nodes-and-updates",
+      "phase": 5,
+      "content": "# Story 35.17 — HTTPS to the home: every app pins the home's own CA\n\n## Description\n\n*As a person using Maktaba at home, I want every connection from my apps to my home encrypted, on\nmy own network too and whether or not the home is linked to Maktaba Cloud, so that nobody else on\nthe network can read my sign-in, my library or what I watch.*\n\nEvery home already has its own cluster CA (story 35.16 AC1), whose public certificate is served at\n`GET /api/cluster/ca.crt`, and the CA already signs a web certificate for the optional browser\nHTTPS of AC15. This story makes that certificate permanent and",
+      "tags": [
+        "story",
+        "35-cluster-full-nodes-and-updates",
+        "phase-5"
+      ],
+      "related": [
+        "epic-35-cluster-full-nodes-and-updates",
+        "ep-get-ws",
+        "ep-get-home",
+        "ep-get-discovery-home"
+      ],
+      "files": {
+        "story": "specs/epics/35-cluster-full-nodes-and-updates/story-35-17-https-to-the-home.md",
+        "plan": null,
+        "mockups": []
+      },
+      "api_endpoints": [
+        "GET /ws",
+        "GET /home",
+        "GET /discovery/home"
+      ],
+      "db_tables": [],
+      "metadata": {
+        "slug": "https-to-the-home"
+      }
+    },
+    {
       "id": "story-36.1",
       "type": "story",
       "title": "Bundled Postgres role",

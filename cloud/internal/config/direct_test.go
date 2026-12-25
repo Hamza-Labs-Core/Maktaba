@@ -41,7 +41,7 @@ eab_kid = "kid-1"
 	if !d.Enabled || len(d.Domains) != 3 || d.Domains[0] != "direct-a.example" || d.NS2 != "203.0.113.12" || d.CheckEvery != 10*time.Minute {
 		t.Fatalf("%+v", d)
 	}
-	if d.Budget != 45 || d.DNSListen != ":53" {
+	if d.Budget != 45 || d.DNSListen != ":53" || !d.Anonymous || d.AnonymousDailyNew != 500 {
 		t.Fatalf("defaults: %+v", d)
 	}
 	z := d.ACME["zerossl"]
@@ -69,5 +69,20 @@ func TestValidateTheDNSRole(t *testing.T) {
 	c.Direct.NS2 = "203.0.113.12"
 	if err := Validate(c, Role("dns")); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// Story 50.37: the names of homes with no account can be turned off, and their daily cap set.
+func TestDirectAnonymousConfig(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "cloud.toml")
+	if err := os.WriteFile(p, []byte("[direct]\nanonymous = false\nanonymous_daily_new = 40\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c, err := Load(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Direct.Anonymous || c.Direct.AnonymousDailyNew != 40 {
+		t.Fatalf("%+v", c.Direct)
 	}
 }

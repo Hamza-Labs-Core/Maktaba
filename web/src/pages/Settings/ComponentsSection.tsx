@@ -32,6 +32,7 @@ import {
   type ListView,
   type Preview,
 } from "../../lib/componentsApi";
+import { LANGUAGE_PACKS_PATH } from "../../lib/capabilities";
 import { errorText } from "../../lib/errorText";
 import { useI18n } from "../../lib/i18n";
 import { HelpLink } from "../../help/HelpLink";
@@ -56,6 +57,7 @@ import {
   reasonText,
   titleFinder,
 } from "./componentWords";
+import { useFlag } from "../../lib/flags";
 import "./components.css";
 
 /** How often the open page reads the list. */
@@ -151,7 +153,13 @@ function ComponentsInner({ pollMs }: { pollMs: number }) {
 
   const views = useMemo(() => list?.components ?? [], [list]);
   const titleOf = useMemo(() => titleFinder(t, views, locale), [t, views, locale]);
-  const groups = useMemo(() => groupRows(views), [views]);
+  // broadcasting's components only while the licence carries the broadcast flag (off by
+  // default, 2026-11-24): no locked row for a feature that isn't offered
+  const broadcastOn = useFlag("broadcast");
+  const groups = useMemo(
+    () => groupRows(views.filter((v) => broadcastOn || v.licence !== "broadcast")),
+    [views, broadcastOn]
+  );
   const offline = error !== null && list !== null;
   const byId = useMemo(() => new Map(views.map((v) => [v.id, v])), [views]);
 
@@ -377,6 +385,11 @@ function ComponentsInner({ pollMs }: { pollMs: number }) {
         onOffline={offline ? undefined : () => setOfflineOpen(true)}
         onImported={() => void reload()}
       />
+      {/* the language packs, which word review checks with (moved here from
+          /review/languages, Epic 62 story 62.11) */}
+      <p className="mkt-comp__packs">
+        <Link to={LANGUAGE_PACKS_PATH}>{t("wordReview.packs.title")}</Link>
+      </p>
       {offlineOpen && (
         <OfflineDownload basedOn={list.bundle?.base ?? ""} onClose={() => setOfflineOpen(false)} />
       )}

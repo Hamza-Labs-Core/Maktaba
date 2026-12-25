@@ -92,8 +92,10 @@ machine is talking:
   switched to `require` by itself once every approved machine has been on the link for 24 hours.
   Revoking a machine closes its control channel and every stream at once.
 - **Media** is never read through the link: every machine reads the library from the NAS itself.
-- **Optional browser HTTPS** (`rules.cluster.tls_web_https`): each machine's web app also on port
-  8443 with a certificate from the cluster CA (its fingerprint on the Machines page).
+- **HTTPS on every machine's web port** (story 35.17): a certificate from the cluster CA, which
+  the apps pin when a home is added (the home's code on Settings → Account and the Machines
+  page); plain HTTP from the network gets only public files, a refusal for the apps and a
+  redirect for a browser, and `rules.cluster.tls_web_https` adds the same pages on port 8443.
 
 Certificates on each operating system, the database (`setup --pg-tls`), the modes and the
 optional HTTPS are in [The cluster link](tls.md).
@@ -208,7 +210,7 @@ The Machines page reads it once the share has let a day go. Settings, on the hom
 |---|---|---|---|
 | machines, browsers | home | 8080 TCP | the web app, the API, the live connection (WebSocket), the LLM address; the machines' [cluster link](tls.md) (TLS on the same port) |
 | browsers | full node | 8088 TCP | the machine's own web app |
-| browsers | any machine | 8443 TCP | the web app over HTTPS, when `tls_web_https` is on ([cluster link](tls.md#https-in-the-browser-optional)) |
+| browsers | any machine | 8443 TCP | the web app over HTTPS, when `tls_web_https` is on ([cluster link](tls.md#https-in-the-browser)); port 8088 speaks HTTPS too |
 | machines | home | 5432 TCP | the database (each machine has its own login) |
 | machines | NAS | the NAS's (SMB 445, NFS 2049) | the videos and the `maktaba` folder |
 | machines | home | 5353 UDP multicast | finding the home automatically (optional) |

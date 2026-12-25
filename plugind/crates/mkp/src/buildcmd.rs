@@ -99,8 +99,17 @@ pub fn build(project: &Path, entry: Option<&Path>) -> Result<(), String> {
         )?,
         Lang::Go => go(project, &out)?,
         Lang::Rust => {
+            // the project's own target/, whatever CARGO_TARGET_DIR or the user's cargo config say:
+            // the component is read from there
             run(
-                Command::new("cargo").current_dir(project).args(["build", "--release", "--target", "wasm32-wasip2"]),
+                Command::new("cargo").current_dir(project).args([
+                    "build",
+                    "--release",
+                    "--target",
+                    "wasm32-wasip2",
+                    "--target-dir",
+                    "target",
+                ]),
                 "cargo build",
             )?;
             let name = crate_name(project)?;

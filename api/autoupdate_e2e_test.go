@@ -13,8 +13,10 @@ package main
 //     the database dumped and migrated by the new release's start, watched, committed),
 //     then on the node (prepared over the cluster channel, applied, watched, committed);
 //   - a 0.9.2 whose API cannot run on the schema it migrated is rolled back on the home
-//     alone: the previous release runs again, the dump taken before 0.9.2's migration is
-//     put back, the version is blocked, and the node is never asked.
+//     alone: its migration is undone by its own Down script (since 2026-11-24 nothing puts
+//     the dump back by itself, and a layout install undoes with Down scripts too), the
+//     previous release runs again, the node's copy goes on from where it was, the version
+//     is blocked, and the node is never asked.
 //
 // Opt-in (it builds twelve binaries and runs two Postgres-backed machines):
 // MAKTABA_E2E_UPDATE=1 and MAKTABA_TEST_PG_BIN (a Postgres 16 install: initdb, postgres,
@@ -25,7 +27,9 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -117,20 +121,112 @@ next:
 	return out
 }
 
-// fakeGitHub serves the published releases' API and assets.
+// fakeGitHub serves the published releases' API and assets, and (withFeed) the release
+// feed maktaba.tv serves, written by update-feed.yml's own code from what is published.
 type fakeGitHub struct {
+	t        *testing.T
 	mu       sync.Mutex
 	srv      *httptest.Server
 	releases []map[string]any
 	files    map[string][]byte
+	// the release feed: signed by feedBy (nil: none served), under /updates/v1/
+	feedBy    *releaseverifytest.Sigstore
+	feed      map[string][]byte
+	published []*releaseverifytest.FakeRelease
+	feedReads int
 	// shape, when set (useRealShape), serves the list and each release as GitHub really
 	// does (update rehearsal scenario 20): nil serves the short list every other scenario
 	// reads
 	shape *realShape
 }
 
+// withFeed serves the release feed of every release published from now on, signed by
+// ss as update-feed.yml on main; its base is feedURL().
+func (g *fakeGitHub) withFeed(ss *releaseverifytest.Sigstore) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.feedBy = ss
+	g.writeFeed()
+}
+
+func (g *fakeGitHub) feedURL() string { return g.srv.URL + "/updates/v1" }
+
+// withoutFeed stops serving the release feed (every feed file answers 404): a home on this
+// commit's code then reads GitHub's list, as when maktaba.tv cannot be reached.
+func (g *fakeGitHub) withoutFeed() {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.feedBy = nil
+}
+
+// servesFeed: the release feed is served.
+func (g *fakeGitHub) servesFeed() bool {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.feedBy != nil
+}
+
+// feedReadCount is how many feed files were served.
+func (g *fakeGitHub) feedReadCount() int {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.feedReads
+}
+
+// writeFeed writes both channels' feeds of what is published, as release-feed generate
+// does: each release verified first, then BuildFeeds, each file signed.
+func (g *fakeGitHub) writeFeed() {
+	t := g.t
+	trust, err := g.feedBy.TrustedRoot()
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, _ := rv.NewIdentity(updateRepo)
+	var srcs []rv.FeedSource
+	for _, r := range g.published {
+		res, err := rv.Verify(rv.Input{Tag: r.Tag, Identity: id, TrustedMaterial: trust, Checksums: r.Files[rv.ChecksumsFile],
+			Bundle: r.Files[rv.BundleFile], Manifest: r.Files[rv.ManifestFile]})
+		if err != nil {
+			t.Logf("fake feed: %s does not verify and is left out: %v", r.Tag, err)
+			continue
+		}
+		src := rv.FeedSource{Tag: r.Tag, PublishedAt: time.Now().Add(-48 * time.Hour), URL: "https://github.test/" + r.Tag,
+			Verified: res, BundleSHA256: hexOf(r.Files[rv.BundleFile])}
+		for n, b := range r.Files {
+			src.Assets = append(src.Assets, rv.FeedSourceAsset{Name: n, Size: int64(len(b)),
+				URL: rv.ReleaseDownloadURL(g.srv.URL, updateRepo, r.Tag, n)})
+		}
+		srcs = append(srcs, src)
+	}
+	g.feed = map[string][]byte{}
+	for _, ch := range []string{rv.FeedStable, rv.FeedBeta} {
+		feeds, _, err := rv.BuildFeeds(rv.FeedBuild{Repo: updateRepo, Channel: ch, DownloadBase: g.srv.URL,
+			GeneratedAt: time.Now(), Releases: srcs})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for p, f := range feeds {
+			b, err := rv.MarshalFeed(f)
+			if err != nil {
+				t.Fatal(err)
+			}
+			bun, err := g.feedBy.SignBlob(b, releaseverifytest.GitHubFeed(updateRepo, "workflow_run"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			g.feed[rv.FeedPath(ch, p)] = b
+			g.feed[rv.FeedPath(ch, p)+rv.FeedBundleSuffix] = bun
+		}
+	}
+}
+
+func hexOf(b []byte) string {
+	s := sha256.Sum256(b)
+	return hex.EncodeToString(s[:])
+}
+
 func newFakeGitHub(t *testing.T) *fakeGitHub {
-	g := &fakeGitHub{files: map[string][]byte{}}
+	g := &fakeGitHub{t: t, files: map[string][]byte{}}
 	g.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		g.mu.Lock()
 		defer g.mu.Unlock()
@@ -151,6 +247,14 @@ func newFakeGitHub(t *testing.T) *fakeGitHub {
 				}
 			}
 			http.NotFound(w, r)
+		case strings.HasPrefix(p, "/updates/v1/") && g.feedBy != nil:
+			b, ok := g.feed[strings.TrimPrefix(p, "/updates/v1/")]
+			if !ok {
+				http.NotFound(w, r)
+				return
+			}
+			g.feedReads++
+			_, _ = w.Write(b)
 		case strings.HasPrefix(p, "/"+updateRepo+"/releases/download/"):
 			b, ok := g.files[strings.TrimPrefix(p, "/"+updateRepo+"/releases/download/")]
 			if !ok {
@@ -178,6 +282,10 @@ func (g *fakeGitHub) publish(r *releaseverifytest.FakeRelease) {
 	g.releases = append([]map[string]any{{"tag_name": r.Tag, "html_url": "https://github.test/" + r.Tag,
 		"body": "notes " + r.Tag, "prerelease": false, "published_at": time.Now().Add(-48 * time.Hour).UTC().Format(time.RFC3339),
 		"assets": assets}}, g.releases...)
+	g.published = append(g.published, r)
+	if g.feedBy != nil {
+		g.writeFeed()
+	}
 }
 
 // ---- GitHub's release list at its real size and shape (update rehearsal scenario 20) ----
@@ -869,6 +977,23 @@ listen = "loopback"`, filepath.ToSlash(pgBin), hPG))
 	if _, err := os.Stat(filepath.Join(homeDir, "data", "backups", "pre-0.9.0-to-0.9.1.dump")); err != nil {
 		t.Fatalf("no pre-update dump: %v", err)
 	}
+	// a good update ends with a record every release reads: its backup named, nothing withheld
+	confirmBy := time.Now().Add(2 * time.Minute)
+	for {
+		var rec map[string]any
+		if recs, _ := filepath.Glob(filepath.Join(homeDir, "data", "state", "database*.json")); len(recs) > 0 {
+			raw, _ := os.ReadFile(recs[0])
+			_ = json.Unmarshal(raw, &rec)
+		}
+		dump, _ := rec["dump"].(string)
+		if _, withheld := rec["dump_unconfirmed"]; !withheld && filepath.Base(dump) == "pre-0.9.0-to-0.9.1.dump" {
+			break
+		}
+		if time.Now().After(confirmBy) {
+			t.Fatalf("the record after a good update: %v", rec)
+		}
+		time.Sleep(time.Second)
+	}
 	// the node's copy waited for the node's update, then copied the migrated home anew
 	copyFollows("the node's copy following the migrated home", int64(nextRev), time.Time{})
 
@@ -889,10 +1014,24 @@ listen = "loopback"`, filepath.ToSlash(pgBin), hPG))
 	var probe, nextTable sql.NullString
 	_ = adb.QueryRowContext(ctx, `SELECT to_regclass('e2e_probe')::text, to_regclass('e2e_next')::text`).Scan(&probe, &nextTable)
 	if probe.Valid || !nextTable.Valid {
-		t.Fatalf("the dump taken before 0.9.2's migration was not put back: e2e_probe %v, e2e_next %v", probe, nextTable)
+		t.Fatalf("0.9.2's migration was not undone: e2e_probe %v, e2e_next %v", probe, nextTable)
 	}
-	// the dump put back took the node's slot with it: its copy is made anew from it
-	copyFollows("the node's copy made anew from the database put back", int64(nextRev), beforeRollback)
+	if err := adb.QueryRowContext(ctx, `SELECT max(version_id) FROM goose_db_version WHERE is_applied`).Scan(&applied); err != nil || applied != int64(nextRev) {
+		t.Fatalf("the home's schema is at %d (%v) after the rollback, want %d", applied, err, nextRev)
+	}
+	// undone by its Down script, not a restore: nothing was put back and the node's copy
+	// keeps its slot, going on from where it was
+	if recs, _ := filepath.Glob(filepath.Join(homeDir, "data", "state", "database*.json")); len(recs) > 0 {
+		raw, _ := os.ReadFile(recs[0])
+		if strings.Contains(string(raw), `"restoring"`) || strings.Contains(string(raw), `"restored"`) ||
+			strings.Contains(string(raw), `"held"`) {
+			t.Fatalf("the database's record after the rollback: %s", raw)
+		}
+	}
+	if c := copyFollows("the node's copy following the home after the rollback", int64(nextRev), time.Time{}); c.Subscribed != nil &&
+		c.Subscribed.After(beforeRollback) {
+		t.Errorf("the node's copy was made anew (subscribed %v): nothing was put back, its slot should have held", c.Subscribed)
+	}
 	resp, body := admin.do("GET", homeWeb+"/api/cluster/updates", nil, nil)
 	if resp.StatusCode == 200 && !strings.Contains(string(body), `"blocked_reason":"rolled_back"`) {
 		t.Fatalf("0.9.2 is not blocked: %s", tail(string(body), 2000))

@@ -13,12 +13,23 @@ use serde::Deserialize;
 use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
 
+mod screens;
+pub use screens::{check_screen, host_op_known, ScreenContext};
+
 pub const MANIFEST_SCHEMA: &str = include_str!("../../../../shared/plugins/manifest.schema.json");
 pub const CAPABILITIES_TOML: &str = include_str!("../../../../shared/plugins/capabilities.toml");
 pub const EVENTS_TOML: &str = include_str!("../../../../shared/plugins/events.toml");
 /// The stage names only Maktaba's own plugins may define (story 54.22 §1).
 pub const RESERVED_STAGES: &str = include_str!("../../../../shared/plugins/reserved_stages.txt");
 pub const WIT: &str = include_str!("../../../../shared/plugins/wit/maktaba-plugin.wit");
+/// A plugin screen, screen@1 (Epic 62 story 62.01 §2).
+pub const SCREEN_SCHEMA: &str = include_str!("../../../../shared/plugins/screen.schema.json");
+/// Per first-party plugin, its screens' path prefixes and the core paths it replaces.
+pub const SCREEN_ROUTES: &str = include_str!("../../../../shared/plugins/screen-routes.json");
+/// The host operations a trusted action may name (written from the Go registry, 62.02).
+pub const HOST_OPS: &str = include_str!("../../../../shared/plugins/hostops.json");
+/// The web app's signed-in server routes (web/src/serverRoutes.test.tsx exports them).
+pub const CORE_ROUTES: &str = include_str!("../../../../shared/plugins/core-routes.json");
 
 pub const CODE_INVALID: &str = "manifest_invalid";
 pub const CODE_UNKNOWN_KEY: &str = "manifest_unknown_key";
@@ -46,6 +57,10 @@ pub const CODE_BAD_DEPENDS: &str = "manifest_bad_depends";
 /// A key, a stage name or a subject only Maktaba's own release-signed plugins may use
 /// (story 54.22 §1): never in a manifest this host loads.
 pub const CODE_TRUSTED_FIELD: &str = "plugin_trusted_field";
+/// Epic 62 story 62.01: a trusted screen, action or data category that fails its checks.
+pub const CODE_BAD_SCREEN: &str = "manifest_bad_screen";
+pub const CODE_BAD_ACTION: &str = "manifest_bad_action";
+pub const CODE_BAD_DATA: &str = "manifest_bad_data";
 
 const SCHEMA_VERSION: i64 = 1;
 const MAX_NAME: usize = 40;
@@ -129,6 +144,7 @@ struct Loaded {
     caps: BTreeMap<String, Capability>,
     events: BTreeMap<String, Event>,
     regexes: BTreeMap<String, Regex>,
+    screen: screens::ScreenData,
 }
 
 fn loaded() -> &'static Loaded {
@@ -154,6 +170,10 @@ fn loaded() -> &'static Loaded {
             }
         }
         walk(&schema, &mut regexes);
+        let screen = screens::ScreenData::load();
+        for n in screen.nodes() {
+            walk(n, &mut regexes);
+        }
         #[derive(Deserialize)]
         struct Caps {
             #[allow(dead_code)]
@@ -173,6 +193,7 @@ fn loaded() -> &'static Loaded {
             caps: caps.capability.into_iter().map(|c| (c.name.clone(), c)).collect(),
             events: evs.event.into_iter().map(|e| (e.name.clone(), e)).collect(),
             regexes,
+            screen,
         }
     })
 }
@@ -449,7 +470,17 @@ fn check(n: &Value, v: &Value, path: &str, parent: &str, trusted: bool, errs: &m
             for (k, x) in o {
                 match props.and_then(|p| p.get(k)) {
                     Some(c) if !trusted && c.get("x-trusted-only") == Some(&Value::Bool(true)) => {
-                        errs.push(ManifestError::new(CODE_TRUSTED_FIELD, &join(path, k), ""));
+                        // a table is refused key by key (trusted/screen), naming what was used
+                        match x {
+                            Value::Object(inner) if !inner.is_empty() => {
+                                let mut keys: Vec<&String> = inner.keys().collect();
+                                keys.sort();
+                                for kk in keys {
+                                    errs.push(ManifestError::new(CODE_TRUSTED_FIELD, &join(&join(path, k), kk), ""));
+                                }
+                            }
+                            _ => errs.push(ManifestError::new(CODE_TRUSTED_FIELD, &join(path, k), "")),
+                        }
                     }
                     Some(c) => check(c, x, &join(path, k), code, trusted, errs),
                     None => {
@@ -667,8 +698,14 @@ fn rules(m: &Map<String, Value>, files: Option<&dyn Files>, trusted: bool) -> Ve
             errs.push(ManifestError::new(CODE_BAD_SCHEDULE, &format!("schedule/{i}/stage"), stage));
         }
     }
+    // T1-T5: the trusted keys of Epic 62 (screens.rs, as Go's trusted.go)
+    errs.extend(screens::trusted_rules(&mv, &subjects));
     match files {
-        Some(f) if errs.is_empty() => package_rules(&mv, f),
+        Some(f) if errs.is_empty() => {
+            let mut errs = package_rules(&mv, f);
+            errs.extend(screens::trusted_package_rules(&mv, f));
+            errs
+        }
         _ => errs,
     }
 }
@@ -766,13 +803,27 @@ mod tests {
         v
     }
 
+    /// A case read in the trusted mode: a "# mode: trusted" line among its first lines
+    /// (Epic 62 story 62.01 §4).
+    fn trusted_case(src: &[u8]) -> bool {
+        String::from_utf8_lossy(src).lines().take(3).any(|l| l.trim() == "# mode: trusted")
+    }
+
+    fn validate_case(src: &[u8], files: &dyn Files) -> Result<Map<String, Value>, Vec<ManifestError>> {
+        if trusted_case(src) {
+            validate_trusted(src, Some(files))
+        } else {
+            validate(src, Some(files))
+        }
+    }
+
     /// T01 + T02 (rust): valid cases normalise to the goldens byte for byte.
     #[test]
     fn valid_corpus() {
         let files = package_files();
         for p in tomls("valid") {
-            let m = validate(&std::fs::read(&p).unwrap(), Some(&files))
-                .unwrap_or_else(|e| panic!("{}: {e:?}", p.display()));
+            let m =
+                validate_case(&std::fs::read(&p).unwrap(), &files).unwrap_or_else(|e| panic!("{}: {e:?}", p.display()));
             let golden = corpus().join("normalised").join(p.file_stem().unwrap()).with_extension("json");
             let want = std::fs::read_to_string(golden).unwrap();
             assert_eq!(normalised(&m), want.trim_end(), "{}", p.display());
@@ -787,7 +838,7 @@ mod tests {
             let src = std::fs::read_to_string(&p).unwrap();
             let first = src.lines().next().unwrap().trim_start_matches("# expect: ").trim();
             let (code, detail) = first.split_once(' ').unwrap_or((first, ""));
-            let errs = validate(src.as_bytes(), Some(&files)).expect_err(&p.display().to_string());
+            let errs = validate_case(src.as_bytes(), &files).expect_err(&p.display().to_string());
             assert!(
                 errs.iter().any(|e| e.code == code && (detail.is_empty() || e.detail == detail)),
                 "{}: want {code} {detail}, got {errs:?}",
@@ -841,6 +892,9 @@ mod tests {
         assert!(seen >= 12, "{seen} first-party manifests");
         for p in tomls("valid") {
             let src = std::fs::read(&p).unwrap();
+            if trusted_case(&src) {
+                continue;
+            }
             if let Err(errs) = validate_trusted(&src, None) {
                 assert!(errs.iter().any(|e| e.code == CODE_RESERVED_ID), "{}: {errs:?}", p.display());
             } else {

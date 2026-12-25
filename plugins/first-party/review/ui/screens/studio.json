@@ -1,0 +1,66 @@
+{
+  "screen": 1,
+  "title": "screen.studio.title",
+  "layout": "list",
+  "sources": {
+    "sets": {
+      "action": "eval.sets"
+    }
+  },
+  "blocks": [
+    {
+      "type": "table",
+      "id": "sets",
+      "source": "sets",
+      "columns": [
+        {
+          "label": "column.set",
+          "kind": "text",
+          "value": "$row.name"
+        },
+        {
+          "label": "column.language",
+          "kind": "text",
+          "value": "$row.language"
+        },
+        {
+          "label": "column.items",
+          "kind": "number",
+          "value": "$row.total_items"
+        },
+        {
+          "label": "column.verified",
+          "kind": "number",
+          "value": "$row.verified_items"
+        },
+        {
+          "label": "column.pending",
+          "kind": "number",
+          "value": "$row.pending_items"
+        },
+        {
+          "label": "column.state",
+          "kind": "badge",
+          "value": "$row.status"
+        }
+      ],
+      "buttons": [
+        {
+          "label": "action.open",
+          "action": "eval.sets",
+          "key": "Enter",
+          "args": {
+            "open": "$row.id"
+          },
+          "then": "navigate:eval"
+        }
+      ]
+    },
+    {
+      "type": "notice",
+      "id": "n",
+      "text": "notice.no_sets",
+      "tone": "info"
+    }
+  ]
+}

@@ -11,10 +11,11 @@
 //
 // Every page is in English and Arabic: /x/ in English, /ar/x/ in Arabic (right to left), each
 // linking the other. A guide's Arabic is its twin file (name.ar.md), the changelog's is
-// CHANGELOG.ar.md, the API reference's prose is shared/api/openapi.ar.json, the wiki's is its
-// Arabic database (web/wiki-app/public/db/ar/, generated from the translation store in
-// docs/wiki/db/ar/), and the portal's own pages are scripts/strings.mjs. The parity checks
-// (scripts/parity.mjs) fail the build when the two languages drift.
+// CHANGELOG.ar.md and each fragment's own twin (changelog.d/, scripts/changelog.mjs), the API
+// reference's prose is shared/api/openapi.ar.json, the wiki's is its Arabic database
+// (web/wiki-app/public/db/ar/, generated from the translation store in docs/wiki/db/ar/), and
+// the portal's own pages are scripts/strings.mjs. The parity checks (scripts/parity.mjs) fail
+// the build when the two languages drift.
 //
 //   npm run build            (web/wiki-app needs `npm ci` once first)
 
@@ -30,6 +31,7 @@ const { renderSvg } = await import("../../../../tools/plugin-sdk/js/src/flowchar
 import { STRINGS } from "./strings.mjs";
 import { APPS, appShots } from "./apps.mjs";
 import { pluginFindings, pluginReference, readPluginSources } from "./plugins.mjs";
+import { changelogPage, checkFragments, fragmentReleases, readFragments } from "./changelog.mjs";
 import { scanDir } from "./scan.mjs";
 import { ORIGIN, isSafeUrl } from "./urls.mjs";
 import {
@@ -99,6 +101,10 @@ const GUIDES = {
   ],
   security: ["conformance.md"],
 };
+let released;
+/** The release that brought each fragment, read from git once. */
+const releasedFragments = () => (released ??= fragmentReleases(REPO));
+
 export const DOCS = [
   ...Object.entries(GUIDES).flatMap(([group, files]) =>
     files.map((file) => ({
@@ -120,8 +126,20 @@ export const DOCS = [
   {
     src: "CHANGELOG.md",
     ar: "CHANGELOG.ar.md",
+    // the file, and the fragments in changelog.d/ in their releases
+    gen: (lang) =>
+      changelogPage(
+        fs.readFileSync(
+          path.join(REPO, lang === "ar" ? "CHANGELOG.ar.md" : "CHANGELOG.md"),
+          "utf8"
+        ),
+        lang,
+        readFragments(REPO),
+        releasedFragments()
+      ),
     out: "changelog/",
     titleKey: "changelog.title",
+    descKey: "card.changelog.body",
     group: "changelog",
   },
 ];
@@ -177,12 +195,17 @@ export function arabicWikiIndex(html) {
   return wikiAlternates(html, "/ar/wiki/");
 }
 
-/** A wiki page's canonical link and its two language alternates. */
+/** A wiki page's canonical link, its language alternates and what a shared link shows. */
 export function wikiAlternates(html, here) {
-  const links =
-    `\n    <link rel="canonical" href="${ORIGIN}${here}" />` +
-    `\n    <link rel="alternate" hreflang="en" href="${ORIGIN}/wiki/" />` +
-    `\n    <link rel="alternate" hreflang="ar" href="${ORIGIN}/ar/wiki/" />`;
+  const lang = here.startsWith("/ar/") ? "ar" : "en";
+  const links = shareTags({
+    lang,
+    path: "/wiki/",
+    title: tr(lang, "wiki.title"),
+    description: tr(lang, "wiki.description"),
+  })
+    .map((tag) => `\n    ${tag}`)
+    .join("");
   if (!html.includes("</head>")) throw new Error("build: the wiki's index.html has no </head>");
   return html.replace("</head>", `${links}\n  </head>`);
 }
@@ -277,12 +300,76 @@ const NAV = [
   ["nav.source", GITHUB],
 ];
 
+const LOCALE = { en: "en_US", ar: "ar_AR" };
+
+/**
+ * What a page tells search engines and link previews: its address, its twin in the other
+ * language (x-default is the English one), and the title, line and picture a shared link shows
+ * (static/assets/card-<lang>.png, drawn by store/brand/cards.mjs).
+ */
+export function shareTags({ lang, path: sitePath, title, description }) {
+  const url = (l) => ORIGIN + localPath(l, sitePath);
+  const card = `${ORIGIN}/assets/card-${lang}.png`;
+  return [
+    `<link rel="canonical" href="${url(lang)}">`,
+    `<link rel="alternate" hreflang="en" href="${url("en")}">`,
+    `<link rel="alternate" hreflang="ar" href="${url("ar")}">`,
+    `<link rel="alternate" hreflang="x-default" href="${url("en")}">`,
+    `<meta property="og:type" content="website">`,
+    `<meta property="og:site_name" content="${esc(tr(lang, "site.name"))}">`,
+    `<meta property="og:title" content="${esc(title)}">`,
+    `<meta property="og:description" content="${esc(description)}">`,
+    `<meta property="og:url" content="${url(lang)}">`,
+    `<meta property="og:locale" content="${LOCALE[lang]}">`,
+    `<meta property="og:image" content="${card}">`,
+    `<meta property="og:image:width" content="1200">`,
+    `<meta property="og:image:height" content="630">`,
+    `<meta name="twitter:card" content="summary_large_image">`,
+  ];
+}
+
+/** A description's length: about what a results page shows of one. */
+const DESCRIPTION_MAX = 200;
+
+/** Text cut at a word to fit a description, with an ellipsis when it was cut. */
+export function clip(text, max = DESCRIPTION_MAX) {
+  const s = text.replace(/\s+/g, " ").trim();
+  if (s.length <= max) return s;
+  return `${s
+    .slice(0, max)
+    .replace(/\s+\S*$/, "")
+    .replace(/[\s,;:،؛.]+$/, "")}…`;
+}
+
+/** A guide's description: its first paragraph of prose after the title, without its markup. */
+export function firstParagraph(md) {
+  const blocks = md
+    .replace(/^```[\s\S]*?^```/gm, "")
+    .split(/\n\s*\n/)
+    .map((b) => b.trim());
+  const prose = blocks.find((b) => b && !/^(#|[-*+] |\d+\. |>|\||<|!\[|---)/.test(b)) ?? "";
+  const text = prose.replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/[*`]/g, "");
+  // the words that lead into a list ("It:") say nothing without it: the sentences before them,
+  // or, when they are all there is, a sentence of their own
+  const alone = text.replace(/([.!?؟])\s+[^.!?؟]*:$/, "$1").replace(/:$/, ".");
+  return clip(alone);
+}
+
 /**
  * A page in one language. `sitePath` is the page's English path ("/plugins/"); the Arabic page
  * is the same under /ar/, right to left, and each links the other (the language switch, and
- * rel=alternate for crawlers).
+ * rel=alternate for crawlers). Its description is its own: `descKey` or `description`.
  */
-export function page({ lang, path: sitePath, titleKey, title, body, head = "" }) {
+export function page({
+  lang,
+  path: sitePath,
+  titleKey,
+  title,
+  descKey,
+  description,
+  body,
+  head = "",
+}) {
   const t = (k) => tr(lang, k);
   const other = lang === "ar" ? "en" : "ar";
   const here = localPath(lang, sitePath);
@@ -293,16 +380,17 @@ export function page({ lang, path: sitePath, titleKey, title, body, head = "" })
     return `<a href="${to}"${current(href) ? ' aria-current="page"' : ""}>${esc(t(k))}</a>`;
   }).join("\n        ");
   const docTitle = titleKey ? t(titleKey) : title;
-  const alt = (l) =>
-    `\n  <link rel="alternate" hreflang="${l}" href="${ORIGIN}${localPath(l, sitePath)}">`;
+  const desc = clip(descKey ? t(descKey) : (description ?? ""));
+  if (!desc) throw new Error(`build: ${here} has no description`);
+  const share = shareTags({ lang, path: sitePath, title: docTitle, description: desc });
   return `<!doctype html>
 <html lang="${lang}" dir="${DIR[lang]}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>${esc(docTitle)} · maktaba.dev</title>
-  <meta name="description" content="${esc(t("home.lead"))}">
-  <link rel="canonical" href="${ORIGIN}${here}">${alt("en")}${alt("ar")}
+  <meta name="description" content="${esc(desc)}">
+  ${share.join("\n  ")}
   <link rel="icon" type="image/png" sizes="32x32" href="/assets/favicon-32.png">
   <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
   <link rel="stylesheet" href="${v("/assets/portal.css")}">${head}
@@ -350,6 +438,7 @@ function landing(lang) {
     lang,
     path: "/",
     titleKey: "home.title",
+    descKey: "home.lead2",
     body: `    <section class="hero">
       ${s("home.title", "h1")}
       ${s("home.lead", "p")}
@@ -383,6 +472,7 @@ function notFound(lang) {
     lang,
     path: "/404",
     titleKey: "404.title",
+    descKey: "404.body",
     body: `    ${s("404.title", "h1")}
     ${s("404.body", "p")}
     <p><a class="btn primary" href="${href("/")}">${esc(t("404.home"))}</a></p>`,
@@ -396,6 +486,7 @@ function securityPolicy(lang) {
     lang,
     path: "/security/policy/",
     titleKey: "security.title",
+    descKey: "card.security.body",
     body: `    ${s("security.title", "h1")}
     ${s("security.lead", "p")}
 ${sec("report")}
@@ -414,6 +505,7 @@ function hallOfFame(lang) {
     lang,
     path: "/security/hall-of-fame/",
     titleKey: "hof.title",
+    descKey: "hof.body",
     body: `    ${s("hof.title", "h1")}
     ${s("hof.body", "p")}
     ${s("hof.empty", "p", ' class="note"')}`,
@@ -431,6 +523,7 @@ function apiPage(lang) {
     lang,
     path: "/api/",
     titleKey: "api.title",
+    descKey: "card.api.body",
     head: `\n  <script src="${v("/api/redoc.standalone.js")}" defer></script>\n  <script src="${v("/api/init.js")}" defer></script>`,
     body: `    ${s("api.title", "h1")}
     ${s("api.lang", "p", ' class="note"')}
@@ -561,6 +654,7 @@ function appPage(lang, pg) {
     lang,
     path: appPath(pg.slug),
     title: plain(pg.title[lang]),
+    description: plain(pg.lead[lang]),
     body: `<div class="layout">\n<nav class="toc" aria-label="${esc(t("apps.toc"))}"><ul>\n${toc}\n</ul></nav>\n<div>\n${article}\n</div>\n</div>`,
   });
 }
@@ -643,7 +737,7 @@ function renderDoc(doc, lang, published, groups) {
   const title = doc.titleKey
     ? t(doc.titleKey)
     : (md.match(/^# (.+)$/m)?.[1] ?? srcPath).replace(/[*`]/g, "");
-  const src = doc.gen ? `${GITHUB}/tree/main/${doc.source}` : `${GITHUB}/blob/main/${srcPath}`;
+  const src = doc.source ? `${GITHUB}/tree/main/${doc.source}` : `${GITHUB}/blob/main/${srcPath}`;
   const article = `<article class="doc">\n${html}\n<p class="note"><a href="${src}">${esc(t("doc.source"))}</a></p>\n</article>`;
   const group = groups.get(doc.group) ?? [];
   let body = article;
@@ -657,7 +751,8 @@ function renderDoc(doc, lang, published, groups) {
       .join("\n");
     body = `<div class="layout">\n<nav class="toc" aria-label="${esc(t(`nav.${doc.group}`))}"><ul>\n${toc}\n</ul></nav>\n<div>\n${article}\n</div>\n</div>`;
   }
-  return page({ lang, path: "/" + doc.out, title, body });
+  const description = doc.descKey ? t(doc.descKey) : firstParagraph(md);
+  return page({ lang, path: "/" + doc.out, title, description, body });
 }
 
 // ---- security.txt, robots.txt, sitemap --------------------------------------------------
@@ -782,6 +877,7 @@ export function checkSources() {
   }
   findings.push(...pluginFindings(readPluginSources(REPO)));
   findings.push(...checkApps(APPS, appShots(), appImage));
+  findings.push(...checkFragments(readFragments(REPO)));
   findings.push(...checkChangelog(read("CHANGELOG.md"), read("CHANGELOG.ar.md")));
   findings.push(
     ...checkOverlay(
@@ -807,7 +903,7 @@ const fail = (what, findings) => {
 
 export function build() {
   for (const d of [
-    ...DOCS.filter((d) => !d.gen).flatMap((d) => [d.src, d.ar]),
+    ...DOCS.filter((d) => !d.source).flatMap((d) => [d.src, d.ar]),
     ...FILES.map((f) => f[0]),
   ]) {
     if (NEVER.some((re) => re.test(d))) throw new Error(`build: ${d} is never published`);
@@ -893,7 +989,7 @@ export function build() {
   buildWiki();
   pages.push(...LANGS.map((lang) => localPath(lang, "/wiki/")));
 
-  // Expires rolls with each build, and devportal-deploy.yml deploys monthly, so the live
+  // Expires rolls with each build, and devportal-deploy.yml deploys at least monthly, so the live
   // file is always 10 to 11 months from expiring. No date to edit by hand.
   const policy = readDisclosurePolicy();
   if (policy.expires.getTime() <= Date.now())

@@ -17,9 +17,13 @@ const files = (p: string) => {
   return existsSync(f) ? readFileSync(f) : undefined;
 };
 
+// a case read in the trusted mode: a "# mode: trusted" line among its first lines (62.01 §4)
+const trusted = (src: string) => src.split("\n").slice(0, 3).some((l) => l.trim() === "# mode: trusted");
+
 for (const name of readdirSync(join(corpus, "valid")).filter((f) => f.endsWith(".toml"))) {
   test(`valid/${name}`, () => {
-    const m = validate(readFileSync(join(corpus, "valid", name)), files);
+    const src = readFileSync(join(corpus, "valid", name), "utf8");
+    const m = validate(src, files, { trusted: trusted(src) });
     const golden = readFileSync(join(corpus, "normalised", name.replace(/\.toml$/, ".json")), "utf8").trimEnd();
     assert.equal(normalised(m), golden);
   });
@@ -30,7 +34,7 @@ for (const name of readdirSync(join(corpus, "invalid")).filter((f) => f.endsWith
     const src = readFileSync(join(corpus, "invalid", name), "utf8");
     const [code, detail = ""] = (src.split("\n")[0] ?? "").replace("# expect: ", "").trim().split(" ");
     assert.throws(
-      () => validate(src, files),
+      () => validate(src, files, { trusted: trusted(src) }),
       (e: unknown) => e instanceof ManifestInvalid && e.errors.some((x) => x.code === code && (!detail || x.detail === detail)),
     );
   });

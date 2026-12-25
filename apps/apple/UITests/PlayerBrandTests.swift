@@ -52,7 +52,8 @@ final class PlayerBrandTests: PlayerUITestCase {
     private func launchFirstRun(_ language: String, theme: String?) {
         let locale = language == "ar" ? "ar_JO" : "en_US"
         var args = ["-AppleLanguages", "(\(language))", "-AppleLocale", locale,
-                    "-maktaba-permissions-reset", "-maktaba-permissions-fake", "granted", "-maktaba-session-reset"]
+                    "-maktaba-permissions-reset", "-maktaba-permissions-fake", "granted", "-maktaba-session-reset",
+                    "-maktaba-cast", "off"]
         if let theme { args += ["-theme", theme] }
         // nothing to standard error, as `PlayerUITestCase.launch` (`ConsoleHook`)
         args.append(ConsoleHook.flag)
@@ -72,15 +73,7 @@ final class PlayerBrandTests: PlayerUITestCase {
     /// As `shot`, named `player-<iphone|ipad>-<language>-<name>` by this test's language.
     private func brandShot(_ name: String) {
         let full = "player-\(isPad ? "ipad" : "iphone")-\(shotLanguage)-\(name)"
-        let png = app.screenshot().pngRepresentation
-        let a = XCTAttachment(data: png, uniformTypeIdentifier: "public.png")
-        a.name = full
-        a.lifetime = .keepAlways
-        add(a)
-        if let dir = ProcessInfo.processInfo.environment["MAKTABA_SHOTS"], !dir.isEmpty {
-            try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
-            try? png.write(to: URL(fileURLWithPath: dir).appendingPathComponent("\(full).png"))
-        }
+        keep(app.screenshot().pngRepresentation, as: full)
     }
 
     private func expectBrand(_ language: String, on screen: String, theme: String) {

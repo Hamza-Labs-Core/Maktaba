@@ -41,6 +41,7 @@ from .direct_settings import DirectConfig
 from .engine.failure_classes import QueueHealthConfig
 from .enrich.config import EnrichConfig
 from .plugins.compute_settings import PluginComputeConfig
+from .public_name_settings import PublicNameConfig
 from .relay import RelayConfig
 from .schedule import settings_help as _planner_help  # noqa: F401
 from .schedule.channel_planner import PlannerConfig
@@ -227,6 +228,9 @@ SECTIONS: dict[str, tuple[type, str, str]] = {
     "direct": (DirectConfig, "Direct access", "apps outside the home reach it directly over "
                "HTTPS, without the relay, when the router allows it: the port on the router "
                "and a port forwarded by hand"),
+    "public_name": (PublicNameConfig, "A secure name for this home", "a public name and "
+                    "certificate from Maktaba Cloud, with no account, so TVs and AirPlay "
+                    "reach the home on its network"),
 }  # fmt: skip
 
 
