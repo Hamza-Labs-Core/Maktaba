@@ -1,10 +1,11 @@
-// The store's social cards (brand/card-en.png, brand/card-ar.png, 1200×630), drawn as
+// The store's social cards (brand/card-en.png, brand/card-ar.png, 1200×630) and the developer
+// site's (web/packages/devportal/static/assets/card-en.png and card-ar.png), drawn as
 // maktaba.tv's part B card is (web/packages/website/scripts/cards.mjs): dark, the wordmark at
 // the top, the line in the display face, the hero illustration at the inline end and the address at the
 // foot. Rendered by a browser from brand/brand.css's own tokens and fonts, then committed: the
-// store's build only copies them.
+// builds only copy them.
 //
-//   node brand/cards.mjs   (after npm ci in web/packages/website, for sharp, and with
+//   node brand/cards.mjs [store|developers]   (both without a name; after npm ci in web/packages/website, for sharp, and with
 //                           Playwright's chromium installed: npx playwright install chromium)
 import fs from "node:fs";
 import { createRequire } from "node:module";
@@ -23,13 +24,23 @@ const font = (f) => `data:font/woff2;base64,${fs.readFileSync(path.join(WEBSITE,
 const icon = `data:image/svg+xml;base64,${fs.readFileSync(path.join(WEBSITE, "static/icon.svg")).toString("base64")}`;
 const art = `data:image/png;base64,${fs.readFileSync(path.join(WEBSITE, "design/art/arch-book-hero.png")).toString("base64")}`;
 
-const WORDS = {
-  en: { name: "Maktaba", store: "Plugins", line: "Plugins for your Maktaba", sub: "Checked, signed, and run at home." },
-  ar: { name: "مكتبة", store: "الإضافات", line: "إضافات لمكتبتكم", sub: "مفحوصة وموقَّعة، وتعمل في بيتكم." },
+const SITES = {
+  store: {
+    out: HERE,
+    address: "plugins.maktaba.tv",
+    en: { name: "Maktaba", store: "Plugins", line: "Plugins for your Maktaba", sub: "Checked, signed, and run at home." },
+    ar: { name: "مكتبة", store: "الإضافات", line: "إضافات لمكتبتكم", sub: "مفحوصة وموقَّعة، وتعمل في بيتكم." },
+  },
+  developers: {
+    out: path.resolve(HERE, "../../web/packages/devportal/static/assets"),
+    address: "maktaba.dev",
+    en: { name: "Maktaba", store: "Developers", line: "Build with Maktaba", sub: "Plugins, the API, and the source." },
+    ar: { name: "مكتبة", store: "المطوّرون", line: "ابنِ مع مكتبة", sub: "الإضافات والواجهة البرمجية والشيفرة المصدرية." },
+  },
 };
 
-const html = (lang) => {
-  const w = WORDS[lang];
+const html = (site, lang) => {
+  const w = site[lang];
   return `<!doctype html><html lang="${lang}" dir="${lang === "ar" ? "rtl" : "ltr"}"><head><meta charset="utf-8"><style>
 @font-face{font-family:T;font-weight:400;src:url(${font("maktaba-text-400-latin")})}
 @font-face{font-family:T;font-weight:400;src:url(${font("maktaba-text-400-arabic")});unicode-range:U+0600-06FF,U+FB50-FDFF,U+FE70-FEFF}
@@ -52,17 +63,22 @@ h1{position:absolute;inset-inline-start:80px;inset-block-start:230px;margin:0;ma
 </style></head><body>
 <div class="stage"><img src="${art}" alt=""></div>
 <div class="top"><img src="${icon}" alt=""><span class="name">${w.name}</span><span class="rule"></span><span class="store">${w.store}</span></div>
-<h1>${w.line}</h1><p class="sub">${w.sub}</p><p class="foot"><span dir="ltr">plugins.maktaba.tv</span></p>
+<h1>${w.line}</h1><p class="sub">${w.sub}</p><p class="foot"><span dir="ltr">${site.address}</span></p>
 </body></html>`;
 };
 
 const browser = await chromium.launch();
 const page = await browser.newPage({ viewport: { width: 1200, height: 630 } });
-for (const lang of ["en", "ar"]) {
-  await page.setContent(html(lang));
-  await page.evaluate(() => document.fonts.ready);
-  const out = path.join(HERE, `card-${lang}.png`);
-  await sharp(await page.screenshot()).removeAlpha().png({ palette: true, effort: 10 }).toFile(out);
-  console.log(out, fs.statSync(out).size);
+const asked = process.argv.slice(2);
+for (const name of asked.length ? asked : Object.keys(SITES)) {
+  const site = SITES[name];
+  if (!site) throw new Error(`no site ${name}: ${Object.keys(SITES).join(", ")}`);
+  for (const lang of ["en", "ar"]) {
+    await page.setContent(html(site, lang));
+    await page.evaluate(() => document.fonts.ready);
+    const out = path.join(site.out, `card-${lang}.png`);
+    await sharp(await page.screenshot()).removeAlpha().png({ palette: true, effort: 10 }).toFile(out);
+    console.log(out, fs.statSync(out).size);
+  }
 }
 await browser.close();
