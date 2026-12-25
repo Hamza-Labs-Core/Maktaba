@@ -30,7 +30,8 @@ struct FieldOrder<Field: Hashable> {
 }
 
 extension View {
-    /// Two arrows above the on-screen keyboard, while one of `fields` has it: to the field
+    /// Two arrows above the on-screen keyboard, while one of `fields` has the focus (with a
+    /// hardware keyboard on an iPad too: at the form's bottom edge, no keyboard under them): to the field
     /// before and the field after, in `fields`' order. An arrow with nowhere to go is dimmed.
     /// They point up and down, the way the fields lie, so they are the same in Arabic. Nothing
     /// on the Mac and Apple TV, which have no such keyboard.

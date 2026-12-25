@@ -60,6 +60,13 @@ public final class HomeTrust: @unchecked Sendable {
         save()
     }
 
+    /// Puts back what was pinned at `url`'s address: the CA pinned since is another home's.
+    func putBack(_ url: URL, _ cas: [Data]) {
+        guard let k = Self.key(url) else { return }
+        lock.withLock { pins[k] = cas.isEmpty ? nil : cas }
+        save()
+    }
+
     /// The CAs pinned for `url`'s address.
     public func pinned(_ url: URL) -> [Data] {
         guard let k = Self.key(url) else { return [] }

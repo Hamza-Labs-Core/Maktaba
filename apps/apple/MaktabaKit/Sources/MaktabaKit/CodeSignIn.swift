@@ -37,6 +37,7 @@ public final class CodeSignIn {
     private let label: String
     private let homeName: String
     private let finish: @MainActor () async throws -> Void
+    private let check: @MainActor () async throws -> Void
     private let confirmed: @MainActor (Error) async throws -> Bool
     private let clock: ConnectClock
     private var attempt: Int
@@ -46,11 +47,14 @@ public final class CodeSignIn {
     /// - `label`: this device's name, shown to the person approving it.
     /// - `homeName`: the home's name, as the progress says it.
     /// - `attempt`: the first attempt's number (a Retry starts a new flow at the next one).
+    /// - `check`: before each code is asked for, throws why this home is not to be asked
+    ///   (`AppSession.stillTheHome`).
     /// - `confirmed`: whether to ask again at once after an error, the person having confirmed
     ///   the home's code; throws why the home is not trusted (`AppSession.homeConfirmed`).
     /// - `finish`: once approved (the tokens are kept), say who signed in (`AppSession.signedInByCode`).
     public init(client: APIClient, label: String, homeName: String = "", attempt: Int = 1,
                 clock: ConnectClock = .system,
+                check: @escaping @MainActor () async throws -> Void = {},
                 confirmed: @escaping @MainActor (Error) async throws -> Bool = { _ in false },
                 finish: @escaping @MainActor () async throws -> Void) {
         self.client = client
@@ -58,6 +62,7 @@ public final class CodeSignIn {
         self.homeName = homeName.isEmpty ? client.home.progressAddress : homeName
         self.attempt = max(1, attempt)
         self.clock = clock
+        self.check = check
         self.confirmed = confirmed
         self.finish = finish
     }
@@ -88,6 +93,7 @@ public final class CodeSignIn {
             do {
                 status = .starting
                 publish(.signingIn(home: homeName))
+                try await check()
                 guard let p = try await client.startDevicePairing(label: label)?.counted(from: clock.now()) else {
                     status = .unsupported
                     publish(nil)
@@ -111,6 +117,7 @@ public final class CodeSignIn {
                 return
             } catch {
                 do {
+                    if let why = error as? ReachFailure { throw why }
                     if !askedAgain, try await confirmed(error) {
                         askedAgain = true
                         continue
@@ -118,8 +125,13 @@ public final class CodeSignIn {
                 } catch let why as ReachFailure {
                     publish(.failed(reason: ConnectProgress.failure(why), tried: [client.home.progressAddress]))
                     // not asked about again by itself: Retry starts a new flow. A home that has
-                    // no HTTPS yet may be updating: asked again.
-                    guard why == .needsHTTPS, (try? await clock.sleep(.seconds(5))) != nil else { return }
+                    // no HTTPS yet may be updating, and one that did not answer may be off for a
+                    // moment: asked again.
+                    switch why {
+                    case .needsHTTPS, .unreachable: break
+                    case .otherHome, .untrusted, .notAHome: return
+                    }
+                    guard (try? await clock.sleep(.seconds(5))) != nil else { return }
                     attempt += 1
                     continue
                 } catch {
@@ -170,6 +182,9 @@ public final class CodeSignIn {
                     do {
                         try await finish()
                         status = .approved
+                        return true
+                    } catch is CancellationError {
+                        // another home is in use: nothing more to ask this one
                         return true
                     } catch {
                         problem = HomeFailure(error).message()
