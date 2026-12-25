@@ -1,11 +1,11 @@
 ---
 schema: 1
-tag: v0.3.197
-up_to_commit: 9f99f475e
-built_from: v0.3.196
+tag: v0.3.198
+up_to_commit: 3efad1742
+built_from: v0.3.197
 ---
 
-# Trail snapshot: v0.3.197
+# Trail snapshot: v0.3.198
 
 ## Keep doing
 
@@ -345,7 +345,9 @@ built_from: v0.3.196
 | #1959 | 2026-12-22 | feat(store): releases submit Maktaba's plugins by signed request (story 54.45) |
 | #1960 | 2026-12-22 | feat(plugins): install Maktaba's plugins from the store (stories 54.45, 54.46) |
 | #1961 | 2026-12-22 | feat(release): each release submits Maktaba's plugins to the store (story 54.45) |
+| #1962 | 2026-12-24 | feat(website,store): the arch and open book illustration as the hero of both sites |
 | #1963 | 2026-12-22 | feat(store): a developer can submit the first plugin, end to end |
+| #1964 | 2026-12-24 | chore(deps-dev): bump postcss-selector-parser from 7.1.6 to 7.2.1 in /web/wiki-app |
 | #1966 | 2026-12-23 | feat(store): admin console — Approve on the queue row, bulk approve, section nav |
 | #1968 | 2026-12-23 | feat(store): review queue names each developer; filters and sorts on the admin pages |
 | #1969 | 2026-12-23 | feat(store): a developer portal: a section nav, an overview, lists to filter and sort, checks in plain words |
@@ -355,6 +357,11 @@ built_from: v0.3.196
 | #1973 | 2026-12-23 | fix(store): a staff decision says why it asks for the passkey and how long it lasts; approve selected is one request |
 | #1975 | 2026-12-23 | fix(release): a draft the read-only token cannot see is a draft, not a failed release |
 | #1982 | 2026-12-24 | ci(e2e): the compose stack publishes Caddy on high ports |
+| #1985 | 2026-12-24 | feat(plugins): Title check, a community plugin to rehearse the plugin store with |
+| #1986 | 2026-12-24 | fix(apple): two faults of the Google Cast SDK can no longer end the Player (#1705) |
+| #1987 | 2026-12-24 | ci(cast): the receiver's live check runs in bash |
+| #1988 | 2026-12-24 | fix(jobs): pausing or cancelling a transcription stops it, and a pause stands |
+| #1989 | 2026-12-24 | fix(sites): search engines can read the plugin store, and maktaba.dev's links show what they open |
 
 ## Index
 
