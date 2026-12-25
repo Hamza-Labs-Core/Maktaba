@@ -23,7 +23,7 @@ sys.path.insert(0, str(ROOT / "tools" / "ci"))
 import ci_paths  # noqa: E402
 GUARD = ROOT / "tools" / "image-size-guard.sh"
 MIB = 1024 * 1024
-BUDGET = {"api": 60, "streaming": 80, "pipeline": 1200, "web": 88}
+BUDGET = {"api": 67, "streaming": 80, "pipeline": 1200, "web": 88}
 
 FAKE_DOCKER = """#!/usr/bin/env bash
 # docker history --no-trunc --human=false --format '{{.Size}}' IMAGE: the image's layers,
