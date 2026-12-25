@@ -175,7 +175,7 @@ jobs:
   links:
     name: maktaba.tv links
     runs-on: ubuntu-22.04
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7.0.1
 

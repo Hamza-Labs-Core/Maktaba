@@ -85,6 +85,17 @@ async def test_a_job_asked_to_cancel_ends_cancelled_when_its_worker_dies(dialect
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("dialect", ["postgres", "sqlite"])
+async def test_a_cancel_left_on_a_paused_job_is_done_at_the_next_tick(dialect: str) -> None:
+    db = FakeDB(dialect=dialect)
+    left = db.add(state="paused", paused_reason="crash", cancel_requested=True)
+    other = db.add(state="paused", paused_reason="crash")
+    assert await reap_once(db, stale_claim_sec=90.0) == []
+    assert db.rows[left.id].state == "cancelled"
+    assert db.rows[other.id].state == "paused"
+
+
+@pytest.mark.asyncio
 async def test_reaper_skips_fresh_heartbeats(db: FakeDB) -> None:
     db.add(
         stage="probe",

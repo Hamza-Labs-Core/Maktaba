@@ -23,7 +23,7 @@ env:
 jobs:
   pr-body:
     runs-on: ubuntu-22.04
-    timeout-minutes: 2
+    timeout-minutes: 10
     steps:
       - uses: actions/github-script@v9.0.0
         with:

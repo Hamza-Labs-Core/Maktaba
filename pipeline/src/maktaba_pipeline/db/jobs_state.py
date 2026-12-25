@@ -222,10 +222,17 @@ RETURNING id, state
 """
 
 
-async def mark_cancelled(db: DBConn, *, job_id: int) -> Any | None:
+#: Only a paused job still asked to cancel: a resume takes the request away.
+_STILL_LEFT = "\n   AND state = 'paused' AND cancel_requested\nRETURNING"
+
+
+async def mark_cancelled(db: DBConn, *, job_id: int, left: bool = False) -> Any | None:
     """Terminal cancel transition triggered by the worker (a job another worker now
-    holds is left to it)."""
+    holds is left to it). ``left``: the reaper's, for a paused job whose cancel nobody saw;
+    one resumed since it was looked up is not touched."""
     sql = _MARK_CANCELLED_PG if db.dialect == "postgres" else _MARK_CANCELLED_SQLITE
+    if left:
+        sql = sql.replace("\nRETURNING", _STILL_LEFT)
     owner = claim_owner.current()
     args = (job_id, owner) if db.dialect == "postgres" else (job_id, owner, owner)
     if not _hooked(db):

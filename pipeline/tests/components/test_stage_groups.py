@@ -466,6 +466,36 @@ async def test_a_dead_worker_s_job_that_was_cancelled_ends_cancelled(db: Databas
     assert row["finished_at"] is not None
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize("resumed", [False, True])
+async def test_a_cancel_left_is_done_unless_the_job_was_resumed(
+    db: Database, monkeypatch: pytest.MonkeyPatch, resumed: bool
+) -> None:
+    from maktaba_pipeline.db import jobs_reaper
+    from maktaba_pipeline.db.jobs_state import mark_cancelled as cancel
+
+    lib = await make_library(db)
+    job_id = await _running(db, "transcribe", await make_video(db, lib))
+    await db.execute(
+        "UPDATE processing_jobs SET state = 'paused', claimed_by = NULL, cancel_requested = true"
+        " WHERE id = $1",
+        job_id,
+    )
+
+    async def after_the_look(db_: Any, **kwargs: Any) -> Any:
+        if resumed:  # by its operator, between the look and the cancel
+            await db_.execute(
+                "UPDATE processing_jobs SET state = 'pending', cancel_requested = false"
+                " WHERE id = $1",
+                job_id,
+            )
+        return await cancel(db_, **kwargs)
+
+    monkeypatch.setattr(jobs_reaper, "mark_cancelled", after_the_look)
+    assert await jobs_reaper.reap_once(db, stale_claim_sec=90) == []
+    assert (await _job(db, job_id))["state"] == ("pending" if resumed else "cancelled")
+
+
 def test_safe_mode_keeps_all_but_the_safe_set_off(monkeypatch: pytest.MonkeyPatch) -> None:
     """Epic 53 story 53.05 T02b: in safe mode every component but the safe set is off for
     this boot (boot_flag), core.pipeline and transcription too; the desired state is

@@ -99,6 +99,7 @@ def test_only_one_second_try(tmp_path: Path) -> None:
             "closed after",
         ),
         ({"pid": ""}, "closed after"),
+        ({"pid": "", "log": f"{NO_MEMORY}2"}, "closed after"),  # another app's process
         ({"log": f"FATAL EXCEPTION: main\nProcess: {APP}, PID: 41"}, "closed after"),
         ({"later": "77\n"}, "another was started (41, then 77)"),
         ({"later": ""}, "closed after"),

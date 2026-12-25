@@ -67,7 +67,7 @@ jobs:
     name: launcher changed?
     needs: [guard]
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 10
     outputs:
       changed: ${{ steps.diff.outputs.changed }}
     steps:
