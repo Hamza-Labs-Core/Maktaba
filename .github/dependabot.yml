@@ -124,16 +124,17 @@ updates:
       - /tools/release
       - /tools/test-budget
     ignore:
-      # these ask for Go 1.27 since these versions, and one of them in the group moves the
-      # repository's toolchain with it: they come with the move to Go 1.27
+      # these ask for Go 1.27 since these versions, themselves or by what they need, and one of
+      # them in the group moves the repository's toolchain with it: they come with the move to
+      # Go 1.27
       - dependency-name: github.com/sigstore/sigstore-go
-        versions: ['>=1.4.2']
+        versions: ['>=1.4.0']
       - dependency-name: github.com/sigstore/rekor
-        versions: ['>=1.6.6']
+        versions: ['>=1.5.5']
       - dependency-name: github.com/sigstore/sigstore
-        versions: ['>=1.11.4']
+        versions: ['1.10.10', '>=1.11.0']
       - dependency-name: github.com/theupdateframework/go-tuf/v2
-        versions: ['>=2.6.0']
+        versions: ['>=2.5.0']
     schedule:
       interval: weekly
       day: monday
