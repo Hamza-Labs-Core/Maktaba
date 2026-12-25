@@ -200,6 +200,11 @@ class FakeDB:
             return self._exec_reap_pg(args)
 
         # Story 6.6 reaper SQLite SELECT
+        if s.startswith(
+            "SELECT id FROM processing_jobs WHERE state = 'paused' AND cancel_requested"
+        ):
+            left = [r for r in self.rows.values() if r.state == "paused" and r.cancel_requested]
+            return [_Row({"id": r.id}) for r in left]
         if s.startswith("SELECT id, state AS prev_state"):
             return self._exec_reap_select_sqlite(args, many)
 
@@ -230,6 +235,10 @@ class FakeDB:
 
         # Story 6.4 — mark_cancelled
         if s.startswith("UPDATE processing_jobs") and "= 'cancelled'" in s:
+            if "AND state = 'paused' AND cancel_requested" in s:
+                row = self.rows.get(int(args[0]))
+                if row is None or row.state != "paused" or not row.cancel_requested:
+                    return None
             return self._exec_mark_cancelled(args)
 
         # Story 6.4 — mark_done
@@ -452,7 +461,6 @@ class FakeDB:
             {
                 "paused_at": row.paused_at,
                 "paused_at_sec": row.paused_at_sec,
-                "cancel_requested": row.cancel_requested,
             }
         )
 
@@ -482,7 +490,6 @@ class FakeDB:
                             "paused_at_sec": row.paused_at_sec,
                             "paused_at": row.paused_at,
                             "last_heartbeat_at": row.last_heartbeat_at,
-                            "cancel_requested": row.cancel_requested,
                         }
                     )
                 )

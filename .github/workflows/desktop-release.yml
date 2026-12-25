@@ -1159,7 +1159,7 @@ jobs:
     needs: [publish]
     if: ${{ !cancelled() && needs.publish.result != 'skipped' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 10
     continue-on-error: true
     permissions:
       contents: read

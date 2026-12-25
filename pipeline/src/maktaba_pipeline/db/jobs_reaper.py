@@ -49,7 +49,6 @@ class ReapedRow:
     paused_at_sec: float
     paused_at: datetime
     last_heartbeat_at: datetime
-    cancel_requested: bool = False
 
 
 _REAP_SQL_PG = f"""
@@ -71,7 +70,7 @@ UPDATE processing_jobs pj
  WHERE pj.id = stale.id
 RETURNING pj.id, pj.video_id, pj.stage,
           stale.prev_state,
-          pj.paused_at_sec, pj.paused_at, pj.last_heartbeat_at, pj.cancel_requested
+          pj.paused_at_sec, pj.paused_at, pj.last_heartbeat_at
 """
 
 _REAP_SELECT_SQLITE = """
@@ -94,8 +93,10 @@ UPDATE processing_jobs
        pause_requested  = {USER_PAUSED}
  WHERE id = ?
    AND state IN ('claimed', 'running', 'resuming')
-RETURNING paused_at, paused_at_sec, cancel_requested
+RETURNING paused_at, paused_at_sec
 """
+
+_CANCEL_LEFT_SQL = "SELECT id FROM processing_jobs WHERE state = 'paused' AND cancel_requested"
 
 
 async def reap_once(db: DBConn, *, stale_claim_sec: float) -> list[ReapedRow]:
@@ -110,14 +111,14 @@ async def reap_once(db: DBConn, *, stale_claim_sec: float) -> list[ReapedRow]:
     because the reaper holds the process-local lock from
     :class:`maktaba_pipeline.pipeline.reaper.Reaper` while it runs.
 
-    A job that was asked to cancel ends cancelled: its worker died before it saw the
-    request, and paused it would only run again.
+    A paused job that was asked to cancel ends cancelled: its worker died before it saw the
+    request (just now, or at an earlier tick that was cut off here), or the job was paused
+    under it. No worker claims such a job, so it would stay paused for ever.
     """
     reap = _reap_postgres if db.dialect == "postgres" else _reap_sqlite
     reaped = await reap(db, stale_claim_sec)
-    for row in reaped:
-        if row.cancel_requested:
-            await mark_cancelled(db, job_id=row.id)
+    for row in await db.fetch(_CANCEL_LEFT_SQL):
+        await mark_cancelled(db, job_id=int(row["id"]), left=True)
     return reaped
 
 
@@ -143,7 +144,6 @@ async def _reap_postgres(db: DBConn, stale_claim_sec: float) -> list[ReapedRow]:
             paused_at_sec=float(r["paused_at_sec"] or 0.0),
             paused_at=_to_datetime(r["paused_at"]),
             last_heartbeat_at=_to_datetime(r["last_heartbeat_at"]),
-            cancel_requested=bool(r["cancel_requested"]),
         )
         out.append(reaped)
         await _emit_notify_pg(db, reaped)
@@ -186,7 +186,6 @@ async def _reap_sqlite(db: DBConn, stale_claim_sec: float) -> list[ReapedRow]:
             paused_at_sec=float(updated["paused_at_sec"] or 0.0),
             paused_at=_to_datetime(updated["paused_at"]),
             last_heartbeat_at=_to_datetime(cand["last_heartbeat_at"]),
-            cancel_requested=bool(updated["cancel_requested"]),
         )
         out.append(reaped)
         get_bus().publish(

@@ -34,7 +34,7 @@ jobs:
   probe:
     if: vars.CLOUD_PROBE == 'true' || vars.CLOUD_PROBE == 'single-node'
     runs-on: ubuntu-24.04
-    timeout-minutes: 8
+    timeout-minutes: 10
     permissions:
       contents: write # the status-data branch only (status/publish-data.sh pushes nothing else)
       actions: write  # start status-page.yml when a component changes state

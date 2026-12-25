@@ -118,6 +118,22 @@ async def test_mark_cancelled_works_on_paused(db: FakeDB) -> None:
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("dialect", ["postgres", "sqlite"])
+async def test_mark_cancelled_left_takes_only_a_paused_job_still_asked(dialect: str) -> None:
+    db = FakeDB(dialect=dialect)
+    asked = db.add(state="paused", cancel_requested=True)
+    resumed = db.add(state="pending")
+    running = db.add(state="running", cancel_requested=True)
+    for row in (asked, resumed, running):
+        await mark_cancelled(db, job_id=row.id, left=True)
+    assert [db.rows[r.id].state for r in (asked, resumed, running)] == [
+        "cancelled",
+        "pending",
+        "running",
+    ]
+
+
+@pytest.mark.asyncio
 async def test_mark_cancelled_no_op_on_done(db: FakeDB) -> None:
     row = db.add(state="done")
     out = await mark_cancelled(db, job_id=row.id)

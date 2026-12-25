@@ -47,10 +47,13 @@ open_app() {
   adb logcat -d -v threadtime >"$log"
 }
 
+# the log's lines name the package whole: another app's name can begin with it
+not_started() { grep -Eq "Failure starting process ${package//./\\.}([^A-Za-z0-9_.]|\$)" "$log"; }
+
 open_app
 # An emulator that has only just booted can be out of memory for any new process. The app never
 # ran then, so that says nothing about it: open it once more. A second refusal fails.
-if [ -z "$first" ] && grep -q "Failure starting process $package" "$log"; then
+if [ -z "$first" ] && not_started; then
   echo "$package: the emulator could not start a process; opening it again in $pause s"
   sleep "$pause"
   open_app
@@ -58,7 +61,7 @@ fi
 sleep "$wait"
 adb logcat -d -v threadtime >"$log"
 last="$(app_pid)"
-if [ -z "$first" ] && [ -z "$last" ] && grep -q "Failure starting process $package" "$log"; then
+if [ -z "$first" ] && [ -z "$last" ] && not_started; then
   fail "the emulator could not start a process for the release app, twice"
 fi
 if [ -z "$last" ] || grep -q "Process: $package" "$log"; then
