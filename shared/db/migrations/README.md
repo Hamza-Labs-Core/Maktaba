@@ -106,7 +106,8 @@ DATABASE_URL=... make migrate-status
    retypes, sets NOT NULL or truncates in its Up section
    (`cmd/maktaba-server/internal/updater/schemakeep.go`); any of those puts the
    pre-update dump back. `meta/schema-keep.json` says this release starts on
-   such a kept schema (keep it in the folder).
+   such a kept schema (keep it in the folder), and `meta/restore.json` what its
+   restore can do (`cmd/maktaba-server/internal/dbsafe/inside.go`).
 11. **A NO TRANSACTION file runs again whole.** A crash part way through a
    file goose runs without a transaction leaves it unapplied, and the next
    start runs it again from the top: every statement of its Up section is
@@ -114,6 +115,19 @@ DATABASE_URL=... make migrate-status
    `INSERT … ON CONFLICT` or `WHERE NOT EXISTS`, a constraint added again
    after `DROP CONSTRAINT IF EXISTS`, a `DO` block that checks first).
    migration-lint enforces it (Epic 35 story 35.5 AC5).
+12. **A table's GRANT or REVOKE waits for the machines' copy grants.** A
+   machine logging in during an update grants its copy every table it lacks
+   (`cluster_copy_publication`, under a share lock on `cluster_nodes`), and
+   Postgres takes no lock for a GRANT or REVOKE: a migration's GRANT or
+   REVOKE on the same table at that moment fails with "tuple concurrently
+   updated" and the update rolls back. So, from slot 0245, a statement that
+   grants or revokes on a table (`tools/plugins/roles.py`'s role blocks
+   among them) first runs
+   `IF to_regclass('public.cluster_nodes') IS NOT NULL THEN LOCK TABLE cluster_nodes IN EXCLUSIVE MODE; END IF;`
+   in the same `DO` block, or an earlier statement of a section that runs in
+   one transaction does. migration-lint enforces it (`rules_acl_lock.go`),
+   and its append-only rule lets an edit add exactly that lock to an
+   existing file.
 
 ## File naming
 
@@ -153,7 +167,10 @@ siblings are never applied to a Postgres connection.
 3. Mirror the schema in `NNNN_<topic>.sqlite.sql`.
 4. Wrap each statement in `+goose StatementBegin` / `+goose StatementEnd`.
 5. Use `IF [NOT] EXISTS` everywhere; use `CREATE INDEX CONCURRENTLY`
-   when the index is non-trivial.
+   when the index is non-trivial. An update's database step runs the migrations with the
+   library stopped and drops that `CONCURRENTLY` at run time (`MAKTABA_MIGRATE_OFFLINE`,
+   `api/migrate_offline.go`: top-level `CREATE`/`DROP INDEX` statements of the Up section
+   only, never a function's body), so write a migration that is right both ways.
 6. Run `make lint-migrations` locally before pushing.
 
 ## Pitfall: never write the literal `+goose` in prose comments

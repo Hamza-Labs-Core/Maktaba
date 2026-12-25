@@ -151,7 +151,20 @@ behaves as a node did before #145: its own routes answer, anything else is 503 w
   home's own cap to see) is dropped too, every minute; the machine's copy is said to be
   `rebuilding` on the Machines page until the machine reports, and a machine of any version
   then hears its slot is gone and copies anew. A slot about to be lost (`unreserved`) is logged
-  once, and the machine's card says so.
+  once, and the machine's card says so. On Maktaba's own Postgres the cap is also held under half
+  of the database disk's free space plus the WAL already kept (never under 1 GB), so a copy that
+  stopped never takes more than half the room the disk has.
+- `cluster.Copies` also mends the machines' **first copies** every minute (`copysync.go`): a
+  table's COPY the home sent nothing for 30 minutes is ended (the machine's worker starts again,
+  drops its table-sync slot and copies that one table anew; the machine itself restarts a COPY
+  that received nothing for 15 minutes, `nodecopy.SyncStallAfter`); a COPY whose table-sync slot
+  the cap gave up on is ended at once (copied, the table could never catch up); a table-sync slot
+  its machine's report says no table needs (`sync_sub`, `sync_system`, `syncs`), seen so twice
+  with a report between, is dropped. A slot no machine claims is left to the rules above.
+  `idle_replication_slot_timeout` (Postgres 18) is not used: a table-sync slot is idle for as
+  long as its COPY runs. The admin sees each table still being copied and each slot's WAL on the
+  machine's **Copy details**, and **Repair** runs the same mending now with a 5-minute bound
+  (`GET /api/cluster/nodes/{id}/copy`, `POST …/copy/repair`, admin only).
 - Revoking a machine ends its copy: the machine is revoked first (a grant after that is
   refused), then its replication role may no longer sign in, its sessions are ended, its slot
   and publication are dropped; a revocation that failed half way is done again by revoking
@@ -171,7 +184,8 @@ this epic converts at its first start on this version:
 3. subscribe (tables emptied, then copied in parallel, `streaming = on`) when there is no copy
    yet, the home's database is another one (system identifier), this machine's Maktaba was
    updated, the home dropped the slot, or the home's changes keep failing to apply for ten
-   minutes — first pausing the old subscription and waiting for its worker to stop, so the slot
+   minutes while the home answers (a streak ends after three minutes with no new error; a
+   table's first-copy errors are Postgres's to retry, table by table) — first pausing the old subscription and waiting for its worker to stop, so the slot
    is free; otherwise keep the subscription current (its connection over `verify-ca` with
    keepalives and a timeout, new tables, enabled);
 4. pause the subscription while the home's schema is ahead of this machine's (it resumes once
@@ -622,7 +636,10 @@ applies on its own: what this home changed since is not known any more).
 | The new home slow to start after its promotion | The old home and the machines keep trying to follow it. |
 | A machine off during a switch | When back, its old home (or a standby, or any other machine) hands it the new home's notice; it follows, copying anew. |
 | A slot on the home's database that is not Maktaba's | Dropped within 5 s (another output plugin, an unknown name, a machine that may not have a copy). |
-| A machine's first copy that makes no progress | After two hours with no table done it subscribes anew. |
+| A machine's first copy that makes no progress | After two hours with no table done and no table's COPY receiving anything, it subscribes anew. |
+| One table's first copy that stops moving mid-COPY (its worker waits on a lock, or its connection is half-open) | The machine restarts that table's copy after 15 minutes, the home ends its COPY after 30; only that table is copied anew. |
+| The home's Postgres crashes during a first copy | The workers' errors are not taken as a copy that cannot follow: the tables already copied are kept. |
+| A table-sync slot left after its worker was gone | Dropped by the home once its machine's report says no table needs it. |
 | The home's Postgres lock file left by a postmaster that did not end cleanly, its PID another program's now | Removed before the server starts. |
 | A machine whose Plex is unreachable from the new home | The tuner stays where it was; the stage retries; the tab says being moved. |
 | A machine without its home database's CA (joined before this version) | Its copy waits, saying so; the home sends the CA over the machine channel within 30 s of its connection. |

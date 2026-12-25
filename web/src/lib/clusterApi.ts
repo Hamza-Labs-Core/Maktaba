@@ -92,6 +92,28 @@ export interface NodeStorage {
 }
 
 /** A storage server (story 31.3): what smb://<name>/... names, and its addresses. */
+/** How a machine mounts a folder of its path map (learnt from the live mount, or an admin's). */
+export interface MountDef {
+  local: string;
+  protocol: string;
+  host: string;
+  export: string;
+  options: string;
+  origin: "learned" | "admin";
+}
+
+/** A machine's latest Remount (System health → library storage). */
+export interface RemountRequest {
+  id: string;
+  local: string;
+  state: "requested" | "running" | "done" | "failed";
+  code?: string;
+  message?: string | null;
+  requested_by: string;
+  requested_at: string;
+  finished_at?: string | null;
+}
+
 export interface StorageServer {
   id: string;
   name: string;
@@ -156,6 +178,20 @@ export interface ClusterNode {
   update_state?: Record<string, unknown>;
   /** Epic 37: the machine's copy of this home's database; {} before it reported one */
   copy?: NodeCopy;
+  /** its way to the home (help topic machine-network); absent while not known */
+  path?: NodePath;
+}
+
+/** A machine's way to the home: straight, or through another device the home sees its
+ * connections come from (indirect), or a Tailscale subnet route it says takes them. */
+export interface NodePath {
+  state: "direct" | "indirect" | "tailscale_subnet" | "remote" | "unknown";
+  /** the address the home sees that is not the machine's own */
+  seen?: string;
+  /** the machine's Tailscale address its system sends to the home from */
+  tailscale_ip?: string;
+  /** the home's address the machine dials */
+  home_ip?: string;
 }
 
 /** A full machine's copy of its home's database (Epic 37), as its supervisor keeps it. */
@@ -170,6 +206,57 @@ export interface NodeCopy {
   checked?: string;
   /** the home's slot for the copy: about to be given up (unreserved), or given up (lost: copied anew) */
   slot?: "unreserved" | "lost";
+}
+
+/** A full machine's copy as its admin sees it (GET /api/cluster/nodes/{id}/copy). */
+export interface CopyHealth {
+  node: string;
+  state?: string;
+  detail?: string;
+  reported_at?: string;
+  /** the home's cap on what a slot holds (bytes; -1: none) */
+  cap_bytes: number;
+  slots: CopySlot[];
+  tables: CopyTable[];
+  /** what a repair did (the repair's answer only) */
+  actions?: CopyAction[];
+}
+
+/** A slot the home keeps for a machine's copy. */
+export interface CopySlot {
+  name: string;
+  /** copy: the copy's own; sync: a table's first copy; orphan: no table needs it */
+  kind: "copy" | "sync" | "orphan";
+  table?: string;
+  active: boolean;
+  streaming?: boolean;
+  /** the home's changes it holds (bytes; -1: none, or lost) */
+  held_bytes: number;
+  wal_status?: string;
+}
+
+/** A table whose first copy is not done. */
+export interface CopyTable {
+  table: string;
+  state: "waiting" | "copying" | "stuck" | "catching_up" | "done" | string;
+  received_bytes: number;
+  sent_bytes: number;
+  idle_s: number;
+  restarts?: number;
+  wait?: string;
+  slot?: string;
+  held_bytes: number;
+}
+
+/** What a repair did. */
+export interface CopyAction {
+  kind: "ended_stalled" | "ended_lost" | "dropped_orphan" | string;
+  node: string;
+  table?: string;
+  slot?: string;
+  idle_s?: number;
+  held_bytes?: number;
+  error?: string;
 }
 
 export type NodeCopyState =
@@ -250,6 +337,8 @@ export interface ClusterLink {
   auto_require: boolean;
   ca_sha256: string;
   ca_url: string;
+  /** the home's code the apps ask a person to compare (story 35.17; absent from older homes) */
+  ca_code?: string;
   web_https: boolean;
   /** the approved machines that held their link for a day, of all of them */
   ready: number;
@@ -303,6 +392,10 @@ export const clusterApi = {
   updateNode: (id: string, body: NodeUpdate) =>
     api.put<ClusterNode>(`/api/cluster/nodes/${q(id)}`, body),
   removeNode: (id: string) => api.delete<void>(`/api/cluster/nodes/${q(id)}`),
+  /** a full machine's copy: its slots, the WAL each holds, its tables still being copied */
+  copyHealth: (id: string) => api.get<CopyHealth>(`/api/cluster/nodes/${q(id)}/copy`),
+  /** what the home does every minute for the copies, for this machine now */
+  repairCopy: (id: string) => api.post<CopyHealth>(`/api/cluster/nodes/${q(id)}/copy/repair`),
   setHomePathMap: (path_map: Record<string, string> | null) =>
     api.put<ClusterHome>("/api/cluster/home/path-map", { path_map }),
   listServers: () => api.get<{ servers: StorageServer[] }>("/api/cluster/storage-servers"),
@@ -313,6 +406,30 @@ export const clusterApi = {
   deleteServer: (name: string) => api.delete<void>(`/api/cluster/storage-servers/${q(name)}`),
   canonicalize: (action: CanonAction) =>
     api.post<CanonStatus>("/api/cluster/storage/canonicalize", { action }),
+  // System health's library storage: how a machine mounts a folder (NFS), and a remount
+  putMount: (
+    machine: string,
+    body: { local: string; host: string; export: string; options: string }
+  ) =>
+    api.put<{ machine: string; mounts: MountDef[] }>(
+      `/api/cluster/storage/mounts/${q(machine)}`,
+      body
+    ),
+  remount: (machine: string, local: string) =>
+    api.post<{ machine: string; remount: RemountRequest }>("/api/cluster/storage/remount", {
+      machine,
+      local,
+    }),
+  // the folder picker's network folders: an NFS export the home mounts by itself
+  addNetworkFolder: (body: { host: string; export: string }) =>
+    api.post<{ local: string; remount: RemountRequest | null; code: string }>(
+      "/api/cluster/storage/network-folders",
+      body
+    ),
+  forgetNetworkFolder: (local: string) =>
+    api.delete<void>(`/api/cluster/storage/network-folders?local=${q(local)}`),
+  setAutoRemount: (on: boolean) =>
+    api.put<{ on: boolean }>("/api/cluster/storage/auto-remount", { on }),
   // Epic 59 story 59.13: a NAS home's own folders and the SMB share each one is
   getHomeShares: () => api.get<HomeShares>("/api/cluster/storage/home-shares"),
   putHomeShares: (body: {

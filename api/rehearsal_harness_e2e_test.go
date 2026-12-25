@@ -46,6 +46,7 @@ import (
 
 	_ "github.com/lib/pq"
 
+	"github.com/Hamza-Labs-Core/Maktaba/shared/go/layout"
 	"github.com/Hamza-Labs-Core/Maktaba/shared/go/releaseverify/releaseverifytest"
 )
 
@@ -63,6 +64,12 @@ type rehearsalKit struct {
 	// from, this commit, and this commit as the release after it
 	prev, failed, cur, next string
 	rev                     int // this commit's newest migration slot
+	// guard is the last release whose launcher and server put a backup back by themselves
+	// (guard/: scenarios 21, 21b); "" in a kit without it
+	guard string
+	// prevVariant is the folder of the previous release's binaries ("prev"; under
+	// onGuardRelease "guard")
+	prevVariant string
 	// after is this commit as the release after next (story 51.18, scenario 13: a release
 	// that passes after a rollback); platform is the packs' (packs/<version>/: the
 	// tool.yt-dlp pack of cur, next and after and its components index). "" in a kit of a
@@ -88,7 +95,7 @@ func rehearsalOn(t *testing.T) {
 func loadKit(t *testing.T) *rehearsalKit {
 	t.Helper()
 	rehearsalOn(t)
-	k := &rehearsalKit{dir: os.Getenv("MAKTABA_REHEARSAL_KIT"), pgHome: os.Getenv("MAKTABA_REHEARSAL_PG_HOME"),
+	k := &rehearsalKit{prevVariant: "prev", dir: os.Getenv("MAKTABA_REHEARSAL_KIT"), pgHome: os.Getenv("MAKTABA_REHEARSAL_PG_HOME"),
 		pg18Home: os.Getenv("MAKTABA_REHEARSAL_PG18_HOME")}
 	if k.dir == "" || k.pgHome == "" {
 		t.Fatal("MAKTABA_REHEARSAL_KIT (tools/rehearsal/build.sh's --out) and MAKTABA_REHEARSAL_PG_HOME (a Postgres 16 with " +
@@ -106,6 +113,8 @@ func loadKit(t *testing.T) *rehearsalKit {
 		switch key {
 		case "PREV":
 			k.prev = val
+		case "GUARD":
+			k.guard = val
 		case "FAILED":
 			k.failed = val
 		case "CUR":
@@ -183,9 +192,12 @@ SELECT 1;
 // payloadSpec is one app payload: a variant of the kit's binaries, the version
 // payload.json says, and the migrations it ships beside the kit's.
 type payloadSpec struct {
-	variant string // prev, cur, next
+	variant string // prev, guard, cur, next
 	version string
 	extra   map[string]string // more migrations (name -> SQL)
+	// launcher is the variant whose launcher it ships ("": its own): an update leaves the
+	// launcher of a layout install, a container's or the Linux app's as it was
+	launcher string
 	// pg18 puts the kit's PostgreSQL 18 in postgres-18/ (a release of Epic 49 story 49.2)
 	pg18 bool
 }
@@ -199,7 +211,11 @@ func (k *rehearsalKit) makePayload(t *testing.T, dst string, p payloadSpec) {
 		t.Fatal(err)
 	}
 	for _, b := range []string{"maktaba-server", "maktaba-api", "maktaba-streaming", "maktaba-launcher"} {
-		if err := copyFileMode(filepath.Join(src, b), filepath.Join(dst, "bin", b), 0o755); err != nil {
+		from := src
+		if b == "maktaba-launcher" && p.launcher != "" {
+			from = filepath.Join(k.dir, p.launcher)
+		}
+		if err := copyFileMode(filepath.Join(from, b), filepath.Join(dst, "bin", b), 0o755); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -705,6 +721,25 @@ func (m *appMachine) stop() {
 	m.killLeftovers()
 }
 
+// restoreByHand puts the backup named back as a person does on a held update (the
+// recovery page's Restore, or the command line): `maktaba-server restore --backup NAME
+// --confirm`, from the payload that runs, asking the running server.
+func (m *appMachine) restoreByHand(backup string) {
+	t := m.r.t
+	t.Helper()
+	bin := filepath.Join(m.payload, "bin", "maktaba-server")
+	if o := strings.TrimSpace(m.readFile(filepath.Join("updates", "payload-override"))); o != "" {
+		bin = filepath.Join(o, "bin", "maktaba-server") // the kept copy of the release before
+	}
+	cmd := exec.Command(bin, "restore", "--backup", backup, "--confirm")
+	cmd.Dir, cmd.Env = m.home, m.environ()
+	out, err := cmd.CombinedOutput()
+	fmt.Fprintf(m.log, "==== rehearsal: restore --backup %s --confirm ====\n%s\n", backup, out)
+	if err != nil {
+		t.Fatalf("the restore asked by hand: %v\n%s", err, out)
+	}
+}
+
 // killLeftovers ends any process still running from this machine's folders (a server or
 // Postgres a launcher killed hard left behind).
 func (m *appMachine) killLeftovers() {
@@ -863,6 +898,23 @@ type dbRecord struct {
 	Error   string `json:"error"`
 	By      string `json:"by"`
 	KeptFor string `json:"kept_for"`
+}
+
+// recordConfirmed waits for the record of a good update to version as every release reads
+// it: its backup named (dump), nothing withheld.
+func (m *appMachine) recordConfirmed(version string) {
+	t := m.r.t
+	t.Helper()
+	var all map[string]any
+	waitFor(t, "the record of "+version+" naming its backup", 3*time.Minute, func() bool {
+		var rec dbRecord
+		rec, all = m.record()
+		_, withheld := all["dump_unconfirmed"]
+		return layoutVersion(rec.Version) == layoutVersion(version) && rec.State == "migrated" && rec.Dump != "" && !withheld
+	})
+	if all["confirmed"] != true {
+		t.Errorf("the record of %s: %v", version, all)
+	}
 }
 
 func (m *appMachine) record() (dbRecord, map[string]any) {
@@ -1078,10 +1130,25 @@ func (a *ownerSession) updateNow(version string) string {
 		t.Fatalf("check: %d %s", resp.StatusCode, body)
 	}
 	deadline := time.Now().Add(5 * time.Minute)
+	copying := time.Time{}
 	for {
 		resp, body = a.b.do("POST", web+"/api/cluster/updates/run", map[string]any{"confirm": true, "version": version}, a.csrf)
 		if resp.StatusCode == http.StatusAccepted {
+			if !copying.IsZero() {
+				a.m.r.logf("update now %s: taken %s after it was refused for a machine's copy", version, time.Since(copying).Round(time.Second))
+			}
 			break
+		}
+		// v0.3.163's Update now is refused while a machine copies the home's database (its
+		// scheduler's gate, met by an admin too): a person asks again once the copy is done.
+		// No later release's is (RunNow)
+		if strings.Contains(string(body), "machine_copying") && layout.CompareVersions(a.m.selfVersion(), "0.3.163") <= 0 && time.Now().Before(deadline) {
+			if copying.IsZero() {
+				copying = time.Now()
+				a.m.r.logf("update now %s: refused while a machine copies: %s", version, body)
+			}
+			time.Sleep(3 * time.Second)
+			continue
 		}
 		if resp.StatusCode != http.StatusConflict || time.Now().After(deadline) ||
 			!strings.Contains(string(body), "role_not_running") && !strings.Contains(string(body), "recent_crash") {

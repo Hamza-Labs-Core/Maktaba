@@ -15,6 +15,7 @@ import { Modal } from "@ds/components/Modal/Modal";
 import { useToast } from "@ds/components/Toast/Toast";
 import { ApiError, downloadBlob } from "../../lib/api";
 import { lookupMessage, useI18n } from "../../lib/i18n";
+import { intlLocale, relativeTimeFormat } from "../../lib/intl";
 import { CopyField } from "../../components/CopyField";
 import { hrefOf, updateCodeHelp } from "../../help/registry";
 import { UpdatesBackups } from "./UpdatesBackups";
@@ -34,6 +35,7 @@ import {
   runActive,
   safeReleaseUrl,
   statusTone,
+  updateRefusal,
   windowEnds,
   type Words,
 } from "../../lib/updatesView";
@@ -136,8 +138,14 @@ function useWords() {
     const words = code(c);
     return words === t("updates.page.failedCheck", { code: c }) ? c.replace(/_/g, " ") : words;
   };
+  /** Why an action was refused: its code's words (a blocker's as a scheduled run's that
+   * waits), else what the server said. Only Update now has nothing to install (now): a
+   * server of v0.3.164 or older says no_update of a machine's action too, for its own reason. */
+  const refusal = (e: unknown, now = false, check = false) =>
+    updateRefusal(e, locale, t, now, check);
   return {
     t,
+    refusal,
     state,
     step,
     code,
@@ -171,7 +179,7 @@ function ErrorDetail({ text, testId }: { text: string; testId?: string }) {
  * GitHub answered; one failure is a quiet line (the next check is 6 hours away).
  */
 function CheckFailing({ ov }: { ov: UpdatesOverview }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const failures = ov.check_failures ?? 0;
   if (failures <= 0) return null;
   const why = checkFailedWhy(ov.last_check_code, t);
@@ -185,7 +193,9 @@ function CheckFailing({ ov }: { ov: UpdatesOverview }) {
   return (
     <div className="mkt-updates__callout" role="alert" data-testid="updates-check-failing">
       <p>
-        <strong>{t("updates.checkFailing.title", { when: when(ov.check_failing_since) })}</strong>
+        <strong>
+          {t("updates.checkFailing.title", { when: when(ov.check_failing_since, locale) })}
+        </strong>
       </p>
       <p className="mkt-muted">{t("updates.checkFailing.body", { failures, why })}</p>
       {ov.last_check_error && (
@@ -198,15 +208,15 @@ function CheckFailing({ ov }: { ov: UpdatesOverview }) {
   );
 }
 
-function when(iso?: string): string {
-  return iso ? new Date(iso).toLocaleString() : "";
+function when(iso: string | undefined, locale: string): string {
+  return iso ? new Date(iso).toLocaleString(intlLocale(locale)) : "";
 }
 
 /** How long ago, in the reader's language ("5 minutes ago"). */
 function ago(iso: string, locale: string): string {
   const s = (Date.parse(iso) - Date.now()) / 1000;
   if (!Number.isFinite(s)) return "";
-  const rtf = new Intl.RelativeTimeFormat(locale === "ar" ? "ar-EG" : "en", { numeric: "auto" });
+  const rtf = relativeTimeFormat(locale, { numeric: "auto" });
   const a = Math.abs(s);
   if (a < 60) return rtf.format(Math.round(s), "second");
   if (a < 3600) return rtf.format(Math.round(s / 60), "minute");
@@ -310,14 +320,14 @@ export function AdminUpdates() {
     }
   };
 
-  const act = async (fn: () => Promise<unknown>, done: string) => {
+  const act = async (fn: () => Promise<unknown>, done: string, now = false, check = false) => {
     setBusy(true);
     try {
       await order.saving(fn);
       toast.show({ tone: "success", message: done });
       await load();
     } catch (e) {
-      toast.show({ tone: "error", message: e instanceof ApiError ? e.message : t("common.error") });
+      toast.show({ tone: "error", message: w.refusal(e, now, check) });
     } finally {
       setBusy(false);
     }
@@ -411,7 +421,7 @@ export function AdminUpdates() {
     return w.reason(lastCode);
   })();
   const installNow = (version: string) =>
-    act(() => updatesApi.runNow(version), t("updates.held.started", { version }));
+    act(() => updatesApi.runNow(version), t("updates.held.started", { version }), true);
   // an ended run stays up front only while it needs someone: machines held, to retry, or
   // that need a person; anything else is history
   const viewEnded = Boolean(view && RUN_ENDED.has(view.state));
@@ -456,7 +466,7 @@ export function AdminUpdates() {
           variant="secondary"
           size="sm"
           disabled={busy}
-          onClick={() => act(() => updatesApi.check(), t("updates.page.checked"))}
+          onClick={() => act(() => updatesApi.check(), t("updates.page.checked"), false, true)}
         >
           {t("updates.page.check")}
         </Button>
@@ -658,7 +668,7 @@ export function AdminUpdates() {
           {(target.published_at || releaseUrl) && (
             <p className="mkt-muted">
               {target.published_at
-                ? t("updates.release.published", { at: when(target.published_at) })
+                ? t("updates.release.published", { at: when(target.published_at, locale) })
                 : null}
               {target.published_at && releaseUrl ? " · " : null}
               {releaseUrl ? (
@@ -895,7 +905,7 @@ export function AdminUpdates() {
                     <Badge tone={stateTone(r.state)}>{w.state(r.state)}</Badge>
                   </td>
                   <td data-label={t("updates.page.col.trigger")}>{w.trigger(r.trigger)}</td>
-                  <td data-label={t("updates.page.col.started")}>{when(r.started_at)}</td>
+                  <td data-label={t("updates.page.col.started")}>{when(r.started_at, locale)}</td>
                   <td data-label={t("updates.page.col.took")}>{duration(r)}</td>
                 </tr>
               ))}
@@ -948,7 +958,8 @@ export function AdminUpdates() {
                 if (target)
                   void act(
                     () => updatesApi.runNow(target.version),
-                    t("updates.held.started", { version: target.version })
+                    t("updates.held.started", { version: target.version }),
+                    true
                   );
               }}
             >
@@ -1172,7 +1183,7 @@ function AttemptBlock({
         </p>
       )}
       <p className="mkt-muted" data-testid={`${id}-meta`}>
-        {t("updates.attempt.when", { ago: ago(last.at, locale), at: when(last.at) })}
+        {t("updates.attempt.when", { ago: ago(last.at, locale), at: when(last.at, locale) })}
         {" · "}
         {last.from || last.to ? (
           <>
@@ -1248,7 +1259,7 @@ function AttemptBlock({
           <ul>
             {attempts.slice(1).map((a) => (
               <li key={a.id}>
-                <span className="mkt-muted">{when(a.at)}</span>{" "}
+                <span className="mkt-muted">{when(a.at, locale)}</span>{" "}
                 <Badge tone={outcomeTone(a.outcome)}>{w.outcome(a.outcome)}</Badge> {headline(a)}
               </li>
             ))}

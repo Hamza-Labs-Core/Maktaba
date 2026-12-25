@@ -16,7 +16,8 @@ import SwiftUI
 ///
 /// Story 48.24: AirPlay takes the video to a receiver, which is handed the session's signed
 /// URL (it can't reach the loopback proxy) at the same position, and the proxy again when
-/// AirPlay ends; progress keeps reporting from here. Picture in Picture floats the picture
+/// AirPlay ends. At the home's own address, whose CA only this app trusts (story 35.17), the
+/// receiver gets a proxy on this device's LAN address instead, serving that stream only; progress keeps reporting from here. Picture in Picture floats the picture
 /// (the button, or going home while it plays). Now Playing shows the title, poster and
 /// position, and the remote commands (play, pause, ±10 s, next, the scrubber) drive it.
 @MainActor @Observable
@@ -102,6 +103,9 @@ final class Playback {
     /// the device the second.
     private var signedURL: URL?
     private var proxiedURL: URL?
+    /// The stream on this device's LAN address, for an AirPlay receiver that can't check the
+    /// home's own certificate (story 35.17); nil on this device or on a cloud path.
+    private var lanProxy: StreamProxy?
     /// Where the picture plays (story 48.24).
     private(set) var routes = RouteSwitch()
     private var externalWatcher: ExternalPlaybackWatcher?
@@ -444,6 +448,7 @@ final class Playback {
         video = nil
         proxy?.stop()
         proxy = nil
+        dropLANProxy()
         signedURL = nil
         proxiedURL = nil
         externalWatcher = nil
@@ -546,7 +551,8 @@ final class Playback {
             renewAt = (s.expires ?? .distantFuture).addingTimeInterval(-60)
             signedURL = url
             proxiedURL = local
-            await load(AVPlayerItem(url: RouteURL.video(signed: url, proxied: local, route: routes.route)),
+            let lan = routes.route == .receiver ? await lanProxied(url) : nil
+            await load(AVPlayerItem(url: RouteURL.video(signed: url, proxied: local, lanProxied: lan, route: routes.route)),
                        at: start, playing: playing)
         } catch is CancellationError {
             return
@@ -899,11 +905,51 @@ final class Playback {
               let signedURL, let proxiedURL else { return }
         let at = p.currentTime().seconds
         let wasPlaying = p.rate > 0 || isPlaying
-        let item = AVPlayerItem(url: RouteURL.video(signed: signedURL, proxied: proxiedURL, route: route))
+        Task { [weak self] in
+            await self?.reopen(on: route, player: p, signed: signedURL, proxied: proxiedURL, at: at, playing: wasPlaying)
+        }
+    }
+
+    /// The video at an address a receiver reads itself: an AirPlay receiver can't check the
+    /// home's own certificate (story 35.17). The signed URL on the home's secure LAN name when
+    /// this device reaches the home there with the public roots alone (story 50.37), else a
+    /// proxy on this device's LAN address, serving this stream only. nil when the receiver can
+    /// read the signed URL itself (a public certificate) or the device has no LAN address (the
+    /// receiver then fails the signed URL, which the player says).
+    private func lanProxied(_ url: URL) async -> URL? {
+        guard RouteURL.needsLANProxy(url) else { return nil }
+        if let home = try? await client.discovery(), let named = await SecureName.reach(url, home: home) {
+            dropLANProxy()
+            return named
+        }
+        let scope = RouteURL.videoScope(url)
+        if let p = lanProxy, p.onlyUnder == scope { return p.local(url) }
+        dropLANProxy()
+        guard let host = LANAddress.current(),
+              let p = try? StreamProxy(client: client, reach: .lan(host: host), onlyUnder: scope) else { return nil }
+        do { try await p.start() } catch { return nil }
+        lanProxy = p
+        return p.local(url)
+    }
+
+    private func dropLANProxy() {
+        lanProxy?.stop()
+        lanProxy = nil
+    }
+
+    private func reopen(on route: PlaybackRoute, player p: AVPlayer, signed signedURL: URL, proxied proxiedURL: URL,
+                        at: Double, playing wasPlaying: Bool) async {
+        let lan = route == .receiver ? await lanProxied(signedURL) : nil
+        if route == .device { dropLANProxy() }
+        // another video, or the route moved again, while the LAN proxy started
+        guard player === p, self.signedURL == signedURL, routes.route == route else { return }
+        let item = AVPlayerItem(url: RouteURL.video(signed: signedURL, proxied: proxiedURL, lanProxied: lan, route: route))
         observe(item, of: p)
         p.replaceCurrentItem(with: item)
         openedAt = .now
-        if at.isFinite, at > 0 { p.seek(to: CMTime(seconds: at, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero) }
+        if at.isFinite, at > 0 {
+            p.seek(to: CMTime(seconds: at, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero) { _ in }
+        }
         if wasPlaying { p.play() }
         Log.ui.info("playback: route change reopened at \(at, privacy: .public) s, playing \(wasPlaying, privacy: .public)")
         let to = route.rawValue

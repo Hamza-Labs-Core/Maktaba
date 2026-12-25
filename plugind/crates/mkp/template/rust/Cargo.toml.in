@@ -20,3 +20,7 @@ opt-level = "s"
 lto = true
 strip = true
 panic = "abort"
+codegen-units = 1
+
+# a project of its own, never a member of a workspace in a folder above it
+[workspace]

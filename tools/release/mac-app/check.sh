@@ -148,6 +148,13 @@ fi
 # PostgreSQL 18 (Epic 49, story 49.1): postgres-18/, with pgvector and pg_textsearch, and the
 # 16 cluster above upgraded to it by pg_upgrade (what the updater's upgrade runs, story 49.2)
 echo "PostgreSQL 18"
+# its server is postgres-server.sh's, with postgres-patches/ (open() retried on EINTR), not
+# the theseus-rs build's own
+if [ "$(nm -g "$PAYLOAD/postgres-18/bin/postgres" 2>/dev/null | grep -c ' T _pg_open$')" = 1 ]; then
+    ok "postgres-18/bin/postgres retries open() on EINTR (patched server)"
+else
+    fail "postgres-18/bin/postgres has no pg_open: the theseus-rs server, which PANICs when open() returns EINTR"
+fi
 "$SCRIPT_DIR/../pg18-check.sh" --pg16 "$pg" --pg18 "$PAYLOAD/postgres-18/bin" --old "$SCRATCH/pgdata" \
     --scratch "$SCRATCH/pg18" --api "$PAYLOAD/bin/maktaba-api" >"$SCRATCH/pg18.out" 2>&1 || true
 while IFS= read -r line; do

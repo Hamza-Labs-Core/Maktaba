@@ -152,7 +152,7 @@ export function FrameBar() {
     <div className="mkt-frame-bar" data-tauri-drag-region="" data-testid="frame-bar">
       <FrameStart />
       <span className="mkt-frame-bar__title">
-        <img src="/icons/favicon-32.png" alt="" width={16} height={16} />
+        <img src="/icons/frame-32.png" alt="" width={16} height={16} />
         {t("app.title")}
       </span>
       <span className="mkt-frame-bar__grow" />

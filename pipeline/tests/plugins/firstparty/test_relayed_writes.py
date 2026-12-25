@@ -323,6 +323,53 @@ async def test_a_failed_stage_is_queued_again_only_for_the_jobs_video_or_library
     assert {str(r["subject_id"]) for r in pending} == {str(v)}
 
 
+async def test_word_checks_plan_cancels_only_its_own_librarys_backfill(db: Database) -> None:
+    """tv.maktaba.review (story 62.07): word_check's planning job cancels its library's
+    waiting backfill jobs through the worker; another library's, a video job's or another
+    stage's ask is refused, and a job that is not a backfill is left."""
+    from maktaba_pipeline.engine.graph import bound_graph
+    from maktaba_pipeline.engine.sync import sync_graph
+
+    await sync_graph(db, bound_graph())
+    lib, far = await make_library(db), await make_library(db)
+    v, stranger = await make_video(db, lib), await make_video(db, far)
+    for vid, owner in ((v, lib), (stranger, far)):
+        await db.execute(
+            "INSERT INTO processing_jobs (subject_kind, subject_id, video_id, library_id, stage,"
+            " state, payload) VALUES ('video', $1, $1, $2, 'word_check', 'pending', $3)",
+            str(vid), str(owner), dumps({"backfill": True}),
+        )  # fmt: skip
+    await db.execute(
+        "INSERT INTO processing_jobs (subject_kind, subject_id, video_id, library_id, stage,"
+        " state) VALUES ('library', $1, NULL, $1, 'word_check', 'pending')",
+        str(lib),
+    )
+    with pytest.raises(native.EnqueueRefused, match="may not cancel"):
+        await native._relayed_cancel_backfill(
+            db, _lib_job("word_check", lib), {"library_id": str(far)}
+        )
+    with pytest.raises(native.EnqueueRefused, match="may not cancel"):
+        await native._relayed_cancel_backfill(
+            db, _video_job("word_check", lib, v), {"library_id": str(lib)}
+        )
+    with pytest.raises(native.EnqueueRefused, match="may not cancel"):
+        await native._relayed_cancel_backfill(db, _lib_job("scan", lib), {"library_id": str(lib)})
+    got = await native._relayed_cancel_backfill(
+        db, _lib_job("word_check", lib), {"library_id": str(lib)}
+    )
+    assert got == 1
+    rows = await db.fetch(
+        "SELECT subject_kind, library_id, state FROM processing_jobs WHERE stage = 'word_check'"
+        " ORDER BY subject_kind, state"
+    )
+    states = {(r["subject_kind"], str(r["library_id"])): r["state"] for r in rows}
+    assert states == {
+        ("library", str(lib)): "pending",
+        ("video", str(lib)): "cancelled",
+        ("video", str(far)): "pending",
+    }
+
+
 async def test_only_storage_canonicalizes_job_runs_the_path_conversion(db: Database) -> None:
     """The path conversion pauses stages and writes the share map: the worker runs it for
     storage_canonicalize's job only; with no conversion set up on this worker it skips."""

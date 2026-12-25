@@ -46,6 +46,7 @@ struct CloudSheet: View {
                     }
                 }
                 .keepsFocusInView(focus, rows)
+                .keyboardFieldArrows($focus, showAdvanced ? [.email, .password, .address] : [.email, .password])
             }
             .formStyle(.grouped)
             .navigationTitle(words.text(.throughCloud))
@@ -162,7 +163,7 @@ struct CloudSheet: View {
         if let at = session.cloudHomesSavedAt {
             // story 50.13: the cloud can't be reached; the saved list, with its time
             Section {
-                Text(words.text(.cloudHomesSaved, at.formatted(date: .abbreviated, time: .shortened)))
+                Text(words.text(.cloudHomesSaved, at.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened).locale(words.locale))))
                     .accessibilityIdentifier("cloud.saved")
                 if session.cloudHomesOld {
                     Text(words.text(.cloudHomesSavedOld)).foregroundStyle(.secondary)
@@ -195,6 +196,12 @@ struct CloudSheet: View {
             Button(words.text(.refresh), systemImage: "arrow.clockwise") { refresh() }
                 .disabled(busy || signingInto != nil)
                 .accessibilityIdentifier("cloud.refresh")
+            #if !os(tvOS)
+            Link(destination: URL(string: "https://app.maktaba.tv")!) {
+                Label(words.text(.manageAccount), systemImage: "arrow.up.right.square")
+            }
+            .accessibilityIdentifier("cloud.manageAccount")
+            #endif
             Button(words.text(.cloudSignOut), systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) {
                 problem = nil
                 session.cloudSignOut(forgetSaved: true)

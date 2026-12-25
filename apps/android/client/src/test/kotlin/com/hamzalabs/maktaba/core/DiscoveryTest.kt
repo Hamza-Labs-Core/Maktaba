@@ -19,7 +19,7 @@ class DiscoveryTest {
     @Test
     fun aHomeIsReachedAtItsWebPort() {
         assertEquals(
-            FoundHome("Mahmouds-Mac-Studio", "http://203.0.113.177:8088", "28e21b45", "v0.3.20"),
+            FoundHome("Mahmouds-Mac-Studio", "https://203.0.113.177:8088", "28e21b45", "v0.3.20"),
             foundHome("Maktaba (Mahmouds-Mac-Studio)", mac, 8080, homeTxt),
         )
     }
@@ -33,14 +33,14 @@ class DiscoveryTest {
     fun anOlderHomeSaysLess() {
         val h = foundHome("Maktaba (attic)", mac, 8080, mapOf("version" to "v0.2.0", "api" to "/api"))!!
         assertEquals("attic", h.name)
-        assertEquals("the service's port when it names no web port", "http://203.0.113.177:8080", h.url)
+        assertEquals("the service's port when it names no web port", "https://203.0.113.177:8080", h.url)
         assertNull(h.id)
     }
 
     @Test
     fun anIpv6AddressIsBracketed() {
         val h = foundHome("Maktaba (x)", InetAddress.getByName("fe80::1%5"), 8080, homeTxt)!!
-        assertEquals("no zone, in brackets", "http://[fe80:0:0:0:0:0:0:1]:8088", h.url)
+        assertEquals("no zone, in brackets", "https://[fe80:0:0:0:0:0:0:1]:8088", h.url)
     }
 
     @Test

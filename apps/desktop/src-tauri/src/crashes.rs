@@ -168,17 +168,26 @@ mod tests {
     use super::*;
     use std::time::Duration;
 
-    /// A folder of the test's own. Counted, not timed: two tests that started in the same tick
-    /// of macOS' microsecond clock shared one, and one removed it under the other (CI: EINVAL).
     fn tmp() -> PathBuf {
-        static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
         let d = std::env::temp_dir().join(format!(
             "maktaba-crashes-{}-{}",
             std::process::id(),
-            N.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+            rand_suffix()
         ));
         let _ = std::fs::remove_dir_all(&d);
         d
+    }
+
+    // A folder of its own per test: tests run in parallel in one process, and the clock alone
+    // can hand two of them the same name (one then deletes the other's crashes).
+    fn rand_suffix() -> String {
+        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let t = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        format!("{t}-{n}")
     }
 
     #[test]

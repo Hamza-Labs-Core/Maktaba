@@ -551,3 +551,67 @@ func TestCapLadder(t *testing.T) {
 		t.Errorf("portrait: %+v", got)
 	}
 }
+
+// reachTranscode is a grid transcode that reaches the segments it lists.
+type reachTranscode struct {
+	session.Transcoder
+	reach map[int]bool
+	asked [][2]int
+}
+
+func (r *reachTranscode) Reaches(seg, slack int) bool {
+	r.asked = append(r.asked, [2]int{seg, slack})
+	return r.reach[seg]
+}
+
+// With the video's length known, an HLS transcode runs on its segment grid:
+// the job carries the length and frame rate, the session keeps them, and the
+// open answers start 0 (its playlist lists the whole video, the player goes to
+// its position itself, as with a direct stream). DASH, and a video of no known
+// length, keep the growing playlist.
+func TestOpenSession_GridTranscode(t *testing.T) {
+	ctx := context.Background()
+	srv, row, _ := transcodeSetup(t)
+	row.DurationSec, row.FPS = 5400.2, 25
+	orch := &fakeOrchestrator{}
+	srv.Transcode = orch
+	resp, err := srv.OpenSession(ctx, OpenSessionRequest{VideoID: row.VideoID.String(), UserID: uuid.New().String(),
+		ClientProfile: "generic", StartSec: 1213})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if j := orch.lastJob; j.DurationSec != 5400.2 || j.FPS != 25 || j.StartSec != 1213 {
+		t.Fatalf("job: length %v fps %v start %d", j.DurationSec, j.FPS, j.StartSec)
+	}
+	if resp.StartSec != 0 {
+		t.Fatalf("a grid session answered start %d, want 0", resp.StartSec)
+	}
+	stored, _, _ := srv.Sessions.Get(ctx, uuid.MustParse(resp.SessionID))
+	if !stored.Grid() || stored.DurationSec != 5400.2 || stored.FPS != 25 || stored.StartSec != 1213 {
+		t.Fatalf("stored: grid %v %+v", stored.Grid(), stored)
+	}
+	// reopened (a reuse): start 0 again
+	if again, err := srv.OpenSession(ctx, OpenSessionRequest{VideoID: row.VideoID.String(), UserID: stored.UserID.String(),
+		ClientProfile: "generic", StartSec: 1213}); err != nil || again.SessionID != resp.SessionID || again.StartSec != 0 {
+		t.Fatalf("reopened: %v %+v", err, again)
+	}
+	if _, err := srv.OpenSession(ctx, OpenSessionRequest{VideoID: row.VideoID.String(), UserID: uuid.New().String(),
+		ClientProfile: "generic", StartSec: 1213, Format: "dash"}); err != nil || orch.lastJob.DurationSec != 0 {
+		t.Fatalf("dash: %v, job length %v", err, orch.lastJob.DurationSec)
+	}
+}
+
+// A grid session reaches a position its transcode has written, or writes
+// soon (a minute's segments past what it has): asked of the transcode, by
+// segment.
+func TestReaches_GridSession(t *testing.T) {
+	srv, _, _ := transcodeSetup(t)
+	tr := &reachTranscode{reach: map[int]bool{202: true}}
+	row := &session.Row{Mode: session.ModeTranscode, Format: session.FormatHLS, DurationSec: 5400, StartSec: 1500, Transcoder: tr}
+	if !srv.reaches(row, 1213) || srv.reaches(row, 3000) {
+		t.Fatal("reaches: 1213 (segment 202) is reached, 3000 is not")
+	}
+	if tr.asked[0] != [2]int{202, 10} || tr.asked[1] != [2]int{500, 10} {
+		t.Fatalf("asked %v", tr.asked)
+	}
+}

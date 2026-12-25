@@ -296,7 +296,7 @@ const MORE_LINKS = [
 const SERVER_LINKS = [
   ["nav.queue", "/queue"],
   ["nav.transcription", "/transcription"],
-  ["nav.review", "/review"],
+  // word review's entry is Review & correct's screen nav since story 62.11 (no screens here)
   ["nav.settings", "/settings"],
 ] as const;
 

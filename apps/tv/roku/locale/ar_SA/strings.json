@@ -28,6 +28,10 @@
     "compat.updateHome.title": "ﺚﻳﺪﺤﺗ ﻰﻟﺇ ﻲﺴﻴﺋﺮﻟﺍ ﺯﺎﻬﺠﻟﺍ ﺍﺬﻫ ﺝﺎﺘﺤﻳ",
     "compat.updateApp.title": "ﻖﻴﺒﻄﺘﻟﺍ ﺍﺬﻫ ﺙﺪﺣ",
     "compat.updateApp.roku": "ﻰﻠﻋ ﻞﺼﺤﺘﻟ Roku ﺯﺎﻬﺟ ﻞﻴﻐﺸﺗ ﺪﻋﺃ .ﺎﻴﺋﺎﻘﻠﺗ ﺕﺍﻮﻨﻘﻟﺍ Roku ﺙﺪﺤﻳ\n.ﻥﻵﺍ ﺚﻳﺪﺤﺘﻟﺍ",
+    "compat.secureName.title": "ﻲﺴﻴﺋﺮﻟﺍ ﺯﺎﻬﺠﻟﺍ ﺍﺬﻬﻟ ﻦﻣﻵﺍ ﻢﺳﻻﺍ ﻞﻌﻓ",
+    "compat.secureName.how": "ﺍﺬﻫ ﻥﺎﻛ ﻥﺇ ،ﻚﻔﺗﺎﻫ ﻰﻠﻋ ﺔﺒﺘﻜﻣ ﻦﻣ AirPlay ﺮﺒﻋ ﺎﻨﻫ ﻪﻠﻐﺷ ﻭﺃ\n.AirPlay ﻢﻋﺪﻳ ﺯﺎﻔﻠﺘﻟﺍ",
+    "compat.routerBlocks.title": "ﻲﺴﻴﺋﺮﻟﺍ ﺯﺎﻬﺠﻟﺍ ﺍﺬﻫ ﻢﺳﺍ ﺐﺠﺤﻳ ﻪﻴﺟﻮﺘﻟﺍ ﺯﺎﻬﺟ",
+    "compat.routerBlocks.how": "ﺍﺬﻫ ﻥﺎﻛ ﻥﺇ ،ﻚﻔﺗﺎﻫ ﻰﻠﻋ ﺔﺒﺘﻜﻣ ﻦﻣ AirPlay ﺮﺒﻋ ﺎﻨﻫ ﻪﻠﻐﺷ ﻭﺃ\n.AirPlay ﻢﻋﺪﻳ ﺯﺎﻔﻠﺘﻟﺍ",
     "roku.notAvailable": ".ﺡﺎﺘﻣ ﺮﻴﻏ ﻮﻳﺪﻴﻔﻟﺍ ﺍﺬﻫ",
     "roku.exitConfirm": "؟ﺔﺒﺘﻜﻣ ﺞﻣﺎﻧﺮﺑ ﻦﻣ ﺝﻭﺮﺨﻟﺍ",
     "roku.options": "ﺪﻳﺰﻤﻠﻟ * ﻂﻐﺿﺍ",
@@ -174,6 +178,16 @@
       "widthChars": 60,
       "lines": 2
     },
+    "compat.secureName.why": {
+      "text": "لمشاهدة %1$s على هذا التلفاز، فعّل «اسم آمن لهذا الجهاز الرئيسي» في إعدادات الجهاز الرئيسي، ضمن التخزين والاكتشاف.",
+      "widthChars": 60,
+      "lines": 3
+    },
+    "compat.routerBlocks.why": {
+      "text": "لـ%1$s اسم آمن، لكن جهاز التوجيه لا يسمح لهذا التلفاز بالبحث عنه (الحماية من إعادة ربط أسماء النطاقات). اسمح بالاسم في إعدادات جهاز التوجيه.",
+      "widthChars": 60,
+      "lines": 3
+    },
     "video.resumeFrom": {
       "text": "المتابعة من %1$s",
       "widthChars": 32,
@@ -222,6 +236,16 @@
     "search.didYouMean": {
       "text": "هل تقصد %1$s؟",
       "widthChars": 56,
+      "lines": 1
+    },
+    "search.alsoSearched": {
+      "text": "بحثنا أيضًا عن: %1$s",
+      "widthChars": 56,
+      "lines": 1
+    },
+    "search.alsoSearchedJoin": {
+      "text": "، ",
+      "widthChars": 4,
       "lines": 1
     },
     "search.filters.on": {

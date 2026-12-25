@@ -32,8 +32,8 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { bLinks, codeBlock, esc, ICONS, inLang, page } from "./shell.mjs";
-import { NOSCRIPT } from "./problems.mjs";
+import { bLinks, breadcrumbJsonLd, codeBlock, crumbs, esc, ICONS, inLang, page } from "./shell.mjs";
+import { NOSCRIPT, readRegistry, REGISTRY } from "./problems.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PKG = path.resolve(HERE, "..");
@@ -55,6 +55,7 @@ export const T = {
     social: "How to use Maktaba at home",
     lead: "How to use Maktaba at home, one topic at a time.",
     sameAsApp: "This is the same help you’ll find in the app, under Help.",
+    support: "Need help? Email us at",
     filter: "Find a topic",
     count: { one: "1 topic", other: "{n} topics" },
     noMatch: "No topic matches. Try a shorter word.",
@@ -65,6 +66,12 @@ export const T = {
     arrow: "→",
     code: "Commands",
     copyCode: "Copy the commands",
+    // the messages (/problems/, 60.06) are part of Help: the index's Messages section, and the
+    // messages a topic explains
+    messages: "Messages",
+    messagesCard: "Messages and what they mean",
+    messagesLine: "Look up a message Maktaba showed you: what it means, and what you can do.",
+    aboutThis: "Messages about this",
   },
   ar: {
     title: "المساعدة",
@@ -74,6 +81,7 @@ export const T = {
     social: "طريقة استخدام مكتبة في البيت",
     lead: "طريقة استخدام برنامج مكتبة في البيت، موضوعًا بعد موضوع.",
     sameAsApp: "هذه هي المساعدة نفسها التي تجدونها في التطبيق، في قسم المساعدة.",
+    support: "تحتاجون إلى مساعدة؟ راسلونا على",
     filter: "البحث عن موضوع",
     // Arabic's plural forms (Intl.PluralRules): the filter's script picks one by the count
     count: {
@@ -92,6 +100,10 @@ export const T = {
     arrow: "←",
     code: "الأوامر",
     copyCode: "نسخ الأوامر",
+    messages: "الرسائل",
+    messagesCard: "الرسائل ومعانيها",
+    messagesLine: "ابحثوا عن رسالة عرضها عليكم برنامج مكتبة: ما معناها، وما الذي يمكنكم فعله.",
+    aboutThis: "رسائل عن هذا الموضوع",
   },
 };
 
@@ -103,6 +115,7 @@ export const PAGE_IDS = [
   "main",
   "toc-title",
   "related-title",
+  "messages-title",
   "announce",
   "lang-switch",
   "site-nav",
@@ -191,7 +204,26 @@ export function readSource(repo) {
     }
     catalog[lang] = readCatalog(repo, lang);
   }
-  return { categories, topics, catalog, routes: readRoutes(repo) };
+  return {
+    categories,
+    topics,
+    catalog,
+    routes: readRoutes(repo),
+    // the problem registry, for the messages each topic explains (messagesOf); a source tree
+    // without it (a test's fixture) lists none, and the problems family fails the real build
+    problems: fs.existsSync(path.join(repo, REGISTRY)) ? readRegistry(repo).problems : [],
+  };
+}
+
+/** The messages a topic explains: the registry's entries whose `help` names it ("topic" or
+ * "topic#anchor", the mapping a problem page's "Help with this" follows), by title. Only that
+ * mapping: a topic no entry names lists none. */
+export function messagesOf(id, src, lang) {
+  const collator = new Intl.Collator(lang);
+  return (src.problems ?? [])
+    .filter((e) => typeof e.help === "string" && e.help.split("#")[0] === id)
+    .map((e) => ({ slug: e.slug, title: e.title[lang] }))
+    .sort((x, y) => collator.compare(x.title, y.title));
 }
 
 /** What is wrong with the source, one line each: a topic without its file or catalog strings in
@@ -499,7 +531,8 @@ const card = (lang, id, cat) =>
 
 /** The index layout (60.01 part B, help): the title, the lead, the line that this is the app's
  * help, the filter (in place from the first paint; NOSCRIPT hides it without JavaScript, when the
- * whole list shows anyway), and each category with its topics. */
+ * whole list shows anyway), the Messages section (the way to /problems/, outside the filtered
+ * list, so the count stays the topics'), and each category with its topics. */
 export function renderIndex(lang, src, { script = "" } = {}) {
   const t = T[lang];
   const cat = src.catalog[lang];
@@ -528,6 +561,7 @@ export function renderIndex(lang, src, { script = "" } = {}) {
       <h1>${esc(t.title)}</h1>
       <p class="lead">${esc(t.lead)}</p>
       <p class="same-help">${ICONS.note}${esc(t.sameAsApp)}</p>
+      <p class="help-support">${esc(t.support)} <a dir="ltr" href="mailto:support@maktaba.tv">support@maktaba.tv</a></p>
       <div class="filter" role="search">
         <label for="filter">${esc(t.filter)}</label>
         <div class="field">${ICONS.search}<input id="filter" type="search" autocomplete="off" placeholder="${esc(cat["help.searchPlaceholder"] ?? "")}" aria-describedby="count" /></div>
@@ -536,16 +570,27 @@ export function renderIndex(lang, src, { script = "" } = {}) {
     </div>
   </section>
   <div class="band">
-    <div class="frame help-groups" data-filter-list>
+    <div class="frame help-groups">
+      <section class="help-group" aria-labelledby="messages-title" data-messages>
+        <h2 id="messages-title">${esc(t.messages)}</h2>
+        <ul class="topics"><li><a href="${inLang(lang, "/problems/")}"><strong>${esc(t.messagesCard)}</strong><span>${esc(t.messagesLine)}</span></a></li></ul>
+      </section>
+      <div class="help-groups" data-filter-list>
       <p class="no-match" id="no-match" hidden>${esc(t.noMatch)}</p>
       ${groups}
+      </div>
     </div>
   </div>${script ? `\n  <script type="module" src="${esc(script)}"></script>` : ""}`;
 }
 
-/** The topic layout (60.01 part B, help topic): the way back to the index, the title, the line
+/** A help topic's place in Help, for crumbs() and breadcrumbJsonLd(): Help › <topic>. */
+export function trailOf(lang, title) {
+  return [{ text: T[lang].title, href: PATH }, { text: title }];
+}
+
+/** The topic layout (60.01 part B, help topic): the trail (Help › the topic), the title, the line
  * that this is the app's help; the table of contents (at the end side from 1024 px), the topic,
- * and its related topics. */
+ * the messages it explains (messagesOf, when any) and its related topics. */
 export function renderTopic(lang, id, src) {
   const t = T[lang];
   const cat = src.catalog[lang];
@@ -558,6 +603,14 @@ export function renderTopic(lang, id, src) {
   };
   const { html, toc } = renderMarkdown(md, ctx);
   const related = relatedOf(id, md, src.categories);
+  const messages = messagesOf(id, src, lang);
+  const aboutThis = messages.length
+    ? `<section class="messages" aria-labelledby="messages-title">
+          <h2 id="messages-title">${esc(t.aboutThis)}</h2>
+          <ul>${messages.map((m) => `<li><a href="${inLang(lang, `/problems/${m.slug}/`)}">${esc(m.title)}</a></li>`).join("")}</ul>
+        </section>
+        `
+    : "";
   const nav = toc.length
     ? `<nav class="toc" aria-labelledby="toc-title">
         <h2 id="toc-title">${esc(t.toc)}</h2>
@@ -567,7 +620,7 @@ export function renderTopic(lang, id, src) {
     : "";
   return `<section class="page-head compact" data-topic="${esc(id)}">
     <div class="frame">
-      <p class="crumbs"><a href="${inLang(lang, PATH)}">${ICONS.back}${esc(t.title)}</a></p>
+      ${crumbs(lang, trailOf(lang, cat[`help.topic.${id}.title`]))}
       <h1>${esc(cat[`help.topic.${id}.title`])}</h1>
       <p class="same-help">${ICONS.note}${esc(t.sameAsApp)}</p>
     </div>
@@ -576,7 +629,7 @@ export function renderTopic(lang, id, src) {
     <div class="frame topic-layout">
       ${nav}<article class="prose">
         ${html}
-        <section class="related" aria-labelledby="related-title">
+        ${aboutThis}<section class="related" aria-labelledby="related-title">
           <h2 id="related-title">${esc(t.related)}</h2>
           <ul class="topics">${related.map((r) => card(lang, r, cat)).join("")}</ul>
         </section>
@@ -638,7 +691,9 @@ export function helpPages(src, { resolves = () => false, styles = "", script = "
         body: renderTopic(lang, id, src),
         variant: "b",
         links,
-        head,
+        head: [head, breadcrumbJsonLd(lang, trailOf(lang, title), `/help/${id}/`)]
+          .filter(Boolean)
+          .join("\n  "),
       });
     }
   }

@@ -4,11 +4,12 @@ import Testing
 
 @Suite struct HomeAddress {
     @Test(arguments: [
-        ("192.168.0.10:8088", "http://192.168.0.10:8088"),
-        ("mac.local:8088/library", "http://mac.local:8088"),
+        ("192.168.0.10:8088", "https://192.168.0.10:8088"),
+        ("mac.local:8088/library", "https://mac.local:8088"),
         ("home.example.com", "https://home.example.com"),
         ("https://home.example.com/x?y=1", "https://home.example.com"),
-        ("  http://198.51.100.5:8088  ", "http://198.51.100.5:8088"),
+        ("  http://198.51.100.5:8088  ", "https://198.51.100.5:8088"),
+        ("http://localhost:8080", "http://localhost:8080"),
     ])
     func normalizes(input: String, want: String) {
         #expect(Home.normalize(input)?.absoluteString == want)
@@ -109,7 +110,11 @@ import Testing
         #expect(ClientHeader.make(bundleID: "com.hamzalabs.maktaba.tv", version: "") == "tv/dev \(tail)")
         #elseif os(iOS)
         #expect(ClientHeader.make(bundleID: "com.hamzalabs.maktaba.player", version: "1.3.0") == "player/1.3.0 (ios; phone)")
-        #expect(ClientHeader.make(bundleID: "com.hamzalabs.maktaba.remote.tablet", version: "1.0") == "remote/1.0 (ipados; tablet)")
+        // one universal app: the device, not the bundle id, says iPad
+        #expect(ClientHeader.make(bundleID: "com.hamzalabs.maktaba.remote", version: "1.0", pad: true) == "remote/1.0 (ipados; tablet)")
+        #expect(ClientHeader.make(bundleID: "com.hamzalabs.maktaba.player", version: "1.0", pad: true) == "player/1.0 (ipados; tablet)")
+        #expect(ClientHeader.isPad(model: "iPad16,3"))
+        #expect(!ClientHeader.isPad(model: "iPhone17,1"))
         #endif
         #expect(ClientHeader.value.range(of: #"^(player|remote|tv)/\S+ \([a-z]+; [a-z]+\)$"#, options: .regularExpression) != nil)
     }
@@ -179,6 +184,23 @@ import Testing
         }
     }
 
+    // Story 35.17: the Remote's review clip plays through the proxy (AVPlayer's own loads
+    // don't use the pinned session): its signed path is served, nothing else is.
+    @MainActor @Test func aClipPlaysThroughTheProxy() async throws {
+        let home = URL(string: "https://192.168.1.20:8088")!
+        let client = APIClient(home: home, tokens: TokenStore(app: "test.clip", home: home))
+        let clips = ClipProxy()
+        let clip = URL(string: "https://192.168.1.20:8088/stream/clip/3f1c7a0e-0000-4000-8000-000000000001?track=1&start=2&end=5&sig=x")!
+        let local = try #require(await clips.local(clip, client: client))
+        defer { clips.stop() }
+        #expect(local.scheme == "http" && local.host() == "127.0.0.1")
+        let target = local.path(percentEncoded: true) + "?" + (local.query(percentEncoded: true) ?? "")
+        let secret = String(target.dropFirst().prefix { $0 != "/" })
+        let p = try StreamProxy(client: client)
+        // the same mapping the clip's proxy makes: back to the home, query and all
+        #expect(p.remote(forTarget: target.replacingOccurrences(of: secret, with: p.secret))?.absoluteString == clip.absoluteString)
+    }
+
     @Test func parsesARequestHead() {
         let r = Request(Data("GET /a/stream/x?sig=1 HTTP/1.1\r\nHost: 127.0.0.1\r\nRange: bytes=0-1\r\n\r\n".utf8))
         #expect(r?.method == "GET" && r?.target == "/a/stream/x?sig=1" && r?.headers["range"] == "bytes=0-1")
@@ -222,10 +244,11 @@ import Testing
     }
 
     @Test(arguments: [
-        ("203.0.113.177", ["web": "8088", "role": "home"], "http://203.0.113.177:8088"),
-        ("MahmoudacStudio.local.", [:], "http://MahmoudacStudio.local:8080"),
-        ("Mahmouds-Mac-Studio.local.local.", ["web": "8088"], "http://Mahmouds-Mac-Studio.local:8088"),
-        ("box.LOCAL.local", [:], "http://box.LOCAL:8080"),
+        // story 35.17: an announced home is reached over HTTPS, tls in its TXT or not
+        ("203.0.113.177", ["web": "8088", "role": "home"], "https://203.0.113.177:8088"),
+        ("MahmoudacStudio.local.", [:], "https://MahmoudacStudio.local:8080"),
+        ("Mahmouds-Mac-Studio.local.local.", ["web": "8088"], "https://Mahmouds-Mac-Studio.local:8088"),
+        ("box.LOCAL.local", [:], "https://box.LOCAL:8080"),
         ("198.51.100.2", ["web": "443", "tls": "1"], "https://198.51.100.2:443"),
     ])
     func anAnnouncedHomesAddress(host: String, txt: [String: String], want: String) {

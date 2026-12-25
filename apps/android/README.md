@@ -199,6 +199,12 @@ reaches a home on the Mac's network by its address (`192.0.2.20:8088`).
 
 ## Icons
 
-`core/src/main/res/mipmap-*` hold the adaptive icon's layers from `tools/icons/make-icons.py`,
-which copies them here when it runs. The logo (`drawable-nodpi/maktaba_logo.png`) is the web's
-`icons/icon-512.png`, and the library art is `web/public/art/library/`.
+`core/src/main/res/mipmap-*` hold the adaptive icon's layers, written by
+`tools/icons/make-icons.py`. The foreground is the icon's art (`tools/icons/source/maktaba-art.png`,
+a brass arch over an open book on navy) inside the 66 dp safe circle, its edges fading into the
+background colour, `#020E1F`, the art's own ground. The monochrome (themed) layer,
+`ic_launcher_monochrome`, is the flat mark (`tools/icons/source/maktaba-icon.png`): a themed icon
+is a single silhouette, which the art's light and thin lines are not. The Remote's own
+`remote/src/main/res/mipmap-*` foreground and monochrome layers add its remote-control badge and
+win over core's. The script also writes the logo (`drawable-nodpi/maktaba_logo.png`, a rounded tile
+of the art, 512 px); the library art is `web/public/art/library/`.

@@ -16,6 +16,8 @@
     <string name="search_empty_hint">Search for a title, or for words said in a video.</string>
     <string name="search_no_results">Nothing matches “%1$s”.</string>
     <string name="search_degraded">Text matches only: the meaning search did not answer.</string>
+    <string name="search_also_searched">Also searched: %1$s</string>
+    <string name="search_also_searched_join">", "</string>
     <string name="search_failed">Search failed</string>
     <string name="search_preview_hint">Choose a result to see it on this page.</string>
     <!-- Story 49.11: suggestions' kinds, did-you-mean, facets and sort, in the web's words (web/src/i18n/en.json, search.*). -->

@@ -1,0 +1,32 @@
+{
+  "$comment": "the input of the host op clip.segment (api/internal/plugins/hostops/review)",
+  "additionalProperties": false,
+  "properties": {
+    "end": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "seq": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "start": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "video": {
+      "maxLength": 20000,
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "type": "object"
+}

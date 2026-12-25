@@ -1,0 +1,1023 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://maktaba.dev/plugins/screen.schema.json",
+  "title": "Maktaba plugin screen (ui/screens/*.json), screen@1",
+  "description": "Epic 62 story 62.01. A screen is data: a layout, named sources (each an action of the plugin with its arguments) and up to 20 blocks from a fixed set. It is read with the manifest's keyword subset: the root here, each source against x-source and each block against x-blocks[its type]. x-keys lists the keys each block (and every screen, under *) keeps for itself, which no button may take. The checks across fields (the sources, blocks, actions, screens and path parameters a screen names; binding paths; key clashes; at most 64 KiB a document; every string at most 200 characters with no control character) are in the four manifest validators, the same in each (shared/plugins/pluginmanifest/screen.go and its Rust, Python and TypeScript mirrors); the API reads screens only through shared/plugins/pluginscreen. Binding paths: $param.<name>, $filter.<key>, $sel.<queue|table|lines>.<field>, $sel.<transcript_line>.changed, $checked.<table|lines>, $value.<transcript_line|form>, $row.<field>, $result.<field>, where a field is at most three dotted names. A string that starts with $ and a lowercase letter is a binding; any other string is a literal.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "screen",
+    "title",
+    "layout",
+    "blocks"
+  ],
+  "properties": {
+    "screen": {
+      "type": "integer",
+      "enum": [
+        1
+      ]
+    },
+    "title": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.-]{1,100}$"
+    },
+    "layout": {
+      "type": "string",
+      "enum": [
+        "workbench",
+        "list",
+        "form",
+        "dashboard"
+      ]
+    },
+    "sources": {
+      "type": "object"
+    },
+    "blocks": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 20,
+      "items": {
+        "type": "object",
+        "required": [
+          "type",
+          "id"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "actions",
+              "badges",
+              "clip_player",
+              "filters",
+              "form",
+              "header",
+              "kv",
+              "lines",
+              "notice",
+              "progress",
+              "queue",
+              "table",
+              "text",
+              "transcript_line",
+              "word_picker"
+            ]
+          },
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_-]{0,31}$"
+          }
+        }
+      }
+    }
+  },
+  "x-source": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "action"
+    ],
+    "properties": {
+      "action": {
+        "type": "string",
+        "maxLength": 64,
+        "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*$"
+      },
+      "args": {
+        "type": "object"
+      },
+      "page": {
+        "type": "string",
+        "enum": [
+          "cursor"
+        ]
+      }
+    }
+  },
+  "x-blocks": {
+    "header": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "id",
+        "source",
+        "fields"
+      ],
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": [
+            "header"
+          ]
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]{0,31}$"
+        },
+        "source": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]{0,31}$"
+        },
+        "fields": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 10,
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,63}(\\.[A-Za-z_][A-Za-z0-9_]{0,63}){0,2}$"
+          }
+        }
+      }
+    },
+    "filters": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "id",
+        "fields"
+      ],
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": [
+            "filters"
+          ]
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]{0,31}$"
+        },
+        "fields": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 10,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "key",
+              "kind",
+              "label"
+            ],
+            "properties": {
+              "key": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]{0,31}$"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "select",
+                  "library-picker",
+                  "language-picker",
+                  "search"
+                ]
+              },
+              "label": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_.-]{1,100}$"
+              },
+              "options": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 50,
+                "items": {
+                  "type": "array",
+                  "minItems": 2,
+                  "maxItems": 2,
+                  "items": {
+                    "type": "string",
+                    "maxLength": 200
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "queue": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "id",
+        "source",
+        "primary"
+      ],
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": [
+            "queue"
+          ]
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]{0,31}$"
+        },
+        "source": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]{0,31}$"
+        },
+        "primary": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "secondary": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "dir": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "badge": {
+          "type": "string",
+          "maxLength": 200
+        }
+      }
+    },
+    "table": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "id",
+        "source",
+        "columns"
+      ],
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": [
+            "table"
+          ]
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]{0,31}$"
+        },
+        "source": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]{0,31}$"
+        },
+        "columns": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "label",
+              "kind"
+            ],
+            "properties": {
+              "label": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_.-]{1,100}$"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "text",
+                  "number",
+                  "time",
+                  "badge",
+                  "clip"
+                ]
+              },
+              "value": {
+                "type": "string",
+                "maxLength": 200
+              },
+              "clip": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "action"
+                ],
+                "properties": {
+                  "action": {
+                    "type": "string",
+                    "maxLength": 64,
+                    "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*$"
+                  },
+                  "args": {
+                    "type": "object"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "select": {
+          "type": "boolean"
+        },
+        "buttons": {
+          "type": "array",
+          "maxItems": 4,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "label"
+            ],
+            "properties": {
+              "label": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_.-]{1,100}$"
+              },
+              "action": {
+                "type": "string",
+                "maxLength": 64,
+                "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*$"
+              },
+              "args": {
+                "type": "object"
+              },
+              "key": {
+                "type": "string",
+                "pattern": "^((Mod|Shift|Alt)\\+){0,2}(Enter|Delete|Backspace|Key[A-Z]|Digit[0-9])$"
+              },
+              "then": {
+                "type": "string",
+                "pattern": "^(next|refresh|stay|download|navigate:[a-z][a-z0-9_-]{0,31})$"
+              },
+              "tone": {
+                "type": "string",
+                "enum": [
+                  "primary",
+                  "neutral",
+                  "danger"
+                ]
+              },
+              "confirm": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_.-]{1,100}$"
+              },
+              "navigate": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_-]{0,31}$"
+              },
+              "fix": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "line",
+                  "library"
+                ],
+                "properties": {
+                  "line": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9_-]{0,31}$"
+                  },
+                  "library": {
+                    "type": "string",
+                    "maxLength": 200
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "lines": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "id",
+        "source",
+        "text"
+      ],
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": [
+            "lines"
+          ]
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]{0,31}$"
+        },
+        "source": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]{0,31}$"
+        },
+        "text": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "dir": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "clip": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "action"
+          ],
+          "properties": {
+            "action": {
+              "type": "string",
+              "maxLength": 64,
+              "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*$"
+            },
+            "args": {
+              "type": "object"
+            }
+          }
+        },
+        "select": {
+          "type": "boolean"
+        }
+      }
+    },
+    "clip_player": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "id",
+        "clip"
+      ],
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": [
+            "clip_player"
+          ]
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]{0,31}$"
+        },
+        "clip": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "action"
+          ],
+          "properties": {
+            "action": {
+              "type": "string",
+              "maxLength": 64,
+              "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*$"
+            },
+            "args": {
+              "type": "object"
+            }
+          }
+        },
+        "rates": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 6,
+          "uniqueItems": true,
+          "items": {
+            "type": "number",
+            "minimum": 0.25,
+            "maximum": 4
+          }
+        },
+        "loop": {
+          "type": "boolean"
+        },
+        "nudge_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10000
+        },
+        "autoplay": {
+          "type": "boolean"
+        }
+      }
+    },
+    "transcript_line": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "id",
+        "text"
+      ],
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": [
+            "transcript_line"
+          ]
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]{0,31}$"
+        },
+        "text": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "dir": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "flags": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "editable": {
+          "type": "boolean"
+        }
+      }
+    },
+    "word_picker": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "id",
+        "for",
+        "candidates"
+      ],
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": [
+            "word_picker"
+          ]
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]{0,31}$"
+        },
+        "for": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]{0,31}$"
+        },
+        "candidates": {
+          "type": "string",
+          "maxLength": 200
+        }
+      }
+    },
+    "actions": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "id",
+        "buttons"
+      ],
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": [
+            "actions"
+          ]
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]{0,31}$"
+        },
+        "buttons": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "label"
+            ],
+            "properties": {
+              "label": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_.-]{1,100}$"
+              },
+              "action": {
+                "type": "string",
+                "maxLength": 64,
+                "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*$"
+              },
+              "args": {
+                "type": "object"
+              },
+              "key": {
+                "type": "string",
+                "pattern": "^((Mod|Shift|Alt)\\+){0,2}(Enter|Delete|Backspace|Key[A-Z]|Digit[0-9])$"
+              },
+              "then": {
+                "type": "string",
+                "pattern": "^(next|refresh|stay|download|navigate:[a-z][a-z0-9_-]{0,31})$"
+              },
+              "tone": {
+                "type": "string",
+                "enum": [
+                  "primary",
+                  "neutral",
+                  "danger"
+                ]
+              },
+              "confirm": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_.-]{1,100}$"
+              },
+              "navigate": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_-]{0,31}$"
+              },
+              "fix": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "line",
+                  "library"
+                ],
+                "properties": {
+                  "line": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9_-]{0,31}$"
+                  },
+                  "library": {
+                    "type": "string",
+                    "maxLength": 200
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "form": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "id",
+        "fields",
+        "submit"
+      ],
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": [
+            "form"
+          ]
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]{0,31}$"
+        },
+        "fields": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 20,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "key",
+              "kind",
+              "label"
+            ],
+            "properties": {
+              "key": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]{0,31}$"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "text",
+                  "textarea",
+                  "number",
+                  "select",
+                  "switch",
+                  "library-picker",
+                  "language-picker",
+                  "scope-picker",
+                  "file"
+                ]
+              },
+              "label": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_.-]{1,100}$"
+              },
+              "options": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 50,
+                "items": {
+                  "type": "array",
+                  "minItems": 2,
+                  "maxItems": 2,
+                  "items": {
+                    "type": "string",
+                    "maxLength": 200
+                  }
+                }
+              },
+              "required": {
+                "type": "boolean"
+              },
+              "value": {
+                "type": "string",
+                "maxLength": 200
+              }
+            }
+          }
+        },
+        "submit": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "label"
+          ],
+          "properties": {
+            "label": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_.-]{1,100}$"
+            },
+            "action": {
+              "type": "string",
+              "maxLength": 64,
+              "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*$"
+            },
+            "args": {
+              "type": "object"
+            },
+            "key": {
+              "type": "string",
+              "pattern": "^((Mod|Shift|Alt)\\+){0,2}(Enter|Delete|Backspace|Key[A-Z]|Digit[0-9])$"
+            },
+            "then": {
+              "type": "string",
+              "pattern": "^(next|refresh|stay|download|navigate:[a-z][a-z0-9_-]{0,31})$"
+            },
+            "tone": {
+              "type": "string",
+              "enum": [
+                "primary",
+                "neutral",
+                "danger"
+              ]
+            },
+            "confirm": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_.-]{1,100}$"
+            },
+            "navigate": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_-]{0,31}$"
+            },
+            "fix": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "line",
+                "library"
+              ],
+              "properties": {
+                "line": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9_-]{0,31}$"
+                },
+                "library": {
+                  "type": "string",
+                  "maxLength": 200
+                }
+              }
+            }
+          }
+        },
+        "source": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]{0,31}$"
+        }
+      }
+    },
+    "progress": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "id",
+        "source"
+      ],
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": [
+            "progress"
+          ]
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]{0,31}$"
+        },
+        "source": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]{0,31}$"
+        },
+        "fields": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 10,
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,63}(\\.[A-Za-z_][A-Za-z0-9_]{0,63}){0,2}$"
+          }
+        }
+      }
+    },
+    "kv": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "id",
+        "source",
+        "fields"
+      ],
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": [
+            "kv"
+          ]
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]{0,31}$"
+        },
+        "source": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]{0,31}$"
+        },
+        "fields": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 20,
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,63}(\\.[A-Za-z_][A-Za-z0-9_]{0,63}){0,2}$"
+          }
+        }
+      }
+    },
+    "badges": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "id",
+        "source",
+        "field"
+      ],
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": [
+            "badges"
+          ]
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]{0,31}$"
+        },
+        "source": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]{0,31}$"
+        },
+        "field": {
+          "type": "string",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,63}(\\.[A-Za-z_][A-Za-z0-9_]{0,63}){0,2}$"
+        }
+      }
+    },
+    "text": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "id",
+        "source",
+        "field"
+      ],
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": [
+            "text"
+          ]
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]{0,31}$"
+        },
+        "source": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]{0,31}$"
+        },
+        "field": {
+          "type": "string",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,63}(\\.[A-Za-z_][A-Za-z0-9_]{0,63}){0,2}$"
+        }
+      }
+    },
+    "notice": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "id",
+        "text"
+      ],
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": [
+            "notice"
+          ]
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]{0,31}$"
+        },
+        "text": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_.-]{1,100}$"
+        },
+        "tone": {
+          "type": "string",
+          "enum": [
+            "info",
+            "warning"
+          ]
+        }
+      }
+    }
+  },
+  "x-keys": {
+    "*": [
+      "Shift+Slash",
+      "KeyU",
+      "Mod+KeyZ"
+    ],
+    "filters": [
+      "Slash"
+    ],
+    "queue": [
+      "KeyJ",
+      "KeyK",
+      "ArrowDown",
+      "ArrowUp"
+    ],
+    "table": [
+      "KeyX",
+      "KeyP"
+    ],
+    "lines": [
+      "KeyJ",
+      "KeyK",
+      "KeyX",
+      "KeyP"
+    ],
+    "clip_player": [
+      "Space",
+      "Shift+Space",
+      "KeyR",
+      "KeyL",
+      "BracketLeft",
+      "BracketRight"
+    ],
+    "transcript_line": [
+      "KeyE",
+      "Escape",
+      "Alt+Space"
+    ],
+    "word_picker": [
+      "Digit1",
+      "Digit2",
+      "Digit3",
+      "Digit4",
+      "Digit5"
+    ],
+    "form": [
+      "Mod+Enter"
+    ]
+  }
+}

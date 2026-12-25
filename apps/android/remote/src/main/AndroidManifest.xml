@@ -6,9 +6,9 @@
          this: without it the app shows its banner only. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
-    <!-- Homes are on the local network by address (http://192.168.1.20:8088): cleartext is
-         allowed, as in the Apple apps' local-network exception. No backup or device
-         transfer: the tokens are sealed with a Keystore key that never leaves this device. -->
+    <!-- Every home is reached over HTTPS, its own CA pinned when it is added (story 35.17):
+         no cleartext. No backup or device transfer: the tokens are sealed with a Keystore key
+         that never leaves this device. -->
     <application
         android:name=".RemoteApplication"
         android:allowBackup="false"
@@ -18,8 +18,7 @@
         android:roundIcon="@mipmap/ic_launcher_round"
         android:label="@string/app_name"
         android:supportsRtl="true"
-        android:theme="@style/Theme.Maktaba"
-        android:usesCleartextTraffic="true">
+        android:theme="@style/Theme.Maktaba">
 
         <!-- Folding, unfolding and turning do not restart the activity: Compose lays the
              screen out again and a playing video keeps playing. -->

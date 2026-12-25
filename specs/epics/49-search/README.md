@@ -436,6 +436,19 @@ runs only when the person opens that tab or submits from it; Results never waits
   يوم, تمر and نور keep their first letter. Remaining roughness (يزيد → زيد, والصابرات →
   صابرا) is for story 49.9's relevance check to measure. The exact form is weighted above
   its stem, so the word as typed ranks first.
+- **One stem whatever the clitic** (slot 0240, #1803's follow-up). Slot 0231 left a bare ال to
+  Snowball, which keeps the last ه of a word it strips ال from, and ة is folded to ه first: so
+  الصلاة stemmed to صلاه while للصلاة, صلاة and صلاته stemmed to صلا. `maktaba_stem_prepare()`
+  now strips every definite prefix itself (ال لل بال كال وال فال, and وبال فبال وكال فكال ولل
+  فلل), keeps الله, والله, بالله, لله as الله, and no longer takes ي ت ن from a four-letter word
+  ending in ه (نعمة, توبة). On the home's 30,000 commonest words, a bare word and its ال form
+  share a stem in 97% of the pairs (67% before). `stem_text` is a stored column: the
+  `keyword_index` stage's version 3 writes every document again so it follows. A bare ل or ك
+  before a word without ال (لصلاته, كصلاته) is left to Snowball, which keeps it: stripping it
+  in front of every word would cut words that begin with those letters (لسان, كتاب).
+  - SQLite has no stemmed index: its line search looks for a one-word Arabic query's core
+    (`textnorm.Core`: صلا for الصلاة, للصلاة, صلاته), a part of the word, so it still finds
+    every line the word did.
 - **The two sides of a match** are `maktaba_tsv` / `maktaba_tsv_stem` (a text) and
   `maktaba_query` / `maktaba_query_stem` (a query, `websearch_to_tsquery`), all `IMMUTABLE`,
   ready for story 49.5's indexes.

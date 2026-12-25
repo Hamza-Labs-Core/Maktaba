@@ -440,6 +440,7 @@ paid), and Pro is uncapped within its allowance (§13 decision 4).
 | 50.34 | [Cloudflare deploys from CI](story-50-34-cloudflare-deploys.md) | 1 | 50.01 |
 | 50.35 | [Remote access is on when any remote path is on](story-50-35-remote-access-capability.md) | 1b | Epic 51 (51.09, 51.19) |
 | 50.36 | [Invite-only broadcasting: close the open links](story-50-36-close-open-links.md) | B | 50.26, 50.27 |
+| 50.37 | [A public name and certificate for every home, with no account](story-50-37-public-names-without-account.md) | 1b | 50.15, Epic 35 (35.17) |
 
 Phase **B** (home broadcasting, §14) comes after Phase 1's launch gate and doesn't depend on
 Phase 2.

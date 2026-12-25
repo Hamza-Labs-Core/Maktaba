@@ -11,3 +11,9 @@ import "errors"
 func diskFreeBytes(string) (uint64, error) {
 	return 0, errors.New("disk-free probe unsupported on this platform")
 }
+
+func diskUsage(string) (free, total uint64, key string, err error) {
+	return 0, 0, "", errors.New("disk-usage probe unsupported on this platform")
+}
+
+func bootDiskPath(string) string { return "/" }

@@ -81,14 +81,16 @@ describe("pages", () => {
         server({ "GET /v1/me": () => [200, ME], "GET /v1/homes": () => [200, { homes: [] }], "GET /v1/developers/me": () => [200, DEV] }),
       );
       const { unmount } = render(<App path="/account" />);
-      expect(await screen.findByRole("heading", { name: WORDS[lang]["account.title"] })).toBeTruthy();
+      expect(await screen.findByRole("heading", { level: 1, name: WORDS[lang]["portal.nav.security"] })).toBeTruthy();
       expect(screen.getByRole("button", { name: WORDS[lang]["account.signout.everywhere"] })).toBeTruthy();
       await act(async () => fireEvent.click(screen.getByRole("button", { name: WORDS[lang]["theme.toggle"] })));
       expect(document.documentElement.dataset.theme).toBe("dark");
       unmount();
-      render(<App path="/developers" />);
-      expect(await screen.findByRole("heading", { name: WORDS[lang]["dev.title"] })).toBeTruthy();
-      expect(screen.getByText(WORDS[lang]["dev.keys"])).toBeTruthy();
+      render(<App path="/developers/keys" />);
+      expect(await screen.findByRole("heading", { level: 1, name: WORDS[lang]["dev.keys"] })).toBeTruthy();
+      // the portal's section nav names the page it is on
+      const nav = screen.getByRole("navigation", { name: WORDS[lang]["portal.sections"] });
+      expect(nav.querySelector('[aria-current="page"]')!.textContent).toBe(WORDS[lang]["portal.nav.keys"]);
       cleanup();
       render(<App path="/link" />);
       expect(await screen.findByRole("heading", { name: WORDS[lang]["link.title"] })).toBeTruthy();
@@ -154,7 +156,7 @@ describe("purchases on the account page (54.19 §6)", () => {
           "POST /v1/reauth": () => ((confirmed = true), [200, { status: "confirmed" }]),
         }),
       );
-      render(<App path="/account" />);
+      render(<App path="/account/homes" />);
       expect(await screen.findByRole("heading", { name: WORDS[lang]["account.purchases"] })).toBeTruthy();
       expect(await screen.findByText(WORDS[lang]["account.purchase.moves_left"].replace("{n}", "2"), { exact: false })).toBeTruthy();
       // only the other home is offered
@@ -189,7 +191,7 @@ describe("purchases on the account page (54.19 §6)", () => {
         "POST /v1/purchases/pur_3/move": () => [409, { error: "too_many_moves", max: 2 }],
       }),
     );
-    render(<App path="/account" />);
+    render(<App path="/account/homes" />);
     expect(await screen.findByText(WORDS.en["account.purchase.next_move"].split("{date}")[0]!, { exact: false })).toBeTruthy();
     expect(screen.getByText(WORDS.en["account.purchase.status.refunded"], { exact: false })).toBeTruthy();
     expect(screen.getByText(WORDS.en["account.purchase.unlinked"], { exact: false })).toBeTruthy();
@@ -205,7 +207,29 @@ describe("purchases on the account page (54.19 §6)", () => {
       "fetch",
       server({ "GET /v1/me": () => [200, ME], "GET /v1/homes": () => [200, { homes: [] }], "GET /v1/purchases": () => [200, { purchases: [] }] }),
     );
-    render(<App path="/account" />);
+    render(<App path="/account/homes" />);
     expect(await screen.findByText(WORDS.en["account.purchases.none"])).toBeTruthy();
   });
+
+  it("staff see where they work: Store admin in the header and the portal's nav, and their roles on the account page", async () => {
+    const routes = {
+      "GET /v1/homes": () => [200, { homes: [] }] as [number, unknown],
+      "GET /v1/purchases": () => [200, { purchases: [] }] as [number, unknown],
+      "GET /v1/developers/me": () => [200, DEV] as [number, unknown],
+    };
+    vi.stubGlobal("fetch", server({ ...routes, "GET /v1/me": () => [200, { ...ME, roles: ["buyer", "developer", "store_admin"] }] }));
+    const { unmount } = render(<App path="/account" />);
+    const admin = await screen.findByText(WORDS.en["nav.admin"]);
+    expect(admin.getAttribute("href")).toBe("/admin");
+    expect(await screen.findByText(WORDS.en["account.roles"], { exact: false })).toBeTruthy();
+    expect(screen.getByText(WORDS.en["account.open_admin"], { exact: false }).closest("a")!.getAttribute("href")).toBe("/admin");
+    unmount();
+    // a developer who is not staff sees neither
+    vi.stubGlobal("fetch", server({ ...routes, "GET /v1/me": () => [200, ME] }));
+    render(<App path="/account" />);
+    await screen.findByText(WORDS.en["account.roles"], { exact: false });
+    expect(screen.queryByText(WORDS.en["nav.admin"])).toBeNull();
+    expect(screen.queryByText(WORDS.en["account.open_admin"], { exact: false })).toBeNull();
+  });
+
 });

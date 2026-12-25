@@ -331,7 +331,8 @@ final class TVLiveUITests: XCTestCase {
         shot("tv-library-shuffle-en")
     }
 
-    /// The Collections tab (story 56.08 T08, T09): the cards with their badges, in Arabic.
+    /// The Collections tab (story 56.08 T08, T09): the cards with their badges, in Arabic; a
+    /// channel's collection shows with no source badge.
     func testTheCollectionsTabInArabic() throws {
         signIn("ar")
         openFirstLibrary()
@@ -340,8 +341,12 @@ final class TVLiveUITests: XCTestCase {
         XCTAssertTrue(app.buttons["المقترحات"].exists && app.buttons["الفئات"].exists, "the tabs in Arabic")
         moveFocus(to: tab, with: .left)
         XCTAssertTrue(element("collection.col-yt").waitForExistence(timeout: 20), "the collections")
-        XCTAssertTrue(app.staticTexts["قائمة تشغيل يوتيوب"].exists, "the YouTube badge in Arabic")
-        XCTAssertTrue(app.staticTexts["مجموعة Plex"].exists, "the Plex badge in Arabic")
+        let playlistBadge = element("collection.badge.col-yt")
+        XCTAssertTrue(playlistBadge.exists, "the YouTube playlist card has a badge")
+        XCTAssertEqual(playlistBadge.label, "قائمة تشغيل يوتيوب", "the playlist badge is in Arabic")
+        XCTAssertTrue(element("collection.col-ch").exists, "a channel's collection shows")
+        XCTAssertFalse(app.staticTexts["قناة يوتيوب"].exists, "no YouTube channel badge in Arabic")
+        XCTAssertFalse(element("collection.badge.col-ch").exists, "the channel card has no source badge")
         shot("tv-library-collections-ar")
     }
 

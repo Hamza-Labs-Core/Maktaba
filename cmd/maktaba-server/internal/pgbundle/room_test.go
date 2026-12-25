@@ -86,6 +86,12 @@ func TestMakeRoomRemovesTheOldestUntilTheDumpFits(t *testing.T) {
 	// 40 free: two old 20 GiB dumps go (40 + 40 = 80), the oldest first
 	dir := roomDir(t, "pre-a-to-b.dump", "maktaba-20261023-030000.dump", "maktaba-20261024-030000.dump",
 		"pre-b-to-c.dump", "maktaba-20261025-030000.dump")
+	for name, day := range map[string]int{"pre-a-to-b.dump": 22, "pre-b-to-c.dump": 24} {
+		at := time.Date(2026, 10, day, 12, 0, 0, 0, time.Local)
+		if err := os.Chtimes(filepath.Join(dir, name), at, at); err != nil {
+			t.Fatal(err)
+		}
+	}
 	sized(t, dir, 20*gib)
 	fakeDisk(t, 40*gib, 1000*gib)
 	if err := MakeRoom(dir); err != nil {
@@ -149,5 +155,24 @@ func TestReserveIsAShareOfTheDiskWithAFloor(t *testing.T) {
 	}
 	if got := DefaultRoom().reserveOf(16 << 30); got != reserveMin || reserveMin != 2<<30 {
 		t.Fatalf("16 GiB disk: reserve %d", got)
+	}
+}
+
+func TestRoomNowAtLeastUsesMaxOfLiveDBAndNewestBackup(t *testing.T) {
+	// Newest backup is 20 GiB -> 1.25x = 25 GiB; reserve on 1000 GiB disk = 50 GiB.
+	// With 100 GiB free, newest backup alone fits (need 75 GiB), but a 60 GiB live DB needs 110 GiB.
+	dir := roomDir(t, "maktaba-20261025-030000.dump")
+	sized(t, dir, 20*gib)
+	fakeDisk(t, 100*gib, 1000*gib)
+	if err := RoomNow(dir, DefaultRoom()); err != nil {
+		t.Fatalf("RoomNow: %v", err)
+	}
+	if err := RoomNowAtLeast(dir, DefaultRoom(), 10*gib); err != nil {
+		t.Fatalf("smaller floor than newest*1.25: %v", err)
+	}
+	err := RoomNowAtLeast(dir, DefaultRoom(), 60*gib)
+	var nr *NoRoomError
+	if !errors.As(err, &nr) || nr.Need != 110*gib || nr.Free != 100*gib {
+		t.Fatalf("larger live DB floor: err = %v", err)
 	}
 }

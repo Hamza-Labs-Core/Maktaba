@@ -1,0 +1,20 @@
+{
+  "$comment": "the input of the host op review.skip_flag (api/internal/plugins/hostops/review)",
+  "additionalProperties": false,
+  "properties": {
+    "force": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "id": {
+      "maxLength": 20000,
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "type": "object"
+}

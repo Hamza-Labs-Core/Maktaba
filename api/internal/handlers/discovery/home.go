@@ -2,7 +2,7 @@
 // needs to list a home it found (mDNS, a QR code, a typed address) and to know it again.
 //
 //	GET /api/discovery/home   public, per IP:
-//	  {"id","name","version","urls":[LAN base URLs…, then the relay URL],
+//	  {"id","name","version","urls":[LAN base URLs…, then the relay URL],"name_id"?,
 //	   "sign_in":{"password":true,"code":true},
 //	   "api_level":1,"api_level_oldest":1,"client_floor":{"<app>/<platform>":"<version>"}}
 //
@@ -37,6 +37,9 @@ type HomeInfo struct {
 	Version string
 	// URLs are the home's base URLs: the LAN ones first, then the relay (public) one.
 	URLs []string
+	// NameID is the second label of the home's public LAN names in URLs (Epic 50 story 50.37:
+	// its key's ID, https://<ip label>.<name id>.<domain>); "" while it has none.
+	NameID string
 	// StreamPort is the port of the home's live TV (its streaming service's public port, Epic
 	// 59 story 59.08: a household may set it, or Maktaba moved it off a taken one); 0 when the
 	// home does not know it. Its machines reach the home's TV front door there.
@@ -53,11 +56,13 @@ type homeSignIn struct {
 }
 
 type homeResponse struct {
-	ID      string     `json:"id"`
-	Name    string     `json:"name"`
-	Version string     `json:"version"`
-	URLs    []string   `json:"urls"`
-	SignIn  homeSignIn `json:"sign_in"`
+	ID      string   `json:"id"`
+	Name    string   `json:"name"`
+	Version string   `json:"version"`
+	URLs    []string `json:"urls"`
+	// NameID: HomeInfo's, left out when the home has no public name
+	NameID string     `json:"name_id,omitempty"`
+	SignIn homeSignIn `json:"sign_in"`
 	// StreamPort: HomeInfo's, left out when unknown
 	StreamPort int `json:"stream_port,omitempty"`
 	// the compatibility contract (Epic 58 story 58.01)
@@ -87,6 +92,7 @@ func (h *Handler) DiscoveryHome(w http.ResponseWriter, r *http.Request) {
 		Name:       info.Name,
 		Version:    info.Version,
 		URLs:       info.URLs,
+		NameID:     info.NameID,
 		StreamPort: info.StreamPort,
 		// a code needs tokens to hand out: without a minter only the password signs in
 		SignIn:         homeSignIn{Password: true, Code: h.Minter != nil},

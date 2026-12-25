@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"slices"
 	"sync"
 	"time"
 
@@ -24,6 +25,7 @@ const (
 	BlockRecentCrash           = "recent_crash"
 	BlockSupervisorUnreachable = "supervisor_unreachable"
 	BlockSwitchover            = "switchover_open" // a switch of the home (Epic 37) is under way
+	BlockMachineCopying        = "machine_copying" // a machine is copying the home's database (a table sync)
 )
 
 // Waiting reasons (Plan.Waiting): why the target does not install now.
@@ -40,7 +42,63 @@ const (
 	WaitRetryBackoff = "retry_backoff"
 	WaitRetryWindow  = "retry_next_window"
 	WaitNeedsPerson  = "needs_person"
+	// the list of releases is stale (catalogStale): no automatic install until a check
+	// reads it again; an admin's Update now still installs
+	WaitCatalogStale = "catalog_stale"
 )
+
+// StaleHoldAfter is how old the last good read of the list of releases may be, at the default
+// cadence, before an automatic install first reads it again: two checks (CheckInterval)
+// missed (staleAfter for another cadence). On 2026-11-24 a home whose checks had failed for a
+// day chose a release older than one that had rolled back, from a list that no longer knew the
+// newest releases (research B3).
+const StaleHoldAfter = 2*CheckInterval + 30*time.Minute
+
+// staleRecheckEvery is how often a held install tries to read the list again, and
+// staleNoticeAfter how long it is held before the admins are told (a start before the network
+// is up, a moment of GitHub's, is none of their business).
+const (
+	staleRecheckEvery = 15 * time.Minute
+	staleNoticeAfter  = 30 * time.Minute
+)
+
+// clockSlack is how far ahead a saved time may be of the clock.
+const clockSlack = 5 * time.Minute
+
+// staleAfter is StaleHoldAfter at the home's cadence: two checks missed, and never less.
+func staleAfter(every time.Duration) time.Duration {
+	return max(StaleHoldAfter, 2*every+30*time.Minute)
+}
+
+// catalogStale says why the list of releases is too old to install from by itself without
+// reading it again ("": fresh enough): its last good read is older than staleAfter, or in the
+// future (the clock was ahead then: how old it is cannot be told), or every check so far
+// failed. It holds an install only once the list could not be read again (catalogOld). Not for
+// a home that never checked (what its catalog holds came from no check), nor one whose
+// background checks are off (every is 0: what an admin's check found installs).
+func catalogStale(st State, now time.Time, every time.Duration) string {
+	if every <= 0 {
+		return ""
+	}
+	why := ""
+	switch {
+	case st.LastCheckOK != nil && st.LastCheckOK.After(now.Add(clockSlack)):
+		why = "the list of releases was last read at a time still to come (the clock was set back)"
+	case st.LastCheckOK != nil && now.Sub(*st.LastCheckOK) > staleAfter(every):
+		why = fmt.Sprintf("the list of releases was last read %s ago", now.Sub(*st.LastCheckOK).Round(time.Minute))
+	case st.LastCheckOK == nil && st.LastCheckErr != "":
+		why = "the list of releases has never been read"
+	}
+	if why != "" && st.LastCheckErr != "" {
+		why += ": " + st.LastCheckErr
+	}
+	return why
+}
+
+// catalogOld says whether the list of releases is read again before an automatic install,
+// whatever the home's cadence: one read costs next to nothing, and tells what is newest. It
+// holds nothing by itself (catalogStale does).
+func catalogOld(st State, now time.Time) bool { return catalogStale(st, now, CheckInterval) != "" }
 
 // retryBackoff is the pause before a release's third automatic run in one window;
 // triesPerWindow how many automatic runs of one release a window takes.
@@ -64,7 +122,52 @@ func (f BlockerFunc) Blocked(ctx context.Context) (string, error) { return f(ctx
 // the home under way, and the home's health (supervisor: its loopback URL; "" is not
 // supervised). No TV change is among them.
 func HomeBlockers(db *sql.DB, supervisor string, hc *http.Client) []Blocker {
-	return []Blocker{SwitchoverBlocker{DB: db}, &HomeHealth{BaseURL: supervisor, HTTP: hc}}
+	return []Blocker{SwitchoverBlocker{DB: db}, CopyingBlocker{DB: db}, &HomeHealth{BaseURL: supervisor, HTTP: hc}}
+}
+
+// CopyingBlocker holds automatic runs while a joined machine copies a table of the home's
+// database (its copy's first sync, or one made anew): an update restarts the bundled
+// Postgres, which ends that COPY, and the machine starts that table again; its walsender's
+// one snapshot for the whole COPY is also what an index build waits on (2026-11-23,
+// research E4, E8). The run starts once no copy runs, and a day on at most (CopyHoldMax);
+// an admin's Update now does not wait. A copy that starts later meets the restart's own
+// wait (Driver.copyWait).
+type CopyingBlocker struct{ DB *sql.DB }
+
+// CopyHoldMax is how long machines' copies hold automatic runs from when the scheduler
+// first held one for them (whichever machine's: only a due run that finds none copying
+// begins it anew): a machine that makes its copy anew again and again, or went to
+// sleep in the middle of one, must not keep the home off its updates. Under a day, so a
+// daily window held once is not held the next day.
+const CopyHoldMax = 20 * time.Hour
+
+// runningCopies counts the COPYs that run now for the machines' replication roles
+// (maktaba_rep_<id>, slot 0147): logical replication's initial copy of a table is a COPY
+// in the machine's table sync's walsender, and those roles run no other. Not the table
+// syncs' slots (pg_<sub>_sync_<table>_<system>): such a slot is not active while its COPY
+// runs (only while it is made and while the sync catches up, which an update costs
+// nothing), and it is permanent: a machine that went away leaves it, and it must never
+// hold an update. What it reads of other roles' sessions (pid, usename) every role may.
+const runningCopies = `SELECT count(*) FROM pg_stat_activity a
+    WHERE a.datname = current_database() AND a.usename LIKE 'maktaba\_rep\_%'
+      AND EXISTS (SELECT 1 FROM pg_stat_progress_copy c WHERE c.pid = a.pid)`
+
+// machinesCopying is how many tables the joined machines copy from db now. None on a
+// database that cannot tell (SQLite, PostgreSQL before 14).
+func machinesCopying(ctx context.Context, db *sql.DB) int {
+	var n int
+	if db == nil || db.QueryRowContext(ctx, runningCopies).Scan(&n) != nil {
+		return 0
+	}
+	return n
+}
+
+// Blocked implements Blocker.
+func (b CopyingBlocker) Blocked(ctx context.Context) (string, error) {
+	if machinesCopying(ctx, b.DB) == 0 {
+		return "", nil
+	}
+	return BlockMachineCopying, nil
 }
 
 // SwitchoverBlocker holds runs while a switch of the home (Epic 37) is under way: both
@@ -170,6 +273,15 @@ type Service struct {
 	// nil: a home with no plugins).
 	PluginsPaused func(ctx context.Context, version string) ([]PausedPlugin, error)
 
+	// CheckEvery is the cadence of the home's background checks (nil: CheckInterval; 0: none).
+	CheckEvery *time.Duration
+	// staleChecked and staleSince are the scheduler's own: when a held install read the list
+	// again last, and since when it is held (zero: not)
+	staleChecked, staleSince time.Time
+	// copySince is when a due automatic run was first held for the machines' copies
+	// (CopyHoldMax; zero: none is held).
+	copySince time.Time
+
 	// lastTick is the scheduler's last decision (the Updates page shows why nothing
 	// starts: a blocker, a retry's pause)
 	tickMu   sync.Mutex
@@ -261,26 +373,28 @@ func (s *Service) Plan(ctx context.Context) (Plan, Policy, string, error) {
 
 // blockedFor runs the blockers for a run of version; the first reason wins: an active run that only waits for desktop apps
 // and that version supersedes does not block it (start supersedes it, once the release's
-// re-check passed).
-func (s *Service) blockedFor(ctx context.Context, version string) (string, error) {
+// re-check passed). A reason in past does not either; those met are passed.
+func (s *Service) blockedFor(ctx context.Context, version string, past ...string) (why string, passed []string, err error) {
 	if a, err := s.Store.ActiveRun(ctx); err != nil {
-		return "", err
+		return "", nil, err
 	} else if a != nil {
 		sp, ok := s.Starter.(superseder)
 		if version == "" || !ok || !sp.Supersedable(ctx, version) {
-			return BlockActiveRun, nil
+			return BlockActiveRun, nil, nil
 		}
 	}
 	for _, b := range s.Blockers {
 		why, err := b.Blocked(ctx)
-		if err != nil {
-			return "", err
-		}
-		if why != "" {
-			return why, nil
+		switch {
+		case err != nil:
+			return "", nil, err
+		case slices.Contains(past, why):
+			passed = append(passed, why) // the next may still hold it
+		case why != "":
+			return why, nil, nil
 		}
 	}
-	return "", nil
+	return "", passed, nil
 }
 
 // Decision is what one scheduler tick did.
@@ -300,6 +414,9 @@ func (s *Service) Tick(ctx context.Context) (Decision, error) {
 }
 
 func (s *Service) tick(ctx context.Context) (Decision, error) {
+	if !s.staleSince.IsZero() && catalogStale(s.Store.LoadState(ctx), s.now(), s.checkEvery()) == "" {
+		s.staleSince = time.Time{} // read since: a hold later is another one
+	}
 	pl, pol, _, err := s.Plan(ctx)
 	if err != nil {
 		return Decision{Action: "none"}, err
@@ -309,6 +426,14 @@ func (s *Service) tick(ctx context.Context) (Decision, error) {
 		return Decision{Action: "held", Reason: ReasonHeld, Version: pl.Target.Version}, nil
 	}
 	if pl.Target == nil || !pl.Due {
+		if !s.copySince.IsZero() {
+			// look outside the window too: a copy that ended after the window ends its
+			// hold so a separate day's copy gets its own CopyHoldMax budget (#1753).
+			// Only check for machine copies — never ActiveRun, SwitchoverBlocker, or HomeHealth.
+			if copying, berr := s.machineCopying(ctx); berr == nil && !copying {
+				s.copySince = time.Time{}
+			}
+		}
 		if pl.Target != nil && pl.NextRunAt != nil {
 			s.notify(ctx, NoticeScheduled, notify.Payload{Severity: notify.SeverityInfo,
 				Params:  map[string]any{"version": pl.Target.Version, "at": pl.NextRunAt.Format(time.RFC3339)},
@@ -320,12 +445,24 @@ func (s *Service) tick(ctx context.Context) (Decision, error) {
 	if wait := s.retryWait(ctx, pol, pl.Target.Version); wait != "" {
 		return Decision{Action: "none", Reason: wait, Version: pl.Target.Version}, nil
 	}
-	why, err := s.blockedFor(ctx, pl.Target.Version)
+	why, passed, err := s.blockedFor(ctx, pl.Target.Version, s.pastCopies()...)
 	if err != nil {
 		return Decision{Action: "none"}, err
 	}
+	s.noteCopies(why, passed)
 	if why != "" {
 		return Decision{Action: "blocked", Reason: why, Version: pl.Target.Version}, nil
+	}
+	// no automatic install from a list that may not know the newest releases (or that a
+	// release was withdrawn: the pre-run recheck reads only the target's own entry). Its age
+	// alone holds nothing: the list is read again first (a home that slept, or whose check is
+	// a day apart), and what it says now is planned anew
+	if catalogOld(s.Store.LoadState(ctx), s.now()) && s.rereadList(ctx) {
+		return s.tick(ctx)
+	}
+	if catalogStale(s.Store.LoadState(ctx), s.now(), s.checkEvery()) != "" {
+		s.staleHeld(ctx, pl.Target.Version)
+		return Decision{Action: "none", Reason: WaitCatalogStale, Version: pl.Target.Version}, nil
 	}
 	run, err := s.start(ctx, *pl.Target, pol, TriggerAuto, "")
 	if err != nil {
@@ -338,7 +475,114 @@ func (s *Service) tick(ctx context.Context) (Decision, error) {
 		}
 		return Decision{Action: "failed", Reason: err.Error(), Version: pl.Target.Version, RunID: run.ID}, err
 	}
+	for _, p := range passed {
+		s.Store.Audit(ctx, "", "system", "update_past_"+p, pl.Target.Version,
+			map[string]any{"run_id": run.ID, "held_since": s.copySince})
+	}
 	return Decision{Action: "started", Version: run.Version, RunID: run.ID}, nil
+}
+
+// pastCopies are the blockers a due automatic run goes past now: the machines' copies,
+// once they held one for CopyHoldMax.
+func (s *Service) pastCopies() []string {
+	if s.copySince.IsZero() || s.now().Sub(s.copySince) < CopyHoldMax {
+		return nil
+	}
+	return []string{BlockMachineCopying}
+}
+
+// machineCopying reports whether a machine is copying a table now, without checking
+// ActiveRun, SwitchoverBlocker, or polling HomeHealth. When s.Blockers holds a
+// CopyingBlocker (production), only that blocker is queried; otherwise (tests with
+// BlockerFunc fakes), every non-health/non-switchover blocker is checked for
+// BlockMachineCopying.
+func (s *Service) machineCopying(ctx context.Context) (bool, error) {
+	hasCopying := false
+	for _, b := range s.Blockers {
+		if _, ok := b.(CopyingBlocker); ok {
+			hasCopying = true
+			why, err := b.Blocked(ctx)
+			if err != nil {
+				return false, err
+			}
+			if why == BlockMachineCopying {
+				return true, nil
+			}
+		}
+	}
+	if hasCopying {
+		return false, nil
+	}
+	for _, b := range s.Blockers {
+		switch b.(type) {
+		case *HomeHealth, SwitchoverBlocker:
+			continue
+		}
+		why, err := b.Blocked(ctx)
+		if err != nil {
+			return false, err
+		}
+		if why == BlockMachineCopying {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+// noteCopies keeps when the machines' copies began to hold a due automatic run.
+func (s *Service) noteCopies(why string, passed []string) {
+	switch {
+	case why == BlockMachineCopying:
+		if s.copySince.IsZero() || s.copySince.After(s.now()) {
+			s.copySince = s.now()
+			s.log().Info("updates: automatic install held: a machine copies the home's database",
+				"event", "update_held_copying", "max_hold", CopyHoldMax.String())
+		}
+	case why == "" && len(passed) == 0:
+		s.copySince = time.Time{} // no copy runs: a hold later is another one
+	}
+}
+
+// checkEvery is the cadence of the home's background checks (0: none).
+func (s *Service) checkEvery() time.Duration {
+	if s.CheckEvery != nil {
+		return *s.CheckEvery
+	}
+	return CheckInterval
+}
+
+// rereadList reads the list of releases again when it may (at most every staleRecheckEvery;
+// nothing to read it with: no) and says whether it is fresh now.
+func (s *Service) rereadList(ctx context.Context) bool {
+	if s.Discoverer == nil {
+		return false
+	}
+	since := s.now().Sub(s.staleChecked)
+	if !s.staleChecked.IsZero() && since >= 0 && since < staleRecheckEvery {
+		return false
+	}
+	s.staleChecked = s.now()
+	err := s.Discoverer.Reread(ctx, func(st State) bool { return catalogOld(st, s.now()) })
+	return err == nil && !catalogOld(s.Store.LoadState(ctx), s.now())
+}
+
+// staleHeld notes that version's automatic install waits for a fresh read of the list of
+// releases: logged once, and the admins told once it lasts (at once when the checks keep
+// failing), once a day at most.
+func (s *Service) staleHeld(ctx context.Context, version string) {
+	st := s.Store.LoadState(ctx)
+	why := catalogStale(st, s.now(), s.checkEvery())
+	if s.staleSince.IsZero() || s.staleSince.After(s.now()) {
+		s.staleSince = s.now()
+		s.log().Warn("updates: automatic install held: the list of releases is stale", "event", "update_held_stale",
+			"version", version, "why", why)
+	}
+	if st.Failures < FailingAfter && s.now().Sub(s.staleSince) < staleNoticeAfter {
+		return
+	}
+	s.notify(ctx, NoticeHeldStale, notify.Payload{Severity: notify.SeverityWarn,
+		Params: map[string]any{"version": version, "why": why}, Link: "/admin/updates",
+		Subject: "update_held_stale", Every: 24 * time.Hour})
 }
 
 // retryWait says why a due automatic run of version waits for an earlier one that failed
@@ -486,8 +730,8 @@ type noOrchestrator struct{}
 
 func (noOrchestrator) Start(context.Context, string) error { return ErrOrchestratorUnavailable }
 
-// RunNow is "Update now" (story 35.3 AC7): the same run at once, ignoring only the
-// window and the release age, never the checks. version "" is the planned target; a
+// RunNow is "Update now" (story 35.3 AC7): the same run at once, ignoring the window, the
+// release age, a recent crash and the machines' copies, never the checks. version "" is the planned target; a
 // held contract release is approved by it.
 func (s *Service) RunNow(ctx context.Context, actor, version string) (Run, error) {
 	if !AutoInstallAvailable() {
@@ -532,18 +776,19 @@ func (s *Service) RunNow(ctx context.Context, actor, version string) (Run, error
 	if target == nil {
 		return Run{}, ErrNoTarget
 	}
-	why, err := s.blockedFor(ctx, target.Version)
+	// a recent crash is the running release's: it holds an automatic run (the new one
+	// would be judged on a home already failing), not an admin's, whose update may be
+	// the cure; the new release is still judged on its own health and rolled back. A
+	// machine's copy of the database holds an automatic run only, too: it can take hours,
+	// and a machine that makes it again and again would hold the admin for as long (the home
+	// waits for it before it applies the release, CopyWait at most; the restart ends what
+	// still runs then, and that machine copies that table again)
+	why, passed, err := s.blockedFor(ctx, target.Version, BlockRecentCrash, BlockMachineCopying)
 	if err != nil {
 		return Run{}, err
 	}
-	// a recent crash is the running release's: it holds an automatic run (the new one
-	// would be judged on a home already failing), not an admin's, whose update may be
-	// the cure; the new release is still judged on its own health and rolled back
-	if why != "" && why != BlockRecentCrash {
+	if why != "" {
 		return Run{}, &BlockedError{Reason: why}
-	}
-	if why == BlockRecentCrash {
-		s.Store.Audit(ctx, actor, "admin", "update_past_recent_crash", target.Version, nil)
 	}
 	if target.BreaksPreviousHome() && target.ApprovedAt == nil {
 		if err := s.Store.Approve(ctx, target.Version, actor); err != nil {
@@ -551,7 +796,14 @@ func (s *Service) RunNow(ctx context.Context, actor, version string) (Run, error
 		}
 		s.Store.Audit(ctx, actor, "admin", "release_approved", target.Version, map[string]any{"reason": "breaks_previous_home"})
 	}
-	return s.start(ctx, *target, pol, TriggerManual, actor)
+	run, err := s.start(ctx, *target, pol, TriggerManual, actor)
+	if err != nil {
+		return run, err
+	}
+	for _, p := range passed {
+		s.Store.Audit(ctx, actor, "admin", "update_past_"+p, target.Version, map[string]any{"run_id": run.ID})
+	}
+	return run, nil
 }
 
 // Unblock is an admin's retry of a blocked release without installing it now: its block

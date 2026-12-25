@@ -36,9 +36,11 @@
 # stream cancelled, a timeout) is tried again, as a manual re-run of the job used to; any other
 # failure fails the step at once. v0.3.147's run failed on a stream CANCEL in ensure's lookups,
 # after only the uploads were retried. Each call is safe to repeat: the lookups and `release
-# edit` set or read the same thing again, uploads and downloads --clobber, and the release is
+# edit` set or read the same thing again, uploads (one file each) and downloads --clobber, and the release is
 # created by create-once, which looks it up before each try (a create whose answer was lost is
-# found on the next try, never made twice). gh-retry-test.sh fails on a bare gh call here.
+# found on the next try, never made twice). An upload refused (422) because GitHub kept the
+# file a failed try sent is redone on a draft (upload_file). gh-retry-test.sh fails on a bare
+# gh call here.
 #
 # Env: GH_TOKEN, GITHUB_REPOSITORY; NOTES (ensure); REQUIRE_FEED (publish); GH_RETRY_DELAYS
 # (gh-retry.sh).
@@ -77,8 +79,15 @@ is_draft() {
     [ "${d}" = true ]
 }
 
+# asset_names ID [uploaded]: the names of release ID's assets; with "uploaded", only the
+# finished ones
 asset_names() {
-    gh_ api "repos/${GITHUB_REPOSITORY}/releases/$1/assets?per_page=100" --paginate --jq '.[].name'
+    if [ "${2:-}" = uploaded ]; then
+        gh_ api "repos/${GITHUB_REPOSITORY}/releases/$1/assets?per_page=100" --paginate \
+            --jq '.[] | select(.state == "uploaded") | .name'
+    else
+        gh_ api "repos/${GITHUB_REPOSITORY}/releases/$1/assets?per_page=100" --paginate --jq '.[].name'
+    fi
 }
 
 ensure() {
@@ -133,7 +142,9 @@ upload() {
     ensure
     id="$(release_id)"
     if is_draft "${id}"; then
-        gh_ release upload "${tag}" "${files[@]}" --clobber
+        for f in "${files[@]}"; do
+            upload_file "${id}" "${f}"
+        done
         return 0
     fi
     names="$(asset_names "${id}")"
@@ -159,8 +170,82 @@ upload() {
             echo "release ${tag} is published: ${base} kept as it is"
             continue
         fi
-        gh_ release upload "${tag}" "${f}" --clobber
+        upload_file "${id}" "${f}"
     done
+}
+
+# asset_row ID NAME: "<asset id> <state> <size>" of release ID's asset NAME ("" when it has
+# none). The REST list names every asset, a "starter" one (its upload begun, in flight or
+# abandoned) as well as "uploaded" ones.
+asset_row() {
+    gh_ api "repos/${GITHUB_REPOSITORY}/releases/$1/assets?per_page=100" --paginate \
+        --jq ".[] | select(.name == \"$2\") | \"\\(.id) \\(.state) \\(.size)\"" | sed -n 1p
+}
+
+# upload_file ID FILE: FILE onto release ID (--clobber), through gh-retry.sh, with one
+# explained exception to its rule that a 4xx is never tried again. v0.3.176: an upload of a
+# 1 GB part got an HTTP 504, and GitHub kept the file anyway; gh-retry.sh's next try got
+# "HTTP 422 ... ReleaseAsset.name already exists" (--clobber missed it: a "starter" asset, or
+# one made between gh's look and its upload), and the release stopped. Here, a 422 that says
+# the name already exists, on a release that is still a draft, has its asset looked up by name
+# and deleted, and the file uploaded again: a "starter" one never finished, and an "uploaded"
+# one may be cut short by the 504 even at the right size, so neither is trusted. The new copy
+# must then be "uploaded" at this file's size. A published release's asset is never deleted
+# (a published release only gains files): the step fails. Any other 4xx fails at once.
+upload_file() {
+    local id="$1" f="$2" base want err rc row aid state size redone=0
+    base="$(basename "${f}")"
+    want="$(wc -c <"${f}" | tr -d ' ')"
+    err="$(mktemp)"
+    while :; do
+        rc=0
+        gh_ release upload "${tag}" "${f}" --clobber 2>"${err}" || rc=$?
+        cat "${err}" >&2
+        [ "${rc}" -eq 0 ] && break
+        if ! grep -q 'HTTP 422' "${err}" || ! grep -Eiq 'already.exists' "${err}" || [ "${redone}" -ge 3 ]; then
+            rm -f "${err}"
+            echo "::error::release ${tag}: ${base} could not be uploaded" >&2
+            exit "${rc}"
+        fi
+        redone=$((redone + 1))
+        if ! is_draft "${id}"; then
+            rm -f "${err}"
+            echo "::error::release ${tag} is published and already has a ${base}: a published release's" \
+                "files are never deleted or replaced. Look at its assets by hand (REST: repos/${GITHUB_REPOSITORY}/releases/${id}/assets)." >&2
+            exit 1
+        fi
+        row="$(asset_row "${id}" "${base}")"
+        if [ -n "${row}" ]; then
+            read -r aid state size <<<"${row}"
+            echo "::warning::release ${tag}: ${base} is there already after a failed try (${state}, ${size} bytes;" \
+                "this run's is ${want}): the draft's copy is deleted and uploaded again" >&2
+            # a delete whose answer was lost (tried again, then a 404) is done if the asset is
+            # gone; a lookup that failed is never taken for gone
+            if ! gh_ api "repos/${GITHUB_REPOSITORY}/releases/assets/${aid}" --method DELETE >/dev/null; then
+                local left
+                if ! left="$(asset_row "${id}" "${base}")" || [ -n "${left}" ]; then
+                    rm -f "${err}"
+                    echo "::error::release ${tag}: ${base} (asset ${aid}) could not be deleted" >&2
+                    exit 1
+                fi
+            fi
+        else
+            echo "::warning::release ${tag}: ${base} was refused as there already, but the release lists none: uploaded again" >&2
+        fi
+    done
+    rm -f "${err}"
+    [ "${redone}" -gt 0 ] || return 0
+    # the copy that replaced an untrusted one: finished, and this file's size. Its bytes are the
+    # ones checksums.txt names (signed): publish waits for every name it lists, and every home
+    # checks each file's sha256 against it (releaseverify) before using it.
+    row="$(asset_row "${id}" "${base}")"
+    read -r aid state size <<<"${row:-none none none}"
+    if [ "${state}" != uploaded ] || [ "${size}" != "${want}" ]; then
+        echo "::error::release ${tag}: ${base} uploaded again, but the release has it ${state}, ${size} bytes" \
+            "(this run's is ${want})" >&2
+        exit 1
+    fi
+    echo "release ${tag}: ${base} uploaded again (${size} bytes)"
 }
 
 # checksum_names FILE: the names a checksums.txt lists, one a line; fails (printing nothing)
@@ -188,7 +273,8 @@ publish() {
     local id names missing=() tmp all=false
     id="$(release_id)"
     [ -n "${id}" ] || { echo "release ${tag}: none yet"; return 0; }
-    names="$(asset_names "${id}")"
+    # finished assets only: a "starter" one (an upload begun, never finished) is not there
+    names="$(asset_names "${id}" uploaded)"
     # the signed component index (Epic 51 story 51.15) is part of release.yml's signed set
     for a in release.json checksums.txt checksums.txt.sigstore.json "components-${tag#v}.json"; do
         grep -qx "${a}" <<<"${names}" || missing+=("${a} (release.yml)")

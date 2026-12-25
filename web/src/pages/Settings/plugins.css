@@ -220,3 +220,38 @@
   max-inline-size: 100%;
   overflow-x: auto;
 }
+/* Story 62.05: a plugin's data page (PluginData.tsx): one card per category */
+.mkt-pdata__card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  padding: var(--space-3);
+}
+.mkt-pdata__card p,
+.mkt-pdata__card h3,
+.mkt-pdata__card h4 {
+  margin: 0;
+}
+.mkt-pdata__examples,
+.mkt-pdata__rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding-inline-start: var(--space-4);
+}
+.mkt-pdata__groups {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  border: 0;
+  margin: 0;
+  padding: 0;
+  padding-inline-start: var(--space-4);
+}
+.mkt-pdata__confirm-item {
+  border-block-start: 1px solid var(--color-border);
+  padding-block-start: var(--space-2);
+}

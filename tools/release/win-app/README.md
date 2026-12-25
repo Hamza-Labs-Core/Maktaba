@@ -15,7 +15,7 @@ so one Windows install runs everything. This directory builds the payload and th
 | [`apps/desktop/src-tauri/windows/installer-hooks.nsh`](../../../apps/desktop/src-tauri/windows/installer-hooks.nsh), `knows-server-flags.ps1` | the NSIS installer's hooks, and how the installer tells from the shell's source that the `Maktaba.exe` it packs takes their flags (below) |
 
 ```bash
-make win-app            # the NSIS installer, unsigned, then a test install + uninstall
+make win-app            # the NSIS installer (unsigned locally), then a test install + uninstall
 make win-app-payload    # only the payload, then check.sh
 ```
 
@@ -237,16 +237,50 @@ bundler and Maktaba's marked parts are put back.
 
 ## Signing
 
-Not done: Authenticode signing is the owner's decision (Epic 38, "Owner decisions"). Unsigned,
-SmartScreen warns on the first run of a downloaded installer ("More info" → "Run anyway"), and
-some antivirus tools are stricter with unsigned programs that start at sign-in. A local build
-runs unsigned.
+A release's Windows files are Authenticode-signed with Maktaba's Certum Open Source Code Signing
+certificate. Its key stays in Certum's SimplySign cloud; there is no .pfx. A local build and a
+pull request's build are unsigned (SmartScreen warns on the first run of a downloaded unsigned
+installer: "More info", then "Run anyway").
 
-What signing takes: an OV code-signing certificate (or Azure Trusted Signing), given to
-`desktop-release.yml` as `WINDOWS_CERTIFICATE` (base64 .pfx) and
-`WINDOWS_CERTIFICATE_PASSWORD`; tauri then signs `Maktaba.exe`, the installer and the
-uninstaller (`bundle.windows.certificateThumbprint` + `timestampUrl`, or `signCommand` for
-Trusted Signing), and the payload's own programs (`server\bin\*.exe`) are signed with the same
-certificate before bundling (signtool). The third-party programs are unsigned upstream (the
-Visual C++ runtime is Microsoft's, signed). The updater key
-(`TAURI_SIGNING_PRIVATE_KEY(_PASSWORD)`, `plugins.updater.pubkey`) is separate from this.
+How a release job signs (`.github/actions/certum-sign`, `tools/release/win-sign/`):
+
+1. `connect.ps1` installs Certum's SimplySign Desktop, pinned (version, URL and SHA-256 in the
+   script, the installer's Asseco/Certum signature checked), and signs in with the account's
+   e-mail (`CERTUM_USERNAME`) and the one-time code of the SimplySign app, computed from its seed
+   (`CERTUM_TOTP_SECRET`) by `totp.py` (RFC 6238: HMAC-SHA256, 6 digits, 30 s). It tries the client's
+   `/autologin <e-mail> <code>` first, then types into the login window. Each attempt uses a
+   fresh code early in its 30 s step. SimplySign then registers the certificate in
+   `Cert:\CurrentUser\My`, and its thumbprint goes to `MAKTABA_WIN_SIGN_THUMB`.
+2. `sign.ps1` signs with `signtool sign /fd SHA256 /tr http://time.certum.pl /td SHA256 /sha1
+   <thumbprint>`, retrying, and checks every file with `signtool verify /pa`.
+
+What is signed:
+
+- **The desktop app** (`desktop-release.yml`, Windows leg): the payload's own programs
+  (`server\bin\maktaba-*.exe`) before bundling, then `Maktaba.exe`, the NSIS installer and its
+  uninstaller by tauri through `bundle.windows.signCommand` (`tauri_sign.py` adds it to the
+  overlay). tauri signs the installer before it writes the updater `.sig`, so the updater
+  signature is of the signed file. The publish job checks every `.sig` against the apps' key.
+  The portable .zip holds the same signed `Maktaba.exe`.
+- **The Player** (`desktop-release.yml`, Windows player leg): the launcher in the app image
+  (`build.gradle.kts`, `-Pmaktaba.winSign`), then the `.msi`, before its updater signature.
+- **The server's Windows archive** (`release.yml`, `sign-windows-archive`): its programs, put
+  back by `rezip.py` with every entry's name, order, time and attributes kept.
+
+The payload's third-party programs (Python, PostgreSQL, ffmpeg) stay as upstream ships them. The
+Visual C++ runtime is Microsoft's and is signed. tauri asks for every unsigned `.exe`/`.dll`
+among its resources, and `sign.ps1` skips the ones under the payload (`MAKTABA_WIN_SIGN_SKIP_UNDER`).
+
+Without the secrets (a fork) the files are built unsigned, with a warning. With them, a failed
+sign-in or signing fails the job: a release never ships unsigned what it meant to sign. Only a
+tag's release jobs and `sign-check.yml` use the secrets, never a pull request's.
+
+**Check it before a tag**: `gh workflow run sign-check.yml --ref main` signs a small test program
+through the same action and prints the signer (`signtool verify /pa /v`). Run it after changing
+the SimplySign pin, renewing the certificate or rotating the seed. A new SimplySign Desktop
+version means a new `$SimplySignVersion` and `$SimplySignSha256` in `connect.ps1`, from
+`https://files.certum.eu/software/SimplySignDesktop/Windows/`. If the account ever holds more
+than one code-signing certificate, the `CERTUM_THUMBPRINT` variable names the one to use.
+
+The updater key (`TAURI_SIGNING_PRIVATE_KEY(_PASSWORD)`, `plugins.updater.pubkey`) is separate
+from this.

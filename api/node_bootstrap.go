@@ -824,8 +824,9 @@ func mountHomeClusterAuth(r chi.Router, db *sql.DB, hubRef *router.HubRef, logge
 	// (read at each beat, its errors told apart: a rule not read ends no copy)
 	rules := nodemode.CachedRules(db, time.Minute)
 	copies := &cluster.Copies{DB: db, CAFile: os.Getenv("MAKTABA_CLUSTER_PG_CA"), Logger: logger,
-		Bundled: os.Getenv("MAKTABA_CLUSTER_PG_PORT") != "",
-		KeepGB:  func() int { return rules().ReplicaWALKeepGB },
+		Bundled:  os.Getenv("MAKTABA_CLUSTER_PG_PORT") != "",
+		KeepGB:   func() int { return rules().ReplicaWALKeepGB },
+		DiskFree: func(path string) (int64, error) { n, err := system.DiskFreeBytes(path); return int64(n), err },
 		OperatorPG: func(ctx context.Context) (bool, error) {
 			r, err := nodemode.LoadRules(ctx, db)
 			return r.CopiesOnOperatorPostgres, err

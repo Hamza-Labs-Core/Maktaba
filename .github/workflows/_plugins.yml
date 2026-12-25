@@ -97,6 +97,24 @@ jobs:
           MKP_TEST_TOOLCHAINS: '1'
         run: cargo test --locked --release -p mkp --test templates -- --test-threads=1
 
+      # story 54.12 T01 (Rust), story 54.16 T05 and T08: the Rust template builds with a string
+      # comparison in it, its source archive has every dependency, and the store's isolated
+      # runner (as store-check-runner.yml sets it up) rebuilds it with no network to the same
+      # bytes, with the Rust release the template pins
+      - name: The Rust template (mkp new, build, source)
+        working-directory: plugind
+        env:
+          MKP_TEST_RUST: '1'
+        run: cargo test --locked --release -p mkp --test templates -- rust
+
+      - name: The store's isolated runner rebuilds it (C10) and reaches nothing
+        run: store/check-runner/selftest.sh plugind/target/release/mkp
+
+      # the community plugin kept in the repository: it builds with this mkp, and its answers
+      # on its fixtures are the ones it had
+      - name: The Title check plugin builds and answers as before
+        run: plugins/community/title-check/check.sh plugind/target/release/mkp
+
       # story 54.12 T02: the Go template is tier 2 (a template and a smoke test, best effort),
       # so its steps do not fail the job. TinyGo's wasm-unknown target, wit-bindgen-go's
       # bindings, wasm-tools for the component; each pinned
@@ -488,9 +506,12 @@ jobs:
         working-directory: pipeline
         run: uv run python ../tools/plugins/graph_golden.py
 
-      - name: Each plugin's statements are what its code runs (54.24 §1)
+      # with the data categories' checks (62.05, README §6.1) against the migrated SQLite
+      # twins and a scratch Postgres on this job's server: the cascade walk, the index
+      # behind each grouped delete, leaf tables first
+      - name: Each plugin's statements are what its code runs (54.24 §1, 62.05)
         working-directory: pipeline
-        run: uv run --with pglast==8.7 python ../tools/plugins/statements_build.py check --all
+        run: uv run --with pglast==8.7 python ../tools/plugins/statements_build.py check --all --db sqlite --db postgres
 
       - name: The roles migration follows the manifests (54.24 §3)
         run: python3 tools/plugins/roles.py check
@@ -514,6 +535,7 @@ jobs:
         uses: actions/upload-artifact@v7.0.1
         with:
           name: parity-report
+          retention-days: 7
           path: ${{ runner.temp }}/parity-report
           if-no-files-found: ignore
 

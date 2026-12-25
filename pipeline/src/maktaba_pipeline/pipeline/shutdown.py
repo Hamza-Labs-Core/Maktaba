@@ -32,6 +32,7 @@ import signal
 from collections.abc import Callable, Collection
 from typing import Any
 
+from ..db.jobs_state import USER_PAUSED
 from ..log import get_logger
 from .signals import install_shutdown_handlers
 
@@ -49,17 +50,19 @@ _log = get_logger()
 DEFAULT_SHUTDOWN_GRACE_SEC: float = 120.0
 
 
-_PAUSE_CLAIMED_PG = """
+_PAUSE_CLAIMED_PG = f"""
 UPDATE processing_jobs
-   SET pause_requested = true
+   SET pause_requested = true,
+       paused_reason   = CASE WHEN {USER_PAUSED} THEN paused_reason ELSE 'shutdown' END
  WHERE claimed_by = $1
    AND state IN ('claimed', 'running', 'resuming')
 RETURNING id
 """
 
-_PAUSE_CLAIMED_SQLITE = """
+_PAUSE_CLAIMED_SQLITE = f"""
 UPDATE processing_jobs
-   SET pause_requested = 1
+   SET pause_requested = 1,
+       paused_reason   = CASE WHEN {USER_PAUSED} THEN paused_reason ELSE 'shutdown' END
  WHERE claimed_by = ?
    AND state IN ('claimed', 'running', 'resuming')
 RETURNING id
@@ -77,26 +80,26 @@ SELECT count(*) AS n FROM processing_jobs
    AND state IN ('claimed', 'running', 'resuming')
 """
 
-_FORCE_PAUSE_PG = """
+_FORCE_PAUSE_PG = f"""
 UPDATE processing_jobs
    SET state            = 'paused',
        paused_at        = now(),
        paused_at_sec    = last_segment_end_sec,
-       paused_reason    = 'shutdown',
-       pause_requested  = false,
+       paused_reason    = CASE WHEN {USER_PAUSED} THEN paused_reason ELSE 'shutdown' END,
+       pause_requested  = {USER_PAUSED},
        claimed_by       = NULL
  WHERE claimed_by = $1
    AND state IN ('claimed', 'running', 'resuming')
 RETURNING id
 """
 
-_FORCE_PAUSE_SQLITE = """
+_FORCE_PAUSE_SQLITE = f"""
 UPDATE processing_jobs
    SET state            = 'paused',
        paused_at        = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'),
        paused_at_sec    = last_segment_end_sec,
-       paused_reason    = 'shutdown',
-       pause_requested  = 0,
+       paused_reason    = CASE WHEN {USER_PAUSED} THEN paused_reason ELSE 'shutdown' END,
+       pause_requested  = {USER_PAUSED},
        claimed_by       = NULL
  WHERE claimed_by = ?
    AND state IN ('claimed', 'running', 'resuming')
@@ -115,10 +118,12 @@ _STAGES_SQLITE = (
     " AND state IN ('claimed', 'running', 'resuming')"
 )
 
-_DRAIN_ASK_PG = f"UPDATE processing_jobs SET pause_requested = true WHERE {_STAGES_PG} RETURNING id"
-_DRAIN_ASK_SQLITE = (
-    f"UPDATE processing_jobs SET pause_requested = 1 WHERE {_STAGES_SQLITE} RETURNING id"
+_DRAIN_ASK = (
+    "UPDATE processing_jobs SET pause_requested = {on}, paused_reason ="
+    f" CASE WHEN {USER_PAUSED} THEN paused_reason ELSE $3 END WHERE "
 )
+_DRAIN_ASK_PG = _DRAIN_ASK.replace("{on}", "true") + _STAGES_PG + " RETURNING id"
+_DRAIN_ASK_SQLITE = _DRAIN_ASK.replace("{on}", "1") + _STAGES_SQLITE + " RETURNING id"
 _DRAIN_COUNT_PG = f"SELECT count(*) AS n FROM processing_jobs WHERE {_STAGES_PG}"
 _DRAIN_COUNT_SQLITE = f"SELECT count(*) AS n FROM processing_jobs WHERE {_STAGES_SQLITE}"
 _DRAIN_FORCE_PG = _FORCE_PAUSE_PG.replace("'shutdown'", "$3").replace(
@@ -129,8 +134,10 @@ _DRAIN_FORCE_SQLITE = _FORCE_PAUSE_SQLITE.replace("'shutdown'", "$3").replace(
     "WHERE claimed_by = ?\n   AND state IN ('claimed', 'running', 'resuming')",
     "WHERE " + _STAGES_SQLITE,
 )
-_DRAIN_UNASK_PG = f"UPDATE processing_jobs SET pause_requested = false WHERE {_STAGES_PG}"
-_DRAIN_UNASK_SQLITE = f"UPDATE processing_jobs SET pause_requested = 0 WHERE {_STAGES_SQLITE}"
+# an operator's own pause stays asked for
+_DRAIN_UNASK = f"UPDATE processing_jobs SET pause_requested = {{off}} WHERE NOT {USER_PAUSED} AND "
+_DRAIN_UNASK_PG = _DRAIN_UNASK.replace("{off}", "false") + _STAGES_PG
+_DRAIN_UNASK_SQLITE = _DRAIN_UNASK.replace("{off}", "0") + _STAGES_SQLITE
 
 
 class ShutdownOrchestrator:
@@ -354,7 +361,7 @@ async def drain_stages(
         return {"cooperative": 0, "forced": 0}
     pg = getattr(db, "dialect", "sqlite") == "postgres"
     arg = _stages_arg(db, stages)
-    asked = await _fetch_all(db, _DRAIN_ASK_PG if pg else _DRAIN_ASK_SQLITE, worker_id, arg)
+    asked = await _fetch_all(db, _DRAIN_ASK_PG if pg else _DRAIN_ASK_SQLITE, worker_id, arg, reason)
     n_asked = len(asked)
     if n_asked == 0:
         return {"cooperative": 0, "forced": 0}

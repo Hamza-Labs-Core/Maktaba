@@ -2,7 +2,7 @@ module github.com/Hamza-Labs-Core/Maktaba/shared/logkeeper/go
 
 go 1.25.8
 
-toolchain go1.26.11
+toolchain go1.26.12
 
 require (
 	github.com/Hamza-Labs-Core/Maktaba/shared/log/go v0.0.0

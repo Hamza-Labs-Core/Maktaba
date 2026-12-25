@@ -6,7 +6,10 @@
 # nothing from outside the payload but Windows, NVENC, Postgres initdb/start/extensions on
 # the payload's runtime, an offline venv, nothing written into the payload, the launcher's
 # app-bundle mode, and a silent install + uninstall that leaves the state beside it alone.
-# Unsigned: Authenticode signing is deferred (tools/release/win-app/README.md).
+# Signed with a throwaway certificate (tools/release/win-sign/test-cert.ps1): the release's
+# Windows signing runs end to end through the same scripts (build-app.sh: sign-files.ps1, tauri's
+# signCommand, check-desktop.ps1), with no SimplySign and no secret. A release signs with
+# Certum's certificate in desktop-release.yml (tools/release/win-app/README.md, Signing).
 
 name: Windows app
 
@@ -207,7 +210,8 @@ jobs:
             echo "tauri's NSIS is already in $tools/NSIS: tauri checks it"
           else
             mkdir -p "$tools"
-            unzip -q "$zip" -d "$tools"
+            # Windows' own tar (it reads zip): the image's Git Bash has no unzip
+            "$(cygpath -u "$SYSTEMROOT")/System32/tar.exe" -xf "$(cygpath -w "$zip")" -C "$(cygpath -w "$tools")"
             mv "$tools/nsis-3.13" "$tools/NSIS"
             mkdir -p "$tools/NSIS/Plugins/x86-unicode/additional"
             cp "$dll" "$tools/NSIS/Plugins/x86-unicode/additional/nsis_tauri_utils.dll"
@@ -223,7 +227,14 @@ jobs:
       # make is MinGW's (C:\mingw64\bin) on the image; payload.sh builds the Go binaries with it,
       # and pgvector with the image's Visual C++ (vcvars64, nmake). Here a pgvector that does
       # not build fails the gate; a release (desktop-release) ships without it instead.
-      - name: Build the Windows app with the payload, and check it
+      # A self-signed code-signing certificate, trusted on this runner only: build-app.sh signs
+      # with it as a tag's run signs with Certum's (v0.3.189's unsigned Maktaba.exe passed every
+      # pull request's check)
+      - name: A throwaway code-signing certificate
+        shell: pwsh
+        run: ./tools/release/win-sign/test-cert.ps1
+
+      - name: Build the Windows app with the payload, sign it, and check it
         env:
           VERSION: v0.0.0-ci.${{ github.run_number }}
           # the pinned downloads go by the GitHub API first (tools/release/fetch-pinned.sh)
@@ -253,7 +264,7 @@ jobs:
         if: always()
         run: |
           {
-            echo "### Windows app (x86_64, NSIS, unsigned)"
+            echo "### Windows app (x86_64, NSIS, signed with a throwaway certificate)"
             echo '```'
             du -sh build/win-app/server/* 2>/dev/null || true
             du -sh build/win-app/server apps/desktop/src-tauri/target/release/bundle/nsis/*-setup.exe 2>/dev/null || true

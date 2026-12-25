@@ -237,15 +237,30 @@ jobs:
         shell: msys2 {0}
         run: libmpv/test-media.sh build/test-media
 
+      # Windows: a self-signed code-signing certificate, trusted on this runner only, so the
+      # release's signing runs for real with no secret (v0.3.189's launcher hook failed on a tag
+      # after passing every pull request as a dry run)
+      - name: A throwaway code-signing certificate
+        if: runner.os == 'Windows'
+        working-directory: .
+        shell: pwsh
+        run: ./tools/release/win-sign/test-cert.ps1
+
+      # Windows: the release's signing hook runs too (-Pmaktaba.winSign), signing with the
+      # throwaway certificate: createDistributable signs the app image's launcher, and packageMsi
+      # packs that image (jpackage --app-image), as a tag's run does
       - name: Tests, installers
         env:
           JBR: ${{ steps.jbr.outputs.home }}
           MAKTABA_LIBMPV_DIR: ${{ github.workspace }}/apps/desktop-player/build/libmpv
           MAKTABA_TEST_MEDIA: ${{ github.workspace }}/apps/desktop-player/build/test-media
+          MAKTABA_WIN_SIGN_DESCRIPTION: Maktaba Player
         run: |
           set -euo pipefail
           chmod +x ./gradlew
-          ./gradlew --no-daemon --stacktrace :client:test test ${{ matrix.tasks }} -Pmaktaba.version=0.0.1 "-Pmaktaba.jbr=${JBR}"
+          sign=()
+          [ "$RUNNER_OS" != Windows ] || sign=("-Pmaktaba.winSign=${MAKTABA_WIN_SIGN}")
+          ./gradlew --no-daemon --stacktrace :client:test test ${{ matrix.tasks }} -Pmaktaba.version=0.0.1 "-Pmaktaba.jbr=${JBR}" "${sign[@]}"
           # the real libmpv's tests ran, not skipped (story 13.18), and what they measured (13.19's
           # T04 and T05: the decoder probe's time and results, the audio device's channels)
           report=(build/test-results/test/TEST-*MpvRealTest.xml)
@@ -324,8 +339,44 @@ jobs:
               ;;
           esac
 
+      # The release's .msi signing and its checks (sign-msi.ps1): the .msi signed, it and the
+      # app image's launcher verified (signtool verify /pa), and the .msi's launcher is that one
+      - name: Sign the .msi as a release does
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $msi = @(Get-ChildItem build/compose/binaries/main/msi/*.msi)
+          if ($msi.Count -ne 1) { throw "expected one .msi, got $($msi.Count)" }
+          & ../../tools/release/win-sign/sign-msi.ps1 -Msi $msi[0].FullName -AppImage build/compose/binaries/main/app/maktaba-player
+
+      # The .msi carries the app image's launcher (the one signed above), and installs and
+      # starts: still running 25 s after it was started, then uninstalled
+      - name: The .msi installs the app image's launcher, and it starts
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $msi = @(Get-ChildItem build/compose/binaries/main/msi/*.msi)
+          & ./check-msi.ps1 -Msi $msi[0].FullName -AppImage build/compose/binaries/main/app/maktaba-player -Launch
+
+      # sign.ps1's arguments as the release hands them, as a dry run (no secrets): the certum-sign
+      # action's `files` (sign-files.ps1), an array expression (`& sign.ps1 @(...)`, v0.3.188's
+      # failure), a splatted list and Windows PowerShell's -File; each must reach sign.ps1 as
+      # separate files, and a missing one must fail
+      - name: Signing's file lists (dry run)
+        if: runner.os == 'Windows'
+        working-directory: .
+        shell: pwsh
+        env:
+          MAKTABA_WIN_SIGN_DRY_RUN: '1'
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & tools/release/win-sign/check-args.ps1
+
       # Story 13.14: the .msi with its Arabic transform installed and uninstalled by msiexec (the
-      # check above applies it without Windows Installer). Nothing else here installs the Player.
+      # check above applies it without Windows Installer). check-msi.ps1 installs it in English and
+      # takes it away again before this.
       - name: The Arabic .msi, through Windows Installer
         if: runner.os == 'Windows'
         timeout-minutes: 15
@@ -343,6 +394,7 @@ jobs:
         uses: actions/upload-artifact@v7.0.1
         with:
           name: desktop-player-new-references
+          retention-days: 7
           if-no-files-found: ignore
           path: |
             apps/desktop-player/build/new-references/
@@ -353,6 +405,7 @@ jobs:
         uses: actions/upload-artifact@v7.0.1
         with:
           name: desktop-player-reports-${{ matrix.label }}
+          retention-days: 7
           path: |
             apps/desktop-player/build/reports/
             apps/android/client/build/reports/

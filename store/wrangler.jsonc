@@ -1,13 +1,17 @@
 // The store's Worker `store-web` (story 54.15 §1): plugins.maktaba.tv — the store API (/v1/…),
 // accounts, the developer console (static assets), linking a home (/link) and the admin and
-// review pages (/admin). Every id below is a placeholder until the owner creates the
-// resources (store/README.md, "Going live"); secrets are never in this file.
+// review pages (/admin). The D1 ids are the store's databases on the Maktaba account (created
+// 2026-11-30, store/README.md "Going live" step 4); secrets are never in this file.
 {
   "name": "store-web",
   "main": "web/index.ts",
   "compatibility_date": "2026-08-15",
   "compatibility_flags": ["nodejs_compat"],
   "rules": [{ "type": "CompiledWasm", "globs": ["**/*.wasm"], "fallthrough": true }],
+  // the plugin SDK's manifest reader (tools/plugin-sdk/js, outside store/) imports smol-toml,
+  // which only store/node_modules has: the bundle resolves it there, as vitest.config.ts and the
+  // tsconfigs do
+  "alias": { "smol-toml": "./node_modules/smol-toml/dist/index.js" },
   // plugins.maktaba.tv, and paid packages on the CDN's host (story 54.19 §6): the rest of
   // plugins-cdn.maktaba.tv is the public bucket's custom domain
   "routes": [
@@ -18,18 +22,20 @@
     "directory": "console/dist",
     "binding": "ASSETS",
     "not_found_handling": "single-page-application",
-    "run_worker_first": ["/v1/*", "/admin", "/admin/*", "/", "/p/*", "/ar", "/ar/*"],
+    // every page is the Worker's: the console's too, for the upload origin in its policy
+    // (web/http.ts, consoleCSP). The bundle's own files are served without it
+    "run_worker_first": ["/*", "!/assets/*", "!/brand/*", "!/favicon.ico"],
   },
   "limits": { "cpu_ms": 1000 },
   "vars": {
     "STORE_ORIGIN": "https://plugins.maktaba.tv",
     "CDN_ORIGIN": "https://plugins-cdn.maktaba.tv",
-    "SIGNUP_OPEN": "false",
-    "SUBMISSIONS_OPEN": "false",
+    "SIGNUP_OPEN": "true",
+    "SUBMISSIONS_OPEN": "true",
     "AGREEMENT_VERSION": "1",
     "UPLOADS": "presigned",
-    "MAIL_PROVIDER": "postmark",
-    "MAIL_FROM": "Maktaba Plugins <no-reply@plugins.maktaba.tv>",
+    "MAIL_PROVIDER": "resend",
+    "MAIL_FROM": "Maktaba Plugins <no-reply@maktaba.tv>",
     "RUNNER": "github",
     "RUNNER_REPOSITORY": "Hamza-Labs-Core/Maktaba",
     "REVIEW_SAMPLE": "0.05",
@@ -38,25 +44,25 @@
     {
       "binding": "DB_ACCOUNTS",
       "database_name": "store-accounts",
-      "database_id": "00000000-0000-0000-0000-000000000001",
+      "database_id": "bb5ffeb6-bd63-42fd-95ef-4a37a910be6a",
       "migrations_dir": "migrations/accounts",
     },
     {
       "binding": "DB_CATALOG",
       "database_name": "store-catalog",
-      "database_id": "00000000-0000-0000-0000-000000000002",
+      "database_id": "2fa54a01-9a4f-4752-8370-b5a9435682e5",
       "migrations_dir": "migrations/catalog",
     },
     {
       "binding": "DB_INSTALLS",
       "database_name": "store-installs",
-      "database_id": "00000000-0000-0000-0000-000000000003",
+      "database_id": "e5fe32df-95dd-43bb-92b8-c249b353c3c4",
       "migrations_dir": "migrations/installs",
     },
     {
       "binding": "DB_COMMERCE",
       "database_name": "store-commerce",
-      "database_id": "00000000-0000-0000-0000-000000000004",
+      "database_id": "e8cd50e7-9259-49f1-8dd9-c78c9e53af11",
       "migrations_dir": "migrations/commerce",
     },
   ],
@@ -92,9 +98,11 @@
     ],
   },
   "triggers": {
+    // every 10 minutes: end checks whose report never came and uploads never finished, and
+    // queue again the checks that stopped on the store's side;
     // every 6 hours: re-sign the revocation list (48 h) and the catalog (7 d), finish MFA
     // resets whose hold is over; 03:15 daily: the nightly export; the 1st at 04:00: the DNS
     // prefix check
-    "crons": ["0 */6 * * *", "15 3 * * *", "0 4 1 * *"],
+    "crons": ["*/10 * * * *", "0 */6 * * *", "15 3 * * *", "0 4 1 * *"],
   },
 }

@@ -29,9 +29,11 @@ directly so the scanner orchestrator runs against an in-memory fake.
 
 from __future__ import annotations
 
+import asyncio
 import dataclasses
 import os
-from collections.abc import Iterable, Iterator
+import time
+from collections.abc import AsyncIterator, Iterable, Iterator
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any, Protocol, cast
@@ -271,6 +273,13 @@ class ScanConfig:
     ignore_dirnames: frozenset[str] = DEFAULT_IGNORE_DIRNAMES
 
 
+#: a new or changed file dated within this time may still be being copied: it is looked at
+#: again at the end of the walk (wide, for a NAS whose clock is off by minutes)
+YOUNG_S = 600.0
+#: how long after the walk; a file whose size or date moved meanwhile waits for the next scan
+SETTLE_S = 10.0
+
+
 @dataclass(slots=True, frozen=True)
 class ScanError:
     """One per-file failure (hash IO error, save error, etc.).
@@ -302,6 +311,7 @@ class ScanResult:
     files_unchanged: int = 0  # path+signature matched an existing row
     files_skipped: int = 0  # ON CONFLICT swallowed the insert
     files_ignored: int = 0  # zero-byte, or matched the library's ignore_globs
+    files_settling: int = 0  # still being written: left for the next scan
     errors: list[ScanError] = field(default_factory=list)
     #: the videos this run inserted whose pipeline starts now (``probe``): the scan
     #: stage's changed subjects (Epic 54 story 54.36: the edge to probe, not a hand enqueue)
@@ -423,14 +433,21 @@ class Scanner:
         files_since_poll = 0
 
         ignored = _ignore_matcher(lib.ignore_globs)
+        young: list[Candidate] = []
+        first = None if opts.dry_run else young  # a dry run writes nothing: no wait
         try:
-            for candidate in self._candidates(lib.roots, walk_cfg):
-                result.files_walked += 1
-                if ignored(candidate.path):
-                    result.files_ignored += 1
-                    self._log.debug("scanner.ignored_by_glob", path=candidate.path)
+            async for candidate, settled in self._walked_then_settled(
+                lib.roots, walk_cfg, young, result
+            ):
+                if settled:
+                    await self._process_candidate(lib, candidate, result, None)
                 else:
-                    await self._process_candidate(lib, candidate, result)
+                    result.files_walked += 1
+                    if ignored(candidate.path):
+                        result.files_ignored += 1
+                        self._log.debug("scanner.ignored_by_glob", path=candidate.path)
+                    else:
+                        await self._process_candidate(lib, candidate, result, first)
 
                 files_since_poll += 1
                 if (
@@ -475,10 +492,39 @@ class Scanner:
             files_unchanged=result.files_unchanged,
             files_skipped=result.files_skipped,
             files_ignored=result.files_ignored,
+            files_settling=result.files_settling,
             errors=len(result.errors),
             dry_run=opts.dry_run,
         )
         return result
+
+    async def _walked_then_settled(
+        self,
+        roots: Iterable[str],
+        walk_cfg: WalkConfig,
+        young: list[Candidate],
+        result: ScanResult,
+    ) -> AsyncIterator[tuple[Candidate, bool]]:
+        """Every file of the walk, then those the caller put in ``young`` meanwhile that
+        have not changed for :data:`SETTLE_S` (``True``). A half-copied file would become a
+        video of its own, and the whole file a second one: it waits for the next scan."""
+        for candidate in self._candidates(roots, walk_cfg):
+            yield candidate, False
+        if not young:
+            return
+        await asyncio.sleep(SETTLE_S)
+        for candidate in young:
+            try:
+                st = os.stat(to_local(candidate.path))
+            except OSError:
+                now = None  # renamed or gone: the copy's end, for the next scan
+            else:
+                now = (st.st_size, st.st_mtime_ns)
+            if now == (candidate.size_bytes, candidate.mtime_ns):
+                yield candidate, True
+            else:
+                result.files_settling += 1
+                self._log.info("scanner.still_copying", path=candidate.path)
 
     def _candidates(
         self,
@@ -512,8 +558,10 @@ class Scanner:
         lib: LibraryRecord,
         candidate: Candidate,
         result: ScanResult,
+        young: list[Candidate] | None,
     ) -> None:
-        """Persist one candidate, updating ``result`` in place."""
+        """Persist one candidate, updating ``result`` in place; one that may still be being
+        copied goes to ``young`` instead (``None``: it has been waited for)."""
         # Skip-on-unchanged: if a row already exists at this path with
         # the same (size_bytes, mtime) signature, the bytes are the
         # same and we don't need to re-open or re-hash. This is the
@@ -533,6 +581,10 @@ class Scanner:
             # no error, DEBUG only.
             result.files_ignored += 1
             self._log.debug("scanner.zero_byte_skipped", path=candidate.path)
+            return
+
+        if young is not None and time.time() - candidate.mtime_ns / 1e9 < YOUNG_S:
+            young.append(candidate)
             return
 
         try:

@@ -4,6 +4,7 @@
 // Maktaba Cloud: it reads no cloud cookie or token and calls no cloud host.
 import * as accounts from "./accounts";
 import * as admin from "./admin";
+import { isConsolePage } from "./console-paths";
 import { type Ctx, context, sameOrigin } from "./auth";
 import * as dev from "./developers";
 import type { Env } from "./env";
@@ -14,13 +15,15 @@ import { buyPage, purchaseIntent } from "./buy";
 import { listPurchases, movePurchaseRoute } from "./purchases";
 import { paymentsWebhook } from "./payments";
 import { paidDownloadURL, paidPackage } from "./paid";
-import { Refusal, json, problem, refuse } from "./http";
+import { Refusal, consoleCSP, json, problem, refuse } from "./http";
 import { type Mail, deliver } from "./mail";
 import { resignPage } from "./publish";
-import { runChecks, runnerRoute } from "./checks";
+import { expireChecks, requeueStalled, runChecks, runnerRoute } from "./checks";
+import { supersedeWaiting } from "./supersede";
 import * as review from "./review";
 import * as ratings from "./ratings";
-import { listPage, pluginPage } from "./listing";
+import * as releases from "./releases";
+import { listPage, notFoundPage, pluginPage, robots, sitemap } from "./listing";
 
 export { AccountGuard } from "../objects/account-guard";
 export { CatalogWriter } from "../objects/catalog-writer";
@@ -71,6 +74,7 @@ const ROUTES: [string, RegExp, Handler][] = [
   ["POST", /^\/v1\/admin\/bootstrap$/, admin.bootstrap],
   ["POST", /^\/v1\/admin\/roles$/, admin.grantRole],
   ["POST", /^\/v1\/admin\/maktaba-publisher$/, admin.setMaktabaPublisher],
+  ["POST", /^\/v1\/admin\/maktaba-publisher\/move$/, admin.moveMaktabaPublisher],
   ["DELETE", /^\/v1\/admin\/roles\/([\w-]+)\/([a-z_]+)$/, admin.revokeRole],
   ["POST", /^\/v1\/admin\/accounts\/([\w-]+)\/suspend$/, admin.suspend],
   ["POST", /^\/v1\/admin\/accounts\/([\w-]+)\/mfa-reset$/, admin.startMfaReset],
@@ -79,9 +83,13 @@ const ROUTES: [string, RegExp, Handler][] = [
   ["DELETE", /^\/v1\/admin\/revocations\/(\d+)$/, admin.liftRevocation],
   ["POST", /^\/v1\/admin\/resign$/, admin.resignAll],
   ["GET", /^\/v1\/admin\/audit$/, admin.auditLog],
+  ["GET", /^\/v1\/admin\/accounts$/, admin.listAccounts],
+  ["GET", /^\/v1\/admin\/revocations$/, admin.listRevocations],
+  ["GET", /^\/v1\/admin\/maktaba-publisher$/, admin.maktabaPublisher],
   ["GET", /^\/v1\/admin\/queue$/, review.queue],
   ["GET", /^\/v1\/admin\/submissions\/([\w-]+)$/, review.submission],
   ["GET", /^\/v1\/admin\/submissions\/([\w-]+)\/source$/, review.source],
+  ["POST", /^\/v1\/admin\/submissions\/approve$/, review.approveBatch],
   ["POST", /^\/v1\/admin\/submissions\/([\w-]+)\/approve$/, review.approve],
   ["POST", /^\/v1\/admin\/submissions\/([\w-]+)\/reject$/, review.reject],
   ["POST", /^\/v1\/admin\/submissions\/([\w-]+)\/ask$/, review.ask],
@@ -98,7 +106,8 @@ const ROUTES: [string, RegExp, Handler][] = [
   ["POST", /^\/v1\/admin\/ratings\/([\w-]+)\/hide$/, ratings.hideRating],
 ];
 
-/** Routes a home calls with its own signature, not a session (no cookie, no Origin). */
+/** Routes called with a signature of their own, not a session (no cookie, no Origin): a home's, a
+ * Maktaba release's, a payment provider's. */
 const HOME_ROUTES: [string, RegExp, (env: Env, req: Request, ...p: string[]) => Promise<Response>][] = [
   ["POST", /^\/v1\/homes\/([\w-]+)\/seen$/, homes.seen],
   // story 54.19 §6: the home's entitlements, signed by E
@@ -112,6 +121,10 @@ const HOME_ROUTES: [string, RegExp, (env: Env, req: Request, ...p: string[]) => 
   ["POST", /^\/v1\/homes\/([\w-]+)\/downloads$/, paidDownloadURL],
   ["POST", /^\/v1\/payments\/webhook\/([a-z0-9][a-z0-9_-]{0,31})$/, (env, req) => paymentsWebhook(env, req)],
   ["PUT", /^\/v1\/uploads\/([A-Za-z0-9_-]{43})$/, dev.workerUpload],
+  // story 54.45 §2: Maktaba's release workflow, signed with the publisher's developer key
+  ["POST", /^\/v1\/releases\/submissions$/, releases.startRelease],
+  ["POST", /^\/v1\/releases\/submissions\/([\w-]+)\/uploaded$/, releases.releaseUploaded],
+  ["GET", /^\/v1\/releases\/submissions\/([\w-]+)$/, releases.releaseState],
   // the isolated runner's single-use URLs (54.16 §1): it holds no session and no secret
   ["GET", /^\/v1\/runner\/([A-Za-z0-9_-]{43})$/, runnerRoute],
   ["POST", /^\/v1\/runner\/([A-Za-z0-9_-]{43})$/, runnerRoute],
@@ -162,9 +175,26 @@ async function adminPage(req: Request, env: Env): Promise<Response> {
   };
   if (!staffOK) return Response.redirect(`${env.STORE_ORIGIN}/signin?next=/admin`, 302);
   if (!env.ASSETS) return new Response("not built", { status: 503, headers });
-  const page = await env.ASSETS.fetch(new Request(new URL("/admin.html", req.url), req));
+  // admin.html by the name the assets serve it under: "/admin.html" itself answers a redirect
+  // to "/admin", which comes back here, and the review page never opens
+  const page = await env.ASSETS.fetch(new Request(new URL("/admin", req.url), req));
   const out = new Response(page.body, page);
   for (const [k, v] of Object.entries(headers)) out.headers.set(k, v);
+  return out;
+}
+
+/**
+ * A page of the console (console-paths.ts): the static bundle's index.html, with consoleCSP. Every page and not the submit page alone, since the
+ * console moves between its pages without loading one, and a document keeps the policy it was
+ * loaded with. The bundle's files (/assets, /brand) never come here (wrangler.jsonc,
+ * run_worker_first).
+ */
+async function consolePage(req: Request, env: Env): Promise<Response> {
+  const page = await env.ASSETS!.fetch(req);
+  const out = new Response(page.body, page);
+  out.headers.set("Content-Security-Policy", consoleCSP(env));
+  // signed out, each is the same sign-in card: nothing for a search engine
+  out.headers.set("X-Robots-Tag", "noindex");
   return out;
 }
 
@@ -199,15 +229,20 @@ export default {
       }
     }
     // the listing pages (54.18 §2), server-rendered for search engines, English and Arabic
-    if (req.method === "GET") {
+    const lang = /^\/ar(?:\/|$)/.test(url.pathname) ? "ar" : "en";
+    if (req.method === "GET" || req.method === "HEAD") {
+      if (url.pathname === "/robots.txt") return robots(env);
+      if (url.pathname === "/sitemap.xml") return sitemap(env);
       const m = /^(\/ar)?(?:\/p\/([a-z0-9.-]+))?\/?$/.exec(url.pathname);
       if (m) {
-        const lang = m[1] ? "ar" : "en";
+        // one address for each page: "/ar/" and "/p/<id>/" go to the one without the slash
+        if (url.pathname !== "/" && url.pathname.endsWith("/"))
+          return new Response(null, { status: 301, headers: { Location: `${env.STORE_ORIGIN}${url.pathname.slice(0, -1)}${url.search}` } });
         return m[2] ? pluginPage(env, lang, m[2]) : listPage(env, lang);
       }
     }
-    if (env.ASSETS) return env.ASSETS.fetch(req);
-    return json({ error: "not_found" }, 404);
+    if (env.ASSETS && isConsolePage(url.pathname)) return consolePage(req, env);
+    return notFoundPage(env, lang);
   },
 
   async queue(batch: MessageBatch, env: Env): Promise<void> {
@@ -231,8 +266,14 @@ export default {
 
   async scheduled(controller: ScheduledController, env: Env): Promise<void> {
     switch (controller.cron) {
+      case "*/10 * * * *":
+        await expireChecks(env);
+        await requeueStalled(env);
+        await supersedeWaiting(env);
+        break;
       case "0 */6 * * *":
         await admin.finishMfaResets(env);
+        await admin.flushCatalogAuditOutbox(env);
         await env.CATALOG_WRITER.get(env.CATALOG_WRITER.idFromName("main")).regenerate();
         break;
       case "15 3 * * *":

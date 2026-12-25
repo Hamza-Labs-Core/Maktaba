@@ -76,7 +76,7 @@
           "sha1": "a4b16adc157716943ef76181651896ee24636178"
         }
       ],
-      "derive": ["-i", "{src0}", "-map", "0", "-c", "copy", "{out}"]
+      "derive": ["-i", "{src0}", "-map", "0:v?", "-map", "0:a?", "-map", "0:s?", "-c", "copy", "{out}"]
     },
     {
       "id": "apollo-11-launch",
@@ -96,7 +96,7 @@
           "sha1": "d66974c5de98b27fbc58ca267950a8491f97dcb4"
         }
       ],
-      "derive": ["-i", "{src0}", "-map", "0", "-c", "copy", "{out}"]
+      "derive": ["-i", "{src0}", "-map", "0:v?", "-map", "0:a?", "-map", "0:s?", "-c", "copy", "{out}"]
     },
     {
       "id": "curiosity",

@@ -270,7 +270,8 @@ func TestModelSourcesArePinned(t *testing.T) {
 	}
 }
 
-// Epic 52 (story 52.16): word review owns word_check, needs runtime.lang, wants the Arabic
+// Epic 52 (story 52.16): word review owns word_check (and, story 62.09, Fix everywhere's
+// review_fix), needs runtime.lang, wants the Arabic
 // and English packs and the CAMeL database; every Hunspell language is an asset no bundle
 // installs.
 func TestWordReviewComponents(t *testing.T) {
@@ -283,7 +284,7 @@ func TestWordReviewComponents(t *testing.T) {
 	if !ok {
 		t.Fatal("no review.words")
 	}
-	if rw.Kind != "stages" || len(rw.Stages) != 1 || rw.Stages[0] != "word_check" {
+	if rw.Kind != "stages" || strings.Join(rw.Stages, ",") != "word_check,review_fix" {
 		t.Fatalf("review.words: %+v", rw)
 	}
 	if strings.Join(rw.Requires, ",") != "runtime.lang" ||
@@ -379,4 +380,21 @@ func mustRead(t *testing.T, name string) []byte {
 		t.Fatal(err)
 	}
 	return b
+}
+
+// story 35.17: the home's web certificate is kept by a loop no bundle can leave out, so
+// the apps reach a home over HTTPS with or without its cluster component
+func TestTheWebCertificateLoopIsAlwaysOn(t *testing.T) {
+	comp, ok := Default().ByLoop("api", "home_web_cert")
+	if !ok {
+		t.Fatal("api:home_web_cert is not in the catalog")
+	}
+	if comp.ID != "core.api" || comp.Switchable {
+		t.Fatalf("api:home_web_cert belongs to %s (switchable %v), want core.api", comp.ID, comp.Switchable)
+	}
+	for _, b := range Bundles {
+		if !slices.Contains(comp.Bundles, b) {
+			t.Fatalf("api:home_web_cert is not in bundle %s", b)
+		}
+	}
 }

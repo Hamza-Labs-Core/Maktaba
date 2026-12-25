@@ -17,7 +17,7 @@
 
 **Documents.** [design.md](design.md) (install layout and the launcher, release verification, the
 home's update state machine, the rollout to the machines, full nodes, auth across machines, routing,
-failure modes, the cluster link, tests) · stories `story-35-01` … `story-35-16` · plans `plan-35-01` … `plan-35-16`.
+failure modes, the cluster link, tests) · stories `story-35-01` … `story-35-17` · plans `plan-35-01` … `plan-35-16`.
 
 ## Goal
 
@@ -178,8 +178,8 @@ Product decisions are marked **decided**; the rest were proposed by the first dr
   installed).
 - R4.3 A run starts only inside the window, only for a verified release that is newer than the
   watermark, at least `min_release_age_hours` old, not skipped, not past a pin, and not deferred.
-- R4.4 "Update now" (admin, confirmed) starts the same run immediately, ignoring the window and the
-  release age, never the checks.
+- R4.4 "Update now" (admin, confirmed) starts the same run immediately, ignoring the window, the
+  release age, a recent crash and a machine's copy of the home's database, never the checks.
 - R4.5 With `auto_install = false` the home only checks and notifies (Epic 28 behaviour).
 
 ### R5 — The home's update
@@ -539,6 +539,7 @@ legacy signed HTTP paths of 35.9/35.10 apply.
 | 35.14 | [Failure modes and end-to-end tests](story-35-14-failure-modes-e2e.md) | Power loss, home failure, node offline, signature attacks; three-OS E2E. |
 | 35.15 | [Observability, docs and runbook](story-35-15-observability-docs.md) | Metrics, events, control centre; operator docs and runbook. |
 | 35.16 | [The cluster link: machine-to-machine TLS](story-35-16-cluster-link-tls.md) | Internal CA, per-machine certificates, the mTLS control channel and ticketed per-stream `wss://` connections carrying all machine ↔ home traffic, Postgres verify-full, migration without re-join. |
+| 35.17 | [HTTPS to the home](story-35-17-https-to-the-home.md) | The web port speaks TLS with a cluster-CA certificate on every machine; the apps pin the home's CA when it is added, after the person compares a short code; no plain HTTP from the apps. |
 
 ## Dependencies
 
