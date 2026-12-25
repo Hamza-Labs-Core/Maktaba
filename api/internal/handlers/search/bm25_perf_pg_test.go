@@ -22,8 +22,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/lib/pq"
-
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/auth/principal"
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/parental"
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/searchterms"
@@ -69,7 +67,7 @@ func TestBM25_Perf45k(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	vst, err := txn.Prepare(pq.CopyIn("videos", "id", "library_id", "content_hash", "path", "filename", "size_bytes", "mtime", "state", "title"))
+	vst, err := txn.Prepare(copyFrom("videos", "id", "library_id", "content_hash", "path", "filename", "size_bytes", "mtime", "state", "title"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -98,7 +96,7 @@ func TestBM25_Perf45k(t *testing.T) {
 		t.Fatal(err)
 	}
 	// named speakers as diarisation leaves them: one to three a video, from 3,000 names
-	sst, err := txn.Prepare(pq.CopyIn("speakers", "video_id", "name"))
+	sst, err := txn.Prepare(copyFrom("speakers", "video_id", "name"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -112,7 +110,7 @@ func TestBM25_Perf45k(t *testing.T) {
 	if _, err := sst.Exec(); err != nil {
 		t.Fatal(err)
 	}
-	dst, err := txn.Prepare(pq.CopyIn("video_search_docs", "video_id", "library_id", "title", "speakers", "body", "transcript_id", "doc_version"))
+	dst, err := txn.Prepare(copyFrom("video_search_docs", "video_id", "library_id", "title", "speakers", "body", "transcript_id", "doc_version"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -144,7 +142,7 @@ func TestBM25_Perf45k(t *testing.T) {
 	if _, err := dst.Exec(); err != nil {
 		t.Fatal(err)
 	}
-	tst, err := txn.Prepare(pq.CopyIn("search_terms", "library_id", "term", "shown", "df"))
+	tst, err := txn.Prepare(copyFrom("search_terms", "library_id", "term", "shown", "df"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -156,7 +154,7 @@ func TestBM25_Perf45k(t *testing.T) {
 	if _, err := tst.Exec(); err != nil {
 		t.Fatal(err)
 	}
-	spst, err := txn.Prepare(pq.CopyIn("search_speakers", "library_id", "key", "name", "df"))
+	spst, err := txn.Prepare(copyFrom("search_speakers", "library_id", "key", "name", "df"))
 	if err != nil {
 		t.Fatal(err)
 	}
