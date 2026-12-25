@@ -1271,6 +1271,24 @@ async def _asked_to_stop(ctx: StageContext) -> JobCancelled | JobPaused | None:
     return None
 
 
+async def _decode_unless_stopped(ctx: StageContext, path: str, stream: int) -> Any:
+    """The file's sound, unless the job is paused or cancelled while ffmpeg reads it (a long
+    file on a slow share takes minutes): then ffmpeg ends and the job stops."""
+    task = asyncio.ensure_future(decode_audio(path, stream=stream))
+    try:
+        while True:
+            done, _ = await asyncio.wait({task}, timeout=STOP_CHECK_S)
+            if done:
+                return task.result()
+            stop = await _asked_to_stop(ctx)
+            if stop is not None:
+                raise stop
+    finally:
+        if not task.done():
+            task.cancel()
+            await asyncio.wait({task})
+
+
 async def _run_saving(
     db: Any,
     v: Any,
@@ -1345,7 +1363,7 @@ async def _transcribe_file(
     if stop is not None:
         raise stop
     try:
-        audio = await decode_audio(found, stream=stream)
+        audio = await _decode_unless_stopped(ctx, found, stream)
     except TimeoutError as exc:
         raise StageFailure("nas_timeout", f"{found}: decoding took too long") from exc
     if audio.size < SAMPLE_RATE // 2:

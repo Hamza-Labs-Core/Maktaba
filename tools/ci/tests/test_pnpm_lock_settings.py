@@ -36,7 +36,7 @@ def problems(settings: dict[str, Any], lock: dict[str, Any]) -> list[str]:
     found += [
         f"{p} is patched and not installed"
         for p in patches
-        if p not in lock["packages"]
+        if p not in lock.get("packages", {})
     ]
     return found
 
@@ -63,6 +63,7 @@ def test_a_lock_without_them_is_found() -> None:
         "patchedDependencies": {"a@1.0.0": "patches/a.patch"},
     }
     assert len(problems(settings, {"packages": {"a@1.0.1": {}}})) == 3
+    assert len(problems(settings, {})) == 3
     whole = {
         "overrides": {"tar": "^8"},
         "patchedDependencies": {"a@1.0.0": {"hash": "x", "path": "patches/a.patch"}},

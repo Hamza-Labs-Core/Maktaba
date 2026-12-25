@@ -188,6 +188,25 @@ class MpvVideoEntryTest {
     }
 
     @Test
+    fun aVideoItsAudioDeviceStoppedMidwaySaysSo() {
+        val lib = FakeLib()
+        val heard = Heard()
+        val v = MpvVideo(lib, "http://127.0.0.1:1/v.mp4", 0, true, heard, null)
+        try {
+            until("the loadfile") { lib.commands.any { it[0] == "loadfile" } }
+            lib.startFile(1)
+            lib.push(MpvConst.EVENT_FILE_LOADED)
+            lib.push(MpvConst.EVENT_PLAYBACK_RESTART)
+            until("the video started") { v.started }
+            lib.endFile(1, MpvConst.END_ERROR, MpvConst.ERROR_AO_INIT_FAILED)
+            until("the video failed") { heard.failed.size == 1 }
+            assertEquals(0, heard.ended)
+        } finally {
+            v.dispose()
+        }
+    }
+
+    @Test
     fun onlyTheNewestLoadsEventsCount() {
         val lib = FakeLib()
         val heard = Heard()

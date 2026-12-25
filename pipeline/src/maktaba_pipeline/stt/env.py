@@ -92,8 +92,10 @@ async def decode_audio(
     )  # fmt: skip
     try:
         out, err = await asyncio.wait_for(proc.communicate(), timeout)
-    except TimeoutError:
-        proc.kill()
+    except (TimeoutError, asyncio.CancelledError):
+        # too long, or the job was stopped: ffmpeg must not read on by itself
+        if proc.returncode is None:
+            proc.kill()
         await proc.wait()
         raise
     if proc.returncode != 0:

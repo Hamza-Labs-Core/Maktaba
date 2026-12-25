@@ -322,9 +322,10 @@ class MpvVideo internal constructor(
     private fun ended(end: NewestLoad.End) {
         when (end.reason) {
             // a computer with no audio device plays the picture; mpv still ends that file with
-            // the audio's error, which is an end, not a failure, once the picture played
-            MpvConst.END_ERROR -> if (end.error == MpvConst.ERROR_AO_INIT_FAILED && (newest.played(end.entry) || (end.entry == 0L && started))) {
-                if (live) events.ended()
+            // the audio's error, which is a channel's end, not a failure, once the picture played (a
+            // video's end is eof-reached, so there it stopped the picture midway)
+            MpvConst.END_ERROR -> if (live && end.error == MpvConst.ERROR_AO_INIT_FAILED && (newest.played(end.entry) || (end.entry == 0L && started))) {
+                events.ended()
             } else {
                 events.failed(lib.mpv_error_string(end.error))
             }
