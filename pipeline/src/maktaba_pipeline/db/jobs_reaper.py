@@ -118,7 +118,7 @@ async def reap_once(db: DBConn, *, stale_claim_sec: float) -> list[ReapedRow]:
     reap = _reap_postgres if db.dialect == "postgres" else _reap_sqlite
     reaped = await reap(db, stale_claim_sec)
     for row in await db.fetch(_CANCEL_LEFT_SQL):
-        await mark_cancelled(db, job_id=int(row["id"]))
+        await mark_cancelled(db, job_id=int(row["id"]), left=True)
     return reaped
 
 

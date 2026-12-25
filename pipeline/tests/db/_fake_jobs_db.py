@@ -235,6 +235,10 @@ class FakeDB:
 
         # Story 6.4 — mark_cancelled
         if s.startswith("UPDATE processing_jobs") and "= 'cancelled'" in s:
+            if "AND state = 'paused' AND cancel_requested" in s:
+                row = self.rows.get(int(args[0]))
+                if row is None or row.state != "paused" or not row.cancel_requested:
+                    return None
             return self._exec_mark_cancelled(args)
 
         # Story 6.4 — mark_done
