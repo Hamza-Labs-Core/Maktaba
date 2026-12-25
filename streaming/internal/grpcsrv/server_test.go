@@ -136,28 +136,46 @@ func TestOpenSession_DedupesByUserVideo(t *testing.T) {
 	}
 }
 
+// Every transcode slot taken: busy, whatever the video's height and also when the player said the
+// file did not play as it is. A file of 720p or more was once opened as it is instead, in a mode the
+// database refuses, so the player got an error in place of "another video is being converted".
 func TestOpenSession_SlotExhausted(t *testing.T) {
-	srv, _, _ := setupServer(t)
-	// Force the allocator to its cap.
-	for i := 0; i < 2; i++ {
-		_, _ = srv.Allocator.Decide(slots.Request{})
-	}
-	// Make a new row that requires transcode.
-	fb := probe.NewFakeBackend()
-	row := &probe.Row{
-		VideoID: uuid.New(), LibraryID: uuid.New(),
-		Path: "/v/y.mp4", Container: "mp4", VideoCodec: "av1", AudioCodec: "opus",
-		Height: 480, BitrateKbps: 3000, Probed: true,
-	}
-	fb.Set(row)
-	srv.Probe = probe.NewCache(fb, 16)
-
-	_, err := srv.OpenSession(context.Background(), OpenSessionRequest{
-		VideoID: row.VideoID.String(), UserID: uuid.New().String(),
-		ClientProfile: "generic",
-	})
-	if !errors.Is(err, ErrResourceExhausted) {
-		t.Fatalf("err=%v want ErrResourceExhausted", err)
+	for _, c := range []struct {
+		name   string
+		height int
+		codec  string
+		force  bool
+	}{
+		{"480p", 480, "av1", false},
+		{"720p", 720, "av1", false},
+		{"4K", 2160, "av1", false},
+		{"a forced transcode of a file that plays as it is", 1080, "h264", true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			srv, _, _ := setupServer(t)
+			for i := 0; i < 2; i++ {
+				_, _ = srv.Allocator.Decide(slots.Request{})
+			}
+			fb := probe.NewFakeBackend()
+			row := &probe.Row{
+				VideoID: uuid.New(), LibraryID: uuid.New(),
+				Path: "/v/y.mp4", Container: "mp4", VideoCodec: c.codec, AudioCodec: "aac",
+				Height: c.height, BitrateKbps: 3000, Probed: true,
+			}
+			fb.Set(row)
+			srv.Probe = probe.NewCache(fb, 16)
+			user := uuid.New()
+			_, err := srv.OpenSession(context.Background(), OpenSessionRequest{
+				VideoID: row.VideoID.String(), UserID: user.String(),
+				ClientProfile: "generic", ForceTranscode: c.force,
+			})
+			if !errors.Is(err, ErrResourceExhausted) {
+				t.Fatalf("err=%v want ErrResourceExhausted", err)
+			}
+			if open, _ := srv.Sessions.OpenByUserVideo(context.Background(), user, row.VideoID); len(open) != 0 {
+				t.Fatalf("a refused open left %d sessions", len(open))
+			}
+		})
 	}
 }
 

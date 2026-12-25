@@ -259,6 +259,7 @@ func TestOpenSession_ReopenAfterADeadTranscode(t *testing.T) {
 func TestOpenSession_StartsAtThePosition(t *testing.T) {
 	ctx := context.Background()
 	srv, row, root := transcodeSetup(t)
+	srv.Allocator = slots.NewAllocator(slots.AllocatorConfig{MaxTranscode: 3}) // three transcodes at once below
 	orch := &fakeOrchestrator{}
 	srv.Transcode = orch
 	user := uuid.New().String()
@@ -298,7 +299,7 @@ func TestOpenSession_StartsAtThePosition(t *testing.T) {
 	if back.SessionID == moved.SessionID || back.SessionID == first.SessionID || back.StartSec != 0 { // before both starts
 		t.Errorf("at 0: %+v", back)
 	}
-	// their slots back for the DASH one (the setup has two)
+	// their slots back for the DASH one
 	for _, sid := range []string{first.SessionID, moved.SessionID, back.SessionID} {
 		_ = srv.CloseSession(ctx, sid)
 	}

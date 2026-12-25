@@ -2,9 +2,11 @@
 // per-host transcode quota, and the queue admission decision.
 //
 // The slot count defaults to (num_cores / 4); operators override with
-// `transcode.max_concurrent`. New transcode-required sessions over
-// the cap fall back to direct-degraded if possible, otherwise queue
-// (when accept_queue=true) or 503-ish RESOURCE_EXHAUSTED.
+// `transcode.max_concurrent`. A session over the cap queues (when
+// accept_queue=true) or gets RESOURCE_EXHAUSTED, which the API answers
+// as 503 transcode_busy: the player waits and asks again. It never gets
+// the file as it is: a session asks for a transcode because its device
+// cannot play that.
 package slots
 
 import (
@@ -20,8 +22,6 @@ type Decision string
 const (
 	// DecisionAdmit means start the FFmpeg now.
 	DecisionAdmit Decision = "admit"
-	// DecisionDirectCap means open as direct-degraded (capped at 720p).
-	DecisionDirectCap Decision = "direct-cap"
 	// DecisionQueue means accept_queue=true and we should record
 	// state='queued' until a slot frees.
 	DecisionQueue Decision = "queue"
@@ -42,7 +42,7 @@ type AllocatorConfig struct {
 	MaxTranscode int
 	// QueueDepth is how many sessions can wait in state='queued'
 	// before we surface ErrExhausted. 0 disables the queue
-	// entirely (only direct-cap or exhausted are returned).
+	// entirely (only exhausted is returned).
 	QueueDepth int
 	// Limit, when MaxTranscode is 0, is the cap now (0: auto-derive): the
 	// hardware tier's, software's or a GPU encoder's as the verdict is (Epic 59
@@ -68,14 +68,9 @@ func (c AllocatorConfig) Effective() int {
 }
 
 // Request describes the OpenSession ask the allocator is reasoning
-// about. Used for direct-cap eligibility.
+// about.
 type Request struct {
-	// CanDirectCap is true when the source can be served as
-	// direct-degraded at 720p without any FFmpeg work. Story 8.10
-	// AC-2: only fall back to direct-cap if the source actually
-	// supports it (no transcoding at fallback time).
-	CanDirectCap bool
-	AcceptQueue  bool
+	AcceptQueue bool
 }
 
 // Allocator owns the slot count + queue depth.
@@ -123,9 +118,6 @@ func (a *Allocator) Decide(req Request) (Decision, string) {
 		a.holds[holdID] = struct{}{}
 		a.used++
 		return DecisionAdmit, holdID
-	}
-	if req.CanDirectCap {
-		return DecisionDirectCap, ""
 	}
 	if req.AcceptQueue && a.queued < a.cfg.QueueDepth {
 		a.queued++
