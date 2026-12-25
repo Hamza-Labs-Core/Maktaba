@@ -28,9 +28,9 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.util.Collections
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.CopyOnWriteArrayList
 
 /**
  * Story 13.18 with a fake libmpv: the profile asked for follows what the home knows (T04), a
@@ -46,9 +46,9 @@ class PlaybackMpvTest {
     private val opened = AtomicInteger()
 
     private class FakeMpv(val events: VideoEvents, val draws: Boolean = true) : Video {
-        val selected: MutableList<Int> = Collections.synchronizedList(mutableListOf())
+        val selected: MutableList<Int> = CopyOnWriteArrayList()
         /** The subtitles it was asked to draw (story 13.20), in order; null: off. */
-        val subtitles: MutableList<SubtitleOption?> = Collections.synchronizedList(mutableListOf())
+        val subtitles: MutableList<SubtitleOption?> = CopyOnWriteArrayList()
         @Volatile override var started = false
         override fun toggle() {}
         override fun pause() {}
@@ -69,7 +69,7 @@ class PlaybackMpvTest {
         }
     }
 
-    private val made: MutableList<FakeMpv> = Collections.synchronizedList(mutableListOf())
+    private val made: MutableList<FakeMpv> = CopyOnWriteArrayList()
 
     /** The probe's report (story 13.19): HEVC 10-bit in hardware, AV1 in software up to 1080p, 5.1 speakers. */
     private val report = DeviceReport().apply {
@@ -96,7 +96,7 @@ class PlaybackMpvTest {
     }
 
     /** JavaFX's, as the older engine (story 13.21): the `desktop-player` profile. */
-    private val fxMade: MutableList<FakeMpv> = Collections.synchronizedList(mutableListOf())
+    private val fxMade: MutableList<FakeMpv> = CopyOnWriteArrayList()
     private val fx = Players { _, _, _, events -> FakeMpv(events, draws = false).also { fxMade += it } }
 
     /** The Player's own settings, where Profile keeps the engine (story 13.21). */
@@ -118,7 +118,7 @@ class PlaybackMpvTest {
     @Volatile private var features = Capabilities.AllOn
 
     /** The problem report's lines Playback wrote. */
-    private val logged: MutableList<String> = Collections.synchronizedList(mutableListOf())
+    private val logged: MutableList<String> = CopyOnWriteArrayList()
 
     private val playback = Playback(
         home.client, scope, background, signedOut = {}, settings = { settings }, features = { features },

@@ -9,12 +9,12 @@ import com.sun.jna.ptr.PointerByReference
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.CopyOnWriteArrayList
 
 /**
  * Story 13.22 with a fake libmpv: a stream loaded into the handle (`loadfile … replace`) is the
@@ -26,9 +26,9 @@ import java.util.concurrent.atomic.AtomicInteger
 class MpvVideoEntryTest {
     /** libmpv's calls the Player makes, its events given by the test. */
     private class FakeLib : LibMpv {
-        val commands: MutableList<List<String?>> = Collections.synchronizedList(mutableListOf())
+        val commands: MutableList<List<String?>> = CopyOnWriteArrayList()
         private val queue = LinkedBlockingQueue<Pointer>()
-        private val kept: MutableList<Memory> = Collections.synchronizedList(mutableListOf())
+        private val kept: MutableList<Memory> = CopyOnWriteArrayList()
         @Volatile private var entries = 0L
 
         /** A `loadfile` of a URL here waits for its latch, its entry made. */
@@ -135,8 +135,8 @@ class MpvVideoEntryTest {
     private class Heard : VideoEvents {
         override val volume = 1f
         override val muted = false
-        val positions: MutableList<Long> = Collections.synchronizedList(mutableListOf())
-        val failed: MutableList<String> = Collections.synchronizedList(mutableListOf())
+        val positions: MutableList<Long> = CopyOnWriteArrayList()
+        val failed: MutableList<String> = CopyOnWriteArrayList()
         @Volatile var ended = 0
         val ready = AtomicInteger()
         override fun ready(durationMs: Long?, audio: List<AudioOption>) {

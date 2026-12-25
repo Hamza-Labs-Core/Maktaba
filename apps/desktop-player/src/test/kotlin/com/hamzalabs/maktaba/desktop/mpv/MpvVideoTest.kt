@@ -16,10 +16,10 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.CopyOnWriteArrayList
 
 /**
  * Story 13.20 at mpv's own calls, with a pretend libmpv (no library here; CI's MpvRealTest has
@@ -33,7 +33,7 @@ class MpvVideoTest {
     /** What the pretend libmpv was told, and what it answers. */
     private class Fake {
         val options = ConcurrentHashMap<String, String>()
-        val calls: MutableList<String> = Collections.synchronizedList(mutableListOf())
+        val calls: MutableList<String> = CopyOnWriteArrayList()
         val properties = ConcurrentHashMap<String, String>()
         /** Events to hand out: (event id, error, reply userdata). */
         val events = LinkedBlockingQueue<Triple<Int, Int, Long>>()
@@ -41,7 +41,7 @@ class MpvVideoTest {
         @Volatile var addResult = 0
         /** When set, mpv answers a `sub-add` only once it opens. */
         @Volatile var replyAfter: java.util.concurrent.CountDownLatch? = null
-        private val kept: MutableList<Memory> = Collections.synchronizedList(mutableListOf())
+        private val kept: MutableList<Memory> = CopyOnWriteArrayList()
 
         fun post(id: Int) = events.put(Triple(id, 0, 0L))
 
@@ -98,8 +98,8 @@ class MpvVideoTest {
     }
 
     private val fake = Fake()
-    private val tracks: MutableList<List<FileSubtitle>> = Collections.synchronizedList(mutableListOf())
-    private val failed: MutableList<Pair<SubtitleOption, String>> = Collections.synchronizedList(mutableListOf())
+    private val tracks: MutableList<List<FileSubtitle>> = CopyOnWriteArrayList()
+    private val failed: MutableList<Pair<SubtitleOption, String>> = CopyOnWriteArrayList()
     private var video: MpvVideo? = null
 
     private fun events(style: SubtitleStyle = SubtitleStyle(), chosen: SubtitleOption? = null, on: Boolean = true, track: Int = 0) = object : VideoEvents {
