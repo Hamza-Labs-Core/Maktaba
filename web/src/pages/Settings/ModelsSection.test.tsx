@@ -339,7 +339,6 @@ describe("Settings models (test-cases/settings-models.md)", () => {
     await waitFor(() => expect(screen.getAllByText("No models in this category.")).toHaveLength(3));
     const select = screen.getByRole("combobox", { name: "Active STT backend" });
     expect(within(select).queryAllByRole("option")).toHaveLength(0);
-    expect(screen.getByText(/OPENAI_API_KEY/)).toBeInTheDocument();
     await tick(3000);
     expect(modelCalls()).toBe(1);
   });
@@ -454,7 +453,8 @@ describe("Settings models (test-cases/settings-models.md)", () => {
     await waitFor(() => expect(localStorage.getItem("mkt:openai_api_key")).toBeNull());
     expect(screen.queryByLabelText("OpenAI API key")).toBeNull();
     expect(document.querySelector('input[type="password"]')).toBeNull();
-    expect(screen.getByText(/set on the server \(OPENAI_API_KEY\)/)).toBeInTheDocument();
+    // no model runs at OpenAI: the page does not speak of a key
+    expect(screen.queryByText(/OPENAI/i)).toBeNull();
     expect(Object.keys(localStorage).filter((k) => /api_key/i.test(k))).toEqual([]);
   });
 
