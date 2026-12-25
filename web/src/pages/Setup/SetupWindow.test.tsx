@@ -142,11 +142,31 @@ describe("the setup window", () => {
     expect(pressable).toBe(false);
   });
 
+  it("never offers a fresh setup before the app has said what this machine is", async () => {
+    const api = fakeApi();
+    let answer: (s: AppState) => void = () => {};
+    const state = await api.appState();
+    api.appState.mockImplementation(() => new Promise((r) => (answer = r)));
+    wizard(api);
+    expect(screen.getByRole("button", { name: /Set up this/ })).toBeDisabled();
+    answer(state);
+    await setUpThisPc();
+  });
+
+  it("offers it when the app cannot say", async () => {
+    const api = fakeApi();
+    api.appState.mockRejectedValue(new Error("no answer"));
+    wizard(api);
+    await waitFor(() => expect(screen.getByRole("button", { name: /Set up this/ })).toBeEnabled());
+  });
+
   it("recommends this machine on a Mac, where there is nothing to look for", async () => {
     const api = fakeApi({ platform: "macos" });
     wizard(api);
     expect(await screen.findByText("Recommended for the first computer")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Set up this Mac/ })).toBeEnabled();
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: /Set up this Mac/ })).toBeEnabled()
+    );
     expect(api.runStep).not.toHaveBeenCalled();
   });
 

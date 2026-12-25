@@ -22,6 +22,10 @@ import UIKit
 /// It also logs each time the app's scene leaves or comes back to the front (`sceneNote`),
 /// and how long each touch was held (`TouchWatcher.heldLine`, debug): a failing tap's line
 /// says whether its touch reached the app at all, and whether it read as a long hold.
+///
+/// And `animationsWait` after the keyboard hid, it logs each animation still on a layer
+/// (`animationsLine`, debug). Search's results sometimes never go idle after Return, though the
+/// keyboard was hidden before they came in (#1739): this names what is still moving.
 enum TouchHook {
     static let flag = "-maktaba-touch-hook"
     static let ask = "com.hamzalabs.maktaba.uitest.touches.ask"
@@ -78,6 +82,14 @@ enum TouchHook {
             guard let window = note.object as? UIWindow else { return }
             MainActor.assumeIsolated { watch(window) }
         }
+        _ = NotificationCenter.default.addObserver(forName: UIResponder.keyboardDidHideNotification, object: nil, queue: .main) { _ in
+            DispatchQueue.main.asyncAfter(deadline: .now() + animationsWait) {
+                MainActor.assumeIsolated {
+                    let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
+                    noteHeld(animationsLine(under: windows.map(\.layer)))
+                }
+            }
+        }
         for name in scenePhases {
             _ = NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { note in
                 guard let line = sceneNote(note.name) else { return }
@@ -85,6 +97,27 @@ enum TouchHook {
             }
         }
         return true
+    }
+
+    /// How long after the keyboard hid the animations are read: longer than any of a screen's
+    /// own, and well inside the 60 s a test's idle wait runs.
+    static let animationsWait: TimeInterval = 10
+
+    /// The app log's line for the animations still on the layers under `roots`: for each, its
+    /// layer's view, its key, how long it lasts and how often it repeats. At most `limit`.
+    @MainActor static func animationsLine(under roots: [CALayer], limit: Int = 12) -> String {
+        var found: [String] = []
+        var layers = roots
+        while let layer = layers.popLast() {
+            for key in layer.animationKeys() ?? [] {
+                guard let a = layer.animation(forKey: key) else { continue }
+                let on = (layer.delegate as? UIView).map { String(describing: type(of: $0)) } ?? String(describing: type(of: layer))
+                found.append(String(format: "%@ %@ (%.2f s, repeats %.0f)", String(on.prefix(80)), key, a.duration, a.repeatCount))
+            }
+            layers += layer.sublayers ?? []
+        }
+        let said = found.prefix(limit).joined(separator: ", ") + (found.count > limit ? " and \(found.count - limit) more" : "")
+        return "animations \(Int(animationsWait)) s after the keyboard hid: " + (found.isEmpty ? "none" : said)
     }
 
     /// The scene changes the hook logs: leaving the front and coming back.

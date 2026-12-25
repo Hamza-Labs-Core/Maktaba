@@ -441,6 +441,8 @@ export function SetupWizard({
   const [screen, setScreen] = useState<Screen>(initial);
   const [serverAvailable, setServerAvailable] = useState(true);
   const [platform, setPlatform] = useState<Platform>("macos");
+  // the app has said what this machine is (or could not): until then the platform is a guess
+  const [known, setKnown] = useState(false);
   const [moveSource, setMoveSource] = useState("");
   const [restored, setRestored] = useState(false);
   useEffect(() => {
@@ -450,7 +452,8 @@ export function SetupWizard({
         setServerAvailable(s.server_available);
         if (s.platform) setPlatform(s.platform);
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => setKnown(true));
   }, [api]);
 
   // whether this machine runs the second listen (check says): the models step
@@ -484,6 +487,7 @@ export function SetupWizard({
           <Welcome
             api={api}
             platform={platform}
+            known={known}
             serverAvailable={serverAvailable}
             restored={restored}
             onThisMachine={() => setScreen("check")}
@@ -582,6 +586,7 @@ function sourceName(
 function Welcome({
   api,
   platform,
+  known,
   serverAvailable,
   restored,
   onThisMachine,
@@ -589,6 +594,8 @@ function Welcome({
 }: {
   api: SetupApi;
   platform: Platform;
+  /** false until the app has said what this machine is: no fresh setup on a guess */
+  known: boolean;
   serverAvailable: boolean;
   /** the old install was just restored (a move undone) */
   restored: boolean;
@@ -679,7 +686,8 @@ function Welcome({
   };
   // a node of a home runs here: a fresh setup would be its second copy
   const node = found?.find((s) => s.db === "node");
-  const freshBlocked = looks && (found === null || findError !== null || node !== undefined);
+  const freshBlocked =
+    !known || (looks && (found === null || findError !== null || node !== undefined));
   return (
     <Frame
       title={t("setup.welcome.title")}

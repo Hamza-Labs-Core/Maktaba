@@ -478,18 +478,19 @@ func TestAI_OneAnswerAtATime(t *testing.T) {
 	if ev := next(r3); ev.Event != "queue" || dataOf[AIQueueEvent](t, ev).Position != 2 {
 		t.Fatalf("third: %s %s", ev.Event, ev.Data)
 	}
-	// the third leaves: the line is the first answering and the second waiting
+	// the third leaves: the line is the first answering (its model is asked just after its
+	// sources are sent) and the second waiting
 	third.Body.Close()
 	deadline := time.Now().Add(5 * time.Second)
 	for {
 		hh.ai.mu.Lock()
 		n := len(hh.ai.waiting)
 		hh.ai.mu.Unlock()
-		if n == 1 {
+		if n == 1 && len(model.prompts()) > 0 {
 			break
 		}
 		if time.Now().After(deadline) {
-			t.Fatalf("%d waiting after the third left", n)
+			t.Fatalf("%d waiting after the third left, the model asked %d times", n, len(model.prompts()))
 		}
 		time.Sleep(10 * time.Millisecond)
 	}

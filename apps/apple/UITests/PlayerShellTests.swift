@@ -238,6 +238,23 @@ final class PlayerShellTests: XCTestCase {
         XCTAssertNil(TouchHook.sceneNote(UIWindow.didBecomeVisibleNotification))
     }
 
+    /// An animation still on a layer is named with its view, its key, its length and its
+    /// repeats, at any depth; with none, the line says so.
+    @MainActor
+    func testTheTouchHookNamesTheAnimationsStillRunning() {
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 100, height: 100))
+        let label = UILabel(frame: window.bounds)
+        window.addSubview(label)
+        XCTAssertTrue(TouchHook.animationsLine(under: [window.layer]).hasSuffix("the keyboard hid: none"))
+        let spin = CABasicAnimation(keyPath: "opacity")
+        spin.duration = 2
+        spin.repeatCount = 3
+        for key in ["one", "two"] { label.layer.add(spin, forKey: key) }
+        let line = TouchHook.animationsLine(under: [window.layer])
+        XCTAssertTrue(line.contains("UILabel one (2.00 s, repeats 3)"), line)
+        XCTAssertTrue(TouchHook.animationsLine(under: [window.layer], limit: 1).hasSuffix(" and 1 more"))
+    }
+
     /// A size the hook sets on a scene reaches its views while they show: the trait a view
     /// reads, and a label's Dynamic Type font, smaller at XS and larger at AX3; the default
     /// takes the override off again. A size the tests do not use changes nothing.
