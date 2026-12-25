@@ -85,6 +85,17 @@ type RowCache struct {
 	lru     *list.List // front: the most recently used
 	// reads counts the database reads (tests)
 	reads int
+
+	// OnChange, when set, is told each library Listen heard change ("*": every
+	// one, also when it connects: what changed while it did not hear is
+	// unknown). It must not block. Set once, before Listen.
+	OnChange func(lib string)
+}
+
+func (c *RowCache) changed(lib string) {
+	if c.OnChange != nil {
+		c.OnChange(lib)
+	}
 }
 
 // NewRowCache makes a cache whose background reads end with ctx.
@@ -309,6 +320,7 @@ func (c *RowCache) Listen(ctx context.Context, dsn string, resettle func(ctx con
 			case pq.ListenerEventReconnected:
 				// resync has listened again; what came meanwhile is unknown
 				c.Resume()
+				c.changed("*")
 			case pq.ListenerEventDisconnected, pq.ListenerEventConnectionAttemptFailed:
 				c.Suspend()
 				if err != nil {
@@ -351,6 +363,7 @@ func (c *RowCache) listenOn(ctx context.Context, l *pq.Listener, listened <-chan
 				return dsn
 			}
 			c.Resume()
+			c.changed("*")
 		case <-failing:
 			if resettle == nil {
 				continue
@@ -363,6 +376,7 @@ func (c *RowCache) listenOn(ctx context.Context, l *pq.Listener, listened <-chan
 				continue // a reconnect: Resume ran from the event
 			}
 			c.Invalidate(n.Extra)
+			c.changed(n.Extra)
 		}
 	}
 }

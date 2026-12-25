@@ -46,6 +46,7 @@ func TestLiveGuardPostgres(t *testing.T) {
 		{"an id that is none", "home", ev{"video.added", map[string]any{"video_id": "x"}}, false, false},
 		{"the library's own feed", "library:" + libOpen, ev{"video.added", map[string]any{"video_id": kid}}, true, false},
 		{"the library's feed, a hidden video", "library:" + libOpen, ev{"video.added", map[string]any{"video_id": teen}}, false, false},
+		{"the library changed", "library:" + libOpen, ev{"library.changed", map[string]any{"library_id": libOpen}}, true, false},
 		{"an allowed video's own feed, nothing named", "playback:" + kid, ev{"position", map[string]any{"position_sec": 5}}, true, false},
 		{"a hidden video's own feed", "playback:" + teen, ev{"position", map[string]any{"position_sec": 5}}, false, true},
 		{"the operators' feed", "jobs", ev{"job.started", map[string]any{"job_id": 1}}, false, true},

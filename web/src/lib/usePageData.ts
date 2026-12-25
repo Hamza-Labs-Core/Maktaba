@@ -14,6 +14,8 @@ export interface PageData<T> {
   loading: boolean;
   /** read again (the page stays as it is meanwhile) */
   reload: () => void;
+  /** read again unasked: a failure leaves the page as it is */
+  refresh: () => void;
   /** a change the page made itself (a rename, a removed item), kept too */
   setData: (next: T | ((prev: T | null) => T | null)) => void;
 }
@@ -75,6 +77,21 @@ export function usePageData<T>(
   }, [id, reloads, ...deps]);
 
   const reload = useCallback(() => setReloads((x) => x + 1), []);
+  const refresh = () => {
+    if (key == null) return;
+    const mine = gen.current;
+    load()
+      .then((data) => {
+        if (mine !== gen.current) return;
+        // another page or user meanwhile: this answer is not theirs
+        setHeld((h) => {
+          if (h.id !== id) return h;
+          keepAnswer(user, key, data);
+          return { id, data, err: null };
+        });
+      })
+      .catch(() => {});
+  };
   const setData = useCallback(
     (next: T | ((prev: T | null) => T | null)) =>
       setHeld((h) => {
@@ -94,6 +111,7 @@ export function usePageData<T>(
     err: now.err,
     loading: key != null && now.data == null && now.err == null,
     reload,
+    refresh,
     setData,
   };
 }
