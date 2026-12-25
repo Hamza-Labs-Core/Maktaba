@@ -1,6 +1,6 @@
 module github.com/Hamza-Labs-Core/Maktaba/cmd/maktaba-launcher
 
-go 1.25.0
+go 1.26.0
 
 toolchain go1.26.12
 
@@ -11,7 +11,7 @@ godebug multipathtcp=0
 require (
 	github.com/Hamza-Labs-Core/Maktaba/shared/go/layout v0.0.0
 	github.com/Hamza-Labs-Core/Maktaba/shared/log/go v0.0.0
-	golang.org/x/sys v0.45.0
+	golang.org/x/sys v0.51.0
 )
 
 replace github.com/Hamza-Labs-Core/Maktaba/shared/go/layout => ../../shared/go/layout
