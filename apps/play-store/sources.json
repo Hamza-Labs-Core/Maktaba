@@ -131,7 +131,7 @@
     "from": [
       "apps/tv/android/app/src/test/screenshots/demo/androidtv-player-ar.png"
     ],
-    "sha256": "3ba685ae13de26629b4d1dbdb8a6e4b5d530a1c7a9a366c031c96ca0e92bf093"
+    "sha256": "824770641d7812d442e00c5b9a310cab33713318a1d40b93eebaa93ee7930189"
   },
   "tv/images/ar/tv-4.jpg": {
     "from": [
@@ -169,7 +169,7 @@
     "from": [
       "apps/tv/android/app/src/test/screenshots/demo/androidtv-player-en.png"
     ],
-    "sha256": "4a793a405021cf7ef0ab72915b914c197dfd8572d2a4d6c5ee33c3ead26393e1"
+    "sha256": "824770641d7812d442e00c5b9a310cab33713318a1d40b93eebaa93ee7930189"
   },
   "tv/images/en-US/tv-4.jpg": {
     "from": [

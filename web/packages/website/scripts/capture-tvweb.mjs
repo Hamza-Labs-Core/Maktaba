@@ -329,8 +329,9 @@ function samsungShim(position) {
 /** The demo home's HTTPS name: a launcher opens a home by nothing else (story 35.17). */
 const SECURE_HOME = "https://192-168-1-20.h-demo.direct.example:8443";
 
-/** The demo home saved in the launcher. Run in its open page, which is then loaded again: an init
- * script's write to a file:// page's storage can be lost (web/e2e/launcher). */
+/** The demo home saved in the launcher. Run in its open page, which is then loaded again: when an
+ * init script touches a file:// page's storage, Chromium can give that page an empty one, and
+ * what was saved is not there (web/e2e/launcher). */
 function saveHome({ home }) {
   localStorage.setItem(
     "maktaba.launcher.homes",
@@ -437,6 +438,8 @@ export async function capture({ out, only, log, version }) {
       });
       await context.addInitScript(
         ({ lang, at }) => {
+          // the launcher's own page: see saveHome
+          if (location.protocol === "file:") return;
           localStorage.setItem("mkt:locale", lang);
           localStorage.setItem("mkt:theme", "dark");
           localStorage.setItem("mkt:usage:consent", JSON.stringify({ granted: false, at }));
@@ -615,7 +618,10 @@ export async function capture({ out, only, log, version }) {
         } else {
           await page.goto(base + screen.path, { waitUntil: "networkidle" });
         }
-        await page.waitForSelector(screen.ready, { timeout: 30_000 });
+        await page.waitForSelector(screen.ready, { timeout: 30_000 }).catch(async (e) => {
+          const said = await page.evaluate(() => window.__maktabaLauncherLog?.() ?? "");
+          throw new Error(`${screen.name} (${lang}): ${e.message}\n${said}`);
+        });
         if (screen.launcher === "code") {
           // the version the release stamps, never the unstamped build's "dev"
           const shown = await page.textContent(".ml-version");
