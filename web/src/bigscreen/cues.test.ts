@@ -96,10 +96,12 @@ describe("raiseCues", () => {
     width = 900;
     el.dispatchEvent(new Event("timeupdate"));
     expect(long.line).toBe(-3);
-    width = 3000; // wider than the film: the film's own shape
-    el.dispatchEvent(new Event("timeupdate"));
+    width = 3000; // wider than the film: the film's own shape; paused, only the window says so
+    window.dispatchEvent(new Event("resize"));
     expect(long.line).toBe(-2);
     stop();
+    width = 900;
+    window.dispatchEvent(new Event("resize"));
     expect(long.line).toBe("auto");
   });
 

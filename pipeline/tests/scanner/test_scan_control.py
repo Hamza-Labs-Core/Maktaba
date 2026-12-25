@@ -13,6 +13,7 @@ control hooks (which a dry-run skips entirely).
 
 from __future__ import annotations
 
+import asyncio
 import io
 import json
 import os
@@ -35,6 +36,7 @@ from maktaba_pipeline.scanner import (
     ScanLibraryDeleted,
     Scanner,
     ScanOptions,
+    service,
 )
 from maktaba_pipeline.scanner.service import ScanControl
 
@@ -192,6 +194,36 @@ async def test_no_cancel_runs_to_completion(tmp_path: Path) -> None:
     # Three polls: at file 5, 10, 15.
     assert len(store.poll_calls) == 3
     assert store.poll_calls[-1] == (15, 15)
+
+
+@pytest.mark.asyncio
+async def test_a_cancel_during_the_wait_for_new_files_adds_none(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    waits: list[float] = []
+
+    async def sleep(seconds: float) -> None:
+        waits.append(seconds)
+
+    monkeypatch.setattr(asyncio, "sleep", sleep)
+    monkeypatch.setattr(service, "SETTLE_S", 10.0)
+    roots = [tmp_path / "a", tmp_path / "b"]
+    for root in roots:
+        root.mkdir()
+        (root / "new.mp4").write_bytes(root.name.encode() * 64)
+    library = LibraryRecord(id=uuid4(), name="lib", roots=tuple(map(str, roots)))
+
+    store = _ControlAwareStore(library=library, cancel_after=1)
+    with pytest.raises(ScanCancelled):
+        await Scanner(store=store, log=_LoggerSink()).run(library.id)
+    assert waits == [2.0, 2.0], "seen at the second look, not after the whole wait"
+    assert store.saved == []
+
+    waits.clear()
+    result = await Scanner(store=_ControlAwareStore(library=library), log=_LoggerSink()).run(
+        library.id
+    )
+    assert (sum(waits), result.files_inserted) == (10.0, 2), "one wait for both folders"
 
 
 @pytest.mark.asyncio
