@@ -4,6 +4,7 @@
 // Maktaba Cloud: it reads no cloud cookie or token and calls no cloud host.
 import * as accounts from "./accounts";
 import * as admin from "./admin";
+import { isConsolePage } from "./console-paths";
 import { type Ctx, context, sameOrigin } from "./auth";
 import * as dev from "./developers";
 import type { Env } from "./env";
@@ -22,7 +23,7 @@ import { supersedeWaiting } from "./supersede";
 import * as review from "./review";
 import * as ratings from "./ratings";
 import * as releases from "./releases";
-import { listPage, pluginPage } from "./listing";
+import { listPage, notFoundPage, pluginPage, robots, sitemap } from "./listing";
 
 export { AccountGuard } from "../objects/account-guard";
 export { CatalogWriter } from "../objects/catalog-writer";
@@ -183,8 +184,7 @@ async function adminPage(req: Request, env: Env): Promise<Response> {
 }
 
 /**
- * A page of the console (every path the listing and admin pages do not take): the static
- * bundle's index.html, with consoleCSP. Every page and not the submit page alone, since the
+ * A page of the console (console-paths.ts): the static bundle's index.html, with consoleCSP. Every page and not the submit page alone, since the
  * console moves between its pages without loading one, and a document keeps the policy it was
  * loaded with. The bundle's files (/assets, /brand) never come here (wrangler.jsonc,
  * run_worker_first).
@@ -193,6 +193,8 @@ async function consolePage(req: Request, env: Env): Promise<Response> {
   const page = await env.ASSETS!.fetch(req);
   const out = new Response(page.body, page);
   out.headers.set("Content-Security-Policy", consoleCSP(env));
+  // signed out, each is the same sign-in card: nothing for a search engine
+  out.headers.set("X-Robots-Tag", "noindex");
   return out;
 }
 
@@ -227,15 +229,20 @@ export default {
       }
     }
     // the listing pages (54.18 §2), server-rendered for search engines, English and Arabic
-    if (req.method === "GET") {
+    const lang = /^\/ar(?:\/|$)/.test(url.pathname) ? "ar" : "en";
+    if (req.method === "GET" || req.method === "HEAD") {
+      if (url.pathname === "/robots.txt") return robots(env);
+      if (url.pathname === "/sitemap.xml") return sitemap(env);
       const m = /^(\/ar)?(?:\/p\/([a-z0-9.-]+))?\/?$/.exec(url.pathname);
       if (m) {
-        const lang = m[1] ? "ar" : "en";
+        // one address for each page: "/ar/" and "/p/<id>/" go to the one without the slash
+        if (url.pathname !== "/" && url.pathname.endsWith("/"))
+          return new Response(null, { status: 301, headers: { Location: `${env.STORE_ORIGIN}${url.pathname.slice(0, -1)}${url.search}` } });
         return m[2] ? pluginPage(env, lang, m[2]) : listPage(env, lang);
       }
     }
-    if (env.ASSETS) return consolePage(req, env);
-    return json({ error: "not_found" }, 404);
+    if (env.ASSETS && isConsolePage(url.pathname)) return consolePage(req, env);
+    return notFoundPage(env, lang);
   },
 
   async queue(batch: MessageBatch, env: Env): Promise<void> {

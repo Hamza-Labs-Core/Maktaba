@@ -53,6 +53,8 @@ const W = {
     none2: "None",
     buy: "Buy",
     paid: "Paid plugin: buy it for one of your homes linked to a store account.",
+    missing: "Page not found",
+    missingText: "There is no page at this address. The plugin may have been removed, or the link may be mistyped.",
   },
   ar: {
     title: "إضافات مكتبة",
@@ -93,6 +95,8 @@ const W = {
     none2: "لا شيء",
     buy: "اشترِ",
     paid: "إضافة مدفوعة: اشترِها لأحد أجهزتك الرئيسية المرتبطة بحساب في المتجر.",
+    missing: "الصفحة غير موجودة",
+    missingText: "لا توجد صفحة على هذا العنوان. ربما أُزيلت الإضافة، أو كُتب الرابط خطأً.",
   },
 } as const;
 
@@ -144,14 +148,14 @@ const fill = (s: string, p: Record<string, string | number>) => s.replace(/\{(\w
 async function page(
   env: Env,
   lang: Lang,
-  o: { title: string; description: string; body: string; path: string; current?: "plugins" },
+  o: { title: string; description: string; body: string; path: string; current?: "plugins"; missing?: boolean },
 ): Promise<Response> {
   const script = o.body.includes('id="home-open"');
   const html = `<!doctype html>
 <html lang="${lang}" dir="${lang === "ar" ? "rtl" : "ltr"}">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-${head(lang, { title: o.title, description: o.description, path: o.path, origin: env.STORE_ORIGIN })}
+${head(lang, { title: o.title, description: o.description, path: o.path, origin: env.STORE_ORIGIN, missing: o.missing })}
 </head>
 <body>
 ${header(lang, o.path, o.current ?? null)}
@@ -161,10 +165,12 @@ ${script ? `<script>${OPEN_SCRIPT}</script>` : ""}
 </body>
 </html>`;
   return new Response(html, {
+    status: o.missing ? 404 : 200,
     headers: {
       "Content-Type": "text/html; charset=utf-8",
       "Content-Security-Policy": listingCsp(script ? await openScriptHash() : undefined),
-      "Cache-Control": "public, max-age=300",
+      // a plugin that is not listed yet may be a minute from now
+      "Cache-Control": o.missing ? "no-store" : "public, max-age=300",
       "X-Content-Type-Options": "nosniff",
     },
   });
@@ -216,7 +222,7 @@ ${
 export async function pluginPage(env: Env, lang: Lang, id: string): Promise<Response> {
   const w = W[lang];
   const p = (await catalog(env)).find((x) => x.id === id);
-  if (!p) return new Response("not found", { status: 404, headers: { "Content-Type": "text/plain; charset=utf-8" } });
+  if (!p) return notFoundPage(env, lang);
   const v = newest(p.versions);
   const reviews = await env.DB_CATALOG.prepare(
     "SELECT author, stars, text, reply FROM ratings WHERE plugin = ? AND hidden_at IS NULL ORDER BY updated DESC LIMIT 20",
@@ -277,4 +283,52 @@ ${flowHTML}
 ${side}
 </div></section>`;
   return page(env, lang, { title: `${name} · ${w.title}`, description: summary || w.description, body, path: `${at}/p/${id}` });
+}
+
+/** Any address the store has no page at: a 404 that says so, with the way to the plugins. */
+export async function notFoundPage(env: Env, lang: Lang): Promise<Response> {
+  const w = W[lang];
+  const home = lang === "ar" ? "/ar" : "/";
+  const body = `<section class="page-head compact"><div class="frame">
+<h1>${esc(w.missing)}</h1>
+<p class="lead">${esc(w.missingText)}</p>
+<p><a class="button" href="${home}">${esc(w.all)}</a></p>
+</div></section>`;
+  return page(env, lang, { title: `${w.missing} · ${w.title}`, description: w.missingText, body, path: home, missing: true });
+}
+
+/** GET /sitemap.xml: the front page and every listed plugin's page, each in both languages and
+ * naming the other. The console, the buy pages and /admin are for signed-in people: not here. */
+export async function sitemap(env: Env): Promise<Response> {
+  const at = (path: string) => esc(env.STORE_ORIGIN + path);
+  const entry = (en: string, ar: string, released?: string) =>
+    [en, ar]
+      .map(
+        (path) => `  <url>
+    <loc>${at(path)}</loc>${released ? `\n    <lastmod>${esc(released)}</lastmod>` : ""}
+    <xhtml:link rel="alternate" hreflang="en" href="${at(en)}"/>
+    <xhtml:link rel="alternate" hreflang="ar" href="${at(ar)}"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="${at(en)}"/>
+  </url>`,
+      )
+      .join("\n");
+  const urls = [
+    entry("/", "/ar"),
+    ...(await catalog(env)).map((p) => entry(`/p/${p.id}`, `/ar/p/${p.id}`, newest(p.versions)?.released.slice(0, 10))),
+  ];
+  return new Response(
+    `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
+${urls.join("\n")}
+</urlset>
+`,
+    { headers: { "Content-Type": "application/xml; charset=utf-8", "Cache-Control": "public, max-age=300" } },
+  );
+}
+
+/** GET /robots.txt: the pages are open to every crawler; the API is not a page. */
+export function robots(env: Env): Response {
+  return new Response(`User-agent: *\nAllow: /\nDisallow: /v1/\n\nSitemap: ${env.STORE_ORIGIN}/sitemap.xml\n`, {
+    headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "public, max-age=3600" },
+  });
 }
