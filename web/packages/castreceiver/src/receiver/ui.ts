@@ -149,6 +149,13 @@ export class Screens {
     this.show("loading");
   }
 
+  /** The home converts another video first; this one starts when it is done. */
+  waiting(): void {
+    this.loadingText.textContent = t(this.lang, "receiver.waiting");
+    this.hideUpNext();
+    this.show("loading");
+  }
+
   buffering(on: boolean): void {
     this.box.classList.toggle("mk-buffering", on);
   }

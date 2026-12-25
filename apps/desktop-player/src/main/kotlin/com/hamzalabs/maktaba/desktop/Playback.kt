@@ -9,10 +9,13 @@ import com.hamzalabs.maktaba.core.api.ApiClient
 import com.hamzalabs.maktaba.core.api.ApiException
 import com.hamzalabs.maktaba.core.api.Capabilities
 import com.hamzalabs.maktaba.core.api.Chapter
+import com.hamzalabs.maktaba.core.api.ErrorKind
+import com.hamzalabs.maktaba.core.api.Failure
 import com.hamzalabs.maktaba.core.api.Feature
 import com.hamzalabs.maktaba.core.api.ProgressAnswer
 import com.hamzalabs.maktaba.core.api.TimeReason
 import com.hamzalabs.maktaba.core.api.Rendition as Rung
+import com.hamzalabs.maktaba.core.api.busyRetryMs
 import com.hamzalabs.maktaba.core.api.chapters
 import com.hamzalabs.maktaba.core.api.streamCapabilities
 import com.hamzalabs.maktaba.core.api.myVideo
@@ -260,6 +263,13 @@ class Playback(
         private set
 
     /**
+     * The home has no transcode slot free (503 `transcode_busy`, Epic 59 story 59.05): no error,
+     * the sentence shown while the stream is asked for again after the home's `Retry-After`.
+     */
+    var waiting by mutableStateOf<Failure?>(null)
+        private set
+
+    /**
      * The home said this account's watching time is over (Epic 57 story 57.15: 403
      * `parental-time`). The video has stopped and the time's-up screen shows; the home is not
      * asked again until [checkAgain].
@@ -414,6 +424,7 @@ class Playback(
         player = null
         session = null
         problem = null
+        waiting = null
         timeUp = null
         endedByHome = false
         cannotCheck = false
@@ -553,7 +564,10 @@ class Playback(
         if (r.libraryId == null) launch { libraryId = runCatching { client.videoDetail(r.videoId).libraryId.ifEmpty { null } }.getOrNull() }
         launch { findNext(r) }
         if (features().isOn(Feature.CHAPTERS)) launch { chapters = runCatching { client.chapters(r.videoId) }.getOrDefault(emptyList()) }
-        open(fromMs = start * 1000L, kbps = quality.maxBitrateKbps)
+        while (true) {
+            open(fromMs = start * 1000L, kbps = quality.maxBitrateKbps)
+            delay(busyRetryMs((waiting ?: break).retryAfterSec))
+        }
         if (player != null) {
             launch { followTracks() }
             subtitlesFollow = launch { followSubtitles() }
@@ -844,6 +858,7 @@ class Playback(
             ended = false
             failed = null
             note = null
+            waiting = null
             openedAt = nowMs()
             renewAt = (s.expiresMillis ?: Long.MAX_VALUE).let { if (it == Long.MAX_VALUE) it else it - 60_000 }
             if (old != null && old != s.sessionId) background.launch { client.closeStream(old) }
@@ -861,9 +876,15 @@ class Playback(
                 release(player)
                 player = null
                 playing = false
+                waiting = null
                 timeIsUp(over.copy(positionMs = fromMs))
                 return
             }
+            // every transcode slot is taken: with nothing playing (or a file that does not play
+            // as it is) the stream is asked for again; a stream that plays is left playing
+            val f = Failure.of(e)
+            waiting = f.takeIf { it.kind == ErrorKind.TranscodeBusy && (old == null || (forced && direct)) }
+            if (waiting != null) return
             if (old != null) {
                 // the stream before keeps playing; say why the change did not take
                 note = e.message ?: e.toString()
@@ -920,7 +941,11 @@ class Playback(
                 val scope = video ?: run { failed = why; return }
                 scope.launch {
                     val before = session
-                    open(fromMs = at)
+                    while (true) {
+                        open(fromMs = at)
+                        delay(busyRetryMs((waiting ?: break).retryAfterSec))
+                        if (session != before) break
+                    }
                     if (session == before) failed = why
                 }
                 return
@@ -1071,6 +1096,7 @@ class Playback(
         release(player)
         player = null
         playing = false
+        waiting = null
         cannotCheck = false
         upNext.reset(null)
     }

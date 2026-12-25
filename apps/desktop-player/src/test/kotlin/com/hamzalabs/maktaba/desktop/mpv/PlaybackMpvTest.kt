@@ -25,11 +25,12 @@ import kotlinx.coroutines.withContext
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.util.Collections
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.CopyOnWriteArrayList
 
 /**
  * Story 13.18 with a fake libmpv: the profile asked for follows what the home knows (T04), a
@@ -45,9 +46,9 @@ class PlaybackMpvTest {
     private val opened = AtomicInteger()
 
     private class FakeMpv(val events: VideoEvents, val draws: Boolean = true) : Video {
-        val selected: MutableList<Int> = Collections.synchronizedList(mutableListOf())
+        val selected: MutableList<Int> = CopyOnWriteArrayList()
         /** The subtitles it was asked to draw (story 13.20), in order; null: off. */
-        val subtitles: MutableList<SubtitleOption?> = Collections.synchronizedList(mutableListOf())
+        val subtitles: MutableList<SubtitleOption?> = CopyOnWriteArrayList()
         @Volatile override var started = false
         override fun toggle() {}
         override fun pause() {}
@@ -68,7 +69,7 @@ class PlaybackMpvTest {
         }
     }
 
-    private val made: MutableList<FakeMpv> = Collections.synchronizedList(mutableListOf())
+    private val made: MutableList<FakeMpv> = CopyOnWriteArrayList()
 
     /** The probe's report (story 13.19): HEVC 10-bit in hardware, AV1 in software up to 1080p, 5.1 speakers. */
     private val report = DeviceReport().apply {
@@ -95,7 +96,7 @@ class PlaybackMpvTest {
     }
 
     /** JavaFX's, as the older engine (story 13.21): the `desktop-player` profile. */
-    private val fxMade: MutableList<FakeMpv> = Collections.synchronizedList(mutableListOf())
+    private val fxMade: MutableList<FakeMpv> = CopyOnWriteArrayList()
     private val fx = Players { _, _, _, events -> FakeMpv(events, draws = false).also { fxMade += it } }
 
     /** The Player's own settings, where Profile keeps the engine (story 13.21). */
@@ -117,7 +118,7 @@ class PlaybackMpvTest {
     @Volatile private var features = Capabilities.AllOn
 
     /** The problem report's lines Playback wrote. */
-    private val logged: MutableList<String> = Collections.synchronizedList(mutableListOf())
+    private val logged: MutableList<String> = CopyOnWriteArrayList()
 
     private val playback = Playback(
         home.client, scope, background, signedOut = {}, settings = { settings }, features = { features },
@@ -232,6 +233,30 @@ class PlaybackMpvTest {
         made[1].events.failed("again")
         Thread.sleep(300)
         assertEquals(2, opened.get())
+    }
+
+    /** Story 59.05: that transcode waits for a slot too; the file that does not play is no error meanwhile. */
+    @Test
+    fun aForcedTranscodeWaitsForAHomeWithNoSlotFree() {
+        home.answer("GET /api/stream/capabilities", """{"client_profiles":["desktop-mpv"]}""")
+        home.answer("POST /api/stream/sessions") {
+            val n = opened.incrementAndGet()
+            if (n == 2) {
+                TestHome.json("""{"title":"Another video is being converted","status":503,"code":"transcode_busy"}""", 503)
+                    .newBuilder().setHeader("Retry-After", "1").build()
+            } else {
+                TestHome.json("""{"session_id":"s$n","mode":"direct","direct_url":"/stream/s$n.mp4"}""")
+            }
+        }
+        onMain { playback.play(PlayRequest("v1", "v1", startSec = 0)) }
+        until("playing") { playback.player != null }
+        made.single().events.failed("no decoder for this stream")
+        until("waiting") { playback.waiting != null }
+        assertNull(onMain { playback.problem })
+        until("reopened") { opened.get() == 3 && (playback.player as? FakeMpv) === made.getOrNull(1) }
+        assertNull(onMain { playback.waiting })
+        assertNull(onMain { playback.problem })
+        assertTrue(bodies()[2], bodies()[2].contains("\"force_transcode\":true"))
     }
 
     /** Story 13.19 T06: the report goes with desktop-mpv, not on the forced transcode's reopen. */

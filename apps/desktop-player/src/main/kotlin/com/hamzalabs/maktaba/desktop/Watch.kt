@@ -54,6 +54,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -144,7 +145,11 @@ fun Watch(
                 problem != null -> Problem(t["watch.failed", problem])
                 player == null -> Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     CircularProgressIndicator()
-                    Text(t["watch.opening"], color = Color.White)
+                    // no transcode slot free: the stream is asked for again until the home has one
+                    Text(
+                        t[if (playback.waiting != null) "error.transcodeBusy" else "watch.opening"], color = Color.White,
+                        textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 24.dp).testTag("watch-opening"),
+                    )
                 }
                 // story 13.20: the subtitle size and colour the video opened with
                 else -> VideoSurface(
@@ -154,6 +159,10 @@ fun Watch(
             }
         }
         playback.note?.let { Text(t["watch.failed", it], color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 16.dp)) }
+        // a file that does not play as it is, waiting for its transcode
+        if (playback.waiting != null && playback.player != null) {
+            Text(t["error.transcodeBusy"], color = Color.White, modifier = Modifier.padding(horizontal = 16.dp))
+        }
         val next = playback.upNext.next
         val left = playback.upNext.secondsLeft
         if (next != null && left != null) {

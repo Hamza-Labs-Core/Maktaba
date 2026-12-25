@@ -427,6 +427,20 @@ test("image delivery: an image too big at the ratio too stays listed", () => {
   assert.equal(imageDelivery(config(), [kept]).length, 1);
 });
 
+test("image delivery: an image right for the ratio stays listed for its compression", () => {
+  const run = listing({ file: [1200, 900], box: [505, 379], bytes: 22130 });
+  const item = run.audits["image-delivery-insight"].details.items[0];
+  const format = {
+    reason: "Increasing the image compression factor could help.",
+    wastedBytes: 90000,
+  };
+  item.subItems.items.push(format);
+  assert.equal(atRatio(run), true);
+  assert.deepEqual(run.audits["image-delivery-insight"].details.items, [item]);
+  assert.deepEqual(item.subItems.items, [format]);
+  assert.equal(imageDelivery(config(), [run]).length, 1);
+});
+
 test("the control's oversized image: a real PNG, 300 px square, too noisy to compress", () => {
   const png = noisePng(300);
   assert.deepEqual([...png.subarray(0, 8)], [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);

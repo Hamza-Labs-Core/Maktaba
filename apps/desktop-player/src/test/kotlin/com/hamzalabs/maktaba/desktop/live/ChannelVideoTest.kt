@@ -29,7 +29,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
-import java.util.Collections
+import java.util.concurrent.CopyOnWriteArrayList
 
 /**
  * Story 13.22's [ChannelVideo] with fake players: a player that cannot load into itself (JavaFX's)
@@ -91,8 +91,8 @@ class ChannelVideoTest {
                 disposed = true
             }
         }
-        val gates: MutableList<CompletableDeferred<Unit>> = Collections.synchronizedList(mutableListOf())
-        val made: MutableList<Made> = Collections.synchronizedList(mutableListOf())
+        val gates: MutableList<CompletableDeferred<Unit>> = CopyOnWriteArrayList()
+        val made: MutableList<Made> = CopyOnWriteArrayList()
         override suspend fun open(url: String, fromMs: Long, autoplay: Boolean, events: VideoEvents): Video = error("a channel opens live")
         override suspend fun openLive(url: String, events: VideoEvents): Video {
             val gate = CompletableDeferred<Unit>().also { gates += it }
@@ -151,8 +151,8 @@ class ChannelVideoTest {
 
 /** Players recording every call, as mpv's commands; [reuse] false: a player that cannot load (JavaFX's). */
 internal class RecordingPlayers(private val reuse: Boolean = true) : Players {
-    val calls: MutableList<String> = java.util.Collections.synchronizedList(mutableListOf())
-    val events: MutableList<VideoEvents> = java.util.Collections.synchronizedList(mutableListOf())
+    val calls: MutableList<String> = CopyOnWriteArrayList()
+    val events: MutableList<VideoEvents> = CopyOnWriteArrayList()
     override suspend fun open(url: String, fromMs: Long, autoplay: Boolean, events: VideoEvents): Video = error("a channel opens live")
     override suspend fun openLive(url: String, events: VideoEvents): Video {
         calls += "open $url"

@@ -156,7 +156,7 @@ call had to be reachable from `main` with production wiring.
 | AC | Status | Evidence |
 |----|--------|----------|
 | AC-1 Slot accounting → RESOURCE_EXHAUSTED | partial/unwired | `slots.Allocator` derives `NumCPU/4` (`slots.go:54`), `grpcsrv:168-181` maps decisions. But unreachable (no gRPC transport); `suggested_action` detail not surfaced. |
-| AC-2 Direct-cap fallback `mode=direct-degraded` | partial/unwired | `grpcsrv:175` sets `ModeDirectDegraded`; DB CHECK constraint (migration 0039) forbids `direct-degraded` → would fail insert if ever reached. |
+| AC-2 Direct-cap fallback `mode=direct-degraded` | withdrawn | Removed: a full home answers 503 `transcode_busy` and the apps wait and ask again (the story's note). |
 | AC-3 Queue mode (202, position, eta, WS notify, promotion) | partial/unwired | `StateQueued` + `QueueState` produced (`grpcsrv:225-227`), but no slot-free promotion loop, no WS notification, no queue-cleaner for abandoned sessions. Unreachable. |
 
 ### Story 8.11 — Live subtitle

@@ -2,6 +2,7 @@
   "receiver.idle": "Ready to play from Maktaba",
   "receiver.loading": "Getting %1$s ready…",
   "receiver.buffering": "Loading…",
+  "receiver.waiting": "Your home is converting another video. Yours will start when it finishes.",
   "receiver.paused": "Paused",
   "receiver.position": "%1$s of %2$s",
   "receiver.chapter": "Chapter: %1$s",

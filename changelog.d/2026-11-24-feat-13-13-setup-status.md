@@ -8,6 +8,6 @@
   part, the memory and disk it needs, and the data folder. Once the setup opens a server, the
   main window shows it. Server status, in the tray (and in the Server menu on Linux without a
   tray), opens a window with the server's state, its release, a release on its way, a tile for
-  each part (the library database, the server, playback and Live TV, indexing, the language
-  model and its download, plugins) and pause, resume, open, the logs and report a problem.
+  each part (the library database, the server, playback and Live TV, remote access, indexing, the
+  language model and its download, plugins) and pause, resume, open, the logs and report a problem.
   Closing it keeps the server running. In English and Arabic.
