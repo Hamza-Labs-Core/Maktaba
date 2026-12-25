@@ -10,10 +10,10 @@ from typing import Any
 from ..cluster.agent import jobs as job_events
 from ..db import claim_owner
 from ..db.jobs import Job
-from ..db.jobs_state import StageError, mark_cancelled, mark_failed_or_retry
+from ..db.jobs_state import StageError, mark_cancelled, mark_failed_or_retry, mark_paused
 from ..log import get_logger
 from . import library_access
-from .context import JobCancelled, JobDeferred, StageContext, StageFailure
+from .context import JobCancelled, JobDeferred, JobPaused, StageContext, StageFailure
 from .events import job_ref, log_event, publish
 from .graph import GraphViolation, StageDef, StageResult
 from .propagate import finalize_success, last_success
@@ -189,6 +189,8 @@ async def _execute(
         job_events.finished(
             job.id, "failed", outcome=job_events.failure("cancelled", None, retryable=False)
         )
+    except JobPaused:
+        await _pause(db, job)
     except JobDeferred as exc:
         await _defer(db, job, stage, exc)
         job_events.finished(
@@ -358,6 +360,20 @@ async def _fail(db: Any, job: Job, stage: StageDef, error: StageError) -> None:
         not_before=outcome.not_before.isoformat() if outcome.not_before else None,
         failure_class=outcome.failure_class,
         parked_on=outcome.parked_on,
+    )
+
+
+async def _pause(db: Any, job: Job) -> None:
+    """The stage stopped where it was asked to: ``paused``, for the reason whoever asked
+    left on the row (the operator, a worker stopping, its component turned off)."""
+    row = await db.fetchrow(
+        "SELECT paused_reason, last_segment_end_sec FROM processing_jobs WHERE id = $1", job.id
+    )
+    reason = str((row["paused_reason"] if row is not None else None) or "shutdown")
+    at_sec = float((row["last_segment_end_sec"] if row is not None else None) or 0.0)
+    await mark_paused(db, job_id=job.id, at_sec=at_sec, reason=reason)
+    job_events.finished(
+        job.id, "paused", outcome=job_events.failure("paused", reason, retryable=True)
     )
 
 

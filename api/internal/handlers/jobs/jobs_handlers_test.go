@@ -79,12 +79,12 @@ func TestControlUpdates_SetUpdatedAt(t *testing.T) {
 		wantSQL            string
 	}{
 		{"pause", "POST", "/api/jobs/9/pause", "update processing_jobs set pause_requested=true, updated_at=$2"},
-		{"force pause", "POST", "/api/jobs/9/pause?force=true", "set state='paused'"},
-		{"resume", "POST", "/api/jobs/9/resume", "state='pending'"},
-		{"cancel", "POST", "/api/jobs/9/cancel", "cancel_requested=true"},
+		{"force pause", "POST", "/api/jobs/9/pause?force=true", "claimed_by=null, pause_requested=true"},
+		{"resume", "POST", "/api/jobs/9/resume", "then 'pending'"},
+		{"cancel", "POST", "/api/jobs/9/cancel", "then 'cancelled'"},
 		{"pause video", "POST", "/api/videos/" + vid + "/pause", "where video_id=$1"},
-		{"resume video", "POST", "/api/videos/" + vid + "/resume", "where video_id=$1 and state='paused'"},
-		{"cancel video", "POST", "/api/videos/" + vid + "/cancel", "cancel_requested=true"},
+		{"resume video", "POST", "/api/videos/" + vid + "/resume", "where video_id=$1 and (state='paused'"},
+		{"cancel video", "POST", "/api/videos/" + vid + "/cancel", "then 'cancelled'"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

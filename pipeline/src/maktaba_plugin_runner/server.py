@@ -147,7 +147,7 @@ def runner_context(
 ) -> Any:
     """The job's :class:`StageContext` in the runner: what writes queue tables asks the
     worker; ``rules`` reads through the plugin's statements."""
-    from maktaba_pipeline.engine.context import JobCancelled, StageContext
+    from maktaba_pipeline.engine.context import JobCancelled, JobPaused, StageContext
 
     class RunnerContext(StageContext):
         #: a model question goes to the plugin API's compute.generate (story 54.31 §2)
@@ -179,6 +179,13 @@ def runner_context(
         async def check_cancel(self) -> None:
             if await relay.ask("check_cancel"):
                 raise JobCancelled(f"job {self.job.id} cancelled")
+
+        async def check_stop(self) -> None:
+            want = await relay.ask("check_stop")
+            if want == "cancel":
+                raise JobCancelled(f"job {self.job.id} cancelled")
+            if want == "pause":
+                raise JobPaused(f"job {self.job.id} paused")
 
     ctx = RunnerContext(db=db, job=job, stage=stage, write_mode=write_mode, path_map=path_map)
     return ctx

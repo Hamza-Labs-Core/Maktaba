@@ -252,8 +252,28 @@ func (h *Handler) forceTooEarly(r *http.Request, id string, now time.Time) *http
 	return nil
 }
 
-// Pause sets pause_requested. With “?force=true“ it shortcuts the
-// state directly per AC-2.
+const (
+	liveStatesSQL = `('pending','claimed','running','resuming','paused')`
+
+	// cancelSetSQL ends a job no worker holds; a running one is asked to stop, and its
+	// worker ends it.
+	cancelSetSQL = `cancel_requested=(state IN ('claimed','running','resuming')), updated_at=$2,
+		       finished_at=CASE WHEN state IN ('pending','paused') THEN $2 ELSE finished_at END,
+		       pause_requested=(pause_requested AND state NOT IN ('pending','paused')),
+		       state=CASE WHEN state IN ('pending','paused') THEN 'cancelled' ELSE state END`
+
+	// resumeSetSQL makes a paused job claimable. One that has not stopped yet (its pause
+	// was only asked for) goes on as it was. A paused one's cancel, left by a worker that died
+	// before it stopped, goes too: with it set no worker would ever claim the job.
+	resumeSetSQL = `cancel_requested=(cancel_requested AND state<>'paused'),
+		       not_before=CASE WHEN state='paused' THEN $2 ELSE not_before END, updated_at=$2,
+		       state=CASE WHEN state='paused' THEN 'pending' ELSE state END`
+)
+
+// Pause sets pause_requested, which stays set until the job is resumed: no worker claims a
+// job that carries it. paused_reason says an operator asked, so a worker that stops, or is
+// found dead, leaves the pause standing (the pipeline's db/jobs_state.py USER_PAUSED).
+// With “?force=true“ it shortcuts the state directly per AC-2.
 func (h *Handler) Pause(w http.ResponseWriter, r *http.Request) {
 	if !h.requireAdmin(w, r) {
 		return
@@ -269,13 +289,13 @@ func (h *Handler) Pause(w http.ResponseWriter, r *http.Request) {
 		}
 		_, err = h.DB.ExecContext(r.Context(), `
 			UPDATE processing_jobs SET state='paused', paused_reason='user-force',
-			       claimed_by=NULL, pause_requested=FALSE, updated_at=$2
-			WHERE id=$1 AND state IN ('running','pending')
+			       claimed_by=NULL, pause_requested=TRUE, updated_at=$2
+			WHERE id=$1 AND state IN `+liveStatesSQL+`
 		`, id, now)
 	} else {
 		_, err = h.DB.ExecContext(r.Context(), `
-			UPDATE processing_jobs SET pause_requested=TRUE, updated_at=$2
-			WHERE id=$1 AND state IN ('running','pending')
+			UPDATE processing_jobs SET pause_requested=TRUE, updated_at=$2, paused_reason='user'
+			WHERE id=$1 AND state IN `+liveStatesSQL+`
 		`, id, now)
 	}
 	if err != nil {
@@ -303,7 +323,7 @@ func (h *Handler) Pause(w http.ResponseWriter, r *http.Request) {
 	common.WriteJSON(w, r, http.StatusOK, j)
 }
 
-// Resume clears the paused_reason; the worker re-claims the row.
+// Resume clears the pause and its reason; the worker re-claims the row.
 func (h *Handler) Resume(w http.ResponseWriter, r *http.Request) {
 	if !h.requireAdmin(w, r) {
 		return
@@ -311,8 +331,8 @@ func (h *Handler) Resume(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	_, err := h.DB.ExecContext(r.Context(), `
 		UPDATE processing_jobs SET paused_reason=NULL, pause_requested=FALSE,
-		       state='pending', not_before=$2, updated_at=$2
-		WHERE id=$1 AND state='paused'
+		       `+resumeSetSQL+`
+		WHERE id=$1 AND (state='paused' OR (pause_requested AND state IN `+liveStatesSQL+`))
 	`, id, h.now())
 	if err != nil {
 		httperror.Write(w, r, httperror.Internal("resume").Wrap(err))
@@ -330,15 +350,15 @@ func (h *Handler) Resume(w http.ResponseWriter, r *http.Request) {
 	common.WriteJSON(w, r, http.StatusOK, j)
 }
 
-// Cancel sets cancel_requested.
+// Cancel ends a job that waits, and asks a running one to stop (cancel_requested).
 func (h *Handler) Cancel(w http.ResponseWriter, r *http.Request) {
 	if !h.requireAdmin(w, r) {
 		return
 	}
 	id := chi.URLParam(r, "id")
 	_, err := h.DB.ExecContext(r.Context(), `
-		UPDATE processing_jobs SET cancel_requested=TRUE, updated_at=$2
-		WHERE id=$1 AND state NOT IN ('done','failed','cancelled','superseded')
+		UPDATE processing_jobs SET `+cancelSetSQL+`
+		WHERE id=$1 AND state IN `+liveStatesSQL+`
 	`, id, h.now())
 	if err != nil {
 		httperror.Write(w, r, httperror.Internal("cancel").Wrap(err))
@@ -429,8 +449,8 @@ func (h *Handler) PauseVideo(w http.ResponseWriter, r *http.Request) {
 	}
 	id := chi.URLParam(r, "id")
 	res, err := h.DB.ExecContext(r.Context(), `
-		UPDATE processing_jobs SET pause_requested=TRUE, updated_at=$2
-		WHERE video_id=$1 AND state IN ('running','pending')
+		UPDATE processing_jobs SET pause_requested=TRUE, updated_at=$2, paused_reason='user'
+		WHERE video_id=$1 AND state IN `+liveStatesSQL+`
 	`, id, h.now())
 	if err != nil {
 		httperror.Write(w, r, httperror.Internal("pause video").Wrap(err))
@@ -447,8 +467,8 @@ func (h *Handler) ResumeVideo(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	res, err := h.DB.ExecContext(r.Context(), `
 		UPDATE processing_jobs SET paused_reason=NULL, pause_requested=FALSE,
-		       state='pending', not_before=$2, updated_at=$2
-		WHERE video_id=$1 AND state='paused'
+		       `+resumeSetSQL+`
+		WHERE video_id=$1 AND (state='paused' OR (pause_requested AND state IN `+liveStatesSQL+`))
 	`, id, h.now())
 	if err != nil {
 		httperror.Write(w, r, httperror.Internal("resume video").Wrap(err))
@@ -464,8 +484,8 @@ func (h *Handler) CancelVideo(w http.ResponseWriter, r *http.Request) {
 	}
 	id := chi.URLParam(r, "id")
 	res, err := h.DB.ExecContext(r.Context(), `
-		UPDATE processing_jobs SET cancel_requested=TRUE, updated_at=$2
-		WHERE video_id=$1 AND state NOT IN ('done','failed','cancelled','superseded')
+		UPDATE processing_jobs SET `+cancelSetSQL+`
+		WHERE video_id=$1 AND state IN `+liveStatesSQL+`
 	`, id, h.now())
 	if err != nil {
 		httperror.Write(w, r, httperror.Internal("cancel video").Wrap(err))

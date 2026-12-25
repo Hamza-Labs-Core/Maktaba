@@ -41,7 +41,7 @@ from maktaba_plugin_sdk.native.codec import decode, encode
 
 from maktaba_plugin_runner import socket_path
 
-from ..engine.context import JobCancelled, JobDeferred, StageFailure
+from ..engine.context import JobCancelled, JobDeferred, JobPaused, StageFailure
 from ..engine.graph import GraphViolation, Request, StageResult
 from ..log import get_logger
 from . import firstparty
@@ -603,6 +603,8 @@ def failure_to_wire(exc: BaseException) -> dict[str, Any]:
         return {"status": "deferred", "reason": exc.reason, "retry_after_sec": exc.retry_after_sec}
     if isinstance(exc, JobCancelled):
         return {"status": "cancelled", "message": str(exc)}
+    if isinstance(exc, JobPaused):
+        return {"status": "paused", "message": str(exc)}
     if isinstance(exc, GraphViolation):
         return {"status": "graph_violation", "message": str(exc)}
     return {"status": "error", "error_type": type(exc).__name__, "message": str(exc)}
@@ -619,6 +621,8 @@ def raise_failure(d: dict[str, Any]) -> None:
         raise JobDeferred(str(d["reason"]), float(d["retry_after_sec"]))
     if st == "cancelled":
         raise JobCancelled(str(d.get("message") or "cancelled"))
+    if st == "paused":
+        raise JobPaused(str(d.get("message") or "paused"))
     if st == "graph_violation":
         raise GraphViolation(str(d["message"]))
     if st == "unregistered":
@@ -707,6 +711,14 @@ def engine_handler(db: Any, ctx: Any, plugin_id: str = "") -> EngineHandler:
             except JobCancelled:
                 return True
             return False
+        if op == "check_stop":
+            try:
+                await ctx.check_stop()
+            except JobCancelled:
+                return "cancel"
+            except JobPaused:
+                return "pause"
+            return None
         if op == "log_event":
             kw = _own_job_event(ctx, {k: decode_any(v) for k, v in a.items()})
             await events.log_event(db, **kw)

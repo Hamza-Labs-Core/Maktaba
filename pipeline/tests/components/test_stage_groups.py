@@ -394,6 +394,58 @@ async def test_a_drain_cancelled_by_the_gate_reopening_clears_the_flag(db: Datab
     assert (row["state"], bool(row["pause_requested"])) == ("running", False)
 
 
+@pytest.mark.asyncio
+async def test_a_drain_leaves_an_operator_s_pause_standing(db: Database) -> None:
+    lib = await make_library(db)
+    job_id = await _running(db, "transcribe", await make_video(db, lib))
+    await db.execute(
+        "UPDATE processing_jobs SET pause_requested = true, paused_reason = 'user' WHERE id = $1",
+        job_id,
+    )
+    # the component comes back within the grace: the operator's pause is still asked for
+    task = asyncio.create_task(
+        drain_stages(db, worker_id=WORKER, stages={"transcribe"}, grace_sec=30, poll_sec=0.02)
+    )
+    await asyncio.sleep(0.1)
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    row = await _job(db, job_id)
+    assert (bool(row["pause_requested"]), row["paused_reason"]) == (True, "user")
+    # and one forced to stop stays paused for the operator, not for the component
+    await drain_stages(db, worker_id=WORKER, stages={"transcribe"}, grace_sec=0.05, poll_sec=0.02)
+    row = await _job(db, job_id)
+    assert (row["state"], row["paused_reason"]) == ("paused", "user")
+    assert row["pause_requested"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("asked_by", "reason", "stays"), [("user", "user", True), (None, "crash", False)]
+)
+async def test_a_dead_worker_s_job_keeps_only_an_operator_s_pause(
+    db: Database, asked_by: str | None, reason: str, stays: bool
+) -> None:
+    from datetime import timedelta
+
+    from maktaba_pipeline.db.jobs_reaper import reap_once
+    from maktaba_pipeline.engine.sql import now, to_ts
+
+    lib = await make_library(db)
+    job_id = await _running(db, "transcribe", await make_video(db, lib))
+    await db.execute(
+        "UPDATE processing_jobs SET pause_requested = true, paused_reason = $2,"
+        " last_heartbeat_at = $3 WHERE id = $1",
+        job_id,
+        asked_by,
+        to_ts(db, now() - timedelta(hours=1)),
+    )
+    assert [r.id for r in await reap_once(db, stale_claim_sec=90)] == [job_id]
+    row = await _job(db, job_id)
+    assert (row["state"], row["paused_reason"]) == ("paused", reason)
+    assert bool(row["pause_requested"]) is stays
+
+
 def test_safe_mode_keeps_all_but_the_safe_set_off(monkeypatch: pytest.MonkeyPatch) -> None:
     """Epic 53 story 53.05 T02b: in safe mode every component but the safe set is off for
     this boot (boot_flag), core.pipeline and transcription too; the desired state is
