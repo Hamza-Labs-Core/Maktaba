@@ -1,8 +1,10 @@
 // System health lists the video files that may be damaged (story 24.7), in English and Arabic,
 // with a Help entry.
 import { describe, expect, it } from "vitest";
-import { itemName, itemReason } from "./StatusOverview";
-import { lookupMessage, type Locale } from "../../lib/i18n";
+import { render, screen } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+import { Tile, itemName, itemReason } from "./StatusOverview";
+import { I18nProvider, lookupMessage, type Locale } from "../../lib/i18n";
 import type { Fmt } from "../../components/queue/format";
 import type { StatusItem } from "../../lib/systemStatus";
 import { SYSTEM_HEALTH_KINDS } from "../../help/registry";
@@ -48,6 +50,29 @@ describe("System health: the video files", () => {
         expect(itemReason(item(code, { detail: "x" }), tFor(locale), fmt, n)).not.toBe(
           "server English"
         );
+  });
+
+  it("lists every file with its whole path, each opening its video", () => {
+    const files = ["/lib/a/x.mp4", "/lib/b/x.mp4"].map((path, i) => ({ video_id: `v${i}`, path }));
+    const it = {
+      ...item("file_check_damaged", { total: 2, names: "x.mp4, x.mp4" }),
+      details: { files },
+    };
+    render(
+      <MemoryRouter>
+        <I18nProvider>
+          <ul>
+            <Tile it={it} />
+          </ul>
+        </I18nProvider>
+      </MemoryRouter>
+    );
+    expect(screen.getByText("Files to look at (2)")).toBeInTheDocument();
+    for (const f of files)
+      expect(screen.getByText(f.path).closest("a")).toHaveAttribute(
+        "href",
+        `/videos/${f.video_id}`
+      );
   });
 
   it("has its Help entry in both languages", () => {

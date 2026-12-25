@@ -6,6 +6,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import threading
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -198,22 +199,49 @@ def test_two_reads_must_agree(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -
 
 
 @pytest.mark.anyio
-async def test_a_read_that_never_answers_ends_the_pass(
+async def test_a_read_that_never_answers_holds_up_no_other_file(
     db: Database, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     lib = await _library(db, tmp_path)
-    vid = await _video(db, lib, tmp_path / "a.mp4")
-    import threading
-
+    hung = {f"{i}.mp4": await _video(db, lib, tmp_path / f"{i}.mp4", bytes([i])) for i in range(3)}
+    good = await _video(db, lib, tmp_path / "good.mp4")
     release = threading.Event()
-    monkeypatch.setattr(sweep, "_look", lambda *_: release.wait(10))
+    look = sweep._look  # noqa: SLF001
+
+    def hangs(path: str, *rest: Any) -> Any:
+        if Path(path).name in hung:
+            release.wait(20)
+        return look(path, *rest)
+
+    monkeypatch.setattr(sweep, "_look", hangs)
     monkeypatch.setattr(sweep, "READ_TIMEOUT_S", 0.05)
+    monkeypatch.setattr(sweep, "MAX_STUCK", 4)
+    t = now()
     try:
-        report = await check_once(db)
+        # each pass ends at the first read that hangs, and its file goes behind the others
+        for i in range(4):
+            report = await check_once(db, at=t + timedelta(hours=i))
+            assert report is not None
+        assert await _checks(db, good) == [(True, None)]
+        for vid in hung.values():
+            assert await _checks(db, vid) == [(True, "no answer")]
+        # three reads still hang: with a limit of three no more are started
+        monkeypatch.setattr(sweep, "MAX_STUCK", 3)
+        later = t + timedelta(days=2)
+        report = await check_once(db, at=later)
+        assert report is not None and (report.checked, report.stalled) == (0, True)
+        assert len(sweep._stuck) == 3  # noqa: SLF001
     finally:
         release.set()
-    assert report is not None and report.stalled
-    assert await _checks(db, vid) == []
+    for thread in list(sweep._stuck):  # noqa: SLF001
+        await asyncio.to_thread(thread.join, 10)
+    report = await check_once(db, at=later)
+    assert report is not None and (report.checked, report.damaged) == (3, 0)
+
+
+def test_a_share_is_the_same_in_any_case() -> None:
+    assert sweep._under("//NAS/Media/a.mp4", "//nas/media/")  # noqa: SLF001
+    assert not sweep._under("/media2/a.mp4", "/media")  # noqa: SLF001
 
 
 @pytest.mark.anyio

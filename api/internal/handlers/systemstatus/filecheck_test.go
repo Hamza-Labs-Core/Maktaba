@@ -4,6 +4,9 @@ import (
 	"context"
 	"database/sql/driver"
 	"errors"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -12,8 +15,9 @@ import (
 
 func fileCheckDB(damaged [][]driver.Value) *queuestest.DB {
 	return queuestest.New(
+		// text, as SQLite answers
 		&queuestest.Rule{Match: "select checked_at from integrity_checks", Cols: []string{"checked_at"},
-			Rows: [][]driver.Value{{t0.Add(-time.Hour)}}},
+			Rows: [][]driver.Value{{t0.Add(-time.Hour).Format("2006-01-02T15:04:05.000Z07:00")}}},
 		&queuestest.Rule{Match: "c.error like 'damaged:%'", Cols: []string{"id", "path", "error", "checked_at", "count"},
 			Rows: damaged},
 	)
@@ -52,4 +56,15 @@ func TestFileCheckIsQuietWhenFilesAreGood(t *testing.T) {
 	}
 	broken := queuestest.New(&queuestest.Rule{Match: "integrity_checks", Err: errors.New("no table")})
 	want(t, checkFiles(context.Background(), newEnv(&Handler{DB: broken.DB}))[0], StatusDegraded, "file_check_unreadable")
+}
+
+// The pipeline writes what this package looks for (integrity/sweep.py's DAMAGED).
+func TestFileCheckReadsThePipelinesPrefix(t *testing.T) {
+	b, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "pipeline", "src", "maktaba_pipeline", "integrity", "sweep.py"))
+	if err != nil {
+		t.Skipf("pipeline/ is not in this checkout: %v", err)
+	}
+	if !strings.Contains(string(b), "\nDAMAGED = \"damaged: \"\n") || !strings.Contains(fileCheckDamagedSQL, "LIKE 'damaged:%'") {
+		t.Fatal("sweep.py's DAMAGED and filecheck.go's prefix differ")
+	}
 }

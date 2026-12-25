@@ -246,7 +246,31 @@ function workerLine(it: StatusItem, t: T, n: (v: number) => string): ReactNode {
   return <span className="mkt-muted mkt-health-tile__detail">{parts.join(" · ")}</span>;
 }
 
-function Tile({ it }: { it: StatusItem }) {
+/** The files that may be damaged, whole paths, each opening its video (story 24.7). */
+function DamagedFiles({ it }: { it: StatusItem }) {
+  const { t, n } = useI18n();
+  const files = (Array.isArray(it.details?.files) ? it.details.files : []) as {
+    video_id: string;
+    path: string;
+  }[];
+  if (files.length === 0) return null;
+  return (
+    <details className="mkt-health-history">
+      <summary>{t("health.fileCheck.list", { n: n(files.length) })}</summary>
+      <ul>
+        {files.map((f) => (
+          <li key={f.video_id}>
+            <Link to={`/videos/${encodeURIComponent(f.video_id)}`}>
+              <bdi dir="ltr">{f.path}</bdi>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+}
+
+export function Tile({ it }: { it: StatusItem }) {
   const { t, n, formatDate } = useI18n();
   const fmt = useFmt();
   const name = itemName(it, t);
@@ -272,6 +296,7 @@ function Tile({ it }: { it: StatusItem }) {
       {it.kind === "storage_check" && it.status !== "ok" && !it.history && (
         <StorageProblem it={it} />
       )}
+      {it.kind === "file_check" && <DamagedFiles it={it} />}
       <div className="mkt-health-tile__foot">
         <span className="mkt-muted">
           {t("health.checkedAgo", { time: fmt.ago(it.last_checked) })}

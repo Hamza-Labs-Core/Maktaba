@@ -5274,6 +5274,7 @@
   "health.reason.update_check_failing": "تعذّر التحقق من التحديثات منذ {since} (فشل {failures} تحقق متتالٍ): {why}.",
   "health.reason.host_overloaded": "هذا الجهاز محمَّل فوق طاقته: الحمل {load1} على {cores} أنوية. المهام وقاعدة البيانات بطيئة.",
   "health.reason.host_overloaded_top": "هذا الجهاز محمَّل فوق طاقته: الحمل {load1} على {cores} أنوية. المهام وقاعدة البيانات بطيئة. الأكثر استخدامًا للمعالج: {top}.",
+  "health.fileCheck.list": "الملفات التي تحتاج إلى نظر ({n})",
   "health.reason.file_check_ok": "تُقرأ مرة كل أسبوع تقريبًا: لا ملف تالفًا.",
   "health.reason.file_check_damaged": "ملفات فيديو قد تكون تالفة ({total}): {names}.",
   "health.reason.file_check_unreadable": "تعذّرت قراءة نتائج فحص الملفات: {detail}",

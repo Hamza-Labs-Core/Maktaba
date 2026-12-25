@@ -5250,6 +5250,7 @@
   "health.reason.update_check_failing": "Can't check for updates since {since} ({failures} checks in a row failed): {why}.",
   "health.reason.host_overloaded": "This machine is overloaded: load {load1} on {cores} cores. Jobs and the database are slow.",
   "health.reason.host_overloaded_top": "This machine is overloaded: load {load1} on {cores} cores. Jobs and the database are slow. Using the most CPU: {top}.",
+  "health.fileCheck.list": "Files to look at ({n})",
   "health.reason.file_check_ok": "Read about once a week: no damaged file found.",
   "health.reason.file_check_damaged": "{total} video files may be damaged: {names}.",
   "health.reason.file_check_unreadable": "The file checks cannot be read: {detail}",

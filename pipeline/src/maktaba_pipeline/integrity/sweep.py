@@ -23,6 +23,7 @@ import asyncio
 import contextlib
 import math
 import os
+import threading
 import uuid
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -52,8 +53,11 @@ FIRST_S = 300.0
 #: files of one pass: the library's share of the week, between these
 MIN_BATCH = 20
 MAX_BATCH = 500
-#: a read that takes longer (a stalled share) ends the pass
+#: a read that takes longer (a stalled share) ends the pass; its file is due again the next
+#: day, after the others
 READ_TIMEOUT_S = 120.0
+#: reads that never came back: no pass while this many still hang
+MAX_STUCK = 3
 #: how far a file's date may be from the recorded one and still be the same (a database
 #: and a share keep different fractions of a second; FAT keeps two seconds)
 SAME_DATE_S = 2.0
@@ -78,6 +82,11 @@ class _Look:
 
 #: a file whose library folder does not answer
 _AWAY = _Look(IntegrityResult(False, None, None, None, None, None), "folder away")
+#: a file that is listed and whose read did not end
+_NO_ANSWER = _Look(IntegrityResult(True, None, None, None, None, None), "no answer")
+
+#: the reads given up on that are still blocked in the system
+_stuck: list[threading.Thread] = []
 
 _PENDING_PG = "COALESCE(v.metadata ->> 'hash_pending', '') <> 'true'"
 _PENDING_SQLITE = "COALESCE(json_extract(v.metadata, '$.hash_pending'), 0) <> 1"
@@ -131,6 +140,40 @@ def _same_date(local: str, recorded: datetime | None) -> bool:
         return False
 
 
+async def _look_apart(facts: tuple[str, int, str, datetime | None]) -> _Look:
+    """:func:`_look` in a thread of its own, at most :data:`READ_TIMEOUT_S`. A read blocked
+    in the system cannot be stopped: in the event loop's executor each would keep one of the
+    few threads the worker's other work shares, and hold up its exit."""
+    loop = asyncio.get_running_loop()
+    done: asyncio.Future[_Look] = loop.create_future()
+
+    def settle(look: _Look | None, error: BaseException | None) -> None:
+        if done.done():
+            return
+        if look is not None:
+            done.set_result(look)
+        else:
+            done.set_exception(error or RuntimeError("no result"))
+
+    def body() -> None:
+        look: _Look | None = None
+        error: BaseException | None = None
+        try:
+            look = _look(*facts)
+        except BaseException as exc:  # noqa: BLE001 - handed to the waiting pass
+            error = exc
+        with contextlib.suppress(RuntimeError):  # the loop has closed meanwhile
+            loop.call_soon_threadsafe(settle, look, error)
+
+    thread = threading.Thread(target=body, name="file-check-read", daemon=True)
+    thread.start()
+    try:
+        return await asyncio.wait_for(done, READ_TIMEOUT_S)
+    except TimeoutError:
+        _stuck.append(thread)
+        raise
+
+
 async def _record(db: Any, video_id: str, look: _Look, at: datetime) -> None:
     pg = is_pg(db)
     r = look.result
@@ -172,6 +215,10 @@ async def check_once(
 async def _pass(db: Any, t: datetime, limit: int | None) -> FileCheckReport:
     from ..engine.failure_policy import _roots, read_config, root_answers
 
+    _stuck[:] = [th for th in _stuck if th.is_alive()]
+    if len(_stuck) >= MAX_STUCK:
+        _log.warning("file_check_waits", stuck=len(_stuck))
+        return FileCheckReport(stalled=True)
     if limit is None:
         total = int(await db.fetchval("SELECT count(*) FROM videos WHERE deleted_at IS NULL") or 0)
         share = math.ceil(total * INTERVAL_S / EVERY.total_seconds())
@@ -195,11 +242,12 @@ async def _pass(db: Any, t: datetime, limit: int | None) -> FileCheckReport:
             continue
         before = _facts(row)
         try:
-            look = await asyncio.wait_for(asyncio.to_thread(_look, *before), READ_TIMEOUT_S)
+            look = await _look_apart(before)
         except TimeoutError:
             _log.warning("file_check_stalled", video_id=vid, timeout_sec=READ_TIMEOUT_S)
+            await _record(db, vid, _NO_ANSWER, t)
             return FileCheckReport(checked, damaged, stalled=True)
-        if not look.result.file_present or look.error is not None:
+        if look.error is not None and look.error.startswith(DAMAGED):
             # the folder went away meanwhile, or the row's file was replaced
             if not any([await root_answers(r, timeout) for r in roots]):
                 await _record(db, vid, _AWAY, t)
@@ -225,7 +273,8 @@ def _facts(row: Any) -> tuple[str, int, str, datetime | None]:
 
 
 def _under(path: str, root: str) -> bool:
-    p, r = path.replace("\\", "/"), root.replace("\\", "/").rstrip("/")
+    # a share's name is the same in any case, as failure_policy and library_mgmt.roots read it
+    p, r = path.replace("\\", "/").lower(), root.replace("\\", "/").rstrip("/").lower()
     return p.startswith(f"{r}/")
 
 

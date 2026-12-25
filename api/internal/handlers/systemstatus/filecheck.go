@@ -38,10 +38,10 @@ SELECT v.id, v.path, c.error, c.checked_at, count(*) OVER ()
 )
 
 type damagedFile struct {
-	VideoID   string    `json:"video_id"`
-	Path      string    `json:"path"`
-	Error     string    `json:"error"`
-	CheckedAt time.Time `json:"checked_at"`
+	VideoID   string     `json:"video_id"`
+	Path      string     `json:"path"`
+	Error     string     `json:"error"`
+	CheckedAt *time.Time `json:"checked_at"`
 }
 
 func damagedFiles(ctx context.Context, db *sql.DB) ([]damagedFile, int, error) {
@@ -53,10 +53,12 @@ func damagedFiles(ctx context.Context, db *sql.DB) ([]damagedFile, int, error) {
 	out, total := []damagedFile{}, 0
 	for rows.Next() {
 		var f damagedFile
-		if err := rows.Scan(&f.VideoID, &f.Path, &f.Error, &f.CheckedAt, &total); err != nil {
+		var at flexTime
+		if err := rows.Scan(&f.VideoID, &f.Path, &f.Error, &at, &total); err != nil {
 			return nil, 0, err
 		}
 		f.Error = strings.TrimSpace(strings.TrimPrefix(f.Error, "damaged:"))
+		f.CheckedAt = at.ptr()
 		out = append(out, f)
 	}
 	return out, total, rows.Err()
@@ -72,14 +74,14 @@ func checkFiles(ctx context.Context, e *env) []Item {
 			"The file checks cannot be read: "+errText(err))
 		return one(it)
 	}
-	var last time.Time
+	var last flexTime
 	switch err := e.h.DB.QueryRowContext(ctx, fileCheckLastSQL).Scan(&last); {
 	case err == sql.ErrNoRows:
 		return nil
 	case err != nil:
 		return unreadable(err)
 	}
-	it.LastChecked = last
+	it.LastChecked = last.t
 	files, total, err := damagedFiles(ctx, e.h.DB)
 	if err != nil {
 		return unreadable(err)
