@@ -181,6 +181,8 @@ async def test_no_cancel_runs_to_completion(tmp_path: Path) -> None:
     scanner = Scanner(store=store, log=_LoggerSink())
 
     _spawn_files(tmp_path, n=15)
+    for f in tmp_path.iterdir():  # long copied: none is looked at a second time
+        os.utime(f, (1_700_000_000, 1_700_000_000))
 
     result = await scanner.run(library.id, ScanOptions(cancel_poll_every=5))
 
