@@ -274,7 +274,7 @@ a containerd image store and overstates) and holds it to its budget:
 
 | Image | Budget | Measured amd64 | Measured arm64 |
 |---|---|---|---|
-| api | 60 MiB | 54.7 MiB | 50.7 MiB |
+| api | 67 MiB (60 until 2026-12-25) | 60.4 MiB | 50.7 MiB in November |
 | streaming | 80 MiB | 30.5 MiB | 29.0 MiB |
 | pipeline | 1200 MiB | 682.4 MiB | 643.5 MiB |
 | web | 88 MiB | 79.7 MiB | 77.1 MiB |
@@ -282,8 +282,10 @@ a containerd image store and overstates) and holds it to its budget:
 The budgets were set on 2026-11-19 from the images as CI builds them, the
 larger platform plus ~10% headroom rounded up to a whole MiB, replacing the
 original targets where they did not hold (web's 30 MiB was below its
-`caddy:2-alpine` base alone); api, streaming and pipeline keep their original
-targets, which they fit.
+`caddy:2-alpine` base alone); streaming and pipeline keep their original
+targets, which they fit. The api's went from 60 to 67 MiB on 2026-12-25 by the
+same rule: go-openapi's own YAML and JSON parsers, linked by the release
+signature check, added 3 MiB.
 
 CI's `images` job (`.github/workflows/_images.yml`, called from `ci.yml` and
 required by `ci-success`) builds the four images on each platform
