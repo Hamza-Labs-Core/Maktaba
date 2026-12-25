@@ -42,10 +42,10 @@ regex = "1"
 # The server agent installs the home's update orders itself on Windows (agent_orders.rs):
 # it checks the installer as tauri's updater does (minisign, the key and signature
 # base64-wrapped), with the versions tauri-plugin-updater already pulls in.
-base64 = "0.22"
+base64 = "0.23"
 minisign-verify = "0.3"
 # Story 13.5 — passive mDNS browse for `_maktaba._tcp.local.`
-mdns-sd = "0.11"
+mdns-sd = "0.23"
 
 # Epic 36 story 36.5 — the server login item. SMAppService (macOS 13+)
 # registers the LaunchAgent plist shipped inside the bundle; the objc2
@@ -76,7 +76,7 @@ libc = "0.2"
 # 38.4). The version tauri's own plugins already use (one copy in
 # Cargo.lock).
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61", features = [
+windows-sys = { version = "0.101", features = [
   "Win32_Foundation",
   "Win32_Globalization",
   "Win32_Security",
@@ -94,7 +94,7 @@ windows-sys = { version = "0.61", features = [
 # (webcache.rs): the WebView2 profile's ClearBrowsingData, through the
 # window's controller. The versions wry already uses.
 webview2-com = "0.39"
-windows-core = "0.62"
+windows-core = "0.101"
 # The agent's download of an ordered release (agent_orders.rs): reqwest and rustls on ring
 # as tauri-plugin-updater builds them (its defaults: rustls, the system proxy), so no new
 # crate.
