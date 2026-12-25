@@ -69,6 +69,8 @@ public enum StageWords {
         "word_check": "Word review",
         "content_screen": "Content screen",
         "keyword_index": "Keyword index",
+        "plugin_data_delete": "Delete plugin data",
+        "review_fix": "Fix everywhere",
     ]
 
     /// The progress steps the stages report (`ctx.progress("<step>", ...)` in the pipeline and
@@ -78,7 +80,9 @@ public enum StageWords {
         "catch_up": "Catch up",
         "cluster": "Group topics",
         "convert": "Convert",
+        "count": "Count",
         "decode": "Decode",
+        "delete": "Delete",
         "download": "Download",
         "embed": "Index for search",
         "fan_out": "Share out the work",

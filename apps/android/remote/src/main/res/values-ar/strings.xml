@@ -906,6 +906,8 @@
     <string name="w_queue_stage_word_check_title">مراجعة الكلمات</string>
     <string name="w_queue_stage_content_screen_title">فحص المحتوى</string>
     <string name="w_queue_stage_keyword_index_title">فهرس الكلمات</string>
+    <string name="w_queue_stage_plugin_data_delete_title">حذف بيانات الإضافة</string>
+    <string name="w_queue_stage_review_fix_title">صحّح في كل مكان</string>
     <!-- queue.subject.*, updates.kind.*, updates.source.*, update.channel.*, updates.home.autoOn* -->
     <string name="w_queue_subject_video">فيديو</string>
     <string name="w_queue_subject_library">مكتبة</string>
@@ -938,7 +940,9 @@
     <string name="w_queue_running_step_catch_up">اللحاق بالفائت</string>
     <string name="w_queue_running_step_cluster">تجميع المواضيع</string>
     <string name="w_queue_running_step_convert">التحويل</string>
+    <string name="w_queue_running_step_count">العدّ</string>
     <string name="w_queue_running_step_decode">فك الترميز</string>
+    <string name="w_queue_running_step_delete">الحذف</string>
     <string name="w_queue_running_step_download">التنزيل</string>
     <string name="w_queue_running_step_embed">الفهرسة للبحث</string>
     <string name="w_queue_running_step_fan_out">توزيع العمل</string>

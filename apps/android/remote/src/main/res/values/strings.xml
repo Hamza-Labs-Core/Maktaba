@@ -886,6 +886,8 @@
     <string name="w_queue_stage_word_check_title">Word review</string>
     <string name="w_queue_stage_content_screen_title">Content screen</string>
     <string name="w_queue_stage_keyword_index_title">Keyword index</string>
+    <string name="w_queue_stage_plugin_data_delete_title">Delete plugin data</string>
+    <string name="w_queue_stage_review_fix_title">Fix everywhere</string>
     <!-- queue.subject.*, updates.kind.*, updates.source.*, update.channel.*, updates.home.autoOn* -->
     <string name="w_queue_subject_video">Video</string>
     <string name="w_queue_subject_library">Library</string>
@@ -918,7 +920,9 @@
     <string name="w_queue_running_step_catch_up">Catch up</string>
     <string name="w_queue_running_step_cluster">Group topics</string>
     <string name="w_queue_running_step_convert">Convert</string>
+    <string name="w_queue_running_step_count">Count</string>
     <string name="w_queue_running_step_decode">Decode</string>
+    <string name="w_queue_running_step_delete">Delete</string>
     <string name="w_queue_running_step_download">Download</string>
     <string name="w_queue_running_step_embed">Index for search</string>
     <string name="w_queue_running_step_fan_out">Share out the work</string>

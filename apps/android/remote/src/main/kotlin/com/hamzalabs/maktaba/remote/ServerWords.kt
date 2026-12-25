@@ -71,6 +71,8 @@ internal val stageWords: Map<String, Int> = mapOf(
     "word_check" to R.string.w_queue_stage_word_check_title,
     "content_screen" to R.string.w_queue_stage_content_screen_title,
     "keyword_index" to R.string.w_queue_stage_keyword_index_title,
+    "plugin_data_delete" to R.string.w_queue_stage_plugin_data_delete_title,
+    "review_fix" to R.string.w_queue_stage_review_fix_title,
 )
 
 /**
@@ -83,7 +85,9 @@ internal val jobStepWords: Map<String, Int> = mapOf(
     "catch_up" to R.string.w_queue_running_step_catch_up,
     "cluster" to R.string.w_queue_running_step_cluster,
     "convert" to R.string.w_queue_running_step_convert,
+    "count" to R.string.w_queue_running_step_count,
     "decode" to R.string.w_queue_running_step_decode,
+    "delete" to R.string.w_queue_running_step_delete,
     "download" to R.string.w_queue_running_step_download,
     "embed" to R.string.w_queue_running_step_embed,
     "fan_out" to R.string.w_queue_running_step_fan_out,
