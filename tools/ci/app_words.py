@@ -63,28 +63,84 @@ PASS_ON = {"cluster/agent/jobs.py", "engine/context.py", "engine/hooks.py", "plu
 """The pipeline's own files that hand on a step a stage gave them, not name one."""
 
 
-def said(node: ast.expr, tree: ast.AST) -> set[str] | None:
-    """The texts a step's expression can be: a text, one of two (`a if x else b`), or a name
-    the file sets to those; None when it can be anything else."""
+Func = ast.FunctionDef | ast.AsyncFunctionDef | ast.Lambda
+
+
+def scopes(tree: ast.AST) -> dict[ast.AST, tuple[ast.AST, ...]]:
+    """Each node's scopes, innermost first: the functions it is in, then the file."""
+    out: dict[ast.AST, tuple[ast.AST, ...]] = {}
+
+    def walk(node: ast.AST, inside: tuple[ast.AST, ...]) -> None:
+        for child in ast.iter_child_nodes(node):
+            out[child] = inside
+            walk(child, (child, *inside) if isinstance(child, Func) else inside)
+
+    walk(tree, (tree,))
+    return out
+
+
+def set_to(name: str, inside: tuple[ast.AST, ...], where: dict[ast.AST, tuple[ast.AST, ...]]) -> list[ast.expr] | None:
+    """What `name` is set to in the innermost scope that sets it; None for a parameter, whose
+    values are its callers'."""
+    for scope in inside:
+        if isinstance(scope, Func):
+            a = scope.args
+            if any(x is not None and x.arg == name for x in (*a.posonlyargs, *a.args, *a.kwonlyargs, a.vararg, a.kwarg)):
+                return None
+        found: list[ast.expr] = []
+        for n, its in where.items():
+            targets = n.targets if isinstance(n, ast.Assign) else [n.target] if isinstance(n, ast.AnnAssign) else []
+            if its[0] is scope and any(isinstance(t, ast.Name) and t.id == name for t in targets):
+                if (value := getattr(n, "value", None)) is not None:
+                    found.append(value)
+        if found:
+            return found
+    return None
+
+
+def said(node: ast.expr, inside: tuple[ast.AST, ...], where: dict[ast.AST, tuple[ast.AST, ...]]) -> set[str] | None:
+    """The texts a step's expression can be: a text, one of two (`a if x else b`), one of a
+    list written in the file, or a name its function or the file sets to those; None when it
+    can be anything else."""
     if isinstance(node, ast.Constant) and isinstance(node.value, str):
         return {node.value}
-    if isinstance(node, ast.Subscript) and isinstance(node.value, ast.Name) and node.value.id.endswith("STEPS"):
-        return set()  # one of a list `steps` reads whole
+    if isinstance(node, ast.Subscript):
+        return listed(node.value, inside, where)
     if isinstance(node, ast.IfExp):
-        one, other = said(node.body, tree), said(node.orelse, tree)
+        one, other = said(node.body, inside, where), said(node.orelse, inside, where)
         return None if one is None or other is None else one | other
     if isinstance(node, ast.Name):
         out: set[str] = set()
-        for n in ast.walk(tree):
-            targets = n.targets if isinstance(n, ast.Assign) else [n.target] if isinstance(n, ast.AnnAssign) else []
-            if n is not node and any(isinstance(t, ast.Name) and t.id == node.id for t in targets):
-                # a name set from itself says nothing new, and would never end
-                value = getattr(n, "value", None)
-                got = said(value, tree) if value is not None and not isinstance(value, ast.Name) else None
-                if got is None:
-                    return None
-                out |= got
+        for value in set_to(node.id, inside, where) or []:
+            # a name set from a name says nothing new when it is itself, and would never end
+            got = None if isinstance(value, ast.Name) else said(value, inside, where)
+            if got is None:
+                return None
+            out |= got
         return out or None
+    return None
+
+
+def listed(node: ast.expr, inside: tuple[ast.AST, ...], where: dict[ast.AST, tuple[ast.AST, ...]]) -> set[str] | None:
+    """The texts of a list of steps, written there or under the name it goes by in this file;
+    None for one imported or built as the code runs."""
+    if isinstance(node, ast.Constant) and node.value is None:
+        return set()
+    if isinstance(node, ast.List | ast.Tuple):
+        if all(isinstance(e, ast.Constant) and isinstance(e.value, str) for e in node.elts):
+            return {e.value for e in node.elts if isinstance(e, ast.Constant) and isinstance(e.value, str)}
+        return None
+    if isinstance(node, ast.IfExp):
+        one, other = listed(node.body, inside, where), listed(node.orelse, inside, where)
+        return None if one is None or other is None else one | other
+    if isinstance(node, ast.Name):
+        out: set[str] = set()
+        for value in set_to(node.id, inside, where) or [node]:
+            got = None if isinstance(value, ast.Name) else listed(value, inside, where)
+            if got is None:
+                return None
+            out |= got
+        return out
     return None
 
 
@@ -98,23 +154,22 @@ def steps(root: Path = ROOT) -> set[str]:
             src = path.read_text(encoding="utf-8")
             if "progress(" not in src:
                 continue
-            tree = ast.parse(src)
-            for call in ast.walk(tree):
+            if any(path.as_posix().endswith(f"maktaba_pipeline/{p}") for p in PASS_ON):
+                continue
+            where = scopes(ast.parse(src))
+            for call, inside in where.items():
                 if not (isinstance(call, ast.Call) and isinstance(call.func, ast.Attribute) and call.func.attr == "progress"):
                     continue
                 step = next((k.value for k in call.keywords if k.arg == "step"), call.args[0] if call.args else None)
-                texts = said(step, tree) if step is not None else None
-                if texts is not None:
-                    out |= texts
-                elif not any(path.as_posix().endswith(f"maktaba_pipeline/{p}") for p in PASS_ON):
+                named = said(step, inside, where) if step is not None else None
+                all_of = next((k.value for k in call.keywords if k.arg == "steps"), None)
+                rest = listed(all_of, inside, where) if all_of is not None else set()
+                if named is None or rest is None:
                     raise SystemExit(
                         f"app_words: {path.relative_to(root)}:{call.lineno} reports a step this cannot read;"
-                        " write the step as a text there"
+                        " write the step, and its list of steps, as texts in that file"
                     )
-            for listed in re.findall(r"\bsteps\s*=\s*\[([^\]]*)\]", src):
-                out.update(re.findall(r'"([^"]+)"', listed))
-            for listed in re.findall(r"\b[A-Z_]*STEPS\b[^=\n]*=\s*[\[(]([^\])]*)[\])]", src):
-                out.update(re.findall(r'"([^"]+)"', listed))
+                out |= named | rest
     return {s.replace(" ", "_") for s in out}
 
 

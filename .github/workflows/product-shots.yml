@@ -19,6 +19,11 @@ concurrency:
   group: product-shots-${{ github.ref_name }}
   cancel-in-progress: true
 
+env:
+  # a checkout whose download goes silent for a minute is dropped, and the action tries again
+  GIT_HTTP_LOW_SPEED_LIMIT: "1"
+  GIT_HTTP_LOW_SPEED_TIME: "60"
+
 jobs:
   apple:
     uses: ./.github/workflows/_apple-apps.yml

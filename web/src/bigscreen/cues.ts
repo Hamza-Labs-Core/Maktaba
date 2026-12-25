@@ -57,15 +57,26 @@ export function raiseCues(el: HTMLVideoElement, scale: number): () => void {
   // the cues left to the player, kept so a new subtitle size counts their lines again
   const ours = new Set<CueLike>();
   const seen = new WeakSet<object>();
-  let aspect = 0;
+  let film = 0;
+  let last = 0;
   const run = () => {
-    if (el.videoWidth > 0 && el.videoHeight > 0) aspect = el.videoWidth / el.videoHeight;
-    const wide = aspect || 16 / 9;
+    if (el.videoWidth > 0 && el.videoHeight > 0) film = el.videoWidth / el.videoHeight;
+    // a window narrower than the film leaves its lines less room than the film's own shape has
+    const box = el.clientHeight > 0 ? el.clientWidth / el.clientHeight : 0;
+    const wide = Math.min(film || 16 / 9, box || Infinity);
+    const resized = last > 0 && Math.abs(wide - last) > 0.01;
+    last = wide;
     for (const track of Array.from(el.textTracks ?? [])) {
       const cues = track.mode === "disabled" ? null : track.cues;
       if (!cues) continue;
       const moved = new Set<unknown>();
       for (const cue of Array.from(cues) as unknown as CueLike[]) {
+        if (resized && ours.has(cue)) {
+          const before = cue.line;
+          cue.line = "auto";
+          raiseCue(cue, wide, scale);
+          if (cue.line !== before) moved.add(cue);
+        }
         if (seen.has(cue)) continue;
         seen.add(cue);
         if (!raiseCue(cue, wide, scale)) continue;
