@@ -123,6 +123,13 @@ updates:
     directories:
       - /apps/desktop/src-tauri
       - /plugind
+    ignore:
+      # the desktop shell shares these two with wry and webview2-com: it moves when tauri does
+      # (another version's Interface is another trait, and webcache.rs no longer builds)
+      - dependency-name: windows-core
+        update-types: ['version-update:semver-major', 'version-update:semver-minor']
+      - dependency-name: windows-sys
+        update-types: ['version-update:semver-major', 'version-update:semver-minor']
     schedule:
       interval: weekly
       day: monday
