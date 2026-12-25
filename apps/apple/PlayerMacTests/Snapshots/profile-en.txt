@@ -23,4 +23,5 @@ Button: Help
 StaticText: Maktaba Player 0.1.0 (build 1), The home: 0.0.0
 Button: Diagnostics
 Button: Report a problem
+Button: Privacy Policy
 Button: My reports
