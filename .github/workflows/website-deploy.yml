@@ -109,7 +109,7 @@ concurrency:
 
 env:
   # a checkout whose download goes silent for a minute is dropped, and the action tries again
-  GIT_HTTP_LOW_SPEED_LIMIT: "1"
+  GIT_HTTP_LOW_SPEED_LIMIT: "20"
   GIT_HTTP_LOW_SPEED_TIME: "60"
 
 jobs:
