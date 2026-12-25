@@ -3,10 +3,11 @@
 // C11, with the shared flow checker (54.39) and the store's catalog, and refused, reviewed
 // or approved as a whole. The packages are the shared corpus's own cases
 // (shared/plugins/testdata/flows), their ids moved under the developer's prefix.
-import { describe, expect, it } from "vitest";
-import { runChecks } from "../../web/checks";
+import { afterEach, describe, expect, it } from "vitest";
+import { REQUEUE_MIN, requeueStalled, runChecks } from "../../web/checks";
+import { setClockOffset } from "../../web/env";
 import { inspect, pack } from "../../web/wasm";
-import { type Dev, E, account, addPasskey, buildPackage, call, component, developer, grant, submit } from "./helpers";
+import { type Dev, E, account, addPasskey, buildPackage, call, component, developer, grant, r2Down, submit } from "./helpers";
 
 const enc = new TextEncoder();
 type Case = { flow: string; plugins: Record<string, string> };
@@ -150,6 +151,85 @@ describe("C12 at verification", () => {
     const ar = await page(`/ar/p/${writer}`);
     expect(ar).toContain("كيف تعمل مع مكتبة ومع إضافات أخرى");
     expect(ar).toContain("<svg");
+  });
+
+  it("a write that fails while the flow is decided leaves it to the next run, which finishes it", async () => {
+    const dev = await developer();
+    const f = await submitFlow(dev, "chain_two_store");
+    await runChecks(E, f.sids[0]!);
+    const flow = () => E.DB_CATALOG.prepare("SELECT status FROM flow_submissions WHERE id = ?").bind(f.group).first<{ status: string }>();
+    // before any member is decided
+    await expect(runChecks(r2Down((k) => k.startsWith("reports/flow-")), f.sids[1]!)).rejects.toThrow("R2 is down");
+    expect(await flow()).toEqual({ status: "open" });
+    // after the first member is: the second's report is written when it waits, then when it is decided
+    let writes = 0;
+    await expect(runChecks(r2Down((k) => k === `reports/${f.sids[1]}.json` && ++writes === 2), f.sids[1]!)).rejects.toThrow("R2 is down");
+    expect(await flow()).toEqual({ status: "open" });
+    expect(await row(f.sids[0]!)).toMatchObject({ status: "in_review" });
+    expect(await row(f.sids[1]!)).toMatchObject({ status: "checking" });
+    await runChecks(E, f.sids[1]!);
+    expect(await flow()).toEqual({ status: "in_review" });
+    for (const sid of f.sids) expect(await row(sid)).toMatchObject({ status: "in_review", route: "human" });
+  });
+
+  describe("checks that stopped on the store's side", () => {
+    const MIN = 60_000;
+    afterEach(() => setClockOffset(0));
+    const requeued = async (ofFlow: string[]) => {
+      const queued: string[] = [];
+      await requeueStalled({ ...E, Q_CHECKS: { send: async (m: { submission: string }) => void queued.push(m.submission) } } as unknown as typeof E);
+      return queued.filter((x) => ofFlow.includes(x)).sort();
+    };
+    const flow = (id: string) => E.DB_CATALOG.prepare("SELECT status FROM flow_submissions WHERE id = ?").bind(id).first<string>("status");
+
+    it("a member's own are run again; members that wait for it are left waiting", async () => {
+      const dev = await developer();
+      const f = await submitFlow(dev, "chain_two_store");
+      const [first, ...rest] = f.sids as [string, ...string[]];
+      for (const sid of rest) await runChecks(E, sid);
+      await expect(runChecks(r2Down((k) => k.startsWith("reports/")), first)).rejects.toThrow("R2 is down");
+      setClockOffset((REQUEUE_MIN + 1) * MIN);
+      expect(await requeued(f.sids)).toEqual([first]);
+      await runChecks(E, first);
+      expect(await flow(f.group)).toBe("in_review");
+      for (const sid of f.sids) expect((await row(sid))!.status).toBe("in_review");
+      setClockOffset((2 * REQUEUE_MIN + 2) * MIN);
+      expect(await requeued(f.sids)).toEqual([]);
+    });
+
+    it("a flow whose every member is in is decided by the next run, though the one deciding it died", async () => {
+      const dev = await developer();
+      const f = await submitFlow(dev, "chain_two_store");
+      for (const sid of f.sids.slice(0, -1)) await runChecks(E, sid);
+      // the last run takes the flow, and is gone before it decides or gives it back
+      const last = f.sids.at(-1)!;
+      await runChecks(E, last);
+      await E.DB_CATALOG.batch([
+        E.DB_CATALOG.prepare("UPDATE submissions SET status = 'checking', route = '', flow_state = 'waiting' WHERE flow_submission = ?").bind(f.group),
+        E.DB_CATALOG.prepare("UPDATE versions SET status = 'checking' WHERE plugin IN (SELECT plugin FROM submissions WHERE flow_submission = ?)").bind(f.group),
+      ]);
+      expect(await requeued(f.sids)).toEqual([]);
+      setClockOffset((REQUEUE_MIN + 1) * MIN);
+      expect(await requeued(f.sids)).toEqual([...f.sids].sort());
+      expect(await flow(f.group)).toBe("open");
+      await runChecks(E, f.sids[0]!);
+      for (const sid of f.sids) expect((await row(sid))!.status).toBe("in_review");
+    });
+
+    it("a refusal that did not reach every member does", async () => {
+      const dev = await developer();
+      const f = await submitFlow(dev, "chain_two_store");
+      const [first, ...rest] = f.sids as [string, ...string[]];
+      await runChecks(E, first);
+      await E.DB_CATALOG.batch([
+        E.DB_CATALOG.prepare("UPDATE flow_submissions SET status = 'rejected' WHERE id = ?").bind(f.group),
+        ...rest.map((x) => E.DB_CATALOG.prepare("UPDATE submissions SET status = 'rejected' WHERE id = ?").bind(x)),
+      ]);
+      setClockOffset(24 * 60 * MIN);
+      expect(await requeued(f.sids)).toEqual([first]);
+      await runChecks(E, first);
+      expect((await row(first))!.status).toBe("rejected");
+    });
   });
 
   it("the signatures cover the flow: a flow.toml changed after signing is refused at C2", async () => {

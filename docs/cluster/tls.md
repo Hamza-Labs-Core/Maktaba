@@ -74,13 +74,44 @@ maktaba-server setup --pg-tls
 It issues that server's certificate from the cluster CA and prints the `postgresql.conf` and
 `pg_hba.conf` lines to apply there.
 
-## HTTPS in the browser (optional)
+## HTTPS to every machine (story 35.17)
 
-Turn on `tls_web_https` (Settings → Rules → Machines → Cluster link): every machine then also
-serves its pages on **port 8443** over HTTPS, with a certificate from the cluster CA. To open
-them without a warning, install the CA on each device once. Download it from the Machines
-page (or `http://<home>:8080/api/cluster/ca.crt`) and compare the fingerprint the Machines
-page shows with the one your system displays before you trust it.
+Every machine's **web port** (8088) speaks HTTPS, with a certificate from the cluster CA that
+covers its host names, its `.local` name and every LAN address (issued again within a minute
+when they change). The same port still answers plain HTTP, only where it is needed:
+
+| Plain HTTP from | Gets |
+|---|---|
+| this machine itself (loopback: the desktop app, the relay agent) | everything, as before |
+| a proxy that ended HTTPS (`X-Forwarded-Proto: https`) | everything, as before |
+| another device, `/api/cluster/ca.crt`, `/api/cluster/ca.json`, `/api/discovery/home`, `/status.json`, `/xmltv.xml`, `/lineup.m3u` | the file (no sign-in and no person's data in any of them) |
+| another device, any other `/api/`, `/stream/` (signed or not), `/ws` | `426 https_required`, which apps from before HTTPS show as *Update this app* |
+| another device, any page | `307` to the same address over `https://` |
+
+There is no setting to serve more: the apps from before HTTPS are refused rather than served in
+the clear. A Cast or AirPlay receiver is never handed the home's local address (a Cast receiver
+uses the home's public HTTPS names; an AirPlay receiver at home plays from the sending app's own
+proxy). The streaming port (8081) stays plain HTTP for HDHomeRun clients such as Plex.
+
+The Samsung and LG launcher and the Roku channel work only with a home linked to Maktaba Cloud:
+they use its direct HTTPS name, or the relay. A home that is not linked shows **Link this home
+to Maktaba Cloud** on them, and AirPlay from the phone works meanwhile where the TV supports it
+(story 35.17 EC5). Roku pinning the home's CA is a later story (Epic 58 story 58.19).
+
+The apps trust the home on first use: when a person adds it, the app shows the **home's code**
+(the first 16 base32 characters of the CA certificate's SHA-256, `XXXX-XXXX-XXXX-XXXX`) and
+asks them to compare it with **Settings → Account → This home's code**; then it accepts only
+certificates from this CA for that home. `GET /api/cluster/ca.json` gives the code and the
+fingerprint.
+
+## HTTPS in the browser
+
+A browser does not know the cluster CA, so it warns on the first visit to
+`https://<home>:8088`. To open every machine without a warning, install the CA on each device
+once. Download it from Settings → Account or the Machines page (a plain `http://` address goes
+straight to `https://`, so accept the warning once to reach them), and
+compare the code or the fingerprint before you trust it. With `tls_web_https` on (Settings →
+Rules → Machines → Cluster link), every machine also serves the same pages on **port 8443**.
 
 - **macOS:** open the file, add it to the *System* keychain in Keychain Access, open it there
   and set *When using this certificate* to **Always Trust**.

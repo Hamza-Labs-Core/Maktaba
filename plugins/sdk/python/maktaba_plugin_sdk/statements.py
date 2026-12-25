@@ -25,6 +25,12 @@ need, and a read a check for every ``$n`` it compares an id column to, comma sep
 (``tools/plugins/statements_build.py``) works them out from the statement's parse tree and
 ``tools/plugins/scope_tables.toml``. ``catalog`` statements read or write rows that belong
 to no one subject (the series catalog, a plan). A forged argument is ``403 plugin_scope``.
+
+Two kinds serve a plugin's screens and data (Epic 62 story 62.02): ``libraries $N`` is the
+set of libraries the person at the screen may change, which the API binds to ``$N`` itself
+(the statement compares ``library_id = ANY($N)``), and a statement with it runs only for a
+person's session; ``inventory`` (no argument, alone) marks a data category's delete, which
+the plugin API never serves: only the core's data delete runs it.
 """
 
 from __future__ import annotations
@@ -38,6 +44,7 @@ from typing import Any
 __all__ = [
     "ROW_SCOPES",
     "SCOPES",
+    "SESSION_SCOPES",
     "Registry",
     "Statement",
     "StatementError",
@@ -69,7 +76,9 @@ ROW_SCOPES = (
     "youtube_source",
     "youtube_video",
 )
-SCOPES = ("subject", "library", "settings", "catalog", *ROW_SCOPES)
+#: the session's libraries (a screen's statement) and a data category's delete (story 62.02)
+SESSION_SCOPES = ("libraries", "inventory")
+SCOPES = ("subject", "library", "settings", "catalog", *ROW_SCOPES, *SESSION_SCOPES)
 _HEADER = re.compile(r"^--\s*([a-z]+):\s*(.*?)\s*$")
 _NAME = re.compile(r"^[a-z][a-z0-9_]*(\.[a-z0-9_]+)*$")
 
@@ -103,7 +112,8 @@ class Statement:
 
     @property
     def checks(self) -> tuple[tuple[str, int], ...]:
-        """Every check the API runs before the statement (none for ``catalog``)."""
+        """Every check the API runs before the statement (none for ``catalog``;
+        ``(("inventory", 0),)`` for a data category's delete)."""
         if self.scope == "catalog":
             return ()
         return ((self.scope, self.scope_arg), *self.also)
@@ -199,11 +209,15 @@ def parse_scope(value: str, body: str = "", *, path: str = "") -> list[tuple[str
     """A ``scope:`` value: ``catalog``, or checks ``kind $N`` separated by commas."""
     if value.strip() == "catalog":
         return []
+    if value.strip() == "inventory":
+        return [("inventory", 0)]
     out: list[tuple[str, int]] = []
     for part in value.split(","):
         scope, _, arg = part.strip().partition(" ")
         if scope not in SCOPES or scope == "catalog":
             raise StatementError(f"{path}: scope must be one of {SCOPES}, not {scope!r}")
+        if scope == "inventory":
+            raise StatementError(f"{path}: scope inventory stands alone, with no argument")
         m2 = re.fullmatch(r"\$([1-9][0-9]?)", arg.strip())
         if m2 is None:
             raise StatementError(f"{path}: scope {scope} needs the argument it checks ($N)")
@@ -219,7 +233,7 @@ def parse_scope(value: str, body: str = "", *, path: str = "") -> list[tuple[str
 
 
 def render_scope(checks: Iterable[tuple[str, int]]) -> str:
-    parts = [f"{k} ${n}" for k, n in checks]
+    parts = [k if k == "inventory" else f"{k} ${n}" for k, n in checks]
     return ", ".join(parts) if parts else "catalog"
 
 

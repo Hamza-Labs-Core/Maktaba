@@ -191,3 +191,10 @@ def test_cli_exits_non_zero_on_failure(
     assert code == 1
     out = capsys.readouterr().out
     assert "FAIL  ffmpeg" in out and "FAIL  queue" in out
+
+
+def test_cli_registers_ml_subcommand() -> None:
+    parser = cli._build_parser()
+    args = parser.parse_args(["ml", "eval-asr", "--ref", "ref.jsonl", "--hyp", "hyp.jsonl"])
+    assert args.command == "ml"
+    assert args.ml_command == "eval-asr"

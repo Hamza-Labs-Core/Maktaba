@@ -130,13 +130,19 @@ async def read_flags(db: DBConn, *, job_id: int) -> FlagState:
 # Cooperative state transitions (Story 6.4)
 # ---------------------------------------------------------------------------
 
-_MARK_PAUSED_PG = """
+#: SQL: the row's pause is one an operator asked for (the API writes ``paused_reason``
+#: ``user`` or ``user-force`` with the flag). Such a job stays paused until it is resumed:
+#: its ``pause_requested`` is kept, which the claim leaves alone. Any other pause (a worker
+#: stopping, a crash) clears it, and the next worker carries on.
+USER_PAUSED = "(pause_requested AND COALESCE(paused_reason, '') LIKE 'user%')"
+
+_MARK_PAUSED_PG = f"""
 UPDATE processing_jobs
    SET state            = 'paused',
        paused_at        = now(),
        paused_at_sec    = $2,
-       paused_reason    = $3,
-       pause_requested  = false,
+       paused_reason    = CASE WHEN {USER_PAUSED} THEN paused_reason ELSE $3 END,
+       pause_requested  = {USER_PAUSED},
        claimed_by       = NULL
  WHERE id = $1
    AND state IN ('claimed', 'running', 'resuming')
@@ -144,13 +150,13 @@ UPDATE processing_jobs
 RETURNING id, state, paused_at_sec
 """
 
-_MARK_PAUSED_SQLITE = """
+_MARK_PAUSED_SQLITE = f"""
 UPDATE processing_jobs
    SET state            = 'paused',
        paused_at        = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'),
        paused_at_sec    = ?,
-       paused_reason    = ?,
-       pause_requested  = 0,
+       paused_reason    = CASE WHEN {USER_PAUSED} THEN paused_reason ELSE ? END,
+       pause_requested  = {USER_PAUSED},
        claimed_by       = NULL
  WHERE id = ?
    AND state IN ('claimed', 'running', 'resuming')
@@ -175,6 +181,9 @@ async def mark_paused(
     set; callers should stick to the canonical four (``user``,
     ``shutdown``, ``crash``, ``maintenance``) so observers can switch
     on it without surprise values.
+
+    An operator's pause already on the row wins over ``reason``, and its
+    flag stays set until the operator resumes the job (:data:`USER_PAUSED`).
     """
     owner = claim_owner.current()
     if db.dialect == "postgres":

@@ -39,6 +39,9 @@ type Recorder interface {
 	RecordPush(ok bool)
 }
 
+// ErrNoDevices is Send's answer for a user with no registered device.
+var ErrNoDevices = errors.New("push: no devices registered")
+
 // Driver is the per-platform send interface. APNsDriver and FCMDriver
 // implement it; tests use a fake.
 type Driver interface {
@@ -74,7 +77,7 @@ func (d *Dispatcher) Send(ctx context.Context, n Notification) error {
 		return err
 	}
 	if len(targets) == 0 {
-		return errors.New("push: no devices registered")
+		return ErrNoDevices
 	}
 	d.fanOut(ctx, n, targets)
 	return nil

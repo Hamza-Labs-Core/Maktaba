@@ -36,8 +36,14 @@ const shot = (file, kind, en, ar) => ({ file, kind, alt: t(en, ar) });
 const SIGN_IN = [
   {
     p: t(
-      "Every app starts at the **home picker**. **On this network** lists the homes that announce themselves on the local network, **Your homes** the ones this device used before, and **By address** takes the address you open Maktaba at in a browser, or a `maktaba://connect` link the home shared. Phones and tablets can also **scan a QR code**, and **Through Maktaba Cloud** reaches a home linked to a cloud account from anywhere.",
-      "يبدأ كل تطبيق من **منتقي الجهاز الرئيسي**. يعرض قسم **على هذه الشبكة** الأجهزة الرئيسية التي تعلن عن نفسها في الشبكة المحلية، ويعرض قسم **أجهزتك الرئيسية** ما استخدمه هذا الجهاز من قبل، ويقبل قسم **بالعنوان** العنوان الذي تفتح به «مكتبة» في المتصفح، أو رابط `maktaba://connect` الذي شاركه الجهاز الرئيسي. ويمكن للهواتف والأجهزة اللوحية أيضًا **مسح رمز QR**، ويصل خيار **عبر سحابة مكتبة** إلى جهاز رئيسي مرتبط بحساب سحابي من أي مكان."
+      "Every app starts at the **home picker**. **On this network** lists the homes that announce themselves on the local network, **Your homes** the ones this device used before, and **By address** takes the address you open Maktaba at in a browser, or a `maktaba://connect` link the home shared. Phones and tablets can also **scan a QR code**, and **Through Maktaba Cloud** reaches a home linked to a cloud account from anywhere. The Android apps and the desktop Player reach a home over HTTPS: the first time one reaches a home on the local network, it shows the home's code, to compare with **Settings → Account → This home's code** on the home, and from then on trusts only that home's own certificates at its addresses.",
+      "يبدأ كل تطبيق من **منتقي الجهاز الرئيسي**. يعرض قسم **على هذه الشبكة** الأجهزة الرئيسية التي تعلن عن نفسها في الشبكة المحلية، ويعرض قسم **أجهزتك الرئيسية** ما استخدمه هذا الجهاز من قبل، ويقبل قسم **بالعنوان** العنوان الذي تفتح به «مكتبة» في المتصفح، أو رابط `maktaba://connect` الذي شاركه الجهاز الرئيسي. ويمكن للهواتف والأجهزة اللوحية أيضًا **مسح رمز QR**، ويصل خيار **عبر سحابة مكتبة** إلى جهاز رئيسي مرتبط بحساب سحابي من أي مكان. وتصل تطبيقات أندرويد ومشغّل سطح المكتب إلى الجهاز الرئيسي عبر HTTPS: في أول مرة يصل فيها أحدها إلى جهاز رئيسي على الشبكة المحلية يعرض رمزه، لتقارنه بـ **الإعدادات ← الحساب ← رمز هذا الجهاز الرئيسي** على الجهاز الرئيسي، ومن بعدها لا يثق إلا بشهادات ذلك الجهاز الرئيسي على عناوينه."
+    ),
+  },
+  {
+    p: t(
+      "The Apple apps (Player, Remote and Apple TV) reach every home over HTTPS. The first time one reaches a home on the local network, it shows the home's code: compare it with **Settings → Account → This home's code** on the home, and tap **It matches**. From then on the app trusts only that home's own certificates at its addresses. A home added before is asked about once, on the next connection.",
+      "تصل تطبيقات آبل (المشغّل والريموت وApple TV) إلى كل جهاز رئيسي عبر HTTPS. في أول مرة يصل فيها أحدها إلى جهاز رئيسي على الشبكة المحلية يعرض رمز الجهاز الرئيسي: قارنه بـ **الإعدادات ← الحساب ← رمز هذا الجهاز الرئيسي** على الجهاز الرئيسي، ثم اضغط **إنه مطابق**. ومن بعدها لا يثق التطبيق إلا بشهادات ذلك الجهاز الرئيسي على عناوينه. والجهاز الرئيسي المضاف من قبل يُسأل عنه مرة واحدة عند الاتصال التالي."
     ),
   },
   {
@@ -155,6 +161,12 @@ export const APPS = [
             },
           },
           { p: TESTING },
+          {
+            p: t(
+              "On Apple devices, open **Privacy Policy** from **Profile** in Player or **Home → This device** in Remote. Apple TV shows a summary under **Settings → Privacy**. To manage or delete your Maktaba Cloud account, open **Through Maktaba Cloud** in Player or Remote, sign in and choose **Manage or delete account**.",
+              "على أجهزة آبل، افتح **سياسة الخصوصية** من **الملف الشخصي** في المشغّل أو من **الجهاز الرئيسي ← هذا الجهاز** في الريموت. يعرض Apple TV ملخّصًا في **الإعدادات ← الخصوصية**. لإدارة حسابك السحابي أو حذفه، افتح **عبر Maktaba Cloud** في المشغّل أو الريموت، وسجّل الدخول واختر **إدارة الحساب أو حذفه**."
+            ),
+          },
         ],
       },
       {
@@ -209,6 +221,10 @@ export const APPS = [
               t(
                 '**Signing in to Maktaba Cloud on the web**: the sign-in, create-account and forgot-password pages of app.maktaba.tv show a short check that you\'re a person (Cloudflare Turnstile) before they send; most of the time it passes by itself. The apps on phones, tablets and TVs sign in without it. Too many tries from one network in a minute are paused for a while with "Too many requests. Wait a moment and try again.", in English or Arabic.',
                 "**تسجيل الدخول إلى سحابة مكتبة على الويب**: تعرض صفحات تسجيل الدخول وإنشاء الحساب ونسيان كلمة المرور في app.maktaba.tv فحصًا قصيرًا للتحقق من أنك إنسان (Cloudflare Turnstile) قبل الإرسال، وغالبًا ما يمر وحده. وتسجّل التطبيقات على الهواتف والأجهزة اللوحية والتلفزيونات الدخول دونه. وتُوقَف المحاولات الكثيرة من شبكة واحدة في دقيقة لبعض الوقت مع رسالة «طلبات كثيرة. انتظر قليلًا ثم حاول مجددًا.» بالعربية أو الإنجليزية."
+              ),
+              t(
+                "**Maktaba Cloud on the web**: app.maktaba.tv is drawn in maktaba.tv's look (its wordmark, faces, colours and footer), dark or light, in English or Arabic. A visitor who isn't signed in lands on a short page about what Maktaba Cloud does, with Create an account and Sign in; signed in, it opens your homes.",
+                "**سحابة مكتبة على الويب**: يظهر app.maktaba.tv بشكل موقع maktaba.tv (شعاره وخطوطه وألوانه وتذييله)، داكنًا أو فاتحًا، بالإنجليزية أو بالعربية. ومن يزوره دون تسجيل الدخول يجد صفحة قصيرة عمّا تقدّمه سحابة مكتبة، فيها إنشاء حساب وتسجيل الدخول؛ ومن سجّل دخوله تُفتح له منازله."
               ),
               t(
                 "**Remote play and the plans**: playing at home is free, and so is reaching the home directly from the internet once its router lets it. Playing through Maktaba Cloud's relay (when a direct connection isn't possible) needs a paid plan: **Basic** relays at up to about 3 Mbps on 2 devices at once, with 500 GB a month of fair use after which streams play at lower quality; **Pro** relays at full quality for a monthly allowance, then at Basic's quality. A paid plan never cuts remote play off: on Basic the home converts a relayed video to fit, and when the relay refuses (no plan with the relay, too many devices, the home too busy), the apps say which. The account's **Billing** page shows the plans; their prices come later.",
@@ -386,6 +402,10 @@ export const APPS = [
                 "**مساعدة البحث** (آيفون وآيباد وماك): اقتراحات أثناء الكتابة يبيّن كلٌّ منها نوعه (بحث سابق، أو كلمة، أو عنوان مقطع يفتح المقطع، أو متحدث)؛ و**هل تقصد** فوق النتائج حين يجد البحث مقاطع قليلة، بنقرة واحدة؛ و**التصفية**، لوحة بأعداد المقاطع التي وُجدت حسب المكتبة واللغة والمتحدث والسنة والمدة، يُجمع بين أكثر من واحد منها، ويُزال كل مرشّح مستخدم وحده أو تُزال كلها معًا؛ والترتيب: الأقرب صلة أو الأحدث أو الأكثر مطابقات."
               ),
               t(
+                "**Across languages** (Android, iPhone, iPad, Mac, Windows and Linux): a search also looks for its translation into the library's other language, an English search in Arabic and an Arabic one in English, and the results name it quietly under **Also searched**. Matches of the words typed come first. The home translates with a small model of its own, once per query.",
+                "**عبر اللغتين** (أندرويد وآيفون وآيباد وماك وويندوز ولينكس): يبحث البحث أيضًا بترجمته إلى لغة المكتبة الأخرى، فالبحث بالإنجليزية يبحث بالعربية والبحث بالعربية يبحث بالإنجليزية، وتذكرها النتائج بهدوء تحت **بحثنا أيضًا عن**. وتأتي مطابقات الكلمات المكتوبة أولًا. ويترجم الجهاز الرئيسي بنموذج صغير خاص به، مرة لكل استعلام."
+              ),
+              t(
                 "**AI mode** (iPhone, iPad and Mac): Search's second tab, beside **Results**. Ask a question and the home's own language model answers from the passages of your libraries: the sources show first, each opening the player at its passage, then the answer sentence by sentence, each with its citations, which play the video from the cited moment. While another answer is being written, the question's place in line shows. Follow-ups go in the same tab, with the conversation so far, and **New question** starts again. When the passages do not answer, it says so and keeps them shown. A home without a language model says so in the tab (an admin is told where to set one up, with the help page), as does a home where an admin turned AI mode off, or one too old to have it.",
                 "**وضع الذكاء الاصطناعي** (آيفون وآيباد وماك): التبويب الثاني في البحث، بجانب **النتائج**. اطرح سؤالًا فيجيب نموذج اللغة في الجهاز الرئيسي نفسه من مقاطع مكتباتك: تظهر المصادر أولًا، ويفتح كلٌّ منها المشغّل عند مقطعه، ثم الجواب جملةً جملة، ولكل جملة استشهاداتها التي تشغّل المقطع من اللحظة المستشهد بها. وما دام جوابٌ آخر يُكتب، يظهر دور السؤال في الانتظار. وأسئلة المتابعة في التبويب نفسه، مع المحادثة حتى الآن، و**سؤال جديد** يبدأ من جديد. وإن لم تُجب المقاطع عن السؤال قال ذلك وأبقاها ظاهرة. والجهاز الرئيسي الذي لا نموذج لغة فيه يقول ذلك في التبويب (ويُخبَر المسؤول أين يُعدّه، مع صفحة المساعدة)، وكذلك الجهاز الرئيسي الذي أوقف فيه مسؤولٌ هذا الوضع، أو الأقدم من أن يكون فيه."
               ),
@@ -466,13 +486,8 @@ export const APPS = [
               ],
               rows: [
                 [
-                  t("iPhone", "آيفون"),
-                  t("Maktaba Player", "المشغّل"),
-                  t("TestFlight", "‏TestFlight"),
-                ],
-                [
-                  t("iPad", "آيباد"),
-                  t("Maktaba Player for iPad", "المشغّل لآيباد"),
+                  t("iPhone and iPad", "آيفون وآيباد"),
+                  t("Maktaba Player (one app for both)", "المشغّل (تطبيق واحد للجهازين)"),
                   t("TestFlight", "‏TestFlight"),
                 ],
                 [
@@ -509,7 +524,7 @@ export const APPS = [
           },
         ],
       },
-      { h: t("Signing in", "تسجيل الدخول"), blocks: SIGN_IN.slice(0, 2) },
+      { h: t("Signing in", "تسجيل الدخول"), blocks: SIGN_IN.slice(0, 3) },
       {
         h: t("A child's account on a TV", "حساب طفل على التلفاز"),
         blocks: [
@@ -747,7 +762,10 @@ export const APPS = [
             table: {
               head: [t("Platform", "المنصة"), t("How to get it", "طريقة الحصول عليه")],
               rows: [
-                [t("iPhone", "آيفون"), t("TestFlight", "‏TestFlight")],
+                [
+                  t("iPhone and iPad (one app)", "آيفون وآيباد (تطبيق واحد)"),
+                  t("TestFlight", "‏TestFlight"),
+                ],
                 [
                   t(
                     "Android phones, foldables and tablets (Android 8 or later)",
@@ -760,8 +778,8 @@ export const APPS = [
           },
           {
             p: t(
-              "The project also has an iPad build of the Remote, with a sidebar, but it is not uploaded to TestFlight yet. There is no Remote for the Mac: on a computer, the web app does all of this and more.",
-              "وفي المشروع أيضًا نسخة من هذا التطبيق لآيباد بشريط جانبي، لكنها لم تُرفع إلى TestFlight بعد. ولا توجد نسخة للماك: فعلى الحاسوب يؤدي تطبيق الويب هذا كله وأكثر."
+              "On an iPad the same app shows a sidebar, and on a wide screen a stage's page beside the queue. There is no Remote for the Mac: on a computer, the web app does all of this and more.",
+              "وعلى آيباد يعرض التطبيق نفسه شريطًا جانبيًا، وعلى الشاشة العريضة صفحة المرحلة بجانب قائمة الانتظار. ولا توجد نسخة للماك: فعلى الحاسوب يؤدي تطبيق الويب هذا كله وأكثر."
             ),
           },
         ],
@@ -919,6 +937,10 @@ export const APPS = [
               t(
                 "**AI mode on Roku**: a second tab beside **Results** at the top of Search, reached with Up from the results. Opening it with words typed asks the home's language model, and **Ask** asks again with new words as a follow-up to the earlier questions; **New topic** starts afresh. The answer cites its passages by number, and the passages are listed under it: choose one to play the video from that moment. When the passages do not answer the question it says so and keeps them listed. If the home has no language model set up, AI mode is turned off, or the home is busy with other questions, the tab says so. Roku reads the answer once the home has finished writing it, so it appears whole rather than sentence by sentence. Developers: [AI mode](/contributing/ai-mode/).",
                 "**وضع الذكاء الاصطناعي على روكو**: تبويب ثانٍ بجانب **النتائج** أعلى صفحة البحث، تصل إليه بزر الأعلى من النتائج. فتحُه بعد كتابة كلمات يسأل نموذج اللغة في الجهاز الرئيسي، و**اسأل** يسأل من جديد بكلمات جديدة سؤالًا تاليًا للأسئلة السابقة؛ و**موضوع جديد** يبدأ من جديد. تستشهد الإجابة بمقاطعها بأرقامها، والمقاطع مسرودة تحتها: اختر أحدها ليُشغَّل الفيديو من تلك اللحظة. وإذا لم تُجب المقاطع عن السؤال قالت ذلك وأبقتها مسرودة. وإن لم يُعدّ نموذج لغة في الجهاز الرئيسي، أو أُوقف وضع الذكاء الاصطناعي، أو كان الجهاز الرئيسي مشغولًا بأسئلة أخرى، قال التبويب ذلك. ويقرأ روكو الإجابة حين ينتهي الجهاز الرئيسي من كتابتها، فتظهر كاملة لا جملةً جملة. للمطوّرين: [وضع الذكاء الاصطناعي](/contributing/ai-mode/)."
+              ),
+              t(
+                "**Across languages on Android TV, Google TV, Fire TV and Roku**: a search also looks for its translation into the library's other language, an English search in Arabic and an Arabic one in English, and a quiet line above the results names it: **Also searched**. Matches of the words typed come first.",
+                "**عبر اللغتين على أندرويد تي في وجوجل تي في وفاير تي في وروكو**: يبحث البحث أيضًا بترجمته إلى لغة المكتبة الأخرى، فالبحث بالإنجليزية يبحث بالعربية والبحث بالعربية يبحث بالإنجليزية، ويذكرها سطر هادئ فوق النتائج: **بحثنا أيضًا عن**. وتأتي مطابقات الكلمات المكتوبة أولًا."
               ),
               t(
                 "**Live TV**, when the person may watch a channel: **Now**, with every channel and what is on, and the **Guide**; choose a channel to watch it live.",
@@ -1116,8 +1138,8 @@ export const APPS = [
               shot(
                 "appletv-library-collections-ar",
                 "wide",
-                "A library's Collections tab on an Apple TV, in Arabic: a YouTube playlist, a Plex collection and one made by hand",
-                "تبويب المجموعات في مكتبة على آبل تي في، بالعربية: قائمة تشغيل من يوتيوب، ومجموعة من Plex، ومجموعة أُنشئت يدويًا"
+                "A library's Collections tab on an Apple TV, in Arabic: a YouTube playlist with its badge, a YouTube channel's collection and one made by hand",
+                "تبويب المجموعات في مكتبة على آبل تي في، بالعربية: قائمة تشغيل من يوتيوب مع شارتها، ومجموعة قناة على يوتيوب، ومجموعة أُنشئت يدويًا"
               ),
               shot(
                 "appletv-live-guide",
@@ -1462,8 +1484,8 @@ export const APPS = [
           {
             ul: [
               t(
-                "On the home's network: the home's address on port `8088`, in any modern browser.",
-                "على شبكة الجهاز الرئيسي: عنوان الجهاز الرئيسي على المنفذ `8088`، في أي متصفح حديث."
+                "On the home's network: the home's address on port `8088`, in any modern browser; `http://` goes straight to `https://`. The browser does not know the home's own certificate, so it warns until you install it: past the warning once, download it from **Settings → Account → This home's code** and install it on the device after checking that code on a device that already trusts the home (the home's own desktop app, or an app that added it).",
+                "على شبكة الجهاز الرئيسي: عنوان الجهاز الرئيسي على المنفذ `8088`، في أي متصفح حديث؛ ويذهب `http://` مباشرة إلى `https://`. لا يعرف المتصفح شهادة الجهاز الرئيسي الخاصة، فيحذّر حتى تثبّتها: بعد تجاوز التحذير مرة واحدة، نزّلها من **الإعدادات ← الحساب ← رمز هذا الجهاز الرئيسي** وثبّتها على الجهاز بعد التحقق من ذلك الرمز على جهاز يثق بالجهاز الرئيسي أصلًا (تطبيق سطح المكتب على الجهاز الرئيسي نفسه، أو تطبيق أضافه)."
               ),
               t(
                 "From anywhere: through Maktaba Cloud, when the home is linked to it.",
@@ -1521,6 +1543,10 @@ export const APPS = [
               t(
                 "For admins: the libraries and their processing, the queue and its failures, the Live TV channels, the machines, the users, the updates and the settings.",
                 "للمدراء: المكتبات ومعالجتها، والطابور وإخفاقاته، وقنوات البث المباشر، والأجهزة، والمستخدمون، والتحديثات، والإعدادات."
+              ),
+              t(
+                "**Copy details** on a full machine's card in **Machines**, for admins: each table of the home's database the machine is still copying (copying, catching up, or **Stuck** when nothing moved for 5 minutes, with how much it received and how often it was restarted), the slots the home keeps for the copy with the changes each holds against the cap, and **Repair**. Repair restarts a stuck table's copy, copying only that table again, and drops slots no table needs. The home and the machine also do this on their own: a table copy that moves nothing is restarted, a crash of the home's database no longer makes the machine copy the whole database again, and the slots can never hold more than half the database disk's free space.",
+                "**تفاصيل النسخة** في بطاقة الجهاز الكامل في صفحة **الأجهزة**، للمدراء: كل جدول من قاعدة بيانات الجهاز الرئيسي لا يزال الجهاز ينسخه (يُنسخ، أو يلحق بالتغييرات، أو **عالق** إذا لم يتقدّم منذ 5 دقائق، مع ما استلمه وعدد مرات إعادة تشغيله)، والفتحات التي يحتفظ بها الجهاز الرئيسي للنسخة مع التغييرات التي تحفظها كل منها مقارنةً بالحدّ، وزر **إصلاح**. يعيد الإصلاح تشغيل نسخ الجدول العالق فلا يُنسخ من جديد إلا ذلك الجدول، ويحذف الفتحات التي لا يحتاجها أي جدول. ويفعل الجهاز الرئيسي والجهاز ذلك بنفسيهما أيضًا: يُعاد تشغيل نسخ أي جدول لا يتقدّم، ولم يعد انهيار قاعدة بيانات الجهاز الرئيسي يجعل الجهاز ينسخ قاعدة البيانات كلها من جديد، ولا تحفظ الفتحات أبدًا أكثر من نصف المساحة الحرة في قرص قاعدة البيانات."
               ),
               t(
                 "**Folder access** on a library's admin page: what Maktaba itself may do in the library's folders on the disk, **Read and write**, **Read only** or **No access**, and **Some files can't be read** with example files. It names the user and group Maktaba runs as, says when a folder is mounted read-only in the container, and gives each folder's fix in the NAS's own terms (Synology DSM, TrueNAS, Unraid or any other system). **Check access** checks again after a change; nothing needs adding again. A read-only library is supported: it is scanned and played as usual and keeps the subtitles Maktaba makes in the home's database, while conversion, duplicate merging, YouTube downloads, re-downloads and restores are off, each saying why. First-run setup shows the same state for each folder.",

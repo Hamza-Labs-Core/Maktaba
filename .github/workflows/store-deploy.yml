@@ -130,8 +130,47 @@ jobs:
             echo "file=wrangler.jsonc" >>"$GITHUB_OUTPUT"
           fi
 
+      # The first deploy: a Worker that does not exist yet, with its Durable Object migrations,
+      # cannot take a version upload (wrangler refuses a migration outside `wrangler deploy`),
+      # and has no traffic to move gradually. It deploys whole, routes included; every later
+      # tag goes through the gradual steps below.
+      - name: Is this the first deploy
+        id: first
+        working-directory: store
+        run: |
+          if npx wrangler deployments list --config "${{ steps.config.outputs.file }}" >/dev/null 2>&1; then
+            echo "first=false" >>"$GITHUB_OUTPUT"
+          else
+            echo "::notice title=store-web first deploy::store-web has no deployment yet: wrangler deploy, without the gradual steps"
+            echo "first=true" >>"$GITHUB_OUTPUT"
+          fi
+
+      - name: The first deploy
+        if: steps.first.outputs.first == 'true'
+        working-directory: store
+        run: npx wrangler deploy --config "${{ steps.config.outputs.file }}" --message "${GITHUB_REF_NAME}"
+
+      # The version serving now: a gradual step names both versions (wrangler refuses
+      # percentages that do not add up to 100), and a failed deploy rolls back to it by id.
+      # store-v0.1.2's run (46388930961) failed at 10 % for want of it, and its rollback found
+      # no version to go back to.
+      - name: The version serving now
+        id: current
+        if: steps.first.outputs.first == 'false'
+        working-directory: store
+        run: |
+          status="$(npx wrangler deployments status --config "${{ steps.config.outputs.file }}" --json)"
+          current="$(jq -r '[.versions[] | select(.percentage == 100) | .version_id] | if length == 1 then .[0] else empty end' <<<"$status")"
+          if [ -z "$current" ]; then
+            echo "::error::no single version serves 100 % of store-web's traffic: finish or roll back the deployment in progress first"
+            echo "$status"
+            exit 1
+          fi
+          echo "version=$current" >>"$GITHUB_OUTPUT"
+
       - name: Upload the new version
         id: upload
+        if: steps.first.outputs.first == 'false'
         working-directory: store
         run: |
           out="$(npx wrangler versions upload --config "${{ steps.config.outputs.file }}" --message "${GITHUB_REF_NAME}" 2>&1)"
@@ -141,18 +180,21 @@ jobs:
           echo "version=$version" >>"$GITHUB_OUTPUT"
 
       - name: 10 % of traffic
+        if: steps.first.outputs.first == 'false'
         working-directory: store
-        run: npx wrangler versions deploy --config "${{ steps.config.outputs.file }}" "${{ steps.upload.outputs.version }}@10" --yes
+        run: npx wrangler versions deploy --config "${{ steps.config.outputs.file }}" "${{ steps.upload.outputs.version }}@10" "${{ steps.current.outputs.version }}@90" --yes
 
       - name: Watch the error rate for 30 minutes
+        if: steps.first.outputs.first == 'false'
         working-directory: store
         run: node scripts/watch-deploy.mjs "${{ steps.upload.outputs.version }}" 1800
 
       - name: 100 % of traffic
+        if: steps.first.outputs.first == 'false'
         working-directory: store
         run: npx wrangler versions deploy --config "${{ steps.config.outputs.file }}" "${{ steps.upload.outputs.version }}@100" --yes
 
       - name: Roll back on failure
-        if: failure() && steps.upload.outputs.version != ''
+        if: failure() && steps.upload.outputs.version != '' && steps.current.outputs.version != ''
         working-directory: store
-        run: npx wrangler rollback --config "${{ steps.config.outputs.file }}" --message "store-deploy failed for ${GITHUB_REF_NAME}" --yes
+        run: npx wrangler rollback "${{ steps.current.outputs.version }}" --config "${{ steps.config.outputs.file }}" --message "store-deploy failed for ${GITHUB_REF_NAME}" --yes

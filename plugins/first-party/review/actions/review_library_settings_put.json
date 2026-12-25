@@ -1,0 +1,58 @@
+{
+  "$comment": "the input of the host op review.library_settings_put (api/internal/plugins/hostops/review)",
+  "additionalProperties": false,
+  "properties": {
+    "backfill": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "budget_per_hour": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "enabled": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "form": {
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "library": {
+      "maxLength": 20000,
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "reasons": {
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "reviewers_note": {
+      "maxLength": 20000,
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "sensitivity": {
+      "maxLength": 20000,
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "type": "object"
+}

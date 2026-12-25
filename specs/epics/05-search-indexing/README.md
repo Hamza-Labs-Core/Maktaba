@@ -11,10 +11,12 @@ gets Arabic right.
 proxies semantic queries to Pipeline via gRPC `Embed`).
 
 **Out of scope.** Saved searches and search analytics (API surface only,
-covered in [`02-api-streaming.md`](../../02-api-streaming.md));
-cross-language *translation* of queries (deferred per architecture
-Appendix B; cross-language *retrieval* is in scope through the
-multilingual embedding).
+covered in [`02-api-streaming.md`](../../02-api-streaming.md)).
+Cross-language retrieval is in scope two ways: meaning search through the
+multilingual embedding, and keyword search through the query's translation
+(Story 5.8, which ends the deferral of query translation in architecture
+Appendix B: a local opus-mt model translates each search's query once,
+between Arabic and English, cached per query and model).
 
 ## Stories
 
@@ -27,6 +29,7 @@ multilingual embedding).
 | 5.5 | Incremental indexing | [story-05-05-incremental-indexing.md](story-05-05-incremental-indexing.md) |
 | 5.6 | Search query suggestions | [story-05-06-query-suggestions.md](story-05-06-query-suggestions.md) |
 | 5.7 | Chapter inference from transcripts | [story-05-07-chapter-inference.md](story-05-07-chapter-inference.md) |
+| 5.8 | Cross-language keyword search: the query translated once per search | [story-05-08-query-translation.md](story-05-08-query-translation.md) |
 
 ## Resolved cross-doc issues
 
@@ -53,3 +56,6 @@ multilingual embedding).
   channel from
   [Epic 3 Story 3.6](../03-transcription/story-03-06-segment-commit.md).
 - Story 5.7 (chapter inference) depends on Story 5.3 (vector index).
+- Story 5.8 (query translation) depends on Story 5.2 (the keyword index) and
+  on the pipeline gRPC server that serves Story 5.3's `SemanticSearch`; it
+  owns migration slot 0241.

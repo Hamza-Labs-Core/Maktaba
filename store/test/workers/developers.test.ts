@@ -105,4 +105,37 @@ describe("developers", () => {
       "removed",
     );
   });
+
+  it("the portal's data: each own plugin's live version and each submission's timeline, and nothing of another developer's", async () => {
+    const dev = await developer();
+    const other = await developer();
+    const id = `${dev.prefix}.live`;
+    const sid = await submit(dev, id, "1.0.0", await buildPackage(id, "1.0.0", dev.key));
+    await submit(dev, id, "1.1.0", await buildPackage(id, "1.1.0", dev.key));
+    const theirs = `${other.prefix}.theirs`;
+    await submit(other, theirs, "2.0.0", await buildPackage(theirs, "2.0.0", other.key));
+    // 1.0.0 approved and released (the checks and the review are not what this is about)
+    await E.DB_CATALOG.prepare("UPDATE versions SET status = 'approved', released = '2026-12-01T00:00:00.000Z' WHERE plugin = ? AND version = '1.0.0'")
+      .bind(id)
+      .run();
+    await E.DB_CATALOG.prepare("UPDATE submissions SET status = 'asked', asked_at = '2026-12-02T00:00:00.000Z', question = 'Why?' WHERE id = ?")
+      .bind(sid)
+      .run();
+    const me = await call("GET", "/v1/developers/me", { cookie: dev.cookie });
+    expect(me.status).toBe(200);
+    const plugins = me.body.plugins as { id: string; live_version: string | null; live_released: string | null }[];
+    expect(plugins).toEqual([expect.objectContaining({ id, live_version: "1.0.0", live_released: "2026-12-01T00:00:00.000Z" })]);
+    const subs = me.body.submissions as { id: string; plugin: string; checking_at: string | null; asked_at: string | null }[];
+    expect(subs.map((s) => s.plugin)).toEqual([id, id]);
+    expect(subs.find((s) => s.id === sid)).toMatchObject({ asked_at: "2026-12-02T00:00:00.000Z" });
+    expect(subs.every((s) => typeof s.checking_at === "string")).toBe(true);
+    // the submission itself carries the same timeline and the question
+    const one = await call("GET", `/v1/submissions/${sid}`, { cookie: dev.cookie });
+    expect(one.body).toMatchObject({ asked_at: "2026-12-02T00:00:00.000Z", question: "Why?", answer: "" });
+    // the other developer sees only their own
+    const them = await call("GET", "/v1/developers/me", { cookie: other.cookie });
+    expect((them.body.plugins as { id: string }[]).map((p) => p.id)).toEqual([theirs]);
+    expect((them.body.submissions as { plugin: string }[]).map((s) => s.plugin)).toEqual([theirs]);
+    expect((await call("GET", `/v1/submissions/${sid}`, { cookie: other.cookie })).status).toBe(403);
+  });
 });

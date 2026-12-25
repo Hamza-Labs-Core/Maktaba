@@ -37,6 +37,7 @@ status functions), each job assumed to pass when it runs.
 from __future__ import annotations
 
 import argparse
+import functools
 import re
 import subprocess
 import sys
@@ -73,8 +74,10 @@ NOT_IN_CI: dict[str, str] = {
     ".github/CODEOWNERS": "review routing",
     ".github/PULL_REQUEST_TEMPLATE.md": "the template (pr-body-check reads the body itself)",
     ".github/labeler.yml": "labeler.yml's own config",
+    ".github/dependabot.yml": "Dependabot's config: no job reads it",
     ".github/workflows/labeler.yml": "its own workflow",
     ".github/workflows/release.yml": "runs on a tag",
+    ".github/workflows/sign-check.yml": "dispatched by hand on main (the Windows signing, before a tag); tools/ci/tests/test_win_sign.py checks its shape on every pull request",
     ".github/workflows/mobile-release.yml": "runs on a tag",
     ".github/workflows/tv-release.yml": "runs on a tag",
     ".github/workflows/tv-web-release.yml": "runs on a tag: the Samsung and LG launcher packages (stories 58.10, 58.11)",
@@ -89,6 +92,8 @@ NOT_IN_CI: dict[str, str] = {
     ".github/workflows/web-ui.yml": "its own workflow and path filter (the cloud web app in a browser, Epic 50 story 50.13)",
     ".github/workflows/cloud-switchover.yml": "a one-click runbook action, dispatched by hand (Epic 50 story 50.12); its script's test runs in relay.yml",
     ".github/workflows/cloud-failover.yml": "a one-click runbook action, dispatched by hand (Epic 50 story 50.12); its script's test runs in relay.yml",
+    ".github/workflows/cloud-deploy.yml": "the single cloud node's deploy, dispatched by hand (docs/cloud-single-node.md); its scripts and test are deploy/cloud-relay's, checked in relay.yml",
+    ".github/workflows/cloud-node-watch.yml": "its own daily scheduled workflow watching the single cloud node's TLS certificates, /readyz, and nightly backups (#1665); tools/ci/tests checks its shape on every pull request",
     ".github/workflows/cloud-dns-swap.yml": "a one-click runbook action, dispatched by hand (Epic 50 story 50.12); its script's test runs in relay.yml",
     ".github/workflows/postmortem-reminder.yml": "its own scheduled workflow (Epic 50 story 50.12)",
     "tools/runbooks/**": "the runbook lint and the postmortem reminder: their tests (tools/ci/tests) run on every pull request",
@@ -96,6 +101,7 @@ NOT_IN_CI: dict[str, str] = {
     ".github/workflows/status-page.yml": "its own workflow and path filter (the status page, Epic 50 story 50.11)",
     "status/**": "the status page: status-page.yml tests and builds it on every pull request that touches it",
     ".github/workflows/cloud-rehearsal.yml": "its own workflow and path filter (the cloud rehearsal, Epic 50 story 50.06)",
+    ".github/workflows/cloud-rehearsal-mutations.yml": "its own nightly workflow and path filter (the single cloud node's rehearsal, rehearsed)",
     ".github/workflows/broadcast-rehearsal.yml": "its own workflow and path filter (the broadcast rehearsal, Epic 50 story 50.29)",
     "tools/broadcast-viewers/**": "broadcast-rehearsal.yml (the simulated viewers and the scenarios, story 50.29)",
     ".github/workflows/trusted-root.yml": "its own scheduled workflow",
@@ -127,6 +133,9 @@ NOT_IN_CI: dict[str, str] = {
     ".github/workflows/image-public.yml": "its own workflow: daily, by hand, and its own path filter for the controls (Epic 60 story 60.08)",
     "tools/ci/tests/**": "the guard's tests: the lint job runs them on every pull request",
     "tools/ci/play_release.py": "play-bundles.yml on a tag; its tests (tools/ci/tests) run on every pull request",
+    "tools/ci/play_listing.py": "play-listing.yml on a push to main; its tests (tools/ci/tests) check every listing on every pull request",
+    "apps/play-store/**": "the Google Play listings: tools/ci/tests checks them on every pull request, play-listing.yml writes them on a push to main",
+    ".github/workflows/play-listing.yml": "its own workflow (a push to main changing the Play listings); tools/ci/tests checks its shape on every pull request",
     "deploy/review-home/**": "the store reviewers' home (Epic 58 story 58.04): its manifest, scripts and settings are checked by tools/ci/tests on every pull request; the Go unit tests read the manifest and the plan (the go filters name both)",
     "tools/review_home/**": "the review home's content and probe tools: their tests (tools/ci/tests) run on every pull request",
     ".github/workflows/review-home-probe.yml": "its own scheduled workflow (the review home's probe, Epic 58 story 58.04); tools/ci/tests checks its shape on every pull request",
@@ -198,6 +207,9 @@ def job_filters(filters: Mapping[str, list[str]]) -> dict[str, list[str]]:
     return {k: v for k, v in filters.items() if not k.startswith("_")}
 
 
+# kept for good: the guard asks for each glob once per file of the repository, and re's own cache
+# (512 patterns) no longer holds them all
+@functools.lru_cache(maxsize=None)
 def _glob(pattern: str) -> re.Pattern[str]:
     rx, i = "", 0
     while i < len(pattern):
@@ -476,7 +488,7 @@ def simulate(
 ) -> dict[str, Run | None]:
     """Which jobs run (each assumed to pass) when the given filters are true. `repo`: a file
     other than the trail changed (by default, when a filter is true). `event`: a pull
-    request, a push to main, or a branch head (ci-branch.yml's call, a push with `base`)."""
+    request, a push to main, or a branch head (ci-branch.yml's call, a push with `base` and `base_ref`)."""
     if event not in EVENTS:
         raise ValueError(f"event {event!r} is not one of {EVENTS}")
     true_filters = set(true_filters)
@@ -495,7 +507,10 @@ def simulate(
             "ref": {"pull_request": "refs/pull/1/merge", "push": "refs/heads/main"}.get(event, "refs/heads/a-branch"),
             "event": {"pull_request": {"head": {"repo": {"fork": fork}}}} if event == "pull_request" else {},
         },
-        "inputs": {"base": _A_SHA if event == "branch" else ""},
+        "inputs": {
+            "base": _A_SHA if event == "branch" else "",
+            "base_ref": "main" if event == "branch" else "",
+        },
     }
     if not full:
         step_outputs["filter"]["outputs"] = {name: "true" for name in true_filters}

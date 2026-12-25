@@ -77,7 +77,7 @@ it. The package lint (`apps/tv/web/webos/lint-ipk.mjs`) fails a package whose li
 Screenshots come from the launcher's Playwright run (`_tv-web.yml`, `web/test-results/launcher/shots`):
 dark, 1920×1080, English and Arabic, on test data. The set is `webos-<lang>-start`, `-code`,
 `-home`, `-watch` and `-subtitles`. Seller Lounge asks for the sizes it lists at upload time.
-They are cut from those screenshots and from `tools/icons/source/maktaba-icon.png`
+They are cut from those screenshots and from the icon master, `tools/icons/source/maktaba-art.png`
 (`tools/icons/make-icons.py` writes the package icons).
 
 ## UX scenario document

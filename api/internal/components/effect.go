@@ -1,6 +1,8 @@
 package components
 
 import (
+	"context"
+	"database/sql"
 	"fmt"
 	"net/http"
 	"slices"
@@ -45,6 +47,10 @@ type Request struct {
 	// RemoveUnused, with Bundle, also removes the files of the assets the bundle leaves
 	// out (want absent); without it they are only turned off (story 51.17).
 	RemoveUnused bool `json:"remove_unused,omitempty"`
+	// With is what a caller in this process keeps with the change: it runs in the change's
+	// transaction, after its rows (also when there is none to write), and its error leaves
+	// everything as it was. Not for a change on one machine.
+	With func(ctx context.Context, tx *sql.Tx) error `json:"-"`
 }
 
 // Actor is who asks: By is the row's updated_by and the hold's by; Source is

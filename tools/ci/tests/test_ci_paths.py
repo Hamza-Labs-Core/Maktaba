@@ -131,9 +131,9 @@ CASES: dict[str, tuple[list[str], set[str], dict[str, set[str]]]] = {
     ),
     "api only": (
         ["api/internal/handlers/browse/browse.go"],
-        GO_SERVER | {"images"},
+        GO_SERVER | {"images", "cve-gate"},
         # Epic 57 (story 57.13): the parental bypass rehearsal runs for the API's code
-        {"lint": {"go"}, "unit": {"go"}, "integration": {"integration", "compat_prev", "parental_bypass", "tv_clients"}},
+        {"lint": {"go"}, "unit": {"go"}, "cve-gate": {"go"}, "integration": {"integration", "compat_prev", "parental_bypass", "tv_clients"}},
     ),
     "the affected-tests gate: its Go module, the hook and the map workflow": (
         ["tools/affected-tests/analyze.go", ".githooks/pre-push", ".github/workflows/coverage-map.yml"],
@@ -143,11 +143,12 @@ CASES: dict[str, tuple[list[str], set[str], dict[str, set[str]]]] = {
     "server only": (
         ["cmd/maktaba-server/internal/supervisor/supervisor.go"],
         # the supervisor decides what runs on an idle Core home: the mac app's Bundle size
-        {"unit", "integration", "replica", "launcher", "node-packaging", "mac-app"},
+        {"unit", "integration", "replica", "launcher", "node-packaging", "mac-app", "cve-gate"},
         {
             "lint": {"go", "catalog"},
             # the supervisor captures the logs: its change runs the log benches (53.13)
             "unit": {"go", "log_bench"},
+            "cve-gate": {"go"},
             # Epic 57 review (finding 20): the bypass rehearsal builds the API with cmd
             "integration": {"integration", "parental_bypass", "tv_clients"},
             "node-packaging": {"release_venv"},
@@ -195,7 +196,7 @@ CASES: dict[str, tuple[list[str], set[str], dict[str, set[str]]]] = {
     "the language files run the catalog's words check": (
         ["web/src/i18n/ar.json"],
         {"images", "unit", "e2e", "build-artifacts", "plugins", "website", "tv-web", "desktop-frame"},
-        {"lint": {"web", "catalog"}, "unit": {"web"}},
+        {"lint": {"web", "catalog"}, "unit": {"web", "tokens"}},
     ),
     "web only": (
         ["web/src/pages/Home.tsx"],
@@ -250,8 +251,8 @@ CASES: dict[str, tuple[list[str], set[str], dict[str, set[str]]]] = {
     # previous release's API tests do not; a pipeline change runs neither ("pipeline only")
     "streaming only: the parental bypass rehearsal": (
         ["streaming/internal/hls/serve.go"],
-        {"images", "unit", "integration", "replica", "e2e", "media-e2e", "build-artifacts", "launcher"},
-        {"lint": {"go"}, "unit": {"go"}, "integration": {"integration", "parental_bypass", "tv_clients"}},
+        {"images", "unit", "integration", "replica", "e2e", "media-e2e", "build-artifacts", "launcher", "cve-gate"},
+        {"lint": {"go"}, "unit": {"go"}, "cve-gate": {"go"}, "integration": {"integration", "parental_bypass", "tv_clients"}},
     ),
 }
 
@@ -355,15 +356,52 @@ def test_ci_yml_runs_every_gate() -> None:
     runs = run(".github/workflows/ci.yml")
     gates = set(ci_paths.load_workflow().jobs) - {"linux-app-downloads", "fork-rerun-comment"}
     assert ran(runs) == gates
-    for job in ("lint", "unit", "integration", "node-packaging", "apple-apps"):
-        assert all(v is True for v in runs[job].inputs.values()), job  # type: ignore[union-attr]
+    for job in ("lint", "unit", "integration", "cve-gate", "node-packaging", "apple-apps"):
+        result = runs[job]
+        assert result is not None
+        assert all(v is True for k, v in result.inputs.items() if k != "base_ref"), job
 
 
 def test_a_push_runs_everything() -> None:
     runs = run(event="push")
     assert ran(runs) == set(ci_paths.load_workflow().jobs) - {"pr-body-check", "affected-tests", "fork-rerun-comment"}
-    for job in ("lint", "unit", "integration", "node-packaging", "apple-apps"):
-        assert all(v is True for v in runs[job].inputs.values()), job  # type: ignore[union-attr]
+    for job in ("lint", "unit", "integration", "cve-gate", "node-packaging", "apple-apps"):
+        result = runs[job]
+        assert result is not None
+        assert all(v is True for k, v in result.inputs.items() if k != "base_ref"), job
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "api/internal/handlers/browse/browse.go",
+        "streaming/main.go",
+        "cmd/maktaba-server/main.go",
+        "cloud/cmd/maktaba-cloud/main.go",
+        "cmd/maktaba-launcher/main.go",
+        "tools/healthcheck/main.go",
+        "shared/go/clientip/clientip.go",
+    ],
+)
+def test_go_source_changes_run_cve_gate_go_only(path: str) -> None:
+    assert parts(run(path), "cve-gate") == {"go"}, path
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "plugind/Cargo.lock",
+        "plugind/Cargo.toml",
+        "plugind/crates/plugind/Cargo.toml",
+        "api/go.mod",
+        "pipeline/uv.lock",
+        "web/pnpm-lock.yaml",
+        "security/suppressions/README.md",
+        ".github/workflows/cve-gate-nightly.yml",
+    ],
+)
+def test_lockfile_and_security_changes_run_full_cve_gate(path: str) -> None:
+    assert parts(run(path), "cve-gate") == {"all"}, path
 
 
 def test_a_fork_skips_e2e_and_perf_and_is_told() -> None:
@@ -853,33 +891,46 @@ def test_ci_branch_runs_on_every_other_branchs_push_and_never_on_pull_request_ta
     assert on["push"]["branches"] == ["**", "!main", "!release/**"]  # main and release/**: ci.yml's own push
     assert on["push"]["paths-ignore"] == [ci_paths.TRAIL]
     for wf in WORKFLOWS.glob("*.yml"):
-        if wf.name != "labeler.yml":  # labels only: no checkout of the pull request's code
-            assert "pull_request_target" not in _yaml(wf)["on"], wf.name
+        assert "pull_request_target" not in _yaml(wf)["on"], wf.name
 
 
 def test_ci_yml_keeps_its_pull_request_and_main_triggers_and_is_callable_with_a_base() -> None:
     on = _yaml(ci_paths.CI_YML)["on"]
     assert on["pull_request"] == {"branches": ["main", "release/**"]}  # the merge ref still gates the merge
     assert on["push"]["branches"] == ["main", "release/**"]
-    assert on["workflow_call"]["inputs"] == {
-        "base": {
-            "description": on["workflow_call"]["inputs"]["base"]["description"],
-            "type": "string",
-            "required": True,
-        }
-    }
+    inputs = on["workflow_call"]["inputs"]
+    assert set(inputs) == {"base", "base_ref"}
+    for spec in inputs.values():
+        assert spec["type"] == "string"
+        assert spec["required"] is True
+    lint = _yaml(ci_paths.CI_YML)["jobs"]["lint"]
+    assert lint["with"]["base_ref"] == "${{ inputs.base_ref }}"
 
 
-def test_ci_branch_calls_ci_yml_only_when_its_guard_says_so_with_the_merge_base() -> None:
+@pytest.mark.parametrize(("event", "base_ref"), [("pull_request", ""), ("push", ""), ("branch", "main")])
+def test_ci_passes_the_simulated_base_ref_to_lint(event: str, base_ref: str) -> None:
+    lint = run(".github/workflows/ci.yml", event=event)["lint"]
+    assert lint is not None
+    assert lint.inputs["base_ref"] == base_ref
+
+
+def test_ci_branch_calls_ci_yml_only_when_its_guard_says_so_with_the_base() -> None:
     jobs = _yaml(BRANCH_WF)["jobs"]
     assert set(jobs) == {"pr", "ci"}  # no job of its own is named ci-success: its rollup is `ci / ci-success`
     pr, ci = jobs["pr"], jobs["ci"]
     assert any("tools/ci/branch_head.py" in str(s.get("run", "")) for s in pr["steps"])
-    assert pr["outputs"] == {"run": "${{ steps.pr.outputs.run }}", "base": "${{ steps.pr.outputs.base }}"}
+    assert pr["outputs"] == {
+        "run": "${{ steps.pr.outputs.run }}",
+        "base": "${{ steps.pr.outputs.base }}",
+        "base_ref": "${{ steps.pr.outputs.base_ref }}",
+    }
     assert ci["needs"] == ["pr"]
     assert ci["if"] == "needs.pr.outputs.run == 'true'"
     assert ci["uses"] == "./.github/workflows/ci.yml"
-    assert ci["with"] == {"base": "${{ needs.pr.outputs.base }}"}
+    assert ci["with"] == {
+        "base": "${{ needs.pr.outputs.base }}",
+        "base_ref": "${{ needs.pr.outputs.base_ref }}",
+    }
     assert "secrets" not in ci  # ci.yml reads no secret
 
 
@@ -999,6 +1050,24 @@ def test_linux_downloads_only_on_main_and_release_pushes(event: str, ref: str, w
 
 
 # ---- maktaba.tv (Epic 60, story 60.03) --------------------------------------------------------
+
+# what web/packages/website/design/mockups/make.mjs reads outside the design folder: a change of one
+# leaves the committed mockups stale, which the unit job's token step sees
+MOCKUP_SOURCES = [
+    "web/src/help/topics.ts",
+    "web/src/help/content/en/search.md",
+    "web/src/help/content/ar/search.md",
+    "web/src/i18n/en.json",
+    "web/src/i18n/ar.json",
+    "web/packages/website/static/icon.svg",
+]
+
+
+@pytest.mark.parametrize("path", MOCKUP_SOURCES)
+def test_the_mockups_check_runs_for_each_source_they_are_drawn_from(path: str) -> None:
+    unit = run(path)["unit"]
+    assert unit is not None and unit.inputs["tokens"], f"{path} does not run the unit job's token step"
+
 
 # T07: the sources the site is built from (story 60.03, "The website filter covers").
 WEBSITE_SOURCES = [

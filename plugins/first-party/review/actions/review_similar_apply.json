@@ -1,0 +1,185 @@
+{
+  "$comment": "the input of the host op review.similar_apply (api/internal/plugins/hostops/review)",
+  "additionalProperties": false,
+  "properties": {
+    "create_rule": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "maxLength": 20000,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "enabled": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "language": {
+          "maxLength": 20000,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "match_mode": {
+          "maxLength": 20000,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "right_text": {
+          "maxLength": 20000,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "scope": {
+          "maxLength": 20000,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "scope_id": {
+          "maxLength": 20000,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "wrong": {
+          "maxLength": 20000,
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "fix": {
+      "additionalProperties": false,
+      "properties": {
+        "replacement": {
+          "maxLength": 20000,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "save_rule": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        }
+      },
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "items": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "before": {
+            "maxLength": 20000,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "char_len": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "char_start": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "flag_id": {
+            "maxLength": 20000,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "segment_seq": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "transcript_id": {
+            "maxLength": 20000,
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    },
+    "keys": {
+      "items": {
+        "maxLength": 20000,
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    },
+    "language": {
+      "maxLength": 20000,
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "library": {
+      "maxLength": 20000,
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "query": {
+      "maxLength": 20000,
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "replacement": {
+      "maxLength": 20000,
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "type": "object"
+}

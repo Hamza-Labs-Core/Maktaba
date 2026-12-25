@@ -69,7 +69,11 @@ func TestCapabilitiesRoles(t *testing.T) {
 		}
 		var raw map[string]any
 		_ = json.Unmarshal(rec.Body.Bytes(), &raw)
-		if len(raw) != 2 {
+		// story 62.02: the plugin screens API is served
+		if raw["plugin_screens"] != "on" {
+			t.Fatalf("%s: no plugin_screens: %s", name, rec.Body)
+		}
+		if len(raw) != 3 {
 			t.Fatalf("%s: internals in the viewer's answer: %s", name, rec.Body)
 		}
 	}

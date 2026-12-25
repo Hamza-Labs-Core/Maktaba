@@ -149,6 +149,12 @@ sub code_Home()
     base = m.top.base
     while not m.top.stop
         r = code_Post(NetJoin(base, "/api/pairing/device"), {device_label: code_Label()}, 10000)
+        if NetHttpsRequired(r.status, r.data) then
+            print "[code] the home answers over HTTPS only"
+            m.top.state = "https_required"
+            m.top.result = {ok: false, error: "https_required"}
+            return
+        end if
         if (r.status <> 200 and r.status <> 201) or r.data = invalid or r.data.code = invalid then
             print "[code] the home gave no code: "; r.status
             m.top.state = "no_code"

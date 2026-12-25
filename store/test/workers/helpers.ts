@@ -5,7 +5,7 @@ import { b64url, fromB64url, sha256 } from "../../web/crypto";
 import type { Env } from "../../web/env";
 import { code, stepAt } from "../../web/totp";
 import { pack, inspect } from "../../web/wasm";
-import { Signer } from "../../signing/sig";
+import { Signer, toB64 } from "../../signing/sig";
 
 export const E = env as unknown as Env & { TEST_STORE_KEYS: string; PLUGINS_ROOT: string; TEST_COMPONENTS: string };
 
@@ -280,13 +280,15 @@ export interface Dev {
   id: string;
   email: string;
   key: Signer;
+  /** the key's seed: a release signs its requests with it too (released) */
+  seed: Uint8Array;
   prefix: string;
   totp: (o?: number) => Promise<string>;
 }
 
 let devN = 0;
 /** A developer with TOTP, the agreement, a community prefix and a registered key. */
-export async function developer(): Promise<Dev> {
+export async function developer(opts: { seed?: Uint8Array } = {}): Promise<Dev> {
   const a = await account();
   const t = await addTotp(a.cookie);
   const d = await call("POST", "/v1/developers", { cookie: a.cookie, body: { agreement_version: 1 } });
@@ -294,10 +296,11 @@ export async function developer(): Promise<Dev> {
   const handle = `dev${Date.now() % 1e9}${devN++}`;
   const p = await call("POST", "/v1/developers/prefixes", { cookie: a.cookie, body: { community: handle } });
   if (p.status !== 201) throw new Error(`prefix ${p.status} ${JSON.stringify(p.body)}`);
-  const key = await Signer.fromSeed(crypto.getRandomValues(new Uint8Array(32)));
+  const seed = opts.seed ?? crypto.getRandomValues(new Uint8Array(32));
+  const key = await Signer.fromSeed(seed);
   const k = await call("POST", "/v1/developers/keys", { cookie: a.cookie, body: { id: key.id, public: key.public } });
   if (k.status !== 201) throw new Error(`key ${k.status} ${JSON.stringify(k.body)}`);
-  return { cookie: a.cookie, id: a.id, email: a.email, key, prefix: p.body.prefix as string, totp: t.codeAt };
+  return { cookie: a.cookie, id: a.id, email: a.email, key, seed, prefix: p.body.prefix as string, totp: t.codeAt };
 }
 
 const enc = new TextEncoder();
@@ -381,4 +384,69 @@ export async function submit(dev: Dev, id: string, version: string, pkg: Uint8Ar
   const u = await call("POST", `/v1/submissions/${s.body.id}/uploaded`, { cookie: dev.cookie });
   if (u.status !== 200) throw new Error(`uploaded ${u.status} ${JSON.stringify(u.body)}`);
   return s.body.id as string;
+}
+
+// ---- a Maktaba release (web/releases.ts) ----------------------------------------------------
+
+/** A request signed as the release workflow signs one; opts bends one part of it. */
+export async function released(
+  dev: { key: Signer; seed: Uint8Array },
+  method: string,
+  path: string,
+  body?: unknown,
+  opts: { ts?: number; nonce?: string; host?: string; signedPath?: string; sentBody?: unknown; keyId?: string } = {},
+): Promise<Res> {
+  const text = body === undefined ? "" : JSON.stringify(body);
+  const ts = opts.ts ?? Math.floor(Date.now() / 1000);
+  const nonce = opts.nonce ?? b64url(crypto.getRandomValues(new Uint8Array(18)));
+  const msg = `MKS-Developer\n${opts.host ?? new URL(ORIGIN).host}\n${method}\n${opts.signedPath ?? path}\n${ts}\n${nonce}\n${await hexOf(enc.encode(text))}`;
+  const pkcs8 = new Uint8Array([0x30, 0x2e, 2, 1, 0, 0x30, 5, 6, 3, 0x2b, 0x65, 0x70, 4, 0x22, 4, 0x20, ...dev.seed]);
+  const k = await crypto.subtle.importKey("pkcs8", pkcs8 as BufferSource, { name: "Ed25519" }, false, ["sign"]);
+  const sig = toB64(new Uint8Array(await crypto.subtle.sign({ name: "Ed25519" }, k, enc.encode(msg) as BufferSource)));
+  const sent = opts.sentBody === undefined ? text : JSON.stringify(opts.sentBody);
+  return call(method, path, {
+    headers: { Authorization: `MKS-Developer key=${opts.keyId ?? dev.key.id}, ts=${ts}, nonce=${nonce}, sig=${sig}` },
+    ...(sent ? { raw: sent } : {}),
+  });
+}
+
+/** What the release tool sends for a package. */
+export async function releaseBody(id: string, version: string, pkg: Uint8Array): Promise<Record<string, unknown>> {
+  return {
+    plugin_id: id,
+    version,
+    package_sha256: await hexOf(pkg),
+    package_size: pkg.length,
+    source_size: 14,
+    notes_en: `From Maktaba ${version}.`,
+    notes_ar: `من مكتبة ${version}.`,
+  };
+}
+
+/** Both uploads of a submission a release started. */
+export async function putUploads(up: { package: string; source: string }, pkg: Uint8Array): Promise<void> {
+  for (const [url, data] of [
+    [up.package, pkg],
+    [up.source, enc.encode("source archive")],
+  ] as const) {
+    const r = await call("PUT", new URL(url).pathname, { raw: data });
+    if (r.status !== 200) throw new Error(`upload ${r.status}`);
+  }
+}
+
+/** The store with R2 failing: a put, to either bucket, of a key that fails() names throws. */
+export function r2Down(fails: (key: string) => boolean): typeof E {
+  const down = (b: R2Bucket): R2Bucket =>
+    new Proxy(b, {
+      get(t, k) {
+        if (k === "put")
+          return async (key: string, ...rest: unknown[]) => {
+            if (fails(key)) throw new Error("R2 is down");
+            return (t.put as (...a: unknown[]) => Promise<unknown>)(key, ...rest);
+          };
+        const v = Reflect.get(t, k) as unknown;
+        return typeof v === "function" ? (v as (...a: unknown[]) => unknown).bind(t) : v;
+      },
+    });
+  return { ...E, BUCKET: down(E.BUCKET), PRIVATE: down(E.PRIVATE) } as typeof E;
 }

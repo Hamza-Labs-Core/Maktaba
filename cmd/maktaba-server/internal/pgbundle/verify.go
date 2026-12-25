@@ -38,10 +38,11 @@ type TOCEntry struct {
 
 // tocDescs are the kinds of a TOC line, the longest first (a kind is a prefix of another).
 var tocDescs = []string{"MATERIALIZED VIEW DATA", "MATERIALIZED VIEW", "TEXT SEARCH CONFIGURATION",
-	"TEXT SEARCH DICTIONARY", "SEQUENCE OWNED BY", "PUBLICATION TABLE", "CHECK CONSTRAINT", "FK CONSTRAINT",
-	"DEFAULT ACL", "SEQUENCE SET", "TABLE DATA", "INDEX ATTACH", "ROW SECURITY", "CONSTRAINT", "PUBLICATION",
-	"EXTENSION", "AGGREGATE", "PROCEDURE", "SEQUENCE", "FUNCTION", "TRIGGER", "COMMENT", "DEFAULT", "DOMAIN",
-	"POLICY", "SCHEMA", "INDEX", "TABLE", "VIEW", "TYPE", "RULE", "ACL"}
+	"TEXT SEARCH DICTIONARY", "FOREIGN DATA WRAPPER", "USER MAPPING", "SEQUENCE OWNED BY", "PUBLICATION TABLE",
+	"CHECK CONSTRAINT", "FK CONSTRAINT", "DEFAULT ACL", "SEQUENCE SET", "TABLE DATA", "INDEX ATTACH",
+	"EVENT TRIGGER", "FOREIGN TABLE", "ROW SECURITY", "CONSTRAINT", "PUBLICATION", "EXTENSION", "BLOBS",
+	"AGGREGATE", "PROCEDURE", "SEQUENCE", "FUNCTION", "TRIGGER", "COMMENT", "DEFAULT", "DOMAIN",
+	"POLICY", "SCHEMA", "INDEX", "SERVER", "TABLE", "VIEW", "TYPE", "RULE", "BLOB", "ACL"}
 
 // ParseTOC reads pg_restore -l's output: the items it lists, but those commented out (a
 // line that starts with ';' is not restored).
@@ -344,29 +345,62 @@ func VerifyRestore(ctx context.Context, dump, list string, query QueryFunc) erro
 	return m
 }
 
+// wantRows are the rows each table of the dump is to hold, by its counts (none: it has none).
+func wantRows(dump, list string) (map[string]int64, error) {
+	var dataTables []string
+	for _, e := range ParseTOC(list) {
+		if e.Desc == "TABLE DATA" && e.Schema == "public" {
+			dataTables = append(dataTables, e.Name)
+		}
+	}
+	return wantOf(dump, dataTables)
+}
+
+// wantOf is wantRows of the tables whose rows pg_dump wrote, and the chunked ones.
+func wantOf(dump string, dataTables []string) (map[string]int64, error) {
+	counts, err := readCounts(dump)
+	if err != nil {
+		return nil, err
+	}
+	want := map[string]int64{}
+	for _, t := range dataTables {
+		if n, ok := counts["public."+t]; ok {
+			want["public."+t] = n
+		}
+	}
+	for table := range Chunks(dump) {
+		if n, ok := counts[table]; ok {
+			want[table] = n
+		}
+	}
+	return want, nil
+}
+
 // verifyRows checks every table's rows against the dump's counts; a dump without them: the
 // chunked tables hold rows when their chunks do (the outage's empty segment_embeddings).
 func verifyRows(ctx context.Context, dump string, dataTables []string, query QueryFunc, m *Missing) error {
-	counts, err := readCounts(dump)
+	want, err := wantOf(dump, dataTables)
 	if err != nil {
 		return err
 	}
-	want := map[string]int64{}
-	if counts != nil {
-		for _, t := range dataTables {
-			if n, ok := counts["public."+t]; ok {
-				want["public."+t] = n
-			}
-		}
-	}
 	nonEmpty := map[string]bool{}
 	for table, files := range Chunks(dump) {
-		if n, ok := counts[table]; ok {
-			want[table] = n
+		if _, ok := want[table]; ok {
 			continue
 		}
 		var size int64
 		for _, f := range files {
+			if strings.HasSuffix(f, ".zst") {
+				rows, err := countChunkRows(f)
+				if err != nil {
+					return fmt.Errorf("verify %s: %w", filepath.Base(f), err)
+				}
+				if rows > 0 {
+					nonEmpty[table] = true
+					break
+				}
+				continue
+			}
 			if st, err := os.Stat(f); err == nil {
 				size += st.Size() - chunkHeader
 			}

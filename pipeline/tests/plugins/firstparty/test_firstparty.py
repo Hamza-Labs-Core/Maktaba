@@ -12,10 +12,14 @@ conftest) never saw it, so each case here runs in a new interpreter.
 
 from __future__ import annotations
 
+import json
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
+
+CORPUS = Path(__file__).resolve().parents[4] / "shared" / "plugins" / "testdata" / "manifests"
 
 FIRST = [
     # the runner's own order: its main's imports, then the stages its group serves
@@ -59,3 +63,41 @@ def test_imports_in_a_fresh_process(code: str) -> None:
         [sys.executable, "-c", code], capture_output=True, text=True, timeout=120, check=False
     )
     assert r.returncode == 0, r.stderr[-2000:]
+
+
+def test_the_pipeline_reads_a_bundle_plugin_with_screens(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The bundle's ``files`` reach the trusted check: its screens, actions and data load,
+    and without a screen's file the bundle is refused."""
+    import bundle  # tools/plugins, on the path from conftest
+
+    from maktaba_pipeline.plugins import firstparty
+    from tests.plugins.firstparty.conftest import install
+
+    text = (CORPUS / "valid" / "trusted_screens.toml").read_text()
+    files = {
+        p: (CORPUS / "package" / p).read_text(encoding="utf-8")
+        for p in bundle.trusted_files(__import__("tomllib").loads(text))
+    }
+    strings = {
+        lang: json.loads((CORPUS / "package" / "i18n" / f"{lang}.json").read_text())
+        for lang in ("en", "ar")
+    }
+    entry = {"id": "tv.maktaba.review", "folder": "review", "manifest": text, "strings": strings}
+
+    def raw(**extra: object) -> bytes:
+        return json.dumps({"schema": 1, "digest": "d", "plugins": [entry | extra]}).encode()
+
+    install(monkeypatch, raw(files=files))
+    (fp,) = firstparty.plugins()
+    t = fp.trusted
+    assert [s["id"] for s in t["screen"]] == ["queue", "similar", "studio"]
+    assert [a["name"] for a in t["action"]][3] == "flags.resolve"
+    assert [d["batch"] for d in t["data"]] == [5000, 2000]
+    files.pop("ui/screens/queue.json")
+    for broken in (raw(files=files), raw()):
+        install(monkeypatch, broken)
+        with pytest.raises(Exception, match="manifest_missing_file"):
+            firstparty.plugins()
+    firstparty._load.cache_clear()

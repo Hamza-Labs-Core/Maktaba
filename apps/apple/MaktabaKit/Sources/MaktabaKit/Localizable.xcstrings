@@ -863,6 +863,16 @@
         }
       }
     },
+    "Next field" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "الحقل التالي"
+          }
+        }
+      }
+    },
     "Next try in %@" : {
       "localizations" : {
         "ar" : {
@@ -3584,6 +3594,23 @@
         }
       }
     },
+    "setup.starting.detail.db_held" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The update to {failed} stopped: it could not change the library database, and its own Down scripts could not take it back. Nothing was put back by itself, and Maktaba stays stopped until you choose: put back the backup taken before the update ({dump}) on the recovery page, which brings {release} back and loses the changes made since that backup; or install a release newer than {failed} that fixes this, which goes on from here."
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "توقف التحديث إلى {failed}: لم يتمكن من تعديل قاعدة بيانات المكتبة، ولم تستطع نصوص التراجع الخاصة به إرجاعها. لم يُرجَع شيء تلقائيًا، وتبقى مكتبة متوقفة حتى تختار: أعِد النسخة الاحتياطية المأخوذة قبل التحديث ({dump}) من صفحة الاستعادة، فيعود {release} وتضيع التغييرات التي جرت بعد تلك النسخة؛ أو ثبّت إصدارًا أحدث من {failed} يصلح هذا، فيُكمل من هنا."
+          }
+        }
+      }
+    },
     "setup.starting.detail.db_kept" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3709,13 +3736,64 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Putting the library database back from the backup {dump} failed. Nothing was changed; Maktaba stays stopped and its next start tries again."
+            "value" : "Putting the library database back from the backup {dump} failed. Nothing was changed. Maktaba stays stopped; its next start tries again. The recovery page shows what else you can do."
           }
         },
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "فشلت إعادة قاعدة بيانات المكتبة من النسخة الاحتياطية {dump}. لم يتغيّر شيء؛ تبقى مكتبة متوقفة ويعيد تشغيلها التالي المحاولة."
+            "value" : "فشلت إعادة قاعدة بيانات المكتبة من النسخة الاحتياطية {dump}. لم يتغيّر شيء. تبقى مكتبة متوقفة، ويعيد تشغيلها التالي المحاولة. وتعرض صفحة الاستعادة ما يمكنك فعله غير ذلك."
+          }
+        }
+      }
+    },
+    "setup.starting.detail.db_restore_backup_part" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Putting the library database back from the backup {dump} failed, and the database may hold a part of it. Maktaba stays stopped; its next start tries again. On the recovery page you can put another backup back."
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "فشلت إعادة قاعدة بيانات المكتبة من النسخة الاحتياطية {dump}، وقد تحوي القاعدة جزءًا منها. تبقى مكتبة متوقفة، ويعيد تشغيلها التالي المحاولة. ويمكنك في صفحة الاستعادة إعادة نسخة احتياطية أخرى."
+          }
+        }
+      }
+    },
+    "setup.starting.detail.db_restore_backup_gone" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Putting the library database back from the backup {dump} failed, and the database is gone. Maktaba stays stopped; its next start tries again. On the recovery page you can put another backup back."
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "فشلت إعادة قاعدة بيانات المكتبة من النسخة الاحتياطية {dump}، ولم تعد القاعدة موجودة. تبقى مكتبة متوقفة، ويعيد تشغيلها التالي المحاولة. ويمكنك في صفحة الاستعادة إعادة نسخة احتياطية أخرى."
+          }
+        }
+      }
+    },
+    "setup.starting.detail.db_restore_no_copy" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The restore of the backup {dump} stopped: no copy of the library as it is now could be kept. This try changed nothing. The recovery page says why, and what you can do."
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "توقفت إعادة النسخة الاحتياطية {dump}: تعذّر الاحتفاظ بنسخة من المكتبة كما هي الآن. لم تغيّر هذه المحاولة شيئًا. وتبيّن صفحة الاستعادة السبب وما يمكنك فعله."
           }
         }
       }
@@ -5449,6 +5527,125 @@
         }
       }
     },
+    "updates.checkFailed.decode" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GitHub's answer could not be read"
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تعذّرت قراءة جواب GitHub"
+          }
+        }
+      }
+    },
+    "updates.checkFailed.feed_old" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Maktaba's release feed is older than a week and GitHub could not be reached"
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "موجز إصدارات مكتبة أقدم من أسبوع وتعذّر الوصول إلى GitHub"
+          }
+        }
+      }
+    },
+    "updates.checkFailed.feed_refused" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Maktaba's release feed failed its signature or content checks, so it was not used"
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لم يجتز موجز إصدارات مكتبة فحص توقيعه أو محتواه، فلم يُستعمل"
+          }
+        }
+      }
+    },
+    "updates.checkFailed.http_error" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GitHub answered with an error"
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "أجاب GitHub بخطأ"
+          }
+        }
+      }
+    },
+    "updates.checkFailed.rate_limited" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GitHub asked Maktaba to wait (too many requests from this network)"
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "طلب GitHub من مكتبة أن تنتظر (طلبات كثيرة من هذه الشبكة)"
+          }
+        }
+      }
+    },
+    "updates.checkFailed.too_large" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GitHub's list of releases is larger than this version of Maktaba reads"
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "قائمة الإصدارات على GitHub أكبر مما يقرؤه هذا الإصدار من مكتبة"
+          }
+        }
+      }
+    },
+    "updates.checkFailed.unreachable" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GitHub could not be reached"
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تعذّر الوصول إلى GitHub"
+          }
+        }
+      }
+    },
     "updates.code.admin" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5530,6 +5727,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "لا يسمح macOS لـ Maktaba باستبدال نفسه: يحتاج إذن «إدارة التطبيقات»، أو ملفات التطبيق مقفلة"
+          }
+        }
+      }
+    },
+    "updates.code.app_no_answer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The desktop app did not take the update in time: it is not running on this machine, could not be started, or did not finish its download"
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لم يأخذ تطبيق سطح المكتب التحديث في الوقت المحدد: فهو لا يعمل على هذا الجهاز، أو تعذّر تشغيله، أو لم يكتمل تنزيله للتحديث"
           }
         }
       }
@@ -5789,6 +6003,23 @@
         }
       }
     },
+    "updates.code.db_down_failed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The update's own Down scripts could not undo its database changes. Nothing was put back by itself: Maktaba stopped and waits for you to choose"
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تعذّر على نصوص التراجع الخاصة بالتحديث إلغاء تغييراته في قاعدة البيانات. لم يُرجَع شيء تلقائيًا: توقفت مكتبة وتنتظر اختيارك"
+          }
+        }
+      }
+    },
     "updates.code.db_dump_failed" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5802,6 +6033,57 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "تعذّر حفظ قاعدة بيانات المكتبة قبل التحديث، فلم يتغيّر شيء"
+          }
+        }
+      }
+    },
+    "updates.code.db_held_lossy" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A database change of the update had already deleted or changed data its Down script cannot bring back. Nothing was put back by itself: Maktaba stopped and waits for you to choose"
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "كان أحد تغييرات التحديث في قاعدة البيانات قد حذف بيانات أو غيّرها بما لا يستطيع نص التراجع الخاص به إرجاعه. لم يُرجَع شيء تلقائيًا: توقفت مكتبة وتنتظر اختيارك"
+          }
+        }
+      }
+    },
+    "updates.code.db_held_unasked" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The library database was marked to be put back from the backup without anyone asking. Nothing was put back by itself: Maktaba stopped and waits for you to choose"
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "وُسمت قاعدة بيانات المكتبة لتُعاد من النسخة الاحتياطية دون أن يطلب ذلك أحد. لم يُرجَع شيء تلقائيًا: توقفت مكتبة وتنتظر اختيارك"
+          }
+        }
+      }
+    },
+    "updates.code.db_held_unknown" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "How to undo the update's database changes could not be worked out. Nothing was put back by itself: Maktaba stopped and waits for you to choose"
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تعذّر تحديد طريقة إلغاء تغييرات التحديث في قاعدة البيانات. لم يُرجَع شيء تلقائيًا: توقفت مكتبة وتنتظر اختيارك"
           }
         }
       }
@@ -8917,6 +9199,40 @@
         }
       }
     },
+    "updates.waiting.catalog_stale" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The list of releases could not be read for over 12 hours: nothing installs by itself until a check reads it again (Update now still installs)."
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تعذّرت قراءة قائمة الإصدارات منذ أكثر من 12 ساعة: لا يُثبَّت شيء تلقائيًا حتى يقرأها تحقق جديد (و«حدّث الآن» يثبّت مع ذلك)."
+          }
+        }
+      }
+    },
+    "updates.waiting.machine_copying" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The restart waits for a machine to finish copying a table of the home's database (ten minutes at most)."
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "إعادة التشغيل تنتظر أن ينهي جهاز نسخ جدول من قاعدة بيانات الجهاز الرئيسي (عشر دقائق على الأكثر)."
+          }
+        }
+      }
+    },
     "updates.waiting.needs_person" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -9085,6 +9401,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "البحث غير متاح الآن."
+          }
+        }
+      }
+    },
+    "Previous field" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "الحقل السابق"
           }
         }
       }
@@ -13611,6 +13937,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "عرض المصادر كلها: %lld"
+          }
+        }
+      }
+    },
+    "This home does not speak HTTPS yet. Update the home to connect securely." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لا يتحدث هذا الجهاز الرئيسي HTTPS بعد. حدّث الجهاز الرئيسي ليتصل بأمان."
+          }
+        }
+      }
+    },
+    "The home's code was not confirmed, so the app did not connect." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لم يُؤكَّد رمز الجهاز الرئيسي، فلم يتصل التطبيق."
           }
         }
       }

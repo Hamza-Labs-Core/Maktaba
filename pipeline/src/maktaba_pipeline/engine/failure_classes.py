@@ -33,6 +33,7 @@ __all__ = [
     "QueueHealthConfig",
     "RESOURCE",
     "SHARE",
+    "STORAGE",
     "TRANSIENT",
     "UNKNOWN",
     "YT_RATE_LIMIT",
@@ -50,6 +51,9 @@ RESOURCE = "resource"
 MODEL = "dependency:model"
 #: a missing file whose library root does not answer: ``dependency:share:<root>``
 SHARE = "dependency:share"
+#: a missing or unreadable file on a machine whose storage check finds its library
+#: unreadable (a dropped mount): ``dependency:storage:<machine>`` (``home`` or a node id)
+STORAGE = "dependency:storage"
 
 #: YouTube's "too many requests": a resource that cools down
 YT_RATE_LIMIT = "resource:youtube_rate_limit"
@@ -77,6 +81,10 @@ DEFAULT_TABLE: tuple[tuple[str, str], ...] = (
     ("nas_partial_read", TRANSIENT),
     ("nas_invalid_argument", TRANSIENT),
     ("db_error", TRANSIENT),
+    # a plugin's job met a database that went away (a restart): the plugin API answered 503,
+    # or no longer knows the transaction it had open (rolled back)
+    ("DatabaseUnavailable", TRANSIENT),
+    ("plugin_tx", TRANSIENT),
     ("ffmpeg_rc", TRANSIENT),
     # mediaintel's imported fingerprint failures: a partial read over SMB
     ("import:read failed", TRANSIENT),

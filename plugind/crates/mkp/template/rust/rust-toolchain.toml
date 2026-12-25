@@ -1,0 +1,7 @@
+# The Rust release the plugin store's check runner rebuilds plugins with (check C10, "the
+# source builds to the same plugin.wasm"). Build your release with it: another release may
+# make other bytes from the same source. rustup installs it on the first build.
+[toolchain]
+channel = "1.100.1"
+profile = "minimal"
+targets = ["wasm32-wasip2"]

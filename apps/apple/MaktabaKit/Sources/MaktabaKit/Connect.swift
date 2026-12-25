@@ -192,6 +192,10 @@ public enum ReachFailure: Error, Equatable, Sendable {
     case notAHome
     /// A home answered, but another one than the link names.
     case otherHome
+    /// The address does not speak HTTPS: a home from before story 35.17.
+    case needsHTTPS
+    /// The home's code was not confirmed (story 35.17): its certificate is not trusted.
+    case untrusted
 }
 
 /// Asks addresses whether they are a Maktaba home, in order, and keeps the first that is.
@@ -199,10 +203,17 @@ public struct HomeProbe: Sendable {
     let session: URLSession
     /// How long one address may take to answer.
     let timeout: TimeInterval
+    /// The pins a confirmed CA goes to (story 35.17).
+    let trust: HomeTrust
+    /// Reads a home's CA over TLS (`HomeTrust.firstContact`, or a test's).
+    let contact: @Sendable (URL) async throws -> HomeTrust.FirstContact
 
-    public init(session: URLSession = PinnedTrust.session, timeout: TimeInterval = 6) {
+    public init(session: URLSession = PinnedTrust.session, timeout: TimeInterval = 6, trust: HomeTrust = .shared,
+                contact: @escaping @Sendable (URL) async throws -> HomeTrust.FirstContact = { try await HomeTrust.firstContact($0) }) {
         self.session = session
         self.timeout = timeout
+        self.trust = trust
+        self.contact = contact
     }
 
     /// The first of `candidates` that is a home (and is the home `expectedID` names, when
@@ -234,7 +245,9 @@ public struct HomeProbe: Sendable {
     public func check(_ url: URL) async -> Result<ReachedHome, ReachFailure> {
         let (code, data): (Int, Data)
         do {
-            (code, data) = try await get(url, "/api/discovery/home")
+            (code, data) = try await trusted(url) { try await get(url, "/api/discovery/home") }
+        } catch let f as ReachFailure {
+            return .failure(f)
         } catch {
             return .failure(.unreachable(error.localizedDescription))
         }
@@ -247,6 +260,35 @@ public struct HomeProbe: Sendable {
         guard let (vcode, vdata) = try? await get(url, "/api/system/version"), vcode == 200,
               let v = try? JSONDecoder().decode(LegacyVersion.self, from: vdata) else { return .failure(.notAHome) }
         return .success(ReachedHome(url: url, id: v.homeInstanceID?.nilIfEmpty, name: nil, version: v.version, addresses: [], signIn: nil))
+    }
+
+    /// Runs `call`; when TLS to `base` fails (story 35.17), reads the CA the home serves there
+    /// and, once the person confirmed its code (`HomeTrust.ask`) or it is a CA they confirmed
+    /// at another address, pins it and runs `call` again. A home that does not speak TLS is
+    /// `needsHTTPS`; one the person did not confirm, `untrusted`. Plain HTTP is never tried.
+    private func trusted<T: Sendable>(_ base: URL, _ call: () async throws -> T) async throws -> T {
+        do {
+            return try await call()
+        } catch {
+            guard HomeTrust.untrusted(error) || trust.wasRefused(base), base.scheme?.lowercased() == "https" else { throw error }
+        }
+        let fc: HomeTrust.FirstContact
+        do {
+            fc = try await contact(base)
+        } catch HomeTrust.NoContact.noTLS {
+            throw ReachFailure.needsHTTPS
+        } catch let f as ReachFailure {
+            throw f
+        } catch {
+            throw ReachFailure.untrusted
+        }
+        let pinned = trust.pinned(base)
+        let changed = !pinned.isEmpty && !pinned.contains(fc.caDER)
+        var ok = !changed && trust.known(fc.caDER)
+        if !ok, let ask = trust.ask { ok = await ask(fc, changed) }
+        guard ok else { throw ReachFailure.untrusted }
+        trust.pin(base, fc.caDER, replace: changed)
+        return try await call()
     }
 
     private func get(_ base: URL, _ path: String) async throws -> (Int, Data) {

@@ -16,7 +16,7 @@ public struct ConnectStrings: Sendable {
     }
 
     public var isRightToLeft: Bool { language == .ar }
-    public var locale: Locale { Locale(identifier: language.rawValue) }
+    public var locale: Locale { AppLanguage.westernDigits(Locale(identifier: language.rawValue)) }
 
     public func text(_ key: Key, _ args: String...) -> String {
         var s = (language == .ar ? Self.ar : Self.en)[key] ?? Self.en[key] ?? key.rawValue
@@ -39,7 +39,9 @@ public struct ConnectStrings: Sendable {
         case recentHomes, rename, remove, renameTitle, renameHint, save, cancel
         case byAddress, addressPlaceholder, addressHint, connect, connecting
         case scanQR, scanHint
-        case notAnAddress, unreachable, notAHome, otherHome
+        case notAnAddress, unreachable, notAHome, otherHome, needsHTTPS, untrusted
+        // a home's code (story 35.17)
+        case trustTitle, trustTitleChanged, trustBody, trustBodyChanged, trustWhere, trustMatches
         // scanning
         case scanTitle, scanUnsupported, cameraDenied, openSettings, notAHomeCode, notASignInCode
         // signing in
@@ -60,7 +62,7 @@ public struct ConnectStrings: Sendable {
         case throughCloud, throughCloudHint, cloudSignInTitle, email, cloudIntro
         case advanced, cloudAddress, cloudAddressHint, useStandard, notACloudAddress
         case signedInAs, yourHomes, online, offline, notLinked, notLinkedHint, noCloudHomes
-        case refresh, cloudSignOut, close, signingInTo
+        case refresh, manageAccount, cloudSignOut, close, signingInTo
         case cloudWrongCredentials, cloudTooMany, cloudTooManyLater, cloudSignedOut, cloudNotLinked
         case cloudUnreachable, cloudRefused, cloudEmailNotVerified, cloudOther
         // story 50.13: the cloud down
@@ -104,6 +106,14 @@ public struct ConnectStrings: Sendable {
         .unreachable: "Could not reach the home: %@",
         .notAHome: "Something answered at that address, but it is not a Maktaba home.",
         .otherHome: "That address answers for another home than the one in the link.",
+        .needsHTTPS: "This home does not speak HTTPS yet. Update the home to connect securely.",
+        .untrusted: "The home's code was not confirmed, so the app did not connect.",
+        .trustTitle: "Check this home's code",
+        .trustTitleChanged: "This home's identity changed",
+        .trustBody: "Maktaba encrypts everything between this app and your home. Check that this code is the one your home shows, so you know you reached it and no other.",
+        .trustBodyChanged: "The home at this address now has another identity. That happens after a new home was set up there without its backup; it can also mean another device is pretending to be your home. Trust it only if the code matches.",
+        .trustWhere: "On the home: Settings → Account → This home's code.",
+        .trustMatches: "It matches",
         .scanTitle: "Scan a QR code",
         .scanUnsupported: "This device can't scan codes. Type it instead.",
         .cameraDenied: "The camera is not allowed for this app. Turn it on in Settings, or type it instead.",
@@ -178,6 +188,7 @@ public struct ConnectStrings: Sendable {
         .notLinkedHint: "To sign in to a home that is not linked: open the home in a browser, sign in there, and link your Maktaba Cloud account on its Account page (Linked accounts). Owning a home in Maktaba Cloud is not an account in it.",
         .noCloudHomes: "No home is linked to this Maktaba Cloud account yet.",
         .refresh: "Refresh",
+        .manageAccount: "Manage or delete account",
         .cloudSignOut: "Sign out of Maktaba Cloud",
         .close: "Close",
         .signingInTo: "Signing in to %@…",
@@ -239,6 +250,14 @@ public struct ConnectStrings: Sendable {
         .unreachable: "تعذّر الوصول إلى الجهاز الرئيسي: %@",
         .notAHome: "أجاب شيء ما على هذا العنوان، لكنه ليس جهاز مكتبة رئيسيًا.",
         .otherHome: "هذا العنوان يجيب عن جهاز رئيسي غير الذي في الرابط.",
+        .needsHTTPS: "لا يتحدث هذا الجهاز الرئيسي HTTPS بعد. حدّث الجهاز الرئيسي ليتصل بأمان.",
+        .untrusted: "لم يُؤكَّد رمز الجهاز الرئيسي، فلم يتصل التطبيق.",
+        .trustTitle: "تحقّق من رمز هذا الجهاز الرئيسي",
+        .trustTitleChanged: "تغيّرت هوية هذا الجهاز الرئيسي",
+        .trustBody: "تشفّر مكتبة كل ما بين هذا التطبيق وجهازك الرئيسي. تحقّق من أن هذا الرمز هو الذي يعرضه جهازك الرئيسي، لتعرف أنك وصلت إليه دون غيره.",
+        .trustBodyChanged: "صارت للجهاز الرئيسي على هذا العنوان هوية أخرى. يحدث ذلك بعد إعداد جهاز رئيسي جديد هناك دون نسخته الاحتياطية؛ وقد يعني أيضًا أن جهازًا آخر ينتحل صفة جهازك الرئيسي. لا تثق به إلا إذا طابق الرمز.",
+        .trustWhere: "على الجهاز الرئيسي: الإعدادات ← الحساب ← رمز هذا الجهاز الرئيسي.",
+        .trustMatches: "إنه مطابق",
         .scanTitle: "مسح رمز QR",
         .scanUnsupported: "لا يستطيع هذا الجهاز مسح الرموز. اكتبه بدلًا من ذلك.",
         .cameraDenied: "الكاميرا غير مسموحة لهذا التطبيق. فعّلها من الإعدادات، أو اكتبه بدلًا من ذلك.",
@@ -313,6 +332,7 @@ public struct ConnectStrings: Sendable {
         .notLinkedHint: "لتسجيل الدخول إلى جهاز رئيسي غير مرتبط: افتح الجهاز الرئيسي في المتصفح، وسجّل الدخول هناك، واربط حسابك في Maktaba Cloud من صفحة الحساب (الحسابات المرتبطة). امتلاك جهاز رئيسي في Maktaba Cloud لا يعني أن لك حسابًا فيه.",
         .noCloudHomes: "لا يوجد جهاز رئيسي مرتبط بحساب Maktaba Cloud هذا بعد.",
         .refresh: "تحديث",
+        .manageAccount: "إدارة الحساب أو حذفه",
         .cloudSignOut: "تسجيل الخروج من Maktaba Cloud",
         .close: "إغلاق",
         .signingInTo: "جارٍ تسجيل الدخول إلى %@…",
@@ -351,6 +371,8 @@ public struct ConnectStrings: Sendable {
         case .unreachable: ErrorStrings(language).text(.unreachable)
         case .notAHome: text(.notAHome)
         case .otherHome: text(.otherHome)
+        case .needsHTTPS: text(.needsHTTPS)
+        case .untrusted: text(.untrusted)
         }
     }
 

@@ -132,12 +132,17 @@ type View struct {
 // queues, and its writes and data counts.
 type Detail struct {
 	View
-	Manifest  json.RawMessage `json:"manifest"`
-	Stages    []StageView     `json:"stages"`
-	Writes    int64           `json:"writes"`
-	DataRows  int64           `json:"data_rows"`
-	DataBytes int64           `json:"data_bytes"`
-	DataMB    int             `json:"data_mb"`
+	Manifest json.RawMessage `json:"manifest"`
+	Stages   []StageView     `json:"stages"`
+	// Writes is every write not undone; WritesRevertible those an undo reverts (the target
+	// still holds the plugin's value) and WritesChanged those someone changed since, which
+	// an undo never touches (story 62.06 §2).
+	Writes           int64 `json:"writes"`
+	WritesRevertible int64 `json:"writes_revertible"`
+	WritesChanged    int64 `json:"writes_changed"`
+	DataRows         int64 `json:"data_rows"`
+	DataBytes        int64 `json:"data_bytes"`
+	DataMB           int   `json:"data_mb"`
 	// ReportLogs: an admin ticked "Include its logs in problem reports" (54.09 §3).
 	ReportLogs bool `json:"report_logs"`
 	// Capabilities are what a Maktaba-published plugin can do, in Maktaba's words (a
@@ -295,7 +300,10 @@ func (l *Lifecycle) Show(ctx context.Context, id string) (*Detail, error) {
 			Pending: a.Pending, Running: a.Running, Done24h: a.Done24h, Fail24h: a.Failed24h, Problems: a.Problems,
 			AvgMS: a.AvgMS, P95MS: a.P95MS, RunsIn: "host"})
 	}
-	_ = l.DB.QueryRowContext(ctx, `SELECT count(*) FROM plugin_writes WHERE plugin_id = $1 AND reverted_at IS NULL`, id).Scan(&d.Writes)
+	if wc, err := l.RevertDryRun(ctx, id); err == nil {
+		d.WritesRevertible, d.WritesChanged = wc.Revertible, wc.Changed
+		d.Writes = wc.Revertible + wc.Changed
+	}
 	if set, err := ReportLogPlugins(ctx, l.DB); err == nil {
 		d.ReportLogs = set[id]
 	}

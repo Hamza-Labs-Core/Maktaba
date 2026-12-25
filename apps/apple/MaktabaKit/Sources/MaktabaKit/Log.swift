@@ -62,7 +62,7 @@ public enum Log {
         guard !isCancellation(error) else { return }
         let f = HomeFailure(error)
         let w = "\(what)"
-        let kind = "\(f.kind)"
+        let kind = (error as? ReachFailure).map { "\(ConnectProgress.failure($0))" } ?? "\(f.kind)"
         logger.error("\(w, privacy: .public) failed: \(kind, privacy: .public) status=\(f.status ?? 0, privacy: .public) type=\(f.slug ?? "-", privacy: .public)")
         event("error", "screen_failed", ["where": w, "kind": kind, "status": f.status ?? 0, "type": f.slug ?? "-"])
     }

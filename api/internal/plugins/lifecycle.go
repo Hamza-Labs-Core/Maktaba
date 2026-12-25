@@ -17,6 +17,7 @@ import (
 	"github.com/lib/pq"
 
 	svc "github.com/Hamza-Labs-Core/Maktaba/api/internal/components"
+	"github.com/Hamza-Labs-Core/Maktaba/api/internal/plugins/inventory"
 	"github.com/Hamza-Labs-Core/Maktaba/shared/components"
 	"github.com/Hamza-Labs-Core/Maktaba/shared/components/store"
 )
@@ -84,6 +85,10 @@ type Installed struct {
 type Supervisor interface {
 	InstallPackage(ctx context.Context, r io.Reader) (*Installed, error)
 	Discard(ctx context.Context, id, folder string) error
+	// InstallMaktaba puts a store package of a Maktaba plugin on disk, checked against this
+	// server's own bundle and pipeline (story 54.45 §3); RemoveMaktaba deletes it.
+	InstallMaktaba(ctx context.Context, r io.Reader) (*Installed, error)
+	RemoveMaktaba(ctx context.Context, id string) error
 }
 
 // Lifecycle is the plugins' lifecycle on the components service.
@@ -100,6 +105,10 @@ type Lifecycle struct {
 	// key (story 54.17: the catalog loop's list); nil: no list. An install, update or
 	// rollback to such a version is refused (409 plugin_revoked).
 	Revoked func(id, version, devKey string) (reason string, revoked bool)
+	// Bundled says whether this release carries a Maktaba plugin (nil: every one, as every
+	// release does until the installers without plugins, story 54.50). One it does not carry
+	// installs from the store only.
+	Bundled func(id string) bool
 	// Problems counts, per stage, the items the failures list shows by default (open, not
 	// ignored): the queues handler's own rule (queues.OpenCounts), so a plugin's problems
 	// count equals the list its link opens. nil: no count (0).
@@ -406,6 +415,8 @@ type InstallResult struct {
 	// Enabled is whether it is on now; EnableError why "Install and turn on" did not.
 	Enabled     bool   `json:"enabled"`
 	EnableError string `json:"enable_error,omitempty"`
+	// EnableConflicts are what it cannot run with, when that is why (component_conflicts).
+	EnableConflicts []AlsoOff `json:"enable_conflicts,omitempty"`
 }
 
 // Install puts a package on this home (story 54.07 §4): the supervisor unpacks, validates
@@ -596,11 +607,7 @@ func (l *Lifecycle) Install(ctx context.Context, req InstallRequest, actor svc.A
 	if req.Enable && res.KeptOff == nil && !wasOn {
 		if _, err := l.Components.Apply(ctx, svc.Request{Changes: []svc.Change{{ID: components.PluginPrefix + in.PluginID,
 			Want: components.WantEnabled}}}, actor); err != nil {
-			res.EnableError = err.Error()
-			var ref *svc.Refusal
-			if errors.As(err, &ref) {
-				res.EnableError = ref.Code
-			}
+			res.notEnabled(err)
 		} else {
 			res.Enabled = true
 		}
@@ -819,9 +826,13 @@ func (l *Lifecycle) holdUnreviewed(ctx context.Context) {
 
 // Rollback switches a plugin back to its kept previous version (story 54.07 §6). A
 // previous version whose data_version is lower than the data's is refused
-// (plugin_data_newer) unless clearData: then the plugin's data is deleted (the tags,
-// chapters and subtitles it wrote are kept). The supervisor follows the pointer.
-func (l *Lifecycle) Rollback(ctx context.Context, id string, clearData bool, actor svc.Actor) error {
+// (plugin_data_newer) unless clearReq: the confirm of a preview of the plugin's stored data
+// (Epic 62 story 62.06 §4, a deletion of the stored_data category alone, previewed by the
+// data page). Then that stored data is deleted in the rollback's transaction and the
+// deletion recorded (the tags, chapters and subtitles it wrote are kept); a wrong, stale
+// or missing confirm is 409 plugin_delete_token. The supervisor follows the pointer.
+func (l *Lifecycle) Rollback(ctx context.Context, id string, clearReq *inventory.ClearData, actor svc.Actor) error {
+	clearData := clearReq != nil
 	tx, err := l.DB.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -870,7 +881,11 @@ func (l *Lifecycle) Rollback(ctx context.Context, id string, clearData bool, act
 			p.Params = map[string]any{"data_version": at, "previous": prev.DataVersion}
 			return p
 		}
-		if _, err := tx.ExecContext(ctx, `DELETE FROM plugin_data WHERE plugin_id = $1`, id); err != nil {
+		if _, err := inventory.ClearForRollback(ctx, tx, id, clearReq, time.Now().UTC()); err != nil {
+			if errors.Is(err, inventory.ErrClearToken) {
+				return problem(http.StatusConflict, inventory.CodeToken,
+					"clearing %s's stored data needs the confirm of its preview (count it on its data page)", id)
+			}
 			return err
 		}
 	}
