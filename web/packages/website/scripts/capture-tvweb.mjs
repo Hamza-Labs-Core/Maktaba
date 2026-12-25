@@ -456,7 +456,8 @@ export async function capture({ out, only, log, version }) {
         async (route) => {
           const { pathname, search } = new URL(route.request().url());
           await route.fulfill({
-            response: await route.fetch({ url: `${base}${pathname}${search}` }),
+            // Vite can drop a connection as it serves many at once (ECONNRESET, once on main)
+            response: await route.fetch({ url: `${base}${pathname}${search}`, maxRetries: 3 }),
           });
         }
       );
