@@ -326,14 +326,21 @@ function samsungShim(position) {
   };
 }
 
-/** The launcher with the demo home saved and signed in, as its next start finds it. */
-function savedHome({ home }) {
-  if (location.protocol === "file:")
-    localStorage.setItem(
-      "maktaba.launcher.homes",
-      JSON.stringify([{ id: "h-demo", name: "Living room", base: home, plain: true, lastUsed: 1 }])
-    );
-  else if (location.origin === home)
+/** The demo home's HTTPS name: a launcher opens a home by nothing else (story 35.17). */
+const SECURE_HOME = "https://192-168-1-20.h-demo.direct.example:8443";
+
+/** The demo home saved in the launcher. Run in its open page, which is then loaded again: an init
+ * script's write to a file:// page's storage can be lost (web/e2e/launcher). */
+function saveHome({ home }) {
+  localStorage.setItem(
+    "maktaba.launcher.homes",
+    JSON.stringify([{ id: "h-demo", name: "Living room", base: home, plain: false, lastUsed: 1 }])
+  );
+}
+
+/** Its page signed in. */
+function signedInHome({ home }) {
+  if (location.origin === home)
     localStorage.setItem(
       "mkt:tv:session",
       JSON.stringify({ access: "demo", accessUntil: Date.now() + 3_600_000, refresh: "demo" })
@@ -439,9 +446,20 @@ export async function capture({ out, only, log, version }) {
         },
         { lang, at: lib.clock }
       );
+      // the home by its HTTPS name is the same Vite; the routes below, tried first, answer for both
+      const isHome = (url) => url.origin === base || url.origin === SECURE_HOME;
+      await context.route(
+        (url) => url.origin === SECURE_HOME,
+        async (route) => {
+          const { pathname, search } = new URL(route.request().url());
+          await route.fulfill({
+            response: await route.fetch({ url: `${base}${pathname}${search}` }),
+          });
+        }
+      );
       // the TV build's page for every /tv/ address
       await context.route(
-        (url) => url.origin === base && url.pathname.startsWith("/tv"),
+        (url) => isHome(url) && url.pathname.startsWith("/tv"),
         (route) =>
           route.request().resourceType() === "document"
             ? route.fulfill({ status: 200, contentType: "text/html", body: tvPage })
@@ -473,7 +491,7 @@ export async function capture({ out, only, log, version }) {
         }
       );
       await context.route(
-        (url) => url.origin === base && url.pathname.startsWith("/api/"),
+        (url) => isHome(url) && url.pathname.startsWith("/api/"),
         async (route) => {
           const req = route.request();
           const path = new URL(req.url()).pathname;
@@ -490,7 +508,7 @@ export async function capture({ out, only, log, version }) {
               id: "h-demo",
               name: "Living room",
               version,
-              urls: [base],
+              urls: [SECURE_HOME],
               sign_in: { password: true, code: true },
               api_level: 1,
               api_level_oldest: 1,
@@ -530,7 +548,7 @@ export async function capture({ out, only, log, version }) {
         }
       );
       await context.route(
-        (url) => url.origin === base && url.pathname.startsWith("/ws"),
+        (url) => isHome(url) && url.pathname.startsWith("/ws"),
         (route) => route.abort()
       );
       // the launcher's first screen asks Maktaba Cloud for a code (story 58.03), answered as the
@@ -583,12 +601,17 @@ export async function capture({ out, only, log, version }) {
         if (screen.launcher) {
           if (screen.launcher === "samsung") await page.addInitScript(samsungShim, 380);
           else await page.addInitScript(webosShim);
-          if (screen.launcher !== "code") await page.addInitScript(savedHome, { home: base });
+          if (screen.launcher !== "code")
+            await page.addInitScript(signedInHome, { home: SECURE_HOME });
           // the film's launcher is opened from its file, as the packaged app is: /tv/ talks to no
           // other (bridge.ts, launcherOrigin); the home's page in it keeps the network busy
-          await (screen.launcher === "code"
-            ? page.goto(`${launcherBase}/`, { waitUntil: "networkidle" })
-            : page.goto(pathToFileURL(join(WEB, "dist-launcher", "index.html")).href));
+          if (screen.launcher === "code")
+            await page.goto(`${launcherBase}/`, { waitUntil: "networkidle" });
+          else {
+            await page.goto(pathToFileURL(join(WEB, "dist-launcher", "index.html")).href);
+            await page.evaluate(saveHome, { home: SECURE_HOME });
+            await page.reload();
+          }
         } else {
           await page.goto(base + screen.path, { waitUntil: "networkidle" });
         }
@@ -605,7 +628,7 @@ export async function capture({ out, only, log, version }) {
             `${screen.name} (${lang}): images never loaded: ${late.slice(0, 5).join(", ")}`
           );
         if (screen.launcher && screen.launcher !== "code")
-          await playInLauncher(page, { kind: screen.launcher, home: base, still });
+          await playInLauncher(page, { kind: screen.launcher, home: SECURE_HOME, still });
         await page.addStyleTag({
           content:
             "*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important}",

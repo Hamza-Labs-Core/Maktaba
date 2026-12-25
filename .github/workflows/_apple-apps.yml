@@ -660,7 +660,7 @@ jobs:
           run() { # run NAME SELECTION...: one xcodebuild test run, its bundle $RESULTS/NAME.xcresult
             local name=$1; shift
             printf '%s\n' "$@" > "$RESULTS/$name.selection"
-            TEST_RUNNER_MAKTABA_SHOTS="$SHOTS" xcodebuild test "${mac[@]}" ${cover[@]+"${cover[@]}"} \
+            TEST_RUNNER_MAKTABA_SHOTS="$SHOTS" xcodebuild test "${mac[@]}" ${cover[@]+"${cover[@]}"} ${locale[@]+"${locale[@]}"} \
               -resultBundlePath "$RESULTS/$name.xcresult" "$@" || status=1
           }
           # every Mac test but the product screenshots, on the runner's own display (the page
@@ -681,10 +681,9 @@ jobs:
                     -only-testing "Maktaba Player Mac UITests/PlayerMacMenuUITests"
             # Profile again with the test host started in Arabic (story 13.16): its words are then
             # the app's own Arabic, MaktabaKit's too, and AppKit lays it out right to left
-            ar=(-only-testing "Maktaba Player Mac Tests/ProfileSnapshots")
-            printf '%s\n' "${ar[@]}" > "$RESULTS/mac-ar.selection"
-            xcodebuild test-without-building "${mac[@]}" -testLanguage ar -testRegion JO \
-              -resultBundlePath "$RESULTS/mac-ar.xcresult" "${ar[@]}" || status=1
+            locale=(-testLanguage ar -testRegion JO)
+            run mac-ar -only-testing "Maktaba Player Mac Tests/ProfileSnapshots"
+            locale=()
           fi
           # the product screenshots (PlayerMacDemoShotsUITests, story 60.14) on a 2x main
           # display, so a 1440 x 900 window is the Mac App Store's 2880 x 1800 pixels: the

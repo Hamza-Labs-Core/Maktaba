@@ -37,11 +37,17 @@ Words = dict[str, tuple[str | None, str | None]]
 # ---- the home's codes ------------------------------------------------------------------
 
 
+def graph_stages(root: Path = ROOT) -> dict[str, str]:
+    """id -> label of the stages the graph itself defines."""
+    src = (root / "pipeline/src/maktaba_pipeline/engine/graph.py").read_text(encoding="utf-8")
+    out = dict(re.findall(r'\bname="([a-z0-9_]+)",\s*label="([^"]+)"', src))
+    return out | dict(re.findall(r'_legacy\(\s*"([a-z0-9_]+)",\s*"([^"]+)"', src))
+
+
 def stages(root: Path = ROOT) -> dict[str, str]:
     """id -> label of every stage: the graph's, and those a first-party plugin declares."""
     src = (root / "pipeline/src/maktaba_pipeline/engine/graph.py").read_text(encoding="utf-8")
-    out = dict(re.findall(r'\bname="([a-z0-9_]+)",\s*label="([^"]+)"', src))
-    out |= dict(re.findall(r'_legacy\(\s*"([a-z0-9_]+)",\s*"([^"]+)"', src))
+    out = graph_stages(root)
     declared: dict[str, str] = {}
     for manifest in sorted((root / "plugins/first-party").glob("*/manifest.toml")):
         for stage in tomllib.loads(manifest.read_text(encoding="utf-8")).get("stage", []):
@@ -159,9 +165,10 @@ def apple(root: Path = ROOT) -> dict[str, Words]:
 
 def gaps(root: Path = ROOT) -> list[str]:
     home_stages, home_steps, home_causes = stages(root), steps(root), causes(root)
-    if len(home_stages) < 50 or len(home_steps) < 15 or len(home_causes) < 30:
+    own = graph_stages(root)
+    if len(own) < 5 or len(home_stages) < 50 or len(home_steps) < 15 or len(home_causes) < 30:
         return [
-            f"the home's lists read short: {len(home_stages)} stages, {len(home_steps)} steps,"
+            f"the home's lists read short: {len(home_stages)} stages ({len(own)} the graph's own), {len(home_steps)} steps,"
             f" {len(home_causes)} causes (a file moved, or is written another way: fix the reading here)"
         ]
     clients = {"the web": web(root), "the Android Remote": android(root), "the Apple Remote": apple(root)}
