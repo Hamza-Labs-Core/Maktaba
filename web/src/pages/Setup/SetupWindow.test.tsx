@@ -107,7 +107,7 @@ describe("the setup window", () => {
   it("offers the two ways as cards, this machine chosen, and one button for the way chosen", async () => {
     const api = fakeApi();
     wizard(api);
-    expect(await setUpThisPc()).toBeEnabled();
+    await setUpThisPc();
     const [here, remote] = screen.getAllByRole("radio");
     expect(here).toBeChecked();
     expect(here).toHaveAccessibleName("Run Maktaba on this PC");
@@ -126,6 +126,28 @@ describe("the setup window", () => {
     // and back to this machine
     await userEvent.click(here);
     expect(screen.getByRole("button", { name: /Set up this PC/ })).toBeInTheDocument();
+  });
+
+  it("never offers a fresh setup before the look for an install here has answered", async () => {
+    const api = fakeApi();
+    // the window as it is when the look starts
+    let pressable: boolean | null = null;
+    api.runStep.mockImplementation(async () => {
+      const button = screen.queryByRole("button", { name: /Set up this PC/ });
+      pressable ??= button !== null && !button.hasAttribute("disabled");
+      return { sources: [] };
+    });
+    wizard(api);
+    await setUpThisPc();
+    expect(pressable).toBe(false);
+  });
+
+  it("recommends this machine on a Mac, where there is nothing to look for", async () => {
+    const api = fakeApi({ platform: "macos" });
+    wizard(api);
+    expect(await screen.findByText("Recommended for the first computer")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Set up this Mac/ })).toBeEnabled();
+    expect(api.runStep).not.toHaveBeenCalled();
   });
 
   it("Enter in the address asks once while it connects, and never without an address", async () => {

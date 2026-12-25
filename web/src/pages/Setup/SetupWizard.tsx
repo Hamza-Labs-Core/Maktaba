@@ -603,7 +603,9 @@ function Welcome({
   // a Maktaba this PC runs already (its scheduled task, a server started by
   // hand, a service) moves into the app rather than starting over beside it
   const looks = serverAvailable && platform === "windows";
-  const [found, setFound] = useState<AdoptSource[] | null>(looks ? null : []);
+  // null until the look answers, so also in the render where the platform turns out to be
+  // Windows: "none found" there would offer a fresh setup before the look
+  const [found, setFound] = useState<AdoptSource[] | null>(null);
   const [record, setRecord] = useState<AdoptRecord | null>(null);
   const [leftover, setLeftover] = useState<{ home: string; path: string } | null>(null);
   const [findError, setFindError] = useState<StepError | null>(null);
@@ -798,7 +800,7 @@ function Welcome({
             <div className="mkt-setup__option-text">
               <h2 id="mkt-setup-here">{t("setup.welcome.thisMachine", words)}</h2>
               <p className="mkt-setup__note">{t("setup.welcome.thisMachineNote", words)}</p>
-              {found && found.length === 0 && (
+              {(!looks || found?.length === 0) && (
                 <span className="mkt-setup__badge">{t("setup.welcome.recommended")}</span>
               )}
               {node && (
