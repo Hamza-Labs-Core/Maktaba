@@ -570,6 +570,53 @@ describe("an item that ends before its end", () => {
   });
 });
 
+describe("an item that is over", () => {
+  const soon = () => new Date(Date.now() + 140_000).toISOString();
+
+  it("is not played again when the queue's next one does not load", async () => {
+    const { ctx, home } = setup({
+      routes: {
+        [`POST ${fx.HOME}/api/stream/sessions`]: {
+          status: 201,
+          body: fx.session({ expires_at: soon() }),
+        },
+        [`GET ${fx.HOME}/api/videos/${fx.VIDEO2}`]: { status: 500 },
+      },
+    });
+    await ctx.player.load(load({ video_id: undefined, queue_id: fx.QUEUE }));
+    ctx.player.emit("PLAYING");
+    ctx.player.emit("MEDIA_FINISHED", { endedReason: "END_OF_STREAM" });
+    await vi.waitFor(() => expect(screen()).toBe("error"));
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(ctx.player.loads).toHaveLength(2);
+    expect(home.calls.some((c) => c.method === "DELETE")).toBe(true);
+    expect(screen()).toBe("error");
+  });
+
+  it("takes nothing from another sender's media that replaced it", async () => {
+    const { ctx, home } = setup({
+      routes: {
+        [`POST ${fx.HOME}/api/stream/sessions`]: {
+          status: 201,
+          body: fx.session({ expires_at: soon() }),
+        },
+      },
+    });
+    await ctx.player.load(load({ video_id: undefined, queue_id: fx.QUEUE }));
+    ctx.player.emit("PLAYING");
+    await ctx.player.load({ media: { contentId: "https://example.test/a.mp4" } });
+    await vi.advanceTimersByTimeAsync(10);
+    expect(home.calls.some((c) => c.method === "DELETE")).toBe(true);
+    const before = home.calls.length;
+    ctx.player.emit("PLAYING");
+    await vi.advanceTimersByTimeAsync(60_000);
+    ctx.player.emit("MEDIA_FINISHED", { endedReason: "END_OF_STREAM" });
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(home.calls).toHaveLength(before);
+    expect(ctx.player.loads).toHaveLength(2);
+  });
+});
+
 describe("a load that fails", () => {
   it("shows that the TV cannot reach the home, and tells the sender", async () => {
     const { ctx, receiver } = setup({
