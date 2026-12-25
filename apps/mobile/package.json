@@ -17,23 +17,23 @@
     "doctor": "cap doctor"
   },
   "dependencies": {
-    "@aparajita/capacitor-secure-storage": "^6.0.1",
-    "@capacitor/android": "^6.2.2",
-    "@capacitor/app": "^6.0.1",
-    "@capacitor/core": "^6.2.2",
-    "@capacitor/haptics": "^6.0.1",
-    "@capacitor/ios": "^6.2.2",
-    "@capacitor/network": "^6.0.3",
-    "@capacitor/preferences": "^6.0.2",
-    "@capacitor/push-notifications": "^6.0.2",
-    "@capacitor/share": "^6.0.2",
-    "@capacitor/splash-screen": "^6.0.2",
-    "@capacitor/status-bar": "^6.0.1"
+    "@aparajita/capacitor-secure-storage": "^8.0.1",
+    "@capacitor/android": "^9.2.0",
+    "@capacitor/app": "^9.0.3",
+    "@capacitor/core": "^9.2.0",
+    "@capacitor/haptics": "^9.0.0",
+    "@capacitor/ios": "^9.2.0",
+    "@capacitor/network": "^9.0.3",
+    "@capacitor/preferences": "^9.0.3",
+    "@capacitor/push-notifications": "^9.0.3",
+    "@capacitor/share": "^9.0.3",
+    "@capacitor/splash-screen": "^9.0.3",
+    "@capacitor/status-bar": "^9.0.3"
   },
   "devDependencies": {
-    "@capacitor/cli": "^6.2.2",
-    "@types/node": "^20.14.0",
-    "typescript": "5.7.3"
+    "@capacitor/cli": "^9.2.0",
+    "@types/node": "^26.6.12",
+    "typescript": "7.1.2"
   },
   "engines": {
     "node": ">=20"
