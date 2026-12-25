@@ -67,7 +67,13 @@ from uuid import uuid4
 
 from maktaba_pipeline.audio.probe import AudioTrack, parse_ffprobe_json
 from maktaba_pipeline.db.jobs import Job
-from maktaba_pipeline.engine.context import JobDeferred, StageContext, StageFailure
+from maktaba_pipeline.engine.context import (
+    JobCancelled,
+    JobDeferred,
+    JobPaused,
+    StageContext,
+    StageFailure,
+)
 from maktaba_pipeline.engine.events import log_event
 from maktaba_pipeline.engine.graph import TRANSCRIBE_VERSION, Request, StageResult, Subject
 from maktaba_pipeline.engine.hashing import canonical_hash
@@ -205,6 +211,8 @@ def _where(settings: WhisperSettings) -> str:
 #: how often a file's progress is saved (``MAKTABA_STT_CHECKPOINT_S``): a restart loses
 #: at most this much of each file's decoding
 CHECKPOINT_S = 60.0
+#: how often a running transcription looks whether it was cancelled or asked to pause
+STOP_CHECK_S = 5.0
 
 
 class AudioBudget:
@@ -1251,6 +1259,18 @@ async def save_checkpoint(
     )
 
 
+async def _asked_to_stop(ctx: StageContext) -> JobCancelled | JobPaused | None:
+    """The cancel or pause asked of this job, if any. A question the home could not answer
+    (its database is away) is asked again next time: the decoding goes on."""
+    try:
+        await ctx.check_stop()
+    except (JobCancelled, JobPaused) as exc:
+        return exc
+    except Exception:  # noqa: BLE001 - not knowing must not stop the work
+        _log.warning("transcribe.stop_check_failed", exc_info=True)
+    return None
+
+
 async def _run_saving(
     db: Any,
     v: Any,
@@ -1263,7 +1283,8 @@ async def _run_saving(
     prompt: str | None = None,
 ) -> Transcript:
     """Transcribe, saving the file's progress every ``MAKTABA_STT_CHECKPOINT_S``
-    (``prompt``: the library's ``stt.initial_prompt``)."""
+    (``prompt``: the library's ``stt.initial_prompt``). Asked to pause, it saves the
+    progress and stops there; cancelled, it stops (:data:`STOP_CHECK_S`)."""
     resume = await load_checkpoint(db, v.id, fingerprint)
     progress = FileProgress(saved_seek=resume.seek if resume else 0)
     progress.saved_count = len(resume.segments) if resume else 0
@@ -1274,22 +1295,35 @@ async def _run_saving(
         )
     )
     try:
+        saved_at = time.monotonic()
         while True:
-            done, _ = await asyncio.wait({task}, timeout=every)
+            done, _ = await asyncio.wait({task}, timeout=min(every, STOP_CHECK_S))
             if done:
                 return task.result()
+            stop = await _asked_to_stop(ctx)
+            if isinstance(stop, JobCancelled):
+                raise stop
+            if stop is None and time.monotonic() - saved_at < every:
+                continue
+            saved_at = time.monotonic()
             cp, count = progress.snapshot(progress.saved_count)
             if fingerprint is None or cp.seek <= progress.saved_seek:
+                if stop is not None:
+                    raise stop
                 continue
             try:  # best effort: a failed save is retried next time, the decoding goes on
                 await save_checkpoint(db, v.id, fingerprint, cp, append=progress.saved_count > 0)
             except Exception:  # noqa: BLE001 - the progress note must not stop the work
                 _log.warning("transcribe.checkpoint_failed", video_id=str(v.id), exc_info=True)
+                if stop is not None:  # what was saved before stands
+                    raise stop from None
                 continue
             progress.saved_seek, progress.saved_count = cp.seek, count
             await ctx.progress(
                 "transcribe", round(cp.seek / 100 * scale), audio_sec, _where(settings), force=True
             )
+            if stop is not None:
+                raise stop
     finally:
         if not task.done():
             task.cancel()
@@ -1307,6 +1341,7 @@ async def _transcribe_file(
 ) -> StageResult:
     """Decode ``found`` (the video's audio stream ``stream``, or extract's WAV) and
     store its transcript against ``audio_track_id``."""
+    await ctx.check_stop()  # asked while it waited for its turn: nothing decoded yet
     try:
         audio = await decode_audio(found, stream=stream)
     except TimeoutError as exc:
@@ -1347,6 +1382,8 @@ async def _transcribe_file(
                     db, v, ctx, fingerprint, audio, settings, round(total_sec), scale,
                     prompt=await decode_prompt(db, v.library_id),
                 )  # fmt: skip
+    except (JobCancelled, JobPaused):
+        raise
     except Exception as exc:  # the model or the GPU: retryable (a restart may fix it)
         raise StageFailure("stt_failed", f"{type(exc).__name__}: {exc}") from exc
     del audio

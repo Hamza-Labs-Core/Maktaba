@@ -16,13 +16,19 @@ from .health import NasProbe
 from .paths import PathMap
 from .sql import dumps, now, to_ts
 
-__all__ = ["JobCancelled", "StageContext", "StageFailure"]
+__all__ = ["JobCancelled", "JobPaused", "StageContext", "StageFailure"]
 
 PROGRESS_INTERVAL_SEC = 2.0
 
 
 class JobCancelled(Exception):
     """Raised by :meth:`StageContext.check_cancel` when the operator cancelled the job."""
+
+
+class JobPaused(Exception):
+    """Raised by :meth:`StageContext.check_stop` when the job was asked to pause (by the
+    operator, or by a worker that is stopping). The stage has saved its place: the job is
+    ``paused``, and claiming it again is no new attempt."""
 
 
 class JobDeferred(Exception):
@@ -152,3 +158,12 @@ class StageContext:
         flags = await read_flags(self.db, job_id=self.job.id)
         if flags.cancel:
             raise JobCancelled(f"job {self.job.id} cancelled")
+
+    async def check_stop(self) -> None:
+        """:meth:`check_cancel`, and :class:`JobPaused` when a pause was asked for: for a
+        stage that saves its place and can go on from it."""
+        flags = await read_flags(self.db, job_id=self.job.id)
+        if flags.cancel:
+            raise JobCancelled(f"job {self.job.id} cancelled")
+        if flags.pause:
+            raise JobPaused(f"job {self.job.id} paused")

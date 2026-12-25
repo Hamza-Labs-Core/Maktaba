@@ -42,7 +42,8 @@ func (h *Handler) PauseStage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if interrupt && cooperativePauseStages[stage] {
-		if _, err := h.DB.ExecContext(r.Context(), `UPDATE processing_jobs SET pause_requested = TRUE, updated_at = $2
+		if _, err := h.DB.ExecContext(r.Context(), `UPDATE processing_jobs SET pause_requested = TRUE, updated_at = $2,
+			paused_reason = 'user'
 			WHERE stage = $1 AND state IN `+inFlightSQL, stage, now); err != nil {
 			writeErr(w, r, "interrupt stage", err)
 			return
@@ -73,7 +74,8 @@ func (h *Handler) ResumeStage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if cooperativePauseStages[stage] {
-		if _, err := h.DB.ExecContext(r.Context(), `UPDATE processing_jobs SET pause_requested = FALSE, updated_at = $2
+		if _, err := h.DB.ExecContext(r.Context(), `UPDATE processing_jobs SET pause_requested = FALSE, updated_at = $2,
+			paused_reason = NULL
 			WHERE stage = $1 AND pause_requested AND state IN `+liveStatesSQL, stage, now); err != nil {
 			writeErr(w, r, "resume stage", err)
 			return

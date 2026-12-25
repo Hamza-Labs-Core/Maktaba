@@ -22,6 +22,7 @@ from typing import Any
 from uuid import UUID
 
 from .jobs import DBConn
+from .jobs_state import USER_PAUSED
 from .pubsub import JOBS_REAPED, get_bus
 
 __all__ = [
@@ -50,7 +51,7 @@ class ReapedRow:
     last_heartbeat_at: datetime
 
 
-_REAP_SQL_PG = """
+_REAP_SQL_PG = f"""
 WITH stale AS (
     SELECT id, state AS prev_state
       FROM processing_jobs
@@ -62,9 +63,9 @@ UPDATE processing_jobs pj
    SET state            = 'paused',
        paused_at        = now(),
        paused_at_sec    = pj.last_segment_end_sec,
-       paused_reason    = 'crash',
+       paused_reason    = CASE WHEN {USER_PAUSED} THEN paused_reason ELSE 'crash' END,
        claimed_by       = NULL,
-       pause_requested  = false
+       pause_requested  = {USER_PAUSED}
   FROM stale
  WHERE pj.id = stale.id
 RETURNING pj.id, pj.video_id, pj.stage,
@@ -82,14 +83,14 @@ SELECT id, state AS prev_state, last_segment_end_sec, last_heartbeat_at,
        datetime('now', ? || ' seconds')
 """
 
-_REAP_UPDATE_SQLITE = """
+_REAP_UPDATE_SQLITE = f"""
 UPDATE processing_jobs
    SET state            = 'paused',
        paused_at        = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'),
        paused_at_sec    = last_segment_end_sec,
-       paused_reason    = 'crash',
+       paused_reason    = CASE WHEN {USER_PAUSED} THEN paused_reason ELSE 'crash' END,
        claimed_by       = NULL,
-       pause_requested  = 0
+       pause_requested  = {USER_PAUSED}
  WHERE id = ?
    AND state IN ('claimed', 'running', 'resuming')
 RETURNING paused_at, paused_at_sec
