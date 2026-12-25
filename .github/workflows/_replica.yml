@@ -287,7 +287,7 @@ jobs:
       - name: Keep the machines' logs
         # the failed run prints only each machine's tail: its whole log is what says why
         if: failure()
-        uses: actions/upload-artifact@v7.0.1
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: replica-machine-logs
           retention-days: 7
@@ -382,7 +382,7 @@ jobs:
 
       - name: Keep the machines' logs
         if: failure()
-        uses: actions/upload-artifact@v7.0.1
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: e2e-machine-logs
           retention-days: 7

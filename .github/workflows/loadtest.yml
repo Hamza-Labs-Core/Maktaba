@@ -75,7 +75,7 @@ jobs:
         run: |
           CGO_ENABLED=0 go run ./cmd/maktaba-loadtest sizing --report "${RUNNER_TEMP}/loadtest-report.json" --doc ../docs/cloud-sizing.md
           git diff --stat
-      - uses: actions/upload-artifact@v7.0.1
+      - uses: actions/upload-artifact@v7.0.2
         with:
           name: loadtest-${{ inputs.plan }}
           path: |

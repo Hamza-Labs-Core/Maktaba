@@ -90,7 +90,7 @@ jobs:
       # what changed. Only main writes (the action's default): the repository's Actions cache is
       # over its 10 GB limit, and entries a pull request writes would push main's out sooner.
       - name: Gradle caches
-        uses: gradle/actions/setup-gradle@v6.4.0
+        uses: gradle/actions/setup-gradle@v6.5.0
         env:
           GRADLE_BUILD_ACTION_CACHE_KEY_JOB_EXECUTION: ${{ hashFiles('apps/android/gradle/libs.versions.toml', 'apps/desktop-player/gradle/*.toml', 'apps/desktop-player/gradle/wrapper/gradle-wrapper.properties', 'apps/desktop-player/**/*.gradle.kts', 'apps/desktop-player/gradle.properties', 'apps/android/client/build.gradle.kts') }}
         with:
@@ -196,7 +196,7 @@ jobs:
           echo "$HOME/.local/bin" >>"$GITHUB_PATH"
       - name: MSYS2, for libmpv's build and libraries and the test media (Windows)
         if: runner.os == 'Windows'
-        uses: msys2/setup-msys2@ec48f7c5447b3140e2b088413ae3a55687bccb6e # v2.33.0
+        uses: msys2/setup-msys2@44f5200f40cc9c28b5d3fdc83540783f92d61f5e # v2.35.0
         with:
           msystem: UCRT64
           update: false
@@ -396,7 +396,7 @@ jobs:
       # src/test/resources/references/ and lists it under "Reference images:"
       - name: New and differing references
         if: failure() && runner.os == 'Linux'
-        uses: actions/upload-artifact@v7.0.1
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: desktop-player-new-references
           retention-days: 7
@@ -407,7 +407,7 @@ jobs:
 
       - name: Reports
         if: failure()
-        uses: actions/upload-artifact@v7.0.1
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: desktop-player-reports-${{ matrix.label }}
           retention-days: 7

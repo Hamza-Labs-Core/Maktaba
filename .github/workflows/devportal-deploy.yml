@@ -112,7 +112,7 @@ jobs:
         id: artifact-devportal-site
         if: steps.secrets.outputs.ok == 'true'
         continue-on-error: true
-        uses: actions/download-artifact@v8.0.1
+        uses: actions/download-artifact@v8.0.2
         with:
           name: devportal-site
           path: web/packages/devportal/dist
@@ -124,7 +124,7 @@ jobs:
         id: artifact-devportal-site-2
         if: steps.artifact-devportal-site.outcome == 'failure'
         continue-on-error: true
-        uses: actions/download-artifact@v8.0.1
+        uses: actions/download-artifact@v8.0.2
         with:
           name: devportal-site
           path: web/packages/devportal/dist
@@ -136,7 +136,7 @@ jobs:
         id: artifact-devportal-site-3
         if: steps.artifact-devportal-site-2.outcome == 'failure'
         continue-on-error: true
-        uses: actions/download-artifact@v8.0.1
+        uses: actions/download-artifact@v8.0.2
         with:
           name: devportal-site
           path: web/packages/devportal/dist
