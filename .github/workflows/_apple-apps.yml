@@ -653,14 +653,14 @@ jobs:
           sudo log config --subsystem com.hamzalabs.maktaba.player.mac --mode "level:debug,persist:debug"
           start=$(date '+%Y-%m-%d %H:%M:%S')
           status=0
+          mac=(-project Maktaba.xcodeproj -scheme "Maktaba Player Mac" -configuration Release
+               -xcconfig Config/ReleaseTests.xcconfig -destination platform=macOS -derivedDataPath "$DERIVED-mac"
+               CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER=
+               CODE_SIGN_ENTITLEMENTS="$PWD/PlayerMacTests/UI/PlayerMacUITests.entitlements")
           run() { # run NAME SELECTION...: one xcodebuild test run, its bundle $RESULTS/NAME.xcresult
             local name=$1; shift
             printf '%s\n' "$@" > "$RESULTS/$name.selection"
-            TEST_RUNNER_MAKTABA_SHOTS="$SHOTS" xcodebuild test -project Maktaba.xcodeproj -scheme "Maktaba Player Mac" \
-              -configuration Release -xcconfig Config/ReleaseTests.xcconfig \
-              -destination platform=macOS -derivedDataPath "$DERIVED-mac" ${cover[@]+"${cover[@]}"} \
-              CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER= \
-              CODE_SIGN_ENTITLEMENTS="$PWD/PlayerMacTests/UI/PlayerMacUITests.entitlements" \
+            TEST_RUNNER_MAKTABA_SHOTS="$SHOTS" xcodebuild test "${mac[@]}" ${cover[@]+"${cover[@]}"} \
               -resultBundlePath "$RESULTS/$name.xcresult" "$@" || status=1
           }
           # every Mac test but the product screenshots, on the runner's own display (the page
@@ -674,7 +674,17 @@ jobs:
                     -only-testing "Maktaba Player Mac Tests/PageSnapshots" \
                     -only-testing "Maktaba Player Mac Tests/PlaybackUnderALimit" \
                     -only-testing "Maktaba Player Mac Tests/HomeCardActions" \
+                    -only-testing "Maktaba Player Mac Tests/MacSidebarLogic" \
+                    -only-testing "Maktaba Player Mac Tests/MacLanguagePromptTests" \
+                    -only-testing "Maktaba Player Mac Tests/PlayerShellMac" \
+                    -only-testing "Maktaba Player Mac Tests/ProfileSnapshots" \
                     -only-testing "Maktaba Player Mac UITests/PlayerMacMenuUITests"
+            # Profile again with the test host started in Arabic (story 13.16): its words are then
+            # the app's own Arabic, MaktabaKit's too, and AppKit lays it out right to left
+            ar=(-only-testing "Maktaba Player Mac Tests/ProfileSnapshots")
+            printf '%s\n' "${ar[@]}" > "$RESULTS/mac-ar.selection"
+            xcodebuild test-without-building "${mac[@]}" -testLanguage ar -testRegion JO \
+              -resultBundlePath "$RESULTS/mac-ar.xcresult" "${ar[@]}" || status=1
           fi
           # the product screenshots (PlayerMacDemoShotsUITests, story 60.14) on a 2x main
           # display, so a 1440 x 900 window is the Mac App Store's 2880 x 1800 pixels: the
@@ -715,6 +725,7 @@ jobs:
           status=0
           if [ "$SHOTS_ONLY" != true ]; then
             python3 tools/ci/xcresult_ran.py "mac" "$RESULTS/mac.xcresult" "$RESULTS/mac.selection" || status=1
+            python3 tools/ci/xcresult_ran.py "mac in Arabic" "$RESULTS/mac-ar.xcresult" "$RESULTS/mac-ar.selection" || status=1
           fi
           python3 tools/ci/xcresult_ran.py "mac shots" "$RESULTS/mac-shots.xcresult" "$RESULTS/mac-shots.selection" || status=1
           exit $status
