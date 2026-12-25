@@ -146,7 +146,7 @@ jobs:
     needs: [build, sweep]
     if: ${{ always() && needs.build.result == 'success' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 10
     defaults:
       run:
         working-directory: web/packages/website
