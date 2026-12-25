@@ -9,17 +9,20 @@
 # Not covered: Dockerfile base images (their tags come from build args such as GO_VERSION,
 # which Dependabot cannot follow) and the Apple app's Swift packages (pinned in the Xcode
 # project's Package.resolved, which Dependabot does not read; MaktabaKit has no dependencies).
+#
+# No YAML anchors or aliases: Dependabot refuses the whole file for one, so each entry repeats
+# the schedule and the groups.
 version: 2
 
 updates:
   - package-ecosystem: github-actions
     directory: /
-    schedule: &weekly
+    schedule:
       interval: weekly
       day: monday
       time: '06:00'
       timezone: Etc/UTC
-    groups: &groups
+    groups:
       security:
         applies-to: security-updates
         patterns: ['*']
@@ -46,8 +49,23 @@ updates:
       - /web/packages/devportal
       - /web/packages/website
       - /web/wiki-app
-    schedule: *weekly
-    groups: *groups
+    schedule:
+      interval: weekly
+      day: monday
+      time: '06:00'
+      timezone: Etc/UTC
+    groups:
+      security:
+        applies-to: security-updates
+        patterns: ['*']
+      minor-and-patch:
+        applies-to: version-updates
+        patterns: ['*']
+        update-types: [minor, patch]
+      major:
+        applies-to: version-updates
+        patterns: ['*']
+        update-types: [major]
     open-pull-requests-limit: 3
 
   - package-ecosystem: gomod
@@ -82,28 +100,88 @@ updates:
       - /tools/migration-lint
       - /tools/release
       - /tools/test-budget
-    schedule: *weekly
-    groups: *groups
+    schedule:
+      interval: weekly
+      day: monday
+      time: '06:00'
+      timezone: Etc/UTC
+    groups:
+      security:
+        applies-to: security-updates
+        patterns: ['*']
+      minor-and-patch:
+        applies-to: version-updates
+        patterns: ['*']
+        update-types: [minor, patch]
+      major:
+        applies-to: version-updates
+        patterns: ['*']
+        update-types: [major]
     open-pull-requests-limit: 3
 
   - package-ecosystem: cargo
     directories:
       - /apps/desktop/src-tauri
       - /plugind
-    schedule: *weekly
-    groups: *groups
+    schedule:
+      interval: weekly
+      day: monday
+      time: '06:00'
+      timezone: Etc/UTC
+    groups:
+      security:
+        applies-to: security-updates
+        patterns: ['*']
+      minor-and-patch:
+        applies-to: version-updates
+        patterns: ['*']
+        update-types: [minor, patch]
+      major:
+        applies-to: version-updates
+        patterns: ['*']
+        update-types: [major]
     open-pull-requests-limit: 3
 
   - package-ecosystem: uv
     directory: /pipeline
-    schedule: *weekly
-    groups: *groups
+    schedule:
+      interval: weekly
+      day: monday
+      time: '06:00'
+      timezone: Etc/UTC
+    groups:
+      security:
+        applies-to: security-updates
+        patterns: ['*']
+      minor-and-patch:
+        applies-to: version-updates
+        patterns: ['*']
+        update-types: [minor, patch]
+      major:
+        applies-to: version-updates
+        patterns: ['*']
+        update-types: [major]
     open-pull-requests-limit: 3
 
   - package-ecosystem: pip
     directory: /apps/tv/roku/tools
-    schedule: *weekly
-    groups: *groups
+    schedule:
+      interval: weekly
+      day: monday
+      time: '06:00'
+      timezone: Etc/UTC
+    groups:
+      security:
+        applies-to: security-updates
+        patterns: ['*']
+      minor-and-patch:
+        applies-to: version-updates
+        patterns: ['*']
+        update-types: [minor, patch]
+      major:
+        applies-to: version-updates
+        patterns: ['*']
+        update-types: [major]
     open-pull-requests-limit: 3
 
   - package-ecosystem: gradle
@@ -111,6 +189,21 @@ updates:
       - /apps/android
       - /apps/desktop-player
       - /apps/tv/android
-    schedule: *weekly
-    groups: *groups
+    schedule:
+      interval: weekly
+      day: monday
+      time: '06:00'
+      timezone: Etc/UTC
+    groups:
+      security:
+        applies-to: security-updates
+        patterns: ['*']
+      minor-and-patch:
+        applies-to: version-updates
+        patterns: ['*']
+        update-types: [minor, patch]
+      major:
+        applies-to: version-updates
+        patterns: ['*']
+        update-types: [major]
     open-pull-requests-limit: 3
