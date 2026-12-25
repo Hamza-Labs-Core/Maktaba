@@ -79,11 +79,11 @@ func TestPauseResumeStage(t *testing.T) {
 		{"pause unknown stage", "POST", "/api/queues/nope/pause", 0, 404, []string{"update job_stages set paused = true"}, "", false, true},
 		{"pause + interrupt on a non-cooperative stage is a no-op", "POST", "/api/queues/probe/pause?interrupt=true", 1, 204, nil, "pause_requested", true, true},
 		{"pause + interrupt on transcribe flags running jobs", "POST", "/api/queues/transcribe/pause?interrupt=true", 1, 204,
-			[]string{"update job_stages set paused = true", "update processing_jobs set pause_requested = true"}, "", true, true},
+			[]string{"update job_stages set paused = true", "update processing_jobs set pause_requested = true, updated_at = $2, paused_reason = 'user'"}, "", true, true},
 		{"bad interrupt flag", "POST", "/api/queues/probe/pause?interrupt=maybe", 1, 400, nil, "", false, true},
 		{"resume", "POST", "/api/queues/probe/resume", 1, 204, []string{"update job_stages set paused = false"}, "pause_requested", true, false},
 		{"resume transcribe clears interrupt flags", "POST", "/api/queues/transcribe/resume", 1, 204,
-			[]string{"update job_stages set paused = false", "set pause_requested = false"}, "", true, false},
+			[]string{"update job_stages set paused = false", "set pause_requested = false, updated_at = $2, paused_reason = null"}, "", true, false},
 		{"resume unknown", "POST", "/api/queues/nope/resume", 0, 404, nil, "", false, false},
 	}
 	for _, tc := range tests {

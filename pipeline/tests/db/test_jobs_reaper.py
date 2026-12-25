@@ -61,6 +61,19 @@ async def test_reaper_pauses_stale_claim(db: FakeDB) -> None:
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("dialect", ["postgres", "sqlite"])
+async def test_a_job_an_operator_paused_stays_theirs_when_its_worker_dies(dialect: str) -> None:
+    db = FakeDB(dialect=dialect)
+    row = db.add(state="running", claimed_by="worker-dead", last_heartbeat_at=_ago(120))
+    db.rows[row.id].pause_requested = True
+    db.rows[row.id].paused_reason = "user"
+    assert len(await reap_once(db, stale_claim_sec=90.0)) == 1
+    after = db.rows[row.id]
+    assert (after.state, after.paused_reason, after.claimed_by) == ("paused", "user", None)
+    assert after.pause_requested is True  # no worker claims it until it is resumed
+
+
+@pytest.mark.asyncio
 async def test_reaper_skips_fresh_heartbeats(db: FakeDB) -> None:
     db.add(
         stage="probe",

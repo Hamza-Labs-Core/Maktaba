@@ -419,6 +419,33 @@ async def test_a_drain_leaves_an_operator_s_pause_standing(db: Database) -> None
     assert row["pause_requested"]
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("asked_by", "reason", "stays"), [("user", "user", True), (None, "crash", False)]
+)
+async def test_a_dead_worker_s_job_keeps_only_an_operator_s_pause(
+    db: Database, asked_by: str | None, reason: str, stays: bool
+) -> None:
+    from datetime import timedelta
+
+    from maktaba_pipeline.db.jobs_reaper import reap_once
+    from maktaba_pipeline.engine.sql import now, to_ts
+
+    lib = await make_library(db)
+    job_id = await _running(db, "transcribe", await make_video(db, lib))
+    await db.execute(
+        "UPDATE processing_jobs SET pause_requested = true, paused_reason = $2,"
+        " last_heartbeat_at = $3 WHERE id = $1",
+        job_id,
+        asked_by,
+        to_ts(db, now() - timedelta(hours=1)),
+    )
+    assert [r.id for r in await reap_once(db, stale_claim_sec=90)] == [job_id]
+    row = await _job(db, job_id)
+    assert (row["state"], row["paused_reason"]) == ("paused", reason)
+    assert bool(row["pause_requested"]) is stays
+
+
 def test_safe_mode_keeps_all_but_the_safe_set_off(monkeypatch: pytest.MonkeyPatch) -> None:
     """Epic 53 story 53.05 T02b: in safe mode every component but the safe set is off for
     this boot (boot_flag), core.pipeline and transcription too; the desired state is
