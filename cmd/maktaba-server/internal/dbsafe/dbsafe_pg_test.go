@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Hamza-Labs-Core/Maktaba/cmd/maktaba-server/internal/config"
 	"github.com/Hamza-Labs-Core/Maktaba/cmd/maktaba-server/internal/pgbundle"
 	"github.com/Hamza-Labs-Core/Maktaba/cmd/maktaba-server/internal/pgtest"
 )
@@ -31,6 +32,9 @@ func newPGRig(t *testing.T) *pgRig {
 	programs := pgtest.Programs(t)
 	ctx := context.Background()
 	dir := t.TempDir()
+	// a rehearsal's passfile (config.KeysDir()) in the test's own keys dir, never this
+	// machine's
+	t.Setenv("MAKTABA_CONFIG", filepath.Join(dir, "config", "server.toml"))
 	b, _ := pgtest.Bundle(ctx, t, programs, dir, false)
 	migrate := pgtest.Migrator(t)
 	appURL, err := b.URL()
@@ -345,6 +349,11 @@ func TestRehearsalOnAScratchCopy(t *testing.T) {
 	// nothing to rehearse: the release adds no migration
 	if res, err := r.t.Rehearse(ctx, r.api, r.repoMg, 20, &log); err != nil || res.Skipped == "" {
 		t.Fatalf("no pending migrations: %+v %v", res, err)
+	}
+	// each rehearsal removed the passfile its migrate was given (after a failure too)
+	left, err := filepath.Glob(filepath.Join(config.KeysDir(), "pgpass-*"+RehearsePrefix+"*"))
+	if err != nil || len(left) != 0 {
+		t.Fatalf("rehearsals' passfiles left in the keys dir: %v %v", left, err)
 	}
 }
 
@@ -1374,7 +1383,25 @@ func TestRestoreLeavesWhatIsOutsidePublic(t *testing.T) {
 		must(d, `INSERT INTO own VALUES (3)`) // a row since
 		_ = d.Close()
 		var log bytes.Buffer
-		if err := rt.Restore(ctx, dump, &log); err != nil {
+		err = rt.Restore(ctx, dump, &log)
+		if !psql {
+			if err == nil || !CannotRestore(err) || !strings.Contains(err.Error(), "(nothing changed)") {
+				t.Fatalf("%s: want refusal without psql, got %v\n%s", name, err, log.String())
+			}
+			if d, err = r.t.open(ctx, "outside_check"); err != nil {
+				t.Fatal(err)
+			}
+			var rows int
+			if err := d.QueryRow(`SELECT count(*) FROM own`).Scan(&rows); err != nil {
+				t.Fatal(err)
+			}
+			_ = d.Close()
+			if rows != 3 {
+				t.Errorf("%s: %d rows, want 3 (nothing changed)", name, rows)
+			}
+			continue
+		}
+		if err != nil {
 			t.Fatalf("%s: %v\n%s", name, err, log.String())
 		}
 		if d, err = r.t.open(ctx, "outside_check"); err != nil {
@@ -1433,7 +1460,7 @@ func TestChunksWithoutPsqlTouchNothing(t *testing.T) {
 		}
 		return r.t.bin(n)
 	}
-	if err := tg.Restore(ctx, dump, nil); err == nil || !strings.Contains(err.Error(), "nothing was changed") {
+	if err := tg.Restore(ctx, dump, nil); err == nil || !strings.Contains(err.Error(), "(nothing changed)") || !CannotRestore(err) {
 		t.Fatal(err)
 	}
 	if err := conn.QueryRowContext(ctx, `SELECT pg_backend_pid()`).Scan(&now); err != nil || now != pid {
@@ -1442,8 +1469,8 @@ func TestChunksWithoutPsqlTouchNothing(t *testing.T) {
 }
 
 // An extension in public that the database user may not make again (pgvector, made by a
-// superuser): without psql it is refused before anything is touched; with psql the server says it
-// and nothing is committed. A superuser's goes on.
+// superuser): without psql it is refused before anything is touched; with psql the backup is put
+// back inside public, and the extension is the one it was. A superuser's is made again.
 func TestRestoreOfAnExtensionItMayNotMakeTouchesNothing(t *testing.T) {
 	r := newPGRig(t)
 	ctx := context.Background()
@@ -1517,8 +1544,21 @@ func TestRestoreOfAnExtensionItMayNotMakeTouchesNothing(t *testing.T) {
 	if !havePSQL(r.t.bin("psql")) {
 		return
 	}
-	if err := tg.Restore(ctx, dump, nil); err == nil || !strings.Contains(err.Error(), `permission denied to create extension "pageinspect"`) {
-		t.Fatalf("with psql: %v", err)
+	ext := func() (oid string) {
+		t.Helper()
+		x, err := super.open(ctx, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer x.Close()
+		if err := x.QueryRow(`SELECT oid::text FROM pg_extension WHERE extname = 'pageinspect'`).Scan(&oid); err != nil {
+			t.Fatal(err)
+		}
+		return oid
+	}
+	was := ext()
+	if err := tg.Restore(ctx, dump, nil); err != nil || ext() != was {
+		t.Fatalf("with psql: %v, the extension %s, was %s", err, ext(), was)
 	}
 	if d, err = tg.open(ctx, ""); err != nil {
 		t.Fatal(err)
@@ -1527,12 +1567,16 @@ func TestRestoreOfAnExtensionItMayNotMakeTouchesNothing(t *testing.T) {
 		t.Fatalf("with psql: %d rows, %v", n, err)
 	}
 	_ = d.Close()
-	// a backup from before it was made needs none of it
-	if err := without.Restore(ctx, earlier, nil); err != nil {
+	// without psql, even a backup from before the extension is refused up front (one transaction takes psql)
+	if err := without.Restore(ctx, earlier, nil); err == nil || !CannotRestore(err) || !strings.Contains(err.Error(), "psql") {
+		t.Fatalf("without psql on earlier backup: %v", err)
+	}
+	// with psql, a backup from before it was made succeeds
+	if err := tg.Restore(ctx, earlier, nil); err != nil {
 		t.Fatal(err)
 	}
-	if err := super.Restore(ctx, dump, nil); err != nil {
-		t.Fatal(err)
+	if err := super.Restore(ctx, dump, nil); err != nil || ext() == was {
+		t.Fatalf("a superuser's: %v, the extension %s, was %s", err, ext(), was)
 	}
 }
 

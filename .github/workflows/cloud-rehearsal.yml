@@ -273,7 +273,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: ['1', '2', '3']
+        part: ['1', '2', '3', '4'] # 4: from the last release's image
     steps:
       - uses: actions/checkout@v6.0.2
         with:
@@ -290,7 +290,7 @@ jobs:
       - name: The node's logs (on failure)
         if: failure()
         run: |
-          sudo bash -c 'cd /opt/maktaba-relay && docker compose --env-file .env ps -a; docker compose --env-file .env logs --tail 300 --no-color; journalctl -u maktaba-relay -u "maktaba-rollout*" -n 400 --no-pager; tail -n 200 /var/lib/maktaba-cloud-deploy/jobs/*/log' 2>&1 |
+          sudo bash -c 'ss -Hlntup; docker ps -a; cd /opt/maktaba-relay && docker compose --env-file .env ps -a; docker compose --env-file .env logs --tail 300 --no-color; journalctl -u maktaba-relay -u "maktaba-rollout*" -n 400 --no-pager; tail -n 200 /var/lib/maktaba-cloud-deploy/jobs/*/log' 2>&1 |
             sudo tee "${RUNNER_TEMP}/rehearsal/node.log" >/dev/null || true
       - uses: actions/upload-artifact@v7.0.1
         if: always()
@@ -331,6 +331,7 @@ jobs:
     needs: [image, scenario, single-node, single-node-reboots]
     if: always()
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
       - name: The verdict
         env:

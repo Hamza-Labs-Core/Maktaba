@@ -29,7 +29,7 @@ func TestHTTPSFollowsTheWebCertificate(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	h := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "page") })
-	go serveHTTPS(ctx, h, []string{dir}, addr, 20*time.Millisecond)
+	go serveHTTPS(ctx, h, newWebTLS([]string{dir}, ""), addr, 20*time.Millisecond)
 	client := &http.Client{Timeout: 2 * time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}} //nolint:gosec // a test's own certificate
 	get := func() error {
 		resp, err := client.Get("https://" + addr + "/")

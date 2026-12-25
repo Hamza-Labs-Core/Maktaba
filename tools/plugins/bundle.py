@@ -2,7 +2,11 @@
 
 Every plugin under ``plugins/first-party/`` (a folder with a ``manifest.toml``) goes into
 one canonical JSON file: its manifest text, its strings in English and Arabic, and its
-compiled statements (``queries/*.sql``, story 54.24). The server binary embeds
+compiled statements (``queries/*.sql``, story 54.24), and, for a plugin with trusted screens,
+actions or data (Epic 62 story 62.01), the files those name: its ``ui/screens/*.json``, its
+actions' input schemas and the ``queries/*.sql`` they run, as ``files``. Each manifest is
+checked as a trusted one with those files first, so a bundle whose screens fail is refused.
+The server binary embeds
 ``shared/plugins/firstparty.json`` (Go ``embed``) and the pipeline wheel carries the same
 bytes (``maktaba_pipeline/plugins/data/firstparty.json``), so both come from the release
 that was signed: the API registers only these statements, the runner checks its copy's
@@ -26,12 +30,49 @@ FIRST_PARTY = ROOT / "plugins" / "first-party"
 OUT = ROOT / "shared" / "plugins" / "firstparty.json"
 COPY = ROOT / "pipeline" / "src" / "maktaba_pipeline" / "plugins" / "data" / "firstparty.json"
 sys.path.insert(0, str(ROOT / "plugins" / "sdk" / "python"))
+sys.path.insert(0, str(ROOT / "pipeline" / "src"))
 
 from maktaba_plugin_sdk.statements import Registry, parse_file  # noqa: E402
+
+from maktaba_pipeline.plugins import manifest as pm  # noqa: E402
+
+
+def trusted_files(m: dict[str, Any]) -> list[str]:
+    """The package paths a manifest's Epic 62 trusted keys name: screens, action inputs and
+    the statements of actions, data categories and catch-ups (with each category's grouped
+    delete twins)."""
+    t = m.get("trusted") or {}
+    paths = [s["file"] for s in t.get("screen", [])]
+    names: list[str] = []
+    for a in t.get("action", []):
+        paths.append(a["input"])
+        if "statement" in a:
+            names.append(a["statement"])
+    for d in t.get("data", []):
+        names += [d[k] for k in ("count", "examples", "groups") if k in d]
+        for name in d.get("delete", []):
+            names += [name, name + "_group"] if "groups" in d else [name]
+    names += list((t.get("catchup") or {}).values())
+    paths += [f"queries/{n}.sql" for n in names]
+    return sorted(set(paths))
+
+
+def check(folder: Path, text: str) -> None:
+    """Refuse a manifest that is not valid as a trusted one with its package's files."""
+
+    def read(path: str) -> bytes | None:
+        f = folder / path
+        return f.read_bytes() if f.is_file() else None
+
+    try:
+        pm.validate(text.encode(), read, trusted=True)
+    except pm.ManifestInvalid as e:
+        raise SystemExit(f"{folder.name}: manifest.toml is refused: {e}") from None
 
 
 def plugin(folder: Path) -> dict[str, Any]:
     text = (folder / "manifest.toml").read_text(encoding="utf-8")
+    check(folder, text)
     m = tomllib.loads(text)
     strings = {
         lang: json.loads((folder / "i18n" / f"{lang}.json").read_text(encoding="utf-8"))
@@ -49,6 +90,9 @@ def plugin(folder: Path) -> dict[str, Any]:
         "strings": strings,
         "statements": [s.to_json() for s in sorted(sts, key=lambda s: s.name)],
     }
+    files = {p: (folder / p).read_text(encoding="utf-8") for p in trusted_files(m)}
+    if files:
+        out["files"] = files
     out["digest"] = hashlib.sha256(canonical(out).encode()).hexdigest()
     return out
 

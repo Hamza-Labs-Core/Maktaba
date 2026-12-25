@@ -34,7 +34,14 @@ import kotlin.coroutines.resumeWithException
  * screen shows the sentence for [errorKind]; the body is kept for the error screen's Details).
  */
 sealed class ApiException(message: String) : Exception(message) {
-    class Transport(why: String) : ApiException("Could not reach the home: $why")
+    class Transport(why: String, cause: Throwable? = null) : ApiException("Could not reach the home: $why") {
+        init {
+            if (cause != null) initCause(cause)
+        }
+
+        /** The home's certificate is from no CA this app trusts there (story 35.17: not pinned yet, or changed). */
+        val untrusted: Boolean get() = HomeTrust.untrusted(cause)
+    }
 
     /** The home answered [code]; [body] is its answer (problem JSON, at most [BODY_KEPT] chars). */
     class Status(val code: Int, val body: String, val retryAfterSec: Long? = null) :
@@ -63,7 +70,7 @@ suspend fun OkHttpClient.exchange(r: Request): HttpAnswer = suspendCancellableCo
     cont.invokeOnCancellation { call.cancel() }
     call.enqueue(object : Callback {
         override fun onFailure(call: Call, e: IOException) {
-            cont.resumeWithException(ApiException.Transport(e.message ?: e.toString()))
+            cont.resumeWithException(ApiException.Transport(e.message ?: e.toString(), e))
         }
 
         override fun onResponse(call: Call, response: Response) {
@@ -78,24 +85,35 @@ suspend fun OkHttpClient.exchange(r: Request): HttpAnswer = suspendCancellableCo
 
 /**
  * Sends [r] and hands back the answer once its headers are in, its body unread (OkHttp's own
- * thread sends it, as [exchange]'s). Cancelling the caller cancels the call.
+ * thread sends it, as [exchange]'s). An answer outside 2xx is no stream: it is read and closed
+ * here, on that thread ([Opened.refusal]), for the same reason as [exchange]'s. Cancelling the
+ * caller cancels the call.
  */
 suspend fun OkHttpClient.opened(r: Request): Opened = suspendCancellableCoroutine { cont ->
     val call = newCall(r)
     cont.invokeOnCancellation { call.cancel() }
     call.enqueue(object : Callback {
         override fun onFailure(call: Call, e: IOException) {
-            cont.resumeWithException(ApiException.Transport(e.message ?: e.toString()))
+            cont.resumeWithException(ApiException.Transport(e.message ?: e.toString(), e))
         }
 
         override fun onResponse(call: Call, response: Response) {
-            cont.resume(Opened(call, response)) { _, o, _ -> o.close() }
+            if (response.isSuccessful) {
+                cont.resume(Opened(call, response)) { _, o, _ -> o.close() }
+                return
+            }
+            val read = runCatching { response.use { it.body.bytes() } }
+            read.onSuccess { cont.resume(Opened(call, response, String(it))) }
+            read.onFailure { cont.resumeWithException(ApiException.Transport(it.message ?: it.toString())) }
         }
     })
 }
 
-/** An answer whose body is still to be read, with its call: [cancel] stops a read on another thread. */
-class Opened(private val call: Call, val response: Response) : java.io.Closeable {
+/**
+ * An answer whose body is still to be read, with its call: [cancel] stops a read on another
+ * thread. One outside 2xx is closed, and its body is [refusal].
+ */
+class Opened(private val call: Call, val response: Response, val refusal: String = "") : java.io.Closeable {
     val code: Int get() = response.code
 
     /** Cancels the call: a read blocked on its body ends with an [IOException]. */
@@ -559,21 +577,18 @@ class ApiClient(
         val sentWith = tokens.access
         var answer = open(sentWith)
         if (answer.code == 401) {
-            answer.close()
             if (tokens.refresh == null) {
                 tokens.clear()
                 throw ApiException.SignedOut
             }
             answer = open(refreshAfter(sentWith))
             if (answer.code == 401) {
-                answer.close()
                 tokens.clear()
                 throw ApiException.SignedOut
             }
         }
         if (answer.code !in 200..299) {
-            val body = runCatching { answer.use { it.response.body.string() } }.getOrDefault("")
-            throw ApiException.Status(answer.code, body.take(BODY_KEPT), retryAfterSeconds(answer.response.header("Retry-After")))
+            throw ApiException.Status(answer.code, answer.refusal.take(BODY_KEPT), retryAfterSeconds(answer.response.header("Retry-After")))
         }
         return answer
     }
@@ -678,6 +693,8 @@ class ApiClient(
         }
 
         val defaultHttp: OkHttpClient = OkHttpClient.Builder()
+            // a home's own CA, pinned when the person added it (story 35.17), beside the system's roots
+            .sslSocketFactory(HomeTrust.socketFactory, HomeTrust.trustManager)
             .hostnameVerifier(PinnedHostnameVerifier) // a home reached by IP: its own name (50.15 §3)
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(60, TimeUnit.SECONDS)

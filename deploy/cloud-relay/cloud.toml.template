@@ -1,6 +1,6 @@
 # Maktaba Cloud, one node: the cloud.toml every role reads (relay, api, worker).
-# setup.sh writes /opt/maktaba-relay/cloud.toml from this file, putting in RELAY_DOMAIN,
-# API_DOMAIN, APP_DOMAIN and RELAY_PLANS_ENFORCE from .env; edit this template, not the copy.
+# setup.sh writes /opt/maktaba-relay/cloud.toml from this file (and [direct], at its end), putting in RELAY_DOMAIN,
+# API_DOMAIN, APP_DOMAIN, RELAY_PLANS_ENFORCE, the MAIL_ settings and the bot check's from .env; edit this template, not the copy.
 # Secrets never go here: they come from .env (MAKTABA_CLOUD_*) and the read-only secrets/
 # mount.
 
@@ -22,8 +22,24 @@ admin_listen_addr = "172.30.77.10:8091"
 admin_host        = "admin.internal"
 
 [mail]
-# the only driver: a mail is written to the api's log, never delivered
-driver = "log"
+# "resend" when the node has the provider's key and MAIL_ALLOW says whom it may write to; else
+# "log": a mail is written to the api's log, never delivered (setup.sh, docs/cloud-mail.md)
+driver               = "${MAIL_DRIVER}"
+from                 = "Maktaba <no-reply@maktaba.tv>"
+reply_to             = "support@maktaba.tv"
+resend_api_key_path        = "/etc/maktaba/cloud/secrets/resend.key"
+resend_webhook_secret_path = "/etc/maktaba/cloud/secrets/resend-webhook.key"
+allow_recipients     = [${MAIL_ALLOW}]
+subject_prefix       = "${MAIL_SUBJECT_PREFIX}"
+daily_limit          = ${MAIL_DAILY_LIMIT}
+monthly_limit        = ${MAIL_MONTHLY_LIMIT}
+
+[turnstile]
+# the bot check on the web app's auth pages, on with both its keys (setup.sh); its secret is the
+# environment's (MAKTABA_CLOUD_TURNSTILE_SECRET). The operator console has no public name here
+enabled  = ${TURNSTILE_ENABLED}
+site_key = "${TURNSTILE_SITE_KEY}"
+staff    = false
 
 [billing]
 provider = "none"
@@ -54,3 +70,10 @@ enabled = false
 [relay.plans]
 # each home's plan limits, enforced by the relay (Epic 50 story 50.19)
 enforce = ${RELAY_PLANS_ENFORCE}
+
+# [direct], the direct-name domains (Epic 50 stories 50.15 and 50.37; docs/cloud-dns.md, "The
+# direct-name domains"), is not in this file: setup.sh appends it below when the target sets
+# DIRECT_DOMAINS, and leaves it out otherwise (direct names off: no dns role, no names listed,
+# no certificates ordered). Its values come from .env: DIRECT_DOMAINS, DIRECT_NS1, DIRECT_NS2,
+# DIRECT_LETSENCRYPT and ACME_EMAIL; each overflow CA is in it only with its account binding
+# (DIRECT_ZEROSSL_EAB_KID, DIRECT_GOOGLE_EAB_KID, with their HMACs from the secrets).

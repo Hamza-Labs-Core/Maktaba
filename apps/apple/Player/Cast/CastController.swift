@@ -97,7 +97,8 @@ final class CastController {
         #endif
         #endif
         #if canImport(GoogleCast) && os(iOS)
-        if config.isEnabled {
+        // never without the guard: a device on the network could then end the app
+        if config.isEnabled, CastTXTGuard.installed {
             return CastController(context: GoogleCastContext.make(appID: config.receiverAppID))
         }
         #endif

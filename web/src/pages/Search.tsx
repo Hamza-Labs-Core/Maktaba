@@ -65,6 +65,7 @@ import { ErrorState } from "@ds/components/ErrorState/ErrorState";
 import { useToast } from "@ds/components/Toast/Toast";
 import { api } from "../lib/api";
 import { useI18n } from "../lib/i18n";
+import { relativeTimeFormat } from "../lib/intl";
 import { useAuth } from "../lib/auth";
 import { PageHelp } from "../help/HelpLink";
 import {
@@ -111,6 +112,7 @@ import {
   requestFilters,
   facetsOf,
   didYouMeanOf,
+  translationsOf,
   savedOf,
   searchParamsOf,
   selCount,
@@ -186,6 +188,10 @@ interface Snapshot {
   /** Its facets (from the first page's answer) and its did-you-mean. */
   facets: Facets | null;
   didYouMean: string;
+  /** The meaning search did not answer: the results are keyword ones only. */
+  degraded?: boolean;
+  /** The query's translations the keyword search also searched (story 5.8). */
+  alsoSearched?: { text: string; lang: string }[];
 }
 /** The pages on screen of a saved search, kept for a return (lib/pageCache). */
 interface KeptSearch {
@@ -231,7 +237,7 @@ function relativeTime(iso: string, locale: string, now = Date.now()): string {
   if (!Number.isFinite(at)) return "";
   const diff = (at - now) / 1000;
   const abs = Math.abs(diff);
-  const rtf = new Intl.RelativeTimeFormat(locale === "ar" ? "ar-EG" : "en", { numeric: "auto" });
+  const rtf = relativeTimeFormat(locale, { numeric: "auto" });
   if (abs < 60) return rtf.format(Math.round(diff), "second");
   if (abs < 3600) return rtf.format(Math.round(diff / 60), "minute");
   if (abs < 86400) return rtf.format(Math.round(diff / 3600), "hour");
@@ -633,6 +639,8 @@ export function Search() {
           sel: ask.sel,
           facets: facetsOf(res),
           didYouMean: didYouMeanOf(res, query),
+          degraded: res?.degraded === true,
+          alsoSearched: translationsOf(res),
         };
         // Without a sid (an admin token) there is nothing to page.
         const vPage = s.sid ? Math.min(want.vp, pageCount(s.titlesTotal, s.pageSize)) : 1;
@@ -732,6 +740,8 @@ export function Search() {
             (typeof read?.did_you_mean === "string" && read.did_you_mean.trim() !== query
               ? read.did_you_mean.trim()
               : ""),
+          // every page of a kept search names its translations (story 5.8)
+          alsoSearched: translationsOf(a),
         };
         last.ask = { ...ask, sort: snapshot.sort };
         // A page past the end (a hand-made link) shows the last page.
@@ -1204,6 +1214,24 @@ export function Search() {
 
       {err && <ErrorState kind="server" title={t("common.error")} description={err} />}
 
+      {snap && !err && snap.degraded && snap.mode !== "fts" && (
+        <p className="mkt-muted mkt-search__words-only" role="note" data-testid="search-degraded">
+          {t("search.degraded")}
+        </p>
+      )}
+
+      {snap && !err && snap.alsoSearched && snap.alsoSearched.length > 0 && (
+        <p className="mkt-muted mkt-search__also" role="note" data-testid="search-also-searched">
+          {t("search.alsoSearched")}{" "}
+          {snap.alsoSearched.map((tr, i) => (
+            <span key={tr.text}>
+              {i > 0 && t("search.alsoSearchedJoin")}
+              <bdi lang={tr.lang || undefined}>{tr.text}</bdi>
+            </span>
+          ))}
+        </p>
+      )}
+
       {snap && !err && snap.didYouMean && (
         <DidYouMean
           text={snap.didYouMean}
@@ -1512,7 +1540,8 @@ function TranscriptResult({
   const [open, setOpen] = useState(false);
   const badges = (
     <>
-      <Badge tone="accent">{matchesLabel(t, n, video.matches)}</Badge>
+      {/* a video found by its document whose lines were not counted shows no count, not "0" */}
+      {video.matches > 0 && <Badge tone="accent">{matchesLabel(t, n, video.matches)}</Badge>}
       {video.in_title && <Badge tone="success">{t("search.alsoInTitle")}</Badge>}
     </>
   );

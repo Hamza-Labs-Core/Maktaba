@@ -437,6 +437,12 @@ func (s *Server) OpenSession(ctx context.Context, req OpenSessionRequest) (OpenS
 	if mode == session.ModeTranscode && format == session.FormatHLS && req.StartSec > 0 {
 		start = req.StartSec
 	}
+	// with the video's length known, an HLS transcode runs on its segment grid:
+	// its playlist lists the whole video at once (ffmpeg.GridSegments)
+	duration := 0.0
+	if mode == session.ModeTranscode && format == session.FormatHLS && ffmpeg.GridSegments(row.DurationSec) > 0 {
+		duration = row.DurationSec
+	}
 
 	sessID := uuid.New()
 	ladder := ladderFor(row, req)
@@ -524,7 +530,9 @@ func (s *Server) OpenSession(ctx context.Context, req OpenSessionRequest) (OpenS
 			SourcePixFmt: row.PixFmt,
 			Segments:     verdict.Segments,
 			// story 13.19: desktop-mpv's audio by the device's channels ("": AAC, as always)
-			AudioCodec: verdict.AudioCodec,
+			AudioCodec:  verdict.AudioCodec,
+			DurationSec: duration,
+			FPS:         row.FPS,
 		})
 		if terr != nil {
 			release()
@@ -556,6 +564,9 @@ func (s *Server) OpenSession(ctx context.Context, req OpenSessionRequest) (OpenS
 		SlotHold:      holdID,
 		StartSec:      start,
 		Fit:           fit,
+	}
+	if duration > 0 && transcoder != nil {
+		sessRow.DurationSec, sessRow.FPS = duration, row.FPS
 	}
 	if format == session.FormatHLS && (mode == session.ModeRemux || mode == session.ModeTranscode) {
 		sessRow.Segments = verdict.Segments
@@ -658,6 +669,11 @@ func (s *Server) respFor(row *session.Row, ladder []ffmpeg.Rendition) OpenSessio
 		State:        string(row.State),
 		StartSec:     row.StartSec,
 	}
+	if row.Grid() {
+		// its playlist lists the whole video, from 0: the player goes to its
+		// position itself, as with a direct stream
+		resp.StartSec = 0
+	}
 	if row.State == session.StateQueued {
 		resp.Queue = &QueueState{Position: s.Allocator.QueueLength(), ETASec: 30}
 	}
@@ -674,6 +690,13 @@ const reachSlack = time.Minute
 func (s *Server) reaches(row *session.Row, start int) bool {
 	if row.Mode != session.ModeTranscode || row.Format != session.FormatHLS || s.ResolveDir == nil {
 		return true
+	}
+	if row.Grid() {
+		// written there, or soon: else a seek inside the session starts its
+		// transcode again there (the open goes to a new one, so two players of
+		// one session never pull its transcode back and forth)
+		g, ok := row.Transcoder.(interface{ Reaches(seg, slack int) bool })
+		return !ok || g.Reaches(start/ffmpeg.SegmentSeconds, int(reachSlack.Seconds())/ffmpeg.SegmentSeconds)
 	}
 	if start < row.StartSec {
 		return false

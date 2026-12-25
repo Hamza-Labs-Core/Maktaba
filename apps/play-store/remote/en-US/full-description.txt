@@ -1,0 +1,14 @@
+Maktaba Remote runs your Maktaba home from your phone. It is for the home's admins: the home refuses everyone else.
+
+• Needs attention first: what went wrong, with Retry and Retry all.
+• Queue: see what your home is working on, and pause or resume a stage or everything.
+• Libraries: scan a library for new files.
+• Machines: see each machine of your home, and drain one before you turn it off.
+• Approve a TV or another device that asks to sign in, by its code or QR code.
+• Diagnostics and problem reports, scrubbed before anything is sent.
+• The layout follows the window, on phones, foldables and tablets.
+• English and Arabic, with the whole app mirrored in Arabic.
+
+Find your home on your network, type its address, or scan its QR code, then sign in with your admin account. Away from home, open it through Maktaba Cloud.
+
+Maktaba Remote needs a Maktaba home: Maktaba running on a computer or a NAS in your house (free and open source, from maktaba.tv). To watch, use Maktaba Player.

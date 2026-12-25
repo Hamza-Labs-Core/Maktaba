@@ -8,8 +8,8 @@ describe("sign-up and email verification", () => {
     const r = await call("POST", "/v1/developers", { cookie: a.cookie, body: { agreement_version: 1 } });
     expect(r).toMatchObject({ status: 403, body: { error: "email_unverified" } });
     const m = await mailTo(a.email, "verify_email");
-    expect(m!.subject).toContain("Check your email to finish signing up");
-    expect(m!.subject).toContain("تحقّق من بريدك الإلكتروني لإكمال التسجيل");
+    expect(m!.subject).toContain("Confirm your email for Maktaba Plugins");
+    expect(m!.subject).toContain("أكّد بريدك في إضافات مكتبة");
     const token = m!.params.link!.split("#")[1];
     expect((await call("POST", "/v1/accounts/verify", { body: { token } })).status).toBe(200);
     // single use

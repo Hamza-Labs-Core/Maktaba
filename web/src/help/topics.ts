@@ -29,6 +29,7 @@ export const HELP_CATEGORIES = [
       "library-management",
       "library-access",
       "machines",
+      "machine-network",
       "system-health",
       "logs",
       "recovery",

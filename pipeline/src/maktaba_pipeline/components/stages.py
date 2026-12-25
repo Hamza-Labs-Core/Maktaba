@@ -38,12 +38,15 @@ __all__ = [
     "PLUGIN_WAITING",
     "OFF",
     "ON",
+    "REVIEW_COMPONENT",
+    "REVIEW_GATED_STAGES",
     "SETTINGS_INVALID",
     "Gate",
     "extension_name",
     "gates",
     "home_reasons",
     "machine_reasons",
+    "review_on",
     "stage_components",
 ]
 
@@ -233,3 +236,28 @@ def home_reasons(gs: Mapping[str, Gate], cat: Catalog | None = None) -> dict[str
     """stage -> ``job_stages.disabled_reason`` (``component_off`` / ``component_held``)
     for the home's leader (only the stages of closed stage groups)."""
     return {st: why.partition(":")[0] for st, why in machine_reasons(gs, cat).items()}
+
+
+#: the component whose switch gates the correction rules of the transcript commit (Epic 62,
+#: story 62.10)
+REVIEW_COMPONENT = "review.words"
+#: the stages whose commit applies the correction rules: the worker puts ``review_on`` in
+#: their job frame
+REVIEW_GATED_STAGES = frozenset({"transcribe", "second_listen"})
+
+
+async def review_on(db: Any, cat: Catalog | None = None) -> bool:
+    """Whether review is on at the **home** (story 62.10): :func:`_own` over the home's
+    desired row of ``review.words``. No row (a home that never touched the switch), or
+    ``enabled`` with no hold, is on; ``installed``, ``absent`` or held is off. Not this
+    machine's gate (:func:`machine_reasons`): ``review.words`` runs only on some platforms and
+    bundles, and a machine that cannot run ``word_check`` still applies the rules the home
+    wants."""
+    from .store import HOME, desired
+
+    cat = cat or default()
+    c = cat.get(REVIEW_COMPONENT)
+    if c is None:
+        return True  # a catalog without the component: today's behaviour
+    rows, _ = await desired(db, HOME)
+    return _own(c, rows.get(REVIEW_COMPONENT)).open

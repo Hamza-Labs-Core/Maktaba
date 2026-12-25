@@ -1,0 +1,187 @@
+{
+  "player/images/ar/feature.png": {
+    "from": [
+      "apps/play-store/graphics.html",
+      "apps/play-store/art.png"
+    ],
+    "sha256": "d4bf614055196bbb37d509d41f751aa808065768cfecaad25b74ae5bec75bb6c"
+  },
+  "player/images/ar/phone-1.jpg": {
+    "from": [
+      "apps/android/player/src/test/screenshots/demo/android-phone-home-ar.png"
+    ],
+    "sha256": "c74db93311c1b65688e7c11ecd4190ba98906ea72ebef7f752c5f0b3c37108a8"
+  },
+  "player/images/ar/phone-2.jpg": {
+    "from": [
+      "apps/android/player/src/test/screenshots/demo/android-phone-film-ar.png"
+    ],
+    "sha256": "305701b96ff8875273f2d1928d5f68f5dffe853f1d6967459d164b5ae1b95bf0"
+  },
+  "player/images/en-US/feature.png": {
+    "from": [
+      "apps/play-store/graphics.html",
+      "apps/play-store/art.png"
+    ],
+    "sha256": "d4bf614055196bbb37d509d41f751aa808065768cfecaad25b74ae5bec75bb6c"
+  },
+  "player/images/en-US/phone-1.jpg": {
+    "from": [
+      "apps/android/player/src/test/screenshots/demo/android-phone-home-en.png"
+    ],
+    "sha256": "3f693d39292d1184b6ced46d9a81a7e51b3d514a779e171554e3ee819bc7fbf3"
+  },
+  "player/images/en-US/phone-2.jpg": {
+    "from": [
+      "apps/android/player/src/test/screenshots/demo/android-phone-film-en.png"
+    ],
+    "sha256": "9f6753fd3c77e27269db125cc111b843707c591fd3ceb2cd5ad9a99a7046b17c"
+  },
+  "player/images/icon.png": {
+    "from": [
+      "apps/play-store/graphics.html",
+      "apps/play-store/art.png"
+    ],
+    "sha256": "d4bf614055196bbb37d509d41f751aa808065768cfecaad25b74ae5bec75bb6c"
+  },
+  "remote/images/ar/feature.png": {
+    "from": [
+      "apps/play-store/graphics.html",
+      "apps/play-store/art.png"
+    ],
+    "sha256": "d4bf614055196bbb37d509d41f751aa808065768cfecaad25b74ae5bec75bb6c"
+  },
+  "remote/images/ar/phone-1.jpg": {
+    "from": [
+      "apps/android/remote/src/test/screenshots/demo/android-remote-queue-ar.png"
+    ],
+    "sha256": "b990c3905d221eacaa0a7e46f00494b1d7f7f80ed1d91acff7828d9fdce68e87"
+  },
+  "remote/images/ar/phone-2.jpg": {
+    "from": [
+      "apps/android/remote/src/test/screenshots/demo/android-remote-attention-ar.png"
+    ],
+    "sha256": "ef949b1561142493bfeba410c6fda62cb7144d370e596f1defc05bdcf77643ae"
+  },
+  "remote/images/ar/phone-3.jpg": {
+    "from": [
+      "apps/android/remote/src/test/screenshots/demo/android-remote-machines-ar.png"
+    ],
+    "sha256": "a89b894b49ad93bbbefaedea793420b0e176108c27c257b66d732f3edd3ad140"
+  },
+  "remote/images/en-US/feature.png": {
+    "from": [
+      "apps/play-store/graphics.html",
+      "apps/play-store/art.png"
+    ],
+    "sha256": "d4bf614055196bbb37d509d41f751aa808065768cfecaad25b74ae5bec75bb6c"
+  },
+  "remote/images/en-US/phone-1.jpg": {
+    "from": [
+      "apps/android/remote/src/test/screenshots/demo/android-remote-queue-en.png"
+    ],
+    "sha256": "ff1731a2956dbba689ac4f076cf0d093600ddfc0eefc68e6e1744304b87634f5"
+  },
+  "remote/images/en-US/phone-2.jpg": {
+    "from": [
+      "apps/android/remote/src/test/screenshots/demo/android-remote-attention-en.png"
+    ],
+    "sha256": "369dd5f868e47c82701b64f4fd3daef9ae0b01334f9f97480297df2f8440c492"
+  },
+  "remote/images/en-US/phone-3.jpg": {
+    "from": [
+      "apps/android/remote/src/test/screenshots/demo/android-remote-machines-en.png"
+    ],
+    "sha256": "e5c62a30f5770273c421bd6dbfda0be8bf2e6c191ec87a5063f0200194da3c84"
+  },
+  "remote/images/icon.png": {
+    "from": [
+      "apps/play-store/graphics.html",
+      "apps/play-store/art.png"
+    ],
+    "sha256": "d4bf614055196bbb37d509d41f751aa808065768cfecaad25b74ae5bec75bb6c"
+  },
+  "tv/images/ar/banner.png": {
+    "from": [
+      "apps/play-store/graphics.html",
+      "apps/play-store/art.png"
+    ],
+    "sha256": "d4bf614055196bbb37d509d41f751aa808065768cfecaad25b74ae5bec75bb6c"
+  },
+  "tv/images/ar/feature.png": {
+    "from": [
+      "apps/play-store/graphics.html",
+      "apps/play-store/art.png"
+    ],
+    "sha256": "d4bf614055196bbb37d509d41f751aa808065768cfecaad25b74ae5bec75bb6c"
+  },
+  "tv/images/ar/tv-1.jpg": {
+    "from": [
+      "apps/tv/android/app/src/test/screenshots/demo/androidtv-home-ar.png"
+    ],
+    "sha256": "05f25d2dd24627b03b6cced7dc9eac153e07373be166213d8c9b75e71b844753"
+  },
+  "tv/images/ar/tv-2.jpg": {
+    "from": [
+      "apps/tv/android/app/src/test/screenshots/demo/androidtv-library-ar.png"
+    ],
+    "sha256": "3237583d57b9c1e46b1c3c49e184167a9907455bccadcbc2f976b86a5350405e"
+  },
+  "tv/images/ar/tv-3.jpg": {
+    "from": [
+      "apps/tv/android/app/src/test/screenshots/demo/androidtv-player-ar.png"
+    ],
+    "sha256": "3ba685ae13de26629b4d1dbdb8a6e4b5d530a1c7a9a366c031c96ca0e92bf093"
+  },
+  "tv/images/ar/tv-4.jpg": {
+    "from": [
+      "apps/tv/android/app/src/test/screenshots/demo/androidtv-guide-ar.png"
+    ],
+    "sha256": "980d6a1caabb3f9b7e7b3908c2cd50983ea3b1feca78d2f14eaf885e7ed24192"
+  },
+  "tv/images/en-US/banner.png": {
+    "from": [
+      "apps/play-store/graphics.html",
+      "apps/play-store/art.png"
+    ],
+    "sha256": "d4bf614055196bbb37d509d41f751aa808065768cfecaad25b74ae5bec75bb6c"
+  },
+  "tv/images/en-US/feature.png": {
+    "from": [
+      "apps/play-store/graphics.html",
+      "apps/play-store/art.png"
+    ],
+    "sha256": "d4bf614055196bbb37d509d41f751aa808065768cfecaad25b74ae5bec75bb6c"
+  },
+  "tv/images/en-US/tv-1.jpg": {
+    "from": [
+      "apps/tv/android/app/src/test/screenshots/demo/androidtv-home-en.png"
+    ],
+    "sha256": "18a8423f9cddb78448069ae0b94790f738e82c22ca0f2a202e12ca6e16bb8652"
+  },
+  "tv/images/en-US/tv-2.jpg": {
+    "from": [
+      "apps/tv/android/app/src/test/screenshots/demo/androidtv-library-en.png"
+    ],
+    "sha256": "b16301fac75ceb9b4cd0b45a2315b4152f8e0efdca2ca009378f1bc47fedf838"
+  },
+  "tv/images/en-US/tv-3.jpg": {
+    "from": [
+      "apps/tv/android/app/src/test/screenshots/demo/androidtv-player-en.png"
+    ],
+    "sha256": "4a793a405021cf7ef0ab72915b914c197dfd8572d2a4d6c5ee33c3ead26393e1"
+  },
+  "tv/images/en-US/tv-4.jpg": {
+    "from": [
+      "apps/tv/android/app/src/test/screenshots/demo/androidtv-guide-en.png"
+    ],
+    "sha256": "37ac6ae14a7be049364cbb733b6e33f9b7bf206c5c3c7e3d1ba09190d428688e"
+  },
+  "tv/images/icon.png": {
+    "from": [
+      "apps/play-store/graphics.html",
+      "apps/play-store/art.png"
+    ],
+    "sha256": "d4bf614055196bbb37d509d41f751aa808065768cfecaad25b74ae5bec75bb6c"
+  }
+}

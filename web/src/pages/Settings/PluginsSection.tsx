@@ -32,10 +32,12 @@ import {
   type PluginIsolation,
 } from "../../lib/pluginsApi";
 import { ApiError } from "../../lib/api";
+import { pluginDataApi, type KeptPlugin } from "../../lib/pluginDataApi";
 import { joinNames, phaseTone, phaseWord } from "./componentWords";
 import { Browse } from "./Browse";
 import { StoreAccount } from "./StoreAccount";
 import { PanelOrder } from "./PanelOrder";
+import { PluginData } from "./PluginData";
 import { PluginPage, PublisherBadges } from "./PluginPage";
 import { ResourcesGlance } from "./PluginResources";
 import { PluginSwitch } from "./PluginSwitch";
@@ -47,7 +49,6 @@ import {
   refusalWords,
   statusWords,
   unreviewed,
-  withRelease,
 } from "./pluginWords";
 import "./plugins.css";
 
@@ -66,11 +67,14 @@ export function PluginsSection() {
       />
     );
   }
-  // the list at /settings/plugins, a plugin's page at /settings/plugins/<id>
+  // the list at /settings/plugins, a plugin's page at /settings/plugins/<id>, its data at
+  // /settings/plugins/<id>/data
   return (
     <Routes>
       <Route index element={<PluginsInner />} />
       <Route path=":id" element={<PluginPage />} />
+      {/* story 62.05: its data, for a plugin on, off or removed */}
+      <Route path=":id/data" element={<PluginData />} />
     </Routes>
   );
 }
@@ -219,6 +223,7 @@ function PluginsInner() {
           <Link to="/admin/health">{t("plugins.core.health_link")}</Link>
         </p>
       )}
+      <KeptSection />
       <HowToInstall onBrowse={() => setBrowsing(true)} onFile={() => setInstalling(true)} />
       <PolicySection policy={policy} onChange={setPolicy} />
       <IsolationSection />
@@ -234,6 +239,44 @@ function PluginsInner() {
         />
       )}
     </div>
+  );
+}
+
+/** Removed, data kept (story 62.06): the removed plugins whose data is still here, each a
+ * link to its Data page. Nothing shows when there are none, or when the list cannot be read. */
+function KeptSection() {
+  const { t, locale } = useI18n();
+  const [kept, setKept] = useState<KeptPlugin[]>([]);
+  useEffect(() => {
+    let live = true;
+    pluginDataApi.kept(locale).then(
+      (r) => {
+        if (live) setKept(r.plugins ?? []);
+      },
+      () => {
+        if (live) setKept([]);
+      }
+    );
+    return () => {
+      live = false;
+    };
+  }, [locale]);
+  if (kept.length === 0) return null;
+  return (
+    <section aria-labelledby="plugins-kept" data-testid="plugins-kept">
+      <h3 id="plugins-kept">{t("plugins.kept.title")}</h3>
+      <p className="mkt-plugins__hint">{t("plugins.kept.lead")}</p>
+      <ul>
+        {kept.map((k) => (
+          <li key={k.id}>
+            <bdi>{k.label || k.id}</bdi>{" "}
+            <Link to={`/settings/plugins/${encodeURIComponent(k.id)}/data`}>
+              {t("plugins.kept.open")}
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
@@ -292,7 +335,7 @@ export function PluginCard({
       </div>
       <div className="mkt-plugins__badges">
         <PublisherBadges plugin={p} />
-        {!withRelease(p) &&
+        {!byMaktaba(p) &&
           (p.review_level === "development" ? (
             <Badge tone="warn">{t("plugins.badge.development")}</Badge>
           ) : unreviewed(p.review_level) ? (
@@ -319,7 +362,7 @@ export function PluginCard({
         <Badge tone={phaseTone(p.phase || "off") === "success" ? "success" : "neutral"}>
           {phaseWord(t, p.phase || "off")}
         </Badge>
-        {!withRelease(p) && (
+        {!byMaktaba(p) && (
           <span className="mkt-plugins__rating" title={t("plugins.rating.why")}>
             {t("plugins.rating.value", { n: n(p.rating) })}
           </span>

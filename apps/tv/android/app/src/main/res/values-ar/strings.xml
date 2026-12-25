@@ -51,6 +51,8 @@
     <string name="search_kind_title">مقطع</string>
     <string name="search_kind_speaker">متحدث</string>
     <string name="search_did_you_mean">هل تقصد %1$s؟</string>
+    <string name="search_also_searched">بحثنا أيضًا عن: %1$s</string>
+    <string name="search_also_searched_join">"، "</string>
     <string name="search_sort">الترتيب حسب</string>
     <string name="search_sort_relevance">الأقرب صلة</string>
     <string name="search_sort_newest">الأحدث</string>

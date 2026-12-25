@@ -79,7 +79,7 @@ the launcher's cloud code screen, dark, 1920×1080 (`store-shots-tvweb`, from th
 shots job): Home, Home in Arabic, a series, the player with Arabic subtitles, Live TV and the
 code. The launcher's Playwright run (`_tv-web.yml`, `web/test-results/launcher/shots`) keeps its
 own on test data. Seller Lounge asks for the sizes it lists at upload time.
-They are cut from those screenshots and from `tools/icons/source/maktaba-icon.png`
+They are cut from those screenshots and from the icon master, `tools/icons/source/maktaba-art.png`
 (`tools/icons/make-icons.py` writes the package icons).
 
 ## UX scenario document

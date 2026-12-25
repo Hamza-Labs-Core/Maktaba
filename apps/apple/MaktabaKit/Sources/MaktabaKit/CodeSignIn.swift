@@ -37,6 +37,7 @@ public final class CodeSignIn {
     private let label: String
     private let homeName: String
     private let finish: @MainActor () async throws -> Void
+    private let confirmed: @MainActor (Error) async throws -> Bool
     private let clock: ConnectClock
     private var attempt: Int
     /// The person asked for a new code (`newCode`): the one on screen is dropped.
@@ -45,15 +46,19 @@ public final class CodeSignIn {
     /// - `label`: this device's name, shown to the person approving it.
     /// - `homeName`: the home's name, as the progress says it.
     /// - `attempt`: the first attempt's number (a Retry starts a new flow at the next one).
+    /// - `confirmed`: whether to ask again at once after an error, the person having confirmed
+    ///   the home's code; throws why the home is not trusted (`AppSession.homeConfirmed`).
     /// - `finish`: once approved (the tokens are kept), say who signed in (`AppSession.signedInByCode`).
     public init(client: APIClient, label: String, homeName: String = "", attempt: Int = 1,
                 clock: ConnectClock = .system,
+                confirmed: @escaping @MainActor (Error) async throws -> Bool = { _ in false },
                 finish: @escaping @MainActor () async throws -> Void) {
         self.client = client
         self.label = label
         self.homeName = homeName.isEmpty ? client.home.progressAddress : homeName
         self.attempt = max(1, attempt)
         self.clock = clock
+        self.confirmed = confirmed
         self.finish = finish
     }
 
@@ -75,8 +80,10 @@ public final class CodeSignIn {
         renewing = true
     }
 
-    /// Runs until approved, unsupported or cancelled (the screen goes away).
+    /// Runs until approved, unsupported, not trusted (the person said no) or cancelled (the
+    /// screen goes away).
     public func run() async {
+        var askedAgain = false
         while !Task.isCancelled {
             do {
                 status = .starting
@@ -103,6 +110,21 @@ public final class CodeSignIn {
             } catch is CancellationError {
                 return
             } catch {
+                do {
+                    if !askedAgain, try await confirmed(error) {
+                        askedAgain = true
+                        continue
+                    }
+                } catch let why as ReachFailure {
+                    publish(.failed(reason: ConnectProgress.failure(why), tried: [client.home.progressAddress]))
+                    // not asked about again by itself: Retry starts a new flow. A home that has
+                    // no HTTPS yet may be updating: asked again.
+                    guard why == .needsHTTPS, (try? await clock.sleep(.seconds(5))) != nil else { return }
+                    attempt += 1
+                    continue
+                } catch {
+                    return
+                }
                 let f = HomeFailure(error)
                 problem = f.message()
                 do {

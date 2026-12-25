@@ -237,6 +237,57 @@ Hamza-Labs-Core/Maktaba`). To take the access away for good, remove the Workload
 grant (step 5) or disable the provider, and remove the service account in Play Console → Users
 and permissions.
 
+## Store listing
+
+Each app's Play store listing is kept in `apps/play-store`, in English (`en-US`) and Arabic
+(`ar`), and written to Google Play by `.github/workflows/play-listing.yml`:
+
+| Path | What it is | Play's limit |
+|---|---|---|
+| `details.json` | contact email, website, default language (every app) | |
+| `<app>/<lang>/title.txt` | the app's name on Play | 30 characters |
+| `<app>/<lang>/short-description.txt` | the line under the name | 80 characters |
+| `<app>/<lang>/full-description.txt` | the description | 4000 characters |
+| `<app>/images/icon.png` | the store icon, every language | 512×512 PNG |
+| `<app>/images/<lang>/feature.png` | the feature graphic | 1024×500, no alpha |
+| `tv/images/<lang>/banner.png` | the TV banner | 1280×720, no alpha |
+| `<app>/images/<lang>/phone-N.jpg` (`tablet7-N`, `tablet10-N`, `tv-N`) | screenshots, in order | 2 to 8 phone shots; each side 320 to 3840, the long side at most twice the short |
+
+`<app>` is `player`, `remote` or `tv`. `tools/ci/play_listing.py check` (run by `tools/ci/tests`
+on every pull request) refuses what Play would: a text over its limit, an image of the wrong
+size, format or count, a gap in the numbering, or languages with different images.
+
+**The images are made, not drawn by hand.** `bash apps/play-store/render.sh` (on a Mac, with
+Google Chrome and ffmpeg) renders the icon, the feature graphics and the TV banner from
+`apps/play-store/graphics.html`, drawn on `apps/play-store/art.png` (the arch and the open book,
+lit from above), and turns the apps' demo screenshots into store screenshots: the Player's
+(`DemoScreenshotTest`, cut to 2:1), the Remote's (its own `DemoScreenshotTest`: the Queue,
+Needs attention and Machines, already 2:1) and the TV app's. It writes `sources.json`, each
+image's sources and their sha256. When a demo screenshot, `graphics.html` or `art.png` changes,
+CI fails until `render.sh` is run again and its images committed.
+
+**Writing to Play.** A push to main that changes `apps/play-store` (or the tool) runs
+`play-listing.yml` once per app. It signs in keylessly, as the bundle upload does, and asks for an
+access token for the Play Developer API. `play_listing.py push <app>` opens one edit, compares
+each listing, contact detail and image type with Play's (images by sha256), writes only what
+differs, and commits the edit. A language or image type the repository does not hold is left
+as Play has it. Run the workflow by hand with `mode: plan` to see the differences without
+writing them:
+
+```bash
+gh workflow run play-listing.yml -R Hamza-Labs-Core/Maktaba -f mode=plan
+```
+
+**The permission (once, by the owner).** The service account can release to testing tracks
+(above), not change a listing. In Play Console → **Users and permissions** →
+`maktaba-play-upload@maktaba-513518.iam.gserviceaccount.com` → **App permissions**, give each of
+the three apps **Manage store presence**, then re-run the failed `play-listing.yml` run.
+Without it, Play answers 403 and the job fails, naming this permission.
+
+Not written by the tool: the privacy policy address (`https://maktaba.tv/legal/privacy/`), the
+Data safety form ([app-privacy.md](app-privacy.md)), the content rating, the category and the
+countries. Each is set once in Play Console's **App content** and **Store settings**.
+
 ## Build a bundle locally
 
 ```bash

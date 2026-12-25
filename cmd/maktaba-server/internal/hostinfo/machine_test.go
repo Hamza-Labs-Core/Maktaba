@@ -311,11 +311,25 @@ func TestTierRules(t *testing.T) {
 	if light.SpeechOn || light.PipelineWorkers != 1 || light.QuietHours != DefaultQuietHours || light.SharedBuffers != "256MB" || !light.SpritesInQuietHours {
 		t.Fatalf("light: %+v", light)
 	}
-	if s := DefaultsFor(TierStrong, Machine{Memory: Memory{LimitBytes: 64 * GiB}}); s.SharedBuffers != "4096MB" || s.QuietHours != "" || s.PipelineWorkers != 0 {
+	if s := DefaultsFor(TierStrong, Machine{Memory: Memory{LimitBytes: 64 * GiB}}); s.SharedBuffers != "16384MB" || s.EffectiveCacheSize != "32768MB" || s.QuietHours != "" || s.PipelineWorkers != 0 {
 		t.Fatalf("strong 64 GB: %+v", s)
 	}
-	if s := DefaultsFor(TierStrong, Machine{Memory: Memory{LimitBytes: 16 * GiB}}); s.SharedBuffers != "4096MB" {
+	if s := DefaultsFor(TierStrong, Machine{Memory: Memory{LimitBytes: 16 * GiB}}); s.SharedBuffers != "4096MB" || s.EffectiveCacheSize != "8192MB" {
 		t.Fatalf("strong 16 GB: %+v", s)
+	}
+	// the owner's Mac (hw.memsize 103079215104): a quarter, not the old 4 GB cap that left
+	// its 31 GB vector index on disk
+	if s := DefaultsFor(TierStrong, Machine{Memory: Memory{LimitBytes: 96 * GiB}}); s.SharedBuffers != "24576MB" || s.EffectiveCacheSize != "49152MB" {
+		t.Fatalf("strong 96 GB: %+v", s)
+	}
+	if s := DefaultsFor(TierStrong, Machine{Memory: Memory{LimitBytes: 512 * GiB}}); s.SharedBuffers != "32768MB" {
+		t.Fatalf("strong 512 GB: capped at 32 GB: %+v", s)
+	}
+	if s := DefaultsFor(TierStrong, Machine{}); s.SharedBuffers != "128MB" || s.EffectiveCacheSize != "" {
+		t.Fatalf("strong, limit unknown: %+v", s)
+	}
+	if s := DefaultsFor(TierStandard, Machine{Memory: Memory{LimitBytes: 8 * GiB}}); s.EffectiveCacheSize != "" {
+		t.Fatalf("standard keeps Postgres's effective_cache_size: %+v", s)
 	}
 	if s := DefaultsFor(TierStrong, Machine{Memory: Memory{LimitBytes: 12 * GiB}}); s.SharedBuffers != "3072MB" {
 		t.Fatalf("strong 12 GB (picked by an admin): %+v", s)

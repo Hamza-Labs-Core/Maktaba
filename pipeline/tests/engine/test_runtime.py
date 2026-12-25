@@ -158,6 +158,12 @@ async def _boot_tasks(db: Database, **kw: Any) -> list[str]:
 
 
 @pytest.mark.asyncio
+async def test_the_home_starts_the_file_check(db: Database) -> None:
+    """Story 24.7's check of the video files once had no caller: the home starts it."""
+    assert "file-check" in await _boot_tasks(db)
+
+
+@pytest.mark.asyncio
 async def test_a_worker_without_the_share_never_checks_it(
     db: Database, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -177,6 +183,7 @@ async def test_a_worker_without_the_share_never_checks_it(
     assert homes == [True]
     homes.clear()
     names = await _boot_tasks(db, share=False)
+    assert "file-check" not in names
     assert homes == [], "a worker without the share must not run the storage check"
     assert "queue-health" not in names
     assert failure_policy._share_probes is False

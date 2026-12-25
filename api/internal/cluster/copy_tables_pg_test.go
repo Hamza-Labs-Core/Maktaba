@@ -109,6 +109,25 @@ var copyReviewed = []string{
 	// credential); copied so channel_publishable_only() limits a published channel on a
 	// machine running on its copy as it does on the home
 	"broadcast_channels",
+	// slot 0241 (story 5.8): search queries' translations (words and a model id, no user,
+	// no secret); a promoted copy translates a repeated query without the model
+	"search_translations",
+	// slot 0242 (Epic 61, story 61.01): learned correction rules, stratified eval sets/items,
+	// locally registered custom models, and A/B eval runs (no secrets)
+	"correction_rules", "custom_models", "eval_items", "eval_runs", "eval_sets",
+	// slot 0245 (Epic 62, story 62.03): the review right per user (user ids, a right's name
+	// and who granted it, no secret); a promoted copy keeps who may review, as it keeps
+	// users and library_acl
+	"user_rights",
+	// slot 0246 (Epic 62, story 62.05): the record of each plugin data deletion (ids, counts,
+	// a cursor key, times and a 10-minute confirm token's hash, no secret), and the audit
+	// log's delete grants (always empty outside the one transaction that writes them); a
+	// promoted copy keeps the record of what was deleted
+	"plugin_data_deletions", "audit_log_delete_grants",
+	// slot 0248 (Epic 62, story 62.09): Fix everywhere's runs (the words before and after, ids,
+	// counts, a keyset cursor and times, no secret) and the videos each visits; a promoted copy
+	// keeps the runs a person can undo
+	"review_fix_runs", "review_fix_run_videos",
 }
 
 // Every table of a migrated database is either reviewed as copied or left out.

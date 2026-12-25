@@ -256,7 +256,7 @@ export const SHEETS = {
           one(
             512,
             512,
-            `<div class="shot tile bare" style="--w:512px;--h:512px;--u:512px"><img src="/tools/icons/source/maktaba-icon.png" alt="" style="inline-size:512px;block-size:512px"></div>`,
+            `<div class="shot tile bare" style="--w:512px;--h:512px;--u:512px"><img src="/tools/icons/source/maktaba-art.png" alt="" style="inline-size:512px;block-size:512px"></div>`,
             "icon"
           ),
         ],
@@ -317,7 +317,7 @@ export const SHEETS = {
           one(
             400,
             400,
-            `<div class="shot tile bare" style="--w:400px;--h:400px;--u:400px"><img src="/tools/icons/source/maktaba-icon.png" alt="" style="inline-size:400px;block-size:400px"></div>`,
+            `<div class="shot tile bare" style="--w:400px;--h:400px;--u:400px"><img src="/tools/icons/source/maktaba-art.png" alt="" style="inline-size:400px;block-size:400px"></div>`,
             "store icon"
           ),
           ...tvSet("lg", "lg", true)("en"),

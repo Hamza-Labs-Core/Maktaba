@@ -39,7 +39,8 @@ import (
 //     home's own start does this): there it does not run and writes nothing. It
 //     reads the record
 //     of the release whose migrations the database holds
-//     (<state>/state/database.json) and refuses an older release than that; with
+//     (selected by apppayload.ClusterMajorIn: state/database.json on 16,
+//     state/database-pg18.json on 18) and refuses an older release than that; with
 //     another release than the one that ran last (or no record: an install from
 //     before it) it is an update. One that adds no migration (none of its own the
 //     database lacks) takes no dump: the switch is a restart, and the release before
@@ -470,7 +471,15 @@ var (
 	makeRoom = pgbundle.MakeRoomWith
 	// the same for the copy of the database a restore replaces (MakeRoomKeeping), and whether
 	// it would be made (RoomKeeping)
-	makeRoomKeeping, roomKeeping, roomNow = pgbundle.MakeRoomKeeping, pgbundle.RoomKeeping, pgbundle.RoomNow
+	makeRoomKeeping, roomKeeping, roomNow, roomNowAtLeast = pgbundle.MakeRoomKeeping, pgbundle.RoomKeeping, pgbundle.RoomNow, pgbundle.RoomNowAtLeast
+	// verifyAside checks a candidate replaced-* dump before it is reused as protection
+	verifyAside = func(ctx context.Context, g *migrationGate, path string) error {
+		t, err := g.target()
+		if err != nil {
+			return err
+		}
+		return t.VerifyAside(ctx, path)
+	}
 	// the other sessions on the database, ended before an update's migrations
 	endSessionsBundled  = func(ctx context.Context, b pgbundle.Bundle) (int, error) { return b.EndSessions(ctx) }
 	endSessionsExternal = func(ctx context.Context, t dbsafe.Target) (int, error) { return t.EndSessions(ctx) }
@@ -627,27 +636,32 @@ func (g *migrationGate) backups() string {
 
 // setAsideReplaced dumps the database a restore by hand replaces
 // (replaced-<version>-<utc>.dump beside the backups), once for a restore however often it
-// is tried (the record's Aside; its path, "" when it could not): it holds every change made
-// since the backup, which the person chose to put back. Room is made for it from the older
-// backups, never the one put back, those kept for this restore, or the newest of each kind
-// (asideKeeps), and none at all when it is not enough, or the person confirmed a restore
-// without a copy. One that cannot be kept is an error: the restore stops there, unless the
-// person confirmed it goes on without (restoreAsked). An update's rollback sets nothing aside: the
-// release before starts at once, from the dump taken before the failed release's
-// migrations when they ran.
+// is tried: the path is named in the record before the dump is taken, so a kill between the
+// two finds it there and takes no second one, and what a try or a release that kept no
+// record of it left is found and kept as it is (replacedDumpThere). The copy holds every
+// change made since the backup, which the person chose to put back. Room is made for it from
+// the older backups, never the one put back, those kept for this restore, or the newest of
+// each kind (asideKeeps), and none at all when it is not enough, or the person confirmed a
+// restore without a copy. One that cannot be kept is an error: the restore stops there,
+// unless the person confirmed it goes on without (restoreAsked). An update's rollback sets
+// nothing aside: the release before starts at once, from the dump taken before the failed
+// release's migrations when they ran.
 func (g *migrationGate) setAsideReplaced(ctx context.Context, rec apppayload.Database) (string, error) {
 	dir := g.backups()
-	prefix, since := pgbundle.ReplacedDumpPrefix+rec.Version+"-", rec.At
-	if ents, err := os.ReadDir(dir); err == nil && rec.Data == apppayload.DataUnknown {
-		// asked on a release that did not record it: it may have set it aside already
-		for _, e := range ents {
-			if info, err := e.Info(); err == nil && strings.HasPrefix(e.Name(), prefix) &&
-				strings.HasSuffix(e.Name(), ".dump") && !info.ModTime().Before(since) {
-				return filepath.Join(dir, e.Name()), nil
-			}
+	if found := replacedDumpThere(ctx, dir, rec, func(vctx context.Context, p string) error {
+		return verifyAside(vctx, g, p)
+	}); found != "" {
+		return found, nil // the record still says the data is what it was: it is the same copy
+	}
+	path := rec.Aside
+	if path == "" {
+		path = filepath.Join(dir, pgbundle.ReplacedDumpPrefix+rec.Version+"-"+
+			time.Now().UTC().Format("20060102T150405")+".dump")
+		rec.Aside, rec.AsideBytes = path, 0
+		if err := g.save(rec); err != nil {
+			return "", err
 		}
 	}
-	path := filepath.Join(dir, prefix+time.Now().UTC().Format("20060102T150405")+".dump")
 	var err error
 	if rec.NoCopy != "" {
 		err = roomNow(dir, g.room)
@@ -984,16 +998,17 @@ func (g *migrationGate) record() (apppayload.Database, error) {
 
 // keptFor reports whether the record keeps its newer schema for release cur (a rollback
 // with nothing put back, layout.MarkRecordKept): cur is the release it was kept for, or
-// one between it and the release whose migrations it holds. Those migrations are all
-// additive, and a release between knows a part of them (its own come before), so it runs
-// on that schema as the release kept for does. Without this, a rollback from 0.3.46 to
-// 0.3.43 refused 0.3.45, a good release, as older than the database (update rehearsal 10a).
+// one between it and the release whose migrations it holds (SchemaRelease, else Version).
+// Those migrations are all additive, and a release between knows a part of them (its own
+// come before), so it runs on that schema as the release kept for does. Without this, a
+// rollback from 0.3.46 to 0.3.43 refused 0.3.45, a good release, as older than the database
+// (update rehearsal 10a).
 func keptFor(rec apppayload.Database, cur string) bool {
 	if rec.KeptFor == "" || (rec.State != apppayload.DatabaseMigrated && rec.State != apppayload.DatabaseRestored) {
 		return false
 	}
 	c, k := layout.NormalizeVersion(cur), layout.NormalizeVersion(rec.KeptFor)
-	return c == k || (apppayload.Older(k, c) && apppayload.Older(c, rec.Version))
+	return c == k || (apppayload.Older(k, c) && apppayload.Older(c, rec.SchemaOwner()))
 }
 
 // envSchemaAheadOK tells the api (its `migrate up` and its serve) that the database may
@@ -1104,7 +1119,7 @@ func (g *migrationGate) run(ctx context.Context, report func(supervisor.Detail))
 	case apppayload.DatabaseMigrating, apppayload.DatabaseRestoring, apppayload.DatabaseHeld:
 		// a schema part way (migrations cut short, a restore not done, a held update): the
 		// machines' copies wait until it is settled
-		g.pauseCopies(ctx, 0)
+		g.pauseCopies(ctx)
 	}
 	// a start of another release that never finished (stopped during its dump, or the
 	// launcher went back from it) ends failed: this start is cur's
@@ -1147,7 +1162,7 @@ func (g *migrationGate) run(ctx context.Context, report func(supervisor.Detail))
 	if kept {
 		g.allowSchemaAhead()
 		fmt.Fprintf(g.log, "[serve] the library database holds %s's migrations, kept for %s by its rollback (%s): "+
-			"they are additive, nothing was put back\n", rec.Version, cur, orUnknown(rec.KeptReason))
+			"they are additive, nothing was put back\n", rec.SchemaOwner(), cur, orUnknown(rec.KeptReason))
 	}
 	if held != "" && held != cur && apppayload.Older(cur, held) && !kept {
 		err := downgrade(cur, rec)
@@ -1164,7 +1179,7 @@ func (g *migrationGate) run(ctx context.Context, report func(supervisor.Detail))
 	case rec.State == apppayload.DatabaseMigrating:
 		// a start that did not finish migrating (stopped, cut off, its putting
 		// back failed): go on; the dump is still the one from before it all
-		update.From, update.Dump, update.DumpKeptFor = rec.From, rec.Dump, rec.DumpKeptFor
+		update.From, update.Dump, update.DumpKeptFor, update.DumpSchemaRelease = rec.From, rec.Dump, rec.DumpKeptFor, rec.DumpSchemaRelease
 		update.SchemaBefore = rec.SchemaBefore
 		if update.SchemaBefore == 0 && !rec.At.IsZero() && !wasHeld {
 			// begun by a release from before schema_before: the record was saved as the
@@ -1182,6 +1197,9 @@ func (g *migrationGate) run(ctx context.Context, report func(supervisor.Detail))
 	default:
 		// the dump is of this database: of a kept schema, when it is one
 		update.From, update.DumpKeptFor = ran, rec.KeptFor
+		if rec.KeptFor != "" {
+			update.DumpSchemaRelease = rec.SchemaOwner()
+		}
 		back = ran != "" && apppayload.Older(cur, ran)
 		if n, known := pendingMigrations(ctx, g); kept || (known && n == 0) {
 			// no migration to run: no dump, and Version stays (the release before knows
@@ -1192,7 +1210,8 @@ func (g *migrationGate) run(ctx context.Context, report func(supervisor.Detail))
 				update.Version, update.Release = cur, ""
 			}
 			// the schema does not change: whom it is kept for neither
-			update.KeptFor, update.KeptReason, update.DumpKeptFor = rec.KeptFor, rec.KeptReason, ""
+			update.KeptFor, update.KeptReason, update.SchemaRelease = rec.KeptFor, rec.KeptReason, rec.SchemaRelease
+			update.DumpKeptFor, update.DumpSchemaRelease = "", ""
 			if !back {
 				fmt.Fprintf(g.log, "[serve] update %s -> %s: no migration to run, so no dump: the switch is a restart\n",
 					orUnknown(ran), cur)
@@ -1255,10 +1274,9 @@ func (g *migrationGate) run(ctx context.Context, report func(supervisor.Detail))
 	}
 	migStart := time.Now()
 	if migrating {
-		// the machines' copies wait out their table syncs, then pause until the schema is
-		// settled: the migrations done, or undone (their Down scripts, backWithoutDump, wait
+		// the machines' copies pause until the schema is settled: the migrations done, or undone (their Down scripts, backWithoutDump, wait
 		// on the same locks), or a person's choice on a held update carried out (run)
-		g.pauseCopies(ctx, copySyncWait)
+		g.pauseCopies(ctx)
 	}
 	err = g.migrate(ctx, cur, migrating, report)
 	if err == nil && migrating {
@@ -1291,7 +1309,8 @@ func (g *migrationGate) run(ctx context.Context, report func(supervisor.Detail))
 				return nil
 			}
 			// restored, and this is the release from before (on the kept schema it was put back to)
-			update = apppayload.Database{Version: cur, KeptFor: rec.KeptFor, KeptReason: rec.KeptReason}
+			update = apppayload.Database{Version: cur, KeptFor: rec.KeptFor, KeptReason: rec.KeptReason,
+				SchemaRelease: rec.SchemaRelease}
 		case !back:
 			g.attempt(update.From, func(a *attempts.Attempt) { a.Step, a.Code, a.Detail = "migrate", "", ""; a.Ended(attempts.Installed) })
 		}
@@ -1498,7 +1517,7 @@ func (g *migrationGate) backWithoutDump(ctx context.Context, cur string, upd *ap
 		rec := apppayload.Database{Version: cur, State: apppayload.DatabaseMigrated, Release: update.From,
 			From: update.From, Dump: update.Dump, Failed: cur, Error: cause.Error(),
 			KeptFor: layout.NormalizeVersion(update.From), KeptReason: "its migrations failed: " + cause.Error(),
-			DumpKeptFor: update.DumpKeptFor}
+			DumpKeptFor: update.DumpKeptFor, DumpSchemaRelease: update.DumpSchemaRelease}
 		if err := g.save(rec); err != nil {
 			return true, err
 		}
@@ -1534,8 +1553,12 @@ func (g *migrationGate) backWithoutDump(ctx context.Context, cur string, upd *ap
 			Dump: update.Dump, Failed: cur, Error: cause.Error(), DownFrom: cur, DownReason: cause.Error()}
 		if update.DumpKeptFor != "" {
 			// back on the kept, newer schema the release before ran on: still kept for it, or
-			// it refuses it as ahead of its own (db_ahead)
-			rec.KeptFor = layout.NormalizeVersion(update.From)
+			// it refuses it as ahead of its own (db_ahead). Preserve the schema's own release
+			// so intermediate releases between kept_for and schema_release are accepted too.
+			rec.KeptFor = layout.NormalizeVersion(update.DumpKeptFor)
+			if update.DumpSchemaRelease != "" {
+				rec.SchemaRelease = update.DumpSchemaRelease
+			}
 			rec.KeptReason = "kept before the update to " + cur + ", which failed"
 		}
 		if err := g.save(rec); err != nil {
@@ -1600,7 +1623,9 @@ func existingDir(dirs ...string) string {
 // with the release it was put back for. No update attempt: nothing failed. What the data
 // is goes in the record before each step that changes it; a try that fails says it, and
 // what can be done then (serve_restore_exits.go). A newer release installed since the try
-// failed goes on from what was there before instead.
+// failed goes on from what was there before instead. An ask not yet tried, whose release
+// never became the one that starts (a stop between the record and the switch), waits for
+// that release's own start: it is kept here, and it puts its backup back itself.
 func (g *migrationGate) restoreAsked(ctx context.Context, rec apppayload.Database, report func(supervisor.Detail)) (apppayload.Database, error) {
 	if !g.keeps() {
 		return rec, supervisor.Halt(detailErr("db_no_cluster", fmt.Sprintf("the library database cannot be put back "+
@@ -1637,14 +1662,33 @@ func (g *migrationGate) restoreAsked(ctx context.Context, rec apppayload.Databas
 			"was before it\n", rec.Dump, rec.RestoreError, g.version)
 		return base, nil
 	}
+	// the ask has not been tried, and this is not the release it is for: mark had written the
+	// record (a new mark: it says what was there before, Before) and was to make that release
+	// the one that starts, and a stop came between the two, so this newer one is still the one
+	// that starts. The release it is for is kept here, so the restore is left for its own
+	// start — this one putting the backup back and then migrating it in the same breath is
+	// not what was asked. (A mark from before, or that release's code not kept here any more:
+	// what was asked is honored here instead, and this release's migrations follow the backup.)
+	if rec.TriedBy == "" && rec.From != "" && rec.Before != nil && !sameRelease(rec.From, g.version) &&
+		g.prev != nil && g.prev(rec.From) != "" {
+		g.holdBackups(rec)
+		fmt.Fprintf(g.log, "[serve] the restore of %s, asked for %s, waits: a stop kept %s from becoming the one that "+
+			"starts, and this is %s\n", rec.Dump, rec.From, rec.From, g.version)
+		return rec, supervisor.Halt(detailErr("db_restore_for_release", fmt.Sprintf("the library database's restore of %s "+
+			"waits for release %s, which was asked for just before a stop and never became the one that starts. Start %s "+
+			"— its code is kept here — and it puts the backup back itself, or give the restore up and %s goes on with the "+
+			"library as it is", rec.Dump, rec.From, rec.From, g.version), rec.Dump, rec.From))
+	}
 	// every backup stays until this is done: the one put back, and the next one tried
 	if err := holdBackupsFor(g.backups(), rec); err != nil {
 		return rec, g.restoreFailed(ctx, rec, err)
 	}
 	report(detail("db_restoring_backup", fmt.Sprintf("Putting the library database back from %s, as %s asked",
 		rec.Dump, rec.By), rec.Dump, rec.By))
-	if !asideThere(rec) && rec.Data != apppayload.DataReplaced && rec.Data != apppayload.DataGone {
-		rec.Aside, rec.AsideBytes = "", 0
+	asideOK := asideThere(rec) && validAsideCandidate(tctx, rec.Aside, func(vctx context.Context, p string) error {
+		return verifyAside(vctx, g, p)
+	})
+	if !asideOK && rec.Data != apppayload.DataReplaced && rec.Data != apppayload.DataGone {
 		if rec.Aside, err = g.setAsideReplaced(tctx, rec); err != nil && ctx.Err() == nil && tctx.Err() == nil {
 			if !goOnWithoutCopy(rec, err) {
 				// the only copy of the newest data: never lost unasked
@@ -1660,7 +1704,7 @@ func (g *migrationGate) restoreAsked(ctx context.Context, rec apppayload.Databas
 	fmt.Fprintf(g.log, "[serve] restore asked by %s: putting %s back for %s\n", rec.By, rec.Dump, orUnknown(rec.From))
 	if err = g.save(rec); err == nil && tctx.Err() == nil {
 		err = g.putBack(tctx, rec.Dump, func(step string) error {
-			rec.Data = step
+			rec = replacing(rec, step)
 			return g.save(rec)
 		})
 	}
@@ -1678,7 +1722,8 @@ func (g *migrationGate) restoreAsked(ctx context.Context, rec apppayload.Databas
 	}
 	// the dump of a schema kept for a release is that schema again, kept for it
 	done := apppayload.Database{Version: rec.From, State: apppayload.DatabaseRestored, From: rec.From,
-		Dump: pgbundle.OriginalPath(rec.Dump), By: rec.By, KeptFor: rec.DumpKeptFor}
+		Dump: pgbundle.OriginalPath(rec.Dump), By: rec.By, KeptFor: rec.DumpKeptFor,
+		SchemaRelease: rec.DumpSchemaRelease}
 	if err := g.save(done); err != nil {
 		return rec, err
 	}
@@ -1772,12 +1817,13 @@ func heldUpdate(rec apppayload.Database) error {
 
 // downgrade is the detail of a release older than the database's.
 func downgrade(cur string, rec apppayload.Database) error {
+	owner := rec.SchemaOwner()
 	msg := fmt.Sprintf("this Maktaba (%s) is older than the one whose changes the library database holds (%s): it "+
-		"would not know them. Install %s or later", cur, rec.Version, rec.Version)
+		"would not know them. Install %s or later", cur, owner, owner)
 	if rec.Dump != "" {
-		msg += fmt.Sprintf(" (the database as it was before the update to %s is in %s)", rec.Version, rec.Dump)
+		msg += fmt.Sprintf(" (the database as it was before the update to %s is in %s)", owner, rec.Dump)
 	}
-	return detailErr("db_refused_older", msg, cur, rec.Version, rec.Dump)
+	return detailErr("db_refused_older", msg, cur, owner, rec.Dump)
 }
 
 func orUnknown(v string) string {

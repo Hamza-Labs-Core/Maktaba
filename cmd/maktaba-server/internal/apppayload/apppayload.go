@@ -3,7 +3,9 @@
 // keeps two records under <state>/state (Epic 38 story 38.12, Epic 36's
 // contract-update.md):
 //
-//   - database.json, the release whose migrations the library database holds,
+//   - the database record selected by ClusterMajorIn (state/database.json on
+//     PostgreSQL 16 or state/database-pg18.json on 18), with the release whose
+//     migrations the library database holds,
 //     written at the server's start before any role runs: a new version dumps
 //     the database before its migrations, an older one is refused;
 //   - payload.json, the copy of the last payload that ran healthy (three
@@ -92,7 +94,7 @@ func Confirm(stateDir, payloadDir string) error {
 }
 
 // Database is the record of the release whose migrations the library database
-// holds, <state>/state/database.json. The server writes it at its start before
+// holds, in state/database.json on 16 or state/database-pg18.json on 18. The server writes it at its start before
 // any role runs (serve_appbundle.go): when it has dumped the database before an
 // update's migrations (migrating), once they ran (migrated), and around putting
 // the dump back when they failed (restoring, then restored).
@@ -149,6 +151,10 @@ type Database struct {
 	Before *Database `json:"before,omitempty"`
 	Data   string    `json:"data,omitempty"`
 	DataID string    `json:"data_id,omitempty"`
+	// DataTable is the rest of that identity: the migrations' own table, which a restore that
+	// leaves the public schema where it is makes again (apart from DataID: a release that does
+	// not know of it goes by that alone, which such a restore marks before its commit).
+	DataTable string `json:"data_table,omitempty"`
 	// MaybeSchemas are the schemas of the backups asked before this one while the data was not
 	// known (0: one whose schema cannot be told): any of them may be what is there.
 	MaybeSchemas []int64 `json:"maybe_schemas,omitempty"`
@@ -166,13 +172,22 @@ type Database struct {
 	// KeptFor is the older release a rollback left this database for with nothing put
 	// back (layout.MarkRecordKept): Version's migrations were all rollback-safe, so KeptFor
 	// starts on the newer schema (its api told it may: MAKTABA_SCHEMA_AHEAD_OK), and
-	// KeptReason is why the newer release rolled back. Version stays the schema's release.
+	// KeptReason is why the newer release rolled back. Version stays the schema's release
+	// unless a Down rollback or restore reset it (in which case SchemaRelease names the
+	// schema's own release).
 	KeptFor    string `json:"kept_for,omitempty"`
 	KeptReason string `json:"kept_reason,omitempty"`
+	// SchemaRelease is the release whose migrations the database actually holds when
+	// Version was reset to an older release on a kept schema (a Down rollback or a restore
+	// of a dump taken from a kept schema): keptFor accepts releases between KeptFor and
+	// SchemaRelease. Empty on older records, where Version is the schema's release.
+	SchemaRelease string `json:"schema_release,omitempty"`
 	// DumpKeptFor is KeptFor of the database Dump was taken of (an update from a release
 	// running on a kept, newer schema): a restore of Dump is again that schema, kept for
-	// that release, and says so (KeptFor of the restored record).
-	DumpKeptFor string `json:"dump_kept_for,omitempty"`
+	// that release, and says so (KeptFor of the restored record). DumpSchemaRelease is the
+	// schema's own release for that dump (SchemaRelease or Version).
+	DumpKeptFor       string `json:"dump_kept_for,omitempty"`
+	DumpSchemaRelease string `json:"dump_schema_release,omitempty"`
 	// DownFrom is the release whose Down scripts brought the database back to Version's
 	// schema (layout.MarkRecordDown; the database step, when that release's migrations
 	// failed part way: updater.FailedBack), DownReason why.
@@ -194,6 +209,15 @@ type Database struct {
 func (d Database) Ran() string {
 	if d.Release != "" {
 		return d.Release
+	}
+	return d.Version
+}
+
+// SchemaOwner is the release whose migrations the database holds: SchemaRelease when set,
+// else Version.
+func (d Database) SchemaOwner() string {
+	if d.SchemaRelease != "" {
+		return d.SchemaRelease
 	}
 	return d.Version
 }

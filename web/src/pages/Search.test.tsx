@@ -284,6 +284,74 @@ describe("Search (test-cases/search.md)", () => {
     expect(screen.queryByRole("navigation", { name: "In transcripts" })).toBeNull();
   });
 
+  it('a transcript video with no counted lines shows no "0 matches"', async () => {
+    serveSearch({
+      search_id: "",
+      transcript_videos: [{ ...titleVideo("v1", "Uncounted"), matches: 0, passages: null }],
+      transcript_total: 1,
+    });
+    renderSearchPage();
+    await submit("x");
+    expect(await screen.findByRole("link", { name: "Uncounted" })).toBeInTheDocument();
+    expect(screen.queryByText("0 matches")).toBeNull();
+  });
+
+  it("a hybrid search whose meaning search did not answer says the results are keyword ones", async () => {
+    serveSearch({
+      search_id: "",
+      mode: "hybrid",
+      degraded: true,
+      transcript_videos: [{ ...titleVideo("v1", "Prayer"), matches: 3, passages: null }],
+      transcript_total: 1,
+    });
+    renderSearchPage();
+    await submit("x");
+    expect(await screen.findByTestId("search-degraded")).toHaveTextContent(
+      "Keyword results only: search by meaning did not answer in time."
+    );
+    expect(screen.getByText("3 matches")).toBeInTheDocument();
+  });
+
+  it("a search that was not degraded shows no keyword-only note", async () => {
+    serveSearch({
+      search_id: "",
+      transcript_videos: [{ ...titleVideo("v1", "Prayer"), matches: 3, passages: null }],
+      transcript_total: 1,
+    });
+    renderSearchPage();
+    await submit("x");
+    expect(await screen.findByText("3 matches")).toBeInTheDocument();
+    expect(screen.queryByTestId("search-degraded")).toBeNull();
+  });
+
+  it("story 5.8: a search that also searched the query's translation says so, quietly", async () => {
+    serveSearch({
+      search_id: "",
+      translations: [{ source: "en", target: "ar", text: "الصبر" }],
+      transcript_videos: [{ ...titleVideo("v1", "درس الصبر"), matches: 2, passages: null }],
+      transcript_total: 1,
+    });
+    renderSearchPage();
+    await submit("patience");
+    const note = await screen.findByTestId("search-also-searched");
+    expect(note).toHaveTextContent("Also searched: الصبر");
+    // the Arabic words keep their own direction inside the English line
+    expect(note.querySelector("bdi")).toHaveAttribute("lang", "ar");
+  });
+
+  it("story 5.8: a search without a translation, or whose translation was skipped, shows no line", async () => {
+    serveSearch({
+      search_id: "",
+      translation_skipped: "timeout",
+      transcript_videos: [{ ...titleVideo("v1", "Prayer"), matches: 3, passages: null }],
+      transcript_total: 1,
+    });
+    renderSearchPage();
+    await submit("prayer");
+    expect(await screen.findByText("3 matches")).toBeInTheDocument();
+    expect(screen.queryByTestId("search-also-searched")).toBeNull();
+  });
+
   it("SRC-07: YouTube reason disabled (yt-dlp went away) shows no section", async () => {
     serveSearch({ youtube: { reason: "disabled" } });
     renderSearchPage();
@@ -805,9 +873,11 @@ describe("Search (test-cases/search.md)", () => {
     expect(screen.getByRole("heading", { name: "في العناوين" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "في التفريغات" })).toBeInTheDocument();
     expect(screen.getByText("مطابقة واحدة")).toBeInTheDocument();
-    expect(screen.getAllByText(/الصفحة ١ من ١/)).toHaveLength(2);
+    expect(screen.getAllByText(/الصفحة 1 من 1/)).toHaveLength(2);
     expect(screen.queryByText("Saved searches")).toBeNull();
-    expect(screen.getByRole("complementary", { name: "عمليات البحث الأخيرة" })).toBeInTheDocument();
+    const recentAside = screen.getByRole("complementary", { name: "عمليات البحث الأخيرة" });
+    expect(recentAside).toBeInTheDocument();
+    expect(recentAside.textContent).not.toMatch(/[٠-٩]/);
     const time = document.querySelector(".mkt-result__time")!;
     expect(time.textContent).toContain("←");
   });

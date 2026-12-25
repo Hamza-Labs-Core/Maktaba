@@ -345,52 +345,64 @@ kbd {
   padding-block: var(--spacing-12);
 }
 
-/* The page head: a quiet band under the header for the title. The front door and the 404
-   carry the arch (below); the other pages keep the band plain. */
+/* The page head: a quiet band under the header for the title. The 404 (and the plugin store's
+   front page) carry the hero illustration (below); the other pages keep the band plain. */
 .page-head {
   background: var(--site-surface-hero);
   border-block-end: 1px solid var(--site-line-rule);
   padding-block: var(--spacing-12) var(--spacing-12);
 }
 
-.page-head.with-arch {
-  position: relative;
+/* The hero illustration (scripts/art.mjs): a brass arch lit over an open book, on its own deep
+   navy. Dark: its edges fade into the band, so it has no frame. Light: a dark picture has no
+   edge to fade into on a cream page, so it stands as a panel with round corners. It is
+   symmetric and never mirrors. */
+.hero-art {
+  display: block;
   overflow: hidden;
 }
+/* --art-fade: how far in from each side the picture is whole, up to the arch's own edge: 26% of
+   the full picture, less where the box crops it. */
 
-.page-head .arch {
-  display: none;
+.hero-art img {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+  mask-image: linear-gradient(
+      90deg,
+      transparent,
+      #000 var(--art-fade, 26%),
+      #000 calc(100% - var(--art-fade, 26%)),
+      transparent
+    ),
+    linear-gradient(transparent, #000 4%, #000 86%, transparent);
+  mask-composite: intersect;
 }
 
-/* From 1024 px the arch stands at the end of the line, its foot on the band's edge. */
-@media (min-width: 1024px) {
-  .page-head.with-arch {
-    min-block-size: 30rem;
+@media (prefers-color-scheme: light) {
+  .hero-art {
+    border-radius: var(--radius-lg);
   }
-  .page-head .arch {
-    display: block;
-    position: absolute;
-    inset-block-end: -1px;
-    inset-inline-end: max(
-      var(--site-space-gutter),
-      calc((100% - var(--site-measure-wide)) / 2 + 4rem)
-    );
-    block-size: calc(100% - 3rem);
-    inline-size: auto;
-    aspect-ratio: 360 / 460;
+  .hero-art img {
+    mask-image: none;
   }
-  .page-head .arch .line {
-    fill: none;
-    stroke: var(--site-accent-mark);
-    stroke-width: 1.5;
-    vector-effect: non-scaling-stroke;
-    opacity: 0.7;
-  }
-  .page-head .arch .soft {
-    opacity: 0.3;
-  }
-  .page-head .arch stop {
-    stop-color: var(--site-accent-mark);
+}
+
+/* A page head with the illustration: under the text on a phone, beside it from 768 px. */
+.page-head.with-art > .frame {
+  display: grid;
+  gap: var(--spacing-8);
+  align-items: center;
+}
+
+.page-head.with-art .hero-art {
+  aspect-ratio: 4 / 3;
+}
+
+@media (min-width: 768px) {
+  .page-head.with-art > .frame {
+    grid-template-columns: minmax(0, 6fr) minmax(0, 5fr);
   }
 }
 
@@ -858,10 +870,36 @@ kbd {
 
 /* ---------------------------------------------------------------- the problem page */
 
+/* The trail above a page in Help (Help › Messages › the message): links in the muted colour, the
+   page itself last in the text colour, the separators pointing onward (they mirror in Arabic). */
 .crumbs {
   margin: 0 0 var(--spacing-4);
   font-size: var(--fs-small);
   line-height: var(--lh-small);
+}
+
+.crumbs ol {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--spacing-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.crumbs li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-1);
+  min-block-size: 32px;
+  color: var(--color-semantic-muted);
+}
+
+.crumbs li svg {
+  inline-size: 16px;
+  block-size: 16px;
+  flex: none;
 }
 
 .crumbs a {
@@ -870,6 +908,10 @@ kbd {
   gap: var(--spacing-1);
   min-block-size: 32px;
   color: var(--color-semantic-muted);
+}
+
+.crumbs [aria-current="page"] {
+  color: var(--color-semantic-fg);
 }
 
 .who {
@@ -1072,8 +1114,22 @@ kbd {
 }
 
 @media (min-width: 768px) {
+  .lost .page-head .hero-art {
+    --art-fade: 11%;
+    aspect-ratio: 3 / 4;
+  }
+}
+
+@media (min-width: 1024px) {
   .lost .places {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .lost .page-head .hero-art {
+    --art-fade: 20%;
+    aspect-ratio: 1;
+  }
+  .page-head.with-art > .frame {
+    gap: var(--spacing-12);
   }
 }
 
@@ -1283,7 +1339,7 @@ body.in-shell {
     text-decoration: underline;
     text-decoration-thickness: 2px;
   }
-  .page-head .arch {
+  .hero-art {
     display: none;
   }
 }

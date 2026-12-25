@@ -65,7 +65,10 @@ past every home's cap, and no home saw a release for a day.
   than 200, a 404 included) is passed over: the home reads GitHub's list instead, in pages of
   10, for that check. So does a feed signed before the last one the home read (maktaba.tv rolled
   back, or an old feed served again), or more than 21 days ago (`update-feed.yml` signs it again
-  every week). A feed that is reached but fails its checks is never
+  every week). A feed signed more than 8 days ago (up to 21 days) is still read so releases and
+  withdrawals are not missed, but does not count as a fresh read: the home checks GitHub's list
+  too, and when GitHub cannot be reached it leaves `last_check_ok` at the feed's signing time and
+  reports `feed_old` so automatic installs wait. A feed that is reached but fails its checks is never
   passed over: the check fails with `update feed refused: …`, and nothing of it is used. That
   covers an unsigned feed, a wrong signature, a wrong identity, content that disagrees with the
   request, or a file over 1 MiB. Admin → Updates shows where the last check read
@@ -427,8 +430,24 @@ One lock covers asking for a restore, giving one up and the start's own try, and
 before the release is switched. On a Postgres the home does not bundle, the restore's transaction
 commits as the script's own last line, once psql ran all of it: a server killed in the middle of it
 commits nothing. Only its `public` schema is made again. Extensions in other schemas (pg_textsearch, where
-an operator made it) stay; one in `public` that needs a superuser (pgvector) is made again, so the
-database user has to be one, or the restore changes nothing and says so.
+an operator made it) stay, but for one that depends on an extension in `public`.
+
+**A database user who may not make `public` again** (no superuser, with an extension in it that needs one,
+as pgvector does, or a schema that is another's) has the backup put back inside it. In the same transaction
+what is in `public` and no extension's own is dropped (tables, views, sequences, functions, types and the
+like, and the user's default privileges there), and the dump goes in without the items that make the schema and
+the extensions: they stay, at the version they have (a dump does not say which its data needs; one it
+cannot use is an error, and nothing is committed). Refused before anything is touched, with the reason, when
+it cannot work: no `psql`; something in `public` that is another user's, or something of another's elsewhere
+that would go with what is there (a view on a table, a column of a type, a partition); no `CREATE` on
+`public`; an extension the backup needs that the database lacks and cannot have; rows of an extension's own
+table. For any user who is no superuser, the grants on an extension's own objects that are another's, and
+other users' default privileges, are left out of what is put back, and stay as they are there. The same is looked at when the restore is asked (`restore_database_user`). A release from before this (no
+`restore_protocol` in its `release.json`, nor in its migrations' `meta/restore.json`) is not asked to do it:
+another kept one of the backup's schema that can is, or the running one. The migrations' own table tells such a database from the one before (`data_table`), since the
+schema stays; and before the commit the record's `data_id` gets a mark, so a release that goes by that
+alone takes it for another database and never offers to give the restore up. The rehearsal on a copy is skipped for a user who may not make the extensions in a scratch
+database, and says so: it does not fail the update.
 
 **Backups moved to another folder** while a restore is not done: it goes on from there at the next start.
 
@@ -481,14 +500,24 @@ from before it counts nothing; the release stops pushing the deadline itself at 
   three tries running, and the update put a 35 GB backup back (2 h 44 min). An index build cut
   short leaves an INVALID index; the next try drops it and builds it again, where `IF NOT
   EXISTS` had taken it for done.
-- **The machines' copies wait, then pause (since 2026-11-24).** An automatic update does not
-  start while a machine is copying a table of the home's database (its first copy, or one made
-  anew: `machine_copying` on Admin → Updates); **Update now** does not wait. Before the
-  migrations the home waits for the table syncs still running, 10 minutes at most whatever the
-  database does, then keeps the machines' copies out until the schema is settled: `pg_hba.conf`
-  rejects their replication roles (`/^maktaba_rep_`; never the app role) and their sessions are
-  ended. It is `pg_hba.conf` and not the roles, since a machine asks for its copy again and again
-  and the home's answer (`cluster_node_replica_grant`) sets `LOGIN` on its role.
+- **The machines' copies are waited for, then paused (since 2026-11-24).** An update restarts the
+  bundled Postgres, which ends the copy of a table a machine is making (its first copy, or one
+  made anew: one `COPY` for each table); that machine starts that table again. So an automatic
+  update does not start while a machine copies a table (`machine_copying` on Admin → Updates): a
+  day at most (20 hours from when the first was held; then it goes past it, audited
+  `update_past_machine_copying`). **Update now** goes past it (v0.3.163's is refused until the
+  copy is done). Either way the home waits for a running copy once more, 10 minutes at most, before
+  it applies the release (its backup, where there is one, then the restart), while the library
+  serves; then it goes on (audited `copy_wait_over`). A copy that begins during the backup is ended
+  by the restart all the same.
+  An update that does not come by the home's own run (an app replaced by hand) waits for none.
+  Up to v0.3.164 the home looked for the table syncs' slots, which are not active while their
+  `COPY` runs, after the restart that had already ended it: neither wait saw a copy.
+- **Their copies stay out while the schema changes.** Before the migrations the home keeps the
+  machines' copies out until the schema is settled: `pg_hba.conf` rejects their replication roles
+  (`/^maktaba_rep_`; never the app role) and their sessions are ended. It is `pg_hba.conf` and not
+  the roles, since a machine asks for its copy again and again and the home's answer
+  (`cluster_node_replica_grant`) sets `LOGIN` on its role.
   - They come back when the database's record says the schema is settled: the migrations ran, or
     failed and were kept or undone, or the restore a person asked for is done. Each goes on from
     where it stopped (its slot kept the changes, under the home's cap).
@@ -501,9 +530,19 @@ from before it counts nothing; the release stops pushing the deadline itself at 
   - When they cannot be kept out (the file cannot be written, the server does not reload it), that
     is logged at level=error and the migrations run all the same, as before this rule: what they
     wait on is ended, and their index builds wait on no snapshot.
-  - Only a table sync that streams now counts. Its slot is permanent: one left by a machine that
-    went away holds nothing up, and goes when its machine is back, or when its WAL is past the
-    home's cap (`rules.cluster.replica_wal_keep_gb`) or lost, which the home looks at on its own.
+  - While copies are paused, `cluster_copies_paused()` (and `copies_paused` in
+    `cluster_node_replica_grant()`, slot 0239) tells joined machines that the pause is the home's
+    own, so they check again every few seconds without counting login refusals or backing off up to
+    30 minutes. Server-side TCP keepalives (`tcp_keepalives_idle=30`, `tcp_keepalives_interval=10`,
+    `tcp_keepalives_count=3`) end stuck `COPY` sessions from sleeping machines promptly.
+  - Only a `COPY` that runs now counts (`pg_stat_progress_copy`, of a machine's replication role): it
+    is a table at a time, and between two tables of a machine's first copy there are moments with
+    none, where the hold or the wait ends. The table begun after that is the one copied again. The
+    scheduler also checks outside the quiet window so a copy that ended after day 1's window clears
+    the hold before day 2.
+    The slot of a table sync is permanent: one left by a machine that went away holds nothing up,
+    and goes when its machine is back, or when its WAL is past the home's cap
+    (`rules.cluster.replica_wal_keep_gb`) or lost, which the home looks at on its own.
 - **Index builds are plain while the library is stopped (since 2026-11-24).** The migrations
   run before any role starts, so their `CREATE INDEX CONCURRENTLY` and `DROP INDEX CONCURRENTLY`
   run without `CONCURRENTLY` (`MAKTABA_MIGRATE_OFFLINE=1`, set by the database step and the
@@ -864,7 +903,7 @@ one release at a time, so its cap bounds the answer, not the memory.
   releases can make (each release twice the largest recorded one, `AssetGrowth`) too. The About
   check, `selfupdate` and `ghasset` are tested against the same page.
 - **GitHub's release list check** (`api/cmd/release-list-check`, through the home's own code: the same
-  URLs, headers, pages and caps) reads the live list hourly
+  URLs, headers, pages and caps) reads the live list every 6 hours
   ([`github-release-list.yml`](../.github/workflows/github-release-list.yml), which opens an issue on a failure
   and closes it once the list reads again), and in each release workflow once it publishes
   (`tools/release/release-list-check.sh`). It fails when any page or the newest release's own read is over
@@ -927,6 +966,17 @@ when that commit is its own. The pull-request and push runs (the short set) neve
 whatever their name: a pull request runs its own copy of the workflow. When the
 newest green commit is not eligible, the newest one that is gets the tag, and `reason=` names
 the commits passed over and why.
+
+**The nightly CVE gate stops an unchanged main when a new advisory lands** (story 23.7):
+[`cve-gate-nightly.yml`](../.github/workflows/cve-gate-nightly.yml) runs `_cve-gate.yml`
+every night (04:23 UTC) on `main` (and takes a manual `workflow_dispatch` to re-check after a
+fix or suppression without waiting for night). Both `next_tag.py` (which fetches its `schedule`
+and `workflow_dispatch` runs with `gh`, or reads `--cve-runs FILE`; failing closed if `gh`
+fails) and `tools/release/tag-guard.sh` check the newest finished run on the candidate commit
+(or on a `main` commit differing from it only in trail files). A freshly merged commit with no
+nightly run yet remains eligible because its `ci.yml` push run already passed `cve-gate`; if a
+newer nightly fails on it, the tag is held back until `main` upgrades or suppresses the
+advisory (or a newer dispatch passes).
 
 A rehearsal run of main is named `Update rehearsal of <sha>`, after the commit it rehearsed:
 its own `headSha` is main's head at the moment it started, so `next_tag.py` reads the commit

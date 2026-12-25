@@ -37,13 +37,22 @@ type supAnswer struct {
 // InstallPackage streams a package to the supervisor; a refusal is a *Problem with the
 // supervisor's code (a manifest, package or host load code, busy, disk_space).
 func (s *SupervisorHTTP) InstallPackage(ctx context.Context, r io.Reader) (*Installed, error) {
+	return s.install(ctx, "/plugins/install", r)
+}
+
+// InstallMaktaba is InstallPackage for a store package of a Maktaba plugin.
+func (s *SupervisorHTTP) InstallMaktaba(ctx context.Context, r io.Reader) (*Installed, error) {
+	return s.install(ctx, "/plugins/install?publisher=maktaba", r)
+}
+
+func (s *SupervisorHTTP) install(ctx context.Context, path string, r io.Reader) (*Installed, error) {
 	// no 10 s timeout: the host's preload compiles the component
 	sup := *s.Sup
 	sup.HTTP = &http.Client{}
 	if s.Sup.HTTP != nil {
 		sup.HTTP.Transport = s.Sup.HTTP.Transport
 	}
-	resp, err := sup.Do(ctx, http.MethodPost, "/plugins/install", r, "application/octet-stream")
+	resp, err := sup.Do(ctx, http.MethodPost, path, r, "application/octet-stream")
 	if err != nil {
 		return nil, problem(http.StatusServiceUnavailable, CodeNoSupervisor, "%v", err)
 	}
@@ -78,7 +87,16 @@ func (s *SupervisorHTTP) InstallPackage(ctx context.Context, r io.Reader) (*Inst
 
 // Discard asks the supervisor to remove a folder it placed for an install the API refused.
 func (s *SupervisorHTTP) Discard(ctx context.Context, id, folder string) error {
-	resp, err := s.Sup.Do(ctx, http.MethodPost, "/plugins/"+url.PathEscape(id)+"/discard?folder="+url.QueryEscape(folder), nil, "")
+	return s.post(ctx, "/plugins/"+url.PathEscape(id)+"/discard?folder="+url.QueryEscape(folder))
+}
+
+// RemoveMaktaba asks the supervisor to delete a Maktaba plugin's store package.
+func (s *SupervisorHTTP) RemoveMaktaba(ctx context.Context, id string) error {
+	return s.post(ctx, "/plugins/"+url.PathEscape(id)+"/remove")
+}
+
+func (s *SupervisorHTTP) post(ctx context.Context, path string) error {
+	resp, err := s.Sup.Do(ctx, http.MethodPost, path, nil, "")
 	if err != nil {
 		return err
 	}

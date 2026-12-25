@@ -1,0 +1,271 @@
+/* Epic 62 story 62.04: plugin screens. Logical properties only (the page mirrors in Arabic;
+   the clip's time controls do not, ClipPlayer.tsx); targets at least 44px; the design
+   tokens in both themes; the active item is a box, not colour alone. */
+.mkt-pscreen {
+  display: grid;
+  gap: var(--space-3, 0.75rem);
+  padding: var(--space-4, 1rem);
+}
+.mkt-pscreen-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3, 0.75rem);
+  align-items: center;
+  justify-content: space-between;
+}
+.mkt-pscreen-head h1 {
+  margin: 0;
+}
+.mkt-pscreen-sr {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.mkt-pscreen button,
+.mkt-pscreen select,
+.mkt-pscreen input:not([type="checkbox"]):not([type="radio"]),
+.mkt-pscreen-fix button,
+.mkt-pscreen-keys button {
+  min-block-size: 44px;
+}
+.mkt-pscreen :focus-visible {
+  outline: 3px solid var(--color-accent, #4a8);
+  outline-offset: 2px;
+}
+.mkt-pscreen-error {
+  color: var(--color-danger, #c33);
+}
+
+/* workbench: the list beside the selected item; one column under 900px */
+.mkt-pscreen-bench {
+  display: grid;
+  grid-template-columns: minmax(16rem, 22rem) 1fr;
+  gap: var(--space-4, 1rem);
+  align-items: start;
+}
+.mkt-pscreen-bench__main,
+.mkt-pscreen-bench__list,
+.mkt-pscreen-body {
+  display: grid;
+  gap: var(--space-3, 0.75rem);
+  min-inline-size: 0;
+}
+@media (max-width: 900px) {
+  .mkt-pscreen-bench {
+    grid-template-columns: 1fr;
+  }
+}
+.mkt-pscreen--dashboard .mkt-pscreen-body {
+  grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
+}
+
+.mkt-pscreen-header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4, 1rem);
+  margin: 0;
+}
+.mkt-pscreen-header div {
+  display: flex;
+  gap: var(--space-2, 0.5rem);
+}
+.mkt-pscreen-header dt {
+  opacity: 0.8;
+}
+.mkt-pscreen-header dd {
+  margin: 0;
+  font-weight: 600;
+}
+
+.mkt-pscreen-filters,
+.mkt-pscreen-actions,
+.mkt-pscreen-rowbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3, 0.75rem);
+  align-items: end;
+}
+.mkt-pscreen-filters label,
+.mkt-pscreen-form label {
+  display: grid;
+  gap: var(--space-1, 0.25rem);
+}
+
+.mkt-pscreen-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-1, 0.25rem);
+  max-block-size: 70vh;
+  overflow: auto;
+}
+.mkt-pscreen-option {
+  display: grid;
+  gap: 0.125rem;
+  min-block-size: 44px;
+  padding: var(--space-2, 0.5rem);
+  border-radius: var(--radius-md, 0.5rem);
+  border: 1px solid var(--color-border, #8884);
+  cursor: pointer;
+  text-align: start;
+}
+.mkt-pscreen-queue .mkt-pscreen-option[aria-selected="true"],
+.mkt-pscreen-option[aria-current="true"] {
+  outline: 2px solid var(--color-accent, #4a8);
+}
+.mkt-pscreen-option__secondary {
+  font-size: 0.85em;
+  opacity: 0.8;
+}
+.mkt-pscreen-line-row {
+  grid-template-columns: auto 1fr;
+}
+.mkt-pscreen-line-row > :not(.mkt-pscreen-check) {
+  grid-column: 2;
+}
+.mkt-pscreen-check {
+  font-size: 1.25em;
+  line-height: 1;
+}
+.mkt-pscreen-badge {
+  display: inline-block;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  padding-inline: 0.4rem;
+  font-size: 0.8em;
+}
+
+.mkt-pscreen-table {
+  overflow-x: auto;
+}
+.mkt-pscreen-row--active {
+  outline: 2px solid var(--color-accent, #4a8);
+}
+.mkt-pscreen-rowbuttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2, 0.5rem);
+}
+
+.mkt-pscreen-line {
+  display: grid;
+  gap: var(--space-2, 0.5rem);
+}
+.mkt-pscreen-line__text {
+  font-size: 1.25rem;
+  line-height: 1.9;
+  margin: 0;
+}
+.mkt-pscreen-line__edit textarea {
+  inline-size: 100%;
+  font-size: 1.25rem;
+  line-height: 1.7;
+}
+.mkt-pscreen-changes ul {
+  margin: 0;
+  padding-inline-start: 1.25rem;
+}
+.mkt-pscreen-changes__next {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3, 0.75rem);
+  align-items: center;
+}
+
+.mkt-pscreen-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2, 0.5rem);
+  align-items: center;
+}
+.mkt-pscreen-picker p {
+  flex-basis: 100%;
+  margin: 0;
+}
+.mkt-pscreen-picker__option {
+  display: inline-flex;
+  gap: var(--space-2, 0.5rem);
+  align-items: center;
+  min-block-size: 44px;
+  padding-inline: var(--space-2, 0.5rem);
+  border: 1px solid var(--color-border, #8884);
+  border-radius: var(--radius-md, 0.5rem);
+}
+
+.mkt-pscreen-notice {
+  margin: 0;
+  padding: var(--space-2, 0.5rem) var(--space-3, 0.75rem);
+  border-inline-start: 4px solid var(--color-accent, #4a8);
+}
+.mkt-pscreen-notice--warning {
+  border-inline-start-color: var(--color-warning, #c80);
+}
+.mkt-pscreen-notice__tag {
+  font-weight: 600;
+}
+
+.mkt-pscreen-form {
+  display: grid;
+  gap: var(--space-3, 0.75rem);
+  max-inline-size: 40rem;
+}
+.mkt-pscreen-switch {
+  display: flex !important;
+  gap: var(--space-2, 0.5rem);
+  align-items: center;
+  min-block-size: 44px;
+}
+
+.mkt-pscreen-fix__group {
+  display: grid;
+  gap: var(--space-2, 0.5rem);
+  border: 1px solid var(--color-border, #8884);
+  border-radius: var(--radius-md, 0.5rem);
+  padding: var(--space-3, 0.75rem);
+}
+.mkt-pscreen-fix__group label {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0 var(--space-2, 0.5rem);
+  min-block-size: 44px;
+  align-items: center;
+}
+.mkt-pscreen-fix__group small {
+  grid-column: 2;
+  opacity: 0.85;
+}
+.mkt-pscreen-fix__change {
+  font-size: 1.25rem;
+}
+.mkt-pscreen-fix__examples audio {
+  display: block;
+  inline-size: 100%;
+}
+.mkt-pscreen-keys__list div {
+  display: flex;
+  gap: var(--space-3, 0.75rem);
+}
+.mkt-pscreen-keys__list dt {
+  min-inline-size: 8rem;
+}
+.mkt-pscreen-keys__list dd {
+  margin: 0;
+}
+
+.mkt-review-nudge {
+  display: inline-flex;
+  gap: var(--space-2, 0.5rem);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mkt-pscreen *,
+  .mkt-pscreen-fix * {
+    transition: none !important;
+    animation: none !important;
+    scroll-behavior: auto !important;
+  }
+}

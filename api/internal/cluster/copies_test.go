@@ -57,16 +57,16 @@ func TestCopiesRefusal(t *testing.T) {
 	off := func(context.Context) (bool, error) { return false, nil }
 	unread := func(context.Context) (bool, error) { return true, errors.New("the database did not answer") }
 	for i, c := range []struct {
-		copies         Copies
+		copies         *Copies
 		refused, known bool
 	}{
-		{Copies{}, true, true},
-		{Copies{OperatorPG: off}, true, true},
-		{Copies{OperatorPG: ruleOn}, false, true},
-		{Copies{OperatorPG: unread}, false, false},
-		{Copies{Bundled: true}, false, true},
-		{Copies{Bundled: true, OperatorPG: off}, false, true},
-		{Copies{Bundled: true, OperatorPG: unread}, false, true},
+		{&Copies{}, true, true},
+		{&Copies{OperatorPG: off}, true, true},
+		{&Copies{OperatorPG: ruleOn}, false, true},
+		{&Copies{OperatorPG: unread}, false, false},
+		{&Copies{Bundled: true}, false, true},
+		{&Copies{Bundled: true, OperatorPG: off}, false, true},
+		{&Copies{Bundled: true, OperatorPG: unread}, false, true},
 	} {
 		why, known := c.copies.refusal(context.Background())
 		if (why != "") != c.refused || known != c.known {

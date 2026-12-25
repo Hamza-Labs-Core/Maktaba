@@ -102,6 +102,10 @@ struct HomeStatusView: View {
                     Label { Text(verbatim: ReportWords.title) } icon: { Image(systemName: "exclamationmark.bubble") }
                 }
                 .accessibilityIdentifier("home.reportProblem")
+                Link(destination: AppLanguage.privacyPolicyURL()) {
+                    Label("Privacy Policy", systemImage: "hand.raised")
+                }
+                .accessibilityIdentifier("home.privacyPolicy")
                 NavigationLink {
                     MyReportsView(client: model.client)
                 } label: {
@@ -123,7 +127,7 @@ struct HomeStatusView: View {
                         LabeledContent("Paused stages", value: paused.map { $0.info.title() }.formatted(.list(type: .and)))
                     }
                     if let cpu = q.health?.cpu?.pct {
-                        LabeledContent("CPU", value: (cpu / 100).formatted(.percent.precision(.fractionLength(0))))
+                        LabeledContent("CPU", value: (cpu / 100).formatted(.percent.precision(.fractionLength(0)).locale(AppLanguage.locale)))
                     }
                 }
             }

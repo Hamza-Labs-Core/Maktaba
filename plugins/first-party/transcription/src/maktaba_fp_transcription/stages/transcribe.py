@@ -67,7 +67,13 @@ from uuid import uuid4
 
 from maktaba_pipeline.audio.probe import AudioTrack, parse_ffprobe_json
 from maktaba_pipeline.db.jobs import Job
-from maktaba_pipeline.engine.context import JobDeferred, StageContext, StageFailure
+from maktaba_pipeline.engine.context import (
+    JobCancelled,
+    JobDeferred,
+    JobPaused,
+    StageContext,
+    StageFailure,
+)
 from maktaba_pipeline.engine.events import log_event
 from maktaba_pipeline.engine.graph import TRANSCRIBE_VERSION, Request, StageResult, Subject
 from maktaba_pipeline.engine.hashing import canonical_hash
@@ -83,6 +89,9 @@ from maktaba_pipeline.stt import engine
 # reads them too; this stage's own name for each is kept (second_listen and tests use it)
 from maktaba_pipeline.stt.env import (
     DECODE_TIMEOUT_S as DECODE_TIMEOUT_S,
+)
+from maktaba_pipeline.stt.env import (
+    ModelImportError as ModelImportError,
 )
 from maktaba_pipeline.stt.env import (
     decode_audio as decode_audio,
@@ -129,18 +138,33 @@ def unavailable() -> str | None:
     return _engine_unavailable()
 
 
+#: how long a worker without the active custom STT model defers a claimed job so another
+#: machine that has the model installed can take it (no attempt consumed)
+CUSTOM_MODEL_DEFER_S = 300.0
+
+
 def _engine_unavailable() -> str | None:
     if engine.current() == engine.CT2:
         if importlib.util.find_spec("numpy") is None:
             return "numpy is not installed (the stt extra)"
+        if importlib.util.find_spec("faster_whisper") is None:
+            return "faster-whisper is not installed (the stt extra)"
         from maktaba_pipeline.stt.ct2 import unavailable as ct2_unavailable
 
-        return ct2_unavailable(settings_from_env())
+        try:
+            cfg = settings_from_env(model_override=_RULES.custom_model or None)
+        except ModelImportError as exc:
+            return f"custom speech model not installed on this machine ({exc})"
+        return ct2_unavailable(cfg)
     if platform.system() != "Darwin" or platform.machine() != "arm64":
         return "MLX-Whisper needs Apple Silicon"
     for mod in ("numpy", "mlx_whisper"):
         if importlib.util.find_spec(mod) is None:
             return f"{mod} is not installed (the stt extra)"
+    try:
+        settings_from_env(model_override=_RULES.custom_model or None)
+    except ModelImportError as exc:
+        return f"custom speech model not installed on this machine ({exc})"
     return None
 
 
@@ -187,6 +211,8 @@ def _where(settings: WhisperSettings) -> str:
 #: how often a file's progress is saved (``MAKTABA_STT_CHECKPOINT_S``): a restart loses
 #: at most this much of each file's decoding
 CHECKPOINT_S = 60.0
+#: how often a running transcription looks whether it was cancelled or asked to pause
+STOP_CHECK_S = 5.0
 
 
 class AudioBudget:
@@ -295,6 +321,13 @@ RELISTEN_DEFER_S = 900.0
 RELISTEN_WAIT_S = 86_400.0
 #: the payload key of a relisten job
 RELISTEN = "relisten"
+#: why the second listen left out a transcript with no words (``metadata.refine.skipped``)
+NO_WORDS = "no sentence of the transcript has its word timings stored"
+#: ...and before issue #1756's fix, one with a sentence without them: such videos are
+#: transcribed again, once (:func:`_retranscribe_wordless`)
+NO_WORDS_BEFORE = (
+    "the transcript has no word timings stored (made before the second listen's stage)"
+)
 
 
 def still_current(job: Job, prev: str, fingerprint: str) -> bool:
@@ -399,7 +432,7 @@ async def relisten(db: Any) -> int:
     (``metadata.refine.source = skipped``), and for those whose second listen ran but failed
     to store (:func:`_stranded_sql`), as relisten jobs (a worker without the second
     listen gives them back): ``second_listen`` for a transcript with its words stored
-    (``metadata.words``), else ``transcribe``, which stores them (its second listen
+    (:func:`_words_sql`), else ``transcribe``, which stores them (its second listen
     follows). Once per ``RELISTEN_EVERY_S``, and only once this
     worker has the model (loaded, or on its disk: a machine without it would make the same
     transcript again). The videos tried least come first, the oldest among them; one
@@ -517,10 +550,11 @@ def _stranded_sql(db: Any) -> str:
 
 
 def _words_sql(db: Any) -> str:
-    """The transcript ``t`` has its words stored (``metadata.words``), as a boolean."""
+    """Transcribing again gives the transcript ``t`` no words it lacks: it has them stored
+    (``metadata.words`` true), or Whisper gave none that match (false). As a boolean."""
     if is_pg(db):
-        return "COALESCE((t.metadata ->> 'words') = 'true', false)"
-    return "COALESCE(json_extract(t.metadata, '$.words') = 1, 0)"
+        return "(t.metadata ->> 'words' IS NOT NULL)"
+    return "(json_extract(t.metadata, '$.words') IS NOT NULL)"
 
 
 async def _forget_gone(db: Any) -> int:
@@ -538,9 +572,11 @@ async def _settle_tries(db: Any, rules: TranscriptionConfig) -> int:
     ``finished_at``; now when the job is gone), so a job that waited in the queue does not
     use up the wait. A job that ended without running (``skipped_unchanged``: workers
     without the second listen, or without room for it, gave it back until it was a day
-    old) was no try, and does not count. Returns how many."""
+    old) was no try, and does not count; nor does a second listen that left its
+    transcript to be transcribed again (``waiting_inputs``), which nothing waits after.
+    Returns how many."""
     rows = await db.fetch(
-        "SELECT r.video_id, r.attempts, r.wait_s, j.finished_at, j.outcome"
+        "SELECT r.video_id, r.attempts, r.wait_s, j.stage, j.finished_at, j.outcome"
         " FROM relisten_attempts r LEFT JOIN processing_jobs j ON j.id = r.last_job_id"
         f" WHERE r.ended_at IS NULL AND NOT {_open_job('r.video_id')}"
     )
@@ -548,7 +584,9 @@ async def _settle_tries(db: Any, rules: TranscriptionConfig) -> int:
 
     for r in rows:
         ended = parse_ts(r["finished_at"]) or now()
-        wait = r["wait_s"]
+        # (transcribe's own waiting_inputs, for extract's WAV, is a try: extract queues it)
+        left = r["stage"] == "second_listen" and r["outcome"] == "waiting_inputs"
+        wait = 0.0 if left else r["wait_s"]
         if wait is None:  # a try queued before slot 0146
             wait = compute_backoff(
                 max(1, int(r["attempts"])),
@@ -564,7 +602,7 @@ async def _settle_tries(db: Any, rules: TranscriptionConfig) -> int:
             uid(r["video_id"]),
             to_ts(db, ended),
             to_ts(db, ended + timedelta(seconds=float(wait))),
-            1 if r["outcome"] == "skipped_unchanged" else 0,
+            1 if left or r["outcome"] == "skipped_unchanged" else 0,
         )
     return len(rows)
 
@@ -574,8 +612,10 @@ async def _reset_relistens(db: Any, model: str, round_: int) -> int:
     this worker's second-listen model, or its capability (:func:`second_listen_capability`:
     a new machine, GPU, driver or packages), is one the home has not seen before
     (``relisten_seen``), once, whoever sees it first; a model or capability seen before
-    changes nothing, so machines that differ do not reset each other. For every video tried
-    in a round before the operator's ``relisten_round``: once a round. Returns how many."""
+    changes nothing, so machines that differ do not reset each other. For the videos left
+    out for a sentence without words: once a home (:func:`_retranscribe_wordless`). For
+    every video tried in a round before the operator's ``relisten_round``: once a round.
+    Returns how many."""
     capability, detail = second_listen_capability()
     at = to_ts(db, now())
     n = 0
@@ -598,6 +638,7 @@ async def _reset_relistens(db: Any, model: str, round_: int) -> int:
         n += len(rows)
         if rows:
             _log.info("transcribe.relisten_reset", why=f"new {kind}", videos=len(rows), **what)
+    n += await _retranscribe_wordless(db)
     rows = await db.fetch(
         "UPDATE relisten_attempts SET attempts = 0, stopped_at = NULL, next_at = $1,"
         " relisten_round = $2 WHERE relisten_round < $2 RETURNING video_id",
@@ -607,6 +648,75 @@ async def _reset_relistens(db: Any, model: str, round_: int) -> int:
     if rows:
         _log.info("transcribe.relisten_reset", why="round", videos=len(rows), round=round_)
     return n + len(rows)
+
+
+async def _retranscribe_wordless(db: Any) -> int:
+    """When no live worker from before the fix could take the jobs (it would spend their
+    tries; ``capabilities.words_by_sentence``): the videos whose active transcript was made
+    before the fix (no ``metadata.words_by_sentence``) and left out for a sentence without
+    words (:data:`NO_WORDS_BEFORE`) get their tries again, their transcripts without the mark
+    that their words are stored: the sweep transcribes them again. Their words were given to
+    the sentences wrongly (issue #1756), so the second listen cannot correct them all from
+    what is stored; checking unfixed transcripts even after ``relisten_seen`` is recorded
+    also recovers videos re-transcribed during a rollback. Returns how many."""
+    from maktaba_pipeline.engine.workers import LIVE_WINDOW_SEC
+
+    if is_pg(db):
+        reason = "metadata -> 'refine' ->> 'skipped'"
+        has_words = "(metadata ->> 'words' IS NOT NULL)"
+        not_fixed = "(metadata ->> 'words_by_sentence' IS NULL)"
+        unmarked = "metadata - 'words'"
+    else:
+        reason = "json_extract(metadata, '$.refine.skipped')"
+        has_words = "(json_extract(metadata, '$.words') IS NOT NULL)"
+        not_fixed = "(json_extract(metadata, '$.words_by_sentence') IS NULL)"
+        unmarked = "json_remove(metadata, '$.words')"
+
+    already = bool(
+        await db.fetchval(
+            "SELECT 1 FROM relisten_seen WHERE kind = 'fix' AND key = 'sentences_without_words'"
+        )
+    )
+    if already and not await db.fetchval(
+        f"SELECT 1 FROM transcripts WHERE is_active AND {reason} = $1"
+        f" AND {has_words} AND {not_fixed} LIMIT 1",
+        NO_WORDS_BEFORE,
+    ):
+        return 0
+    for w in await db.fetch(
+        "SELECT id, stages, capabilities FROM workers WHERE last_seen_at >= $1",
+        to_ts(db, now() - timedelta(seconds=LIVE_WINDOW_SEC)),
+    ):
+        stages = loads(w["stages"]) if isinstance(w["stages"], str) else w["stages"]
+        able = (loads(w["capabilities"]) or {}).get("words_by_sentence")
+        if not able and {"transcribe", "second_listen"} & set(stages or []):
+            _log.info("transcribe.relisten_waits", worker=str(w["id"]))
+            return 0
+    at = to_ts(db, now())
+    async with db.transaction():  # the mark and its reset together
+        if not already:
+            await db.execute(
+                "INSERT INTO relisten_seen (kind, key, detail, first_seen)"
+                " VALUES ('fix', 'sentences_without_words', '{}', $1)"
+                " ON CONFLICT (kind, key) DO NOTHING",
+                at,
+            )
+        # transcripts first, as both stages' stores take them
+        rows = await db.fetch(
+            f"UPDATE transcripts SET metadata = {unmarked}"
+            f" WHERE is_active AND {reason} = $1 AND {has_words} AND {not_fixed}"
+            " RETURNING video_id",
+            NO_WORDS_BEFORE,
+        )
+        if rows:
+            await db.executemany(
+                "UPDATE relisten_attempts SET attempts = 0, stopped_at = NULL, next_at = $1"
+                " WHERE video_id = $2",
+                [(at, uid(r["video_id"])) for r in sorted(rows, key=lambda r: str(r["video_id"]))],
+            )
+    if rows:
+        _log.info("transcribe.relisten_reset", why="sentences without words", videos=len(rows))
+    return len(rows)
 
 
 def second_listen_capability() -> tuple[str, dict[str, Any]]:
@@ -871,11 +981,25 @@ async def wait_for_memory(ctx: StageContext) -> None:
 
 
 async def input_fingerprint(db: Any, subject: Subject) -> str | None:
-    """DB only: the file's identity and how it is transcribed."""
+    """DB only: the file's identity and how it is transcribed.
+
+    Includes the active ``rules.transcription.custom_model`` so activating a custom model
+    with ``reprocess_scope="none"`` enqueues no immediate sweep while new videos and any
+    later cascade/re-run use the newly activated model. If the active custom model is not
+    installed on this worker, defers the job (:class:`JobDeferred`) so a machine that has
+    it takes over instead of failing the job.
+    """
     v = await load_video(db, subject.id)
     if v is None:
         return None
-    s = settings_from_env()
+    await read_rules(db)
+    try:
+        s = settings_from_env(model_override=_RULES.custom_model or None)
+    except ModelImportError as exc:
+        raise JobDeferred(
+            f"custom speech model not installed on this machine: {exc}",
+            CUSTOM_MODEL_DEFER_S,
+        ) from exc
     row = await db.fetchrow("SELECT content_hash FROM videos WHERE id = $1", uid(v.id))
     prompt = await library_prompt(db, v.library_id)
     return canonical_hash(
@@ -1135,6 +1259,18 @@ async def save_checkpoint(
     )
 
 
+async def _asked_to_stop(ctx: StageContext) -> JobCancelled | JobPaused | None:
+    """The cancel or pause asked of this job, if any. A question the home could not answer
+    (its database is away) is asked again next time: the decoding goes on."""
+    try:
+        await ctx.check_stop()
+    except (JobCancelled, JobPaused) as exc:
+        return exc
+    except Exception:  # noqa: BLE001 - not knowing must not stop the work
+        _log.warning("transcribe.stop_check_failed", exc_info=True)
+    return None
+
+
 async def _run_saving(
     db: Any,
     v: Any,
@@ -1147,7 +1283,8 @@ async def _run_saving(
     prompt: str | None = None,
 ) -> Transcript:
     """Transcribe, saving the file's progress every ``MAKTABA_STT_CHECKPOINT_S``
-    (``prompt``: the library's ``stt.initial_prompt``)."""
+    (``prompt``: the library's ``stt.initial_prompt``). Asked to pause, it saves the
+    progress and stops there; cancelled, it stops (:data:`STOP_CHECK_S`)."""
     resume = await load_checkpoint(db, v.id, fingerprint)
     progress = FileProgress(saved_seek=resume.seek if resume else 0)
     progress.saved_count = len(resume.segments) if resume else 0
@@ -1158,22 +1295,35 @@ async def _run_saving(
         )
     )
     try:
+        saved_at = time.monotonic()
         while True:
-            done, _ = await asyncio.wait({task}, timeout=every)
+            done, _ = await asyncio.wait({task}, timeout=min(every, STOP_CHECK_S))
             if done:
                 return task.result()
+            stop = await _asked_to_stop(ctx)
+            if isinstance(stop, JobCancelled):
+                raise stop
+            if stop is None and time.monotonic() - saved_at < every:
+                continue
+            saved_at = time.monotonic()
             cp, count = progress.snapshot(progress.saved_count)
             if fingerprint is None or cp.seek <= progress.saved_seek:
+                if stop is not None:
+                    raise stop
                 continue
             try:  # best effort: a failed save is retried next time, the decoding goes on
                 await save_checkpoint(db, v.id, fingerprint, cp, append=progress.saved_count > 0)
             except Exception:  # noqa: BLE001 - the progress note must not stop the work
                 _log.warning("transcribe.checkpoint_failed", video_id=str(v.id), exc_info=True)
+                if stop is not None:  # what was saved before stands
+                    raise stop from None
                 continue
             progress.saved_seek, progress.saved_count = cp.seek, count
             await ctx.progress(
                 "transcribe", round(cp.seek / 100 * scale), audio_sec, _where(settings), force=True
             )
+            if stop is not None:
+                raise stop
     finally:
         if not task.done():
             task.cancel()
@@ -1191,6 +1341,9 @@ async def _transcribe_file(
 ) -> StageResult:
     """Decode ``found`` (the video's audio stream ``stream``, or extract's WAV) and
     store its transcript against ``audio_track_id``."""
+    stop = await _asked_to_stop(ctx)  # while it waited for its turn: nothing decoded yet
+    if stop is not None:
+        raise stop
     try:
         audio = await decode_audio(found, stream=stream)
     except TimeoutError as exc:
@@ -1198,7 +1351,14 @@ async def _transcribe_file(
     if audio.size < SAMPLE_RATE // 2:
         raise StageFailure("no_audio", f"{found}: no audible audio", retryable=False)
 
-    settings = settings_from_env()
+    await read_rules(db)
+    try:
+        settings = settings_from_env(model_override=_RULES.custom_model or None)
+    except ModelImportError as exc:
+        raise JobDeferred(
+            f"custom speech model not installed on this machine: {exc}",
+            CUSTOM_MODEL_DEFER_S,
+        ) from exc
     await ctx.progress(
         "transcribe", 0, round(audio.size / SAMPLE_RATE), _where(settings),
         steps=["decode", "transcribe", "store"], force=True,
@@ -1224,6 +1384,8 @@ async def _transcribe_file(
                     db, v, ctx, fingerprint, audio, settings, round(total_sec), scale,
                     prompt=await decode_prompt(db, v.library_id),
                 )  # fmt: skip
+    except (JobCancelled, JobPaused):
+        raise
     except Exception as exc:  # the model or the GPU: retryable (a restart may fix it)
         raise StageFailure("stt_failed", f"{type(exc).__name__}: {exc}") from exc
     del audio
@@ -1234,7 +1396,13 @@ async def _transcribe_file(
     # go on counting until its second listen has run
     relisten = bool((ctx.job.payload or {}).get(RELISTEN))
     transcript_id = await _store(
-        db, v.id, result, settings, keep_tries=relisten, audio_track_id=audio_track_id
+        db,
+        v.id,
+        result,
+        settings,
+        keep_tries=relisten,
+        audio_track_id=audio_track_id,
+        review_on=getattr(ctx, "review_on", True),
     )
     texts = [(s.start, s.end, s.text) for s in result.sentences]
     rtf = result.audio_sec / result.gpu_sec if result.gpu_sec > 0 else None
@@ -1263,17 +1431,20 @@ async def _store(
     refined: dict[str, Any] | None = None,
     keep_tries: bool = False,
     audio_track_id: int | None = None,
+    review_on: bool = True,
 ) -> str:
     """The transcript replaces the video's active one, atomically. The video's relisten
     tries (``relisten_attempts``) go with the old one, unless ``keep_tries``: a relisten
     job that again went without the second listen. ``audio_track_id``: the track the
     audio came from (extract's WAV, or the chosen stream off the share), else the first
     audio stream, recorded as track 0. Each sentence keeps its words, packed in
-    ``word_data`` (Epic 52, story 52.1; ``metadata.words`` says the transcript has them:
-    the second listen needs them). Edits a reviewer made to the old transcript are
-    carried over (story 52.9) in the same transaction."""
+    ``word_data`` (Epic 52, story 52.1; ``metadata.words`` says the transcript has them,
+    or, false, that no sentence has its own: the second listen needs them). Edits a reviewer made
+    to the old transcript are carried over (story 52.9) in the same transaction, then the
+    correction rules apply, when review is on at the home (``review_on``, story 62.10)."""
     rows, any_words = segment_rows(result.sentences)
-    store_words = any_words or bool(refine_model() and settings.word_timestamps)
+    asked = any_words or bool(refine_model() and settings.word_timestamps)
+    unmatched = not any_words and any(s.words for s in result.sentences)
     async with db.transaction():
         if audio_track_id is None:
             audio_track_id = await _first_audio_track(db, video_id)
@@ -1295,7 +1466,10 @@ async def _store(
                     "audio_sec": round(result.audio_sec, 1),
                     "plan": "03-10",
                     **({"refine": refined} if refined else {}),
-                    **({"words": True} if store_words else {}),
+                    **({"words": any_words} if asked else {}),
+                    **({"words_by_sentence": True} if asked else {}),
+                    # Whisper gave words, but no sentence got its own
+                    **({"words_unmatched": True} if unmatched else {}),
                 }
             ),
             audio_track_id,
@@ -1306,6 +1480,7 @@ async def _store(
         tid = row["id"]
         await insert_segments(db, tid, rows)
         await carry_over_edits(db, video_id, tid)
+        await apply_correction_rules(db, video_id, tid, result.language, review_on=review_on)
         await db.execute(
             "UPDATE transcripts SET is_active = false, superseded_at = $3"
             " WHERE video_id = $1 AND is_active AND id <> $2",
@@ -1334,8 +1509,8 @@ def segment_rows(sentences: list[Any]) -> tuple[list[SegmentRow], bool]:
     """``transcript_segments`` rows for ``sentences`` (without the transcript id): each
     sentence's words packed in ``word_data`` (Epic 52, story 52.1), what the second listen
     replaced in ``metadata.alt``, words not found in the text in ``metadata.word_misses``.
-    And whether any sentence kept its words."""
-    from maktaba_pipeline.stt.word_data import pack
+    And whether any sentence kept its words (:func:`~.word_data.covers`)."""
+    from maktaba_pipeline.stt.word_data import covers, pack, unpack
 
     rows: list[SegmentRow] = []
     any_words = False
@@ -1345,7 +1520,8 @@ def segment_rows(sentences: list[Any]) -> tuple[list[SegmentRow], bool]:
         if s.words:
             packed = pack(s.text, s.words, s.start)
             data = packed.data
-            any_words = any_words or data is not None
+            if data and not any_words:
+                any_words = covers(s.text, unpack(s.text, data, s.start))
             if packed.misses:
                 meta["word_misses"] = packed.misses
         if s.alt:
@@ -1378,6 +1554,58 @@ async def carry_over_edits(db: Any, video_id: Any, new_tid: Any) -> None:
     )
     if old is not None:
         await carry_over(db, old["id"], new_tid)
+
+
+async def apply_correction_rules(
+    db: Any, video_id: Any, new_tid: Any, language: str, *, review_on: bool = True
+) -> None:
+    """Apply learned correction rules to ``new_tid`` after :func:`carry_over_edits` inside
+    a savepoint of the transcript commit transaction (Epic 61, story 61.03).
+
+    Only while review is on at the home (``review_on``, Epic 62 story 62.10): off, no rule is
+    applied and no flag written; instead, on Postgres, the new transcript is marked
+    ``metadata.rules_skipped = true`` in the same savepoint, so turning review on again can
+    offer to catch it up. A SQLite home has no catch-up (fix runs are Postgres-only), so
+    nothing is marked there.
+
+    A rules failure rolls back only its savepoint and logs a warning so it never aborts or
+    poisons the surrounding transcript commit transaction.
+    """
+    from maktaba_pipeline.transcript.rules import apply_rules
+
+    try:
+        async with db.transaction():
+            if not review_on:
+                if is_pg(db):
+                    await db.execute(
+                        "UPDATE transcripts SET metadata ="
+                        " COALESCE(metadata, '{}'::jsonb) || '{\"rules_skipped\": true}'::jsonb"
+                        " WHERE id = $1",
+                        new_tid,
+                    )
+                return
+            vid = await db.fetchrow("SELECT library_id FROM videos WHERE id = $1", uid(video_id))
+            if vid is None:
+                return
+            spks = await db.fetch("SELECT id FROM speakers WHERE video_id = $1", uid(video_id))
+            await apply_rules(
+                db,
+                new_tid,
+                library_id=vid["library_id"],
+                speaker_ids=[r["id"] for r in spks],
+                language=language or "ar",
+                # the commit is a stage's (transcribe, second_listen), in-process or in the
+                # runner: its graph edges queue subtitle_gen and index when it completes, so
+                # both paths write the same jobs (the parity proof, story 62.10)
+                enqueue_followups=False,
+            )
+    except Exception as exc:  # noqa: BLE001 - rules must not abort transcript commit
+        _log.warning(
+            "correction_rules.skipped",
+            video_id=str(video_id),
+            transcript_id=str(new_tid),
+            error=f"{type(exc).__name__}: {exc}",
+        )
 
 
 async def _first_audio_track(db: Any, video_id: Any) -> int:

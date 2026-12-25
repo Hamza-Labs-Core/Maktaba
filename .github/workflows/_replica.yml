@@ -163,7 +163,7 @@ jobs:
           set -euo pipefail
           MAKTABA_TEST_PG_BIN="$RUNNER_TEMP/pg18" go test -count=1 -v -timeout 20m ./internal/dbsafe/ | tee "$RUNNER_TEMP/dbsafe18.out"
           ../../tools/ci/no-pg-skips.sh "$RUNNER_TEMP/dbsafe18.out"
-          for t in TestDumpVerifiedAndRestoredInPlace TestRehearsalOnAScratchCopy TestRestoreWithMachineCopies TestRestoreLeavesWhatIsOutsidePublic; do
+          for t in TestDumpVerifiedAndRestoredInPlace TestRehearsalOnAScratchCopy TestRestoreWithMachineCopies TestRestoreLeavesWhatIsOutsidePublic TestRestoreInsidePublic; do
             grep -q -- "--- PASS: $t " "$RUNNER_TEMP/dbsafe18.out" || { echo "::error::$t did not run on PostgreSQL 18"; exit 1; }
           done
 
@@ -186,7 +186,8 @@ jobs:
             TestBuildOnceOneAtATime TestLargeLibraryBuildsInTheBackground TestSlot0234ReplacesTheExpressionIndexes \
             TestBM25_Postgres TestBM25_VariantsHaveMatchesAndPassages TestBM25_CommonWordWithinOthers TestBM25_Perf45k \
             TestBM25_SearchHelp TestBM25_ArabicTitlesRankBySimilarity TestBM25_LongDocuments \
-            TestBM25_ScoresAreEachRowsOwn TestBM25_Relevance; do
+            TestBM25_ScoresAreEachRowsOwn TestBM25_Relevance TestBM25_StopWordsCarryNoWeight TestBM25_CoveredAsksTheText \
+            TestArabicStemsAgreeAcrossClitics TestBM25_ArabicCliticFormsFindEachOther; do
             grep -q -- "--- PASS: $t " "$RUNNER_TEMP/search18.out" || { echo "::error::$t did not pass on PostgreSQL 18"; exit 1; }
           done
 
@@ -289,6 +290,7 @@ jobs:
         uses: actions/upload-artifact@v7.0.1
         with:
           name: replica-machine-logs
+          retention-days: 7
           path: ${{ runner.temp }}/e2e-logs
           if-no-files-found: ignore
 
@@ -341,7 +343,7 @@ jobs:
           set -euo pipefail
           go test -count=1 -v -timeout 20m ./internal/dbsafe/ | tee "$RUNNER_TEMP/dbsafe.out"
           ../../tools/ci/no-pg-skips.sh "$RUNNER_TEMP/dbsafe.out"
-          for t in TestDumpVerifiedAndRestoredInPlace TestRehearsalOnAScratchCopy TestRehearsalSkipsAndLeftovers TestRestoreWithMachineCopies TestSpaceForTheDatabaseWork TestEndSessionsAndTheLockTimeout TestMigrationBlockersEnded TestRestoreKilledPartWayCommitsNothing TestRestoreLeavesWhatIsOutsidePublic; do
+          for t in TestDumpVerifiedAndRestoredInPlace TestRehearsalOnAScratchCopy TestRehearsalSkipsAndLeftovers TestRestoreWithMachineCopies TestSpaceForTheDatabaseWork TestEndSessionsAndTheLockTimeout TestMigrationBlockersEnded TestRestoreKilledPartWayCommitsNothing TestRestoreLeavesWhatIsOutsidePublic TestRestoreInsidePublic TestRestoreInsidePublicThatFailsCommitsNothing TestRestoreInsidePublicIsRefusedUpFront TestRestoreInsideAnothersPublic TestRehearsalSkipsWhatTheUserMayNotMake; do
             grep -q -- "--- PASS: $t " "$RUNNER_TEMP/dbsafe.out" || { echo "::error::$t did not run"; exit 1; }
           done
 
@@ -383,5 +385,6 @@ jobs:
         uses: actions/upload-artifact@v7.0.1
         with:
           name: e2e-machine-logs
+          retention-days: 7
           path: ${{ runner.temp }}/e2e-logs
           if-no-files-found: ignore

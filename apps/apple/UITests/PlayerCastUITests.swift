@@ -120,9 +120,20 @@ final class PlayerCastUITests: PlayerUITestCase {
     /// receiver is Google's public Default Media Receiver (CI builds with it,
     /// `_apple-apps.yml`). Casting to a TV needs a device (docs/stores/cast.md).
     func testTheGoogleCastSDKFindsATVOnTheNetwork() throws {
-        let tv = try CastBeacon(receivers: [Self.defaultMediaReceiver])
-        defer { tv.stop() }
         openWatch("en", cast: "real")
+        let configuration = element("cast.sdk")
+        guard configuration.waitForExistence(timeout: 10) else {
+            let message = "Build with MAKTABA_CAST_ENABLED=YES and MAKTABA_CAST_APP_ID to test receiver discovery"
+            if ProcessInfo.processInfo.environment["MAKTABA_REQUIRE_CAST_SDK"] == "1" {
+                XCTFail(message)
+                return
+            }
+            throw XCTSkip(message)
+        }
+        // its record has keys with no "=", which ended the app before `CastTXTGuard` (#1705). One
+        // TV only: of two advertised by the runner, one address and port, the SDK listed one
+        let tv = try CastBeacon(receivers: [Self.defaultMediaReceiver], bareKeys: ["rs", "ca"])
+        defer { tv.stop() }
         tapCast()
         let go = app.buttons["cast.interstitial.continue"]
         XCTAssertTrue(go.waitForExistence(timeout: 10), "the local network screen before the first cast")
@@ -132,6 +143,8 @@ final class PlayerCastUITests: PlayerUITestCase {
         XCTAssertEqual(before.problems(receiver: Self.defaultMediaReceiver), ["discovery is not running"],
                        "no search before the local network screen's Continue (\(before.text))")
         go.tap()
+        // Let the picker finish its initial spinner before taking an accessibility snapshot.
+        RunLoop.current.run(until: Date().addingTimeInterval(6))
         // the search begins when the SDK has read the network's state, which it does at
         // background priority (`CastSDKState.searching`): on a runner with no CPU to spare that
         // took over a minute, and no query was sent until then (#1615, #1632: no TV in 60 s). So
@@ -301,7 +314,8 @@ final class PlayerCastUITests: PlayerUITestCase {
 
 /// A Cast device on the runner's network, as Bonjour shows one: `_googlecast._tcp` with each
 /// receiver's subtype and the TXT record a Chromecast sends. Nothing listens behind it. Its id
-/// is new each time, since the SDK keeps the devices it found across launches.
+/// is new each time, since the SDK keeps the devices it found across launches. `bareKeys` are
+/// sent with no `=`, as a malformed record has them.
 private final class CastBeacon: NSObject, NetServiceDelegate {
     let id: String
     let name: String
@@ -309,7 +323,7 @@ private final class CastBeacon: NSObject, NetServiceDelegate {
     private var published = false
     private var failure: [String: NSNumber]?
 
-    init(receivers: [String]) throws {
+    init(receivers: [String], bareKeys: [String] = []) throws {
         id = UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
         name = "Test TV \(id.prefix(4))"
         service = NetService(domain: "local.", type: (["_googlecast._tcp"] + receivers.map { "_\($0)" }).joined(separator: ","),
@@ -317,7 +331,13 @@ private final class CastBeacon: NSObject, NetServiceDelegate {
         super.init()
         let txt = ["id": id, "cd": id.uppercased(), "ve": "05", "md": "Chromecast", "ic": "/setup/icon.png",
                    "fn": name, "ca": "4101", "st": "0", "nf": "1"]
-        service.setTXTRecord(NetService.data(fromTXTRecord: txt.mapValues { Data($0.utf8) }))
+        // written out by hand: Foundation writes no key without its "="
+        var record = Data()
+        for entry in txt.filter({ !bareKeys.contains($0.key) }).map({ "\($0.key)=\($0.value)" }) + bareKeys {
+            record.append(UInt8(entry.utf8.count))
+            record.append(contentsOf: entry.utf8)
+        }
+        guard service.setTXTRecord(record) else { throw NSError(domain: "CastBeacon.txt", code: 0) }
         service.delegate = self
         service.publish()
         let end = Date().addingTimeInterval(20)

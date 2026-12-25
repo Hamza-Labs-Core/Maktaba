@@ -12,7 +12,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.runComposeUiTest
+import androidx.compose.ui.test.v2.runComposeUiTest
 import com.hamzalabs.maktaba.desktop.Lang
 import com.hamzalabs.maktaba.desktop.PlayerTheme
 import com.hamzalabs.maktaba.desktop.Texts
@@ -25,6 +25,22 @@ import org.junit.Test
 /** Story 13.15: the Player's own title bar and its menu (shell/PlayerFrame.kt). */
 @OptIn(ExperimentalTestApi::class)
 class PlayerFrameTest {
+    @Test
+    fun theBarsIconIsTheFlatMarkNotTheAppIconsArt() {
+        val url = checkNotNull(javaClass.classLoader.getResource(FRAME_ICON)) { FRAME_ICON }
+        val image = javax.imageio.ImageIO.read(url)
+        assertEquals(256, image.width)
+        assertEquals(256, image.height)
+        // the flat mark's solid gold, which the art (thin lines, soft light) has little of
+        var gold = 0
+        for (y in 0 until 256) for (x in 0 until 256) {
+            val p = image.getRGB(x, y)
+            val (a, r, g, b) = listOf(p ushr 24, (p shr 16) and 0xff, (p shr 8) and 0xff, p and 0xff)
+            if (a == 255 && r > 0xd0 && g > 0x98 && b < 0x70) gold++
+        }
+        assertTrue("$gold gold pixels", gold > 256 * 256 / 20)
+    }
+
     @Test
     fun theDecoratedFrameNeedsTheJetBrainsRuntimeAndCanBeTurnedOff() {
         assertFalse(decoratedFrameAvailable(mapOf("MAKTABA_PLAIN_FRAME" to "1")))

@@ -10,12 +10,14 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Hamza-Labs-Core/Maktaba/cmd/maktaba-server/internal/componentseed"
 	"github.com/Hamza-Labs-Core/Maktaba/cmd/maktaba-server/internal/config"
 	"github.com/Hamza-Labs-Core/Maktaba/cmd/maktaba-server/internal/hostinfo"
 	"github.com/Hamza-Labs-Core/Maktaba/cmd/maktaba-server/internal/packs"
 	"github.com/Hamza-Labs-Core/Maktaba/cmd/maktaba-server/internal/plugins"
 	"github.com/Hamza-Labs-Core/Maktaba/cmd/maktaba-server/internal/supervisor"
 	"github.com/Hamza-Labs-Core/Maktaba/cmd/maktaba-server/internal/version"
+	"github.com/Hamza-Labs-Core/Maktaba/shared/components"
 	"github.com/Hamza-Labs-Core/Maktaba/shared/components/store"
 	"github.com/Hamza-Labs-Core/Maktaba/shared/components/store/pqlisten"
 )
@@ -177,6 +179,9 @@ type pluginsOptions struct {
 	host    *supervisor.PluginsHealth
 	plugind string
 	preload func(dir, id, version string) []string
+	// python is the interpreter the pipeline runs with here: a Maktaba plugin's store package
+	// is compared with the pipeline installed in its environment (story 54.45 §3)
+	python string
 	// home is set on a joined machine: its packages come from the home (story 54.42)
 	home plugins.HomeFiles
 	gpu  bool
@@ -198,7 +203,8 @@ func pluginsOpts(cfg config.Config, sopts supervisor.Options, host *supervisor.P
 	check := func(ctx context.Context) (supervisor.SandboxCheck, error) {
 		return supervisor.CheckPluginsSandbox(ctx, sopts)
 	}
-	return &pluginsOptions{host: host, plugind: bin, preload: preload, check: check}
+	return &pluginsOptions{host: host, plugind: bin, preload: preload, check: check,
+		python: supervisor.PipelinePython(sopts)}
 }
 
 // startPlugins is the plugins runner beside the packs runner (story 54.38 §4): it gives
@@ -209,6 +215,7 @@ func startPlugins(cfg config.Config, po *pluginsOptions, rec *supervisor.Reconci
 	paths := supervisor.PluginsPaths(cfg)
 	files := &plugins.Files{Layout: packs.Layout{Root: paths.Root},
 		Preload: plugins.HostPreload(po.plugind, po.preload)}
+	files.Maktaba = maktabaTrust(po.python)
 	st := store.New(db)
 	st.Version = version.Version
 	pr := &plugins.Runner{Files: files, DB: db, DSN: dsn, Machine: machine, Version: version.Version,
@@ -236,6 +243,20 @@ func startPlugins(cfg config.Config, po *pluginsOptions, rec *supervisor.Reconci
 	rec.Overlay = pr.Overlay
 	routes := &plugins.Routes{Files: files, Off: !cfg.Plugins.InstallOn(), Keep: pr.Kept}
 	return pr, routes
+}
+
+// maktabaTrust is what a store package of a Maktaba plugin is checked against here: this
+// server's version, its components' switches and the pipeline installed for python.
+func maktabaTrust(python string) *plugins.MaktabaTrust {
+	v := components.CleanVersion(version.Version)
+	return &plugins.MaktabaTrust{Version: v,
+		Switchable: func(id string) bool {
+			c, ok := components.Default().Get(id)
+			return ok && c.Switchable
+		},
+		Record: func() (map[string]string, error) {
+			return plugins.PipelineRecord(componentseed.SitePackages(python), v)
+		}}
 }
 
 // servesGPU reports whether this machine serves the gpu pool's plugins (story 54.42 §1):

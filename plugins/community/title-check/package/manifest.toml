@@ -1,0 +1,32 @@
+schema       = 1
+id           = "tv.maktaba.community.hamzalabs.title-check"
+version      = "1.0.0"
+plugin_api   = "1.2"
+maktaba      = ">=0.3.191, <0.4.0"
+platforms    = ["any"]
+languages    = ["ar", "en"]
+licence      = "MIT"
+price        = "free"
+data_version = 1
+
+[strings]
+name    = "plugin.name"
+summary = "plugin.summary"
+
+[capabilities]
+required = ["library.read"]
+optional = []
+
+[resources]
+memory_mb   = 64
+timeout_s   = 120
+concurrency = 1
+
+# after every scan of a library: its titles, read and counted, nothing written
+[[stage]]
+name    = "check_titles"
+subject = "library"
+export  = "run-check-titles"
+version = 1
+  [[stage.trigger]]
+  event = "library.scanned"

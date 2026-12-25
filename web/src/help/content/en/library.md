@@ -196,7 +196,7 @@ Cards only carry a badge when something needs your eye. A video still being proc
 
 ### I added files to the folder. Why are they not here yet? {#faq-new-files}
 
-Maktaba waits until a new file stops changing (for example, until a copy ends) before it adds it. Big copies over the network can take a while. If they still do not show, an admin can scan the library, or check the [Processing](/queue) page.
+Maktaba finds new files when the library is scanned. An admin can scan it now, or have it scanned by itself: open the library under **Manage libraries** and choose how often under **Settings**, **Look for new files**. A file that is still being copied during a scan is left for the next one. If files still do not show after a scan, check the [Processing](/queue) page.
 
 ### Why do I not see a library my friend sees? {#faq-missing-library}
 

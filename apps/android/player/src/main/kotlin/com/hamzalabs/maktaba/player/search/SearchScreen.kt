@@ -413,6 +413,20 @@ private fun Results(
                 )
             }
         }
+        if (answer.alsoSearched.isNotEmpty()) {
+            // story 5.8: the keyword search also searched the query's translation
+            item(key = "also-searched") {
+                Text(
+                    stringResource(
+                        R.string.search_also_searched,
+                        answer.alsoSearched.joinToString(stringResource(R.string.search_also_searched_join)),
+                    ),
+                    Modifier.padding(horizontal = 16.dp, vertical = 8.dp).testTag("also-searched"),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
         if (answer.titles.isNotEmpty()) {
             item(key = "titles-header") { SectionHeading(stringResource(R.string.search_group_titles), Modifier.padding(16.dp).testTag("titles-header")) }
             items(answer.titles, key = { "t-${it.videoId}" }) { hit -> TitleRow(hit, client, hit.videoId == selected) { openVideo(hit.videoId) } }
@@ -500,7 +514,9 @@ private fun TitleRow(hit: TitleHit, client: ApiClient, selected: Boolean, onClic
 /** A video of In the transcript: its header (opens the page), then each passage (plays from its time). */
 @Composable
 private fun TranscriptBlock(hit: TranscriptHit, client: ApiClient, selected: Boolean, open: () -> Unit, play: (Passage) -> Unit) {
-    val sub = listOf(details(hit.libraryName, hit.durationSec), stringResource(R.string.search_matches, hit.matches))
+    // a video found by its document whose lines the page could not count says no count, not "0"
+    val matches = if (hit.matches > 0) stringResource(R.string.search_matches, hit.matches) else ""
+    val sub = listOf(details(hit.libraryName, hit.durationSec), matches)
         .filter { it.isNotBlank() }.joinToString(" · ")
     Column(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
         Row(

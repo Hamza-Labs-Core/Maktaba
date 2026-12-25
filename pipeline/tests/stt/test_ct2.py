@@ -838,3 +838,45 @@ def test_a_model_never_loaded_or_on_the_cpu_has_nothing_to_move() -> None:
     t._load()
     t.device = "cpu"
     assert not t.on_gpu() and not t.release_gpu()
+
+
+@pytest.mark.unit
+def test_custom_slug_resolves_to_local_ct2_directory(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import hashlib
+    import json
+
+    from maktaba_pipeline.stt import engine
+
+    model_dir = tmp_path / "custom" / "whisper-test-ct2"
+    model_dir.mkdir(parents=True)
+    cfg = b'{"arch":"whisper"}'
+    weights = b"CT2"
+    (model_dir / "config.json").write_bytes(cfg)
+    (model_dir / "model.bin").write_bytes(weights)
+    (model_dir / "maktaba-model.json").write_text(
+        json.dumps(
+            {
+                "schema_version": 1,
+                "slug": "whisper-test-ct2",
+                "kind": "stt",
+                "runtime": "ct2",
+                "files": {
+                    "config.json": {
+                        "sha256": hashlib.sha256(cfg).hexdigest(),
+                        "size_bytes": len(cfg),
+                    },
+                    "model.bin": {
+                        "sha256": hashlib.sha256(weights).hexdigest(),
+                        "size_bytes": len(weights),
+                    },
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("MAKTABA_MODEL_CACHE_DIR", str(tmp_path))
+    resolved = engine.model_for(engine.CT2, "custom:whisper-test")
+    assert resolved == str(model_dir)
+    assert engine.fingerprint_model(resolved) == "custom:whisper-test"

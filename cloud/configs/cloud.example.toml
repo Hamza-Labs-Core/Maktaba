@@ -116,9 +116,21 @@ project_id           = ""
 service_account_path = ""
 
 [mail]
-# "log" writes account mails (verification, reset) to the api log instead of
-# delivering them. It is the only driver today.
+# "log" writes account mails (verification, reset) to the api log instead of delivering them.
+# "resend" sends them through resend.com (docs/cloud-mail.md): its key is never in this file, but
+# in the file below or in MAKTABA_CLOUD_RESEND_API_KEY, and server.web_url is https.
 driver = "log"
+# from                = "Maktaba <no-reply@maktaba.tv>"
+# reply_to            = "support@maktaba.tv"
+# resend_api_key_path = "/etc/maktaba/cloud/secrets/resend.key"
+# Resend's webhook signing secret (Svix whsec_*), for POST /v1/mail/webhook/resend; unset or missing file answers 404.
+# resend_webhook_secret_path = "/etc/maktaba/cloud/secrets/resend-webhook.key"
+# the only addresses and @domains to write to; empty is everyone
+# allow_recipients    = ["@maktaba.tv", "delivered@resend.dev"]
+# subject_prefix      = "[QA]"
+# mails sent in 24 hours and in 30 days
+# daily_limit         = 80
+# monthly_limit       = 2700
 
 [entitlement]
 # Ed25519 key path; private key never touches client-readable mounts.
@@ -196,6 +208,11 @@ ns2 = "203.0.113.12"          # node B's primary IP
 dns_listen = ":53"
 weekly_budget = 45
 check_every = "15m"
+# Story 50.37: homes with no account ask for their name and certificate themselves, proving their
+# key with each CSR (POST /v1/direct/names, /v1/direct/certificates). false: only linked homes,
+# over their tunnels. At most anonymous_daily_new new homes a day are named that way.
+anonymous = true
+anonymous_daily_new = 500
 
 [direct.acme.letsencrypt]
 directory = "https://acme-v02.api.letsencrypt.org/directory"
@@ -216,13 +233,15 @@ eab_kid = ""
 
 [turnstile]
 # The bot check on the web auth pages (Epic 50 story 50.30): Cloudflare Turnstile, verified by
-# the api on register, login and forgot-password for requests from the web origins below.
+# the api on register, login, forgot-password and resend for requests from the web origins below.
 # Native apps (no Origin) are never asked. Off by default; production turns it on. The secret
 # is env-only: MAKTABA_CLOUD_TURNSTILE_SECRET (on without it, the api role refuses to start).
 enabled     = false
 site_key    = ""
 # Defaults to server.web_url.
 web_origins = ["https://app.maktaba.tv"]
+# The operator console's sign-in too (default true).
+staff       = true
 
 [broadcast]
 # Home broadcasting (Epic 50 story 50.20): the broadcasting gate. Off by default: only test

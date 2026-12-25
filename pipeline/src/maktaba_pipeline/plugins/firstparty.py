@@ -88,10 +88,18 @@ def _load() -> tuple[tuple[FirstParty, ...], str]:
     out: list[FirstParty] = []
     for p in doc.get("plugins") or []:
         strings = p.get("strings") or {}
+        carried = p.get("files") or {}
 
-        def files(path: str, strings: dict[str, Any] = strings) -> bytes | None:
+        def files(
+            path: str, strings: dict[str, Any] = strings, carried: dict[str, str] = carried
+        ) -> bytes | None:
+            # its strings as i18n/<lang>.json; the files bundle.py carries for its trusted
+            # screens, actions and data (Epic 62 story 62.01) as themselves
+            if not path.startswith("i18n/"):
+                f = carried.get(path)
+                return None if f is None else f.encode()
             lang = path.removeprefix("i18n/").removesuffix(".json")
-            if not path.startswith("i18n/") or lang not in strings:
+            if lang not in strings:
                 return None
             return json.dumps(strings[lang]).encode()
 

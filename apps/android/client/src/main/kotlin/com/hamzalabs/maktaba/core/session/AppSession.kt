@@ -3,6 +3,7 @@ package com.hamzalabs.maktaba.core.session
 import com.hamzalabs.maktaba.core.api.ApiClient
 import com.hamzalabs.maktaba.core.api.ApiException
 import com.hamzalabs.maktaba.core.api.AuthTokens
+import com.hamzalabs.maktaba.core.api.HomeTrust
 import com.hamzalabs.maktaba.core.api.PinnedNames
 import com.hamzalabs.maktaba.core.api.Capabilities
 import com.hamzalabs.maktaba.core.api.CapabilitiesAnswer
@@ -17,6 +18,10 @@ import com.hamzalabs.maktaba.core.compat.Compat
 import com.hamzalabs.maktaba.core.compat.CompatApp
 import com.hamzalabs.maktaba.core.compat.CompatVerdict
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -77,19 +82,37 @@ data class Home(
 
     companion object {
         /**
-         * The home's address from what a person types: a scheme added when missing (http on a
-         * local address, else https), no path, no query, no trailing slash.
+         * The home's address from what a person types: https added when there is no scheme, an
+         * `http://` one moved to https ([secure]), no path, no query, no trailing slash.
          */
         fun normalize(text: String): String? {
             var s = text.trim()
             if (s.isEmpty()) return null
-            if (!s.contains("://")) {
-                val host = s.substringBefore('/')
-                s = (if (isLocal(host)) "http://" else "https://") + s
-            }
-            val u = s.toHttpUrlOrNull() ?: return null
+            if (!s.contains("://")) s = "https://$s"
+            val u = s.toHttpUrlOrNull()?.let(::secure) ?: return null
             if (u.host.isEmpty()) return null
             return u.newBuilder().encodedPath("/").query(null).fragment(null).build().toString().trimEnd('/')
+        }
+
+        /**
+         * [url] over HTTPS (story 35.17: the apps never speak plain HTTP to a home): an
+         * `http://` address moves to `https://` on the same host and port (its default port 80
+         * becomes 443, a reverse proxy's). Loopback stays as it is.
+         */
+        fun secure(url: HttpUrl): HttpUrl =
+            if (url.isHttps || loopback(url.host)) url else url.newBuilder().scheme("https").build()
+
+        /** This device itself (its traffic never leaves it): the one place plain HTTP stays. */
+        fun loopback(host: String): Boolean {
+            val h = host.removeSurrounding("[", "]").lowercase()
+            return h == "localhost" || h.startsWith("127.") || h == "::1" || h == "0:0:0:0:0:0:0:1"
+        }
+
+        /** [secure] of an address as text (unchanged when it is not one). */
+        fun secure(url: String): String {
+            val u = url.toHttpUrlOrNull()?.takeIf { !it.isHttps } ?: return url
+            val s = secure(u).toString()
+            return if (!url.endsWith("/") && s.endsWith("/")) s.dropLast(1) else s
         }
 
         /**
@@ -100,7 +123,7 @@ data class Home(
             val root = normalize(text) ?: return null
             var s = text.trim()
             if (!s.contains("://")) s = root.substringBefore("://") + "://" + s
-            val u = s.toHttpUrlOrNull() ?: return root
+            val u = s.toHttpUrlOrNull()?.let(::secure) ?: return root
             return u.newBuilder().query(null).fragment(null).build().toString().trimEnd('/')
         }
 
@@ -152,6 +175,37 @@ class AppSession(
 
     init {
         SavedCloudHomes.pinAll(store) // the homes reached by LAN address (story 50.15 §3)
+        HomeTrust.load(store) // each home's own CA, pinned when the person confirmed its code (story 35.17)
+        HomeTrust.ask = ::askTrust
+    }
+
+    /**
+     * A home's certificate the person is asked about (story 35.17): its [code] (compared with the
+     * home's Settings → Account), at [address]; [changed]: another CA was trusted there before.
+     */
+    data class TrustQuestion(val address: String, val code: String, val changed: Boolean)
+
+    private val trustLock = Mutex()
+    private val _trust = MutableStateFlow<Pair<TrustQuestion, CompletableDeferred<Boolean>>?>(null)
+
+    /** The question the screens show while a home waits for the person to confirm its code. */
+    val trustQuestion: StateFlow<TrustQuestion?> = _trust.map { it?.first }.stateIn(scope, SharingStarted.Eagerly, null)
+
+    /** The person's answer to [trustQuestion]: it matches ([matches]), or Cancel. */
+    fun answerTrust(matches: Boolean) {
+        _trust.value?.second?.complete(matches)
+    }
+
+    /** Asks the person ([trustQuestion]), one question at a time, and waits for the answer. */
+    private suspend fun askTrust(contact: HomeTrust.FirstContact, changed: Boolean): Boolean = trustLock.withLock {
+        val answer = CompletableDeferred<Boolean>()
+        val q = TrustQuestion(shown(contact.url).trimEnd('/'), contact.code, changed)
+        _trust.value = q to answer
+        try {
+            answer.await()
+        } finally {
+            _trust.value = null
+        }
     }
 
     private val _homes = MutableStateFlow(loadHomes())
@@ -267,6 +321,10 @@ class AppSession(
         return true
     }
 
+    /**
+     * Whether [home]'s address is not trusted yet (story 35.17): a home of its own (not one of
+     * Maktaba Cloud's addresses, which carry public certificates) whose CA is not pinned.
+     */
     /** Asks the home in use again, after it or the app was updated (the pages' Try again). */
     fun recheckCompat() {
         val home = _current.value ?: return
@@ -283,6 +341,14 @@ class AppSession(
             probe.probe(home.url)
         } catch (e: CancellationException) {
             throw e
+        } catch (e: NotAHome) {
+            // story 35.17: not confirmed, or a home without HTTPS: said, and its sign-in waits
+            if (e.reason == FailReason.Untrusted || e.reason == FailReason.NeedsHttps) {
+                if (c === client) _progress.value = ConnectProgress.Failed(e.reason, listOf(shown(home.url)), ConnectStage.Connect, 1)
+                again = { use(home) }
+                return false
+            }
+            return c === client
         } catch (e: Exception) {
             return c === client
         }
@@ -489,6 +555,7 @@ class AppSession(
     private suspend fun restoring(c: ApiClient, home: Home, what: Tried, first: Int) {
         var attempt = first
         var waits = 0
+        var trustAsked = false
         while (true) {
             if (c !== client) return
             _progress.value = ConnectProgress.Reconnecting(home.label, attempt)
@@ -521,6 +588,13 @@ class AppSession(
                 if (c === client) failRestore(home, e, attempt)
                 return
             } catch (e: ApiException.Transport) {
+                // story 35.17: a home whose CA is not pinned yet (one added before HTTPS, or
+                // whose CA changed) is asked about once, by the probe, then tried again
+                if (e.untrusted && !trustAsked && c === client) {
+                    trustAsked = true
+                    if (compatAllows(home, c) && c === client) continue
+                    return
+                }
                 // this address does not answer (the local one, away from home): another might
                 if (c === client && !reachElsewhere(attempt)) {
                     val fail = {
@@ -1039,9 +1113,37 @@ class AppSession(
         saveHomes()
     }
 
-    private fun loadHomes(): List<Home> = store.get(KEY_HOMES)
-        ?.let { runCatching { ApiClient.json.decodeFromString(ListSerializer(Home.serializer()), it) }.getOrNull() }
-        ?: emptyList()
+    private fun loadHomes(): List<Home> {
+        val saved = store.get(KEY_HOMES)
+            ?.let { runCatching { ApiClient.json.decodeFromString(ListSerializer(Home.serializer()), it) }.getOrNull() }
+            ?: return emptyList()
+        // story 35.17: a home saved at an http:// address moves to https:// on the same host and
+        // port, its kept sign-in with it; its CA is asked about on the next contact
+        val moved = saved.map { h ->
+            val url = Home.secure(h.url)
+            if (url != h.url) moveTokens(h.url, url)
+            h.copy(url = url, addresses = h.addresses.map { Home.secure(it) }.distinct(),
+                cloudAddresses = h.cloudAddresses.map { Home.secure(it) }.distinct())
+        }
+        if (moved != saved) {
+            store.put(KEY_HOMES, ApiClient.json.encodeToString(ListSerializer(Home.serializer()), moved))
+            store.get(KEY_HOME)?.let { store.put(KEY_HOME, Home.secure(it)) }
+        }
+        return moved
+    }
+
+    /** Moves the tokens kept for the address [from] to [to] (the same home, now over HTTPS). */
+    private fun moveTokens(from: String, to: String) {
+        val old = tokensFor(from)
+        val access = old.access
+        val refresh = old.refresh
+        if (access != null && refresh != null) {
+            val new = tokensFor(to)
+            new.save(AuthTokens(access, refresh))
+            old.recoveryPass?.let { new.recoveryPass = it }
+        }
+        old.clear()
+    }
 
     private fun saveHomes() {
         store.put(KEY_HOMES, ApiClient.json.encodeToString(ListSerializer(Home.serializer()), _homes.value))

@@ -198,6 +198,68 @@ class SearchScreenTest {
     }
 
     @Test
+    fun aMeaningSearchThatDidNotAnswerSaysTheResultsAreTextOnesWithTheirCounts() {
+        SearchFixtures.install(home) { SearchFixtures.results(SearchFixtures.EN, degraded = true) }
+        compose.setShell(home, sections = PlayerSection.enabled, screens = screens)
+        compose.onNodeWithTag("section-Search").performClick()
+        search("patience")
+        compose.onNodeWithText("Text matches only: the meaning search did not answer.").assertIsDisplayed()
+        compose.onNodeWithTag("search-results").performScrollToNode(hasTestTag("passage-v4-0"))
+        assertTrue("the count shows", compose.onAllNodes(hasTestTag("transcript-v4") and hasContentDescription("Matches: ", substring = true)).fetchSemanticsNodes().isNotEmpty())
+    }
+
+    // ---------- story 5.8: the query's translation was searched too ----------
+
+    @Test
+    fun aSearchThatAlsoSearchedTheTranslationSaysSoQuietly() {
+        SearchFixtures.install(home) {
+            SearchFixtures.results(SearchFixtures.EN)
+                .replace("\"degraded\":false", "\"degraded\":false,\"translations\":[{\"source\":\"en\",\"target\":\"ar\",\"text\":\"الصبر\"}]")
+        }
+        compose.setShell(home, sections = PlayerSection.enabled, screens = screens)
+        compose.onNodeWithTag("section-Search").performClick()
+        search("patience")
+        compose.onNodeWithTag("also-searched").assertIsDisplayed()
+        compose.onNodeWithText("Also searched: الصبر").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "ar-w411dp-h891dp")
+    fun theAlsoSearchedLineIsInArabic() {
+        SearchFixtures.install(home) {
+            SearchFixtures.results(SearchFixtures.AR)
+                .replace("\"degraded\":false", "\"degraded\":false,\"translations\":[{\"source\":\"ar\",\"target\":\"en\",\"text\":\"patience\"}]")
+        }
+        compose.setShell(home, sections = PlayerSection.enabled, screens = screens)
+        compose.onNodeWithTag("section-Search").performClick()
+        search(SearchFixtures.AR.query)
+        compose.onNodeWithText("بحثنا أيضًا عن: patience").assertIsDisplayed()
+    }
+
+    @Test
+    fun aSkippedTranslationShowsNoLine() {
+        SearchFixtures.install(home) {
+            SearchFixtures.results(SearchFixtures.EN).replace("\"degraded\":false", "\"degraded\":false,\"translation_skipped\":\"timeout\"")
+        }
+        compose.setShell(home, sections = PlayerSection.enabled, screens = screens)
+        compose.onNodeWithTag("section-Search").performClick()
+        search("patience")
+        compose.onNode(hasTestTag("title-v1")).assertIsDisplayed()
+        assertTrue(compose.onAllNodesWithTag("also-searched").fetchSemanticsNodes().isEmpty())
+    }
+
+    @Test
+    fun aVideoWithNoCountedLinesShowsNoZeroMatches() {
+        SearchFixtures.install(home) { SearchFixtures.results(SearchFixtures.EN).replace(Regex("\"matches\":\\d+"), "\"matches\":0") }
+        compose.setShell(home, sections = PlayerSection.enabled, screens = screens)
+        compose.onNodeWithTag("section-Search").performClick()
+        search("patience")
+        compose.onNodeWithTag("search-results").performScrollToNode(hasTestTag("passage-v4-0"))
+        assertTrue("no 0 matches", compose.onAllNodes(hasTestTag("transcript-v4") and hasContentDescription("Matches", substring = true)).fetchSemanticsNodes().isEmpty())
+        compose.onNodeWithTag("transcript-v4").assertExists()
+    }
+
+    @Test
     fun meaningOnShowsNoLine() {
         open()
         assertTrue(compose.onAllNodesWithTag("search-words-only").fetchSemanticsNodes().isEmpty())

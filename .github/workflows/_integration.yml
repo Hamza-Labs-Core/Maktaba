@@ -1,7 +1,8 @@
 # Reusable integration gate (Story 22.1, gate 3; Epic 20.4).
 #
-# Service container digests are pinned (Story 22.7-supply-chain-style)
-# and bumped via Renovate. Don't bump tags by hand — open a Renovate PR.
+# Service container digests are pinned (Story 22.7-supply-chain-style) and
+# bumped by hand in a pull request: Dependabot updates the Actions' tags, not
+# service images.
 
 name: Integration
 
@@ -153,6 +154,9 @@ jobs:
       # relay/api stores + migrations are the integration surface; this
       # gate compiles the `integration` build tag and runs any such
       # tests (a no-op until they land) so the wiring is in place.
+      - name: The last release's cloud migrations
+        if: matrix.shard == 'rest'
+        run: tools/ci/last_release_migrations.sh "$RUNNER_TEMP/last-release"
       - name: Run cloud integration tests
         if: matrix.shard == 'rest'
         working-directory: cloud
@@ -470,6 +474,7 @@ jobs:
         uses: actions/upload-artifact@v7.0.1
         with:
           name: parental-bypass-log
+          retention-days: 7
           path: ${{ runner.temp }}/parental-bypass
           if-no-files-found: ignore
 
@@ -580,5 +585,6 @@ jobs:
         uses: actions/upload-artifact@v7.0.1
         with:
           name: tv-clients-log
+          retention-days: 7
           path: ${{ runner.temp }}/tv-clients
           if-no-files-found: ignore

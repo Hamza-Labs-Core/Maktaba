@@ -44,6 +44,7 @@ import androidx.media3.common.Tracks
 import androidx.media3.common.text.Cue
 import androidx.media3.common.text.CueGroup
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.PlayerView
 import androidx.test.core.app.ApplicationProvider
 import androidx.tv.material3.MaterialTheme
@@ -244,11 +245,25 @@ class DemoScreenshotTest {
                         modifier = Modifier.fillMaxSize(),
                         factory = { ctx ->
                             // as PlayerScreen sets it up, its controls hidden, as while a film plays
+                            com.hamzalabs.maktaba.core.i18n.applyWesternDigitsDefaultLocale()
                             PlayerView(ctx).apply {
                                 useController = true
                                 controllerAutoShow = false
                                 setShowSubtitleButton(true)
                                 setShutterBackgroundColor(android.graphics.Color.TRANSPARENT)
+                                subtitleView?.apply {
+                                    setStyle(
+                                        CaptionStyleCompat(
+                                            android.graphics.Color.WHITE,
+                                            0xCC000000.toInt(),
+                                            android.graphics.Color.TRANSPARENT,
+                                            CaptionStyleCompat.EDGE_TYPE_NONE,
+                                            android.graphics.Color.WHITE,
+                                            null,
+                                        ),
+                                    )
+                                    setBottomPaddingFraction(0.18f)
+                                }
                                 this.player = player
                                 hideController()
                                 view = this

@@ -41,7 +41,7 @@ from maktaba_plugin_sdk.native.codec import decode, encode
 
 from maktaba_plugin_runner import socket_path
 
-from ..engine.context import JobCancelled, JobDeferred, StageFailure
+from ..engine.context import JobCancelled, JobDeferred, JobPaused, StageFailure
 from ..engine.graph import GraphViolation, Request, StageResult
 from ..log import get_logger
 from . import firstparty
@@ -480,13 +480,24 @@ _ROLE_OK: dict[str, tuple[float, bool]] = {}
 _ROLE_TTL = 60.0
 
 
+def plugin_role(plugin_id: str) -> str:
+    """The Postgres role of a first-party plugin: ``maktaba_fp_<id without tv.maktaba.>``."""
+    return "maktaba_fp_" + plugin_id.removeprefix("tv.maktaba.").replace("-", "_").replace(".", "_")
+
+
 async def role_usable(db: Any, stage: str) -> bool:
     """Whether this machine's login may SET ROLE to the stage's plugin role (the API that
     runs the plugin's statements logs in as the same role as this worker)."""
     fp = firstparty.by_stage(stage)
     if fp is None:
         return False
-    role = "maktaba_fp_" + fp.id.removeprefix("tv.maktaba.").replace("-", "_").replace(".", "_")
+    return await role_usable_for(db, fp.id)
+
+
+async def role_usable_for(db: Any, plugin_id: str) -> bool:
+    """Whether this machine's login may SET ROLE to a plugin's role, by the plugin's id
+    (the core's data delete, story 62.05, runs a plugin's statements with no stage of it)."""
+    role = plugin_role(plugin_id)
     now = time.monotonic()
     hit = _ROLE_OK.get(role)
     if hit is not None and now - hit[0] < _ROLE_TTL:
@@ -592,6 +603,8 @@ def failure_to_wire(exc: BaseException) -> dict[str, Any]:
         return {"status": "deferred", "reason": exc.reason, "retry_after_sec": exc.retry_after_sec}
     if isinstance(exc, JobCancelled):
         return {"status": "cancelled", "message": str(exc)}
+    if isinstance(exc, JobPaused):
+        return {"status": "paused", "message": str(exc)}
     if isinstance(exc, GraphViolation):
         return {"status": "graph_violation", "message": str(exc)}
     return {"status": "error", "error_type": type(exc).__name__, "message": str(exc)}
@@ -608,6 +621,8 @@ def raise_failure(d: dict[str, Any]) -> None:
         raise JobDeferred(str(d["reason"]), float(d["retry_after_sec"]))
     if st == "cancelled":
         raise JobCancelled(str(d.get("message") or "cancelled"))
+    if st == "paused":
+        raise JobPaused(str(d.get("message") or "paused"))
     if st == "graph_violation":
         raise GraphViolation(str(d["message"]))
     if st == "unregistered":
@@ -615,9 +630,15 @@ def raise_failure(d: dict[str, Any]) -> None:
     if st == "sandbox_refused":
         raise SandboxRefused(str(d.get("message") or ""))
     if st == "refused":
-        raise StageFailure(
-            str(d.get("code") or "plugin_capability"), str(d.get("message") or ""), retryable=False
+        code = str(d.get("code") or "plugin_capability")
+        # plugin_tx: the transaction the job had open is not known any more (the API
+        # restarted, or it sat idle too long): another try begins its own. Any other refusal
+        # is taken as final, as before. A refusal always says something: one with no reason
+        # (from an older runner) says so, in place of an empty message
+        message = str(d.get("message") or "").strip() or (
+            f"the plugin API refused one of the job's calls ({code}) and gave no reason"
         )
+        raise StageFailure(code, message, retryable=code == "plugin_tx")
     # any other exception: one of the same class name and message, so the failure's kind
     # and cause are the in-process handler's (run.py names a failure by its class)
     name = str(d.get("error_type") or "Exception")
@@ -690,6 +711,14 @@ def engine_handler(db: Any, ctx: Any, plugin_id: str = "") -> EngineHandler:
             except JobCancelled:
                 return True
             return False
+        if op == "check_stop":
+            try:
+                await ctx.check_stop()
+            except JobCancelled:
+                return "cancel"
+            except JobPaused:
+                return "pause"
+            return None
         if op == "log_event":
             kw = _own_job_event(ctx, {k: decode_any(v) for k, v in a.items()})
             await events.log_event(db, **kw)
@@ -725,6 +754,8 @@ def engine_handler(db: Any, ctx: Any, plugin_id: str = "") -> EngineHandler:
             return await _relayed_advance(db, ctx, a)
         if op == "requeue_failed":
             return await _relayed_requeue_failed(db, ctx, a)
+        if op == "cancel_backfill":
+            return await _relayed_cancel_backfill(db, ctx, a)
         if op == "storage_canonicalize":
             return await _relayed_storage_canonicalize(db, ctx)
         if op == "service_request":
@@ -903,6 +934,37 @@ async def _relayed_requeue_failed(db: Any, ctx: Any, a: dict[str, Any]) -> list[
         raise EnqueueRefused(f"plugin_scope: {stage} may not queue video {vid} again")
     # checked above: the job's own video, or a row of its library, so a valid id
     return await requeue_failed(db, UUID(vid), str(a.get("why") or "requeued"))
+
+
+async def _relayed_cancel_backfill(db: Any, ctx: Any, a: dict[str, Any]) -> int:
+    """A library's ``word_check`` backfill jobs not started yet, cancelled by the worker for
+    ``word_check``'s planning job (tv.maktaba.review, story 62.07): only that stage, only on a
+    library subject, and only the job's own library."""
+    from ..word_review.backfill import cancel_backfill
+
+    job = ctx.job
+    lib = str(a.get("library_id") or "")
+    own = getattr(job, "library_id", None) or job.subject.id
+    ok = (
+        str(job.stage) == "word_check"
+        and job.subject.kind == "library"
+        and _same_id(own, lib)
+        and _same_id(job.subject.id, lib)
+    )
+    if not ok:
+        raise EnqueueRefused(f"plugin_scope: {job.stage} may not cancel library {lib}'s jobs")
+    return await cancel_backfill(db, UUID(lib))
+
+
+def _review_frame(stage: str, ctx: Any) -> dict[str, Any]:
+    """``review_on`` for a stage whose commit applies the correction rules (Epic 62 story
+    62.10): the worker read it from the home's ``components`` row (``engine/run.py``); the
+    runner has only its job's frame."""
+    from ..components.stages import REVIEW_GATED_STAGES
+
+    if stage not in REVIEW_GATED_STAGES:
+        return {}
+    return {"review_on": bool(getattr(ctx, "review_on", True))}
 
 
 def _path_map_frame(pm: Any) -> dict[str, Any]:
@@ -1103,6 +1165,8 @@ async def run_native(db: Any, job: Any, ctx: Any, *, connect: Any = None) -> Sta
                     # story 54.35: the extensions' settings without secrets or a service's
                     # address, and which way the job's service calls go
                     **_service_frame(stage, ctx),
+                    # story 62.10: the home's review state, for the commit's correction rules
+                    **_review_frame(stage, ctx),
                     **_path_map_frame(getattr(ctx, "path_map", None)),
                 },
             )
@@ -1336,14 +1400,32 @@ async def _channel_art_folders(db: Any) -> list[str]:
     return sorted(os.path.realpath(os.path.expanduser(x)) for x in out if x)
 
 
+def _language_pack_folders() -> list[str]:
+    """The language packs' folders under ``MAKTABA_COMPONENTS_DIR`` (``runtime.lang`` and each
+    ``lang.*``: their dictionaries and data), which ``word_check`` reads in tv.maktaba.review's
+    runner (story 62.07). Only those that exist: a pack installed later changes the areas, and
+    the runner starts again on them."""
+    from ..components import packs as component_packs
+
+    root = component_packs.root()
+    if root is None or not root.is_dir():
+        return []
+    return [
+        str(d)
+        for d in sorted(root.iterdir())
+        if d.is_dir() and (d.name == "runtime.lang" or d.name.startswith("lang."))
+    ]
+
+
 def _model_folders() -> list[str]:
     """Where this machine's models are: the Hugging Face cache (``HF_HOME``, else its
-    default), CAMeL Tools' data, the model cache root and the share's models folder."""
+    default), CAMeL Tools' data, the model cache root, the share's models folder and the
+    language packs installed on this machine (:func:`_language_pack_folders`)."""
     env = os.environ
     hf = env.get("HF_HOME") or os.path.join(
         env.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"), "huggingface"
     )
-    out = {hf}
+    out = {hf, *_language_pack_folders()}
     for k in ("CAMELTOOLS_DATA", "MAKTABA_MODEL_CACHE_DIR", "MAKTABA_MODELS_DIR"):
         if (env.get(k) or "").strip():
             out.add(env[k].strip())

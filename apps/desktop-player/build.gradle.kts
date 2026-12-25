@@ -162,3 +162,57 @@ tasks.withType<org.jetbrains.compose.desktop.application.tasks.AbstractJPackageT
         name.endsWith("Rpm") -> freeArgs.addAll("--linux-package-deps", libmpvRpmDeps)
     }
 }
+
+// The .msi is packed from createDistributable's app image (jpackage --app-image), as compose does
+// on macOS: on Windows compose's packageMsi otherwise runs jpackage from the jars, making an app
+// image of its own that nothing could sign before it goes into the .msi (v0.3.188's release
+// failed on that). The image's launcher config, runtime and resources are createDistributable's.
+// (compose registers its tasks after this script is evaluated: they are configured lazily)
+val jpackageTasks = tasks.withType<org.jetbrains.compose.desktop.application.tasks.AbstractJPackageTask>()
+if (OperatingSystem.current().isWindows) {
+    jpackageTasks.matching { it.name == "packageMsi" }
+        .configureEach {
+            val createDistributable = jpackageTasks.named("createDistributable")
+            dependsOn(createDistributable)
+            // jpackage writes the image to <destinationDir>/<packageName>
+            appImage.set(createDistributable.flatMap { t -> t.destinationDir.zip(t.packageName) { dir, name -> dir.dir(name) } })
+        }
+}
+
+// Authenticode (desktop-release.yml's Windows player leg, signed in to Certum's SimplySign):
+// with -Pmaktaba.winSign=<tools/release/win-sign/sign.ps1>, createDistributable signs the
+// launcher (maktaba-player.exe) at the top of the app image it made, which packageMsi then packs
+// (above); the workflow signs the .msi. The runtime's own programs are left as the JBR ships them.
+// A pull request's Desktop Player (windows) job passes sign.ps1 with MAKTABA_WIN_SIGN_DRY_RUN=1.
+providers.gradleProperty("maktaba.winSign").orNull?.let { sign ->
+    jpackageTasks.matching { it.name == "createDistributable" }.configureEach {
+        inputs.property("maktaba.winSign", sign)
+        outputs.cacheIf { false }
+        doLast {
+            val image = destinationDir.get().dir(packageName.get()).asFile
+            val launchers = image.listFiles().orEmpty()
+                .filter { it.isFile && it.extension.equals("exe", ignoreCase = true) }
+            require(launchers.isNotEmpty()) { "no launcher .exe at the top of the app image $image" }
+            // PowerShell 7 (pwsh), as the release's steps run sign.ps1. Its output is read here and
+            // logged: through inheritIO it went to the Gradle daemon's own streams, and v0.3.189's
+            // failure left no reason in the job's log.
+            val cmd = listOf("pwsh", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", sign) +
+                launchers.map { it.absolutePath }
+            // jpackage makes the launcher read-only, and signtool writes the signature into the file:
+            // "SignTool Error: Access is denied." (v0.3.189). Writable while it is signed, then
+            // read-only again, as jpackage left it.
+            val readOnly = launchers.filter { !it.canWrite() }
+            logger.lifecycle("launchers: ${launchers.joinToString { "${it.name}${if (it in readOnly) " (read-only)" else ""}" }}")
+            readOnly.forEach { check(it.setWritable(true)) { "cannot make ${it.absolutePath} writable to sign it" } }
+            try {
+                val p = ProcessBuilder(cmd).redirectErrorStream(true).start()
+                val out = p.inputStream.bufferedReader().readText()
+                val code = p.waitFor()
+                logger.lifecycle(out.trimEnd())
+                check(code == 0) { "signing the launcher failed (sign.ps1 exited $code): ${launchers.joinToString()}\n$out" }
+            } finally {
+                readOnly.forEach { it.setReadOnly() }
+            }
+        }
+    }
+}

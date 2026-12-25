@@ -21,6 +21,20 @@ Removing or merging a library never deletes a file from your disk. Maktaba only 
 3. For each folder, type its path, or click **Browse…** to pick it: start from a place, open folders, use **Up** or the path at the top to go back, then click **Use this folder**.
 4. Click **Add library**, then **Scan now** on its card to find its videos.
 
+### Folders on a NAS {#network-folders}
+
+**Browse…** marks a place whose network share is not connected, instead of showing it as an empty folder. The share's folders and libraries come back once it is connected:
+
+- **Reconnect** asks the server to mount the share again the way it was mounted. The picker shows the progress, gives the reason if it fails, and opens the folder when it is back.
+- If Maktaba does not know the share's address yet, type the **NAS address** (such as `192.168.1.10`) and the **NFS export path** (such as `/volume1/Media`), then click **Connect**.
+- Where the server cannot mount a share by itself (Linux without administrator rights, a container), the picker shows the command to run on it.
+
+**Add a network folder** adds a share no library uses yet: type its address and export, click **Connect**, and it becomes a place to browse. On a Mac it is mounted in the folder `maktaba-network` of your home folder, on Linux under `/mnt/maktaba`. **Forget this share** removes one that is not connected; nothing on the NAS is touched.
+
+**Connect dropped shares again by themselves** is on unless you turn it off: the server mounts a dropped share again when it starts and then every so often, waiting longer after each failure (up to half an hour). It never mounts over a folder that has files, never over another mount, and never unmounts anything.
+
+These are NFS shares, which need no password. Maktaba keeps no passwords, so it cannot connect a Windows (SMB) share for you: connect it on the server (on a Mac, **Finder → Go → Connect to Server**), then choose it under **Volumes**.
+
 ### Change a library {#edit}
 
 Click **Edit** to rename it, add or remove folders, or open **Advanced settings**. The advanced settings are shown as JSON; leave them alone unless you know what each one does.
@@ -93,6 +107,12 @@ Maktaba stores each folder the way the library knows it. **On this computer** sh
 - **What it means:** the server cannot open that folder, or another library already holds it. The reason is shown under the folder.
 - **Does Maktaba fix it itself?** No.
 - **What you can do:** check the disk is connected and the path is right, or pick the folder with **Browse…**. If the library stores paths of another computer, add a translation in [Storage & discovery](/help/storage).
+
+### A network share does not connect {#share-not-connected}
+
+- **What it means:** the server asked the NAS for the share and could not mount it. The reason is shown under the share: the NAS did not answer, it refused this computer, or the folder the share belongs in has files in it.
+- **Does Maktaba fix it itself?** It tries again by itself, unless you turned that off. It cannot change the NAS's settings or move your files.
+- **What you can do:** check that the NAS is on. If it refused, open the share's NFS settings on the NAS and allow this computer's address, and connections from ports above 1024 (some NAS call this "non-privileged ports" or "insecure"). If the folder has files in it, move them somewhere else, then click **Reconnect**.
 
 ### Merge or remove does nothing {#confirm-name}
 
