@@ -226,6 +226,9 @@ func MountP6(r chi.Router, d P6Deps) {
 	browseHandler := &browse.Handler{DB: d.DB}
 	if d.BusCtx != nil && d.BusDSN != "" {
 		browseHandler.Rows = browse.NewRowCache(d.BusCtx)
+		// the same notices tell the open library pages (/ws/library/{id}); every
+		// replica hears them itself, so they go to this process's hub only
+		browseHandler.Rows.OnChange = ws.NewLibraryChanges(hub).Changed
 		d.Loops.Declare("browse_rowcache_listen", runner.Bound(d.BusCtx, runner.Func(func(ctx context.Context) {
 			browseHandler.Rows.Listen(ctx, d.BusDSN, d.BusResettle, slog.Default())
 		})))

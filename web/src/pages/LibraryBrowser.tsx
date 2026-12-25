@@ -30,7 +30,8 @@
 // filtered-out ("Clear filters"). State badges + poster 404 fallback +
 // bidi-isolated titles. "Scan now" (admins) toasts the result, follows the
 // scan job (GET /api/jobs/{id}) with a progress bar, and reloads the list
-// when the scan is done.
+// when the scan is done. A library's grid also follows the library by itself
+// (lib/libraryChanges): its videos changed, so the list is read again quietly.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { Badge } from "@ds/components/Badge/Badge";
@@ -69,6 +70,7 @@ import { startQueueFromQuery, watchPath } from "../lib/playQueue";
 import { PUBLISH_DATE, videosUrl } from "../lib/browse";
 import { errorText } from "../lib/errorText";
 import { Loading, VideoGridPlaceholder, TablePlaceholder } from "../components/Placeholders";
+import { atPageTop, useLibraryChanges } from "../lib/libraryChanges";
 import { VIDEO_ANSWERS, cachedAnswer, forgetAnswers, keepAnswer } from "../lib/pageCache";
 
 const VIEW_KEY = "mkt:lib:view";
@@ -317,6 +319,21 @@ function progressOf(v: Video): number | null {
   return Math.min(1, ps.position_sec / dur);
 }
 
+/** A fresh first page of `limit`, with the pages already shown after it. */
+function withLaterPages(
+  res: VideoListResponse,
+  shown: { videos: Video[]; cursor: string | null } | undefined,
+  limit: number
+): { videos: Video[]; cursor: string | null } {
+  const fresh = res.items ?? [];
+  if (!shown || shown.videos.length <= limit) return { videos: fresh, cursor: res.next ?? null };
+  const seen = new Set(fresh.map((v) => v.id));
+  return {
+    videos: [...fresh, ...shown.videos.slice(limit).filter((v) => !seen.has(v.id))],
+    cursor: shown.cursor,
+  };
+}
+
 export function LibraryBrowser(props: LibraryBrowserProps = {}) {
   const params0 = useParams();
   const libraryId = props.libraryId ?? params0.libraryId;
@@ -373,12 +390,18 @@ export function LibraryBrowser(props: LibraryBrowserProps = {}) {
   // Bumped whenever the list starts over (new sort, library, filter or a
   // retry): a Load more answer for an older list is dropped.
   const listGen = useRef(0);
+  // each read of the list's top, and the newest one shown: an older read that
+  // answers later says how the list was before, and is left
+  const topReads = useRef(0);
+  const topShown = useRef(0);
   // The marks (watched, favorite) saved since the list's read began: that read
   // was answered before them, so its answer gets them too (else the old marks
   // come back on the cards while the home has the new ones).
   const marksSinceRead = useRef<((v: Video) => Video)[]>([]);
   const [err, setErr] = useState<string | null>(null);
   const [facets, setFacets] = useState<Facets>(EMPTY_FACETS);
+  const facetsOf = useRef<string | null>(null);
+  const [facetReads, setFacetReads] = useState(0);
   // Select mode: the checked videos, in the order they were checked.
   const [selecting, setSelecting] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
@@ -510,29 +533,24 @@ export function LibraryBrowser(props: LibraryBrowserProps = {}) {
     // kept list keeps its later pages
     const shown = kept?.videos.length ?? 0;
     const limit = Math.min(MAX_PAGE, Math.max(PAGE_SIZE, shown));
+    const read = ++topReads.current;
     api
       .get<VideoListResponse>(videosUrl(buildQuery(null, limit)))
       .then((res) => {
-        if (cancelled) return;
-        const fresh = res.items ?? [];
-        let next = fresh;
-        let nextCursor = res.next ?? null;
-        if (kept && shown > limit) {
-          const seen = new Set(fresh.map((v) => v.id));
-          next = [...fresh, ...kept.videos.slice(limit).filter((v) => !seen.has(v.id))];
-          nextCursor = kept.cursor;
-        }
-        next = marksSinceRead.current.reduce((vs, mark) => vs.map(mark), next);
+        if (cancelled || read < topShown.current) return;
+        topShown.current = read;
+        const merged = withLaterPages(res, kept, limit);
+        const next = marksSinceRead.current.reduce((vs, mark) => vs.map(mark), merged.videos);
         // a Load more asked for before this answer belongs to the old list
         listGen.current += 1;
         loadingMoreRef.current = false;
         setLoadingMore(false);
         setVideos(next);
         setVideosKey(listKey);
-        setCursor(nextCursor);
+        setCursor(merged.cursor);
       })
       .catch((e) => {
-        if (cancelled) return;
+        if (cancelled || read < topShown.current) return;
         setErr(errorText(e, t));
         if (!kept) setVideos([]);
       });
@@ -542,11 +560,64 @@ export function LibraryBrowser(props: LibraryBrowserProps = {}) {
     // listKey and userId follow filterQuery (buildQuery) and the user
   }, [buildQuery, t, badLibrary, reloads, userId]);
 
+  // The library changed: the same list again, with nothing taken away while it
+  // is read. An answer that cannot be shown as it is (the viewer went down the
+  // list or began selecting, or the list was read anew) is left, and asked for
+  // again when it can; a failed one leaves the list as it is.
+  const listNow = useRef({ videos, cursor, listKey, selecting });
+  listNow.current = { videos, cursor, listKey, selecting };
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  const { stale } = useLibraryChanges(
+    badLibrary ? undefined : libraryId,
+    () => {
+      if (videos === null || videosKey !== listKey) {
+        // still on its first read, or it failed (Retry reads it)
+        if (!err) stale();
+        return;
+      }
+      const gen = listGen.current;
+      const marks = marksSinceRead.current;
+      const from = marks.length;
+      const limit = Math.min(MAX_PAGE, Math.max(PAGE_SIZE, videos.length));
+      const read = ++topReads.current;
+      setFacetReads((x) => x + 1);
+      api
+        .get<VideoListResponse>(videosUrl(buildQuery(null, limit)))
+        .then((res) => {
+          const now = listNow.current;
+          if (!mounted.current || now.listKey !== listKey) return;
+          if (gen !== listGen.current || now.selecting || !atPageTop()) return stale();
+          topShown.current = read;
+          const merged = withLaterPages(
+            res,
+            { videos: now.videos ?? [], cursor: now.cursor },
+            limit
+          );
+          listGen.current += 1;
+          loadingMoreRef.current = false;
+          setLoadingMore(false);
+          setErr(null);
+          setVideos(marks.slice(from).reduce((vs, mark) => vs.map(mark), merged.videos));
+          setCursor(merged.cursor);
+        })
+        .catch(() => {});
+    },
+    selecting || loadingMore
+  );
+
   // What the filters offer (the library's, or every visible library's). An
   // older server without the route offers nothing more than before.
   useEffect(() => {
     let cancelled = false;
-    setFacets(EMPTY_FACETS);
+    // a read after a change keeps the menus as they are meanwhile
+    if (facetsOf.current !== (libraryId ?? "")) setFacets(EMPTY_FACETS);
+    facetsOf.current = libraryId ?? "";
     if (badLibrary) return;
     fetchFacets(libraryId || undefined)
       .then((f) => !cancelled && setFacets(f))
@@ -554,7 +625,7 @@ export function LibraryBrowser(props: LibraryBrowserProps = {}) {
     return () => {
       cancelled = true;
     };
-  }, [libraryId, badLibrary, reloads]);
+  }, [libraryId, badLibrary, reloads, facetReads]);
 
   function loadMore() {
     // A ref, not the loadingMore state: two quick clicks run before React

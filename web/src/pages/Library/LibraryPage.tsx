@@ -48,6 +48,7 @@ import { SERVER_PAGES } from "../../lib/edition";
 import { LoadError } from "../../components/LoadError";
 import { LibraryPagePlaceholder, Loading } from "../../components/Placeholders";
 import { usePageData } from "../../lib/usePageData";
+import { useLibraryChanges } from "../../lib/libraryChanges";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -89,6 +90,12 @@ function LibraryPageOf({ libraryId }: { libraryId: string }) {
     page.reload();
     cols.reload();
   }
+
+  // new videos came, or some went: the rows and the count follow
+  useLibraryChanges(hub ? libraryId : undefined, () => {
+    page.refresh();
+    cols.refresh();
+  });
 
   // a tab is a step in the history: Back returns to the one before
   function selectTab(next: string) {

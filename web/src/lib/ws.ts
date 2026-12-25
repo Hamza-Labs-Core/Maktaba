@@ -32,6 +32,9 @@ export type Channel = "jobs" | "queues" | "home" | `library/${string}` | `playba
 class Subscription {
   private es: EventSource | null = null;
   private listeners = new Set<Listener>();
+  private reopened = new Set<() => void>();
+  // the stream was open before: the next open is one after a loss
+  private wasOpen = false;
   private backoff = 1000;
   private retry: ReturnType<typeof setTimeout> | null = null;
   private closed = false;
@@ -46,11 +49,13 @@ class Subscription {
     private readonly onEmpty: () => void
   ) {}
 
-  add(fn: Listener): () => void {
+  add(fn: Listener, onReopen?: () => void): () => void {
     this.listeners.add(fn);
+    if (onReopen) this.reopened.add(onReopen);
     if (!this.es && !this.closed && !this.retry) this.open();
     return () => {
       this.listeners.delete(fn);
+      if (onReopen) this.reopened.delete(onReopen);
       if (this.listeners.size === 0) this.close();
     };
   }
@@ -74,6 +79,8 @@ class Subscription {
     this.es = es;
     es.onopen = () => {
       this.backoff = 1000;
+      if (this.wasOpen) [...this.reopened].forEach((fn) => fn());
+      this.wasOpen = true;
     };
     es.onmessage = (e: MessageEvent) => {
       let ev: ServerEvent;
@@ -122,7 +129,9 @@ const subscriptions = new Map<string, Subscription>();
 // subscribe opens (or re-uses, per channel) an SSE stream and invokes
 // `fn` for every decoded envelope. The returned disposer removes the
 // listener and tears the stream down once no listeners remain.
-export function subscribe(channel: Channel, fn: Listener): () => void {
+// `onReopen` runs when the stream is back after a loss: an event the server
+// does not replay (one without an id) may have been missed.
+export function subscribe(channel: Channel, fn: Listener, onReopen?: () => void): () => void {
   let sub = subscriptions.get(channel);
   if (!sub) {
     const created = new Subscription(`/ws/${channel}`, () => {
@@ -131,5 +140,5 @@ export function subscribe(channel: Channel, fn: Listener): () => void {
     subscriptions.set(channel, created);
     sub = created;
   }
-  return sub.add(fn);
+  return sub.add(fn, onReopen);
 }
