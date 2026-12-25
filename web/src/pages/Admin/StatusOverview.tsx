@@ -53,6 +53,7 @@ const NAMED = new Set([
   "update_check",
   "storage_check",
   "disk_space",
+  "file_check",
   "machine_path",
 ]);
 

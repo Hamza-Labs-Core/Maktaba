@@ -76,6 +76,8 @@ const (
 	// KindMachinePath: whether each joined machine reaches the home straight, or through
 	// another device (cluster.ClassifyPath; help topic machine-network).
 	KindMachinePath = "machine_path"
+	// KindFileCheck: the video files that changed though their date did not (filecheck.go).
+	KindFileCheck = "file_check"
 )
 
 // Kinds lists every kind (the help coverage test).
@@ -83,7 +85,7 @@ var Kinds = []string{
 	KindAPI, KindPostgres, KindStreaming, KindPipeline, KindProcess, KindWorkers, KindWorker,
 	KindStreamingHost, KindDependency, KindPlexLiveTV, KindQueues, KindTVChannels, KindTVChange,
 	KindTVSlot, KindTVTuner, KindHostAccess, KindComponents, KindPluginRunners, KindHostLoad, KindUpdateCheck,
-	KindStorageCheck, KindDiskSpace, KindMachinePath,
+	KindStorageCheck, KindDiskSpace, KindMachinePath, KindFileCheck,
 }
 
 // Item is one part of Maktaba on the page.

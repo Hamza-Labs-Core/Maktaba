@@ -59,6 +59,8 @@ func (h *Handler) checks() []check {
 			Run: checkDependencies},
 		check{Name: "storage_check", Fallback: base("storage_check", GroupDependencies, KindStorageCheck, "Library storage"),
 			Run: checkStorage},
+		check{Name: "file_check", Fallback: base("file_check", GroupDependencies, KindFileCheck, "Video files"),
+			Run: checkFiles},
 	)
 	if h.SupervisorURL != "" {
 		// the folders this machine reads: a Docker install's API never mounts them

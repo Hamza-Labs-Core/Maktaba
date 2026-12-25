@@ -1046,6 +1046,10 @@ async def _start_engine(
             "queue-health",
             switched("queue-health", lambda stop: run_watchers(database, runtime.graph, stop)),
         )
+        # story 24.7: each video's file read about once a week, on the home's mounts
+        from .integrity.sweep import run_file_check
+
+        tasks.append(writer("file-check", lambda stop: run_file_check(database, stop)))
     # the live channel to the home (design-agent.md): metrics (the health numbers among
     # them: workers never write health_samples), logs, job events, LLM.
     # MAKTABA_CLUSTER_AGENT=0 keeps both off on this machine (env_override)
