@@ -27,7 +27,7 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v6.0.2
+      - uses: actions/checkout@v7.0.1
 
       # a console program from C# with Windows PowerShell's compiler: no toolchain to install
       - name: Build a test program

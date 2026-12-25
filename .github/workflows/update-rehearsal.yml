@@ -189,13 +189,13 @@ jobs:
       expect_fail: ${{ steps.expected.outputs.list }}
       expected_notes: ${{ steps.expected.outputs.notes }}
     steps:
-      - uses: actions/checkout@v6.0.2
+      - uses: actions/checkout@v7.0.1
         with:
           # main's run: the commit CI passed on, not main's head ('' elsewhere: the default)
           ref: ${{ github.event.workflow_run.head_sha }}
           fetch-depth: 0
 
-      - uses: actions/setup-go@v6.4.0
+      - uses: actions/setup-go@v7.1.0
         with:
           go-version-file: api/go.mod
           cache: false
@@ -230,7 +230,7 @@ jobs:
 
       # the release's pack build (tools/rehearsal/build.sh: the tool.yt-dlp pack of each of
       # this commit's releases, scenarios 13 and 14)
-      - uses: astral-sh/setup-uv@v8.1.0
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
           # release.yml's uv: the same pins
           version: "0.13.4"
@@ -324,7 +324,7 @@ jobs:
 
       - name: The previous release's pipeline environment (its cache)
         id: venv-prev
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: ${{ env.VENVS }}/${{ steps.pyenv.outputs.prev }}
           key: rehearsal-venv-${{ steps.prev.outputs.tag }}-${{ runner.arch }}-${{ hashFiles('tools/rehearsal/venvs.sh', 'tools/rehearsal/sleepy/**') }}
@@ -335,7 +335,7 @@ jobs:
       # main's run only, as the other caches (a pull request's entry would push main's out)
       - name: Save the previous release's pipeline environment
         if: github.event_name == 'workflow_run' && steps.venv-prev.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: ${{ env.VENVS }}/${{ steps.pyenv.outputs.prev }}
           key: ${{ steps.venv-prev.outputs.cache-primary-key }}
@@ -353,7 +353,7 @@ jobs:
       # restore only; the save after the download runs on main's run (a pull request's
       # entry would push main's out of the repository's 10 GB cache)
       - id: pg-cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: ${{ env.KIT }}/pg
           key: rehearsal-pg-${{ steps.prev.outputs.tag }}-${{ runner.arch }}
@@ -365,7 +365,7 @@ jobs:
         run: tools/rehearsal/postgres.sh --tag "${PREV}" --out "$KIT/pg"
 
       - if: github.event_name == 'workflow_run' && steps.pg-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: ${{ env.KIT }}/pg
           key: rehearsal-pg-${{ steps.prev.outputs.tag }}-${{ runner.arch }}
@@ -424,18 +424,18 @@ jobs:
       matrix:
         profile: [full, restore, small]
     steps:
-      - uses: actions/checkout@v6.0.2
+      - uses: actions/checkout@v7.0.1
         with:
           ref: ${{ github.event.workflow_run.head_sha }}
 
       - id: cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: ${{ env.SEEDS }}
           key: rehearsal-seed-${{ needs.kit.outputs.prev }}-${{ matrix.profile }}-${{ hashFiles('api/rehearsal_seed_e2e_test.go') }}
 
       - if: steps.cache.outputs.cache-hit != 'true'
-        uses: actions/setup-go@v6.4.0
+        uses: actions/setup-go@v7.1.0
         with:
           go-version-file: api/go.mod
           cache: false
@@ -516,7 +516,7 @@ jobs:
 
       # only main's run saves a seed; a pull request builds its own and reads main's
       - if: github.event_name == 'workflow_run' && steps.cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: ${{ env.SEEDS }}
           key: rehearsal-seed-${{ needs.kit.outputs.prev }}-${{ matrix.profile }}-${{ hashFiles('api/rehearsal_seed_e2e_test.go') }}
@@ -612,11 +612,11 @@ jobs:
           - { id: 'F06', name: API crash (the shell serves; it comes back), test: TestFaultRehearsalF06APICrash, profile: small }
           - { id: 'F10', name: safe mode from the recovery console, test: TestFaultRehearsalF10SafeMode, profile: small }
     steps:
-      - uses: actions/checkout@v6.0.2
+      - uses: actions/checkout@v7.0.1
         with:
           ref: ${{ github.event.workflow_run.head_sha }}
 
-      - uses: actions/setup-go@v6.4.0
+      - uses: actions/setup-go@v7.1.0
         with:
           go-version-file: api/go.mod
           cache: false
@@ -849,12 +849,12 @@ jobs:
     outputs:
       prev: ${{ steps.versions.outputs.prev }}
     steps:
-      - uses: actions/checkout@v6.0.2
+      - uses: actions/checkout@v7.0.1
         with:
           ref: ${{ github.event.workflow_run.head_sha }}
           fetch-depth: 0 # the versions are named with git describe
 
-      - uses: actions/setup-go@v6.4.0
+      - uses: actions/setup-go@v7.1.0
         with:
           go-version-file: api/go.mod
           cache: false
@@ -862,7 +862,7 @@ jobs:
       - name: Go caches
         uses: ./.github/actions/go-cache
 
-      - uses: astral-sh/setup-uv@v8.1.0
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
           enable-cache: true
           cache-dependency-glob: pipeline/uv.lock
@@ -873,7 +873,7 @@ jobs:
           version: 9.15.4
           run_install: false
 
-      - uses: actions/setup-node@v6.4.0
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version-file: web/.nvmrc
           package-manager-cache: false
@@ -891,7 +891,7 @@ jobs:
           workspaces: plugind
           save-if: false
 
-      - uses: actions/cache/restore@v4
+      - uses: actions/cache/restore@v6
         with:
           path: |
             build/linux-app/downloads
@@ -1010,7 +1010,7 @@ jobs:
           - { leg: nas-restart, arch: amd64, runner: ubuntu-24.04 }
           - { leg: nas-image-older, arch: amd64, runner: ubuntu-24.04 }
     steps:
-      - uses: actions/checkout@v6.0.2
+      - uses: actions/checkout@v7.0.1
         with:
           ref: ${{ github.event.workflow_run.head_sha }}
 

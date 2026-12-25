@@ -18,6 +18,11 @@ version: 2
 updates:
   - package-ecosystem: github-actions
     directory: /
+    ignore:
+      # version 4 installs cosign 3 unless told otherwise, whose sign-blob writes another format
+      # than the .sig and .pem files installed homes check: it moves by hand, with the updater
+      - dependency-name: sigstore/cosign-installer
+        update-types: ['version-update:semver-major']
     schedule:
       interval: weekly
       day: monday

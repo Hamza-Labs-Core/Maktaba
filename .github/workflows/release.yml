@@ -138,9 +138,9 @@ jobs:
       store_keys: ${{ steps.lists.outputs.store_keys }}
       revoked: ${{ steps.lists.outputs.revoked }}
     steps:
-      - uses: actions/checkout@v6.0.2
+      - uses: actions/checkout@v7.0.1
 
-      - uses: actions/setup-go@v6.4.0
+      - uses: actions/setup-go@v7.1.0
         with:
           go-version-file: shared/plugins/go.mod
           cache: false
@@ -187,9 +187,9 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v6.0.2
+      - uses: actions/checkout@v7.0.1
 
-      - uses: actions/setup-go@v6.4.0
+      - uses: actions/setup-go@v7.1.0
         with:
           go-version-file: api/go.mod
           cache: false
@@ -215,7 +215,7 @@ jobs:
 
       - name: Set up Node
         if: matrix.goos == 'linux' && matrix.goarch == 'amd64'
-        uses: actions/setup-node@v6.4.0
+        uses: actions/setup-node@v7.2.0
         with:
           node-version-file: web/.nvmrc
           package-manager-cache: false
@@ -339,7 +339,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v6.0.2
+      - uses: actions/checkout@v7.0.1
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.target }}
@@ -373,9 +373,9 @@ jobs:
     runs-on: ubuntu-22.04
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v6.0.2
+      - uses: actions/checkout@v7.0.1
 
-      - uses: actions/setup-go@v6.4.0
+      - uses: actions/setup-go@v7.1.0
         with:
           go-version-file: api/go.mod
           cache: false
@@ -523,11 +523,11 @@ jobs:
     # immutable per-image digest is handed off via a per-leg artifact
     # (`digest-<svc>`) that sign-and-release downloads and assembles.
     steps:
-      - uses: actions/checkout@v6.0.2
+      - uses: actions/checkout@v7.0.1
 
       # QEMU registers binfmt handlers so buildx can emulate linux/arm64
       # on the amd64 runner for the non-cross-compiling image legs.
-      - uses: docker/setup-qemu-action@v3.6.0
+      - uses: docker/setup-qemu-action@v4.4.0
         with:
           platforms: arm64
 
@@ -650,7 +650,7 @@ jobs:
     runs-on: ubuntu-22.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v6.0.2
+      - uses: actions/checkout@v7.0.1
 
       - name: Download maktaba-server binaries
         id: artifact-release-server
@@ -809,7 +809,7 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v6.0.2
+      - uses: actions/checkout@v7.0.1
 
       - name: Download platform archives
         id: artifact-release-archives
@@ -900,9 +900,9 @@ jobs:
     runs-on: ubuntu-22.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v6.0.2
+      - uses: actions/checkout@v7.0.1
 
-      - uses: actions/setup-go@v6.4.0
+      - uses: actions/setup-go@v7.1.0
         with:
           go-version-file: api/go.mod
           cache: false
@@ -913,7 +913,7 @@ jobs:
       # Keep the version in step with them.
       - name: nfpm from the cache
         id: nfpm-cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: ~/go/bin/nfpm
           key: nfpm-v2.46.3-static-${{ runner.os }}-${{ runner.arch }}
@@ -1064,9 +1064,9 @@ jobs:
     runs-on: ubuntu-22.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v6.0.2
+      - uses: actions/checkout@v7.0.1
 
-      - uses: astral-sh/setup-uv@v8.1.0
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
           # the constraints name PyTorch's index: uv export --emit-index-url needs uv 0.12+
           # (build-release.sh checks), and one uv version writes them the same every run
@@ -1105,10 +1105,10 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v6.0.2
+      - uses: actions/checkout@v7.0.1
 
       # the packer is the home's own writer (shared/go/componentpack/cmd/mkplugin)
-      - uses: actions/setup-go@v6.4.0
+      - uses: actions/setup-go@v7.1.0
         with:
           go-version-file: shared/go/componentpack/go.mod
           cache: false
@@ -1167,9 +1167,9 @@ jobs:
       matrix:
         platform: [darwin-arm64, windows-amd64, linux-amd64, linux-arm64]
     steps:
-      - uses: actions/checkout@v6.0.2
+      - uses: actions/checkout@v7.0.1
 
-      - uses: actions/setup-go@v6.4.0
+      - uses: actions/setup-go@v7.1.0
         with:
           go-version-file: tools/release/go.mod
           cache: false
@@ -1186,7 +1186,7 @@ jobs:
           modules: tools/release
           offline: "false"
 
-      - uses: astral-sh/setup-uv@v8.1.0
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
           # the uv package-node writes the release's constraints with: the same pins
           version: "0.13.4"
@@ -1236,9 +1236,9 @@ jobs:
           - { arch: x86_64, runner: ubuntu-22.04 }
           - { arch: aarch64, runner: ubuntu-22.04-arm }
     steps:
-      - uses: actions/checkout@v6.0.2
+      - uses: actions/checkout@v7.0.1
 
-      - uses: actions/setup-go@v6.4.0
+      - uses: actions/setup-go@v7.1.0
         with:
           go-version-file: api/go.mod
           cache: false
@@ -1255,7 +1255,7 @@ jobs:
           modules: api streaming cmd/maktaba-server cmd/maktaba-launcher cloud
           offline: "false"
 
-      - uses: astral-sh/setup-uv@v8.1.0
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
           # the uv every other release job uses (desktop-release.yml's too): another
           # version wrote other constraints, so the Linux payload tarball and the app's
@@ -1269,7 +1269,7 @@ jobs:
           version: 9.15.4
           run_install: false
 
-      - uses: actions/setup-node@v6.4.0
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version-file: web/.nvmrc
           package-manager-cache: false
@@ -1361,7 +1361,7 @@ jobs:
       # the platforms pushed ("linux/amd64,linux/arm64"; "" when no image was): image-public
       platforms: ${{ steps.ctx.outputs.platforms }}
     steps:
-      - uses: actions/checkout@v6.0.2
+      - uses: actions/checkout@v7.0.1
 
       - name: Download the Linux payloads
         id: artifact-release-linux-payload
@@ -1429,7 +1429,7 @@ jobs:
           echo "platforms=${platforms}" >>"$GITHUB_OUTPUT"
 
       # the arm64 leg's apt-get runs under emulation
-      - uses: docker/setup-qemu-action@v3.6.0
+      - uses: docker/setup-qemu-action@v4.4.0
         if: steps.ctx.outputs.platforms != ''
         with:
           platforms: arm64
@@ -1557,7 +1557,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v6.0.2
+      - uses: actions/checkout@v7.0.1
 
       - name: Anonymous pull of the tag (and :latest)
         env:
@@ -1590,14 +1590,14 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v6.0.2
+      - uses: actions/checkout@v7.0.1
 
-      - uses: actions/setup-python@v6.2.0
+      - uses: actions/setup-python@v7.1.0
         with:
           python-version-file: pipeline/.python-version
 
       # the Go that builds the release's binaries (build-server's setup-go)
-      - uses: actions/setup-go@v6.4.0
+      - uses: actions/setup-go@v7.1.0
         with:
           go-version-file: api/go.mod
           cache: false
@@ -1617,7 +1617,7 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: bash tools/security/install-rust-tool.sh cargo-cyclonedx "${RUNNER_TEMP}/rust-tools"
 
-      - uses: astral-sh/setup-uv@v8.1.0
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
           # the release's uv: the same pins as its other jobs
           version: "0.13.4"
@@ -1655,7 +1655,7 @@ jobs:
       contents: write   # gh release create
       id-token: write   # keyless cosign OIDC
     steps:
-      - uses: actions/checkout@v6.0.2
+      - uses: actions/checkout@v7.0.1
 
       # the packs (several GB) are staged, then copied into dist/
       - name: Free disk space
@@ -1669,7 +1669,7 @@ jobs:
       # and go.sums), so the ~40 Sigstore/gRPC modules come from it, not a live
       # proxy.golang.org fetch; a tag run restores main's caches only. go mod verify then
       # checks every module against go.sum: the release builds from the verified set.
-      - uses: actions/setup-go@v6.4.0
+      - uses: actions/setup-go@v7.1.0
         with:
           go-version-file: tools/release/go.mod
           cache: false
@@ -2433,7 +2433,7 @@ jobs:
       # (_plugins.yml first-party).
       # api/go.mod asks a newer Go than tools/release's (GOTOOLCHAIN is local): the check is
       # built with api's own, set up here so the steps above keep theirs
-      - uses: actions/setup-go@v6.4.0
+      - uses: actions/setup-go@v7.1.0
         with:
           go-version-file: api/go.mod
           cache: false
@@ -2508,13 +2508,13 @@ jobs:
           - { arch: x86_64, platform: linux-amd64 }
           - { arch: aarch64, platform: linux-arm64 }
     steps:
-      - uses: actions/checkout@v6.0.2
+      - uses: actions/checkout@v7.0.1
 
       # the packs, the offline file, its folder and the packages: several times the packs
       - name: Free disk space
         run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
 
-      - uses: actions/setup-go@v6.4.0
+      - uses: actions/setup-go@v7.1.0
         with:
           go-version-file: cmd/maktaba-server/go.mod
           cache: false
@@ -2527,7 +2527,7 @@ jobs:
       # the nfpm package-nfpm restores (keep the version in step with it)
       - name: nfpm from the cache
         id: nfpm-cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/go/bin/nfpm
           key: nfpm-v2.46.3-static-${{ runner.os }}-${{ runner.arch }}
@@ -2603,7 +2603,7 @@ jobs:
       contents: read
       actions: write # gh workflow run website-deploy.yml
     steps:
-      - uses: actions/checkout@v6.0.2
+      - uses: actions/checkout@v7.0.1
         with:
           sparse-checkout: tools/release
           persist-credentials: false
@@ -2629,10 +2629,10 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v6.0.2
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-go@v6.4.0
+      - uses: actions/setup-go@v7.1.0
         with:
           go-version-file: api/go.mod
           cache: false
@@ -2680,12 +2680,12 @@ jobs:
             echo "::notice::no MAKTABA_PLUGIN_SIGNING_KEY: Maktaba's plugins are not submitted to the plugin store"
           fi
 
-      - uses: actions/checkout@v6.0.2
+      - uses: actions/checkout@v7.0.1
         if: steps.key.outputs.set == 'true'
         with:
           persist-credentials: false
 
-      - uses: actions/setup-go@v6.4.0
+      - uses: actions/setup-go@v7.1.0
         if: steps.key.outputs.set == 'true'
         with:
           go-version-file: api/go.mod

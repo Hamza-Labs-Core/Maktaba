@@ -20,9 +20,9 @@ jobs:
     runs-on: ubuntu-22.04
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v6.0.2
+      - uses: actions/checkout@v7.0.1
 
-      - uses: actions/setup-go@v6.4.0
+      - uses: actions/setup-go@v7.1.0
         with:
           go-version-file: tools/release/go.mod
           cache: false
@@ -38,7 +38,7 @@ jobs:
         with:
           modules: tools/release
 
-      - uses: astral-sh/setup-uv@v8.1.0
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
           # release.yml's uv: the same pins
           version: "0.13.4"

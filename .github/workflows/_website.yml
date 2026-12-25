@@ -45,7 +45,7 @@ jobs:
       run:
         working-directory: web/packages/website
     steps:
-      - uses: actions/checkout@v6.0.2
+      - uses: actions/checkout@v7.0.1
 
       # the install build (`pnpm -C web build:install`) runs over the web workspace
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -53,14 +53,14 @@ jobs:
           version: 9.15.4
           run_install: false
 
-      - uses: actions/setup-node@v6.4.0
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version-file: web/packages/website/.nvmrc
           package-manager-cache: false
 
       # the privacy page reads privacy.CurrentPolicy() through `go run ./cmd/privacy-json`
       # (cloud/, story 60.07), so the page and the relay's GET /privacy cannot disagree
-      - uses: actions/setup-go@v6.4.0
+      - uses: actions/setup-go@v7.1.0
         with:
           go-version-file: cloud/go.mod
           cache: false
@@ -194,13 +194,13 @@ jobs:
       # only a push to main writes the caches restored above (pull requests and tags read main's)
       - name: Save the pnpm store
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.pnpm-cache.outputs.key != '' && steps.pnpm-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: ${{ steps.pnpm-cache.outputs.path }}
           key: ${{ steps.pnpm-cache.outputs.key }}
       - name: Save the npm cache
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.npm-cache.outputs.key != '' && steps.npm-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: ${{ steps.npm-cache.outputs.path }}
           key: ${{ steps.npm-cache.outputs.key }}
@@ -227,7 +227,7 @@ jobs:
       run:
         working-directory: web/packages/website
     steps:
-      - uses: actions/checkout@v6.0.2
+      - uses: actions/checkout@v7.0.1
 
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
@@ -276,7 +276,7 @@ jobs:
       run:
         working-directory: web/packages/website
     steps:
-      - uses: actions/checkout@v6.0.2
+      - uses: actions/checkout@v7.0.1
       - name: Install
         run: npm ci --no-audit --no-fund
       - name: Compose on synthetic captures
@@ -299,7 +299,7 @@ jobs:
       run:
         working-directory: web/packages/website
     steps:
-      - uses: actions/checkout@v6.0.2
+      - uses: actions/checkout@v7.0.1
 
       - name: Download website-site
         id: artifact-website-site
@@ -470,7 +470,7 @@ jobs:
     steps:
       # two commits: what this change touches is HEAD^1..HEAD (a pull request's merge commit
       # against its base; a push to main against the commit before it)
-      - uses: actions/checkout@v6.0.2
+      - uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 2
 

@@ -25,7 +25,7 @@ GATED = "steps.gate.outputs.ok == 'true'"
 CHECK = "steps.gate.outputs.check == 'true'"
 TOKEN = "${{ secrets.CLOUDFLARE_API_TOKEN_WEBSITE || secrets.CLOUDFLARE_API_TOKEN }}"
 # the steps that may run before the site is live: they read and write nothing on Cloudflare
-READ_ONLY = {"actions/checkout@v6.0.2", "actions/setup-node@v6.4.0", "Token check", "Token check report"}
+READ_ONLY = {"actions/checkout", "actions/setup-node", "Token check", "Token check report"}
 # the retries of the artifact download run only when the gated first attempt failed
 RETRIES = re.compile(r"^steps\.artifact-website-site(-\d)?\.outcome == 'failure'$")
 
@@ -61,7 +61,7 @@ def test_every_token_read_is_the_websites_own_else_the_shared_one() -> None:
 
 
 def name_of(step: dict) -> str:
-    return step.get("name") or step.get("uses")
+    return step.get("name") or step.get("uses").split("@")[0]
 
 
 def test_nothing_that_writes_runs_without_the_go_live_variable() -> None:

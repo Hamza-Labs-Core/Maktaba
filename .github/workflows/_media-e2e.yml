@@ -46,9 +46,9 @@ jobs:
       FFMPEG_SERIES: "4.4"
 
     steps:
-      - uses: actions/checkout@v6.0.2
+      - uses: actions/checkout@v7.0.1
 
-      - uses: actions/setup-go@v6.4.0
+      - uses: actions/setup-go@v7.1.0
         with:
           go-version-file: api/go.mod
           cache: false
@@ -67,7 +67,7 @@ jobs:
       - name: Apt package cache
         id: apt-cache
         # the runner's Ubuntu mirror has stalled installs at 50 KB/s: packages are kept
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: ~/apt-cache
           key: apt-media-e2e-${{ hashFiles('tools/ci/apt-install.sh', '.github/workflows/_media-e2e.yml') }}
@@ -109,7 +109,7 @@ jobs:
 
       - name: Save the apt package cache
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.apt-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: ~/apt-cache
           key: apt-media-e2e-${{ hashFiles('tools/ci/apt-install.sh', '.github/workflows/_media-e2e.yml') }}

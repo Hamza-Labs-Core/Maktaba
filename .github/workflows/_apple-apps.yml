@@ -39,7 +39,7 @@ jobs:
     env:
       DERIVED: ${{ github.workspace }}/build/apple-derived
     steps:
-      - uses: actions/checkout@v6.0.2
+      - uses: actions/checkout@v7.0.1
 
       # every key has its Arabic: seconds, before anything is built
       - name: String Catalogs have their Arabic
@@ -192,7 +192,7 @@ jobs:
     env: &player-ui-build-env
       DERIVED: ${{ github.workspace }}/build/player-ui-derived
     steps: &player-ui-build-steps
-      - uses: actions/checkout@v6.0.2
+      - uses: actions/checkout@v7.0.1
 
       # the newest released Xcode, 27 or later, or the job fails (tools/apple/xcode.py)
       - name: Select Xcode
@@ -265,7 +265,7 @@ jobs:
       SHOTS: ${{ github.workspace }}/build/player-shots
       RESULTS: ${{ github.workspace }}/build/player-results
     steps: &player-ui-tests-steps
-      - uses: actions/checkout@v6.0.2
+      - uses: actions/checkout@v7.0.1
 
       # the newest released Xcode, 27 or later, or the job fails (tools/apple/xcode.py)
       - name: Select Xcode
@@ -535,13 +535,15 @@ jobs:
     name: TV UI tests
     if: inputs.build
     runs-on: xcode-27
-    timeout-minutes: 60
+    # 50 min in a run that passed; a slow simulator boot (19 min, not 11) went past 60 with
+    # every test so far passed (job 160022878464)
+    timeout-minutes: 90
     env:
       DERIVED: ${{ github.workspace }}/build/tv-ui-derived
       SHOTS: ${{ github.workspace }}/build/tv-shots
       RESULTS: ${{ github.workspace }}/build/tv-results
     steps:
-      - uses: actions/checkout@v6.0.2
+      - uses: actions/checkout@v7.0.1
 
       # the newest released Xcode, 27 or later, or the job fails (tools/apple/xcode.py)
       - name: Select Xcode
@@ -629,7 +631,7 @@ jobs:
       SHOTS: ${{ github.workspace }}/build/player-shots
       RESULTS: ${{ github.workspace }}/build/player-results
     steps:
-      - uses: actions/checkout@v6.0.2
+      - uses: actions/checkout@v7.0.1
 
       # the newest released Xcode, 27 or later, or the job fails (tools/apple/xcode.py)
       - name: Select Xcode
@@ -758,7 +760,7 @@ jobs:
       SHOTS: ${{ github.workspace }}/build/remote-shots
       RESULTS: ${{ github.workspace }}/build/remote-results
     steps:
-      - uses: actions/checkout@v6.0.2
+      - uses: actions/checkout@v7.0.1
 
       # the newest released Xcode, 27 or later, or the job fails (tools/apple/xcode.py)
       - name: Select Xcode
