@@ -48,10 +48,13 @@ export function useLibraryChanges(
       if (!changed.current || timer || document.hidden || now.current.busy || !atPageTop()) return;
       const wait = last + REFRESH_EVERY_MS - Date.now();
       if (wait > 0) {
-        timer = setTimeout(() => {
-          timer = null;
-          run();
-        }, Math.min(wait, REFRESH_EVERY_MS)); // a clock set back must not hold it
+        timer = setTimeout(
+          () => {
+            timer = null;
+            run();
+          },
+          Math.min(wait, REFRESH_EVERY_MS)
+        ); // a clock set back must not hold it
         return;
       }
       changed.current = false;
