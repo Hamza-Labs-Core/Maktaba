@@ -114,10 +114,11 @@ struct SeriesScreen: View {
 
     private var details: String { Self.details(episodes: model.episodeCount, year: model.series?.year, locale) }
 
-    /// "3 episodes · 2024" in `locale`'s language and digits (the page's), the year ungrouped.
+    /// "3 episodes · 2024" in `locale`'s language with Western digits in Arabic, the year ungrouped.
     static func details(episodes: Int, year: Int?, _ locale: Locale) -> String {
-        var parts = [SeriesGrid.episodes(episodes).string(in: locale)]
-        if let year { parts.append(year.formatted(.number.grouping(.never).locale(locale))) }
+        let loc = AppLanguage.westernDigits(locale)
+        var parts = [SeriesGrid.episodes(episodes).string(in: loc)]
+        if let year { parts.append(year.formatted(.number.grouping(.never).locale(loc))) }
         return parts.joined(separator: " · ")
     }
 
@@ -260,6 +261,7 @@ private struct EpisodeRow: View {
     private var label: Text {
         let rest = Text(verbatim: ([episode.title] + [episode.durationSec.map { VideoCard.length($0, locale) }].compactMap { $0 }).joined(separator: ", "))
         guard let number else { return rest }
-        return Text("Episode \(number)", tableName: "Libraries", comment: "An episode's number") + Text(verbatim: ", ") + rest
+        let episodeNumber = Text("Episode \(number)", tableName: "Libraries", comment: "An episode's number")
+        return Text("\(episodeNumber), \(rest)", tableName: "Libraries", comment: "Episode number followed by its title and duration")
     }
 }

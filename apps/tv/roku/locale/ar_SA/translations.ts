@@ -113,6 +113,24 @@
 .ﻥﻵﺍ ﺚﻳﺪﺤﺘﻟﺍ</translation>
     </message>
     <message>
+        <source>compat.secureName.title</source>
+        <translation>ﻲﺴﻴﺋﺮﻟﺍ ﺯﺎﻬﺠﻟﺍ ﺍﺬﻬﻟ ﻦﻣﻵﺍ ﻢﺳﻻﺍ ﻞﻌﻓ</translation>
+    </message>
+    <message>
+        <source>compat.secureName.how</source>
+        <translation>ﺍﺬﻫ ﻥﺎﻛ ﻥﺇ ،ﻚﻔﺗﺎﻫ ﻰﻠﻋ ﺔﺒﺘﻜﻣ ﻦﻣ AirPlay ﺮﺒﻋ ﺎﻨﻫ ﻪﻠﻐﺷ ﻭﺃ
+.AirPlay ﻢﻋﺪﻳ ﺯﺎﻔﻠﺘﻟﺍ</translation>
+    </message>
+    <message>
+        <source>compat.routerBlocks.title</source>
+        <translation>ﻲﺴﻴﺋﺮﻟﺍ ﺯﺎﻬﺠﻟﺍ ﺍﺬﻫ ﻢﺳﺍ ﺐﺠﺤﻳ ﻪﻴﺟﻮﺘﻟﺍ ﺯﺎﻬﺟ</translation>
+    </message>
+    <message>
+        <source>compat.routerBlocks.how</source>
+        <translation>ﺍﺬﻫ ﻥﺎﻛ ﻥﺇ ،ﻚﻔﺗﺎﻫ ﻰﻠﻋ ﺔﺒﺘﻜﻣ ﻦﻣ AirPlay ﺮﺒﻋ ﺎﻨﻫ ﻪﻠﻐﺷ ﻭﺃ
+.AirPlay ﻢﻋﺪﻳ ﺯﺎﻔﻠﺘﻟﺍ</translation>
+    </message>
+    <message>
         <source>roku.notAvailable</source>
         <translation>.ﺡﺎﺘﻣ ﺮﻴﻏ ﻮﻳﺪﻴﻔﻟﺍ ﺍﺬﻫ</translation>
     </message>

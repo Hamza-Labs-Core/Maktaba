@@ -7,9 +7,11 @@ package statements
 //   - The executor holds at most Config.MaxConns connections at once: kept between calls,
 //     running a statement, or holding a transaction, all count. On the home it has a pool of
 //     its own (Open), so the API's pool is never the plugins'; on a pool it shares (New), the
-//     cap leaves the API the rest. A call that finds every connection busy first gives back
-//     the oldest kept one of any plugin, then waits at most Config.SlotWait and fails as
-//     retryable (503 plugin_database).
+//     cap leaves the API the rest. One plugin holds at most Config.PluginMax of them, and a
+//     freed one goes to the waiting plugin holding the fewest (slots.go). A call that finds
+//     every connection busy first gives back the oldest kept one of any plugin, then waits
+//     at most Config.SlotWait and fails as retryable (503 plugin_database); one of a plugin
+//     at its share waits Config.ShareWait for its own.
 //   - A kept connection unused for Config.IdleKeep goes back.
 //   - A background reaper (started with the executor, stopped by Close) rolls back every
 //     transaction idle past Config.TxIdle, without waiting for the next begin. Ending a
@@ -49,11 +51,18 @@ const (
 	TxStmtTimeout = 5 * time.Minute
 	// SlotWait is how long a call waits for a connection when all are busy.
 	SlotWait = 10 * time.Second
+	// ShareWait is how long a call of a plugin holding its whole share (PluginMax) waits
+	// for one of its own plugin's connections (slots.go).
+	ShareWait = 2 * time.Minute
 )
 
 // Config sizes an executor; a zero field takes its default.
 type Config struct {
-	MaxConns      int
+	MaxConns int
+	// PluginMax is how many of MaxConns one plugin holds at most (slots.go); by default
+	// MaxConns less a third, at least one. MaxConns or more: no share of its own.
+	PluginMax     int
+	ShareWait     time.Duration
 	TxIdle        time.Duration
 	ReapEvery     time.Duration
 	IdleKeep      time.Duration
@@ -65,6 +74,15 @@ type Config struct {
 func (c Config) withDefaults() Config {
 	if c.MaxConns <= 0 {
 		c.MaxConns = MaxConns
+	}
+	if c.PluginMax <= 0 {
+		c.PluginMax = max(1, c.MaxConns-c.MaxConns/3)
+	}
+	if c.PluginMax > c.MaxConns {
+		c.PluginMax = c.MaxConns
+	}
+	if c.ShareWait <= 0 {
+		c.ShareWait = ShareWait
 	}
 	if c.TxIdle <= 0 {
 		c.TxIdle = TxIdle
@@ -92,8 +110,9 @@ func (c Config) withDefaults() Config {
 func (c Config) dbIdleTimeout() time.Duration { return c.TxIdle + c.ReapEvery + time.Minute }
 
 type parked struct {
-	c     *sql.Conn
-	since time.Time
+	c      *sql.Conn
+	plugin string
+	since  time.Time
 }
 
 // New answers an executor with no statements registered, on db: a pool it shares (the
@@ -105,7 +124,7 @@ func NewWith(db *sql.DB, cfg Config) *Executor {
 	cfg = cfg.withDefaults()
 	e := &Executor{DB: db, cfg: cfg, reg: map[string]map[string]*Statement{},
 		txs: map[string]*openTx{}, vlibs: map[string]map[string]string{}, idle: map[string][]parked{},
-		slots: make(chan struct{}, cfg.MaxConns), stop: make(chan struct{}), reaped: make(chan struct{})}
+		owner: map[*sql.Conn]string{}, slots: newSlots(cfg.MaxConns, cfg.PluginMax), stop: make(chan struct{}), reaped: make(chan struct{})}
 	go e.loop()
 	return e
 }
@@ -147,7 +166,8 @@ func roleKey(sc Scope) string { return sc.PluginID + "@" + sc.Version }
 
 // acquire answers a connection that runs as the plugin's role with its origin (step 4),
 // set once per connection: SET ROLE and maktaba.origin at the session's level. Getting one
-// waits at most SlotWait, whatever ctx allows.
+// waits at most SlotWait (ShareWait for a plugin at its share, slots.go), whatever ctx
+// allows.
 func (e *Executor) acquire(ctx context.Context, sc Scope) (*sql.Conn, error) {
 	key := roleKey(sc)
 	e.mu.Lock()
@@ -162,16 +182,19 @@ func (e *Executor) acquire(ctx context.Context, sc Scope) (*sql.Conn, error) {
 		return p.c, nil
 	}
 	e.mu.Unlock()
+	if err := e.take(ctx, sc.PluginID); err != nil {
+		return nil, err
+	}
 	wctx, cancel := context.WithTimeout(ctx, e.cfg.SlotWait)
 	defer cancel()
-	if err := e.takeSlot(wctx); err != nil {
-		return nil, err
-	}
 	c, err := e.DB.Conn(wctx)
 	if err != nil {
-		e.freeSlot()
+		e.slots.release(sc.PluginID)
 		return nil, err
 	}
+	e.mu.Lock()
+	e.owner[c] = sc.PluginID
+	e.mu.Unlock()
 	ms := e.cfg.dbIdleTimeout().Milliseconds()
 	if _, err := c.ExecContext(wctx, fmt.Sprintf("SET idle_in_transaction_session_timeout = %d; ", ms)+
 		"SET ROLE "+pq.QuoteIdentifier(Role(sc.PluginID))+
@@ -182,45 +205,14 @@ func (e *Executor) acquire(ctx context.Context, sc Scope) (*sql.Conn, error) {
 	return c, nil
 }
 
-// takeSlot reserves one of the executor's connections: a free one, else the oldest kept
-// one of any plugin given back, else the first freed before ctx ends.
-func (e *Executor) takeSlot(ctx context.Context) error {
-	for {
-		select {
-		case e.slots <- struct{}{}:
-			return nil
-		default:
-		}
-		p, ok := e.evictOldest()
-		if !ok {
-			break
-		}
-		e.discard(p.c)
-	}
-	// while a call waits, a released connection is given back, never kept (release)
-	e.waiting.Add(1)
-	defer e.waiting.Add(-1)
-	if p, ok := e.evictOldest(); ok {
-		e.discard(p.c)
-	}
-	select {
-	case e.slots <- struct{}{}:
-		return nil
-	case <-ctx.Done():
-		return fmt.Errorf("statements: all %d plugin database connections are busy: %w", cap(e.slots), ctx.Err())
-	}
-}
-
-func (e *Executor) freeSlot() { <-e.slots }
-
-// evictOldest takes the oldest kept connection of any plugin.
-func (e *Executor) evictOldest() (parked, bool) {
+// evictOldest takes the oldest kept connection of plugin, or of any plugin ("").
+func (e *Executor) evictOldest(plugin string) (parked, bool) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	var bestKey string
 	best := -1
 	for k, l := range e.idle {
-		if len(l) > 0 && (best < 0 || l[0].since.Before(e.idle[bestKey][best].since)) {
+		if len(l) > 0 && (plugin == "" || l[0].plugin == plugin) && (best < 0 || l[0].since.Before(e.idle[bestKey][best].since)) {
 			bestKey, best = k, 0
 		}
 	}
@@ -264,13 +256,13 @@ func (e *Executor) expireIdle() {
 }
 
 // release keeps a role connection for the plugin's next call, or gives it back (discard).
-// Nothing is kept while another call waits for a connection.
+// Nothing is kept while another call waits that its slot would serve (slots.wanted).
 func (e *Executor) release(sc Scope, c *sql.Conn, broken bool) {
 	key := roleKey(sc)
 	if !broken {
 		e.mu.Lock()
-		if !e.closed && e.waiting.Load() == 0 && len(e.idle[key]) < IdlePerPlugin {
-			e.idle[key] = append(e.idle[key], parked{c: c, since: e.cfg.Now()})
+		if !e.closed && len(e.idle[key]) < IdlePerPlugin && !e.slots.wanted(sc.PluginID) {
+			e.idle[key] = append(e.idle[key], parked{c: c, plugin: sc.PluginID, since: e.cfg.Now()})
 			e.mu.Unlock()
 			return
 		}
@@ -301,7 +293,11 @@ func (e *Executor) discard(c *sql.Conn) {
 		_ = c.Raw(func(any) error { return driver.ErrBadConn })
 	}
 	_ = c.Close()
-	e.freeSlot()
+	e.mu.Lock()
+	plugin := e.owner[c]
+	delete(e.owner, c)
+	e.mu.Unlock()
+	e.slots.release(plugin)
 }
 
 // Close stops the reaper, rolls back every open transaction, gives back every kept
@@ -415,6 +411,10 @@ type Stats struct {
 	OpenTransactions         int     `json:"open_transactions"`
 	OldestTransactionSeconds float64 `json:"oldest_transaction_seconds"`
 	OwnPool                  bool    `json:"own_pool"`
+	// PluginMax is one plugin's share; HeldByPlugin what each plugin holds now (kept, in a
+	// call, or in a transaction).
+	PluginMax    int            `json:"plugin_max"`
+	HeldByPlugin map[string]int `json:"held_by_plugin,omitempty"`
 }
 
 // Stats answers what the executor holds now.
@@ -422,8 +422,9 @@ func (e *Executor) Stats() Stats {
 	now := e.cfg.Now()
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	st := Stats{MaxConnections: cap(e.slots), ConnectionsHeld: len(e.slots), Waiting: int(e.waiting.Load()),
-		OpenTransactions: len(e.txs), OwnPool: e.owned}
+	held, by := e.slots.snapshot()
+	st := Stats{MaxConnections: e.slots.max, ConnectionsHeld: held, Waiting: e.slots.waiting(),
+		OpenTransactions: len(e.txs), OwnPool: e.owned, PluginMax: e.slots.per, HeldByPlugin: by}
 	for _, l := range e.idle {
 		st.ConnectionsKept += len(l)
 	}
@@ -459,9 +460,30 @@ func (e *Executor) Publish() {
 			func(s Stats) float64 { return float64(s.ConnectionsHeld) })
 		gauge("maktaba_plugin_relay_waiting", "Plugin statement calls waiting for a database connection (Epic 54).",
 			func(s Stats) float64 { return float64(s.Waiting) })
+		gauge("maktaba_plugin_relay_plugin_max", "Database connections one first-party plugin's statements may hold (Epic 54).",
+			func(s Stats) float64 { return float64(s.PluginMax) })
+		_ = prometheus.DefaultRegisterer.Register(heldByPlugin{})
 		gauge("maktaba_plugin_relay_open_transactions", "Transactions the first-party plugins hold open (Epic 54).",
 			func(s Stats) float64 { return float64(s.OpenTransactions) })
 		gauge("maktaba_plugin_relay_oldest_transaction_seconds", "Age of the oldest transaction a first-party plugin holds open (Epic 54).",
 			func(s Stats) float64 { return s.OldestTransactionSeconds })
 	})
+}
+
+var heldByPluginDesc = prometheus.NewDesc("maktaba_plugin_relay_connections_held_by_plugin",
+	"Database connections each first-party plugin's statements hold now (Epic 54).", []string{"plugin"}, nil)
+
+// heldByPlugin puts Stats.HeldByPlugin on /metrics, one series a plugin holding any.
+type heldByPlugin struct{}
+
+func (heldByPlugin) Describe(ch chan<- *prometheus.Desc) { ch <- heldByPluginDesc }
+
+func (heldByPlugin) Collect(ch chan<- prometheus.Metric) {
+	p := published.Load()
+	if p == nil {
+		return
+	}
+	for plugin, n := range p.Stats().HeldByPlugin {
+		ch <- prometheus.MustNewConstMetric(heldByPluginDesc, prometheus.GaugeValue, float64(n), plugin)
+	}
 }

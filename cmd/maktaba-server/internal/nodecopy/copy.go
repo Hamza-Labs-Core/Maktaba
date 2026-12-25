@@ -152,6 +152,10 @@ type Grant struct {
 	Version       int      `json:"server_version_num"`
 	Database      string   `json:"database"`
 	CA            *string  `json:"ca_pem"`
+	// CopiesPaused is true while the home rejects the machines' replication roles in
+	// pg_hba.conf for its own migrations (slot 0239: cluster_copies_paused). False on
+	// older homes.
+	CopiesPaused bool `json:"copies_paused"`
 	// SlotWAL is the slot's wal_status on the home ("" when it has none, or it could not
 	// be read): "lost" is a slot that no longer has the changes the copy has not applied
 	// (it was away, or paused, past the home's cap: max_slot_wal_keep_size), which no
@@ -173,6 +177,29 @@ func slotWAL(ctx context.Context, db *sql.DB, slot string) string {
 		return ""
 	}
 	return st.String
+}
+
+// copiesPaused reports whether the home currently rejects the machines' replication roles
+// for its own migrations (slot 0239: cluster_copies_paused). False on older homes or on error.
+func copiesPaused(ctx context.Context, db *sql.DB) bool {
+	var paused bool
+	if err := db.QueryRowContext(ctx, `SELECT cluster_copies_paused()`).Scan(&paused); err != nil {
+		return false
+	}
+	return paused
+}
+
+// CopiesPaused asks the home over this machine's own role whether the home has paused the
+// machines' copies for its own migrations. Returns false on older homes or on error.
+func (c Copy) CopiesPaused(ctx context.Context) bool {
+	qctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	db, err := c.openHome(qctx)
+	if err != nil {
+		return false
+	}
+	defer db.Close()
+	return copiesPaused(qctx, db)
 }
 
 // Ask asks the home for the copy: its replication role (with this machine's password)
@@ -333,7 +360,8 @@ func (c Copy) Report(ctx context.Context, s Status) (Seen, error) {
 		return Seen{}, err
 	}
 	t1 := time.Now()
-	seen := Seen{Offset: home.Sub(t0.Add(t1.Sub(t0) / 2)), SlotLag: -1, SlotWAL: slotWAL(rctx, db, c.Slot())}
+	seen := Seen{Offset: home.Sub(t0.Add(t1.Sub(t0) / 2)), SlotLag: -1, SlotWAL: slotWAL(rctx, db, c.Slot()),
+		CopiesPaused: copiesPaused(rctx, db)}
 	// pg_replication_slots and the WAL position are anyone's to read
 	if err := db.QueryRowContext(rctx, `SELECT COALESCE((SELECT (pg_current_wal_lsn() - confirmed_flush_lsn)::bigint
 	    FROM pg_replication_slots WHERE slot_name = $1 AND confirmed_flush_lsn IS NOT NULL), -1)`, c.Slot()).Scan(&seen.SlotLag); err != nil {
@@ -349,6 +377,8 @@ type Seen struct {
 	SlotLag int64
 	// SlotWAL is the slot's wal_status (Grant.SlotWAL)
 	SlotWAL string
+	// CopiesPaused is true while the home paused the machines' copies for its own migrations.
+	CopiesPaused bool
 }
 
 // CaughtUp: a copy whose slot is within this of the home's WAL has applied every change
@@ -365,6 +395,12 @@ type Marker struct {
 }
 
 func (c Copy) markerPath() string { return filepath.Join(c.DB.Data, markerFile) }
+
+// HasMark reports whether this cluster was claimed as a copy.
+func (c Copy) HasMark() bool {
+	_, err := os.Stat(c.markerPath())
+	return err == nil
+}
 
 // Mark reads the marker (false: this database is not a copy, or never subscribed).
 func (c Copy) Mark() (Marker, bool) {
@@ -390,7 +426,7 @@ func (c Copy) Claim(now time.Time) (string, error) {
 	if !c.DB.Initialized() {
 		return "", nil
 	}
-	if _, err := os.Stat(c.markerPath()); err == nil {
+	if c.HasMark() {
 		return "", nil
 	}
 	aside := c.DB.Data + ".before-copy-" + now.UTC().Format("20060102-150405")
@@ -1085,11 +1121,21 @@ type Status struct {
 	LagMS     *int64     `json:"lag_ms,omitempty"`
 	// Tables and Ready: how many tables the copy follows, and how many have their first
 	// copy done.
-	Tables     int        `json:"tables,omitempty"`
-	Ready      int        `json:"ready,omitempty"`
-	Errors     int64      `json:"errors,omitempty"`
+	Tables int   `json:"tables,omitempty"`
+	Ready  int   `json:"ready,omitempty"`
+	Errors int64 `json:"errors,omitempty"`
+	// SyncErrors are the errors of the tables' first copies (part of Errors): Postgres
+	// retries each table by itself, and a copy that stalls is restarted (mendSyncs)
+	SyncErrors int64      `json:"sync_errors,omitempty"`
 	Subscribed *time.Time `json:"subscribed,omitempty"`
-	Checked    time.Time  `json:"checked"`
+	// Syncs are the tables whose first copy is not done (at most maxSyncsReported, the
+	// ones copying first); SyncSub and SyncSystem name their table-sync slots on the home
+	// (pg_<SyncSub>_sync_<table oid>_<SyncSystem>): the home drops one of them that no
+	// table here needs any more (cluster.Copies), and only those
+	Syncs      []TableSync `json:"syncs,omitempty"`
+	SyncSub    string      `json:"sync_sub,omitempty"`
+	SyncSystem string      `json:"sync_system,omitempty"`
+	Checked    time.Time   `json:"checked"`
 	// LocalSchema is this machine's database's schema version (a switch of the home
 	// takes only a machine at the home's)
 	LocalSchema int64 `json:"local_schema,omitempty"`
@@ -1141,13 +1187,15 @@ func (c Copy) Observe(ctx context.Context, now time.Time) Status {
 		found   bool
 		enabled bool
 		errs    sql.NullInt64
+		syncErr sql.NullInt64
 		at      sql.NullTime
 	)
 	err = db.QueryRowContext(octx, `SELECT s.subenabled,
 	       (SELECT count(*) FROM pg_subscription_rel r WHERE r.srsubid = s.oid),
 	       (SELECT count(*) FROM pg_subscription_rel r WHERE r.srsubid = s.oid AND r.srsubstate = 'r'),
-	       (SELECT apply_error_count + sync_error_count FROM pg_stat_subscription_stats t WHERE t.subid = s.oid)
-	  FROM pg_subscription s WHERE s.subname = $1`, Subscription).Scan(&enabled, &s.Tables, &s.Ready, &errs)
+	       (SELECT apply_error_count + sync_error_count FROM pg_stat_subscription_stats t WHERE t.subid = s.oid),
+	       (SELECT sync_error_count FROM pg_stat_subscription_stats t WHERE t.subid = s.oid)
+	  FROM pg_subscription s WHERE s.subname = $1`, Subscription).Scan(&enabled, &s.Tables, &s.Ready, &errs, &syncErr)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 	case err != nil:
@@ -1156,7 +1204,13 @@ func (c Copy) Observe(ctx context.Context, now time.Time) Status {
 	default:
 		found = true
 	}
-	s.Errors, s.enabled = errs.Int64, enabled
+	s.Errors, s.SyncErrors, s.enabled = errs.Int64, syncErr.Int64, enabled
+	if found {
+		// the tables still being copied (an error leaves them out of this look)
+		if list, sub, system, err := syncs(octx, db); err == nil {
+			s.Syncs, s.SyncSub, s.SyncSystem = list, sub, system
+		}
+	}
 	if err := db.QueryRowContext(octx, `SELECT at FROM cluster_replica_beat WHERE id = 1`).Scan(&at); err == nil && at.Valid &&
 		at.Time.After(time.Unix(0, 0)) {
 		t := at.Time.UTC()

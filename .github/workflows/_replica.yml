@@ -153,6 +153,20 @@ jobs:
             -c listen_addresses=127.0.0.1 -c wal_level=logical -c max_replication_slots=40 \
             -c max_wal_senders=40 -c shared_preload_libraries=pg_textsearch" start
 
+      # the dump, the rehearsal and the restore on a Postgres the home does not bundle, on 18 with
+      # pg_textsearch in a schema of its own (the updates job runs them on 16)
+      - name: The home's dump, rehearsal and restore on PostgreSQL 18 (server)
+        working-directory: cmd/maktaba-server
+        env:
+          MAKTABA_TEST_PG_URL: ""
+        run: |
+          set -euo pipefail
+          MAKTABA_TEST_PG_BIN="$RUNNER_TEMP/pg18" go test -count=1 -v -timeout 20m ./internal/dbsafe/ | tee "$RUNNER_TEMP/dbsafe18.out"
+          ../../tools/ci/no-pg-skips.sh "$RUNNER_TEMP/dbsafe18.out"
+          for t in TestDumpVerifiedAndRestoredInPlace TestRehearsalOnAScratchCopy TestRestoreWithMachineCopies TestRestoreLeavesWhatIsOutsidePublic TestRestoreInsidePublic; do
+            grep -q -- "--- PASS: $t " "$RUNNER_TEMP/dbsafe18.out" || { echo "::error::$t did not run on PostgreSQL 18"; exit 1; }
+          done
+
       # Epic 49 stories 49.4 to 49.7: the search schema on PostgreSQL 18 with pg_textsearch
       # preloaded: Arabic normalisation, and video_search_docs' two BM25 indexes (exact and
       # stemmed), made and answering ranked queries through themselves (on 16, the integration
@@ -172,8 +186,43 @@ jobs:
             TestBuildOnceOneAtATime TestLargeLibraryBuildsInTheBackground TestSlot0234ReplacesTheExpressionIndexes \
             TestBM25_Postgres TestBM25_VariantsHaveMatchesAndPassages TestBM25_CommonWordWithinOthers TestBM25_Perf45k \
             TestBM25_SearchHelp TestBM25_ArabicTitlesRankBySimilarity TestBM25_LongDocuments \
-            TestBM25_ScoresAreEachRowsOwn TestBM25_Relevance; do
+            TestBM25_ScoresAreEachRowsOwn TestBM25_Relevance TestBM25_StopWordsCarryNoWeight TestBM25_CoveredAsksTheText \
+            TestArabicStemsAgreeAcrossClitics TestBM25_ArabicCliticFormsFindEachOther; do
             grep -q -- "--- PASS: $t " "$RUNNER_TEMP/search18.out" || { echo "::error::$t did not pass on PostgreSQL 18"; exit 1; }
+          done
+
+      # The second listen on PostgreSQL 18 with a machine's copy published (slot 0237): 18
+      # refuses an UPDATE or DELETE on a published table whose replica identity holds a
+      # generated column the publication does not send, and the integration tier's Postgres is
+      # 16, which does not check. The home as it was from 2026-11-20 (transcript_segments at
+      # REPLICA IDENTITY FULL), the slot, and the sweep that queues the videos left behind.
+      - uses: actions/setup-python@v6.2.0
+        with:
+          python-version-file: pipeline/.python-version
+
+      - uses: astral-sh/setup-uv@v8.1.0
+        with:
+          enable-cache: true
+          cache-dependency-glob: pipeline/uv.lock
+          prune-cache: false
+          # restore main's uv cache; the integration job saves it on a push to main
+          save-cache: false
+
+      - name: Install pipeline deps
+        working-directory: pipeline
+        run: ../tools/ci/pipeline-deps.sh
+
+      - name: The second listen with a machine's copy published, on PostgreSQL 18 (pipeline)
+        working-directory: pipeline
+        run: |
+          set -euo pipefail
+          MAKTABA_TEST_PG_URL="postgres://postgres@127.0.0.1:$PG18_PORT/postgres?sslmode=disable" \
+            uv run pytest -q -rA -p no:cacheprovider tests/stages/test_second_listen.py \
+            -k "failed_to_store or copy_published" | tee "$RUNNER_TEMP/listen18.out"
+          for t in 'test_it_stores_with_a_machine_s_copy_published[postgres]' \
+            'test_a_transcript_whose_second_listen_failed_to_store_is_heard_again[postgres]'; do
+            grep -qF "PASSED tests/stages/test_second_listen.py::$t" "$RUNNER_TEMP/listen18.out" ||
+              { echo "::error::$t did not pass on PostgreSQL 18"; exit 1; }
           done
 
       - name: Two machines, the home on PostgreSQL 18, its machine on 16 then on 18 (e2e)
@@ -241,6 +290,7 @@ jobs:
         uses: actions/upload-artifact@v7.0.1
         with:
           name: replica-machine-logs
+          retention-days: 7
           path: ${{ runner.temp }}/e2e-logs
           if-no-files-found: ignore
 
@@ -293,8 +343,26 @@ jobs:
           set -euo pipefail
           go test -count=1 -v -timeout 20m ./internal/dbsafe/ | tee "$RUNNER_TEMP/dbsafe.out"
           ../../tools/ci/no-pg-skips.sh "$RUNNER_TEMP/dbsafe.out"
-          for t in TestDumpVerifiedAndRestoredInPlace TestRehearsalOnAScratchCopy TestRehearsalSkipsAndLeftovers TestRestoreWithMachineCopies TestSpaceForTheDatabaseWork TestEndSessionsAndTheLockTimeout TestMigrationBlockersEnded; do
+          for t in TestDumpVerifiedAndRestoredInPlace TestRehearsalOnAScratchCopy TestRehearsalSkipsAndLeftovers TestRestoreWithMachineCopies TestSpaceForTheDatabaseWork TestEndSessionsAndTheLockTimeout TestMigrationBlockersEnded TestRestoreKilledPartWayCommitsNothing TestRestoreLeavesWhatIsOutsidePublic TestRestoreInsidePublic TestRestoreInsidePublicThatFailsCommitsNothing TestRestoreInsidePublicIsRefusedUpFront TestRestoreInsideAnothersPublic TestRehearsalSkipsWhatTheUserMayNotMake; do
             grep -q -- "--- PASS: $t " "$RUNNER_TEMP/dbsafe.out" || { echo "::error::$t did not run"; exit 1; }
+          done
+
+      - name: A failed update on a schema an earlier rollback kept (server)
+        working-directory: cmd/maktaba-server
+        run: |
+          set -euo pipefail
+          go test -count=1 -v -timeout 15m -run '^(TestAFailedUpdateNeverUndoesAKeptSchema|TestSchemaVersionAt)$' . | tee "$RUNNER_TEMP/keptdown.out"
+          for t in TestAFailedUpdateNeverUndoesAKeptSchema TestSchemaVersionAt; do
+            grep -q -- "--- PASS: $t " "$RUNNER_TEMP/keptdown.out" || { echo "::error::$t did not run"; exit 1; }
+          done
+
+      - name: Every way out of a restore that failed (server)
+        working-directory: cmd/maktaba-server
+        run: |
+          set -euo pipefail
+          go test -count=1 -v -timeout 20m -run '^(TestEveryWayOutOfAFailedRestore|TestAHungRestoreIsGivenUp)$' . | tee "$RUNNER_TEMP/waysout.out"
+          for t in TestEveryWayOutOfAFailedRestore TestAHungRestoreIsGivenUp; do
+            grep -q -- "--- PASS: $t " "$RUNNER_TEMP/waysout.out" || { echo "::error::$t did not run"; exit 1; }
           done
 
       - name: A home and a node update themselves (e2e)
@@ -317,5 +385,6 @@ jobs:
         uses: actions/upload-artifact@v7.0.1
         with:
           name: e2e-machine-logs
+          retention-days: 7
           path: ${{ runner.temp }}/e2e-logs
           if-no-files-found: ignore

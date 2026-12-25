@@ -1,6 +1,17 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "%@, %@" : {
+      "comment" : "Episode number followed by its title and duration",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@, %@"
+          }
+        }
+      }
+    },
     "%lld episodes" : {
       "comment" : "How many episodes a series has",
       "localizations" : {
@@ -625,17 +636,6 @@
         }
       }
     },
-    "Plex collection" : {
-      "comment" : "Epic 56: the library view",
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "مجموعة Plex"
-          }
-        }
-      }
-    },
     "Recently Added" : {
       "comment" : "A library's row: the newest videos",
       "localizations" : {
@@ -808,17 +808,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "مُشاهَد"
-          }
-        }
-      }
-    },
-    "YouTube channel" : {
-      "comment" : "Epic 56: the library view",
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "قناة يوتيوب"
           }
         }
       }

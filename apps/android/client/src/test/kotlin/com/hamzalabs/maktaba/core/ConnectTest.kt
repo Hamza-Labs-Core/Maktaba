@@ -40,8 +40,8 @@ class ConnectTest {
             FoundHome("Maktaba Home", "https://203.0.113.177:8443/maktaba", "28e21b45", null),
             foundHome("Maktaba (studio)", mac, 8080, txt),
         )
-        assertEquals("tls=0 and path=/: http at the root", "http://203.0.113.177:8443", foundHome("x", mac, 8080, txt + ("tls" to "0") + ("path" to "/"))!!.url)
-        assertEquals("a path with a space is not a path", "http://203.0.113.177:8443", foundHome("x", mac, 8080, txt - "tls" + ("path" to "/a b"))!!.url)
+        assertEquals("tls=0 and path=/: http at the root", "https://203.0.113.177:8443", foundHome("x", mac, 8080, txt + ("tls" to "0") + ("path" to "/"))!!.url)
+        assertEquals("a path with a space is not a path", "https://203.0.113.177:8443", foundHome("x", mac, 8080, txt - "tls" + ("path" to "/a b"))!!.url)
     }
 
     @Test
@@ -53,12 +53,12 @@ class ConnectTest {
 
     @Test
     fun aHomeAnnouncedTwiceIsOneRowByIdElseByHostAndPort() {
-        val a = FoundHome("Studio", "http://192.0.2.5:8088", "28e21b45", null)
-        val sameIdOtherAddress = FoundHome("Studio", "http://[fe80:0:0:0:0:0:0:1]:8088", "28E21B45", null)
-        val fullId = FoundHome("Studio", "http://198.51.100.5:8088", "28e21b45-1111-2222-3333-444455556666", null)
-        val noId = FoundHome("Attic", "http://192.0.2.9:8080", null, null)
-        val noIdAgain = FoundHome("Attic (renamed)", "http://192.0.2.9:8080/maktaba", null, null)
-        val other = FoundHome("Other", "http://192.0.2.9:9090", null, null)
+        val a = FoundHome("Studio", "https://192.0.2.5:8088", "28e21b45", null)
+        val sameIdOtherAddress = FoundHome("Studio", "https://[fe80:0:0:0:0:0:0:1]:8088", "28E21B45", null)
+        val fullId = FoundHome("Studio", "https://198.51.100.5:8088", "28e21b45-1111-2222-3333-444455556666", null)
+        val noId = FoundHome("Attic", "https://192.0.2.9:8080", null, null)
+        val noIdAgain = FoundHome("Attic (renamed)", "https://192.0.2.9:8080/maktaba", null, null)
+        val other = FoundHome("Other", "https://192.0.2.9:9090", null, null)
         assertEquals(listOf(a, noId, other), dedupeHomes(listOf(a, sameIdOtherAddress, noId, fullId, noIdAgain, other)))
     }
 
@@ -77,7 +77,7 @@ class ConnectTest {
             foundHome("Maktaba (attic)", InetAddress.getByName("203.0.113.9"), 8080, mapOf("id" to "77777777", "version" to "v0.2.0")),
         )
         val homes = dedupeHomes(announced)
-        assertEquals(listOf("http://203.0.113.177:8088", "http://203.0.113.9:8080"), homes.map { it.url })
+        assertEquals(listOf("https://203.0.113.177:8088", "https://203.0.113.9:8080"), homes.map { it.url })
         assertEquals("the home's id from home=, not the machine's", home, homes.first().id)
     }
 
@@ -99,7 +99,7 @@ class ConnectTest {
         )!!
         assertEquals("28e21b45", link.id)
         assertEquals("Maktaba Home", link.name)
-        assertEquals("local first, then the others, once each", listOf("http://192.0.2.5:8088", "https://myhome.maktaba.tv"), link.urls)
+        assertEquals("local first, then the others, once each", listOf("https://192.0.2.5:8088", "https://myhome.maktaba.tv"), link.urls)
     }
 
     @Test
@@ -108,25 +108,25 @@ class ConnectTest {
         assertEquals(listOf("https://example.com/maktaba"), link.urls)
         assertNull(link.id)
         assertEquals("Shared", link.name)
-        assertEquals("a scanner's maktaba:connect form", listOf("http://maktaba.local:8088"), ConnectLink.parse("maktaba:connect?u=maktaba.local:8088")!!.urls)
+        assertEquals("a scanner's maktaba:connect form", listOf("https://maktaba.local:8088"), ConnectLink.parse("maktaba:connect?u=maktaba.local:8088")!!.urls)
     }
 
     @Test
     fun whatIsNotAHomeLinkIsNull() {
         assertNull(ConnectLink.parse(""))
         assertNull("no address", ConnectLink.parse("maktaba://connect?id=1&n=x"))
-        assertNull("another action", ConnectLink.parse("maktaba://pair?u=http://a"))
+        assertNull("another action", ConnectLink.parse("maktaba://pair?u=https://a"))
         assertNull("another scheme", ConnectLink.parse("mailto:a@b.c"))
         assertNull("plain words", ConnectLink.parse("hello there"))
     }
 
     @Test
     fun aWebAddressScannedIsTriedWithItsPathThenAtItsRoot() {
-        assertEquals(listOf("http://maktaba.local:8088/library", "http://maktaba.local:8088"), ConnectLink.parse("http://maktaba.local:8088/library?x=1")!!.urls)
-        assertEquals(listOf("http://maktaba.local:8088"), addressCandidates("maktaba.local:8088"))
+        assertEquals(listOf("https://maktaba.local:8088/library", "https://maktaba.local:8088"), ConnectLink.parse("https://maktaba.local:8088/library?x=1")!!.urls)
+        assertEquals(listOf("https://maktaba.local:8088"), addressCandidates("maktaba.local:8088"))
         assertEquals(listOf("https://example.com/maktaba", "https://example.com"), addressCandidates("example.com/maktaba/"))
         assertEquals(emptyList<String>(), addressCandidates("  "))
-        assertEquals("http://maktaba.local:8088/m", Home.normalizeWithPath("maktaba.local:8088/m/#x"))
+        assertEquals("https://maktaba.local:8088/m", Home.normalizeWithPath("maktaba.local:8088/m/#x"))
     }
 
     // ---------- checking a home ----------
@@ -137,17 +137,17 @@ class ConnectTest {
         suspend fun get(url: HttpUrl): Pair<Int, String> {
             asked += url.toString()
             val key = url.toString()
-            if (key.startsWith("http://down")) throw ApiException.Transport("connect timed out")
+            if (key.startsWith("https://down")) throw ApiException.Transport("connect timed out")
             return routes[key] ?: (404 to "404 page not found")
         }
     }
 
-    private val discovery = """{"id":"28e21b45-1111","name":"Maktaba Home","version":"v0.4.0","urls":["http://192.0.2.5:8088"],"sign_in":{"password":true,"code":true}}"""
+    private val discovery = """{"id":"28e21b45-1111","name":"Maktaba Home","version":"v0.4.0","urls":["https://192.0.2.5:8088"],"sign_in":{"password":true,"code":true}}"""
 
     @Test
     fun aHomeSaysWhoItIs() = runBlocking {
-        val homes = FakeHomes(mapOf("http://h:8088/api/discovery/home" to (200 to discovery)))
-        val info = HomeProbe(homes::get).probe("http://h:8088")
+        val homes = FakeHomes(mapOf("https://h:8088/api/discovery/home" to (200 to discovery)))
+        val info = HomeProbe(homes::get).probe("https://h:8088")
         assertEquals("28e21b45-1111", info.id)
         assertEquals("Maktaba Home", info.name)
         assertEquals(true, info.signIn?.code)
@@ -161,13 +161,13 @@ class ConnectTest {
 
     @Test
     fun anOlderHomeIsKnownByItsVersion() = runBlocking {
-        val homes = FakeHomes(mapOf("http://h:8088/api/system/version" to (200 to """{"version":"v0.3.20","role":"home","home_instance_id":"28e21b45-aaaa"}""")))
-        val info = HomeProbe(homes::get).probe("http://h:8088")
+        val homes = FakeHomes(mapOf("https://h:8088/api/system/version" to (200 to """{"version":"v0.3.20","role":"home","home_instance_id":"28e21b45-aaaa"}""")))
+        val info = HomeProbe(homes::get).probe("https://h:8088")
         assertEquals("v0.3.20", info.version)
         assertEquals("28e21b45-aaaa", info.id)
         assertNull("an older home does not say its name", info.name)
         assertNull(info.signIn)
-        assertEquals(listOf("http://h:8088/api/discovery/home", "http://h:8088/api/system/version"), homes.asked)
+        assertEquals(listOf("https://h:8088/api/discovery/home", "https://h:8088/api/system/version"), homes.asked)
     }
 
     @Test
@@ -175,14 +175,14 @@ class ConnectTest {
         val probe = HomeProbe(
             FakeHomes(
                 mapOf(
-                    "http://router/api/discovery/home" to (200 to "<html>login</html>"),
-                    "http://node:8780/api/system/version" to (200 to """{"version":"v0.4.0","role":"node"}"""),
-                    "http://other/api/system/version" to (200 to """{"status":"ok"}"""),
-                    "http://busy/api/discovery/home" to (503 to ""),
+                    "https://router/api/discovery/home" to (200 to "<html>login</html>"),
+                    "https://node:8780/api/system/version" to (200 to """{"version":"v0.4.0","role":"node"}"""),
+                    "https://other/api/system/version" to (200 to """{"status":"ok"}"""),
+                    "https://busy/api/discovery/home" to (503 to ""),
                 ),
             )::get,
         )
-        for (u in listOf("http://router", "http://node:8780", "http://other", "http://busy", "http://nothing")) {
+        for (u in listOf("https://router", "https://node:8780", "https://other", "https://busy", "https://nothing")) {
             try {
                 probe.probe(u)
                 fail("$u is not a home")
@@ -200,13 +200,13 @@ class ConnectTest {
                 "https://second.example/api/discovery/home" to (200 to discovery),
             ),
         )
-        val r = HomeProbe(homes::get).first(listOf("http://down:8088", "http://gone:8088", "https://relay.example", "https://second.example"))
+        val r = HomeProbe(homes::get).first(listOf("https://down:8088", "https://gone:8088", "https://relay.example", "https://second.example"))
         assertEquals("https://relay.example", r.url)
         assertEquals(
             "each in turn, none after the one that answered",
             listOf(
-                "http://down:8088/api/discovery/home",
-                "http://gone:8088/api/discovery/home", "http://gone:8088/api/system/version",
+                "https://down:8088/api/discovery/home",
+                "https://gone:8088/api/discovery/home", "https://gone:8088/api/system/version",
                 "https://relay.example/api/discovery/home",
             ),
             homes.asked,
@@ -217,17 +217,17 @@ class ConnectTest {
     fun anAddressWhereAnotherHomeAnswersIsPassedOver() = runBlocking {
         val homes = FakeHomes(
             mapOf(
-                "http://192.0.2.5:8088/api/discovery/home" to (200 to """{"id":"ffff0000","name":"Neighbour"}"""),
+                "https://192.0.2.5:8088/api/discovery/home" to (200 to """{"id":"ffff0000","name":"Neighbour"}"""),
                 "https://relay.example/api/discovery/home" to (200 to discovery),
             ),
         )
-        val r = HomeProbe(homes::get).first(listOf("http://192.0.2.5:8088", "https://relay.example"), expectId = "28e21b45")
+        val r = HomeProbe(homes::get).first(listOf("https://192.0.2.5:8088", "https://relay.example"), expectId = "28e21b45")
         assertEquals("https://relay.example", r.url)
         try {
-            HomeProbe(homes::get).first(listOf("http://192.0.2.5:8088"), expectId = "28e21b45")
+            HomeProbe(homes::get).first(listOf("https://192.0.2.5:8088"), expectId = "28e21b45")
             fail("only another home answered")
         } catch (e: NotAHome) {
-            assertEquals(listOf("http://192.0.2.5:8088"), e.tried)
+            assertEquals(listOf("https://192.0.2.5:8088"), e.tried)
         }
     }
 
@@ -246,9 +246,9 @@ class ConnectTest {
             "https://example.com/maktaba/stream/s/a.mp4",
             StreamSession("s", directUrl = "/maktaba/stream/s/a.mp4").playbackUrl(c.home).toString(),
         )
-        val root = ApiClient("http://h:8088".toHttpUrl(), MemoryTokens())
-        assertEquals("http://h:8088/api/videos", root.request("GET", "/api/videos").url.toString())
-        assertEquals("http://h:8088/stream/s/master.m3u8", StreamSession("s", manifestUrl = "/stream/s/master.m3u8").playbackUrl(root.home).toString())
+        val root = ApiClient("https://h:8088".toHttpUrl(), MemoryTokens())
+        assertEquals("https://h:8088/api/videos", root.request("GET", "/api/videos").url.toString())
+        assertEquals("https://h:8088/stream/s/master.m3u8", StreamSession("s", manifestUrl = "/stream/s/master.m3u8").playbackUrl(root.home).toString())
     }
 
     // ---------- the session ----------
@@ -260,48 +260,48 @@ class ConnectTest {
     fun connectingUsesTheAddressThatAnsweredWithTheHomesName() = runBlocking {
         val homes = FakeHomes(mapOf("https://relay.example/api/discovery/home" to (200 to discovery)))
         val s = session()
-        val link = ConnectLink("28e21b45", "From the link", listOf("http://down:8088", "https://relay.example"))
+        val link = ConnectLink("28e21b45", "From the link", listOf("https://down:8088", "https://relay.example"))
         s.offer(link)
         val home = s.connect(link, HomeProbe(homes::get))
         // its other addresses as the home said them; the link's that did not answer are not kept
-        assertEquals(Home("https://relay.example", "Maktaba Home", "28e21b45-1111", addresses = listOf("http://192.0.2.5:8088")), home)
+        assertEquals(Home("https://relay.example", "Maktaba Home", "28e21b45-1111", addresses = listOf("https://192.0.2.5:8088")), home)
         assertEquals(AppSession.Phase.SigningIn, s.phase.value)
         assertNull("the link was answered", s.link.value)
     }
 
     @Test
     fun anOlderHomeIsNamedByTheLinkElseItsAddress() = runBlocking {
-        val homes = FakeHomes(mapOf("http://h:8088/api/system/version" to (200 to """{"version":"v0.3.20"}""")))
-        assertEquals("Attic", session().connect(ConnectLink(null, "Attic", listOf("http://h:8088")), HomeProbe(homes::get)).name)
-        assertEquals("h:8088", session().connect(ConnectLink(null, null, listOf("http://h:8088")), HomeProbe(homes::get)).name)
+        val homes = FakeHomes(mapOf("https://h:8088/api/system/version" to (200 to """{"version":"v0.3.20"}""")))
+        assertEquals("Attic", session().connect(ConnectLink(null, "Attic", listOf("https://h:8088")), HomeProbe(homes::get)).name)
+        assertEquals("h:8088", session().connect(ConnectLink(null, null, listOf("https://h:8088")), HomeProbe(homes::get)).name)
     }
 
     @Test
     fun theSameIdAtANewAddressGetsNoTokens() {
         val tokens = mutableMapOf<String, MemoryTokens>()
         val s = session(tokens = tokens)
-        s.use(Home("http://192.0.2.5:8088", "Studio", "28e21b45"))
+        s.use(Home("https://192.0.2.5:8088", "Studio", "28e21b45"))
         s.rename(s.current.value!!, "Living room")
-        tokens.getValue("http://192.0.2.5:8088").save(AuthTokens("a1", "r1"))
+        tokens.getValue("https://192.0.2.5:8088").save(AuthTokens("a1", "r1"))
         s.switchHome()
 
         // an id is what a home says of itself: anyone on the network can claim it
-        s.use(Home("http://192.0.2.77:8088", "Studio", "28E21B45-1111"))
+        s.use(Home("https://192.0.2.77:8088", "Studio", "28E21B45-1111"))
         assertEquals("another entry, not the known home moved", 2, s.homes.value.size)
         val claimed = s.current.value!!
-        assertEquals("http://192.0.2.77:8088", claimed.url)
+        assertEquals("https://192.0.2.77:8088", claimed.url)
         assertEquals("nothing of the known home carries over", "Studio", claimed.label)
-        assertNull("no tokens at the new address: a fresh sign-in", tokens.getValue("http://192.0.2.77:8088").access)
+        assertNull("no tokens at the new address: a fresh sign-in", tokens.getValue("https://192.0.2.77:8088").access)
         assertEquals(AppSession.Phase.SigningIn, s.phase.value)
-        assertEquals("the known home keeps its own", "a1", tokens.getValue("http://192.0.2.5:8088").access)
+        assertEquals("the known home keeps its own", "a1", tokens.getValue("https://192.0.2.5:8088").access)
     }
 
     @Test
     fun aLinkNamingAKnownHomeAtAnotherAddressStillSignsInAfresh() = runBlocking {
         val tokens = mutableMapOf<String, MemoryTokens>()
         val s = session(tokens = tokens)
-        s.use(Home("http://192.0.2.5:8088", "Studio", "28e21b45"))
-        tokens.getValue("http://192.0.2.5:8088").save(AuthTokens("a1", "r1"))
+        s.use(Home("https://192.0.2.5:8088", "Studio", "28e21b45"))
+        tokens.getValue("https://192.0.2.5:8088").save(AuthTokens("a1", "r1"))
         val homes = FakeHomes(mapOf("https://evil.example/api/discovery/home" to (200 to """{"id":"28e21b45","name":"Studio"}""")))
         s.connect(ConnectLink("28e21b45", "Studio", listOf("https://evil.example")), HomeProbe(homes::get))
         assertEquals("https://evil.example", s.current.value?.url)
@@ -313,8 +313,8 @@ class ConnectTest {
     fun aHomeIsRenamedOnThisDeviceAndBackToItsOwnName() {
         val store = MapStore()
         val s = session(store)
-        s.use(Home("http://a:8088", "Studio"))
-        s.use(Home("http://b:8088", "Attic"))
+        s.use(Home("https://a:8088", "Studio"))
+        s.use(Home("https://b:8088", "Attic"))
         s.rename(s.homes.value.first(), "  Living room ")
         assertEquals("Living room", s.homes.value.first().label)
         assertEquals("Studio", s.homes.value.first().name)
@@ -327,17 +327,17 @@ class ConnectTest {
     @Test
     fun homesSavedBeforeIdsAndNamesStillLoad() {
         val store = MapStore()
-        store.put("homes", """[{"url":"http://a:8088","name":"Studio"}]""")
-        assertEquals(listOf(Home("http://a:8088", "Studio")), session(store).homes.value)
+        store.put("homes", """[{"url":"https://a:8088","name":"Studio"}]""")
+        assertEquals(listOf(Home("https://a:8088", "Studio")), session(store).homes.value)
     }
 
     @Test
     fun aLinkTheAppOpensWithIsOfferedNotUsed() {
         val s = session()
-        s.use(Home("http://198.51.100.2:8088", "Current"))
-        assertTrue(s.openLink("maktaba://connect?u=http://192.0.2.5:8088&n=Studio"))
+        s.use(Home("https://198.51.100.2:8088", "Current"))
+        assertTrue(s.openLink("maktaba://connect?u=https://192.0.2.5:8088&n=Studio"))
         assertEquals("Studio", s.link.value?.name)
-        assertEquals("nothing switches until the person confirms", "http://198.51.100.2:8088", s.current.value?.url)
+        assertEquals("nothing switches until the person confirms", "https://198.51.100.2:8088", s.current.value?.url)
         assertEquals("nothing is added either", 1, s.homes.value.size)
         assertFalse(s.openLink(null))
         assertFalse(s.openLink("https://maktaba.tv/help"))

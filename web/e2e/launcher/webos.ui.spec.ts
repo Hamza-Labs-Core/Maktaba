@@ -23,7 +23,9 @@ import { mockHome, type MockHome } from "../tv/mockHome";
 
 const SHOTS = path.resolve(process.cwd(), "test-results/launcher/shots");
 const LAUNCHER = pathToFileURL(path.resolve(process.cwd(), "dist-launcher/index.html")).href;
-const HOME = "http://10.0.0.7:8088";
+// the home's direct HTTPS name for its LAN address: the launcher loads a home only by an
+// HTTPS name (story 35.17 EC5)
+const HOME = "https://10-0-0-7.h-test.direct.example:8443";
 const TV_UI = "http://localhost:5177";
 const TOKEN = "tv-access-webos";
 const UA =
@@ -54,7 +56,7 @@ function seed(args: { home: string; token: string }) {
     localStorage.setItem(
       "maktaba.launcher.homes",
       JSON.stringify([
-        { id: "h-test", name: "Test home", base: args.home, plain: true, lastUsed: Date.now() },
+        { id: "h-test", name: "Test home", base: args.home, plain: false, lastUsed: Date.now() },
       ])
     );
   } else if (location.origin === args.home) {

@@ -10,6 +10,7 @@ import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { Badge } from "@ds/components/Badge/Badge";
 import { bidiIsolate, useI18n } from "../../lib/i18n";
+import { intlLocale } from "../../lib/intl";
 import type { HealthStatus, StatusItem, StatusReport } from "../../lib/systemStatus";
 import { useFmt, type Fmt } from "../../components/queue/format";
 import { componentTitle } from "../../components/cluster/format";
@@ -17,6 +18,7 @@ import { HelpLink } from "../../help/HelpLink";
 import { roleName } from "./Processes";
 import { systemHealthHelp } from "../../help/registry";
 import { checkFailedWhy } from "../../lib/updatesView";
+import { StorageProblem } from "./StorageProblem";
 
 export const GROUPS = ["services", "workers", "dependencies", "integrations", "queues_tv"] as const;
 
@@ -49,6 +51,10 @@ const NAMED = new Set([
   "host_load",
   "plugin_runners",
   "update_check",
+  "storage_check",
+  "disk_space",
+  "file_check",
+  "machine_path",
 ]);
 
 /**
@@ -86,6 +92,18 @@ export function itemName(it: StatusItem, t: T): string {
       return dependencyName(it.name, t);
     case "tv_slot":
       return t("health.item.tv_slot_named", { slot: String(it.details?.slot ?? it.name) });
+    case "storage_check":
+      return t("health.item.storage_check_machine", { machine: it.name });
+    case "machine_path":
+      // one machine's way to the home (the check's own item, id machine_path, is in NAMED)
+      return t("health.item.machine_path_machine", { machine: it.name });
+    case "disk_space": {
+      // the data disk, the startup disk, or both on one
+      const disk = typeof it.details?.disk === "string" ? it.details.disk : "";
+      const key = `health.item.disk_space_${disk}`;
+      const words = t(key);
+      return words === key ? it.name : words;
+    }
   }
   return it.name;
 }
@@ -96,7 +114,8 @@ export function itemReason(
   t: T,
   fmt: Fmt,
   n: (v: number) => string,
-  date: (iso: string) => string = (iso) => new Date(iso).toLocaleString()
+  date: (iso: string) => string = (iso) =>
+    new Date(iso).toLocaleString(intlLocale(Intl.DateTimeFormat().resolvedOptions().locale))
 ): string {
   const vars: Record<string, string | number> = {};
   for (const [k, v] of Object.entries(it.params ?? {})) {
@@ -227,7 +246,31 @@ function workerLine(it: StatusItem, t: T, n: (v: number) => string): ReactNode {
   return <span className="mkt-muted mkt-health-tile__detail">{parts.join(" · ")}</span>;
 }
 
-function Tile({ it }: { it: StatusItem }) {
+/** The files that may be damaged, whole paths, each opening its video (story 24.7). */
+function DamagedFiles({ it }: { it: StatusItem }) {
+  const { t, n } = useI18n();
+  const files = (Array.isArray(it.details?.files) ? it.details.files : []) as {
+    video_id: string;
+    path: string;
+  }[];
+  if (files.length === 0) return null;
+  return (
+    <details className="mkt-health-history">
+      <summary>{t("health.fileCheck.list", { n: n(files.length) })}</summary>
+      <ul>
+        {files.map((f) => (
+          <li key={f.video_id}>
+            <Link to={`/videos/${encodeURIComponent(f.video_id)}`}>
+              <bdi dir="ltr">{f.path}</bdi>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+}
+
+export function Tile({ it }: { it: StatusItem }) {
   const { t, n, formatDate } = useI18n();
   const fmt = useFmt();
   const name = itemName(it, t);
@@ -250,6 +293,10 @@ function Tile({ it }: { it: StatusItem }) {
       </div>
       <p className="mkt-health-tile__reason">{itemReason(it, t, fmt, n, formatDate)}</p>
       {it.kind === "worker" && workerLine(it, t, n)}
+      {it.kind === "storage_check" && it.status !== "ok" && !it.history && (
+        <StorageProblem it={it} />
+      )}
+      {it.kind === "file_check" && <DamagedFiles it={it} />}
       <div className="mkt-health-tile__foot">
         <span className="mkt-muted">
           {t("health.checkedAgo", { time: fmt.ago(it.last_checked) })}

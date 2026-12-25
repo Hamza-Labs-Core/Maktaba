@@ -196,30 +196,24 @@
 .hero {
   position: relative;
   overflow: hidden;
-  background: radial-gradient(
-      45% 60% at var(--glow-x, 72%) 58%,
-      var(--site-accent-glow),
-      transparent 70%
-    ),
-    var(--site-surface-hero);
+  background: var(--site-surface-hero);
   border-block-end: 1px solid var(--site-line-rule);
-  padding-block: var(--spacing-12) var(--spacing-16);
-}
-
-:root[dir="rtl"] .hero {
-  --glow-x: 28%;
+  padding-block: var(--spacing-12);
 }
 
 .hero .grid {
   display: grid;
-  gap: var(--spacing-10);
+  gap: var(--spacing-8);
   align-items: center;
 }
 
+/* The text stands over the picture's faded edge, which reaches under it from 1024 px. */
+.hero .grid > :first-child {
+  position: relative;
+  z-index: 1;
+}
+
 @media (min-width: 1024px) {
-  .hero {
-    padding-block: var(--spacing-16) var(--spacing-20);
-  }
   /* the text column a little wider than 5:7 (433 px at 1280), and the column, not 16ch, sets
      the headline's measure: the tagline took four lines in CI's Linux render, where the display
      face runs a few pixels wider than on a Mac (three in the mockup) */
@@ -260,24 +254,61 @@
   }
 }
 
-/* The hero's picture: the TV inside the arch, the lamp's light behind it. */
+/* The hero's picture: the TV in front of the arch, whose point rises above it and whose book
+   lies in its light below. The stage is as tall as it is wide; the illustration fills its height
+   and is four thirds as wide, so on the dark page it fades out past the stage's sides, and on the
+   light one the panel crops it. */
 .hero .stage {
   position: relative;
-  padding-block-start: var(--spacing-8);
+  display: grid;
+  aspect-ratio: 1;
+  inline-size: 100%;
+  max-inline-size: 36rem;
+  margin-inline: auto;
 }
 
-.hero .stage .arch-line {
+/* The picture is centred on the stage at the stage's own height. --edge is the room between the
+   stage and the window's edge at the inline end, where the picture is cut so that the page never
+   scrolls sideways (10 px less than half the window's rest, for a scrollbar). */
+.hero .stage .hero-art {
+  --edge: max(var(--site-space-gutter), (100vw - 36rem) / 2 - 10px);
   position: absolute;
-  inset-inline: 6%;
-  inset-block: 0 18%;
-  inline-size: 88%;
-  block-size: auto;
-  color: var(--site-accent-mark);
-  opacity: 0.55;
+  inset-block: 0;
+  inset-inline: -16.667% calc(-1 * min(16.667%, var(--edge)));
+  pointer-events: none;
+}
+
+.hero .stage .hero-art img {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  inline-size: auto;
+  max-inline-size: none;
+}
+
+@media (min-width: 1024px) {
+  .hero .stage .hero-art {
+    --edge: calc(
+      var(--site-space-gutter) + max(0px, (100vw - var(--site-measure-wide)) / 2 - 10px)
+    );
+  }
+}
+
+@media (prefers-color-scheme: light) {
+  .hero .stage .hero-art {
+    inset-inline: 0;
+  }
+  .hero .stage .hero-art img {
+    inset-inline-start: -16.667%;
+  }
 }
 
 .hero .stage .device {
   position: relative;
+  align-self: start;
+  inline-size: 92%;
+  margin-inline: auto;
+  margin-block-start: 22%;
 }
 
 /* ---------------------------------------------------------------- device frames */
@@ -604,11 +635,12 @@
 
 .stays {
   display: grid;
-  gap: var(--spacing-10);
+  gap: var(--spacing-12);
   align-items: center;
 }
 
-.stays .arch-line {
+.stays .hero-art {
+  --art-fade: 11%;
   display: none;
 }
 
@@ -616,12 +648,9 @@
   .stays {
     grid-template-columns: minmax(0, 8fr) minmax(0, 3fr);
   }
-  .stays .arch-line {
+  .stays .hero-art {
     display: block;
-    inline-size: 100%;
-    block-size: auto;
-    color: var(--site-accent-mark);
-    opacity: 0.6;
+    aspect-ratio: 3 / 4;
   }
 }
 
@@ -1212,10 +1241,6 @@
   .device .body,
   .feature .ring {
     border-color: CanvasText;
-  }
-  .hero .stage .arch-line,
-  .stays .arch-line {
-    display: none;
   }
 }
 

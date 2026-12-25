@@ -24,7 +24,8 @@ recompute it, and no real build trusts one (`TestTheCommittedRootListsNoTestKey`
 
 ## Going live: what the owner does
 
-Nothing below has been done. The code ships dark: the committed root
+Done so far (2026-11-30): step 4's D1 databases, R2 buckets and queues exist and their ids are
+in `wrangler.jsonc`. Nothing else below has been done. The code ships dark: the committed root
 (`shared/plugins/plugins-root.json`) holds no keys, so no home accepts any store signature, and
 every plugin file is Unreviewed until these steps are done.
 
@@ -104,6 +105,15 @@ on it). Create, then put each id in `store/wrangler.jsonc` in a pull request:
 | API token for CI    | Workers Scripts, D1, R2, Queues, Durable Objects edit, on this account only; **no** DNS or zone edit | the org secret `CLOUDFLARE_API_TOKEN`, with `CLOUDFLARE_ACCOUNT_ID`                                                         |
 | WAF rate-limit rule | on `plugins.maktaba.tv/admin*` and `/v1/admin*`                                                      | 60 requests a minute per IP (54.15 §7)                                                                                      |
 
+**Uploads from the console.** The submit page sends both files from the browser to
+`maktaba-plugins-private` by presigned URL, which takes two settings:
+
+- the bucket's CORS rule: origin `https://plugins.maktaba.tv`, method `PUT`, header
+  `content-type`. The page sends no other header.
+- `R2_ACCOUNT_ID` (step 7), the 32-hex account id: the Worker adds
+  `https://<R2_ACCOUNT_ID>.r2.cloudflarestorage.com` to the console pages' `connect-src`
+  (`consoleCSP` in `web/http.ts`). With any other value the browser refuses the upload.
+
 ### 5. DNS
 
 `maktaba.tv` is on Cloudflare. Both names are proxied (orange cloud); neither points at a
@@ -124,11 +134,12 @@ server of ours:
 
 ### 6. Email
 
-Every message is sent in English and Arabic from the `store-mail` queue. The code speaks to
-Postmark's HTTP API (`MAIL_PROVIDER = "postmark"`); another provider is a small change in
-`web/mail.ts`. Choose one (README §14 item 10), verify `plugins.maktaba.tv` as a sending domain
-(SPF, DKIM and DMARC records it gives), and set its server token as `MAIL_API_KEY`. Until then
-`MAIL_PROVIDER = "outbox"` keeps messages in the private bucket and sends nothing.
+Every message is sent in English and Arabic from the `store-mail` queue. The default is
+Resend's HTTP API (`MAIL_PROVIDER = "resend"` in `wrangler.jsonc`), sending as
+`no-reply@maktaba.tv` (`MAIL_FROM`), the domain Maktaba Cloud already verified in Resend; its API
+key is `MAIL_API_KEY`. Postmark (`MAIL_PROVIDER = "postmark"`, with its server token as `MAIL_API_KEY`)
+is also supported in `web/mail.ts`. Until a live provider is set up, `MAIL_PROVIDER = "outbox"`
+keeps messages in the private bucket and sends nothing.
 
 ### 7. Worker secrets
 
@@ -162,7 +173,62 @@ empty. To open it:
 4. Grant `store_reviewer` to the reviewers (each with a passkey), then set
    `SUBMISSIONS_OPEN = "true"`. The isolated runner starts as the GitHub Actions fallback
    (`RUNNER = "github"`, with `RUNNER_DISPATCH_TOKEN`).
-5. Once the root keys are in a server release (step 1), homes accept the store's signatures.
+5. Set the Maktaba first-party publisher account (story 54.45 §2): call
+   `POST /v1/admin/maktaba-publisher {account}` with a passkey-confirmed `store_admin` session
+   for an active developer account to assign the `tv.maktaba` prefix. If that publisher account
+   must later be replaced (for example after loss or compromise), call
+   `POST /v1/admin/maktaba-publisher/move {account, reason?}` (passkey-confirmed `store_admin`,
+   audited as `maktaba_publisher.move`): it atomically moves `tv.maktaba` and existing
+   non-community `tv.maktaba.*` plugin rows to the new active developer account. Pending
+   first-party submissions uploaded by the previous account are refused at approval time
+   (`409 maktaba_publisher_changed`), while already-approved historical versions remain
+   re-signable during store signing-key rotation as long as their original developer key stays
+   active.
+6. Let the releases submit Maktaba's plugins (story 54.45 §2). The publisher account of step 5:
+   1. accepts the developer agreement and has a second factor;
+   2. registers the public half of Maktaba's developer key on the console (Signing keys), or
+      with `POST /v1/developers/keys {id, public}`. The private seed is only in the repository
+      secret the release workflow reads, and the key's id is in
+      `shared/plugins/maktaba-keys.json`, which every server embeds.
+   
+   The repository secret is `MAKTABA_PLUGIN_SIGNING_KEY` (the 32-byte seed in base64, as
+   `mkp keys new` keeps it). The workflow's requests are signed with that key
+   (`web/releases.ts`), so the store holds no secret for them. Revoking the key on the console
+   stops them at once.
+
+   The `plugin-store` job of `release.yml` submits each release's packages and prints where each
+   one is. It fails when a version is refused, or when its checks have not finished in 20
+   minutes. Fix what it says and use "Re-run failed jobs" within 7 days (the packages are that
+   run's artifact). It resumes the submissions the store has, and sends again a version whose
+   checks the store ended (`runner_timeout`). A version the store rejected for its own content
+   stays rejected: the next release brings the next one.
+7. Review each Maktaba plugin's first version. A `store_admin` may approve its own submission
+   (audited `self_approved`), so the publisher account can do this itself when it is one; an
+   account that is only a `store_reviewer` cannot approve its own. After that, a release's plain
+   updates are approved automatically, and only a version that asks for more waits in the queue.
+8. Once the root keys are in a server release (step 1), homes accept the store's signatures.
+
+### The isolated runner
+
+`check-runner/run.sh` runs C7's ClamAV scan, C8 (the sandbox run) and C10 (the rebuild from
+source, `rebuild.py`). On GitHub Actions (`store-check-runner.yml`), `setup.sh` prepares the
+machine while it still has a network; then `isolate.sh` runs the checks as the user
+`store-check`, in new namespaces with no network, no capabilities and an empty environment, and
+refuses to start if it finds a network. `selftest.sh` proves both in CI.
+
+- **The Rust release** C10 builds with is written once, in
+  `plugind/crates/mkp/template/rust/rust-toolchain.toml` (`check-runner/rust-version.sh` reads
+  it). The Actions job, the container image and each project from `mkp new rust` all use it. When you
+  raise it, developers must build with the new one to match; the report names the release.
+- **Checks that stop on the store's side** (R2, D1 or its key list out of reach) refuse nothing.
+  After the queue's retries the 10-minute sweep queues them again (`requeueStalled`), 15
+  minutes after they were last queued, until the timeout below. The queue consumer's log says why they
+  stopped.
+- **A runner that never reports.** Every 10 minutes the sweep (`expireChecks` in
+  `web/checks.ts`) ends submissions that have been `checking` for over 45 minutes with
+  `runner_timeout`, emails the developer and frees the version. Uploads not finished within 2
+  hours are withdrawn. Many timeouts at once mean the runner is broken: look at the
+  `store-check-runner.yml` runs and `RUNNER_DISPATCH_TOKEN`.
 
 ### The isolated runner on Cloudflare Containers (optional, #756)
 

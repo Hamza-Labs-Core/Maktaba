@@ -1,0 +1,15 @@
+{
+  "tv.maktaba.review": {
+    "prefixes": ["/review"],
+    "replaces_core": [
+      "/review",
+      "/review/studio",
+      "/review/studio/:videoId",
+      "/review/eval/:setId",
+      "/review/similar",
+      "/review/rules",
+      "/review/history",
+      "/review/vocabulary"
+    ]
+  }
+}

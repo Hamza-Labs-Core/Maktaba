@@ -20,7 +20,9 @@
 package middleware
 
 import (
+	"context"
 	"crypto/subtle"
+	"errors"
 	"net/http"
 	"strings"
 
@@ -29,10 +31,33 @@ import (
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/auth/principal"
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/auth/users"
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/cluster/delegation"
+	"github.com/Hamza-Labs-Core/Maktaba/api/internal/httperror"
 	mw "github.com/Hamza-Labs-Core/Maktaba/api/internal/middleware"
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/secret"
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/updates/dltoken"
 )
+
+type tokenExpiredKey struct{}
+
+// WithTokenExpired marks ctx as having carried an expired access JWT so the
+// downstream auth gate can emit 401 token-expired when no other credential
+// authenticates the request.
+func WithTokenExpired(ctx context.Context) context.Context {
+	return context.WithValue(ctx, tokenExpiredKey{}, true)
+}
+
+func isTokenExpired(ctx context.Context) bool {
+	v, _ := ctx.Value(tokenExpiredKey{}).(bool)
+	return v
+}
+
+func writeUnauthorized(w http.ResponseWriter, r *http.Request) {
+	if isTokenExpired(r.Context()) {
+		writeProblem(w, http.StatusUnauthorized, httperror.TypeTokenExpired, "access token expired")
+		return
+	}
+	writeProblem(w, http.StatusUnauthorized, "unauthorized", "authentication required")
+}
 
 // MinAdminTokenLen is Story 10.9 EC-2: refuse `MAKTABA_ADMIN_TOKEN`
 // values shorter than 32 chars.
@@ -110,6 +135,9 @@ func JWTBearer(set *keys.Set, expectedAud string) func(http.Handler) http.Handle
 			}
 			c, err := jwt.Verify(set, tok, expectedAud)
 			if err != nil {
+				if errors.Is(err, jwt.ErrExpired) {
+					r = r.WithContext(WithTokenExpired(r.Context()))
+				}
 				next.ServeHTTP(w, r)
 				return
 			}
@@ -136,7 +164,7 @@ func JWTBearer(set *keys.Set, expectedAud string) func(http.Handler) http.Handle
 func RequireAuth(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if principal.FromContext(r.Context()) == nil {
-			writeProblem(w, http.StatusUnauthorized, "unauthorized", "authentication required")
+			writeUnauthorized(w, r)
 			return
 		}
 		next.ServeHTTP(w, r)
@@ -172,7 +200,8 @@ func RequireAuth(next http.Handler) http.Handler {
 //   - /api/cluster/link and /api/cluster/link/stream (Epic 35 story 35.16) — a
 //     machine's mutual-TLS link: the handler requires the machine's current
 //     certificate from the home's cluster CA (and a single-use ticket for a
-//     stream); /api/cluster/ca.crt is the CA's public certificate.
+//     stream); /api/cluster/ca.crt is the CA's public certificate, and
+//     /api/cluster/ca.json (story 35.17) its fingerprint and the home's code.
 //   - /api/cluster/link/pull (35.16) — the home's front door on loopback; the
 //     handler refuses any request without this machine's local token.
 //   - /api/cluster/link/local/* (35.16) — a full node's own processes on
@@ -226,9 +255,12 @@ func DefaultPublicAllowlist() map[string]struct{} {
 		// Epic 35 story 35.16 — the cluster link: mutual TLS + tickets, the CA's
 		// public certificate, the front door's loopback pulls (local token), a
 		// node's loopback routes for its own processes.
-		"/api/cluster/link":         {},
-		"/api/cluster/link/stream":  {},
-		"/api/cluster/ca.crt":       {},
+		"/api/cluster/link":        {},
+		"/api/cluster/link/stream": {},
+		"/api/cluster/ca.crt":      {},
+		// story 35.17: the CA's fingerprint and the home's code, which an app's person
+		// compares before the app pins the CA
+		"/api/cluster/ca.json":      {},
 		"/api/cluster/link/pull":    {},
 		"/api/cluster/link/local/*": {},
 		// Epic 57 story 57.10 — the streaming service's parental question about a
@@ -301,7 +333,7 @@ func RequireAuthExcept(public map[string]struct{}) func(http.Handler) http.Handl
 				return
 			}
 			if principal.FromContext(r.Context()) == nil {
-				writeProblem(w, http.StatusUnauthorized, "unauthorized", "authentication required")
+				writeUnauthorized(w, r)
 				return
 			}
 			next.ServeHTTP(w, r)
@@ -367,7 +399,7 @@ func RequireAdmin(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		p := principal.FromContext(r.Context())
 		if p == nil {
-			writeProblem(w, http.StatusUnauthorized, "unauthorized", "authentication required")
+			writeUnauthorized(w, r)
 			return
 		}
 		if !p.IsAdmin {

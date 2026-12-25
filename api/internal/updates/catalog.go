@@ -39,6 +39,7 @@ const (
 	NoticeReleaseWithdrew = "update.release_withdrawn"
 	NoticeCheckStale      = "update.check_stale"
 	NoticeCheckFailing    = "update.check_failing"
+	NoticeHeldStale       = "update.held_stale"
 	NoticeReplay          = "update.replay"
 	NoticeRunFailed       = "update.run_failed"
 )
@@ -60,6 +61,8 @@ type Discoverer struct {
 	// signing identity inside the verifier).
 	Repo  string
 	Token string
+	// Feed, when set, is read before GitHub's list (feed.go).
+	Feed *FeedSource
 	// Policy is the effective policy (channel, auto_install).
 	Policy func(ctx context.Context) (Policy, error)
 	// Current is the running version.
@@ -68,6 +71,7 @@ type Discoverer struct {
 
 	mu         sync.Mutex
 	retryAfter time.Time
+	checking   sync.Mutex // held while a check runs: one at a time
 }
 
 func (d *Discoverer) now() time.Time {
@@ -400,6 +404,25 @@ type CheckResult struct {
 // goes into the catalog; each new (or re-tagged) entry has its three small files
 // downloaded and verified. A failure to reach GitHub keeps the catalog as it was.
 func (d *Discoverer) Check(ctx context.Context) (CheckResult, error) {
+	d.checking.Lock()
+	defer d.checking.Unlock()
+	return d.check(ctx, true)
+}
+
+// Reread checks when the saved state still asks for it once no other check runs (the start's
+// own, an admin's): a failure of it is no check of the streak the admins are told of.
+func (d *Discoverer) Reread(ctx context.Context, wanted func(State) bool) error {
+	d.checking.Lock()
+	defer d.checking.Unlock()
+	if !wanted(d.Store.LoadState(ctx)) {
+		return nil
+	}
+	_, err := d.check(ctx, false)
+	return err
+}
+
+// check is one check; counted: its failure is one of the streak (checkFailed).
+func (d *Discoverer) check(ctx context.Context, counted bool) (CheckResult, error) {
 	var res CheckResult
 	d.mu.Lock()
 	wait := d.retryAfter
@@ -414,20 +437,22 @@ func (d *Discoverer) Check(ctx context.Context) (CheckResult, error) {
 		}
 	}
 	st := d.Store.LoadState(ctx)
+	prevSource := st.LastCheckSource
 	now := d.now().UTC()
 	st.LastCheckAt = &now
 	if st.Since == nil {
 		st.Since = &now
 	}
-	rels, decodeErr, err := d.list(ctx)
-	if err != nil {
-		d.checkFailed(ctx, st, now, CheckErrorCode(err), err.Error())
+	rels, withdrawn, oldAt, decodeErr, err := d.listing(ctx, pol.Channel, &st)
+	if err != nil && !errors.Is(err, errFeedOld) {
+		d.checkFailed(ctx, st, now, CheckErrorCode(err), err.Error(), counted)
 		return res, err
 	}
 	if decodeErr != nil {
-		d.checkFailed(ctx, st, now, CheckFailDecode, "decode releases: "+decodeErr.Error())
+		d.checkFailed(ctx, st, now, CheckFailDecode, "decode releases: "+decodeErr.Error(), counted)
 		return res, fmt.Errorf("decode releases: %w", decodeErr)
 	}
+	feedOldErr := err
 	wm, err := d.Store.Watermark(ctx)
 	if err != nil {
 		return res, err
@@ -437,6 +462,10 @@ func (d *Discoverer) Check(ctx context.Context) (CheckResult, error) {
 		r, ok := d.candidate(g, pol.Channel, floor)
 		if !ok {
 			continue
+		}
+		if held, err := d.Store.Get(ctx, r.Version); err == nil {
+			// the feed lists a platform's files; the signed others found before are kept
+			r.Assets = keepSignedAssets(r, held.Assets)
 		}
 		res.Seen++
 		created, err := d.Store.Seen(ctx, r)
@@ -451,6 +480,11 @@ func (d *Discoverer) Check(ctx context.Context) (CheckResult, error) {
 			return res, err
 		}
 		if cur.WithdrawnAt != nil {
+			continue
+		}
+		if why, ok := withdrawn[r.Tag]; ok {
+			// the feed pulled it
+			d.pull(ctx, r.Version, why)
 			continue
 		}
 		if cur.VerifyState == VerifyVerified || cur.VerifyState == VerifyFailed {
@@ -477,6 +511,18 @@ func (d *Discoverer) Check(ctx context.Context) (CheckResult, error) {
 			res.Failed = append(res.Failed, r.Version)
 		}
 	}
+	if feedOldErr != nil {
+		// The feed is past FeedFreshAge (up to FeedMaxAge) and GitHub's list could not be
+		// read: the feed's releases and withdrawals were still read, but LastCheckOK does
+		// not advance to now (it stays at the feed's signing time unless a fresher GitHub
+		// read already succeeded) and the check reports feed_old.
+		if st.LastCheckOK == nil || st.LastCheckOK.Before(oldAt) || (prevSource == SourceFeed && st.LastCheckOK.After(oldAt)) {
+			t := oldAt.UTC()
+			st.LastCheckOK = &t
+		}
+		d.checkFailed(ctx, st, now, CheckFailFeedOld, feedOldErr.Error(), counted)
+		return res, feedOldErr
+	}
 	st.LastCheckOK = &now
 	st.LastCheckErr, st.LastCheckCode = "", ""
 	st.Failures, st.FailingSince = 0, nil
@@ -492,6 +538,13 @@ const (
 	CheckFailHTTP        = "http_error"   // GitHub answered with an error
 	CheckFailDecode      = "decode"       // GitHub's answer is not a list of releases
 	CheckFailUnreachable = "unreachable"  // no answer: the network, DNS, a timeout
+	// CheckFailFeedRefused: the release feed was read and failed its checks (its signature,
+	// its content, its size): nothing of it is used, and GitHub's list is not read instead
+	CheckFailFeedRefused = "feed_refused"
+	// CheckFailFeedOld: the release feed is older than releaseverify.FeedFreshAge (a week)
+	// and GitHub's list could not be read: the feed was still read, but does not count as a
+	// fresh check so automatic installs wait.
+	CheckFailFeedOld = "feed_old"
 )
 
 // FailingAfter is how many checks in a row must fail before the home raises it (a
@@ -503,6 +556,10 @@ const FailingAfter = 2
 func CheckErrorCode(err error) string {
 	var hs *httpStatusError
 	switch {
+	case errors.Is(err, errFeedRefused):
+		return CheckFailFeedRefused
+	case errors.Is(err, errFeedOld):
+		return CheckFailFeedOld
 	case errors.Is(err, errTooLarge):
 		return CheckFailTooLarge
 	case errors.Is(err, ErrRateLimited):
@@ -516,8 +573,13 @@ func CheckErrorCode(err error) string {
 // checkFailed records a failed check: the streak of failures, since when, and on what. From
 // the FailingAfter-th failure in a row it notifies the admins (once a day at most); the
 // 14-day stale warning follows its own rule.
-func (d *Discoverer) checkFailed(ctx context.Context, st State, now time.Time, code, msg string) {
+// One that is not counted (a held install reading the list again) saves only what it failed on.
+func (d *Discoverer) checkFailed(ctx context.Context, st State, now time.Time, code, msg string, counted bool) {
 	st.LastCheckErr, st.LastCheckCode = msg, code
+	if !counted {
+		d.Store.SaveState(ctx, st)
+		return
+	}
 	st.Failures++
 	if st.FailingSince == nil {
 		st.FailingSince = &now
@@ -634,6 +696,8 @@ func (d *Discoverer) verify(ctx context.Context, r Release) (bool, *VerifyError)
 					d.log().Warn("update catalog write failed", "event", "update_catalog_error", "err", err.Error())
 					return false, nil
 				}
+				// every file the signed checksums.txt lists, by name, for the machines' jobs
+				noteStore(d.log(), "SetAssets", d.Store.SetAssets(ctx, r.Version, signedAssets(r, files.Checksums)))
 				d.Store.Audit(ctx, "", "system", "release_verified", r.Version, map[string]any{
 					"tag": r.Tag, "identity": v.Identity, "checksums_sha256": v.ChecksumsSHA256})
 				return true, nil
@@ -713,6 +777,13 @@ const (
 // (and notifies); it returns the reason ("" when the release is still good). An error
 // reaching GitHub is returned as is: the run does not start on an unknown answer.
 func (d *Discoverer) Recheck(ctx context.Context, r Release, channel string) (string, error) {
+	// the feed first: a release pulled there is withdrawn (it is not marked on GitHub)
+	if why, ok, err := d.feedWithdrawn(ctx, r, channel); err != nil {
+		return "", err
+	} else if ok && why != "" {
+		d.pull(ctx, r.Version, why)
+		return WithdrawnGone, nil
+	}
 	body, code, err := d.get(ctx, d.base()+"/repos/"+d.repo()+"/releases/tags/"+r.Tag, true, tagReadLimit)
 	reason := ""
 	switch {

@@ -36,6 +36,7 @@ import {
 import { HelpLink } from "../../help/HelpLink";
 import { BackupsSection } from "./BackupsSection";
 import { DirectAccessSection } from "./DirectAccessSection";
+import { PublicNameSection } from "./PublicNameSection";
 import { DataLocationSection } from "./DataLocationSection";
 import "../../styles/libraryAdmin.css";
 import { LinesPlaceholder, Loading } from "../../components/Placeholders";
@@ -533,6 +534,8 @@ function StorageInner({ pollMs, onReload }: { pollMs: number; onReload: () => vo
       <Reachability rows={doc.reachability} />
 
       <DataLocationSection pollMs={pollMs} />
+
+      <PublicNameSection />
 
       <DirectAccessSection />
 

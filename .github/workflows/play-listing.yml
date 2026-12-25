@@ -1,0 +1,78 @@
+# The Google Play store listings of the three Android apps (docs/google-play.md, "Store
+# listing"): titles, descriptions, icon, feature graphic, TV banner and screenshots, in English
+# and Arabic, kept in apps/play-store.
+#
+# A push to main that changes apps/play-store (or the tool) writes each app's listing to Google
+# Play: tools/ci/play_listing.py compares Play's listing with the repository and commits one
+# edit with what differs. Run by hand, `mode: plan` only prints the differences.
+#
+# Keyless, as play-bundles.yml: GitHub's OIDC token for this job -> the Workload Identity
+# provider (PLAY_WIF_PROVIDER) -> a short-lived access token of the service account
+# (PLAY_SERVICE_ACCOUNT). The service account needs Play Console's "Manage store presence" on
+# each app; without it Play answers 403 and the job fails, saying so. Without the two variables
+# nothing runs.
+name: Play listing
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - apps/play-store/**
+      - tools/ci/play_listing.py
+      - .github/workflows/play-listing.yml
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: plan (print the differences) or push (write them)
+        type: choice
+        options: [plan, push]
+        default: plan
+
+permissions:
+  contents: read
+
+concurrency:
+  group: play-listing
+  cancel-in-progress: false
+
+jobs:
+  listing:
+    name: google play listing (${{ matrix.app }})
+    if: vars.PLAY_WIF_PROVIDER != '' && vars.PLAY_SERVICE_ACCOUNT != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    # id-token: write lets google-github-actions/auth ask GitHub for this job's OIDC token.
+    permissions:
+      contents: read
+      id-token: write
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [player, remote, tv]
+    steps:
+      - uses: actions/checkout@v6.0.2
+        with:
+          persist-credentials: false
+
+      - name: Check the listing
+        run: python3 tools/ci/play_listing.py check
+
+      # Keyless Google sign-in (Workload Identity Federation), as play-bundles.yml, with an
+      # access token for the Play Developer API instead of a credentials file.
+      - name: Google sign-in (Workload Identity Federation)
+        id: google
+        # google-github-actions/auth v2.1.13
+        uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed
+        with:
+          workload_identity_provider: ${{ vars.PLAY_WIF_PROVIDER }}
+          service_account: ${{ vars.PLAY_SERVICE_ACCOUNT }}
+          token_format: access_token
+          access_token_scopes: https://www.googleapis.com/auth/androidpublisher
+          access_token_lifetime: 900s
+
+      - name: Write the listing to Google Play
+        env:
+          APP: ${{ matrix.app }}
+          MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.mode || 'push' }}
+          PLAY_ACCESS_TOKEN: ${{ steps.google.outputs.access_token }}
+        run: python3 tools/ci/play_listing.py "$MODE" "$APP"

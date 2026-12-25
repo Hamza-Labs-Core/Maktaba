@@ -17,6 +17,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/Hamza-Labs-Core/Maktaba/shared/go/layout"
 )
 
 // The major-version upgrade of the bundled cluster (Epic 49, story 49.2): PostgreSQL 16 → 18.
@@ -37,14 +39,26 @@ import (
 // UpgradeMarker is the file in a cluster pg_upgrade made, saying from what.
 const UpgradeMarker = "maktaba-upgraded-from.json"
 
+// RecordSeedPending is written inside the upgraded cluster before UpgradeMarker is
+// finalized so startup knows this upgrade still needs its database record seeded and
+// reconciled from the old cluster's record. Pre-existing upgraded clusters lack this file
+// and their live database record is never overwritten.
+const RecordSeedPending = "maktaba-record-seed-pending"
+
 // UpgradedFrom is UpgradeMarker's content.
 type UpgradedFrom struct {
-	Major      string    `json:"major"`
-	Data       string    `json:"data"`
-	SystemID   string    `json:"system_identifier"`
-	Checkpoint string    `json:"checkpoint"`
-	Mode       string    `json:"mode"` // clone or copy
-	At         time.Time `json:"at"`
+	Major      string `json:"major"`
+	Data       string `json:"data"`
+	SystemID   string `json:"system_identifier"`
+	Checkpoint string `json:"checkpoint"`
+	// Identity and Table are the full live database identity on the old cluster at the
+	// time of the upgrade (<sys>/<db_oid>/<public_ns_oid> and goose_db_version OID),
+	// matching dbsafe.Target.Identity so restore record reconciliation verifies the whole
+	// identity rather than SystemID alone.
+	Identity string    `json:"identity,omitempty"`
+	Table    string    `json:"data_table,omitempty"`
+	Mode     string    `json:"mode"` // clone or copy
+	At       time.Time `json:"at"`
 }
 
 // DataDirFor is the cluster directory of a major under root: <root>/postgres for 16 and
@@ -222,6 +236,8 @@ type MajorUpgrade struct {
 // ErrUpgradeNoRoom is a copy that does not fit: nothing was changed.
 var ErrUpgradeNoRoom = errors.New("no room for the upgraded copy of the library database")
 
+const replacedUpgradeSource = "the old cluster has a different system ID"
+
 // Needed reports whether New.Data must be made (again) from Old.Data, and why.
 func (u MajorUpgrade) Needed(ctx context.Context) (bool, string, error) {
 	if !u.Old.Initialized() {
@@ -248,7 +264,7 @@ func (u MajorUpgrade) Needed(ctx context.Context) (bool, string, error) {
 	if c.SystemID != m.SystemID {
 		// another cluster stands where the old one was (made anew by hand, or by a release
 		// before the upgrade started on an empty directory): never taken over the upgraded one
-		return false, "the old directory holds another cluster now (" + c.SystemID + ")", nil
+		return false, replacedUpgradeSource, nil
 	}
 	if c.Checkpoint != m.Checkpoint {
 		return true, "the old cluster moved on since the upgrade (" + m.Checkpoint + " → " + c.Checkpoint + ")", nil
@@ -277,11 +293,25 @@ func ReadUpgradedFrom(data string) (UpgradedFrom, bool, error) {
 // Prepare makes one (the same superuser, password, encoding, locale and checksums), pg_upgrade
 // into it (clone, else copy), the old cluster's own settings and Maktaba's markers carried
 // over, the marker written, and the directory renamed into place. A stale New.Data is moved
-// aside (<data>.stale), never deleted. The old cluster is left as it was.
+// aside (<data>.stale) until its replacement is ready or its space is needed. The old cluster is retained.
 func (u MajorUpgrade) Run(ctx context.Context, log io.Writer) error {
 	need, why, err := u.Needed(ctx)
-	if err != nil || !need {
+	if err != nil {
 		return err
+	}
+	if !need {
+		if why == replacedUpgradeSource {
+			fmt.Fprintf(log, "[postgres] level=warn %s has a different system ID than the upgrade marker; keeping the existing %s cluster\n", u.Old.Data, filepath.Base(u.New.Data))
+		} else {
+			fmt.Fprintf(log, "[postgres] the library database uses %s (%s)\n", u.New.Data, why)
+		}
+		if u.New.Initialized() {
+			marker, found, err := ReadUpgradedFrom(u.New.Data)
+			if err == nil && (!found || marker.Checkpoint != "") {
+				u.sweepUpgradeLeftovers(log)
+			}
+		}
+		return nil
 	}
 	oldMajor, _ := u.Old.ClusterMajor()
 	fmt.Fprintf(log, "[postgres] upgrading the library database from PostgreSQL %s (%s) to %s: %s\n",
@@ -327,11 +357,19 @@ func (u MajorUpgrade) Run(ctx context.Context, log io.Writer) error {
 		}
 		defer func() {
 			// back on, then the marker (a failed upgrade too: the old cluster is as it was);
-			// nothing when the run put them back itself
+			// nothing when the run put them back itself. When shutdown/cancellation was
+			// requested, skip restoring grants here so stopping mid-upgrade does not hang:
+			// clusterMarker is already gone, so Prepare restores them on the next start.
 			if marker == nil {
 				return
 			}
-			if gerr := u.oldSQL(context.WithoutCancel(ctx), log, clusterSQL); gerr != nil {
+			if ctx.Err() != nil {
+				fmt.Fprintf(log, "[postgres] level=warn the upgrade stopped (%v): the old cluster's grants are left for its next start\n", ctx.Err())
+				return
+			}
+			dctx, cancel := context.WithTimeout(ctx, oldSQLBound)
+			defer cancel()
+			if gerr := u.oldSQL(dctx, log, clusterSQL); gerr != nil {
 				fmt.Fprintf(log, "[postgres] level=warn the old cluster's grants are not back (%v): its next start makes them again\n", gerr)
 				return
 			}
@@ -340,15 +378,19 @@ func (u MajorUpgrade) Run(ctx context.Context, log io.Writer) error {
 	}
 	if u.New.Initialized() {
 		stale := u.New.Data + ".stale"
-		_ = os.RemoveAll(stale)
+		if err := removeUpgradeLeftover(stale); err != nil {
+			return err
+		}
+		if u.New.Running() {
+			return fmt.Errorf("cannot set aside the running cluster in %s", u.New.Data)
+		}
 		if err := os.Rename(u.New.Data, stale); err != nil {
 			return err
 		}
 		fmt.Fprintf(log, "[postgres] the earlier upgraded copy is set aside in %s\n", stale)
 	}
 	tmp := u.New.Data + ".upgrading"
-	u.stopLeftover(ctx, tmp, log)
-	if err := os.RemoveAll(tmp); err != nil {
+	if err := u.clearUpgradeStaging(ctx, tmp, log); err != nil {
 		return err
 	}
 	nb := u.New
@@ -356,15 +398,13 @@ func (u MajorUpgrade) Run(ctx context.Context, log io.Writer) error {
 	// each try on a cluster initdb just made (a try that failed part way leaves roles in it,
 	// which the next refuses)
 	try := func(mode string) error {
-		u.stopLeftover(ctx, tmp, log)
-		if err := os.RemoveAll(tmp); err != nil {
+		if err := u.clearUpgradeStaging(ctx, tmp, log); err != nil {
 			return err
 		}
 		if err := nb.initdbWith(ctx, superPW, log, checksumFlag(c.Checksums)); err != nil {
 			return err
 		}
 		if err := u.upgrade(ctx, nb, mode, log); err != nil {
-			_ = os.RemoveAll(tmp)
 			return err
 		}
 		return nil
@@ -380,7 +420,12 @@ func (u MajorUpgrade) Run(ctx context.Context, log io.Writer) error {
 		// the copy an earlier upgrade made, set aside above, is abandoned once a new one is
 		// made (the old cluster moved on): its room goes first, or a disk that took one copy
 		// would never take this one beside it
-		_ = os.RemoveAll(u.New.Data + ".stale")
+		if err := removeUpgradeLeftover(u.New.Data + ".stale"); err != nil {
+			return err
+		}
+		if err := u.clearUpgradeStaging(ctx, tmp, log); err != nil {
+			return err
+		}
 		if err := u.room(u.Old.Data, tmp); err != nil {
 			return err
 		}
@@ -400,40 +445,59 @@ func (u MajorUpgrade) Run(ctx context.Context, log io.Writer) error {
 	}
 	// a marker with no checkpoint first: a run that stops before the real one is written is
 	// made again by the next start (Needed), never kept as if it were done
-	if err := os.WriteFile(filepath.Join(tmp, UpgradeMarker), []byte(`{"major":"`+oldMajor+`"}`+"\n"), 0o600); err != nil {
+	if err := layout.WriteFileAtomic(filepath.Join(tmp, UpgradeMarker), []byte(`{"major":"`+oldMajor+`"}`+"\n"), 0o600); err != nil {
 		return err
 	}
 	if err := os.Rename(tmp, u.New.Data); err != nil {
 		return err
 	}
 	// the marker, last: what the old cluster is once its grants are back (their server's
-	// stop moves its checkpoint on)
+	// stop moves its checkpoint on). While the old cluster is up, also read the full
+	// database/schema/table identity of AppDatabase for UpgradeMarker.
+	var oldDBNS, oldTable string
 	if len(marker) > 0 {
-		if err := u.oldSQL(ctx, log, clusterSQL); err != nil {
+		var err error
+		oldDBNS, oldTable, err = u.oldSQLWithIdentity(ctx, log, clusterSQL)
+		if err != nil {
 			return fmt.Errorf("the old cluster's grants, after the upgrade: %w", err)
 		}
 		if err := os.WriteFile(filepath.Join(u.Old.Data, clusterMarker), marker, 0o600); err != nil {
 			return err
 		}
 		marker = nil // the deferred put back is done
+	} else {
+		oldDBNS, oldTable, _ = u.oldSQLWithIdentity(ctx, log, "")
 	}
 	if c, err = ReadControl(ctx, u.Old.Bin("pg_controldata"), u.Old.Data); err != nil {
 		return err
 	}
-	m := UpgradedFrom{Major: oldMajor, Data: u.Old.Data, SystemID: c.SystemID, Checkpoint: c.Checkpoint, Mode: mode,
-		At: time.Now().UTC()}
+	var oldIdentity string
+	if c.SystemID != "" && oldDBNS != "" {
+		oldIdentity = c.SystemID + "/" + oldDBNS
+	}
+	m := UpgradedFrom{Major: oldMajor, Data: u.Old.Data, SystemID: c.SystemID, Checkpoint: c.Checkpoint,
+		Identity: oldIdentity, Table: oldTable, Mode: mode, At: time.Now().UTC()}
 	raw, _ := json.MarshalIndent(m, "", "  ")
-	if err := os.WriteFile(filepath.Join(u.New.Data, UpgradeMarker), append(raw, '\n'), 0o600); err != nil {
+	// Mark record seeding pending BEFORE finalizing UpgradeMarker: a crash between the two
+	// re-runs Needed()+Run(); a crash after UpgradeMarker still sees RecordSeedPending on
+	// restart and completes seeding/reconciliation before removing it.
+	if err := layout.WriteFileAtomic(filepath.Join(u.New.Data, RecordSeedPending), []byte(c.SystemID+"@"+c.Checkpoint+"\n"), 0o600); err != nil {
 		return err
 	}
-	// the copy an earlier upgrade made, set aside above: this one replaces it
-	if err := os.RemoveAll(u.New.Data + ".stale"); err == nil {
-		fmt.Fprintf(log, "[postgres] the earlier upgraded copy set aside is removed\n")
+	if err := layout.WriteFileAtomic(filepath.Join(u.New.Data, UpgradeMarker), append(raw, '\n'), 0o600); err != nil {
+		return err
 	}
+	u.sweepUpgradeLeftovers(log)
 	fmt.Fprintf(log, "[postgres] the library database is upgraded (%s): %s; PostgreSQL %s's cluster is left as it was in %s\n",
 		mode, u.New.Data, oldMajor, u.Old.Data)
 	return nil
 }
+
+// oldSQLBound is how long the deferred putting back of the old cluster's grants has
+// (oldSQL): it starts a server of its own, which first may wait out shared memory a killed
+// postmaster left (a full shmWait); a stop in the middle of an upgrade must not hang for
+// that, and its next start makes the grants again anyway (Prepare).
+const oldSQLBound = 30 * time.Second
 
 // oldSQL runs sql as the superuser in the app's database on the old cluster, with a server
 // of its own (never on the LAN).
@@ -447,6 +511,39 @@ func (u MajorUpgrade) oldSQL(ctx context.Context, log io.Writer, sql string) err
 		}
 		return q.Exec(ctx, AppDatabase, sql)
 	})
+}
+
+// oldIdentitySQL matches dbsafe.Target.Identity's database, public schema, and migration
+// table OIDs so UpgradeMarker can record the full identity of the upgraded cluster.
+const oldIdentitySQL = `SELECT d.oid::text || '/' || coalesce((SELECT n.oid::text FROM pg_namespace n WHERE n.nspname = 'public'), '') || '#' ||
+	coalesce((SELECT c.oid::text FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public' AND c.relname = 'goose_db_version'), '')
+	FROM pg_database d WHERE d.datname = current_database()`
+
+// oldSQLWithIdentity runs sql (when non-empty) on the old cluster and best-effort reads the
+// app database's dbOID/publicOID and goose_db_version OID in the same server session.
+func (u MajorUpgrade) oldSQLWithIdentity(ctx context.Context, log io.Writer, sql string) (dbNS, table string, err error) {
+	old := u.Old
+	old.LAN, old.TLS = false, false
+	err = old.withServer(ctx, log, func() error {
+		q, err := old.NewQuerier()
+		if err != nil {
+			return err
+		}
+		if sql != "" {
+			if err := q.Exec(ctx, AppDatabase, sql); err != nil {
+				return err
+			}
+		}
+		if rows, qerr := q.Query(ctx, AppDatabase, oldIdentitySQL); qerr == nil && len(rows) > 0 {
+			if lhs, tbl, ok := strings.Cut(strings.TrimSpace(rows[0]), "#"); ok {
+				if db, ns, ok2 := strings.Cut(lhs, "/"); ok2 && db != "" && ns != "" {
+					dbNS, table = db+"/"+ns, tbl
+				}
+			}
+		}
+		return nil
+	})
+	return dbNS, table, err
 }
 
 // slotGrantsOffSQL puts the replication slot functions clusterSQL grants the app role back
@@ -597,14 +694,76 @@ func freePort() (int, error) {
 	return l.Addr().(*net.TCPAddr).Port, nil
 }
 
-// stopLeftover stops a server pg_upgrade started on dir that outlived it (pg_upgrade was
-// stopped hard: its servers are pg_ctl's, not its children), before dir goes: else it
-// would run on, with its files deleted under it.
-func (u MajorUpgrade) stopLeftover(ctx context.Context, dir string, log io.Writer) {
-	if _, err := os.Stat(filepath.Join(dir, "postmaster.pid")); err != nil {
+// clearUpgradeStaging recovers a pg_upgrade staging cluster before reusing its path.
+func (u MajorUpgrade) clearUpgradeStaging(ctx context.Context, dir string, log io.Writer) error {
+	if info, err := os.Lstat(dir); err == nil && info.IsDir() && (Bundle{Data: dir}).Running() {
+		u.stopServer(ctx, u.New, dir, "immediate", log)
+	}
+	return removeUpgradeLeftover(dir)
+}
+
+// removeUpgradeLeftover only removes a real directory whose postmaster is gone.
+func removeUpgradeLeftover(dir string) error {
+	info, err := os.Lstat(dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if !info.IsDir() {
+		return fmt.Errorf("upgrade leftover %s is not a directory", dir)
+	}
+	pid := filepath.Join(dir, "postmaster.pid")
+	if _, err := os.Lstat(pid); err == nil {
+		// A stale PID is safe to remove only when it can be read and its
+		// process is gone or unrelated. A malformed or unreadable PID leaves the folder alone.
+		raw, err := os.ReadFile(pid)
+		if !errors.Is(err, fs.ErrNotExist) {
+			if err != nil {
+				return err
+			}
+			first, _, _ := strings.Cut(string(raw), "\n")
+			id, err := strconv.Atoi(strings.TrimSpace(first))
+			if err != nil || id <= 0 {
+				return fmt.Errorf("cannot verify the postmaster in %s", dir)
+			}
+			if name, alive := lookProcess(id); alive && (name == "" || isPostgres(name)) {
+				return fmt.Errorf("a process still holds the postmaster PID in %s", dir)
+			}
+		}
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	return os.RemoveAll(dir)
+}
+
+func (u MajorUpgrade) sweepUpgradeLeftovers(log io.Writer) {
+	root := filepath.Dir(u.New.Data)
+	for _, dir := range []string{u.New.Data + ".upgrading", u.New.Data + ".stale"} {
+		if err := removeUpgradeLeftover(dir); err != nil {
+			fmt.Fprintf(log, "[postgres] level=warn cannot remove upgrade leftover %s: %v\n", dir, err)
+		}
+	}
+	// Either postmaster started by pg_upgrade can still be using its work directory.
+	if u.Old.Running() || (Bundle{Data: u.New.Data + ".upgrading"}).Running() {
 		return
 	}
-	u.stopServer(ctx, u.New, dir, "immediate", log)
+	entries, err := os.ReadDir(root)
+	if err != nil {
+		fmt.Fprintf(log, "[postgres] level=warn cannot list upgrade leftovers in %s: %v\n", root, err)
+		return
+	}
+	for _, entry := range entries {
+		suffix, ok := strings.CutPrefix(entry.Name(), ".pg_upgrade-")
+		if !ok || !entry.IsDir() || suffix == "" || strings.Trim(suffix, "0123456789") != "" {
+			continue
+		}
+		dir := filepath.Join(root, entry.Name())
+		if err := removeUpgradeLeftover(dir); err != nil {
+			fmt.Fprintf(log, "[postgres] level=warn cannot remove upgrade leftover %s: %v\n", dir, err)
+		}
+	}
 }
 
 // stopServer stops a server on dir with b's pg_ctl (mode fast or immediate).

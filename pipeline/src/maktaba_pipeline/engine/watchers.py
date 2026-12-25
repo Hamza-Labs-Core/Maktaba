@@ -11,6 +11,9 @@ engine/leader.py; on SQLite there is one process), every
   is unhealthy with the message :data:`LLM_OFF`: its jobs wait parked until it is on, and
   the health page says it is off on purpose;
 * ``dependency:share:<root>`` - every library root lists on this machine;
+* ``dependency:storage:<machine>`` - the machine's last storage check (``home``:
+  ``instance_identity.storage``, a node: its ``cluster_nodes.storage``) reads its
+  libraries: the jobs a dropped mount parked there wait until it does;
 * ``resource:disk`` - the temporary and data folders have ``min_free_disk_gb`` free;
 * ``resource:shm`` - Postgres' shared memory cannot be seen from here: healthy again
   ``resource_cooldown_minutes`` after the last job ran out of it.
@@ -19,6 +22,9 @@ Each result is upserted into ``dependency_health``; for every healthy one the jo
 on it are released (``parked_on = NULL, not_before = now``), in batches. A job parked on a
 name nobody probes any more (a deleted library's root) waits for the ``park_max_hours``
 backstop.
+
+Last, the round queues again the failures whose cause has passed (:mod:`.healer`), on the
+share probes it just made.
 """
 
 from __future__ import annotations
@@ -39,11 +45,12 @@ from typing import Any
 from ..log import get_logger
 from .backfill import BATCH as BACKFILL_BATCH
 from .backfill import backfill_once
-from .failure_classes import MODEL, SHARE, YT_RATE_LIMIT, QueueHealthConfig
+from .failure_classes import MODEL, SHARE, STORAGE, YT_RATE_LIMIT, QueueHealthConfig
 from .failure_policy import _roots, read_config, root_answers
 from .graph import StageDef
+from .healer import heal_due
 from .leader import leader
-from .sql import is_pg, now, parse_ts, to_ts
+from .sql import is_pg, loads, now, parse_ts, to_ts
 
 __all__ = [
     "Probe",
@@ -74,6 +81,8 @@ class WatchReport:
     released: dict[str, int] = field(default_factory=dict)
     #: rows moved from before Epic 40 this round (story 40.6)
     backfilled: int = 0
+    #: failures queued again because their cause has passed (:mod:`.healer`)
+    healed: int = 0
 
 
 def _fetch(url: str, timeout: float) -> bytes:
@@ -164,6 +173,34 @@ async def _share_probes(db: Any, cfg: QueueHealthConfig) -> dict[str, Probe]:
     return out
 
 
+def _storage_probe(report: Any) -> Probe:
+    rep = loads(report) if report is not None else None
+    if not isinstance(rep, dict) or not rep.get("read"):
+        return True, "no storage check reported"
+    if rep.get("read") == "error":
+        return False, str(rep.get("detail") or "the libraries cannot be read")[:300]
+    return True, "the libraries can be read"
+
+
+async def _storage_probes(db: Any) -> dict[str, Probe]:
+    """Each machine's last storage check: the home's, and every node's."""
+    out: dict[str, Probe] = {}
+    try:
+        row = await db.fetchrow("SELECT storage FROM instance_identity WHERE id = 1")
+    except Exception:  # noqa: BLE001 - an older schema: nothing to probe
+        return out
+    if row is not None:
+        out[f"{STORAGE}:home"] = _storage_probe(row["storage"])
+    if is_pg(db):
+        try:
+            nodes = await db.fetch("SELECT id::text AS id, storage FROM cluster_nodes")
+        except Exception:  # noqa: BLE001 - a home without the cluster tables
+            nodes = []
+        for n in nodes:
+            out[f"{STORAGE}:{n['id']}"] = _storage_probe(n["storage"])
+    return out
+
+
 def _data_dirs() -> list[str]:
     dirs = [tempfile.gettempdir()]
     for env in ("MAKTABA_DATA_DIR", "MAKTABA_HOME"):
@@ -220,6 +257,7 @@ async def probe_all(
 ) -> dict[str, Probe]:
     out = await _model_probes(db, graph, cfg)
     out.update(await _share_probes(db, cfg))
+    out.update(await _storage_probes(db))
     out["resource:disk"] = await asyncio.to_thread(_disk_probe, cfg)
     shm = await _shm_probe(db, cfg, at)
     if shm is not None:
@@ -316,7 +354,8 @@ async def _round(
                 released[name] = n
     if released:
         _log.info("parked_jobs_released", released=released)
-    return WatchReport(True, health, released, backfilled)
+    healed = await heal_due(db, health, t)
+    return WatchReport(True, health, released, backfilled, healed)
 
 
 async def run_watchers(db: Any, graph: Mapping[str, StageDef], stop: asyncio.Event) -> None:

@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Hamza-Labs-Core/Maktaba/cloud/internal/mail"
 	"github.com/Hamza-Labs-Core/Maktaba/shared/go/clientip"
 )
 
@@ -44,7 +45,8 @@ type Config struct {
 type BroadcastConfig struct {
 	// Enabled is broadcast.enabled, the broadcasting gate (default false): off, only the test
 	// publishers a service admin granted may publish, and homes' licences don't carry the
-	// broadcast flag. The api role refuses to start with it on while any broadcast catalog
+	// broadcast flag; every broadcast and moderation route is an unknown path but
+	// handlers/broadcastgate's exceptions. The api role refuses to start with it on while any broadcast catalog
 	// value is TBD (billing.BroadcastLaunchCheck), naming each.
 	Enabled bool
 	// PlansEnforce is broadcast.plans.enforce (default true). Off is the rollback: every
@@ -104,6 +106,9 @@ type TurnstileConfig struct {
 	Enabled bool   // turnstile.enabled
 	SiteKey string // turnstile.site_key: public, served to the web pages
 	Secret  string // env MAKTABA_CLOUD_TURNSTILE_SECRET only
+	// Staff is turnstile.staff (default true): the operator console's sign-in is checked too. Off
+	// where the console has no public name (the single node's, on its private network).
+	Staff bool
 	// WebOrigins are the origins asked for a token (turnstile.web_origins; default the web
 	// app's, server.web_url). Native apps send no Origin and are never asked.
 	WebOrigins []string
@@ -118,6 +123,11 @@ type DirectConfig struct {
 	NS1, NS2   string        // direct.ns1, direct.ns2: nodes A's and B's primary IPs
 	Budget     int           // direct.weekly_budget, default 45 new certificates a domain a week
 	CheckEvery time.Duration // direct.check_every, default 15m
+	// Anonymous: homes with no account get their names by their key (story 50.37,
+	// /v1/direct/*); direct.anonymous, default true. AnonymousDailyNew caps the new homes named
+	// that way each day (direct.anonymous_daily_new, default 500).
+	Anonymous         bool
+	AnonymousDailyNew int
 	// ACME is each CA's settings by name (letsencrypt, zerossl, google): [direct.acme.<ca>].
 	ACME map[string]DirectACME
 }
@@ -244,8 +254,86 @@ type FCMConfig struct {
 
 // MailConfig picks the mail driver. "log" (the default and, today, the
 // only driver) writes mails to the log instead of delivering them.
+// MailConfig is the account mails' ([mail]).
 type MailConfig struct {
+	// Driver is "log" (the default: a mail is written to the api's log, never delivered) or
+	// "resend" (sent through resend.com).
 	Driver string
+	// From ("Maktaba <no-reply@maktaba.tv>") is on the domain verified at the provider; ReplyTo
+	// is where an answer goes.
+	From, ReplyTo string
+	// The provider's API key: env MAKTABA_CLOUD_RESEND_API_KEY, or the file at
+	// mail.resend_api_key_path (env MAKTABA_CLOUD_RESEND_API_KEY_FILE). Never in the config file.
+	APIKey, APIKeyPath string
+	// Resend's webhook signing secret (Svix whsec_*): env MAKTABA_CLOUD_RESEND_WEBHOOK_SECRET, or
+	// the file at mail.resend_webhook_secret_path (env MAKTABA_CLOUD_RESEND_WEBHOOK_SECRET_FILE).
+	// Never in the config file. Unset (or missing file): the webhook route answers 404.
+	WebhookSecret, WebhookSecretPath string
+	// AllowRecipients keeps the deployment to these addresses and "@domain"s (QA); empty is
+	// everyone. SubjectPrefix goes before each subject.
+	AllowRecipients []string
+	SubjectPrefix   string
+	// DailyLimit and MonthlyLimit are how many mails this deployment sends in 24 hours and in 30
+	// days (defaults 80 and 2700, within the provider's free plan); more wait, then expire.
+	DailyLimit, MonthlyLimit int
+}
+
+// The mail drivers.
+const (
+	MailLog    = "log"
+	MailResend = "resend"
+)
+
+// Delivers reports whether mails are really sent.
+func (m MailConfig) Delivers() bool { return m.Driver == MailResend }
+
+// ResendKey is the provider's API key: the environment's, else the file's as it is now (a key
+// replaced in the file needs no restart).
+func (m MailConfig) ResendKey() (string, error) {
+	key := m.APIKey
+	if key == "" && m.APIKeyPath != "" {
+		raw, err := os.ReadFile(m.APIKeyPath)
+		if err != nil {
+			return "", fmt.Errorf("mail: the Resend key file can't be read: %w", err)
+		}
+		key = string(raw)
+	}
+	key = strings.TrimSpace(key)
+	if key == "" {
+		return "", fmt.Errorf("%w: the Resend API key (MAKTABA_CLOUD_RESEND_API_KEY, or the file at mail.resend_api_key_path)", ErrMissing)
+	}
+	if !strings.HasPrefix(key, "re_") {
+		return "", errors.New("mail: the Resend API key is not one (it begins with re_)")
+	}
+	// it goes in a header
+	if strings.ContainsFunc(key, func(r rune) bool { return r <= ' ' || r > '~' }) {
+		return "", errors.New("mail: the Resend API key holds a space or a character that is not ASCII")
+	}
+	return key, nil
+}
+
+// ResendWebhookSecret returns the Svix signing secret from the environment or file (read on each
+// call so rotation needs no restart). Returns ErrMissing when unset or the file does not exist.
+func (m MailConfig) ResendWebhookSecret() (string, error) {
+	sec := m.WebhookSecret
+	if sec == "" && m.WebhookSecretPath != "" {
+		raw, err := os.ReadFile(m.WebhookSecretPath)
+		if err != nil {
+			if errors.Is(err, os.ErrNotExist) {
+				return "", fmt.Errorf("%w: the Resend webhook secret", ErrMissing)
+			}
+			return "", fmt.Errorf("mail: the Resend webhook secret file can't be read: %w", err)
+		}
+		sec = string(raw)
+	}
+	sec = strings.TrimSpace(sec)
+	if sec == "" {
+		return "", fmt.Errorf("%w: the Resend webhook secret", ErrMissing)
+	}
+	if _, err := mail.DecodeWebhookSecret(sec); err != nil {
+		return "", err
+	}
+	return sec, nil
 }
 
 type EntitlementConfig struct {
@@ -360,7 +448,7 @@ func (r RelayConfig) PoolPrivate() string {
 // keys absent from the TOML file so the file stays minimal.
 func defaultConfig() Config {
 	return Config{
-		Direct: DirectConfig{DNSListen: ":53", Budget: 45, CheckEvery: 15 * time.Minute},
+		Direct: DirectConfig{DNSListen: ":53", Budget: 45, CheckEvery: 15 * time.Minute, Anonymous: true, AnonymousDailyNew: 500},
 		Server: ServerConfig{
 			ListenAddr:    "0.0.0.0:8080",
 			OriginMode:    OriginTunnel,
@@ -373,8 +461,9 @@ func defaultConfig() Config {
 			MaxIdleConns:    5,
 			ConnMaxLifetime: 30 * time.Minute,
 		},
-		Mail:    MailConfig{Driver: "log"},
-		Billing: BillingConfig{Provider: "none"},
+		Turnstile: TurnstileConfig{Staff: true},
+		Mail:      MailConfig{Driver: MailLog, DailyLimit: 80, MonthlyLimit: 2700},
+		Billing:   BillingConfig{Provider: "none"},
 		Telemetry: TelemetryConfig{
 			LogFormat:          "json",
 			LogLevel:           "info",
@@ -464,6 +553,18 @@ func applyEnvOverrides(c *Config) {
 	}
 	if v := os.Getenv("MAKTABA_CLOUD_BROADCAST_ANALYTICS_TOKEN"); v != "" {
 		c.Broadcast.AnalyticsToken = v
+	}
+	if v := os.Getenv("MAKTABA_CLOUD_RESEND_API_KEY"); v != "" {
+		c.Mail.APIKey = v
+	}
+	if v := os.Getenv("MAKTABA_CLOUD_RESEND_API_KEY_FILE"); v != "" {
+		c.Mail.APIKeyPath = v
+	}
+	if v := os.Getenv("MAKTABA_CLOUD_RESEND_WEBHOOK_SECRET"); v != "" {
+		c.Mail.WebhookSecret = v
+	}
+	if v := os.Getenv("MAKTABA_CLOUD_RESEND_WEBHOOK_SECRET_FILE"); v != "" {
+		c.Mail.WebhookSecretPath = v
 	}
 	if v := os.Getenv("MAKTABA_CLOUD_TOKEN_SECRET"); v != "" {
 		c.Auth.TokenSecret = v
@@ -618,6 +719,10 @@ func assign(c *Config, section, key, val string) error {
 		return setInt(&c.Direct.Budget, val)
 	case "direct.check_every":
 		return setDur(&c.Direct.CheckEvery, val)
+	case "direct.anonymous":
+		return setBool(&c.Direct.Anonymous, val)
+	case "direct.anonymous_daily_new":
+		return setInt(&c.Direct.AnonymousDailyNew, val)
 	case "server.listen_addr":
 		c.Server.ListenAddr = val
 	case "server.public_url":
@@ -707,10 +812,34 @@ func assign(c *Config, section, key, val string) error {
 	case "turnstile.secret":
 		// the secret is never in a file: MAKTABA_CLOUD_TURNSTILE_SECRET only
 		return fmt.Errorf("turnstile.secret: the secret is not read from the file; set MAKTABA_CLOUD_TURNSTILE_SECRET")
+	case "turnstile.staff":
+		return setBool(&c.Turnstile.Staff, val)
 	case "billing.provider":
 		c.Billing.Provider = val
 	case "mail.driver":
 		c.Mail.Driver = val
+	case "mail.from":
+		c.Mail.From = val
+	case "mail.reply_to":
+		c.Mail.ReplyTo = val
+	case "mail.resend_api_key_path":
+		c.Mail.APIKeyPath = val
+	case "mail.resend_api_key", "mail.api_key":
+		// the key is never in a file of settings
+		return fmt.Errorf("%s: the key is not read from this file; set mail.resend_api_key_path or MAKTABA_CLOUD_RESEND_API_KEY", section+"."+key)
+	case "mail.resend_webhook_secret_path":
+		c.Mail.WebhookSecretPath = val
+	case "mail.resend_webhook_secret", "mail.webhook_secret":
+		// the signing secret is never in a file of settings
+		return fmt.Errorf("%s: the webhook secret is not read from this file; set mail.resend_webhook_secret_path or MAKTABA_CLOUD_RESEND_WEBHOOK_SECRET", section+"."+key)
+	case "mail.allow_recipients":
+		c.Mail.AllowRecipients = parseList(val)
+	case "mail.subject_prefix":
+		c.Mail.SubjectPrefix = val
+	case "mail.daily_limit":
+		return setInt(&c.Mail.DailyLimit, val)
+	case "mail.monthly_limit":
+		return setInt(&c.Mail.MonthlyLimit, val)
 	case "entitlement.private_key_path":
 		c.Entitlement.PrivateKeyPath = val
 	case "telemetry.log_format":

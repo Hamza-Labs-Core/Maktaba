@@ -84,7 +84,9 @@ for (const lang of ["en", "ar"] as const) {
         "start-title",
       ])
         await expect(page.locator(`#${id}`)).toBeVisible();
-      await expect(page.locator("main img")).toHaveCount(8);
+      // the eight screenshots, and the hero illustration in the hero and the privacy band
+      await expect(page.locator("main picture:not(.hero-art) img")).toHaveCount(8);
+      await expect(page.locator("main .hero-art img")).toHaveCount(2);
     });
   });
 }

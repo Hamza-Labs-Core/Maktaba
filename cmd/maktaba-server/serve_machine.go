@@ -149,8 +149,10 @@ func machineDocOf(mt machineTier, file config.Config, canRestart bool) machineDo
 		Machine:  mt.Machine,
 		DataDisk: hostinfo.DataDiskOf(file.StateDir()),
 		Tier:     mt.Tier, Detected: mt.Detected, Chosen: mt.Chosen, MovedUp: mt.MovedUp,
-		Reason:          hostinfo.ReasonFor(mt.Tier, mt.Machine),
-		Defaults:        hostinfo.DefaultsFor(mt.Tier, mt.Machine),
+		Reason: hostinfo.ReasonFor(mt.Tier, mt.Machine),
+		// Strong's Postgres memory as the bundled server gets it: beside this machine's
+		// other heavy services (pgbundle.Tuning)
+		Defaults:        hostinfo.DefaultsFor(mt.Tier, mt.Machine).Beside(mt.Machine.Memory.LimitBytes, supervisor.ServicesOf(file)),
 		NAS:             hostinfo.IsNAS(mt.Machine.Platform),
 		CanRestart:      canRestart,
 		PluginIsolation: plugins.Current(runtime.GOOS, mt.Machine.Kernel),

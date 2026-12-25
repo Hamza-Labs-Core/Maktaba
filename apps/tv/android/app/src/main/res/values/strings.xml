@@ -61,6 +61,8 @@
     <string name="search_kind_title">Video</string>
     <string name="search_kind_speaker">Speaker</string>
     <string name="search_did_you_mean">Did you mean %1$s?</string>
+    <string name="search_also_searched">Also searched: %1$s</string>
+    <string name="search_also_searched_join">", "</string>
     <string name="search_sort">Sort by</string>
     <string name="search_sort_relevance">Relevance</string>
     <string name="search_sort_newest">Newest</string>
@@ -180,13 +182,10 @@
     <string name="collections_kind">Kind</string>
     <string name="collections_kind_all">All</string>
     <string name="collections_kind_youtube">From YouTube</string>
-    <string name="collections_kind_plex">From Plex</string>
     <string name="collections_kind_curated">Curated</string>
     <string name="collections_kind_topics">Topics</string>
     <string name="collections_kind_clips">Clips</string>
     <string name="collections_badge_youtube_playlist">YouTube playlist</string>
-    <string name="collections_badge_youtube_channel">YouTube channel</string>
-    <string name="collections_badge_plex">Plex collection</string>
     <string name="collections_badge_smart">Smart</string>
     <string name="collections_empty">No collections in this library yet.</string>
     <string name="playlists_title">Playlists</string>

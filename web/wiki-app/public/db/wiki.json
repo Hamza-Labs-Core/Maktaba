@@ -3,7 +3,7 @@
   "project": "Maktaba",
   "description": "Self-hosted media intelligence platform: full Plex alternative + every-word-searchable transcripts. See specs/architecture.md.",
   "generated_from": [
-    "specs/epics/** (60 epics, 01 to 60: READMEs, stories, plans)",
+    "specs/epics/** (62 epics, 01 to 62: READMEs, stories, plans)",
     "specs/architecture.md (DB tables)",
     "specs/*.md (15 reviews and audits)",
     "specs/diagrams/*.drawio (14 diagrams)",
@@ -13,15 +13,15 @@
   ],
   "counts": {
     "diagram": 14,
-    "endpoint": 282,
+    "endpoint": 319,
     "entity": 42,
-    "epic": 60,
+    "epic": 62,
     "feature": 3,
     "mockup": 63,
     "phase": 17,
-    "plan": 372,
+    "plan": 373,
     "review": 15,
-    "story": 747
+    "story": 775
   },
   "parts": [
     "wiki-epics-01-09.json",
@@ -30,7 +30,7 @@
     "wiki-epics-28-36.json",
     "wiki-epics-37-45.json",
     "wiki-epics-46-54.json",
-    "wiki-epics-55-60.json"
+    "wiki-epics-55-62.json"
   ],
   "entries": [
     {
@@ -296,6 +296,7 @@
         "story-5.5",
         "story-5.6",
         "story-5.7",
+        "story-5.8",
         "plan-05.01-unit-chunking",
         "plan-05.02-fts-tsvector",
         "plan-05.03-chroma-vector",
@@ -303,6 +304,7 @@
         "plan-05.05-incremental-indexing",
         "plan-05.06-query-suggestions",
         "plan-05.07-chapter-inference",
+        "plan-05.08-query-translation",
         "epic-03-transcription",
         "epic-07-api-server",
         "epic-08-streaming"
@@ -313,8 +315,8 @@
       "metadata": {
         "milestone": "M3 — Outputs",
         "owner": "Pipeline writes both indexes; API service reads (proxies semantic queries via gRPC Embed)",
-        "story_count": 7,
-        "plan_count": 7,
+        "story_count": 8,
+        "plan_count": 8,
         "mockup_count": 0
       },
       "api_endpoints": [
@@ -858,6 +860,10 @@
         "story-13.8",
         "story-13.9",
         "story-13.18",
+        "story-13.19",
+        "story-13.20",
+        "story-13.21",
+        "story-13.22",
         "plan-13.01-macos",
         "plan-13.02-windows",
         "plan-13.03-linux",
@@ -874,7 +880,7 @@
         "readme": "specs/epics/13-desktop/README.md"
       },
       "metadata": {
-        "story_count": 10,
+        "story_count": 14,
         "plan_count": 8,
         "mockup_count": 3
       }
@@ -2083,6 +2089,7 @@
         "story-35.14",
         "story-35.15",
         "story-35.16",
+        "story-35.17",
         "plan-35.01-release-manifest-verification",
         "plan-35.02-layout-launcher",
         "plan-35.03-policy-discovery-scheduling",
@@ -2104,7 +2111,7 @@
         "readme": "specs/epics/35-cluster-full-nodes-and-updates/README.md"
       },
       "metadata": {
-        "story_count": 16,
+        "story_count": 17,
         "plan_count": 16,
         "mockup_count": 0
       }
@@ -2636,13 +2643,14 @@
         "story-50.33",
         "story-50.34",
         "story-50.35",
-        "story-50.36"
+        "story-50.36",
+        "story-50.37"
       ],
       "files": {
         "readme": "specs/epics/50-cloud-no-downtime/README.md"
       },
       "metadata": {
-        "story_count": 36,
+        "story_count": 37,
         "plan_count": 0,
         "mockup_count": 0
       }
@@ -2993,13 +3001,14 @@
         "story-58.15",
         "story-58.16",
         "story-58.17",
-        "story-58.18"
+        "story-58.18",
+        "story-58.19"
       ],
       "files": {
         "readme": "specs/epics/58-smart-tv-platforms/README.md"
       },
       "metadata": {
-        "story_count": 18,
+        "story_count": 19,
         "plan_count": 0,
         "mockup_count": 0
       }
@@ -3078,6 +3087,74 @@
       },
       "metadata": {
         "story_count": 14,
+        "plan_count": 0,
+        "mockup_count": 0
+      }
+    },
+    {
+      "id": "epic-61-speech-search-training",
+      "type": "epic",
+      "title": "Speech & Search Model Training Pipeline",
+      "epic": "61-speech-search-training",
+      "phase": 5,
+      "engine": null,
+      "content": "Speech & Search Model Training Pipeline.\n\nMaktaba transcribes tens of thousands of hours of Arabic lectures and indexes tens of millions of segments for semantic and keyword search. General-purpose models (`whisper-large-v3-turbo` and `intfloat/multilingual-e5-small`) miss recurring speaker names, scholarly terminology, Quranic and hadith phrasing, and dialectal pronunciations across channels with heavy per-speaker repetition.",
+      "tags": [
+        "epic",
+        "61-speech-search-training",
+        "phase-5"
+      ],
+      "related": [
+        "story-61.1",
+        "story-61.2",
+        "story-61.3",
+        "story-61.4",
+        "story-61.5",
+        "story-61.6",
+        "story-61.7",
+        "story-61.8",
+        "story-61.9"
+      ],
+      "files": {
+        "readme": "specs/epics/61-speech-search-training/README.md"
+      },
+      "metadata": {
+        "story_count": 9,
+        "plan_count": 0,
+        "mockup_count": 0
+      }
+    },
+    {
+      "id": "epic-62-review-plugin",
+      "type": "epic",
+      "title": "Review & correct, Maktaba's own review plugin, with interactive screens and a data inventory",
+      "epic": "62-review-plugin",
+      "phase": 5,
+      "engine": null,
+      "content": "Review & correct, Maktaba's own review plugin, with interactive screens and a data inventory.\n\nUsers correct what transcription got wrong, and one correction should fix the same mistake everywhere: in the line they are looking at, across every similar line in the library, and in transcripts not yet made. Today the parts exist but do not join up. A fix in the queue or the Studio is one edit; Find Similar is a separate page whose apply takes at most 500 items a request (`api/internal/handlers/review/similar.go:30`) from at most 500 candidate videos (`similar.go:33-35`); a rule for future transcripts is a third page.",
+      "tags": [
+        "epic",
+        "62-review-plugin",
+        "phase-5"
+      ],
+      "related": [
+        "story-62.1",
+        "story-62.2",
+        "story-62.3",
+        "story-62.4",
+        "story-62.5",
+        "story-62.6",
+        "story-62.7",
+        "story-62.8",
+        "story-62.9",
+        "story-62.10",
+        "story-62.11"
+      ],
+      "files": {
+        "readme": "specs/epics/62-review-plugin/README.md"
+      },
+      "metadata": {
+        "story_count": 11,
         "plan_count": 0,
         "mockup_count": 0
       }
@@ -5221,6 +5298,7 @@
         "story-10.13",
         "story-11.13",
         "story-12.11",
+        "story-13.20",
         "story-18.1",
         "story-18.7",
         "story-25.12",
@@ -5244,7 +5322,9 @@
         "story-57.1",
         "story-57.3",
         "story-58.17",
-        "story-60.12"
+        "story-60.12",
+        "story-61.2",
+        "story-62.8"
       ],
       "files": {
         "openapi": "shared/api/openapi.yaml"
@@ -5278,6 +5358,7 @@
         "story-9.8",
         "story-9.18",
         "story-10.13",
+        "story-13.20",
         "story-18.1",
         "story-26.6",
         "story-26.7",
@@ -5287,7 +5368,9 @@
         "story-29.5",
         "story-52.9",
         "story-52.12",
-        "story-57.1"
+        "story-57.1",
+        "story-61.2",
+        "story-62.8"
       ],
       "files": {
         "openapi": "shared/api/openapi.yaml"
@@ -5321,6 +5404,7 @@
         "story-9.8",
         "story-9.18",
         "story-10.13",
+        "story-13.20",
         "story-18.1",
         "story-26.6",
         "story-26.7",
@@ -5330,7 +5414,9 @@
         "story-29.5",
         "story-52.9",
         "story-52.12",
-        "story-57.1"
+        "story-57.1",
+        "story-61.2",
+        "story-62.8"
       ],
       "files": {
         "openapi": "shared/api/openapi.yaml"
@@ -5364,6 +5450,7 @@
         "story-9.8",
         "story-9.18",
         "story-10.13",
+        "story-13.20",
         "story-18.1",
         "story-26.6",
         "story-26.7",
@@ -5373,7 +5460,9 @@
         "story-29.5",
         "story-52.9",
         "story-52.12",
-        "story-57.1"
+        "story-57.1",
+        "story-61.2",
+        "story-62.8"
       ],
       "files": {
         "openapi": "shared/api/openapi.yaml"
@@ -5467,7 +5556,8 @@
       ],
       "related": [
         "story-7.7",
-        "story-8.11"
+        "story-8.11",
+        "story-13.20"
       ],
       "files": {
         "openapi": "shared/api/openapi.yaml"
@@ -5645,6 +5735,7 @@
       ],
       "related": [
         "story-5.6",
+        "story-5.8",
         "story-7.8",
         "story-7.9",
         "story-7.19",
@@ -5661,7 +5752,8 @@
         "story-53.9",
         "story-55.4",
         "story-57.3",
-        "story-60.12"
+        "story-60.12",
+        "story-61.3"
       ],
       "files": {
         "openapi": "shared/api/openapi.yaml"
@@ -5685,6 +5777,7 @@
       ],
       "related": [
         "story-5.6",
+        "story-5.8",
         "story-7.8",
         "story-7.9",
         "story-7.19",
@@ -5701,7 +5794,8 @@
         "story-53.9",
         "story-55.4",
         "story-57.3",
-        "story-60.12"
+        "story-60.12",
+        "story-61.3"
       ],
       "files": {
         "openapi": "shared/api/openapi.yaml"
@@ -5855,7 +5949,8 @@
         "story-25.16",
         "story-25.21",
         "story-59.2",
-        "story-59.16"
+        "story-59.16",
+        "story-62.9"
       ],
       "files": {
         "openapi": "shared/api/openapi.yaml"
@@ -6499,7 +6594,10 @@
         "story-55.2",
         "story-57.12",
         "story-59.16",
-        "story-60.12"
+        "story-60.12",
+        "story-62.5",
+        "story-62.6",
+        "story-62.8"
       ],
       "files": {
         "openapi": "shared/api/openapi.yaml"
@@ -6551,7 +6649,10 @@
         "story-55.2",
         "story-57.12",
         "story-59.16",
-        "story-60.12"
+        "story-60.12",
+        "story-62.5",
+        "story-62.6",
+        "story-62.8"
       ],
       "files": {
         "openapi": "shared/api/openapi.yaml"
@@ -6739,6 +6840,7 @@
         "story-25.25",
         "story-34.4",
         "story-35.10",
+        "story-35.17",
         "story-50.1",
         "story-50.3",
         "story-50.16",
@@ -6750,7 +6852,8 @@
         "story-52.17",
         "story-53.6",
         "story-54.20",
-        "story-59.8"
+        "story-59.8",
+        "story-62.9"
       ],
       "files": {
         "openapi": "shared/api/openapi.yaml"
@@ -6852,7 +6955,8 @@
       ],
       "related": [
         "story-7.14",
-        "story-9.11"
+        "story-9.11",
+        "story-61.6"
       ],
       "files": {
         "openapi": "shared/api/openapi.yaml"
@@ -6934,7 +7038,8 @@
         "story-54.40",
         "story-54.43",
         "story-59.2",
-        "story-59.16"
+        "story-59.16",
+        "story-62.9"
       ],
       "files": {
         "openapi": "shared/api/openapi.yaml"
@@ -8132,7 +8237,8 @@
         "story-57.12",
         "story-57.13",
         "story-58.1",
-        "story-59.16"
+        "story-59.16",
+        "story-62.2"
       ],
       "files": {
         "openapi": "shared/api/openapi.yaml"
@@ -8166,6 +8272,7 @@
         "story-50.19",
         "story-50.22",
         "story-50.35",
+        "story-50.37",
         "story-51.1",
         "story-51.2",
         "story-51.3",
@@ -8234,7 +8341,14 @@
         "story-58.6",
         "story-58.13",
         "story-58.14",
-        "story-59.16"
+        "story-59.16",
+        "story-61.8",
+        "story-62.4",
+        "story-62.6",
+        "story-62.7",
+        "story-62.9",
+        "story-62.10",
+        "story-62.11"
       ],
       "files": {
         "openapi": "shared/api/openapi.yaml"
@@ -8445,7 +8559,8 @@
         "story-54.7",
         "story-54.8",
         "story-54.37",
-        "story-54.38"
+        "story-54.38",
+        "story-62.6"
       ],
       "files": {
         "openapi": "shared/api/openapi.yaml"
@@ -8480,7 +8595,8 @@
         "story-54.7",
         "story-54.8",
         "story-54.37",
-        "story-54.38"
+        "story-54.38",
+        "story-62.6"
       ],
       "files": {
         "openapi": "shared/api/openapi.yaml"
@@ -8515,7 +8631,8 @@
         "story-54.7",
         "story-54.8",
         "story-54.37",
-        "story-54.38"
+        "story-54.38",
+        "story-62.6"
       ],
       "files": {
         "openapi": "shared/api/openapi.yaml"
@@ -9172,6 +9289,7 @@
         "story-16.2",
         "story-25.27",
         "story-31.3",
+        "story-35.17",
         "story-42.2",
         "story-42.5",
         "story-42.7",
@@ -9182,6 +9300,7 @@
         "story-50.19",
         "story-50.21",
         "story-50.35",
+        "story-50.37",
         "story-51.9",
         "story-51.11",
         "story-51.16",
@@ -9771,6 +9890,111 @@
       }
     },
     {
+      "id": "ep-put-cluster-storage-mounts-machine",
+      "type": "endpoint",
+      "title": "PUT /cluster/storage/mounts/{machine}",
+      "content": "Say how a machine mounts a folder (admin)",
+      "tags": [
+        "api",
+        "System",
+        "put"
+      ],
+      "related": [],
+      "files": {
+        "openapi": "shared/api/openapi.yaml"
+      },
+      "metadata": {
+        "method": "PUT",
+        "path": "/cluster/storage/mounts/{machine}",
+        "tag": "System",
+        "operationId": "putStorageMount"
+      }
+    },
+    {
+      "id": "ep-post-cluster-storage-remount",
+      "type": "endpoint",
+      "title": "POST /cluster/storage/remount",
+      "content": "Remount a folder on a machine (admin)",
+      "tags": [
+        "api",
+        "System",
+        "post"
+      ],
+      "related": [],
+      "files": {
+        "openapi": "shared/api/openapi.yaml"
+      },
+      "metadata": {
+        "method": "POST",
+        "path": "/cluster/storage/remount",
+        "tag": "System",
+        "operationId": "postStorageRemount"
+      }
+    },
+    {
+      "id": "ep-put-cluster-storage-auto-remount",
+      "type": "endpoint",
+      "title": "PUT /cluster/storage/auto-remount",
+      "content": "Turn the automatic reconnect on or off (admin)",
+      "tags": [
+        "api",
+        "System",
+        "put"
+      ],
+      "related": [],
+      "files": {
+        "openapi": "shared/api/openapi.yaml"
+      },
+      "metadata": {
+        "method": "PUT",
+        "path": "/cluster/storage/auto-remount",
+        "tag": "System",
+        "operationId": "putStorageAutoRemount"
+      }
+    },
+    {
+      "id": "ep-post-cluster-storage-network-folders",
+      "type": "endpoint",
+      "title": "POST /cluster/storage/network-folders",
+      "content": "Add an NFS share as a folder of the home (admin)",
+      "tags": [
+        "api",
+        "System",
+        "post"
+      ],
+      "related": [],
+      "files": {
+        "openapi": "shared/api/openapi.yaml"
+      },
+      "metadata": {
+        "method": "POST",
+        "path": "/cluster/storage/network-folders",
+        "tag": "System",
+        "operationId": "postNetworkFolder"
+      }
+    },
+    {
+      "id": "ep-delete-cluster-storage-network-folders",
+      "type": "endpoint",
+      "title": "DELETE /cluster/storage/network-folders",
+      "content": "Forget an added network folder (admin)",
+      "tags": [
+        "api",
+        "System",
+        "delete"
+      ],
+      "related": [],
+      "files": {
+        "openapi": "shared/api/openapi.yaml"
+      },
+      "metadata": {
+        "method": "DELETE",
+        "path": "/cluster/storage/network-folders",
+        "tag": "System",
+        "operationId": "deleteNetworkFolder"
+      }
+    },
+    {
       "id": "ep-get-server-settings",
       "type": "endpoint",
       "title": "GET /server/settings",
@@ -10110,7 +10334,17 @@
         "story-57.3",
         "story-57.17",
         "story-59.7",
-        "story-59.16"
+        "story-59.16",
+        "story-62.1",
+        "story-62.2",
+        "story-62.4",
+        "story-62.5",
+        "story-62.6",
+        "story-62.7",
+        "story-62.8",
+        "story-62.9",
+        "story-62.10",
+        "story-62.11"
       ],
       "files": {
         "openapi": "shared/api/openapi.yaml"
@@ -10171,6 +10405,27 @@
       }
     },
     {
+      "id": "ep-get-plugins-data-kept",
+      "type": "endpoint",
+      "title": "GET /plugins/data-kept",
+      "content": "List the removed plugins that left data",
+      "tags": [
+        "api",
+        "Plugins",
+        "get"
+      ],
+      "related": [],
+      "files": {
+        "openapi": "shared/api/openapi.yaml"
+      },
+      "metadata": {
+        "method": "GET",
+        "path": "/plugins/data-kept",
+        "tag": "Plugins",
+        "operationId": "listPluginsDataKept"
+      }
+    },
+    {
       "id": "ep-post-plugins-id-install",
       "type": "endpoint",
       "title": "POST /plugins/{id}/install",
@@ -10192,6 +10447,258 @@
         "path": "/plugins/{id}/install",
         "tag": "Plugins",
         "operationId": "installPluginFromRelease"
+      }
+    },
+    {
+      "id": "ep-get-plugin-screens",
+      "type": "endpoint",
+      "title": "GET /plugin-screens",
+      "content": "List the plugin screens you can open",
+      "tags": [
+        "api",
+        "Plugins",
+        "get"
+      ],
+      "related": [
+        "story-62.2",
+        "story-62.3",
+        "story-62.4",
+        "story-62.9",
+        "story-62.11"
+      ],
+      "files": {
+        "openapi": "shared/api/openapi.yaml"
+      },
+      "metadata": {
+        "method": "GET",
+        "path": "/plugin-screens",
+        "tag": "Plugins",
+        "operationId": "listPluginScreens"
+      }
+    },
+    {
+      "id": "ep-get-plugins-id-screens-screen",
+      "type": "endpoint",
+      "title": "GET /plugins/{id}/screens/{screen}",
+      "content": "Get a plugin screen",
+      "tags": [
+        "api",
+        "Plugins",
+        "get"
+      ],
+      "related": [
+        "story-62.2"
+      ],
+      "files": {
+        "openapi": "shared/api/openapi.yaml"
+      },
+      "metadata": {
+        "method": "GET",
+        "path": "/plugins/{id}/screens/{screen}",
+        "tag": "Plugins",
+        "operationId": "getPluginScreen"
+      }
+    },
+    {
+      "id": "ep-post-plugins-id-actions-name",
+      "type": "endpoint",
+      "title": "POST /plugins/{id}/actions/{name}",
+      "content": "Run a plugin action",
+      "tags": [
+        "api",
+        "Plugins",
+        "post"
+      ],
+      "related": [
+        "story-62.2"
+      ],
+      "files": {
+        "openapi": "shared/api/openapi.yaml"
+      },
+      "metadata": {
+        "method": "POST",
+        "path": "/plugins/{id}/actions/{name}",
+        "tag": "Plugins",
+        "operationId": "runPluginAction"
+      }
+    },
+    {
+      "id": "ep-post-plugins-id-uploads",
+      "type": "endpoint",
+      "title": "POST /plugins/{id}/uploads",
+      "content": "Send a file to a plugin action",
+      "tags": [
+        "api",
+        "Plugins",
+        "post"
+      ],
+      "related": [
+        "story-62.2",
+        "story-62.4"
+      ],
+      "files": {
+        "openapi": "shared/api/openapi.yaml"
+      },
+      "metadata": {
+        "method": "POST",
+        "path": "/plugins/{id}/uploads",
+        "tag": "Plugins",
+        "operationId": "uploadPluginFile"
+      }
+    },
+    {
+      "id": "ep-get-plugins-id-downloads-token",
+      "type": "endpoint",
+      "title": "GET /plugins/{id}/downloads/{token}",
+      "content": "Download a file a plugin action made",
+      "tags": [
+        "api",
+        "Plugins",
+        "get"
+      ],
+      "related": [
+        "story-62.2"
+      ],
+      "files": {
+        "openapi": "shared/api/openapi.yaml"
+      },
+      "metadata": {
+        "method": "GET",
+        "path": "/plugins/{id}/downloads/{token}",
+        "tag": "Plugins",
+        "operationId": "downloadPluginFile"
+      }
+    },
+    {
+      "id": "ep-get-plugins-id-data",
+      "type": "endpoint",
+      "title": "GET /plugins/{id}/data",
+      "content": "Show a plugin's data",
+      "tags": [
+        "api",
+        "Plugins",
+        "get"
+      ],
+      "related": [
+        "story-62.5"
+      ],
+      "files": {
+        "openapi": "shared/api/openapi.yaml"
+      },
+      "metadata": {
+        "method": "GET",
+        "path": "/plugins/{id}/data",
+        "tag": "Plugins",
+        "operationId": "getPluginData"
+      }
+    },
+    {
+      "id": "ep-post-plugins-id-data-deletions",
+      "type": "endpoint",
+      "title": "POST /plugins/{id}/data/deletions",
+      "content": "Count data before deleting it",
+      "tags": [
+        "api",
+        "Plugins",
+        "post"
+      ],
+      "related": [
+        "story-62.5"
+      ],
+      "files": {
+        "openapi": "shared/api/openapi.yaml"
+      },
+      "metadata": {
+        "method": "POST",
+        "path": "/plugins/{id}/data/deletions",
+        "tag": "Plugins",
+        "operationId": "requestPluginDataDeletion"
+      }
+    },
+    {
+      "id": "ep-get-plugins-id-data-deletions",
+      "type": "endpoint",
+      "title": "GET /plugins/{id}/data/deletions",
+      "content": "List a plugin's data deletions",
+      "tags": [
+        "api",
+        "Plugins",
+        "get"
+      ],
+      "related": [
+        "story-62.5"
+      ],
+      "files": {
+        "openapi": "shared/api/openapi.yaml"
+      },
+      "metadata": {
+        "method": "GET",
+        "path": "/plugins/{id}/data/deletions",
+        "tag": "Plugins",
+        "operationId": "listPluginDataDeletions"
+      }
+    },
+    {
+      "id": "ep-get-plugins-id-data-deletions-did",
+      "type": "endpoint",
+      "title": "GET /plugins/{id}/data/deletions/{did}",
+      "content": "Show a data deletion",
+      "tags": [
+        "api",
+        "Plugins",
+        "get"
+      ],
+      "related": [],
+      "files": {
+        "openapi": "shared/api/openapi.yaml"
+      },
+      "metadata": {
+        "method": "GET",
+        "path": "/plugins/{id}/data/deletions/{did}",
+        "tag": "Plugins",
+        "operationId": "getPluginDataDeletion"
+      }
+    },
+    {
+      "id": "ep-post-plugins-id-data-deletions-did-confirm",
+      "type": "endpoint",
+      "title": "POST /plugins/{id}/data/deletions/{did}/confirm",
+      "content": "Confirm a data deletion",
+      "tags": [
+        "api",
+        "Plugins",
+        "post"
+      ],
+      "related": [],
+      "files": {
+        "openapi": "shared/api/openapi.yaml"
+      },
+      "metadata": {
+        "method": "POST",
+        "path": "/plugins/{id}/data/deletions/{did}/confirm",
+        "tag": "Plugins",
+        "operationId": "confirmPluginDataDeletion"
+      }
+    },
+    {
+      "id": "ep-post-plugins-id-data-deletions-did-cancel",
+      "type": "endpoint",
+      "title": "POST /plugins/{id}/data/deletions/{did}/cancel",
+      "content": "Cancel a data deletion",
+      "tags": [
+        "api",
+        "Plugins",
+        "post"
+      ],
+      "related": [],
+      "files": {
+        "openapi": "shared/api/openapi.yaml"
+      },
+      "metadata": {
+        "method": "POST",
+        "path": "/plugins/{id}/data/deletions/{did}/cancel",
+        "tag": "Plugins",
+        "operationId": "cancelPluginDataDeletion"
       }
     },
     {
@@ -11395,9 +11902,11 @@
         "get"
       ],
       "related": [
+        "story-35.17",
         "story-42.2",
         "story-42.5",
         "story-42.10",
+        "story-50.37",
         "story-58.1",
         "story-58.7",
         "story-58.9",
@@ -11536,7 +12045,8 @@
         "story-57.4",
         "story-57.7",
         "story-57.8",
-        "story-57.14"
+        "story-57.14",
+        "story-62.3"
       ],
       "files": {
         "openapi": "shared/api/openapi.yaml"
@@ -11546,6 +12056,75 @@
         "path": "/users",
         "tag": "Auth",
         "operationId": "createUser"
+      }
+    },
+    {
+      "id": "ep-get-users-id-rights",
+      "type": "endpoint",
+      "title": "GET /users/{id}/rights",
+      "content": "List a user's rights",
+      "tags": [
+        "api",
+        "Auth",
+        "get"
+      ],
+      "related": [
+        "story-62.3"
+      ],
+      "files": {
+        "openapi": "shared/api/openapi.yaml"
+      },
+      "metadata": {
+        "method": "GET",
+        "path": "/users/{id}/rights",
+        "tag": "Auth",
+        "operationId": "listUserRights"
+      }
+    },
+    {
+      "id": "ep-put-users-id-rights-review",
+      "type": "endpoint",
+      "title": "PUT /users/{id}/rights/review",
+      "content": "Grant the review right",
+      "tags": [
+        "api",
+        "Auth",
+        "put"
+      ],
+      "related": [
+        "story-62.3"
+      ],
+      "files": {
+        "openapi": "shared/api/openapi.yaml"
+      },
+      "metadata": {
+        "method": "PUT",
+        "path": "/users/{id}/rights/review",
+        "tag": "Auth",
+        "operationId": "grantReviewRight"
+      }
+    },
+    {
+      "id": "ep-delete-users-id-rights-review",
+      "type": "endpoint",
+      "title": "DELETE /users/{id}/rights/review",
+      "content": "Revoke the review right",
+      "tags": [
+        "api",
+        "Auth",
+        "delete"
+      ],
+      "related": [
+        "story-62.3"
+      ],
+      "files": {
+        "openapi": "shared/api/openapi.yaml"
+      },
+      "metadata": {
+        "method": "DELETE",
+        "path": "/users/{id}/rights/review",
+        "tag": "Auth",
+        "operationId": "revokeReviewRight"
       }
     },
     {
@@ -11994,6 +12573,395 @@
       }
     },
     {
+      "id": "ep-get-videos-id-transcript-segments-seq-clip",
+      "type": "endpoint",
+      "title": "GET /videos/{id}/transcript/segments/{seq}/clip",
+      "content": "Signed audio clip URL for a transcript segment (admin)",
+      "tags": [
+        "api",
+        "Review",
+        "get"
+      ],
+      "related": [
+        "story-61.2",
+        "story-62.8"
+      ],
+      "files": {
+        "openapi": "shared/api/openapi.yaml"
+      },
+      "metadata": {
+        "method": "GET",
+        "path": "/videos/{id}/transcript/segments/{seq}/clip",
+        "tag": "Review",
+        "operationId": "getSegmentClip"
+      }
+    },
+    {
+      "id": "ep-get-review-eval-sets",
+      "type": "endpoint",
+      "title": "GET /review/eval-sets",
+      "content": "List ML evaluation sets",
+      "tags": [
+        "api",
+        "Review",
+        "get"
+      ],
+      "related": [
+        "story-61.2"
+      ],
+      "files": {
+        "openapi": "shared/api/openapi.yaml"
+      },
+      "metadata": {
+        "method": "GET",
+        "path": "/review/eval-sets",
+        "tag": "Review",
+        "operationId": "listReviewEvalSets"
+      }
+    },
+    {
+      "id": "ep-post-review-eval-sets",
+      "type": "endpoint",
+      "title": "POST /review/eval-sets",
+      "content": "Create an evaluation set (admin)",
+      "tags": [
+        "api",
+        "Review",
+        "post"
+      ],
+      "related": [
+        "story-61.2"
+      ],
+      "files": {
+        "openapi": "shared/api/openapi.yaml"
+      },
+      "metadata": {
+        "method": "POST",
+        "path": "/review/eval-sets",
+        "tag": "Review",
+        "operationId": "createReviewEvalSet"
+      }
+    },
+    {
+      "id": "ep-get-review-eval-sets-id-items",
+      "type": "endpoint",
+      "title": "GET /review/eval-sets/{id}/items",
+      "content": "List evaluation set items",
+      "tags": [
+        "api",
+        "Review",
+        "get"
+      ],
+      "related": [
+        "story-61.2"
+      ],
+      "files": {
+        "openapi": "shared/api/openapi.yaml"
+      },
+      "metadata": {
+        "method": "GET",
+        "path": "/review/eval-sets/{id}/items",
+        "tag": "Review",
+        "operationId": "listReviewEvalItems"
+      }
+    },
+    {
+      "id": "ep-post-review-eval-sets-id-items-itemId-verify",
+      "type": "endpoint",
+      "title": "POST /review/eval-sets/{id}/items/{itemId}/verify",
+      "content": "Verify or correct an evaluation item",
+      "tags": [
+        "api",
+        "Review",
+        "post"
+      ],
+      "related": [
+        "story-61.2"
+      ],
+      "files": {
+        "openapi": "shared/api/openapi.yaml"
+      },
+      "metadata": {
+        "method": "POST",
+        "path": "/review/eval-sets/{id}/items/{itemId}/verify",
+        "tag": "Review",
+        "operationId": "verifyReviewEvalItem"
+      }
+    },
+    {
+      "id": "ep-post-review-eval-sets-id-items-itemId-undo",
+      "type": "endpoint",
+      "title": "POST /review/eval-sets/{id}/items/{itemId}/undo",
+      "content": "Undo verification of an evaluation item",
+      "tags": [
+        "api",
+        "Review",
+        "post"
+      ],
+      "related": [],
+      "files": {
+        "openapi": "shared/api/openapi.yaml"
+      },
+      "metadata": {
+        "method": "POST",
+        "path": "/review/eval-sets/{id}/items/{itemId}/undo",
+        "tag": "Review",
+        "operationId": "undoReviewEvalItem"
+      }
+    },
+    {
+      "id": "ep-get-ml-models",
+      "type": "endpoint",
+      "title": "GET /ml/models",
+      "content": "List custom ML models (admin)",
+      "tags": [
+        "api",
+        "System",
+        "get"
+      ],
+      "related": [
+        "story-61.8",
+        "story-61.9"
+      ],
+      "files": {
+        "openapi": "shared/api/openapi.yaml"
+      },
+      "metadata": {
+        "method": "GET",
+        "path": "/ml/models",
+        "tag": "System",
+        "operationId": "listCustomMLModels"
+      }
+    },
+    {
+      "id": "ep-post-ml-models",
+      "type": "endpoint",
+      "title": "POST /ml/models",
+      "content": "Register a verified custom ML model (admin)",
+      "tags": [
+        "api",
+        "System",
+        "post"
+      ],
+      "related": [
+        "story-61.8",
+        "story-61.9"
+      ],
+      "files": {
+        "openapi": "shared/api/openapi.yaml"
+      },
+      "metadata": {
+        "method": "POST",
+        "path": "/ml/models",
+        "tag": "System",
+        "operationId": "registerCustomMLModel"
+      }
+    },
+    {
+      "id": "ep-post-ml-models-id-activate",
+      "type": "endpoint",
+      "title": "POST /ml/models/{id}/activate",
+      "content": "Activate a custom ML model (admin)",
+      "tags": [
+        "api",
+        "System",
+        "post"
+      ],
+      "related": [
+        "story-61.8",
+        "story-61.9"
+      ],
+      "files": {
+        "openapi": "shared/api/openapi.yaml"
+      },
+      "metadata": {
+        "method": "POST",
+        "path": "/ml/models/{id}/activate",
+        "tag": "System",
+        "operationId": "activateCustomMLModel"
+      }
+    },
+    {
+      "id": "ep-post-ml-models-id-deactivate",
+      "type": "endpoint",
+      "title": "POST /ml/models/{id}/deactivate",
+      "content": "Deactivate a custom ML model (admin)",
+      "tags": [
+        "api",
+        "System",
+        "post"
+      ],
+      "related": [],
+      "files": {
+        "openapi": "shared/api/openapi.yaml"
+      },
+      "metadata": {
+        "method": "POST",
+        "path": "/ml/models/{id}/deactivate",
+        "tag": "System",
+        "operationId": "deactivateCustomMLModel"
+      }
+    },
+    {
+      "id": "ep-get-ml-eval-runs",
+      "type": "endpoint",
+      "title": "GET /ml/eval-runs",
+      "content": "List ML evaluation runs (admin)",
+      "tags": [
+        "api",
+        "System",
+        "get"
+      ],
+      "related": [
+        "story-61.8"
+      ],
+      "files": {
+        "openapi": "shared/api/openapi.yaml"
+      },
+      "metadata": {
+        "method": "GET",
+        "path": "/ml/eval-runs",
+        "tag": "System",
+        "operationId": "listMLEvalRuns"
+      }
+    },
+    {
+      "id": "ep-post-review-similar-search",
+      "type": "endpoint",
+      "title": "POST /review/similar/search",
+      "content": "Find similar transcript spans",
+      "tags": [
+        "api",
+        "Review",
+        "post"
+      ],
+      "related": [
+        "story-61.3"
+      ],
+      "files": {
+        "openapi": "shared/api/openapi.yaml"
+      },
+      "metadata": {
+        "method": "POST",
+        "path": "/review/similar/search",
+        "tag": "Review",
+        "operationId": "searchSimilarTranscriptSpans"
+      }
+    },
+    {
+      "id": "ep-post-review-similar-apply",
+      "type": "endpoint",
+      "title": "POST /review/similar/apply",
+      "content": "Bulk-apply a correction across similar occurrences",
+      "tags": [
+        "api",
+        "Review",
+        "post"
+      ],
+      "related": [
+        "story-61.3"
+      ],
+      "files": {
+        "openapi": "shared/api/openapi.yaml"
+      },
+      "metadata": {
+        "method": "POST",
+        "path": "/review/similar/apply",
+        "tag": "Review",
+        "operationId": "applySimilarTranscriptSpans"
+      }
+    },
+    {
+      "id": "ep-get-review-rules",
+      "type": "endpoint",
+      "title": "GET /review/rules",
+      "content": "List learned correction rules",
+      "tags": [
+        "api",
+        "Review",
+        "get"
+      ],
+      "related": [
+        "story-61.3",
+        "story-62.8"
+      ],
+      "files": {
+        "openapi": "shared/api/openapi.yaml"
+      },
+      "metadata": {
+        "method": "GET",
+        "path": "/review/rules",
+        "tag": "Review",
+        "operationId": "listCorrectionRules"
+      }
+    },
+    {
+      "id": "ep-post-review-rules",
+      "type": "endpoint",
+      "title": "POST /review/rules",
+      "content": "Create a learned correction rule",
+      "tags": [
+        "api",
+        "Review",
+        "post"
+      ],
+      "related": [
+        "story-61.3",
+        "story-62.8"
+      ],
+      "files": {
+        "openapi": "shared/api/openapi.yaml"
+      },
+      "metadata": {
+        "method": "POST",
+        "path": "/review/rules",
+        "tag": "Review",
+        "operationId": "createCorrectionRule"
+      }
+    },
+    {
+      "id": "ep-put-review-rules-id",
+      "type": "endpoint",
+      "title": "PUT /review/rules/{id}",
+      "content": "Update a learned correction rule",
+      "tags": [
+        "api",
+        "Review",
+        "put"
+      ],
+      "related": [],
+      "files": {
+        "openapi": "shared/api/openapi.yaml"
+      },
+      "metadata": {
+        "method": "PUT",
+        "path": "/review/rules/{id}",
+        "tag": "Review",
+        "operationId": "updateCorrectionRule"
+      }
+    },
+    {
+      "id": "ep-delete-review-rules-id",
+      "type": "endpoint",
+      "title": "DELETE /review/rules/{id}",
+      "content": "Delete a learned correction rule",
+      "tags": [
+        "api",
+        "Review",
+        "delete"
+      ],
+      "related": [],
+      "files": {
+        "openapi": "shared/api/openapi.yaml"
+      },
+      "metadata": {
+        "method": "DELETE",
+        "path": "/review/rules/{id}",
+        "tag": "Review",
+        "operationId": "deleteCorrectionRule"
+      }
+    },
+    {
       "id": "entity-audio_cache",
       "type": "entity",
       "title": "audio_cache",
@@ -12002,7 +12970,9 @@
         "entity",
         "database"
       ],
-      "related": [],
+      "related": [
+        "story-61.5"
+      ],
       "files": {
         "schema": "specs/architecture.md#8-database-schema",
         "manifest": "shared/db/migrations/MANIFEST.md"
@@ -12081,7 +13051,10 @@
         "story-53.11",
         "story-54.7",
         "story-54.8",
-        "story-57.2"
+        "story-57.2",
+        "story-62.2",
+        "story-62.3",
+        "story-62.5"
       ],
       "files": {
         "schema": "specs/architecture.md#8-database-schema",
@@ -12251,7 +13224,9 @@
         "story-51.17",
         "story-54.8",
         "story-56.10",
-        "story-59.16"
+        "story-59.16",
+        "story-62.2",
+        "story-62.9"
       ],
       "files": {
         "schema": "specs/architecture.md#8-database-schema",
@@ -12660,7 +13635,8 @@
         "story-8.11",
         "story-9.15",
         "story-52.1",
-        "story-57.17"
+        "story-57.17",
+        "story-61.3"
       ],
       "files": {
         "schema": "specs/architecture.md#8-database-schema",
@@ -12749,7 +13725,9 @@
         "story-52.8",
         "story-53.3",
         "story-53.6",
-        "story-55.4"
+        "story-55.4",
+        "story-62.9",
+        "story-62.10"
       ],
       "files": {
         "schema": "specs/architecture.md#8-database-schema",

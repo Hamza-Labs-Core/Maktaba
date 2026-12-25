@@ -50,6 +50,7 @@ import posixpath
 import re
 import secrets
 import shlex
+import ssl
 import subprocess
 import sys
 import time
@@ -280,6 +281,29 @@ class API:
         self.token = ""
         self.credentials: dict[str, str] | None = None  # to sign in again when the token expires
         self.retry_after = 5.0  # the last 429's Retry-After, in seconds
+        self.tls: ssl.SSLContext | None = None  # the home's own CA, once it asked for HTTPS
+
+    def to_https(self) -> None:
+        """Story 35.17: the web port speaks HTTPS with the home's own CA's certificate, and plain
+        HTTP from another address than the container's own loopback (a bridge's published port
+        arrives from Docker's gateway) answers an app 426 `https_required`. The harness then
+        does what an app does: it reads the CA (`/api/cluster/ca.crt`, public on plain HTTP)
+        and trusts only it. The address the host dials (127.0.0.1 through Docker's proxy) need
+        not be one the certificate names, so the chain is checked and the name is not."""
+        if not self.base.startswith("http://"):
+            return
+        with urllib.request.urlopen(self.base + "/api/cluster/ca.crt", timeout=10) as resp:
+            pem = resp.read().decode()
+        ctx = ssl.create_default_context(cadata=pem)
+        ctx.check_hostname = False
+        self.tls = ctx
+        self.base = "https://" + self.base[len("http://"):]
+
+    def open(self, req: urllib.request.Request, timeout: float) -> Any:
+        """urlopen, trusting the home's CA once the harness speaks HTTPS to it."""
+        if self.tls is not None and req.full_url.startswith("https://"):
+            return urllib.request.urlopen(req, timeout=timeout, context=self.tls)
+        return urllib.request.urlopen(req, timeout=timeout)
 
     def login(self) -> tuple[int, Any]:
         assert self.credentials is not None
@@ -307,6 +331,9 @@ class API:
         waited = 0.0
         while True:
             s, d = self._call(method, path, body, raw, timeout)
+            if s == 426 and self.tls is None and isinstance(d, dict) and d.get("code") == "https_required":
+                self.to_https()
+                s, d = self._call(method, path, body, raw, timeout)
             if s != 429 or waited >= self.RATE_WAIT_SEC:
                 return s, d
             pause = min(max(self.retry_after, 1.0), 30.0, self.RATE_WAIT_SEC - waited)
@@ -321,7 +348,7 @@ class API:
         data = None if body is None else json.dumps(body).encode()
         req = urllib.request.Request(url, data=data, headers=headers, method=method)
         try:
-            with urllib.request.urlopen(req, timeout=timeout) as resp:
+            with self.open(req, timeout) as resp:
                 b = resp.read()
                 return resp.status, b if raw else _json(b)
         except urllib.error.HTTPError as e:
@@ -354,7 +381,7 @@ def install_plugin(api: API, pkg: Path, confirm: str) -> tuple[int, Any]:
                "Authorization": "Bearer " + api.token}
     req = urllib.request.Request(api.base + "/api/plugins/install", data=b"".join(parts), headers=headers, method="POST")
     try:
-        with urllib.request.urlopen(req, timeout=300) as resp:
+        with api.open(req, 300) as resp:
             return resp.status, _json(resp.read())
     except urllib.error.HTTPError as e:
         return e.code, _json(e.read())

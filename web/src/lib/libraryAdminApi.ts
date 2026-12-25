@@ -2,7 +2,8 @@
 // speaks. Every route is admin-only (the API answers 403 before any query).
 //
 //   GET    /api/libraries/manage                  { items: ManagedLibrary[], conflict_groups }
-//   GET    /api/libraries/folders[?path=]         { places: Place[] } | FolderListing (404: not a folder)
+//   GET    /api/libraries/folders[?path=]         Places | FolderListing (404: not a folder;
+//                                                 409 reason share_disconnected)
 //   GET    /api/libraries/{id}/impact             Impact (counts)
 //   POST   /api/libraries/{id}/merge              { into, confirm: <merged library's name> } (412: name)
 //   POST   /api/libraries/{id}/empty-trash        { removed } (409 library_read_only)
@@ -10,6 +11,7 @@
 //   PATCH  /api/libraries/{id}                    { name?, roots?, settings? } (422: roots[i])
 //   DELETE /api/libraries/{id}                    records only: the web never sends purge=true
 import { api, ApiError } from "./api";
+import type { MountDef, RemountRequest } from "./clusterApi";
 import type { LibraryAccess } from "./libraryAccess";
 
 export interface ManagedRoot {
@@ -143,6 +145,33 @@ export interface Place {
   name: string;
   path: string;
   local_path: string;
+  /** the network share behind it; absent: a folder of the server's own disks */
+  share?: PlaceShare;
+}
+
+export interface PlaceShare {
+  state: "connected" | "disconnected" | "not_answering";
+  /** an added network folder (it can be forgotten), not a path map's */
+  network: boolean;
+  mount: MountDef | null;
+  /** the server connects it by itself; else `code` says why not */
+  supported: boolean;
+  code: string;
+  /** what to run on the server instead */
+  command?: string;
+  /** the latest request to connect it, by an admin or by the server itself */
+  request: RemountRequest | null;
+}
+
+export interface Places {
+  places: Place[];
+  network?: {
+    /** a network folder can be added here; else `code` says why not */
+    available: boolean;
+    code: string;
+    /** dropped shares are connected again by themselves */
+    auto: boolean;
+  };
 }
 
 export interface FolderEntry {
@@ -182,9 +211,7 @@ const lib = (id: string) => `/api/libraries/${encodeURIComponent(id)}`;
 
 export const libraryAdminApi = {
   manage: async () => api.get<ManageResponse>("/api/libraries/manage"),
-  async places(): Promise<Place[]> {
-    return (await api.get<{ places: Place[] }>("/api/libraries/folders")).places;
-  },
+  places: async () => api.get<Places>("/api/libraries/folders"),
   folder: async (path: string) =>
     api.get<FolderListing>(`/api/libraries/folders?path=${encodeURIComponent(path)}`),
   impact: async (id: string) => api.get<Impact>(`${lib(id)}/impact`),

@@ -2,7 +2,8 @@
 
 The one list of the cloud's public names: what each points at, its TTL, whether Cloudflare
 proxies it, and who changes it (Epic 50, story 50.01). The owner creates these records when
-the nodes exist (Epic 50 README §12); nothing in the repo calls a DNS API for them.
+the pair's nodes exist (Epic 50 README §12); until then the single node's records are written by
+its deploy (below).
 
 - **maktaba.tv** is for users: Maktaba Cloud and everything people use. **maktaba.dev** is for
   developers: the developer wiki, the source, `security.txt` and staging. No other Maktaba domain
@@ -36,6 +37,22 @@ the nodes exist (Epic 50 README §12); nothing in the repo calls a DNS API for t
 | `relay.maktaba.tv`, `*.relay.maktaba.tv` | round robin over the healthy relays | DNS only | **60 s** | the stable names in Phase 2 | 2 |
 | `staging.relay.maktaba.dev`, `*.staging.relay.maktaba.dev`, `staging-api.maktaba.dev` | the staging pair (50.14) | DNS only | 60 s | load tests, never users | 1 |
 
+### One node, before the pair
+
+Until the Phase 1 pair exists, QA and production are one machine each
+([`docs/cloud-single-node.md`](cloud-single-node.md)). Their records point at the machine's own
+IPv4, all **DNS only**, TTL 300, and the CI deploy writes them (`cloud-deploy.yml`, with the
+`CLOUDFLARE_DNS_TOKEN` secret: Zone → DNS → Edit on maktaba.tv and maktaba.dev only):
+
+| Names | Points at |
+|---|---|
+| `relay.maktaba.tv`, `*.relay.maktaba.tv`, `api.maktaba.tv`, `app.maktaba.tv` | the production node |
+| `staging.relay.maktaba.dev`, `*.staging.relay.maktaba.dev`, `staging-api.maktaba.dev`, `staging-app.maktaba.dev` | the QA node |
+
+`api` and `app` are DNS only here, not the Tunnel's proxied names: Caddy on the node serves
+them (the api on a private address, `CF-Connecting-IP` written by Caddy). They move to the
+Tunnel with the pair.
+
 ## The rules
 
 - **Relayed video never goes through the Cloudflare proxy** (Cloudflare's terms forbid video
@@ -64,6 +81,13 @@ the nodes exist (Epic 50 README §12); nothing in the repo calls a DNS API for t
   and B (`--role=dns`, UDP/TCP 53), as `1-2-3-4.<home-id>.<direct-domain>` → `1.2.3.4`. The list
   is configuration (`direct.domains`, story 50.15 §4).
 
+## Mail records
+
+Receiving for maktaba.tv is at Proton (its MX, SPF, DKIM and DMARC). Sending the account mails is at
+Resend, under names of its own that conflict with none of those: `resend._domainkey` (TXT), `send`
+(MX and TXT) and `rsend` (CNAME), all DNS only ([`cloud-mail.md`](cloud-mail.md)). No deploy writes
+or changes a mail record.
+
 ## CAA records
 
 On `maktaba.tv`, so only our two certificate authorities can issue (50.02):
@@ -75,7 +99,7 @@ maktaba.tv.  CAA 0 issue "sectigo.com"
 
 (`sectigo.com` is ZeroSSL's CA, the fallback.)
 
-## The direct-name domains (story 50.15)
+## The direct-name domains (stories 50.15 and 50.37)
 
 Direct remote access gives each home its own HTTPS names under one of several **separate
 registered domains, never `maktaba.tv`** (`direct.domains` in `cloud.toml`): each domain has its
@@ -99,6 +123,24 @@ under no configured domain (it is no open resolver) and rate-limits each source.
 
 **Adding a domain** is configuration only: register it, add the two `NS` records and the glue,
 append it to `direct.domains` on A and B and restart the roles. New homes start using it at once.
+
+**Who gets a name.** Every home, linked to an account or not (story 50.37): a home with no
+account asks `api.maktaba.tv` for its name and certificate itself, proving its key with each CSR,
+and the TVs and AirPlay receivers that can't check the home's own code reach it on the LAN by
+that name. `direct.anonymous = false` (`DIRECT_ANONYMOUS=false` on one node) names only linked
+homes again.
+
+**The registrar.** It must let the domain use name servers of its own, with glue (custom or
+"child" name servers): Cloudflare Registrar can't, most others can. Choose a TLD whose registry
+takes one address for both name servers (`.com`, `.net`, `.app` and most generic ones do; some
+country TLDs, such as `.de`, require two networks), or run the two-node deploy.
+
+**On one node** (`deploy/cloud-relay`, production today): the target's `DIRECT_DOMAINS`
+(`deploy/cloud-relay/targets/<target>.env`) turns it all on: the stack's `dns` role (the compose
+profile `direct`) published on the node's public IPv4 as 53/udp and 53/tcp (that address only,
+so systemd-resolved's stub on 127.0.0.53:53 stays as it is, unlike on the two nodes), `[direct]` in its
+`cloud.toml`, and UFW's 53. That one address is both `ns1` and `ns2`, so both glue records name
+it. The steps are in [`cloud-single-node.md`](cloud-single-node.md), "Direct names".
 
 **On the nodes** (`deploy/cloud-ha`):
 - **The service.** The name server is `maktaba-cloud-dns.service` on A and B, always (not only on the leader): each node is one of the two `NS`. It needs `[direct] domains`, `ns1` and `ns2` in `/etc/maktaba/cloud.toml`, and `DIRECT_DNS=yes` in `cloud-ha.env`, before `setup.sh` runs.

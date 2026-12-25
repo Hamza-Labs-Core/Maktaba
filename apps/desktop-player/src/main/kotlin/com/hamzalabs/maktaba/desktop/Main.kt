@@ -196,6 +196,7 @@ fun main(args: Array<String>) {
                     }
                 }
                 session.link.collectAsState().value?.let { ConnectLinkDialog(session, it) }
+                HomeTrustDialog(session)
                 val signedIn = phase as? AppSession.Phase.SignedIn
                 if (approving && signedIn != null) ApproveDialog(signedIn.client, onDismiss = { approving = false })
                 if (updating) UpdateDialog(onDismiss = { updating = false }, onInstalling = ::exitApplication)

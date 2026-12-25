@@ -132,6 +132,8 @@ fun SessionGate(
     content: @Composable (user: User, client: ApiClient) -> Unit,
 ) {
     KeepDiscovering(session)
+    // story 35.17: a home's code to confirm, over whatever screen is up
+    HomeTrustDialog(session)
     // story 58.01: this app and the home are too far apart: the page, instead of signing in
     val block = session.compatBlock.collectAsState().value
     if (block != null) {

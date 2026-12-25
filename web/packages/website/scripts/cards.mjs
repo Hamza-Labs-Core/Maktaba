@@ -20,6 +20,8 @@ import os from "node:os";
 import zlib from "node:zlib";
 import { createRequire } from "node:module";
 
+import { ART_SIZE, MASTER } from "./art.mjs";
+
 const require = createRequire(import.meta.url);
 
 export const CARD = { width: 1200, height: 630, maxBytes: 200 * 1024 };
@@ -215,12 +217,13 @@ export async function cardSvg({ lang, title }) {
 /** Part B's dark colours (design/site-tokens.css): the hero's surface, the brass, the text. */
 const B = {
   bg: "#0E1624",
-  glow: "#E3B252",
   brass: "#E3B252",
   text: "#E8ECF3",
   muted: "#A9B3C4",
 };
 const B_PAD = { x: 80, y: 64 };
+/** The title's measure: up to the illustration's arch, 24 px clear of it. */
+const B_TITLE = 700;
 
 /** The foot's line per page (design/mockups/part-b.mjs, SOCIAL_SUB). */
 export const CARD_SUB = {
@@ -238,8 +241,8 @@ export const CARD_SUB = {
     ar: "الرسائل ومعانيها",
   },
   "/legal/": {
-    en: "Privacy, terms and copyright",
-    ar: "الخصوصية وشروط الاستخدام وحقوق النشر",
+    en: "Privacy and terms",
+    ar: "الخصوصية وشروط الاستخدام",
   },
   // the help index and every topic (story 60.12)
   "/help/": {
@@ -295,9 +298,36 @@ function balance(Resvg, text, size, width, max) {
   return best;
 }
 
+const grounds = {};
+/** The card's ground, drawn once per language: the hero illustration (scripts/art.mjs) at the
+ * inline end, as tall as the card, its sides faded into the hero's surface as on the dark page. */
+function cardGround(lang) {
+  grounds[lang] ??= (async () => {
+    const { default: sharp } = await import("sharp");
+    const H = CARD.height;
+    const W = Math.round((H * ART_SIZE.width) / ART_SIZE.height);
+    const fade = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}"><defs><linearGradient id="f"><stop offset="0" stop-opacity="0"/><stop offset="0.27" stop-opacity="1"/><stop offset="0.73" stop-opacity="1"/><stop offset="1" stop-opacity="0"/></linearGradient></defs><rect width="100%" height="100%" fill="url(#f)"/></svg>`;
+    // 200 px of its faded side lies past the card's edge: the arch stands clear of the title
+    const out = 200;
+    const art = await sharp(MASTER)
+      .resize({ width: W, height: H })
+      .composite([{ input: Buffer.from(fade), blend: "dest-in" }])
+      .png()
+      .toBuffer();
+    const shown = await sharp(art)
+      .extract({ left: lang === "ar" ? out : 0, top: 0, width: W - out, height: H })
+      .toBuffer();
+    return sharp({ create: { width: CARD.width, height: H, channels: 3, background: B.bg } })
+      .composite([{ input: shown, left: lang === "ar" ? 0 : CARD.width - (W - out), top: 0 }])
+      .png()
+      .toBuffer();
+  })();
+  return grounds[lang];
+}
+
 /** Part B's card (design/site.css, `.card-canvas`): the both-script wordmark (56 px icon), the
- * title in Amiri Bold at 68/80 (Arabic 72/108), at most three lines in 760 px, the arch at the
- * inline end with the lamp's glow, and maktaba.tv in brass with the page's line at the foot.
+ * title in Amiri Bold at 68/80 (Arabic 72/108), at most three lines in 700 px, the hero
+ * illustration at the inline end, and maktaba.tv in brass with the page's line at the foot.
  * Arabic runs right to left from the right edge. */
 export async function cardSvgB({ lang, title, path: sitePath }) {
   const Resvg = await resvg();
@@ -343,10 +373,17 @@ export async function cardSvgB({ lang, title, path: sitePath }) {
     }
   });
 
-  // the title: centred between the wordmark and the foot
-  const size = rtl ? 72 : 68;
-  const lineHeight = rtl ? 108 : 80;
-  const lines = balance(Resvg, title.replace(/\s+·\s+(Maktaba|مكتبة)\s*$/, ""), size, 760, 3);
+  // the title: centred between the wordmark and the foot; one too long for three lines is set
+  // smaller before it is cut
+  const shown = title.replace(/\s+·\s+(Maktaba|مكتبة)\s*$/, "");
+  let size = rtl ? 72 : 68;
+  let lineHeight = rtl ? 108 : 80;
+  let lines = balance(Resvg, shown, size, B_TITLE, 3);
+  if (lines.at(-1).endsWith("…")) {
+    size = rtl ? 62 : 58;
+    lineHeight = rtl ? 94 : 70;
+    lines = balance(Resvg, shown, size, B_TITLE, 3);
+  }
   const top = B_PAD.y + icon;
   const footTop = H - B_PAD.y - 32;
   const blockTop = (top + footTop) / 2 - (lines.length * lineHeight) / 2;
@@ -365,30 +402,30 @@ export async function cardSvgB({ lang, title, path: sitePath }) {
   const foot = `<text x="${rtl ? start - tvW : start}" y="${footBase}" font-size="24" font-weight="700" fill="${B.brass}">maktaba.tv</text>
   <text x="${step(start, tvW + 24)}" y="${footBase}" font-size="24" font-weight="400" fill="${B.muted}" text-anchor="${anchor}"${dir}>${esc(sub)}</text>`;
 
-  // the arch at the inline end (300 × 380, 72 px in), with the lamp's glow behind it
-  const archX = rtl ? 72 : W - 72 - 300;
-  const glowX = rtl ? W * 0.16 : W * 0.84;
-  const arch = `<g transform="translate(${archX} ${H - 380 + 2}) scale(${300 / 360} ${380 / 400})" fill="none" stroke="${B.brass}" stroke-width="1.5" opacity="0.6">
-    <path vector-effect="non-scaling-stroke" d="M24 400V214C24 150 76 118 128 92C158 77 176 52 180 22C184 52 202 77 232 92C284 118 336 150 336 214V400"/>
-    <path vector-effect="non-scaling-stroke" opacity="0.45" d="M42 400V220C42 164 90 136 138 112C164 99 177 80 180 60C183 80 196 99 222 112C270 136 318 164 318 220V400"/>
-  </g>`;
-
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" font-family="${FAMILIES_ATTR}">
-  <defs><radialGradient id="glow" cx="${glowX}" cy="${H * 0.7}" r="${W * 0.4}" gradientTransform="translate(${glowX} ${H * 0.7}) scale(1 ${(H * 0.7) / (W * 0.4)}) translate(${-glowX} ${-H * 0.7})" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="${B.glow}" stop-opacity="0.14"/><stop offset="0.7" stop-color="${B.glow}" stop-opacity="0"/></radialGradient></defs>
-  <rect width="100%" height="100%" fill="${B.bg}"/>
-  <rect width="100%" height="100%" fill="url(#glow)"/>
-  ${arch}
+  <image width="${W}" height="${H}" href="data:image/png;base64,${(await cardGround(lang)).toString("base64")}"/>
   ${parts.join("\n  ")}
   ${titleText}
   ${foot}
 </svg>`;
 }
 
+/** A rendered card as a PNG in a 256-colour palette, dithered: the illustration's soft light would
+ * take it past the card's budget in full colour (440 KB). */
+async function palettePng({ pixels, width, height }) {
+  const { default: sharp } = await import("sharp");
+  return sharp(pixels, { raw: { width, height, channels: 4 } })
+    .removeAlpha()
+    .png({ palette: true, effort: 1 })
+    .toBuffer();
+}
+
 /** The card as PNG bytes: part B's for the pages in part B's shell (isPartBCard). */
 export async function renderCard(page) {
   const Resvg = await resvg();
   const svg = isPartBCard(page.path) ? await cardSvgB(page) : await cardSvg(page);
-  const png = render(Resvg, svg).render().asPng();
+  const drawn = render(Resvg, svg).render();
+  const png = isPartBCard(page.path) ? await palettePng(drawn) : drawn.asPng();
   if (png.length > CARD.maxBytes)
     throw new Error(`the card for ${page.title} is ${png.length} bytes, over ${CARD.maxBytes}`);
   return png;

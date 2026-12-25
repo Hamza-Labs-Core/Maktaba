@@ -36,6 +36,9 @@ import { TelemetryPrompt } from "./TelemetryPrompt";
 import { IS_REMOTE, SERVER_PAGES } from "../lib/edition";
 import { useMyParental, type MyParental } from "../lib/parental";
 import { useFeatureGate } from "../lib/capabilities";
+import { useFlag } from "../lib/flags";
+import { navEntries, usePluginScreens } from "./PluginScreen/screens";
+import type { ScreenEntry } from "./PluginScreen/types";
 
 // Where the update badge sits (Story 28.6): Settings in the sidebar and
 // the More menu, and More in the phone tab bar (Settings lives behind it).
@@ -138,8 +141,8 @@ const LIVE_TV_PATH = "/admin/live-tv";
 const ADMIN = [
   { to: "/queue", key: "nav.queue", icon: "⚙" },
   { to: "/transcription", key: "nav.transcription", icon: "✎" },
-  // Epic 52: word review, the home admins' (the API refuses anyone else)
-  { to: "/review", key: "nav.review", icon: "✓" },
+  // Epic 52's word review entry gave way to Review & correct's own (Epic 62 story 62.11):
+  // its screens' nav joins this list (withPluginScreens) while the plugin is on
   { to: "/settings", key: "nav.settings", icon: "☰" },
   { to: "/admin/libraries", key: "nav.admin.libraries", icon: "▣" },
   { to: "/queue/libraries", key: "nav.libraryDashboard", icon: "▧" },
@@ -167,6 +170,64 @@ const ADMIN = [
   { to: "/admin/devices", key: "nav.admin.devices", icon: "▤" },
   { to: "/admin/extensions", key: "nav.admin.extensions", icon: "⧉" },
 ] as const;
+
+/**
+ * The admin entries this home shows: Broadcast access only while the licence carries the
+ * broadcast flag (broadcasting is off by default, 2026-11-24; the cloud's broadcast.enabled).
+ */
+export function adminNav(
+  broadcast: boolean
+): ReadonlyArray<{ to: string; key: string; icon: string }> {
+  return broadcast ? ADMIN : ADMIN.filter((item) => item.to !== "/admin/broadcast-access");
+}
+
+/** A Manage entry: an app string key, or a plugin screen's own words (`text`). */
+export interface NavItem {
+  to: string;
+  key: string;
+  icon: string;
+  text?: string;
+}
+
+// Epic 62 story 62.04: the icons a plugin screen's entry may name (README §5.1)
+const SCREEN_ICONS: Record<string, string> = {
+  check: "✓",
+  edit: "✎",
+  list: "≣",
+  rule: "⚖",
+  chart: "▰",
+  book: "▤",
+  settings: "⚙",
+  run: "▶",
+};
+
+/**
+ * The Manage entries with the plugin screens' (Epic 62 story 62.04): a screen at a core
+ * entry's path takes its place (the core page it replaces), the others follow in their
+ * order. A path with a parameter has no entry.
+ */
+export function withPluginScreens(
+  items: ReadonlyArray<NavItem>,
+  screens: readonly ScreenEntry[]
+): NavItem[] {
+  const plugin: NavItem[] = screens
+    .filter((s) => s.nav && !s.path.includes(":"))
+    .map((s) => ({
+      to: s.path,
+      key: s.nav!.label,
+      icon: SCREEN_ICONS[s.nav!.icon ?? ""] ?? "◆",
+      text: s.nav!.text || s.nav!.label,
+    }));
+  const byPath = new Map(plugin.map((p) => [p.to, p]));
+  const taken = new Set(items.map((i) => i.to));
+  return [...items.map((i) => byPath.get(i.to) ?? i), ...plugin.filter((p) => !taken.has(p.to))];
+}
+
+/** The Manage group of this account: an admin's pages, and the plugin screens of its role. */
+function useManageNav(manage: boolean, broadcast: boolean): NavItem[] {
+  const screens = navEntries(usePluginScreens(), "manage");
+  return withPluginScreens(manage ? adminNav(broadcast) : [], screens);
+}
 
 // A header part that throws while rendering drops out on its own instead of
 // taking the whole app down (the route boundary only wraps the page).
@@ -229,6 +290,8 @@ export function AppShell() {
       </span>
     ) : null;
   const healthDown = useSystemStatus(manage) === "down";
+  const broadcastOn = useFlag("broadcast");
+  const manageNav = useManageNav(manage, broadcastOn);
   // Epic 53 story 53.11: how many error groups are new (the Errors entry's count)
   const newErrors = useNewErrors(manage);
   const pins = usePins(user?.id);
@@ -397,12 +460,12 @@ export function AppShell() {
               {familyCount(item.to)}
             </NavLink>
           ))}
-          {manage && (
+          {manageNav.length > 0 && (
             <>
               <span className="mkt-nav-group" aria-hidden="true">
                 {t("nav.admin")}
               </span>
-              {ADMIN.map((item) => (
+              {manageNav.map((item) => (
                 <NavLink
                   key={item.to}
                   to={item.to}
@@ -412,8 +475,8 @@ export function AppShell() {
                     (item.to === "/queue" && pathname.startsWith("/queue/libraries"))
                   }
                   className="mkt-nav-link"
-                  title={t(item.key)}
-                  aria-label={t(item.key)}
+                  title={item.text ?? t(item.key)}
+                  aria-label={item.text ?? t(item.key)}
                   aria-describedby={
                     badged(item.to)
                       ? UPDATE_DESC
@@ -427,7 +490,7 @@ export function AppShell() {
                     {badged(item.to) && <UpdateDot />}
                     {healthDown && item.to === HEALTH_PATH && <HealthDot />}
                   </span>
-                  <span className="mkt-nav-link__label">{t(item.key)}</span>
+                  <span className="mkt-nav-link__label">{item.text ?? t(item.key)}</span>
                   {familyCount(item.to)}
                   {item.to === ERRORS_PATH && newErrors > 0 && (
                     <span
@@ -514,11 +577,13 @@ export function MoreMenu() {
   const parental = useMyParental();
   const secondary = secondaryNav(parental, manage);
   const healthDown = useSystemStatus(manage) === "down";
+  const broadcastOn = useFlag("broadcast");
+  const manageNav = useManageNav(manage, broadcastOn);
   const groups: Array<{
     title?: string;
-    items: ReadonlyArray<{ to: string; key: string; icon: string }>;
+    items: ReadonlyArray<NavItem>;
   }> = [{ items: [SERIES, PLAYLISTS, ...secondary] }];
-  if (manage) groups.push({ title: t("nav.admin"), items: ADMIN });
+  if (manageNav.length > 0) groups.push({ title: t("nav.admin"), items: manageNav });
   return (
     <section className="mkt-page mkt-more">
       {/* the menu lists Help itself, so no "?" beside the title */}
@@ -555,7 +620,7 @@ export function MoreMenu() {
                     {hasUpdate && item.to === "/settings" && <UpdateDot />}
                     {healthDown && item.to === HEALTH_PATH && <HealthDot />}
                   </span>
-                  {t(item.key)}
+                  {item.text ?? t(item.key)}
                   {item.to === FAMILY.to && parental.pendingRequests > 0 && (
                     <span
                       className="mkt-nav-count"

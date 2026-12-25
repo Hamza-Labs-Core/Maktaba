@@ -1,0 +1,29 @@
+[package]
+name = "title-check"
+version = "1.0.0"
+edition = "2021"
+publish = false
+license = "MIT"
+description = "A Maktaba plugin: after a library scan, counts the video titles that still look like file names"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+wit-bindgen = { version = "0.46", default-features = false, features = ["macros", "realloc"] }
+dlmalloc = { version = "0.2", features = ["global"] }
+serde_json = { version = "1", default-features = false, features = ["alloc"] }
+
+# wit-bindgen's std_feature gates `impl Error` on it; the plugin never turns it on
+[features]
+std = []
+
+[profile.release]
+opt-level = "s"
+lto = true
+strip = true
+panic = "abort"
+codegen-units = 1
+
+# a project of its own, never a member of a workspace above it
+[workspace]

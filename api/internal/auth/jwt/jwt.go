@@ -64,6 +64,9 @@ type Claims struct {
 	// video, or the play queue, a Cast receiver may play. Empty on every other token.
 	Cv string `json:"cv,omitempty"`
 	Cq string `json:"cq,omitempty"`
+	// ClipMode is the signed mode for a /stream/clip URL (e.g. "segment" for 30s
+	// studio clips); streaming requires it before widening the clip cap past 12s.
+	ClipMode string `json:"cm,omitempty"`
 }
 
 // Errors exported by Verify.
@@ -171,15 +174,15 @@ func Verify(set *keys.Set, tok, audience string) (*Claims, error) {
 	if err := json.Unmarshal(claimBytes, &c); err != nil {
 		return nil, ErrMalformed
 	}
+	if audience != "" && c.Aud != audience {
+		return nil, ErrAudience
+	}
 	now := time.Now().UTC().Unix()
 	if c.Exp != 0 && now > c.Exp+30 {
 		return nil, ErrExpired
 	}
 	if c.Iat != 0 && now+30 < c.Iat {
 		return nil, ErrNotYetValid
-	}
-	if audience != "" && c.Aud != audience {
-		return nil, ErrAudience
 	}
 	return &c, nil
 }

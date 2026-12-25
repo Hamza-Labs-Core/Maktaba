@@ -1,0 +1,86 @@
+{
+  "screen": 1,
+  "title": "screen.similar.title",
+  "layout": "list",
+  "sources": {
+    "matches": {
+      "action": "similar.search",
+      "args": {
+        "query": "$filter.q",
+        "library_id": "$filter.library",
+        "blank_ok": true
+      },
+      "page": "cursor"
+    }
+  },
+  "blocks": [
+    {
+      "type": "filters",
+      "id": "f",
+      "fields": [
+        {
+          "key": "library",
+          "kind": "library-picker",
+          "label": "filter.library"
+        },
+        {
+          "key": "q",
+          "kind": "search",
+          "label": "filter.query"
+        }
+      ]
+    },
+    {
+      "type": "lines",
+      "id": "m",
+      "source": "matches",
+      "text": "$row.context",
+      "dir": "$row.direction",
+      "title": "$row.video_title",
+      "select": true,
+      "clip": {
+        "action": "clip.segment",
+        "args": {
+          "video": "$row.video_id",
+          "seq": "$row.segment_seq",
+          "start": "$row.start_sec",
+          "end": "$row.end_sec"
+        }
+      }
+    },
+    {
+      "type": "form",
+      "id": "fix",
+      "fields": [
+        {
+          "key": "replacement",
+          "kind": "text",
+          "label": "field.replacement",
+          "required": true
+        },
+        {
+          "key": "save_rule",
+          "kind": "switch",
+          "label": "field.save_rule"
+        }
+      ],
+      "submit": {
+        "label": "action.fix_checked",
+        "action": "similar.apply",
+        "then": "refresh",
+        "args": {
+          "keys": "$checked.m",
+          "query": "$filter.q",
+          "library": "$filter.library",
+          "fix": "$value.fix"
+        }
+      }
+    },
+    {
+      "type": "notice",
+      "id": "n",
+      "text": "notice.similar",
+      "tone": "info"
+    }
+  ]
+}

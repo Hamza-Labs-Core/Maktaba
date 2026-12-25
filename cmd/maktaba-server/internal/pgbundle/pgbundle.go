@@ -103,6 +103,7 @@ func Resolve(cfg config.Config, exe string) (Bundle, bool, error) {
 	}
 	root := cfg.StateDir()
 	bk := cfg.Backups
+	settings := bk.Settings()
 	// Epic 49 story 49.2: a newer major's cluster has a directory of its own (DataDirFor);
 	// while its upgrade is held (no room, a failed pg_upgrade: MajorHold) the payload's
 	// previous major runs on the cluster it has
@@ -115,7 +116,7 @@ func Resolve(cfg config.Config, exe string) (Bundle, bool, error) {
 		Data:    DataDirFor(root, major),
 		Keys:    config.KeysDir(),
 		Backups: cfg.BackupsDir(filepath.Join(root, "backups")),
-		Nightly: &NightlyPolicy{Off: !bk.NightlyOn(), EveryDays: bk.EveryDaysOr(), Hour: bk.HourOr(), Keep: bk.KeepOr()},
+		Nightly: &NightlyPolicy{Off: !bk.NightlyOn(), EveryDays: bk.EveryDaysOr(), Hour: bk.HourOr(), Keep: bk.KeepOr(), KeepMonthly: settings.KeepMonthly, KeepYearly: settings.KeepYearly, CompressAfterDays: settings.CompressAfterDays},
 		Room: &RoomPolicy{ReserveShare: bk.ReserveShare(), ReserveMin: bk.ReserveMinBytes(),
 			MaxShare: bk.MaxShare()},
 		LastNightly: filepath.Join(root, "state", "last-nightly-backup"),
@@ -214,16 +215,21 @@ func sqliteInUse() bool {
 // Bin is one of the install's programs.
 func (b Bundle) Bin(name string) string { return filepath.Join(b.Home, "bin", exe(name)) }
 
+// StopCommandContext is StopCommand bounded by ctx.
+func (b Bundle) StopCommandContext(ctx context.Context) *exec.Cmd {
+	return exec.CommandContext(ctx, b.Bin("pg_ctl"), "stop", "-D", b.Data, "-m", "fast", "-W")
+}
+
 // StopCommand is the fast shutdown where a signal cannot ask for it (Windows has no
 // SIGINT for another process): pg_ctl stop -m fast, not waiting.
 func (b Bundle) StopCommand() *exec.Cmd {
-	return exec.Command(b.Bin("pg_ctl"), "stop", "-D", b.Data, "-m", "fast", "-W")
+	return b.StopCommandContext(context.Background())
 }
 
-// stop asks a server of this cluster to shut down fast.
-func (b Bundle) stop(p *os.Process) {
+// stop asks a server of this cluster to shut down fast, bounding Windows' pg_ctl call to ctx.
+func (b Bundle) stop(ctx context.Context, p *os.Process) {
 	if runtime.GOOS == "windows" {
-		_ = b.StopCommand().Run()
+		_ = b.StopCommandContext(ctx).Run()
 		return
 	}
 	_ = p.Signal(os.Interrupt)
@@ -274,7 +280,10 @@ func (b Bundle) serverArgs(lan bool) []string {
 		"-c", "max_connections=" + strconv.Itoa(MaxConnections),
 		"-c", "max_replication_slots=40", "-c", "max_wal_senders=40", "-c", "max_worker_processes=24",
 		"-c", "max_logical_replication_workers=12", "-c", "max_sync_workers_per_subscription=8",
-		"-c", "log_timezone=UTC"}
+		"-c", "log_timezone=UTC",
+		// #1667: detect a sleeping laptop whose COPY stopped reading within ~60 s instead of
+		// waiting for the OS default (~2 h) while holding a snapshot and blocking updates.
+		"-c", "tcp_keepalives_idle=30", "-c", "tcp_keepalives_interval=10", "-c", "tcp_keepalives_count=3"}
 	// Epic 59 story 59.02: the tier's memory and the disk's values, the household's last
 	// (as -c arguments, so postgresql.auto.conf cannot override them). Epic 49 story 49.1:
 	// pg_textsearch (BM25) loads only at the server's start, so an install that has it
@@ -634,9 +643,94 @@ func (b Bundle) bootstrap(ctx context.Context, superPW, sql string, log io.Write
 	})
 }
 
-// withServer runs fn with a server of its own up (the supervisor's is not
-// running), then stops it.
+// withServer runs fn with a server of its own up (the supervisor's is not running), then
+// stops it. As the supervisor's start does, it first clears a lock a postmaster that did not
+// end cleanly left, and waits for the shared memory of one that was killed (a power cut, a
+// hard stop, then a start at once). Where that cannot be seen before (Windows, once a start
+// replaced the lock), Postgres says it, and it is started again until the memory is free:
+// shmWait at most, counted from before the first wait, so a start retried near the bound
+// cannot wait shmWait a second time after it.
 func (b Bundle) withServer(ctx context.Context, log io.Writer, fn func() error) error {
+	b.ClearStaleLock()
+	began := time.Now()
+	deadline := began.Add(shmWait)
+	var lastShmErr error
+	for {
+		wctx, cancel := waitCtx(ctx, deadline)
+		awaitShmFree(b, wctx)
+		cancel()
+		err := b.runServer(ctx, deadline, log, fn)
+		if errors.Is(err, errShmInUse) {
+			lastShmErr = err
+		} else {
+			// If a retry was cut short by the shared shmWait deadline (not caller
+			// cancellation) before Postgres could finish starting or exiting, preserve
+			// the shared-memory cause alongside the readiness error.
+			if err != nil && lastShmErr != nil && ctx.Err() == nil && !time.Now().Before(deadline) {
+				return fmt.Errorf("%w (%w)", err, lastShmErr)
+			}
+			return err
+		}
+		if ctx.Err() != nil || !time.Now().Before(deadline) {
+			return err
+		}
+		fmt.Fprintf(os.Stderr, "[postgres] the shared memory of %s is still in use: started again\n", b.Data)
+		sctx, scancel := waitCtx(ctx, deadline)
+		t := time.NewTimer(shmRetryEvery)
+		select {
+		case <-sctx.Done():
+			t.Stop()
+			scancel()
+			return err
+		case <-t.C:
+			scancel()
+		}
+	}
+}
+
+// waitCtx is ctx, ended by latest at the latest (a deadline of its own already sooner
+// stays): the waits of one start share a bound, so a wait that begins near it does not
+// get the whole bound of its own after it.
+func waitCtx(ctx context.Context, latest time.Time) (context.Context, context.CancelFunc) {
+	if d, ok := ctx.Deadline(); ok && !d.After(latest) {
+		return ctx, func() {}
+	}
+	return context.WithDeadline(ctx, latest)
+}
+
+// awaitShmFree is b.AwaitShmFree, on a context the caller has bounded (tests replace it,
+// to prove the wait runs before the server starts).
+var awaitShmFree = func(b Bundle, ctx context.Context) {
+	b.AwaitShmFree(ctx)
+}
+
+// errShmInUse is a server that did not start because processes of a postmaster that was
+// killed still hold the cluster's shared memory.
+var errShmInUse = errors.New("the shared memory is still in use")
+
+// shmRetryEvery is how long after such a start the next one is.
+var shmRetryEvery = time.Second
+
+// startError is why a server exited while it started.
+type startError struct {
+	err  error
+	said string
+}
+
+func (e *startError) Error() string {
+	return fmt.Sprintf("postgres exited while starting: %v%s", e.err, e.said)
+}
+
+func (e *startError) Unwrap() error { return e.err }
+
+// Is: errShmInUse when Postgres said so.
+func (e *startError) Is(target error) bool {
+	return target == errShmInUse && strings.Contains(e.said, "pre-existing shared memory block")
+}
+
+// runServer is withServer's one start. startDeadline bounds startup readiness and startup
+// teardown to withServer's shared shmWait budget while leaving ctx untouched for fn once ready.
+func (b Bundle) runServer(ctx context.Context, startDeadline time.Time, log io.Writer, fn func() error) error {
 	srv, err := b.serverCommand(b.serverArgs(false))
 	if err != nil {
 		return err
@@ -651,17 +745,44 @@ func (b Bundle) withServer(ctx context.Context, log io.Writer, fn func() error) 
 	}
 	exited := make(chan error, 1)
 	go func() { exited <- srv.Wait() }()
+	ready := false
 	defer func() {
-		b.stop(srv.Process) // fast shutdown
+		wait := 30 * time.Second
+		if !ready && !startDeadline.IsZero() {
+			if left := time.Until(startDeadline); left < wait {
+				wait = max(left, 0)
+			}
+		}
+		if wait == 0 {
+			_ = srv.Process.Kill()
+			<-exited
+			return
+		}
+		stopDeadline := time.Now().Add(wait)
+		stopCtx, stopCancel := context.WithDeadline(context.Background(), stopDeadline)
+		defer stopCancel()
+		b.stop(stopCtx, srv.Process) // fast shutdown (pg_ctl bounded to stopDeadline on Windows)
+		left := time.Until(stopDeadline)
+		if left <= 0 {
+			_ = srv.Process.Kill()
+			<-exited
+			return
+		}
+		t := time.NewTimer(left)
+		defer t.Stop()
 		select {
 		case <-exited:
-		case <-time.After(30 * time.Second):
+		case <-t.C:
 			_ = srv.Process.Kill()
 			<-exited
 		}
 	}()
 
-	rctx, cancel := context.WithTimeout(ctx, readyTimeout)
+	readyDeadline := time.Now().Add(readyTimeout)
+	if !startDeadline.IsZero() && startDeadline.Before(readyDeadline) {
+		readyDeadline = startDeadline
+	}
+	rctx, cancel := waitCtx(ctx, readyDeadline)
 	defer cancel()
 	for {
 		err := readyCheck(rctx, b.Addr(), SuperUser, "postgres")
@@ -671,12 +792,19 @@ func (b Bundle) withServer(ctx context.Context, log io.Writer, fn func() error) 
 		select {
 		case werr := <-exited:
 			exited <- werr // for the deferred stop
-			return fmt.Errorf("postgres exited while starting: %v%s", werr, tail.said())
+			return &startError{werr, tail.said()}
 		case <-rctx.Done():
+			select {
+			case werr := <-exited:
+				exited <- werr
+				return &startError{werr, tail.said()}
+			default:
+			}
 			return fmt.Errorf("postgres did not get ready: %w", err)
 		case <-time.After(200 * time.Millisecond):
 		}
 	}
+	ready = true
 	return fn()
 }
 

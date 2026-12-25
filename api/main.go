@@ -458,9 +458,7 @@ func runServe() error {
 	})
 	wireReportsForwarder(loops, forwarder, logger)
 
-	// Epic 50 story 50.26: who may watch the home's broadcast channels (owner or admin only),
-	// passed to Maktaba Cloud through the relay agent.
-	(&broadcastaccess.Handler{}).Mount(r)
+	mountBroadcastAccess(r, licRef)
 	logger.Info("logs: diagnostics export surface mounted", "event", "logs_mounted")
 
 	// Process supervision (Story 22.9): the supervisor's per-process
@@ -719,6 +717,8 @@ func runServe() error {
 				// Epic 42 story 42.7: the relay agent's identity (the
 				// supervisor passes its path while [cloud] is on)
 				CloudIdentityPath: os.Getenv("MAKTABA_CLOUD_IDENTITY"),
+				// Epic 62 story 62.03: user.rights on /ws/home after a right changes
+				Bus: eventBus, Hub: eventHub,
 			})
 			if p9 != nil {
 				// the cookie principal, then the cloud link gate over every
@@ -727,12 +727,19 @@ func runServe() error {
 				gate := p9.Cloud.Gate.Middleware
 				cookie := p9.CookieAuth
 				cookieAuth = func(next http.Handler) http.Handler { return cookie(gate(next)) }
+				// Epic 50 story 50.37: the home's secure name (core.api), with or without the link
+				publicNames := publicName(appDB, logger)
+				if publicNames != nil {
+					loops.Declare("public_name", runner.Func(publicNames.RunPublic))
+					(&directaccess.PublicRoutes{Public: publicNames}).Mount(r)
+					homeDir.setPublic(publicNames)
+				}
 				if agent := os.Getenv("MAKTABA_CLOUDLINK_ADMIN"); agent != "" {
 					rep := cloudlink.NewReporter(agent, p9.Cloud.Store, logger)
 					p9.Cloud.Store.Changed = rep.Kick
 					loops.Declare("cloudlink_reporter", runner.Func(func(ctx context.Context) { rep.Run(ctx, 30*time.Minute) }))
 					// Epic 50 story 50.15: direct remote access (cloud.direct), through the same agent
-					if direct := directService(appDB, agent, logger); direct != nil {
+					if direct := directService(appDB, agent, publicNames, logger); direct != nil {
 						loops.Declare("direct_listener", runner.Func(direct.RunListener))
 						loops.Declare("direct_portmap", runner.Func(direct.RunPortmap))
 						loops.Declare("direct_cert", runner.Func(direct.RunCert))
@@ -795,6 +802,7 @@ func runServe() error {
 			router.MountStatus(r, router.StatusDeps{
 				DB: appDB, Version: version.Version, StartTime: processStart,
 				PipelineAddr: pipelineAddr, SupervisorURL: supervisorURL, Secrets: homeSecrets,
+				DataDir: statsDataDir,
 			})
 			// Epic 45 story 45.3: Settings, Storage & discovery (server.toml through the
 			// supervisor, and a restart)
@@ -807,6 +815,7 @@ func runServe() error {
 			// scheduler (/api/cluster/updates). Verification is story 35.1's.
 			router.MountP35(r, router.P35Deps{DB: appDB, Loops: loops, Logger: logger, Current: version.Version, Notifier: notifyHub,
 				BaseChannel: version.Channel(), Ref: updatesRef, RunLoops: true, Hub: hubRef, GitHubBaseURL: e2eGitHubAPI(),
+				FeedURL: e2eUpdateFeed(), FeedDownloadBase: e2eGitHubAPI(),
 				Verifier: updates.ReleaseVerifier{Trust: updater}, DataDir: statsDataDir, TV: tvChanges})
 			logger.Info("p27: live-channel + guide handlers mounted",
 				"event", "p27_mounted")
@@ -1219,6 +1228,7 @@ func buildUpdater(logger *slog.Logger) *system.Updater {
 		Disabled:       disabled,
 		Token:          os.Getenv("MAKTABA_GITHUB_TOKEN"),
 		Logger:         logger,
+		FeedURL:        e2eAboutFeed(),
 	})
 }
 
@@ -1440,4 +1450,11 @@ func embedderClient(pipelineClient, searchPipelineClient grpcpipeline.Client) an
 func broadcastDeps(db *sql.DB, loops *runner.Runner, logger *slog.Logger) router.BroadcastDeps {
 	return router.BroadcastDeps{DB: db, AgentAddr: os.Getenv("MAKTABA_CLOUDLINK_ADMIN"), Loops: loops, Logger: logger,
 		RevocationKeys: os.Getenv("MAKTABA_BROADCAST_PUBKEYS")}
+}
+
+// mountBroadcastAccess mounts Epic 50 story 50.26's routes: who may watch the home's broadcast
+// channels (owner or admin only, and only with the licence's broadcast feature), passed to
+// Maktaba Cloud through the relay agent.
+func mountBroadcastAccess(r chi.Router, lic *subscriptions.StoreRef) {
+	(&broadcastaccess.Handler{License: lic}).Mount(r)
 }

@@ -18,6 +18,9 @@ web/wiki-app/node_modules
 web/node_modules
 artifacts
 
+# community plugins (plugins/README.md): no image ships them.
+plugins/community
+
 # Test caches.
 **/.pytest_cache
 **/__pycache__

@@ -193,17 +193,16 @@ function Confirm({ code, onOther }: { code: string; onOther: () => void }) {
     if (!r || !Array.isArray(r.homes)) throw new TypeError("not the API's answer");
     return r.homes.filter((h) => h.linked);
   }, "tv-homes");
-  const [chosen, setChosen] = useState<string | null>(null);
+  const [picked, setPicked] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const [phase, setPhase] = useState<Phase>({ kind: "ask" });
   const heading = useRef<HTMLHeadingElement>(null);
 
   const linked = homes.data ?? [];
-  // one linked home that can answer: it is the one
-  useEffect(() => {
-    if (chosen === null && linked.length === 1 && linked[0].online) setChosen(linked[0].server_id);
-  }, [chosen, linked]);
+  // one linked home that can answer: it is the one, from the first time the list is drawn
+  const only = linked.length === 1 && linked[0].online ? linked[0].server_id : null;
+  const chosen = picked ?? only;
 
   // the question, the outcome: each takes the focus as it appears, for keyboard and screen readers
   useEffect(() => {
@@ -310,7 +309,7 @@ function Confirm({ code, onOther }: { code: string; onOther: () => void }) {
               value={h.server_id}
               checked={chosen === h.server_id}
               disabled={!h.online || busy || gone}
-              onChange={() => setChosen(h.server_id)}
+              onChange={() => setPicked(h.server_id)}
               label={
                 <span className="mkc-row mkc-row--tight">
                   <bdi>{h.name || h.slug}</bdi>

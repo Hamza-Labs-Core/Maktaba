@@ -1,0 +1,67 @@
+{
+  "$comment": "the input of the host op transcript.fix_word (api/internal/plugins/hostops/review)",
+  "additionalProperties": false,
+  "properties": {
+    "action": {
+      "maxLength": 20000,
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "before": {
+      "maxLength": 20000,
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "char_len": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "char_start": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "language": {
+      "maxLength": 20000,
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "line": {
+      "maxLength": 20000,
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "segment_seq": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "text": {
+      "maxLength": 20000,
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "video": {
+      "maxLength": 20000,
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "type": "object"
+}

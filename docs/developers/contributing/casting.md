@@ -153,6 +153,12 @@ two differ); it also sets the `NSBonjourServices` entries `_googlecast._tcp` and
 gets the plain signed stream URL, which the receiver plays as it came. Tests: MaktabaKit unit
 tests over the vectors, and UI tests against a fake Cast context.
 
+AirPlay needs no grant: an AirPlay receiver at home gets the session's signed stream URL on the
+home's secure name (Epic 50 story 50.37) when the phone finds the same home there with the
+public roots alone (`SecureName.reach` in `MaktabaKit/AirPlay.swift`, which reads the name from
+`/api/discovery/home`), and otherwise the stream through a proxy on the phone's LAN address,
+serving that stream only (`Player/Playback.swift`, story 35.17 D7). Tests: `AirPlayRoutes`.
+
 **The Android Player** (`apps/android/player/…/media/`): `Cast.kt` keeps Media3's handover
 between the phone and the TV, and `CastSender.kt` mints the grant before an item reaches the
 TV (and when the next one starts), builds the custom data and follows the receiver. Gradle

@@ -61,6 +61,11 @@ export const PAGE_HELP: ReadonlyArray<readonly [path: string, ref: HelpRef]> = [
   ["/queue/:stage", { topic: "processing", anchor: "queue-page" }],
   ["/transcription", { topic: "transcription" }],
   ["/review", { topic: "word-review" }],
+  ["/review/studio", { topic: "word-review", anchor: "how-to-use" }],
+  ["/review/studio/:videoId", { topic: "word-review", anchor: "how-to-use" }],
+  ["/review/eval/:setId", { topic: "word-review", anchor: "how-to-use" }],
+  ["/review/similar", { topic: "word-review", anchor: "how-to-use" }],
+  ["/review/rules", { topic: "word-review", anchor: "how-to-use" }],
   ["/review/history", { topic: "word-review", anchor: "how-to-use" }],
   ["/review/vocabulary", { topic: "word-review", anchor: "what-it-is" }],
   ["/review/languages", { topic: "word-review", anchor: "troubleshooting" }],
@@ -72,6 +77,8 @@ export const PAGE_HELP: ReadonlyArray<readonly [path: string, ref: HelpRef]> = [
   ["/settings/about", { topic: "settings", anchor: "about-tab" }],
   ["/settings/storage", { topic: "storage" }],
   ["/settings/components", { topic: "components" }],
+  // the language packs, moved here from /review/languages (Epic 62 story 62.11)
+  ["/settings/components/languages", { topic: "word-review", anchor: "troubleshooting" }],
   ["/settings/*", { topic: "settings" }],
   ["/account", { topic: "account", anchor: "profile" }],
   ["/account/devices", { topic: "account", anchor: "devices" }],
@@ -102,7 +109,8 @@ export const PAGE_HELP: ReadonlyArray<readonly [path: string, ref: HelpRef]> = [
   ["/admin/live-tv", { topic: "live-tv-admin" }],
   ["/admin/live-tv/changes", { topic: "tv-changes" }],
   ["/admin/live-tv/changes/:id", { topic: "tv-changes", anchor: "change-page" }],
-  ["/admin/broadcast-access", { topic: "broadcast-access" }],
+  // broadcasting is off (2026-11-24): the page is not found, and its help topic is gone
+  ["/admin/broadcast-access", { topic: "live-tv-admin" }],
   ["/admin/analytics", { topic: "analytics" }],
   ["/admin/audit", { topic: "audit-log" }],
   ["/admin/health", { topic: "system-health" }],
@@ -130,6 +138,13 @@ export function pageHelp(pathname: string): HelpRef | null {
   }
   return null;
 }
+
+/**
+ * The rules sections about broadcasting: the Rules page shows them only while the licence
+ * carries the broadcast flag, and the rules topic has no entry for them while broadcasting is
+ * off (2026-11-24).
+ */
+export const BROADCAST_RULE_SECTIONS: ReadonlySet<string> = new Set(["broadcast"]);
 
 /**
  * Rules sections whose help lives in the rules topic under their own
@@ -272,6 +287,10 @@ export const SYSTEM_HEALTH_KINDS = [
   "plugin_runners",
   "host_load",
   "update_check",
+  "storage_check",
+  "disk_space",
+  "machine_path",
+  "file_check",
 ] as const;
 
 export function systemHealthHelp(kind: string): HelpRef {
@@ -323,6 +342,12 @@ export const UPDATE_CODE_HELP: ReadonlyMap<string, string> = new Map([
   ["db_migrate_failed", "code-database"],
   ["db_refused_older", "code-database"],
   ["db_restore_failed", "code-database"],
+  ["db_down_failed", "code-database"],
+  ["db_restored_lossy", "code-database"],
+  ["db_restored_unknown", "code-database"],
+  ["db_held_lossy", "code-database"],
+  ["db_held_unknown", "code-database"],
+  ["db_held_unasked", "code-database"],
   ["rehearsal_failed", "code-database"],
   ["pg_major_change", "code-database"],
   // updates#code-tv
@@ -357,6 +382,7 @@ export const UPDATE_CODE_HELP: ReadonlyMap<string, string> = new Map([
   ["app_management", "code-desktop-app"],
   ["app_not_started", "code-desktop-app"],
   ["app_order_gone", "code-desktop-app"],
+  ["app_no_answer", "code-desktop-app"],
   ["app_request_failed", "code-desktop-app"],
   ["asset_not_found", "code-desktop-app"],
   ["check_failed", "code-desktop-app"],

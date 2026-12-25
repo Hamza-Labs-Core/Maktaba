@@ -117,6 +117,15 @@ describe("the built site (dist/)", () => {
     }
   });
 
+  it("broadcasting is off (2026-11-24): no Broadcast access help page, and the help index doesn't list it", () => {
+    for (const pre of ["", "ar/"]) {
+      expect(fs.existsSync(path.join(DIST, `${pre}help/broadcast-access/index.html`)), pre).toBe(
+        false
+      );
+      expect(read(`${pre}help/index.html`), pre).not.toContain("/help/broadcast-access");
+    }
+  });
+
   it("60.12: the help pages are in part B's shell: Help current, Download to its page (built after)", () => {
     for (const lang of ["en", "ar"]) {
       const pre = lang === "ar" ? "/ar" : "";
@@ -146,11 +155,11 @@ describe("the built site (dist/)", () => {
       "problems/node-signature/index.html",
       "legal/privacy/index.html",
       "legal/terms/index.html",
-      "legal/copyright/index.html",
       "404.html",
     ];
+    // the messages are part of Help: Help is their nav item (they have none of their own)
     const current: Record<string, string | null> = {
-      problems: "/problems/",
+      problems: "/help/",
       legal: null,
       "404.html": null,
     };
@@ -178,6 +187,69 @@ describe("the built site (dist/)", () => {
       }
   });
 
+  it("Messages are part of Help: no page's nav has a Messages item; Help is current on every message", () => {
+    const pages: string[] = [];
+    const walk = (dir: string) => {
+      for (const f of fs.readdirSync(dir, { withFileTypes: true })) {
+        const p = path.join(dir, f.name);
+        if (f.isDirectory()) walk(p);
+        else if (f.name.endsWith(".html")) pages.push(path.relative(DIST, p));
+      }
+    };
+    walk(DIST);
+    let navs = 0;
+    for (const rel of pages) {
+      const html = read(rel);
+      const at = html.indexOf('<nav class="nav" id="site-nav"');
+      if (at < 0) continue;
+      navs++;
+      const nav = html.slice(at, html.indexOf("</nav>", at));
+      expect(nav, rel).not.toMatch(/href="(\/ar)?\/problems\//);
+      expect(nav, rel).not.toMatch(/>(Messages|الرسائل)</);
+      if (/^(ar\/)?problems\//.test(rel)) {
+        const pre = rel.startsWith("ar/") ? "/ar" : "";
+        expect(nav, rel).toContain(`<a href="${pre}/help/" aria-current="page">`);
+      }
+    }
+    expect(navs).toBeGreaterThan(700);
+  });
+
+  it("every message's page is still at its problem type URI's path, with the trail Help › Messages › it", () => {
+    const reg = JSON.parse(fs.readFileSync(path.join(REPO, "shared/api/problems.json"), "utf8"));
+    expect(reg.base).toBe("https://maktaba.tv/problems/");
+    for (const e of reg.problems as { slug: string; title: Record<string, string> }[])
+      for (const lang of ["en", "ar"]) {
+        const pre = lang === "ar" ? "ar/" : "";
+        const rel = `${pre}problems/${e.slug}/index.html`;
+        expect(fs.existsSync(path.join(DIST, rel)), rel).toBe(true);
+      }
+    for (const [rel, help, messages] of [
+      ["problems/access-denied/index.html", '"/help/">Help<', '"/problems/">Messages<'],
+      ["ar/problems/access-denied/index.html", '"/ar/help/">المساعدة<', '"/ar/problems/">الرسائل<'],
+    ]) {
+      const html = read(rel);
+      const trail = html.match(/<nav class="crumbs"[^]*?<\/nav>/)?.[0] ?? "";
+      expect(trail, rel).toContain(help);
+      expect(trail, rel).toContain(messages);
+      expect(trail, rel).toMatch(/<span aria-current="page">[^<]+<\/span>/);
+      expect(html, rel).toContain('"@type":"BreadcrumbList"');
+    }
+    for (const [rel, lead] of [
+      ["problems/index.html", '<a href="/help/">Help</a>'],
+      ["ar/problems/index.html", '<a href="/ar/help/">المساعدة</a>'],
+    ]) {
+      expect(read(rel), rel).toMatch(/<title>[^<]+ · (Help|المساعدة) · (Maktaba|مكتبة)<\/title>/);
+      expect(read(rel), rel).toContain(lead);
+    }
+    // the help hub links the messages
+    expect(read("help/index.html")).toContain(
+      '<a href="/problems/"><strong>Messages and what they mean</strong>'
+    );
+    expect(read("ar/help/index.html")).toContain(
+      '<a href="/ar/problems/"><strong>الرسائل ومعانيها</strong>'
+    );
+  });
+
   it("Phase 3: every page in part B's shell has part B's social card, and the install guides keep theirs", () => {
     for (const p of [
       "/",
@@ -192,7 +264,10 @@ describe("the built site (dist/)", () => {
     for (const p of ["/install/synology/", "/install/troubleshooting/"])
       expect(isPartBCard(p), p).toBe(false);
     expect(cardSub("/problems/node-signature/")).toEqual(cardSub("/problems/"));
-    expect(cardSub("/legal/copyright/").ar).toBe("الخصوصية وشروط الاستخدام وحقوق النشر");
+    expect(cardSub("/legal/terms/")).toEqual({
+      en: "Privacy and terms",
+      ar: "الخصوصية وشروط الاستخدام",
+    });
   });
 
   it("Phase 3: the legal contents list marks the section in view with CSS alone", () => {
@@ -361,7 +436,7 @@ describe("the built site (dist/)", () => {
   });
 
   it("60.07: the legal pages in both languages, dated", () => {
-    for (const n of ["privacy", "terms", "copyright"])
+    for (const n of ["privacy", "terms"])
       for (const f of [`legal/${n}/index.html`, `ar/legal/${n}/index.html`]) {
         const html = read(f);
         expect(html, f).toMatch(/<time datetime="\d{4}-\d{2}-\d{2}">/);
@@ -370,26 +445,22 @@ describe("the built site (dist/)", () => {
       }
   });
 
-  it("60.07 T03 (the build): the copyright page gives the agent's email and the notice's contents, and no form or script but the shell's", () => {
-    for (const f of ["legal/copyright/index.html", "ar/legal/copyright/index.html"]) {
-      const html = read(f);
-      expect(html, f).toContain('href="mailto:copyright@maktaba.tv"');
-      expect(html, f).toMatch(
-        /<section aria-labelledby="notice">[\s\S]*?<ol>\n(<li>[\s\S]*?<\/li>\n){7}<\/ol>/
-      );
-      expect(html, f).not.toContain("<form");
-      // no script but the shell's own two (its head script and the menu's)
-      const scripts = [...html.matchAll(/<script\b[^>]*>/gi)].map((m) => m[0]);
-      expect(scripts, f).toHaveLength(2);
-      for (const s of scripts)
-        expect(s, f).toMatch(
-          /^<script src="\/assets\/(head|shell)-[A-Za-z0-9_-]{10}\.js"( defer)?>$/
-        );
-      expect(html, f).not.toContain("challenges.cloudflare.com/turnstile/v0/api.js");
-    }
+  it("60.07: no copyright page, no link to it and no copyright address anywhere in dist/", () => {
+    expect(fs.existsSync(path.join(DIST, "legal/copyright"))).toBe(false);
+    expect(fs.existsSync(path.join(DIST, "ar/legal/copyright"))).toBe(false);
     expect(
       fs.readdirSync(path.join(DIST, "assets")).some((f) => f.startsWith("copyright-form-"))
     ).toBe(false);
+    const text = /\.(html|xml|txt|json|js|css|svg|webmanifest)$/;
+    const files = (fs.readdirSync(DIST, { recursive: true }) as string[]).filter((f) =>
+      text.test(f)
+    );
+    expect(files.length).toBeGreaterThan(100);
+    for (const f of files) {
+      const body = read(f);
+      expect(body.includes("/legal/copyright"), `${f}: a link to the copyright page`).toBe(false);
+      expect(body.includes("copyright@maktaba.tv"), `${f}: the copyright address`).toBe(false);
+    }
   });
 
   it("60.07 T01: the privacy page's cloud section equals `go run ./cmd/privacy-json`", () => {
@@ -423,7 +494,7 @@ describe("the built site (dist/)", () => {
     expect(date >= policy.updated_at).toBe(true);
     // the Arabic page lists as many values as the policy has
     const ar = read("ar/legal/privacy/index.html");
-    for (const f of ["data_categories", "not_collected", "rights"]) {
+    for (const f of ["data_categories", "not_collected", "account_data", "processors", "rights"]) {
       const m = ar.match(new RegExp(`<dd data-field="${f}">([\\s\\S]*?)</dd>`))!;
       expect((m[1].match(/<li>/g) ?? []).length, f).toBe(policy[f].length);
     }

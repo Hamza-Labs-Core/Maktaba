@@ -248,6 +248,8 @@ type ResultsPage struct {
 	// asked for (facets=1): a page opened by its search_id alone shows them too.
 	Facets     *Facets `json:"facets,omitempty"`
 	DidYouMean string  `json:"did_you_mean,omitempty"`
+	// Translations are the query's translations the search also searched (story 5.8).
+	Translations []Translation `json:"translations,omitempty"`
 }
 
 // Results implements GET /api/search/results/{sid}?list=titles|transcripts&offset=&limit=[&facets=1]:
@@ -271,7 +273,7 @@ func (h *Handler) Results(w http.ResponseWriter, r *http.Request) {
 	limit := clampLimit(intParam(r, "limit", 0), rl.PageSizeList, 100)
 	page := ResultsPage{
 		SearchID: rn.ID, ExpiresAt: rn.ExpiresAt.UTC(), Q: rn.Q, Mode: rn.Mode, Degraded: rn.Degraded,
-		List: list, Offset: offset, Limit: limit, Sort: rn.Sort,
+		List: list, Offset: offset, Limit: limit, Sort: rn.Sort, Translations: rn.Set.Tr,
 	}
 	if r.URL.Query().Get("facets") == "1" {
 		page.Facets, page.DidYouMean = h.helpOf(ctx, p, rn)
@@ -367,7 +369,7 @@ func (h *Handler) Passages(w http.ResponseWriter, r *http.Request) {
 	from, to := window(len(all), offset, limit)
 	page := PassagesPage{
 		SearchID: rn.ID, ExpiresAt: rn.ExpiresAt.UTC(), Q: rn.Q, Mode: rn.Mode, VideoID: videoID,
-		Video: card, InTitle: inTitle, TitleSnippet: highlightSnippet(card.Title, rn.Q, 500),
+		Video: card, InTitle: inTitle, TitleSnippet: titleSnippet(card.Title, rn),
 		Total: len(all), Offset: offset, Limit: limit, Items: all[from:to],
 	}
 	if qs.Get("include_times") == "1" {

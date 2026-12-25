@@ -18,6 +18,7 @@ import {
   inline,
   link,
   matchRoute,
+  messagesOf,
   parseBlocks,
   readRoutes,
   readSource,
@@ -41,13 +42,19 @@ const ctx = (lang, extra = {}) => ({
 
 test("T01: every topic in both languages, and the two indexes", () => {
   const ids = src.categories.flatMap((c) => c.topics);
-  assert.equal(ids.length, 46);
+  // the topics are the content's files, counted from disk: one dropped from topics.ts, or a file
+  // no topic names, fails here
+  for (const lang of ["en", "ar"]) {
+    const files = fs.readdirSync(path.join(REPO, CONTENT, lang)).filter((f) => f.endsWith(".md"));
+    assert.deepEqual(files.map((f) => f.slice(0, -3)).sort(), [...ids].sort(), lang);
+  }
+  assert.ok(ids.length > 20, `only ${ids.length} topics`);
   const pages = helpPages(src);
-  assert.equal(pages.length, 94);
+  assert.equal(pages.length, 2 * (ids.length + 1), "each topic and the index, in both languages");
   for (const lang of ["en", "ar"]) {
     const prefix = lang === "ar" ? "ar/" : "";
     const own = pages.filter((p) => p.lang === lang);
-    assert.equal(own.length, 47, lang);
+    assert.equal(own.length, ids.length + 1, lang);
     assert.ok(
       own.some((p) => p.out === `${prefix}help/index.html`),
       `${lang} index`
@@ -228,17 +235,41 @@ test("related topics: the ones it links to first, then its category's", () => {
 
 test("the index: every category in the app's order, every topic, the filter and its count", () => {
   const pages = helpPages(src);
+  const ids = src.categories.flatMap((c) => c.topics);
   for (const lang of ["en", "ar"]) {
     const body = pages.find((p) => p.lang === lang && p.path === "/help/").body;
+    assert.ok(
+      body.includes('<a dir="ltr" href="mailto:support@maktaba.tv">support@maktaba.tv</a>'),
+      lang
+    );
     const cats = [...body.matchAll(/<h2 id="cat-([a-z-]+)">/g)].map((m) => m[1]);
     assert.deepEqual(
       cats,
       src.categories.map((c) => c.id)
     );
-    assert.equal([...body.matchAll(/<li data-search=/g)].length, 46);
-    assert.match(body, /<div class="frame help-groups" data-filter-list>/);
+    assert.equal([...body.matchAll(/<li data-search=/g)].length, ids.length);
+    const pre = lang === "ar" ? "/ar" : "";
+    const links = [...body.matchAll(/<li data-search=[^>]*><a href="([^"]+)"/g)].map((m) => m[1]);
+    assert.deepEqual(
+      links,
+      ids.map((id) => `${pre}/help/${id}/`)
+    );
+    assert.match(body, /<div class="help-groups" data-filter-list>/);
+    // the Messages section: the way to /problems/, before the topics and outside the filtered
+    // list (so the count stays the topics')
+    const t = T[lang];
+    const messages = body.indexOf('<section class="help-group" aria-labelledby="messages-title"');
+    assert.ok(messages > 0 && messages < body.indexOf("data-filter-list"), lang);
+    assert.ok(
+      body.includes(
+        `<h2 id="messages-title">${t.messages}</h2>\n        <ul class="topics"><li><a href="${pre}/problems/"><strong>${t.messagesCard}</strong><span>${t.messagesLine}</span></a></li></ul>`
+      ),
+      lang
+    );
     assert.match(body, /<input id="filter" type="search"/);
-    assert.match(body, lang === "en" ? /46 topics/ : /46 موضوعًا/);
+    const { count } = T[lang];
+    const words = count[new Intl.PluralRules(lang).select(ids.length)].replace("{n}", ids.length);
+    assert.ok(body.includes(words), `${lang}: the count reads "${words}"`);
   }
 });
 
@@ -252,5 +283,59 @@ test("the strings table of story 60.12 is the pages' words", () => {
   for (const [, key, en, ar] of rows) {
     assert.equal(T.en[key], en, `help.${key} (en)`);
     assert.equal(T.ar[key], ar, `help.${key} (ar)`);
+  }
+});
+
+test("a topic lists the messages the registry maps to it, and only those", () => {
+  // the registry's `help` field ("topic#anchor") is the one mapping: a problem page's "Help with
+  // this" follows it one way, the topic's "Messages about this" the other
+  const mapped = new Map();
+  for (const e of src.problems)
+    if (e.help) {
+      const id = e.help.split("#")[0];
+      mapped.set(id, [...(mapped.get(id) ?? []), e.slug]);
+    }
+  assert.ok(mapped.size > 0, "the registry maps some messages to topics");
+  const pages = helpPages(src);
+  for (const id of src.categories.flatMap((c) => c.topics))
+    for (const lang of ["en", "ar"]) {
+      const pre = lang === "ar" ? "/ar" : "";
+      const body = pages.find((p) => p.lang === lang && p.path === `/help/${id}/`).body;
+      const slugs = mapped.get(id) ?? [];
+      assert.deepEqual(
+        messagesOf(id, src, lang)
+          .map((m) => m.slug)
+          .sort(),
+        [...slugs].sort()
+      );
+      if (!slugs.length) {
+        assert.doesNotMatch(body, /messages-title/, `${lang} ${id}`);
+        continue;
+      }
+      assert.ok(body.includes(`<h2 id="messages-title">${T[lang].aboutThis}</h2>`), id);
+      for (const slug of slugs) assert.ok(body.includes(`href="${pre}/problems/${slug}/"`), slug);
+    }
+  // no registry (a fixture without it): no section
+  assert.deepEqual(messagesOf("users", { ...src, problems: undefined }, "en"), []);
+});
+
+test("a topic's trail is Help › the topic, in both languages, and its head carries it as data", () => {
+  const pages = helpPages(src);
+  for (const lang of ["en", "ar"]) {
+    const pre = lang === "ar" ? "/ar" : "";
+    const p = pages.find((x) => x.lang === lang && x.path === "/help/search/");
+    const title = src.catalog[lang]["help.topic.search.title"];
+    assert.ok(
+      p.body.includes(
+        `<li><a href="${pre}/help/">${T[lang].title}</a></li><li><svg class="dir-icon" data-mirror`
+      ),
+      lang
+    );
+    assert.ok(p.body.includes(`<span aria-current="page">${title}</span></li></ol></nav>`), lang);
+    const ld = JSON.parse(p.head.match(/<script type="application\/ld\+json">(.*)<\/script>/)[1]);
+    assert.deepEqual(
+      ld.itemListElement.map((i) => i.item),
+      [`https://maktaba.tv${pre}/help/`, `https://maktaba.tv${pre}/help/search/`]
+    );
   }
 });

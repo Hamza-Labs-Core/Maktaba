@@ -47,8 +47,10 @@
 import {
   type FormEvent,
   type ReactNode,
+  startTransition,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -63,6 +65,7 @@ import { ErrorState } from "@ds/components/ErrorState/ErrorState";
 import { useToast } from "@ds/components/Toast/Toast";
 import { api } from "../lib/api";
 import { useI18n } from "../lib/i18n";
+import { relativeTimeFormat } from "../lib/intl";
 import { useAuth } from "../lib/auth";
 import { PageHelp } from "../help/HelpLink";
 import {
@@ -109,6 +112,7 @@ import {
   requestFilters,
   facetsOf,
   didYouMeanOf,
+  translationsOf,
   savedOf,
   searchParamsOf,
   selCount,
@@ -184,6 +188,10 @@ interface Snapshot {
   /** Its facets (from the first page's answer) and its did-you-mean. */
   facets: Facets | null;
   didYouMean: string;
+  /** The meaning search did not answer: the results are keyword ones only. */
+  degraded?: boolean;
+  /** The query's translations the keyword search also searched (story 5.8). */
+  alsoSearched?: { text: string; lang: string }[];
 }
 /** The pages on screen of a saved search, kept for a return (lib/pageCache). */
 interface KeptSearch {
@@ -229,7 +237,7 @@ function relativeTime(iso: string, locale: string, now = Date.now()): string {
   if (!Number.isFinite(at)) return "";
   const diff = (at - now) / 1000;
   const abs = Math.abs(diff);
-  const rtf = new Intl.RelativeTimeFormat(locale === "ar" ? "ar-EG" : "en", { numeric: "auto" });
+  const rtf = relativeTimeFormat(locale, { numeric: "auto" });
   if (abs < 60) return rtf.format(Math.round(diff), "second");
   if (abs < 3600) return rtf.format(Math.round(diff / 60), "minute");
   if (abs < 86400) return rtf.format(Math.round(diff / 3600), "hour");
@@ -241,6 +249,23 @@ export function Search() {
   const { user } = useAuth();
   const toast = useToast();
   const [params, setParams] = useSearchParams();
+  // The URL as this page last wrote it, else as rendered. The router renders a URL change in a
+  // transition, so `params` (and a callback's older one) can still be the URL before a write: a
+  // change to the URL starts from this one. Each write is counted in the same transition: once
+  // that renders, `params` is the URL, even one that looks as it did (Back at once).
+  const url = useRef(params);
+  const [writes, setWrites] = useState(0);
+  useLayoutEffect(() => {
+    url.current = params;
+  }, [params, writes]);
+  const writeUrl = useCallback(
+    (p: URLSearchParams, replace: boolean) => {
+      url.current = p;
+      setParams(p, { replace });
+      startTransition(() => setWrites((w) => w + 1));
+    },
+    [setParams]
+  );
   const urlQ = (params.get("q") ?? "").trim();
   const uMode = urlMode(params.get("mode"));
   const sid = params.get("sid") ?? "";
@@ -528,21 +553,30 @@ export function Search() {
     }
   }, []);
 
-  /** Shows the URL of a saved search; a replace unless `push`. */
+  /**
+   * Shows the URL of a saved search, in the tab the URL is on (one answering after the person
+   * moved to AI mode keeps them there); a replace unless `push`. A replace is of the same
+   * search's URL, as `asked` (its order; the home may answer in another): one that has moved to
+   * another search, or the same in another order, is left alone. Whether it was shown.
+   */
   const showUrl = useCallback(
-    (s: SearchState, push = false) => {
-      if (!alive.current) return;
-      // a search answering after the person moved to AI mode keeps them there
-      setParams(
-        (prev) => {
-          const p = searchParamsOf(s);
-          if (prev.get("tab") === "ai") p.set("tab", "ai");
-          return p;
-        },
-        { replace: !push }
-      );
+    (s: SearchState, push = false, asked: Sort = s.sort ?? "relevance"): boolean => {
+      if (!alive.current) return false;
+      const now = url.current;
+      const p = searchParamsOf(s);
+      if (
+        !push &&
+        ((now.get("q") ?? "").trim() !== s.q ||
+          (urlMode(now.get("mode")) ?? s.mode) !== s.mode ||
+          urlSort(now.get("sort")) !== asked ||
+          JSON.stringify(selOf(now)) !== JSON.stringify(selOf(p)))
+      )
+        return false;
+      if (now.get("tab") === "ai") p.set("tab", "ai");
+      writeUrl(p, !push);
+      return true;
     },
-    [setParams]
+    [writeUrl]
   );
 
   /**
@@ -559,12 +593,13 @@ export function Search() {
       opts: { notice?: boolean; youtube?: boolean } = {}
     ) => {
       const g = ++gen.current;
-      lastSearch.current = {
+      const last = {
         term: query,
         mode: m,
         ask,
         yt: opts.youtube ?? lastSearch.current?.yt ?? false,
       };
+      lastSearch.current = last;
       const withYt =
         opts.youtube === true && ytAvailableRef.current && ytGateRef.current === "show";
       if (opts.youtube !== undefined && !withYt) {
@@ -604,6 +639,8 @@ export function Search() {
           sel: ask.sel,
           facets: facetsOf(res),
           didYouMean: didYouMeanOf(res, query),
+          degraded: res?.degraded === true,
+          alsoSearched: translationsOf(res),
         };
         // Without a sid (an admin token) there is nothing to page.
         const vPage = s.sid ? Math.min(want.vp, pageCount(s.titlesTotal, s.pageSize)) : 1;
@@ -618,20 +655,27 @@ export function Search() {
           if (b) tItems = listOf(b.items);
         }
         rememberSizes(s.sid, s);
+        // asked again (an import), it is in the order it was answered in, as the URL will say
+        last.ask = { ...ask, sort: s.sort };
         commit(s, vPage, vItems, tPage, tItems);
         setNotice(Boolean(opts.notice));
-        if (s.sid) {
+        if (
+          s.sid &&
+          showUrl(
+            {
+              q: query,
+              mode: m,
+              sort: s.sort,
+              sel: s.sel,
+              sid: s.sid,
+              vp: vPage,
+              tp: tPage,
+            },
+            false,
+            ask.sort
+          )
+        )
           lastRun.current = runKey(query, m, s.sort, s.sel, s.sid);
-          showUrl({
-            q: query,
-            mode: m,
-            sort: s.sort,
-            sel: s.sel,
-            sid: s.sid,
-            vp: vPage,
-            tp: tPage,
-          });
-        }
         void refreshRecent();
       } catch (e) {
         if (g !== gen.current) return;
@@ -659,7 +703,8 @@ export function Search() {
       quiet = false
     ) => {
       const g = ++gen.current;
-      lastSearch.current = { term: query, mode: m, ask, yt };
+      const last = { term: query, mode: m, ask, yt };
+      lastSearch.current = last;
       // the facets and did-you-mean came with the first page: kept per sid
       const help = recallHelp(s);
       if (!quiet) setPending(true);
@@ -695,7 +740,10 @@ export function Search() {
             (typeof read?.did_you_mean === "string" && read.did_you_mean.trim() !== query
               ? read.did_you_mean.trim()
               : ""),
+          // every page of a kept search names its translations (story 5.8)
+          alsoSearched: translationsOf(a),
         };
+        last.ask = { ...ask, sort: snapshot.sort };
         // A page past the end (a hand-made link) shows the last page.
         const vPage = Math.min(want.vp, pageCount(snapshot.titlesTotal, size));
         const tPage = Math.min(want.tp, pageCount(snapshot.transcriptsTotal, size));
@@ -707,28 +755,36 @@ export function Search() {
           if (g !== gen.current) return;
           if (a2) a = a2;
           if (b2) b = b2;
-          showUrl({
-            q: query,
-            mode: m,
-            sort: snapshot.sort,
-            sel: ask.sel,
-            sid: s,
-            vp: vPage,
-            tp: tPage,
-          });
+          showUrl(
+            {
+              q: query,
+              mode: m,
+              sort: snapshot.sort,
+              sel: ask.sel,
+              sid: s,
+              vp: vPage,
+              tp: tPage,
+            },
+            false,
+            ask.sort
+          );
         }
         commit(snapshot, vPage, listOf(a?.items), tPage, listOf(b?.items));
         // a link naming another order than the search's own: the address follows the pages
         if (snapshot.sort !== ask.sort && vPage === want.vp && tPage === want.tp)
-          showUrl({
-            q: query,
-            mode: m,
-            sort: snapshot.sort,
-            sel: ask.sel,
-            sid: s,
-            vp: vPage,
-            tp: tPage,
-          });
+          showUrl(
+            {
+              q: query,
+              mode: m,
+              sort: snapshot.sort,
+              sel: ask.sel,
+              sid: s,
+              vp: vPage,
+              tp: tPage,
+            },
+            false,
+            ask.sort
+          );
         setNotice(false);
         void refreshRecent();
       } catch (e) {
@@ -879,7 +935,7 @@ export function Search() {
     if (!query) {
       if (urlQ) {
         lastRun.current = "";
-        setParams(new URLSearchParams());
+        writeUrl(new URLSearchParams(), false);
       }
       clearResults();
       return;
@@ -894,7 +950,7 @@ export function Search() {
       m === (uMode ?? modeRef.current) &&
       runKey(query, m, next.sort, next.sel, "") === runKey(urlQ, m, uSort, uSel, "");
     lastRun.current = runKey(query, m, next.sort, next.sel, "");
-    setParams(searchParamsOf({ q: query, mode: m, ...next }), { replace: same });
+    writeUrl(searchParamsOf({ q: query, mode: m, ...next }), same);
     void postSearch(query, m, next, { vp: 1, tp: 1 }, { youtube: withYouTube });
   }
 
@@ -1086,10 +1142,10 @@ export function Search() {
 
   /** The tab, in the URL (a replace: a tab is not a page of its own). */
   function selectTab(id: string) {
-    const p = new URLSearchParams(params);
+    const p = new URLSearchParams(url.current);
     if (id === "ai") p.set("tab", "ai");
     else p.delete("tab");
-    setParams(p, { replace: true });
+    writeUrl(p, true);
   }
 
   const results = (
@@ -1157,6 +1213,24 @@ export function Search() {
       )}
 
       {err && <ErrorState kind="server" title={t("common.error")} description={err} />}
+
+      {snap && !err && snap.degraded && snap.mode !== "fts" && (
+        <p className="mkt-muted mkt-search__words-only" role="note" data-testid="search-degraded">
+          {t("search.degraded")}
+        </p>
+      )}
+
+      {snap && !err && snap.alsoSearched && snap.alsoSearched.length > 0 && (
+        <p className="mkt-muted mkt-search__also" role="note" data-testid="search-also-searched">
+          {t("search.alsoSearched")}{" "}
+          {snap.alsoSearched.map((tr, i) => (
+            <span key={tr.text}>
+              {i > 0 && t("search.alsoSearchedJoin")}
+              <bdi lang={tr.lang || undefined}>{tr.text}</bdi>
+            </span>
+          ))}
+        </p>
+      )}
 
       {snap && !err && snap.didYouMean && (
         <DidYouMean
@@ -1466,7 +1540,8 @@ function TranscriptResult({
   const [open, setOpen] = useState(false);
   const badges = (
     <>
-      <Badge tone="accent">{matchesLabel(t, n, video.matches)}</Badge>
+      {/* a video found by its document whose lines were not counted shows no count, not "0" */}
+      {video.matches > 0 && <Badge tone="accent">{matchesLabel(t, n, video.matches)}</Badge>}
       {video.in_title && <Badge tone="success">{t("search.alsoInTitle")}</Badge>}
     </>
   );

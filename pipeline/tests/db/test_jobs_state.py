@@ -81,6 +81,17 @@ async def test_mark_paused_sqlite(sqlite_db: FakeDB) -> None:
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("reason", ["user", "user-force"])
+async def test_an_operator_s_pause_stands_whoever_pauses_the_job(db: FakeDB, reason: str) -> None:
+    row = db.add(state="running", pause_requested=True)
+    db.rows[row.id].paused_reason = reason
+    await mark_paused(db, job_id=row.id, at_sec=1.0, reason="shutdown")
+    assert db.rows[row.id].state == "paused"
+    assert db.rows[row.id].paused_reason == reason
+    assert db.rows[row.id].pause_requested is True  # no worker claims it until it is resumed
+
+
+@pytest.mark.asyncio
 async def test_mark_paused_no_op_on_terminal(db: FakeDB) -> None:
     row = db.add(state="done")
     out = await mark_paused(db, job_id=row.id, at_sec=0.0)

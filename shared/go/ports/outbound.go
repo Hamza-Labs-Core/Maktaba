@@ -46,8 +46,8 @@ type Call struct {
 
 // Outbound is every outbound call, in no particular order.
 var Outbound = []Call{
-	{Name: "updates", Hosts: []string{"api.github.com", "github.com"}, By: "auto",
-		What: "the update check, the release download and the self-update (GitHub Releases)",
+	{Name: "updates", Hosts: []string{"maktaba.tv", "api.github.com", "github.com"}, By: "auto",
+		What: "the update check (the signed release feed on maktaba.tv, GitHub's release list when it cannot be reached), the release download and the self-update (GitHub Releases)",
 		Off:  "MAKTABA_UPDATE_DISABLE=1"},
 	{Name: "sigstore-tuf", Hosts: []string{"tuf-repo-cdn.sigstore.dev"}, By: "auto",
 		What: "Sigstore's trusted root, refreshed for release verification and passed on to the machines",
@@ -86,6 +86,9 @@ var Outbound = []Call{
 	{Name: "machine-conversion", Hosts: []string{"github.com"}, By: "admin",
 		What: "a machine converted to the Go node fetches the release from the home's mirror, else GitHub",
 		Off:  "never started by the server"},
+	{Name: "ml-dataset-queries", Hosts: []string{"generativelanguage.googleapis.com"}, By: "admin",
+		What: "the Gemini API writing search questions for an embedder training set (Epic 61 story 61.06), only with --provider gemini and --accept-provider-terms",
+		Off:  "never started by the server: an admin runs maktaba-pipeline ml export-embedder by hand; the default provider is the local Ollama; offline, the Gemini provider is refused"},
 	{Name: "model-downloads", Hosts: []string{"huggingface.co"}, By: "admin",
 		What: "a model an admin downloads from the Models page (the pipeline's model service)",
 		Off:  "HF_HUB_OFFLINE=1 for the transcription models' cache"},

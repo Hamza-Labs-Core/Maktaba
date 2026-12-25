@@ -5,7 +5,7 @@ import { render } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { I18nProvider } from "../../lib/i18n";
 import { readCapabilities } from "../../lib/capabilities";
-import { PluginPanel, plain, safeImage, type PanelView } from "./PluginPanel";
+import { PanelBlockView, PluginPanel, plain, safeImage, type PanelView } from "./PluginPanel";
 
 const hostile = "https://evil.example/x.png";
 const panel: PanelView = {
@@ -52,6 +52,22 @@ function show(p: PanelView, kind: "video" | "series" = "video") {
 }
 
 afterEach(() => vi.restoreAllMocks());
+
+describe("PanelBlockView (story 62.04: a plugin screen's kv, badges and text)", () => {
+  it("draws a block with no subject, markers without a video as text", () => {
+    const { container } = render(
+      <MemoryRouter>
+        <I18nProvider>
+          <PanelBlockView b={{ type: "kv", value: [{ label: "<b>Open</b>", value: 12 }] }} />
+          <PanelBlockView b={{ type: "markers", value: [{ t_ms: 61500, label: "pause" }] }} />
+        </I18nProvider>
+      </MemoryRouter>
+    );
+    expect(container.textContent).toContain("<b>Open</b>");
+    expect(container.querySelector("b")).toBeNull();
+    expect(container.querySelector('a[href*="/watch"]')).toBeNull();
+  });
+});
 
 describe("PluginPanel", () => {
   it("shows hostile values as plain text and asks nothing of the network", () => {

@@ -108,6 +108,22 @@
         <translation>Roku updates channels by itself. Restart the Roku to get the update now.</translation>
     </message>
     <message>
+        <source>compat.secureName.title</source>
+        <translation>Turn on this home's secure name</translation>
+    </message>
+    <message>
+        <source>compat.secureName.how</source>
+        <translation>Or play it here with AirPlay from Maktaba on your phone, if this TV supports AirPlay.</translation>
+    </message>
+    <message>
+        <source>compat.routerBlocks.title</source>
+        <translation>Your router blocks this home's name</translation>
+    </message>
+    <message>
+        <source>compat.routerBlocks.how</source>
+        <translation>Or play it here with AirPlay from Maktaba on your phone, if this TV supports AirPlay.</translation>
+    </message>
+    <message>
         <source>roku.notAvailable</source>
         <translation>That video isn't available.</translation>
     </message>

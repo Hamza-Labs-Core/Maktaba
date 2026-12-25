@@ -14,16 +14,113 @@ The desktop and mobile apps' own updates (their badge, the signing key, the mobi
 
 | | Automatic | Yours to decide |
 |---|---|---|
-| Finding releases | The home checks GitHub Releases every 6 hours (and when you press **Check now**). | The channel (`stable` or `beta`). |
+| Finding releases | The home reads the signed release feed every 6 hours (and when you press **Check now**): [How a home finds a release](#how-a-home-finds-a-release). | The channel (`stable` or `beta`). |
 | Installing on the home | In the quiet window, once the release is old enough, with its migrations rehearsed first. | Turning it off, a pin, a deferral, skipping a version, **Update now**. |
 | Installing on the machines | After the home commits the release: downloaded from the home, verified on each machine, switched one at a time. | What a machine's failure does to the others (`node_failure_policy`), when a machine that was offline catches up (`catch_up`). |
 | TV | Plain server installs keep TV playing across the restart; the streaming software then moves to the new release at programme boundaries, without an approval. | The viewers a restart may interrupt (`tv_staging.quiet_max_viewers`, 0) on installs that restart whole. |
-| Going back | A release that does not stay healthy is rolled back: a restart onto the previous release, its database put back first from the dump taken before the failed release's migrations when they ran. Nothing is dumped on the way back. | Rolling back by hand, restoring an older backup. |
+| Going back | A release that does not stay healthy is rolled back: a restart onto the previous release, the failed release's migrations undone first by their Down scripts when they ran (or kept, when they are additive). No backup is put back by itself: when the Down scripts cannot undo them, the update stops and asks. | Rolling back by hand, restoring an older backup. |
 | A desktop app that runs the server (Maktaba.app, the Windows or Linux app) | It downloads and stages the release the home orders, says when it installs, and installs and restarts by itself: for an **Update now** as soon as the home has committed the release, in the window for an automatic update. No click on the machine (decision D1, 2026-10-27). Machines follow once the home commits: while the home updates, the run shows them waiting for it; a home that rolls back orders none (2026-10-28). | The same as any machine. |
 
 Automatic installs are on by default (`rules.updates.auto_install`). With them off (Admin →
 Updates → Pause, or Settings → About) the home only checks and notifies. `MAKTABA_UPDATE_DISABLE=1`
 turns the checks off altogether.
+
+## How a home finds a release
+
+A home reads its **release feed**: one small signed file per channel and platform, which lists
+only the releases a machine of that platform can install. It never reads GitHub's list of every
+release. That list had grown to 10.5 MB for 30 releases of about 190 files each by 2026-11-23,
+past every home's cap, and no home saw a release for a day.
+
+- **Where.** `https://maktaba.tv/updates/v1/<channel>/<platform>.json`, with its Sigstore bundle
+  beside it (`<platform>.json.sigstore.json`), and `<channel>/index.json` listing the channel's
+  platforms. Platforms: `darwin-arm64`, `darwin-amd64`, `linux-amd64`, `linux-arm64`,
+  `windows-amd64` (a NAS's container reads `linux-*`). maktaba.tv's Worker serves them as static
+  files (`web/packages/website`); a cache holds them for a minute.
+- **What it lists.** The newest 10 releases of the channel (`stable`: stable releases only;
+  `beta`: every release), each with only that platform's files: the three signed files, the
+  server archive, the pipeline's wheel and constraints, the migrations, the component index, on
+  Linux the runtime payload, and the apps' `latest.json`. Each file has its download address,
+  size and SHA-256. Each release also has its `checksums.txt` and `release.json` digests, its
+  migration set (`migrations_set_sha256`) and its published time. A pulled release stays listed,
+  marked `withdrawn` with the reason. A 10-release feed is about 25 KB, about 4 KB as served
+  compressed.
+- **Signed like a release.** `update-feed.yml` signs each file keyless with `cosign sign-blob`.
+  A home verifies it with `shared/go/releaseverify` (`VerifyFeed`): the Sigstore bundle against
+  the trusted root, with its Rekor inclusion proof, and the certificate exactly
+  `https://github.com/Hamza-Labs-Core/Maktaba/.github/workflows/update-feed.yml@refs/heads/main`.
+  The trigger must be `workflow_run`, `workflow_dispatch` or `schedule`, on a GitHub-hosted
+  runner, with the repository's numeric ids. Then it checks the content: the channel, platform
+  and repository it asked for, valid tags each listed once, no pre-release on stable, and every
+  file a plain name at that release's own GitHub address. The files are still downloaded from
+  GitHub Releases and verified as before ([What is verified](#what-is-verified)). The feed only
+  says which releases exist.
+- **The home's machines.** The home reads the feed of its own platform, which says which releases
+  there are, and the feed of every platform its machines run, for their files. A machine's platform
+  with no feed is passed over. Once a release verifies, the catalog also keeps every other file its
+  signed `checksums.txt` lists (packs, first-party plugins, other platforms' files), each from
+  beside `checksums.txt`. So a machine's update and the home's mirror find any of them by name,
+  each checked against `checksums.txt` when it is downloaded.
+- **When the feed is not used.** A feed that cannot be reached (no answer, or a status other
+  than 200, a 404 included) is passed over: the home reads GitHub's list instead, in pages of
+  10, for that check. So does a feed signed before the last one the home read (maktaba.tv rolled
+  back, or an old feed served again), or more than 21 days ago (`update-feed.yml` signs it again
+  every week). A feed signed more than 8 days ago (up to 21 days) is still read so releases and
+  withdrawals are not missed, but does not count as a fresh read: the home checks GitHub's list
+  too, and when GitHub cannot be reached it leaves `last_check_ok` at the feed's signing time and
+  reports `feed_old` so automatic installs wait. A feed that is reached but fails its checks is never
+  passed over: the check fails with `update feed refused: …`, and nothing of it is used. That
+  covers an unsigned feed, a wrong signature, a wrong identity, content that disagrees with the
+  request, or a file over 1 MiB. Admin → Updates shows where the last check read
+  (`last_check_source`: `feed` or `github`) and why the feed was passed over (`feed_error`).
+- **Who reads it.** The home's catalog, the run's re-check before it starts (a release pulled
+  since is withdrawn), the About page's check and `maktaba-server update` all read it. Homes on
+  v0.3.153–v0.3.161 read GitHub's list as before, and nothing changes for them. A fork
+  (`MAKTABA_UPDATE_REPO`) reads its own GitHub list: maktaba.tv's feed is signed by this
+  repository. `MAKTABA_UPDATE_FEED=off` turns the feed off. The desktop and player apps keep their
+  own updater feeds (`latest.json`, `latest-player.json`), one small file each
+  ([auto-update.md](auto-update.md)).
+
+### When the feed is written
+
+`update-feed.yml` writes the whole feed after each release, once the release is published:
+
+1. It runs when `release.yml` or `desktop-release.yml` completes. The release is published by
+   whichever of them finishes last, so a release still a draft writes nothing, and the other
+   workflow's end runs it again.
+2. It reads the newest 30 published releases (`tools/release/release-feed-inputs.sh`). It
+   verifies each one's signed files as a home does, and writes both channels' feeds
+   (`release-feed generate`). A release that does not verify is left out. When it is the new
+   release, the run fails.
+3. It signs every file, then verifies what it signed with the homes' own code
+   (`release-feed verify`). It uploads the result as the `update-feed` artifact and starts
+   maktaba.tv's deploy. Every deploy serves the artifact of the newest `update-feed.yml` run on
+   main (started by its own triggers, never a pull request's run, and holding only feed files).
+   When there is none, it carries over the live feed, so a deploy of the site never drops it
+   (`tools/release/website-feed.sh`).
+4. **The live check:** it reads `https://maktaba.tv/updates/v1` until every platform's feed lists
+   the new release, signed and verified as a home verifies it (`release-feed live`). It fails the
+   run after 100 minutes.
+
+It also runs every Monday, so the newest artifact (kept 90 days) never expires. No workflow
+pushes tags: the scheduled release session still does ([How a release is made](#how-a-release-is-made)).
+
+### Pulling a release
+
+A bad release is pulled from the feed, not marked as a pre-release on GitHub:
+
+```sh
+tools/release/pull-release.sh 0.3.158 "its migration times out on large databases"
+```
+
+The script adds the release to the repository variable `UPDATE_FEED_WITHDRAWN` (a JSON object of
+version to reason, `{"0.3.158": "…"}`) and starts `update-feed.yml`. The next feed lists the
+release as `withdrawn`. Every home marks it withdrawn at its next check, or at once in the re-check
+before a run, and never installs it. `--restore 0.3.158` takes it back out of the variable, for
+homes that have not seen the pull yet. A home that marked it withdrawn keeps it withdrawn: the next
+release replaces it. Homes before the feed
+(v0.3.153–v0.3.161) still learn of a pull only from GitHub: mark the release a pre-release there
+too while any such home remains.
 
 ## The quiet window, and what holds a release back
 
@@ -38,6 +135,15 @@ A release installs by itself only when every one of these holds:
 - the home's local time is inside the window (`window`, default `03:00-05:00`), at least 30
   minutes before its end;
 - no other run is active, and no TV change is being swapped;
+- the list of releases was read in the last 12 hours and 30 minutes (two checks at the default
+  cadence; two checks and 30 minutes at a slower `MAKTABA_UPDATE_INTERVAL_SEC`). One older than
+  12 hours and 30 minutes is read again first, at any cadence, so a home that slept, or started a minute ago, installs at once; only
+  when that fails does the install wait (`catalog_stale` on Admin → Updates; tried again every 15
+  minutes, and the admins notified once it lasts half an hour, or at once when the checks keep
+  failing, once a day at most), because a stale list may not know the newest releases, nor that one
+  was withdrawn. On 2026-11-24 a home whose checks had failed for a day installed a release older
+  than one that had rolled back. **Update now** still installs. A home that never read the list, or
+  whose background checks are off (`0`), is not held;
 - it does not need your approval (a release whose migrations an older home could not run,
   `breaks_previous_home`, waits on Live TV → Changes: **Approve and update now** or **Skip this
   version**).
@@ -87,8 +193,8 @@ cluster stays where it is until stable passes it.
    migration takes no backup at all: the switch is a restart of seconds. One that adds migrations
    is backed up while the running release keeps serving (`backups/pre-<old>-to-<new>.dump`, checked
    to read back; Admin → Updates shows the **Back up** step and how much it wrote); only the
-   switch waits for it. The new release's start then migrates at once, and puts the backup back if
-   a migration fails. Its health is watched (every role running, the API ready and answering as
+   switch waits for it. The new release's start then migrates at once, and undoes a
+   migration that fails with its Down script. Its health is watched (every role running, the API ready and answering as
    the new version) for 10 minutes, and its TV change goes on the air; then the release is kept
    (committed).
 4. **Every machine follows**, after the home commits: they download and verify in parallel (at
@@ -103,8 +209,15 @@ cluster stays where it is until stable passes it.
 
 A desktop app's machine is ordered as soon as it is prepared; its app downloads the release while
 the others go, and it takes its turn once staged, with no click. A run waiting only for apps to
-download gives way to a newer release. A power cut at any step is recovered at
-the next start from the update's journal (`updates/journal.json`).
+download gives way to a newer release. An app that never stages its order (not running on that
+machine, or its start with the order's link failed, which the run's log now says) ends the order
+`app_no_answer` at the time the run installs by (its window's end), else three hours after the
+order, and never within 50 minutes of it, nor before the app had 50 minutes with the machine
+awake (since it woke, or the server started); nothing changed. It is the machine's, not the
+release's: it counts no attempt, and the next window tries again. The Linux app's runtime order has
+nothing to stage, so an app that does not answer it within 10 minutes no longer holds the run: it
+goes on, and the server switches its runtime itself at the go. A power cut at any step is
+recovered at the next start from the update's journal (`updates/journal.json`).
 
 ## What happens to TV
 
@@ -206,13 +319,144 @@ the next start from the update's journal (`updates/journal.json`).
 A release that does not stay healthy is **rolled back**: the previous release runs again, at once.
 Nothing is dumped before it starts. When the failed release added no migration, or its migrations
 never ran, that is all: a restart onto the previous release, which knows the database as it is.
-When its migrations ran, the database goes back the cheapest safe way: it stays as they left it
-when every one of them is additive and the previous release runs on a newer schema; else their
-Down scripts undo them when they lose no data; else the backup taken before them is put back
-first (every release refuses a database a newer one migrated), and writes made between that
-backup and the rollback are lost — minutes, inside the window, with the jobs drained — and the
-failed state is not kept. The same three ways, in that order, apply when the migrations
-themselves fail part way (since 2026-11-23; before, that always put the backup back). The release
+When its migrations ran, the database goes back by their own Down scripts: it stays as they
+left it when every one of them is additive and the previous release runs on a newer schema;
+else their Down scripts undo them, the one that failed part way by its own Down script first
+(`maktaba-api migrate undo-failed`), back to the slot the database was at before the update
+(recorded as `schema_before` when the migrations start). They never go below that slot: a
+schema an earlier rollback kept is left as it is, still kept for the previous release, and when
+its slot is not recorded no Down script runs.
+
+A layout install (the `.deb`/`.rpm`, `setup --self-managed`) keeps the release before's
+migrations in `bin/releases/<v>/` and undoes the same way; until 2026-11-24 its rollback
+could only put the backup back.
+
+**No backup is ever put back by itself.** When those Down scripts fail (`db_down_failed`), when
+a migration that ran deleted or overwrote data its Down script cannot give back
+(`db_held_lossy`: migration-lint refuses such a migration unless it says so), when the way back
+cannot be told (`db_held_unknown`), or when the launcher's guard gave up on the new release
+after its migrations ran, the update **stops and asks**. The database record becomes `held`:
+the database stays as the migrations (and any Down scripts that ran) left it, the previous
+release is switched back in, and every start stops on the held database (`db_held`) until a
+person chooses:
+- **Put the backup taken before the update back**, on the recovery page (`/recovery`, which
+  the supervisor serves while the library is stopped: it names the backup) or with
+  `maktaba-server restore --backup <name> --confirm`. The previous release runs on it; changes
+  made since that backup are lost.
+- **Install a release newer than the one that failed**, which fixes it. Its start goes on from
+  the held database (its migrations run what is missing), with the same backup kept.
+
+Each case is logged at level=error, and the update attempt's code says which on the Updates page.
+A release from before 2026-11-24 that meets a held database refuses it as older than the
+database (`db_refused_older`) and stops the same way, putting nothing back. A restore mark that
+such a release, or its launcher, wrote (`restoring` with no person named) is held too by every
+release since: the dump is not put back. Only an update to a release with this rule is
+protected by it: a release from before it runs its own database step and puts the backup back
+as it always did.
+
+The first update to such a release is protected too, under the launcher and the release that were
+there before it (a layout install, a container and the Linux app keep their launcher). Their
+guard, and the older release coming back by itself, mark the record `restoring` only when it names
+a backup (`dump`); one that names none they leave alone, as every release with a guard has. So
+until its watch passes, the new release's record keeps its backup's path where only releases
+with this rule read it (`dump_unconfirmed`), and names it once the release is confirmed, or when
+the update is held. Given up on, the older release refuses the database as newer than its own
+(`db_refused_older`) and stops, with nothing put back; its own recovery page and `restore` still
+put the backup back when a person asks. Update rehearsal 21 runs the previous release's real
+launcher and server against it.
+
+**A restore a person asked for that cannot finish** always has a way out. The database's record
+(`state/database.json`) says what state the data is in (`data`), written before each step that
+changes it, and that alone allows or refuses each way out:
+
+| The data | Try again | Another backup | Give it up | A newer release installed since |
+|---|---|---|---|---|
+| `untouched`: the database from before the restore | yes | yes | yes | goes on from it |
+| `replaced`: the backup's, in part or whole, not known to be whole | yes | yes | no | tries again |
+| `gone`: dropped, or empty | yes | yes | no | tries again |
+| not known (asked on a release from before this, and the database does not tell) | yes | yes | no | tries again |
+
+`untouched` is checked, never trusted: the record holds the identity of the database the restore
+found (`data_id`: its cluster, its oid and its public schema's), and whatever puts a dump back makes
+another. A restart of the release the restore is for, or of one whose own try failed, tries again: it
+is never taken for a newer release (`tried_by`). A restore asked on a release from before this has no
+identity: its database is the one from before only when its schema is another than that of every
+backup asked since (`maybe_schemas`: any of them may be what is there). No backup is removed until the
+restore is done (`backups/restore-hold`: the updates' and the scheduled dumps' pruning, and the room
+made for a dump, leave them all; no scheduled dump is taken), but for the copy below and what an older
+release does.
+
+**The database it replaces is set aside first**, once for a restore, however often it is tried
+(`aside`): it holds the newest data there is. Room is made for it from the older backups, never the one
+put back, the one the stopped update names, or the newest of each kind; none is removed when that is
+not room enough. When it does not fit, or cannot be taken, the restore stops before it touches anything
+(`db_restore_no_copy`) and says why, and the space it needs: free some, or delete backups you no longer
+need, and restart. A copy that is gone, or is not the one that was taken, is taken again (`aside_bytes`). Or put it back without a
+copy, which is asked for on its own (the Updates page, the recovery page, `--without-copy`): the
+library as it is now is then lost for good, and no backup is removed. It is for that restore and that
+reason only. The room is looked at when the restore is asked
+(`restore_no_copy`), and again when it starts. A restore asked on a release from before this, which
+could not ask, stops the same way.
+
+**A restore that goes back to an older release** (older than the one running) is done by that release's
+code, by its own rules, which this one cannot change. It may know nothing of the hold or of the record's
+copy: it takes a copy of its own, whatever the data is, and when that does not fit it removes the oldest
+`*.dump` of the folder, the chosen one too, and goes on with no copy all the same. So:
+
+- **There is room for its copy as things are**, by its rules (a quarter more than the newest backup, and
+  the reserve), with nothing removed. Otherwise the restore is refused before anything is touched
+  (`restore_older_no_room`), whatever was confirmed, and says how much to free: delete backups you no
+  longer need (`maktaba-server backups delete <name>`, which works on a stopped home), or put back one
+  that the running release puts back itself. It is never asked to go without a copy. The copy's size is
+  that release's guess: a library that grew far past its newest backup since, or a `pg_dump` that fails
+  there for another reason, still ends with none, and the restore goes on.
+- **What the restore needs is out of its reach**: the chosen backup, the copy already set aside and the one
+  the stopped update names, as hard links that take no room, in `backups/being-restored/`, where no release
+  removes anything. The record names the backup there. What was removed is back, whole, at the next start
+  of a release with this rule, and the folder goes when the restore is done. Until then deleting one of
+  those three frees nothing; deleting any other backup frees its space. That release counts the
+  space of one of those it removes as freed, though it is not: on a disk that is already tight, a later
+  dump of its may use part of the reserve.
+- **On a disk without hard links** only the newest `pre-<from>-to-<to>` backup, which no release removes,
+  can be put back on an older release. Any other is refused before anything changes
+  (`restore_unprotected`): put that one back, or move the backups to a disk that has them.
+
+That release may still remove other backups by its normal rules, then and while it runs: the oldest when
+the dumps take more than their share of the disk or a later dump needs the room, the scheduled and
+pre-update ones past the number kept, `replaced-` and `failed-` ones older than 30 days. Copy elsewhere
+what must outlive that.
+
+One lock covers asking for a restore, giving one up and the start's own try, and the record is written
+before the release is switched. On a Postgres the home does not bundle, the restore's transaction
+commits as the script's own last line, once psql ran all of it: a server killed in the middle of it
+commits nothing. Only its `public` schema is made again. Extensions in other schemas (pg_textsearch, where
+an operator made it) stay, but for one that depends on an extension in `public`.
+
+**A database user who may not make `public` again** (no superuser, with an extension in it that needs one,
+as pgvector does, or a schema that is another's) has the backup put back inside it. In the same transaction
+what is in `public` and no extension's own is dropped (tables, views, sequences, functions, types and the
+like, and the user's default privileges there), and the dump goes in without the items that make the schema and
+the extensions: they stay, at the version they have (a dump does not say which its data needs; one it
+cannot use is an error, and nothing is committed). Refused before anything is touched, with the reason, when
+it cannot work: no `psql`; something in `public` that is another user's, or something of another's elsewhere
+that would go with what is there (a view on a table, a column of a type, a partition); no `CREATE` on
+`public`; an extension the backup needs that the database lacks and cannot have; rows of an extension's own
+table. For any user who is no superuser, the grants on an extension's own objects that are another's, and
+other users' default privileges, are left out of what is put back, and stay as they are there. The same is looked at when the restore is asked (`restore_database_user`). A release from before this (no
+`restore_protocol` in its `release.json`, nor in its migrations' `meta/restore.json`) is not asked to do it:
+another kept one of the backup's schema that can is, or the running one. The migrations' own table tells such a database from the one before (`data_table`), since the
+schema stays; and before the commit the record's `data_id` gets a mark, so a release that goes by that
+alone takes it for another database and never offers to give the restore up. The rehearsal on a copy is skipped for a user who may not make the extensions in a scratch
+database, and says so: it does not fail the update.
+
+**Backups moved to another folder** while a restore is not done: it goes on from there at the next start.
+
+**When the switch back fails** (the previous release gone, a pointer that cannot be written), a
+held record stays held: its Down scripts may have run in part, and the failed release never
+migrates and runs on that by itself.
+
+The automatic restores of 2026-11-14, 2026-11-23 (v0.3.158) and 2026-11-24
+(v0.3.157) each kept the library stopped for about three hours. The release
 is then blocked until a newer one appears or an admin unblocks it (Admin → Updates → **Try it
 again**, or **Update now** naming it). A release that rolled back (or whose migrations failed on
 the rehearsal's copy) also holds back, until an admin retries it, every release below it, and
@@ -222,20 +466,31 @@ through the releases in between, which have none of the fixes made after the fai
 2026-11-24 a home chose v0.3.157 after v0.3.158 had rolled back, and rolled back again). The
 Updates page says which release holds the others back; **Update now** naming a release installs
 it all the same. On a machine, the launcher's guard does the same when the
-new release does not confirm in time (15 minutes) or stops three times in ten minutes.
+new release does not confirm in time (15 minutes) or stops three times in ten minutes. While the
+new release's database step and watch run, its watch keeps that deadline ahead,
+since 2026-11-24 within the running time the release that switched gave it in the guard
+(`max_run_seconds`: the watch's own longest wait, its start steps' cap and its bound, plus 45
+minutes; a day for a guard with none). The launcher counts that time itself while it runs, across
+its starts, and never extends it: a release that hangs with its watch alive is given up on there,
+wherever the clock is set. A machine switched off or asleep, or a clock set forward, is no time the
+release had: a good update is not taken back after a long power cut. When there is nothing to go back
+to (the kept copy gone, a full disk), the release stays up and its time starts again, twice as long
+each time, so the library and its recovery page are there for a person. A rollback under way has six
+hours more of its own (`rolling_back`), so its Down scripts are not stopped part way. A launcher
+from before it counts nothing; the release stops pushing the deadline itself at the same time.
 
 ### The database during an update
 
 | The release | Before the switch | The switch | Its rollback |
 |---|---|---|---|
 | adds no migration (none of its migrations is one the database lacks) | nothing | a restart | a restart |
-| adds migrations | the backup, taken while the release before keeps serving | a restart, then its migrations | the schema kept, undone by its Down scripts, or the backup put back; then a restart |
+| adds migrations | the backup, taken while the release before keeps serving | a restart, then its migrations | the schema kept, or undone by its Down scripts, then a restart; else held: the library stops and a person chooses (the backup, or a newer release) |
 
 - **Which releases add migrations.** Right before the switch the home compares the staged
   release's migrations (the verified `maktaba-migrations-<v>.tar.gz` of its `release.json`) with
   the newest migration the database holds. A release whose start finds none to run records that
   the database still holds the previous release's migrations, so the previous release can run on
-  it again as it is; the launcher's guard then finds no backup to put back.
+  it again as it is; the launcher's guard then has nothing to hold.
 - **The migrations never wait long on another session.** Before an update's migrations the home
   ends the other client sessions on its database. While they run, it ends any session one of
   them has waited on for more than 10 seconds, and the log names it: a machine's copy making
@@ -245,11 +500,65 @@ new release does not confirm in time (15 minutes) or stops three times in ten mi
   three tries running, and the update put a 35 GB backup back (2 h 44 min). An index build cut
   short leaves an INVALID index; the next try drops it and builds it again, where `IF NOT
   EXISTS` had taken it for done.
+- **The machines' copies are waited for, then paused (since 2026-11-24).** An update restarts the
+  bundled Postgres, which ends the copy of a table a machine is making (its first copy, or one
+  made anew: one `COPY` for each table); that machine starts that table again. So an automatic
+  update does not start while a machine copies a table (`machine_copying` on Admin → Updates): a
+  day at most (20 hours from when the first was held; then it goes past it, audited
+  `update_past_machine_copying`). **Update now** goes past it (v0.3.163's is refused until the
+  copy is done). Either way the home waits for a running copy once more, 10 minutes at most, before
+  it applies the release (its backup, where there is one, then the restart), while the library
+  serves; then it goes on (audited `copy_wait_over`). A copy that begins during the backup is ended
+  by the restart all the same.
+  An update that does not come by the home's own run (an app replaced by hand) waits for none.
+  Up to v0.3.164 the home looked for the table syncs' slots, which are not active while their
+  `COPY` runs, after the restart that had already ended it: neither wait saw a copy.
+- **Their copies stay out while the schema changes.** Before the migrations the home keeps the
+  machines' copies out until the schema is settled: `pg_hba.conf` rejects their replication roles
+  (`/^maktaba_rep_`; never the app role) and their sessions are ended. It is `pg_hba.conf` and not
+  the roles, since a machine asks for its copy again and again and the home's answer
+  (`cluster_node_replica_grant`) sets `LOGIN` on its role.
+  - They come back when the database's record says the schema is settled: the migrations ran, or
+    failed and were kept or undone, or the restore a person asked for is done. Each goes on from
+    where it stopped (its slot kept the changes, under the home's cap).
+  - They stay out, across restarts, while the record says `migrating` (the next start goes on),
+    `restoring` or `held` (a person has not chosen yet), and when a rollback's Down script failed.
+  - Nothing stays out for good: the pause is a marker in the data directory
+    (`maktaba-copies-paused`) that `pg_hba.conf` is written from. A release from before it writes
+    the file without the rejects at its start, and this one looks every minute whether the copies
+    are still out on a settled schema.
+  - When they cannot be kept out (the file cannot be written, the server does not reload it), that
+    is logged at level=error and the migrations run all the same, as before this rule: what they
+    wait on is ended, and their index builds wait on no snapshot.
+  - While copies are paused, `cluster_copies_paused()` (and `copies_paused` in
+    `cluster_node_replica_grant()`, slot 0239) tells joined machines that the pause is the home's
+    own, so they check again every few seconds without counting login refusals or backing off up to
+    30 minutes. Server-side TCP keepalives (`tcp_keepalives_idle=30`, `tcp_keepalives_interval=10`,
+    `tcp_keepalives_count=3`) end stuck `COPY` sessions from sleeping machines promptly.
+  - Only a `COPY` that runs now counts (`pg_stat_progress_copy`, of a machine's replication role): it
+    is a table at a time, and between two tables of a machine's first copy there are moments with
+    none, where the hold or the wait ends. The table begun after that is the one copied again. The
+    scheduler also checks outside the quiet window so a copy that ended after day 1's window clears
+    the hold before day 2.
+    The slot of a table sync is permanent: one left by a machine that went away holds nothing up,
+    and goes when its machine is back, or when its WAL is past the home's cap
+    (`rules.cluster.replica_wal_keep_gb`) or lost, which the home looks at on its own.
+- **Index builds are plain while the library is stopped (since 2026-11-24).** The migrations
+  run before any role starts, so their `CREATE INDEX CONCURRENTLY` and `DROP INDEX CONCURRENTLY`
+  run without `CONCURRENTLY` (`MAKTABA_MIGRATE_OFFLINE=1`, set by the database step and the
+  rehearsal on a copy). A plain build takes a lock that only holds writes to that table
+  back, waits for no older transaction, and rolls back whole: it leaves no INVALID index. The
+  stopped library writes nothing. A joined machine's own sessions (`maktaba_node_*`) are ended
+  when the migrations start and may come back: one that writes to a table while its index is
+  built waits for the build, and one a migration waits on for more than 10 seconds is ended; the
+  machine's workers try again once the home answers. The migration files keep `CONCURRENTLY`; a function's body or a `DO` block is
+  left as it is. An INVALID index an earlier try left is dropped, and built again, plainly too.
 - **When the migrations fail part way.** The library stays stopped and the start says what
   happened: `db_kept` (nothing put back: the changes so far are additive and the previous
-  release runs on them), `db_undone` (their Down scripts undid them), or `db_restored` (the
-  backup put back). The update's watch then rolls back to the previous release, and the
-  release is blocked as above.
+  release runs on them), `db_undone` (their Down scripts undid them), or `db_held` (nothing
+  could take it back by itself: the update stops and asks, as above, and the update attempt's
+  code says why: `db_down_failed`, `db_held_lossy` or `db_held_unknown`). The update's watch
+  then rolls back to the previous release, and the release is blocked as above.
 - **The backup is taken on the side.** `pg_dump` reads one snapshot, so the library keeps serving
   while it runs. Writes made between its start and the switch (a minute or two, with the jobs
   drained) are not in it. A backup that fails switches nothing (`db_dump_failed`: the release
@@ -285,10 +594,11 @@ maktaba-server restore --backup pre-0.3.5-to-0.3.6.dump --confirm
 
 The home restarts on the kept release whose schema is the backup's (the dump's newest applied
 migration), and that release puts the backup back before anything else runs; the database it
-replaces is set aside first (`replaced-<version>-<time>.dump`). **Every change made since the
+replaces is set aside first (`replaced-<version>-<time>.dump`; older backups may go to make room for
+it, never the one put back, and with no room even so it asks: `--without-copy`). **Every change made since the
 backup was taken is lost.** It refuses while an update runs, and when no kept release has the
 backup's schema (it names the release to install first). The machines copy the restored database
-anew. The updater itself never runs a down migration.
+anew.
 
 ## Which release is newer
 
@@ -321,11 +631,13 @@ GitHub lists them.
   windows ("stuck"), and the page offers **Install now**.
 - The dumps are kept to `backups_keep`; scratch copies and dumps a crash cut short
   (`*.dump.partial`) go once nothing was written to them for an hour.
-- **Before any dump** (nightly, before an update, a restore's set aside) the oldest dumps go
+- **Before any dump** (nightly, before an update, the copy a restore keeps of what it replaces) the oldest dumps go
   until the new one fits: it must leave 5% of the disk free (at least 2 GiB), and all the dumps
   together stay within a fifth of the disk. The newest dump of each kind always stays. When it
   cannot fit even so, the dump is not started and the update stops at its database step with the
   reason (`db_dump_failed`: not enough free space): free some space or move the data to a bigger disk.
+  A restore stops too, and may go on without its copy when a person says so (`db_restore_no_copy`,
+  above). While a restore is not done every dump stays, but for the room of its own copy.
 
 ## How each kind of install takes a release
 
@@ -385,7 +697,13 @@ release that cannot start back under the guard, and finds the home as it was.
 `maktaba-server update` reads the same feed and verifies with the same code (`--check`,
 `--version vX.Y.Z`, `--rollback`): on a layout install it switches `current` (the launcher runs the
 new release at the service's restart); in the Linux runtime copy it installs a new runtime; a
-plain binary is replaced in place, the previous one kept as `<binary>.bak`.
+plain binary is replaced in place, the previous one kept as `<binary>.bak`. A layout switch from
+the command line is no update run's, so the new release confirms itself once it has run healthy
+for a few minutes, as a switch by hand does. Nothing pushes such a switch's deadline: one whose
+start takes over 15 minutes (a large library's backup or migrations) still goes back, and is for
+an update run (**Update now**). Before 2026-11-24 the command named its switch `cli`,
+which nothing confirmed, and the launcher went back after 15 minutes; a release since confirms
+such a switch too.
 
 ## Package repositories and the Homebrew tap
 
@@ -545,6 +863,7 @@ TV during updates also reads `tv_staging.quiet_max_viewers` (0) and
 | `MAKTABA_UPDATE_DISABLE` | unset | `1`/`true`: no network checks and no automatic installs at all. |
 | `MAKTABA_UPDATE_REPO` | `Hamza-Labs-Core/Maktaba` | A fork's releases. It changes the expected signing identity too (the fork's own `release.yml`); a startup setting no API field can change. |
 | `MAKTABA_DATA_DIR` | `maktaba-server`'s `data_dir` | The Sigstore trusted root (`sigstore/`), the mirror (`updates/mirror/`), the backups (`backups/`). |
+| `MAKTABA_UPDATE_FEED` | unset | `off`: the home reads GitHub's release list, not the release feed ([How a home finds a release](#how-a-home-finds-a-release)). |
 | `MAKTABA_GITHUB_TOKEN` | unset | Optional; raises the GitHub API rate limit. |
 | `MAKTABA_PIPELINE_PYTHON` | the machine's Python 3.12 | The Python a layout install builds the pipeline's environment with. |
 
@@ -584,7 +903,7 @@ one release at a time, so its cap bounds the answer, not the memory.
   releases can make (each release twice the largest recorded one, `AssetGrowth`) too. The About
   check, `selfupdate` and `ghasset` are tested against the same page.
 - **GitHub's release list check** (`api/cmd/release-list-check`, through the home's own code: the same
-  URLs, headers, pages and caps) reads the live list hourly
+  URLs, headers, pages and caps) reads the live list every 6 hours
   ([`github-release-list.yml`](../.github/workflows/github-release-list.yml), which opens an issue on a failure
   and closes it once the list reads again), and in each release workflow once it publishes
   (`tools/release/release-list-check.sh`). It fails when any page or the newest release's own read is over
@@ -647,6 +966,17 @@ when that commit is its own. The pull-request and push runs (the short set) neve
 whatever their name: a pull request runs its own copy of the workflow. When the
 newest green commit is not eligible, the newest one that is gets the tag, and `reason=` names
 the commits passed over and why.
+
+**The nightly CVE gate stops an unchanged main when a new advisory lands** (story 23.7):
+[`cve-gate-nightly.yml`](../.github/workflows/cve-gate-nightly.yml) runs `_cve-gate.yml`
+every night (04:23 UTC) on `main` (and takes a manual `workflow_dispatch` to re-check after a
+fix or suppression without waiting for night). Both `next_tag.py` (which fetches its `schedule`
+and `workflow_dispatch` runs with `gh`, or reads `--cve-runs FILE`; failing closed if `gh`
+fails) and `tools/release/tag-guard.sh` check the newest finished run on the candidate commit
+(or on a `main` commit differing from it only in trail files). A freshly merged commit with no
+nightly run yet remains eligible because its `ci.yml` push run already passed `cve-gate`; if a
+newer nightly fails on it, the tag is held back until `main` upgrades or suppresses the
+advisory (or a newer dispatch passes).
 
 A rehearsal run of main is named `Update rehearsal of <sha>`, after the commit it rehearsed:
 its own `headSha` is main's head at the moment it started, so `next_tag.py` reads the commit

@@ -42,6 +42,8 @@ public struct SessionGate<Content: View>: View {
             }
         }
         .onOpenURL { session.open($0) }
+        // story 35.17: a home's code, asked about whatever the screen
+        .homeTrust(session)
         // the homes on this network, the whole time the app is in front (browsed afresh
         // each time it comes back): a saved home is found again where it announces itself
         .onChange(of: scenePhase != .background, initial: true) { _, front in session.discover(front) }
@@ -430,6 +432,7 @@ public struct SignInView: View {
                     .startPanelRows()
                 }
                 .keepsFocusInView(focus, rows)
+                .keyboardFieldArrows($focus, [.username, .password])
             }
             .formStyle(.grouped)
             .startScreen()
@@ -449,11 +452,7 @@ public struct SignInView: View {
         .task(id: CodeFlowKey(home: session.current?.url, shown: codeShown, round: codeRound)) {
             let next = (codeFlow?.progress?.attempt ?? 0) + 1
             codeFlow = nil
-            guard codeShown, let client = session.client else { return }
-            let m = CodeSignIn(client: client, label: CodeSignInSection.deviceLabel, homeName: session.current?.name ?? "",
-                               attempt: codeRound == 0 ? 1 : next) { [session] in
-                try await session.signedInByCode()
-            }
+            guard codeShown, let m = session.codeSignIn(label: CodeSignInSection.deviceLabel, attempt: codeRound == 0 ? 1 : next) else { return }
             codeFlow = m
             await m.run()
         }
