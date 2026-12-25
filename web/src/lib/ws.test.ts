@@ -57,6 +57,21 @@ describe("ws.subscribe", () => {
     expect(FakeES.all[0].closed).toBe(true);
   });
 
+  it("tells a listener when the stream is back after a loss, not when it first opens", async () => {
+    const { subscribe } = await load();
+    const back = vi.fn();
+    const off = subscribe("library/a", vi.fn(), back);
+    FakeES.all[0].onopen?.();
+    expect(back).not.toHaveBeenCalled();
+    FakeES.all[0].onopen?.();
+    expect(back).toHaveBeenCalledTimes(1);
+    const other = subscribe("library/a", vi.fn());
+    off();
+    FakeES.all[0].onopen?.();
+    expect(back).toHaveBeenCalledTimes(1);
+    other();
+  });
+
   it("opens a fresh stream after the last listener left", async () => {
     const { subscribe } = await load();
     subscribe("jobs", vi.fn())();
