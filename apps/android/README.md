@@ -59,7 +59,10 @@ reaches a home on the Mac's network by its address (`192.0.2.20:8088`).
   core's `Guests` seals passes with a Keystore key (`<app>.guest`) and `GuestPlayer` plays the
   channel through a data source that puts the newest viewer token in each request's path and
   refuses a body cut short (`WholeBodyDataSource`, also on the home players). The states come
-  from `shared/broadcast/viewer-states.json`, as on the edge and the Apple apps.
+  from `shared/broadcast/viewer-states.json`, as on the edge and the Apple apps. Off in this
+  build: home broadcasting is off for now, so `GuestBroadcast.BUILT` is false and no app shows the
+  entry, opens an invite link or shows saved broadcasts; tests turn it on with
+  `GuestBroadcast.override`.
 - **Finding a home:** a home announces itself over mDNS as `_maktaba._tcp`
   (`cmd/maktaba-server/internal/mdns`). The home picker lists every `role=home` announcement
   (a cluster's worker machines say `role=node` and are left out) at its web port (`web=` in
@@ -196,6 +199,12 @@ reaches a home on the Mac's network by its address (`192.0.2.20:8088`).
 
 ## Icons
 
-`core/src/main/res/mipmap-*` hold the adaptive icon's layers from `tools/icons/make-icons.py`,
-which copies them here when it runs. The logo (`drawable-nodpi/maktaba_logo.png`) is the web's
-`icons/icon-512.png`, and the library art is `web/public/art/library/`.
+`core/src/main/res/mipmap-*` hold the adaptive icon's layers, written by
+`tools/icons/make-icons.py`. The foreground is the icon's art (`tools/icons/source/maktaba-art.png`,
+a brass arch over an open book on navy) inside the 66 dp safe circle, its edges fading into the
+background colour, `#020E1F`, the art's own ground. The monochrome (themed) layer,
+`ic_launcher_monochrome`, is the flat mark (`tools/icons/source/maktaba-icon.png`): a themed icon
+is a single silhouette, which the art's light and thin lines are not. The Remote's own
+`remote/src/main/res/mipmap-*` foreground and monochrome layers add its remote-control badge and
+win over core's. The script also writes the logo (`drawable-nodpi/maktaba_logo.png`, a rounded tile
+of the art, 512 px); the library art is `web/public/art/library/`.

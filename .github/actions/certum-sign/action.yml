@@ -1,0 +1,90 @@
+# Authenticode signing with Maktaba's Certum code-signing certificate (Certum Open Source Code
+# Signing, held in Certum's SimplySign cloud), on a Windows runner.
+#
+# It signs the runner in to SimplySign (tools/release/win-sign/connect.ps1: Certum's pinned
+# SimplySign Desktop, signed in with the account's e-mail and the one-time code computed from
+# the SimplySign app's seed), which registers the certificate in the user's certificate store;
+# then signtool signs with it by thumbprint (tools/release/win-sign/sign.ps1: SHA-256, Certum's
+# RFC 3161 timestamp, `signtool verify /pa` on every file). After it, later steps of the job sign
+# with the same session: MAKTABA_WIN_SIGN_THUMB and MAKTABA_WIN_SIGN (sign.ps1's path) are in
+# the job's environment.
+#
+# Only release jobs (a v* tag) and sign-check.yml pass the secrets; no pull_request job uses this.
+# Without them (a fork, a repository without the organization's secrets) nothing is signed, with
+# a warning, and `signed` is false: the build goes on unsigned. With them, a sign-in or a signing
+# that fails fails the step: a release never ships unsigned what it meant to sign.
+#
+#   - uses: ./.github/actions/certum-sign
+#     id: certum
+#     with:
+#       username: ${{ secrets.CERTUM_USERNAME }}
+#       totp-secret: ${{ secrets.CERTUM_TOTP_SECRET }}
+#       files: |            # optional: sign these now (paths or wildcards, one per line)
+#         out/*.exe
+name: Certum code signing
+description: Sign in to Certum SimplySign and Authenticode-sign files with signtool
+inputs:
+  username:
+    description: The SimplySign account's e-mail (secrets.CERTUM_USERNAME)
+    required: false
+    default: ''
+  totp-secret:
+    description: The SimplySign app's TOTP seed (secrets.CERTUM_TOTP_SECRET)
+    required: false
+    default: ''
+  thumbprint:
+    description: The certificate to sign with (SHA-1), when the account has more than one
+    required: false
+    default: ''
+  files:
+    description: "Files to sign now, one path or wildcard per line (none: sign in only)"
+    required: false
+    default: ''
+  description:
+    description: The program name in the signature (signtool /d)
+    required: false
+    default: Maktaba
+outputs:
+  signed:
+    description: "'true' when the runner is signed in and the files are signed, else 'false'"
+    value: ${{ steps.connect.outputs.signed }}
+  thumbprint:
+    description: The signing certificate's SHA-1 thumbprint
+    value: ${{ steps.connect.outputs.thumbprint }}
+runs:
+  using: composite
+  steps:
+    - name: Sign in to SimplySign
+      id: connect
+      shell: pwsh
+      env:
+        CERTUM_USERNAME: ${{ inputs.username }}
+        CERTUM_TOTP_SECRET: ${{ inputs.totp-secret }}
+        CERTUM_THUMBPRINT: ${{ inputs.thumbprint }}
+        SIGN_DESCRIPTION: ${{ inputs.description }}
+        SCRIPTS: ${{ github.action_path }}/../../../tools/release/win-sign
+      run: |
+        $ErrorActionPreference = 'Stop'
+        if (-not $env:CERTUM_USERNAME -or -not $env:CERTUM_TOTP_SECRET) {
+          Write-Host '::warning title=Unsigned::no CERTUM_USERNAME / CERTUM_TOTP_SECRET: the Windows files are not Authenticode-signed'
+          "signed=false" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          exit 0
+        }
+        if ($env:RUNNER_OS -ne 'Windows') { throw 'Certum signing runs on a Windows runner' }
+        $scripts = [IO.Path]::GetFullPath($env:SCRIPTS)
+        & (Join-Path $scripts 'connect.ps1')
+        "MAKTABA_WIN_SIGN=$(Join-Path $scripts 'sign.ps1')" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+        "MAKTABA_WIN_SIGN_DESCRIPTION=$env:SIGN_DESCRIPTION" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+        "signed=true" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+    - name: Sign the files
+      if: steps.connect.outputs.signed == 'true' && inputs.files != ''
+      shell: pwsh
+      env:
+        FILES: ${{ inputs.files }}
+        MAKTABA_WIN_SIGN_DESCRIPTION: ${{ inputs.description }}
+      # each line resolved, every file its own argument to sign.ps1 (sign-files.ps1, which a pull
+      # request's Desktop Player (windows) job runs as a dry run)
+      run: |
+        $ErrorActionPreference = 'Stop'
+        & (Join-Path (Split-Path -Parent $env:MAKTABA_WIN_SIGN) 'sign-files.ps1')

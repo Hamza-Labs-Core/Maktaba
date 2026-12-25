@@ -63,6 +63,7 @@ async def run(db: Any, job: Job, ctx: StageContext) -> StageResult:
             "unchanged": result.files_unchanged,
             "skipped": result.files_skipped,
             "ignored": result.files_ignored,
+            "settling": getattr(result, "files_settling", 0),
             "errors": len(result.errors),
         },
     )

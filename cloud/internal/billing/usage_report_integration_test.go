@@ -119,6 +119,11 @@ func TestUsageReports(t *testing.T) {
 	var total int64
 	for _, rep := range fake.Reports() {
 		total += rep.GB
+		// dated in the month it bills, whatever day the test runs on (the row's
+		// created_at is the database's clock, not the reporter's)
+		if !MonthStart(rep.At).Equal(month) {
+			t.Fatalf("report %s dated %v, outside %v", rep.ID, rep.At, month)
+		}
 	}
 	if total != 10 {
 		t.Fatalf("billed %d GB, the cap is 10", total)

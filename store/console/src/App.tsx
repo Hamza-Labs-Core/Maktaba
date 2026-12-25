@@ -2,11 +2,10 @@
 // account, the navigation and the page for the path.
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { ApiError, api } from "./api";
-import { type Key, type Lang, translate } from "./i18n";
-import { Account } from "./pages/Account";
-import { Developers } from "./pages/Developers";
-import { Link } from "./pages/Link";
+import { type Key, type Lang, hasWord, translate } from "./i18n";
+import { Portal } from "./portal/Portal";
 import { SignIn, SignUp, Verify } from "./pages/Auth";
+import { LangButton, SiteFooter, SiteHeader } from "./Shell";
 
 export interface Me {
   id: string;
@@ -17,6 +16,8 @@ export interface Me {
   roles: string[];
   factors: { id: string; kind: "totp" | "passkey"; name: string; added: string; last_used: string | null }[];
   sessions: { id: string; created: string; last_seen: string; device: string; current: boolean }[];
+  /** until when the last confirmation of a factor counts (5 minutes) */
+  reauth_until?: string;
 }
 
 interface Shell {
@@ -24,7 +25,11 @@ interface Shell {
   t: (k: Key | string, p?: Record<string, string | number>) => string;
   me: Me | null;
   reload: () => Promise<void>;
-  go: (path: string) => void;
+  /** to another page of the console; flash is a line the next page shows once (an action's outcome) */
+  go: (path: string, flash?: string) => void;
+  path: string;
+  flash: string;
+  setFlash: (s: string) => void;
   errorText: (e: unknown) => string;
 }
 
@@ -47,6 +52,7 @@ export function App({ path: initialPath }: { path?: string }) {
   const [path, setPath] = useState(initialPath ?? location.pathname);
   const [me, setMe] = useState<Me | null>(null);
   const [loaded, setLoaded] = useState(false);
+  const [flash, setFlash] = useState("");
 
   const reload = useCallback(async () => {
     try {
@@ -84,64 +90,94 @@ export function App({ path: initialPath }: { path?: string }) {
       t: (k, p) => translate(lang, k, p),
       me,
       reload,
-      go: (p) => {
+      go: (p, f) => {
         history.pushState(null, "", p);
-        setPath(p);
+        setPath(new URL(p, location.origin).pathname);
+        setFlash(f ?? "");
+        try {
+          scrollTo({ top: 0 });
+        } catch {
+          /* no layout (tests) */
+        }
+        // the new page's title takes the focus, so a screen reader starts there
+        setTimeout(() => document.getElementById("portal-h1")?.focus(), 0);
       },
-      errorText: (e) => (e instanceof ApiError ? translate(lang, `error.${e.code}`) : translate(lang, "error.generic")),
+      path,
+      flash,
+      setFlash,
+      errorText: (e) => {
+        if (e instanceof DOMException && (e.name === "NotAllowedError" || e.name === "AbortError")) return translate(lang, "error.passkey_cancelled");
+        return translate(lang, e instanceof ApiError && hasWord(`error.${e.code}`) ? `error.${e.code}` : "error.generic");
+      },
     }),
-    [lang, me, reload],
+    [lang, me, reload, path, flash],
   );
 
-  const page = (() => {
-    if (path.startsWith("/verify")) return <Verify />;
-    if (path.startsWith("/signup")) return <SignUp />;
-    if (path.startsWith("/link")) return <Link />;
-    if (!me) return <SignIn />;
-    if (path.startsWith("/developers")) return <Developers />;
-    return <Account />;
-  })();
+  // signed out: sign in, sign up and the email's check, each a card in the middle; signed in:
+  // the portal (the developer's sections and the account's), its own section nav
+  const signedOutPage = path.startsWith("/verify") ? <Verify /> : path.startsWith("/signup") ? <SignUp /> : !me ? <SignIn /> : null;
+  const narrow = !!signedOutPage;
+  const page = signedOutPage ?? <Portal path={path} />;
 
   const nav = (p: string, k: Key) => (
-    <a
-      href={p}
-      aria-current={path.startsWith(p) ? "page" : undefined}
-      onClick={(e) => {
-        e.preventDefault();
-        shell.go(p);
-      }}
-    >
-      {shell.t(k)}
-    </a>
+    <li>
+      <a
+        href={p}
+        aria-current={path.startsWith(p) ? "page" : undefined}
+        onClick={(e) => {
+          e.preventDefault();
+          shell.go(p);
+        }}
+      >
+        {shell.t(k)}
+      </a>
+    </li>
   );
 
   return (
     <Ctx.Provider value={shell}>
-      <header className="bar">
-        <strong>{shell.t("app.name")}</strong>
-        <nav aria-label={shell.t("app.name")}>
-          {me ? (
-            <>
-              {nav("/account", "nav.account")}
-              {nav("/developers", "nav.developers")}
-              {nav("/link", "nav.link")}
-            </>
-          ) : (
-            <>
-              {nav("/signin", "nav.signin")}
-              {nav("/signup", "nav.signup")}
-            </>
-          )}
-        </nav>
-        <span className="spacer" />
-        <button type="button" onClick={() => setLang(lang === "en" ? "ar" : "en")} lang={lang === "en" ? "ar" : "en"}>
-          {shell.t("lang.switch")}
-        </button>
-        <button type="button" aria-label={shell.t("theme.toggle")} onClick={() => setTheme(theme === "dark" ? "light" : "dark")}>
+      <SiteHeader
+        lang={lang}
+        navLabel={shell.t("app.name")}
+        nav={
+          <ul>
+            <li>
+              <a href={lang === "ar" ? "/ar" : "/"}>{shell.t("nav.plugins")}</a>
+            </li>
+            {me ? (
+              <>
+                {nav("/developers", "nav.developers")}
+                {nav("/account", "nav.account")}
+                {/* staff: the review queue and store admin, a page of its own (/admin) */}
+                {me.roles.includes("store_admin") || me.roles.includes("store_reviewer") ? (
+                  <li>
+                    <a href="/admin">{shell.t(me.roles.includes("store_admin") ? "nav.admin" : "nav.review")}</a>
+                  </li>
+                ) : null}
+              </>
+            ) : (
+              <>
+                {nav("/signin", "nav.signin")}
+                {nav("/signup", "nav.signup")}
+              </>
+            )}
+          </ul>
+        }
+      >
+        <LangButton lang={lang} label={shell.t("lang.switch")} onClick={() => setLang(lang === "en" ? "ar" : "en")} />
+        <button
+          type="button"
+          className="theme"
+          aria-label={shell.t("theme.toggle")}
+          onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
+        >
           ◐
         </button>
-      </header>
-      <main>{loaded ? page : null}</main>
+      </SiteHeader>
+      <main id="main" className={narrow ? "frame console-page narrow" : "frame admin-page portal"}>
+        {loaded ? page : null}
+      </main>
+      <SiteFooter lang={lang} />
     </Ctx.Provider>
   );
 }

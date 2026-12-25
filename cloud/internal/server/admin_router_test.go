@@ -46,6 +46,42 @@ func TestTheConsoleIsSameOriginOnly(t *testing.T) {
 	}
 }
 
+// WithGate runs on every request of both listeners, a path with no route and a wrong method
+// included, and only after the platform's own checks (the host, the console's origin).
+func TestTheGateRunsBeforeAnyRoute(t *testing.T) {
+	gate := func(http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusTeapot) })
+	}
+	log := slog.New(slog.DiscardHandler)
+	user := NewRouter(log, nil, nil, BuildInfo{}, nil, WithUserHosts([]string{"api.test"}), WithGate(gate))
+	admin := NewAdminRouter(log, nil, nil, BuildInfo{}, "admin.test", "https://admin.test", nil, WithGate(gate))
+	for _, c := range []struct {
+		h                    http.Handler
+		method, host, origin string
+		path                 string
+		want                 int
+	}{
+		{user, http.MethodGet, "api.test", "", "/healthz", http.StatusTeapot},
+		{user, http.MethodDelete, "api.test", "", "/healthz", http.StatusTeapot},
+		{user, http.MethodGet, "api.test", "", "/no-such-route", http.StatusTeapot},
+		{user, http.MethodGet, "other.test", "", "/no-such-route", http.StatusNotFound},
+		{admin, http.MethodGet, "admin.test", "", "/no-such-route", http.StatusTeapot},
+		{admin, http.MethodPost, "admin.test", "https://evil.test", "/no-such-route", http.StatusForbidden},
+		{admin, http.MethodGet, "other.test", "", "/no-such-route", http.StatusNotFound},
+	} {
+		req := httptest.NewRequest(c.method, c.path, nil)
+		req.Host = c.host
+		if c.origin != "" {
+			req.Header.Set("Origin", c.origin)
+		}
+		rec := httptest.NewRecorder()
+		c.h.ServeHTTP(rec, req)
+		if rec.Code != c.want {
+			t.Errorf("%s %s%s (origin %q) = %d, want %d", c.method, c.host, c.path, c.origin, rec.Code, c.want)
+		}
+	}
+}
+
 // The user listener's JSON carries §5's API headers; the relay's router (no WithUserHosts)
 // does not, since it serves homes' own pages.
 func TestUserListenerHeadersNotTheRelays(t *testing.T) {
@@ -204,5 +240,22 @@ func TestAdminReadyzDrains(t *testing.T) {
 	admin.ServeHTTP(rec, req)
 	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), "draining") {
 		t.Fatalf("draining admin readyz: %d %s", rec.Code, rec.Body)
+	}
+}
+
+// How mails go is the user listener's /readyz's to say, on a ready answer only: the console's
+// listener says nothing of it, and neither does one that is down.
+func TestReadyzOfADownDatabaseSaysNothingOfMail(t *testing.T) {
+	user := NewRouter(slog.New(slog.DiscardHandler), nil, nil, BuildInfo{}, nil, WithMail(MailStatus{Driver: "resend", Delivers: true}))
+	admin := NewAdminRouter(slog.New(slog.DiscardHandler), nil, nil, BuildInfo{}, "admin.maktaba.tv", "https://admin.maktaba.tv", nil,
+		WithMail(MailStatus{Driver: "resend", Delivers: true}))
+	for name, h := range map[string]http.Handler{"user": user, "admin": admin} {
+		req := httptest.NewRequest(http.MethodGet, "/readyz", nil)
+		req.Host = "admin.maktaba.tv"
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != http.StatusServiceUnavailable || strings.Contains(rec.Body.String(), "resend") {
+			t.Errorf("%s: %d %s", name, rec.Code, rec.Body)
+		}
 	}
 }

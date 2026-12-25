@@ -240,7 +240,7 @@ Story 23.7.
   - Web: `npm audit`
 - High-severity vulns block merge unless suppressed under `security/suppressions/<cve-id>.md` with rationale + expiry.
 - **Base images digest-pinned** (no `:latest`).
-- Renovate / Dependabot runs weekly; security updates auto-approve when CI is green.
+- Dependabot (`.github/dependabot.yml`) opens grouped update pull requests weekly, and a security-update pull request as soon as an alert opens. Nothing auto-merges: each one merges like any other change, when `ci-success` is green.
 
 ---
 

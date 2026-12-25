@@ -106,6 +106,8 @@ import Testing
         // a value with no words shows as the home sent it, in Arabic too
         #expect(UpdateWords.state("quantum_superposition", locale: ar) == "quantum superposition")
         #expect(UpdateWords.state("rolling_out", locale: Locale(identifier: "en")) == "updating the machines")
+        #expect(UpdateWords.checkFailed("feed_old", locale: Locale(identifier: "en")) == "Maktaba's release feed is older than a week and GitHub could not be reached")
+        #expect(UpdateWords.checkFailed("feed_old", locale: ar) == "موجز إصدارات مكتبة أقدم من أسبوع وتعذّر الوصول إلى GitHub")
     }
 
     /// Every word of the home's values has its Arabic in the catalog (the web's ar.json).
@@ -303,11 +305,26 @@ import Testing
     /// both languages, with the two releases it names.
     @Test func aFailedUpdateKeptOrUndoneHasWords() {
         for (code, en1, ar1) in [("db_kept", "Nothing had to be put back", "لم يلزم إرجاع شيء"),
-                                 ("db_undone", "undone by its own Down scripts", "أُلغيت تغييراته بنصوص التراجع")] {
+                                 ("db_undone", "undone by its own Down scripts", "أُلغيت تغييراته بنصوص التراجع"),
+                                 ("db_held", "Nothing was put back by itself", "لم يُرجَع شيء تلقائيًا")] {
             let en = words(StatusWords.processDetails, "setup.starting.detail.", code, Locale(identifier: "en"))
             let ar = words(StatusWords.processDetails, "setup.starting.detail.", code, Locale(identifier: "ar"))
             #expect(en.contains(en1) && en.contains("{failed}") && en.contains("{release}"), "\(code): \(en)")
             #expect(ar.contains(ar1) && ar.contains("{failed}") && ar.contains("{release}"), "\(code): \(ar)")
+        }
+    }
+
+    /// #1670: a restore that failed says what the library database is since, and the backup, in
+    /// both languages.
+    @Test func aFailedRestoreSaysWhatTheDatabaseIs() {
+        for (code, en1, ar1) in [("db_restore_backup_failed", "Nothing was changed", "لم يتغيّر شيء"),
+                                 ("db_restore_backup_part", "may hold a part of it", "وقد تحوي القاعدة جزءًا منها"),
+                                 ("db_restore_backup_gone", "the database is gone", "ولم تعد القاعدة موجودة"),
+                                 ("db_restore_no_copy", "no copy of the library as it is now could be kept", "تعذّر الاحتفاظ بنسخة من المكتبة كما هي الآن")] {
+            let en = words(StatusWords.processDetails, "setup.starting.detail.", code, Locale(identifier: "en"))
+            let ar = words(StatusWords.processDetails, "setup.starting.detail.", code, Locale(identifier: "ar"))
+            #expect(en.contains(en1) && en.contains("{dump}"), "\(code): \(en)")
+            #expect(ar.contains(ar1) && ar.contains("{dump}"), "\(code): \(ar)")
         }
     }
 
@@ -390,5 +407,41 @@ import Testing
     @Test(arguments: [(40.0, "40s"), (720, "12m"), (3900, "1h 5m"), (183600, "2d 3h")])
     func saysADuration(secs: Double, want: String) {
         #expect(shortDuration(secs) == want)
+    }
+
+    /// Research B3: an automatic update that waits for a fresh read of the list of releases
+    /// says why in both languages.
+    @Test func aStaleListOfReleasesHasWords() {
+        let en = words(StatusWords.waiting, "updates.waiting.", "catalog_stale", Locale(identifier: "en"))
+        let ar = words(StatusWords.waiting, "updates.waiting.", "catalog_stale", Locale(identifier: "ar"))
+        #expect(en.contains("could not be read for over 12 hours"), "\(en)")
+        #expect(ar.contains("تعذّرت قراءة قائمة الإصدارات"), "\(ar)")
+    }
+
+    /// Research item 5: a run whose restart waits for a machine's copy says so in both languages.
+    @Test func aMachineCopyingHasWords() {
+        let en = words(StatusWords.waiting, "updates.waiting.", "machine_copying", Locale(identifier: "en"))
+        let ar = words(StatusWords.waiting, "updates.waiting.", "machine_copying", Locale(identifier: "ar"))
+        #expect(en.contains("ten minutes at most"), "\(en)")
+        #expect(ar.contains("عشر دقائق على الأكثر"), "\(ar)")
+    }
+
+    /// Research P10: an update that stopped waiting for a desktop app that never took it says
+    /// so in both languages.
+    @Test func anAppThatNeverAnswersHasWords() {
+        let en = words(StatusWords.codes, "updates.code.", "app_no_answer", Locale(identifier: "en"))
+        let ar = words(StatusWords.codes, "updates.code.", "app_no_answer", Locale(identifier: "ar"))
+        #expect(en.contains("not running on this machine"), "\(en)")
+        #expect(ar.contains("لا يعمل على هذا الجهاز"), "\(ar)")
+    }
+
+    /// #1605: an update that stopped and asks says why in both languages (nothing put back).
+    @Test func aHeldUpdateSaysWhy() {
+        for code in ["db_down_failed", "db_held_lossy", "db_held_unknown", "db_held_unasked"] {
+            let en = words(StatusWords.codes, "updates.code.", code, Locale(identifier: "en"))
+            let ar = words(StatusWords.codes, "updates.code.", code, Locale(identifier: "ar"))
+            #expect(en.contains("Nothing was put back by itself"), "\(code): \(en)")
+            #expect(ar.contains("لم يُرجَع شيء تلقائيًا"), "\(code): \(ar)")
+        }
     }
 }

@@ -7,6 +7,9 @@
     <field id="request" type="node" />
     <field id="signedOut" type="boolean" alwaysNotify="true" />
     <field id="tooOld" type="boolean" alwaysNotify="true" />
+    <!-- the home answers its apps over HTTPS only and this home has no Maktaba Cloud name
+         (story 35.17 EC5) -->
+    <field id="httpsRequired" type="boolean" alwaysNotify="true" />
     <field id="tokens" type="assocarray" />
     <!-- story 49.14: AI mode's own ApiTask (MainScene's aiApi) waits as long as an answer is
          written, takes the scene's tokens before each call, and drops the call whose tag is set

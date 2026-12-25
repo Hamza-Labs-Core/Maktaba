@@ -127,6 +127,21 @@ describe("StorageSettings", () => {
     expect(await screen.findByText("Direct access from the internet")).toBeInTheDocument();
   });
 
+  // Epic 50 story 50.37: every home's secure name, with or without the cloud
+  it("shows the home's secure name", async () => {
+    routeGet(get, {
+      "/api/server/storage": NO_STORAGE,
+      "/api/server/backups": NO_BACKUPS,
+      "/api/server/settings": () => DOC,
+      "/api/system/version": { version: "1.0.0" },
+      "/api/public-name": { enabled: true, state: "pending" },
+      "/api/rules": { sections: [] },
+    });
+    renderPage(<StorageSettings />, { path: "/settings/storage" });
+    expect(await screen.findByText("A secure name for this home")).toBeInTheDocument();
+    expect(await screen.findByText("Getting a secure name…")).toBeInTheDocument();
+  });
+
   // Epic 59 story 59.08: a port the container's environment sets is changed there, not here
   it("shows a port the container sets as set there, and locks its field", async () => {
     open({ ...DOC, pinned: { web_listen: "MAKTABA_WEB_PORT" } });

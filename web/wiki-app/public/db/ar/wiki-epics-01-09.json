@@ -1491,6 +1491,45 @@
       }
     },
     {
+      "id": "story-5.8",
+      "type": "story",
+      "title": "البحث بالكلمات عبر اللغات: ترجمة الاستعلام مرة واحدة في كل بحث",
+      "epic": "05-search-indexing",
+      "phase": 1,
+      "content": "# القصة 5.8 — البحث بالكلمات عبر اللغات: ترجمة الاستعلام مرة واحدة في كل بحث\n\n## الوصف\n\nلا يطابق البحث بالكلمات (بحث النص الكامل في Postgres وBM25 وعناوين `pg_trgm`) إلا الكلمات\nبلغة الاستعلام نفسها: فالاستعلام الإنجليزي لا يجد أبدًا مقطعًا منطوقًا بالعربية، والعكس\nكذلك. أما البحث بالمعنى فيعبر اللغات أصلًا (e5 متعدد اللغات، القصة 5.3). تترجم هذه القصة\nاستعلام كل بحث مرة واحدة، إلى لغة المكتبة الأخرى، بنموذج يعمل\nعلى الخادم المنزلي، وتبحث في فهارس الكلمات بالاستعلام أو بترجمته.\n\n## معايير القبول\n\n- البحث في وضع `fts` أو `hy",
+      "tags": [
+        "story",
+        "05-search-indexing",
+        "phase-1"
+      ],
+      "related": [
+        "epic-05-search-indexing",
+        "plan-05.08-query-translation",
+        "ep-get-search",
+        "ep-post-search"
+      ],
+      "files": {
+        "story": "specs/epics/05-search-indexing/story-05-08-query-translation.md",
+        "plan": "specs/epics/05-search-indexing/plan-05-08-query-translation.md",
+        "mockups": []
+      },
+      "api_endpoints": [
+        "GET /search",
+        "POST /search"
+      ],
+      "db_tables": [],
+      "metadata": {
+        "slug": "query-translation"
+      },
+      "i18n": {
+        "lang": "ar",
+        "source": {
+          "title": "be9f525782cbf532",
+          "content": "3c43813d5b7a6410"
+        }
+      }
+    },
+    {
       "id": "story-6.1",
       "type": "story",
       "title": "المخطط والترحيل والفهارس",
@@ -5440,6 +5479,35 @@
         "source": {
           "title": "d578d6efaaba9416",
           "content": "85bc0788a839bf7f"
+        }
+      }
+    },
+    {
+      "id": "plan-05.08-query-translation",
+      "type": "plan",
+      "title": "البحث بالكلمات عبر اللغات — التنفيذ",
+      "epic": "05-search-indexing",
+      "phase": 1,
+      "content": "# الخطة 5.8 — البحث بالكلمات عبر اللغات — التنفيذ\n\n> خطة تنفيذ [story-05-08-query-translation.md](story-05-08-query-translation.md).\n> تُنهي تأجيل ترجمة الاستعلام في [ملف README للملحمة](README.md) (الملحق B من\n> البنية): كان الاسترجاع عبر اللغات حكرًا على البحث بالمعنى (الخطة 5.3)؛ والآن يعبرها\n> البحث بالكلمات أيضًا. تملك خانة الترحيل 0241.\n\n---\n\n## 0. القرارات\n\n| # | القرار | المسوّغ |\n|---|----------|-----------|\n| D1 | **النموذج: opus-mt-ar-en وopus-mt-en-ar من Helsinki-NLP** (Marian، Apache-2.0)، محوَّلان إلى CTranslate2 بدقة int8 ويعملان على ",
+      "tags": [
+        "plan",
+        "05-search-indexing"
+      ],
+      "related": [
+        "epic-05-search-indexing",
+        "story-5.8"
+      ],
+      "files": {
+        "plan": "specs/epics/05-search-indexing/plan-05-08-query-translation.md"
+      },
+      "metadata": {
+        "slug": "query-translation"
+      },
+      "i18n": {
+        "lang": "ar",
+        "source": {
+          "title": "d1bc2700bea39fc6",
+          "content": "ad2ea9b589448e3d"
         }
       }
     },

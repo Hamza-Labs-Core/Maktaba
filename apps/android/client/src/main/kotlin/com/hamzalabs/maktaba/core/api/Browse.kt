@@ -471,6 +471,18 @@ data class SearchResults(
     @SerialName("did_you_mean") val didYouMean: String? = null,
     /** counts of the videos found, with the first page only (story 49.8); null when none */
     @Serializable(with = LenientFacets::class) val facets: SearchFacets? = null,
+    /** the query's translations the keyword search also searched (story 5.8); empty: none */
+    @Serializable(with = LenientList::class) val translations: List<SearchTranslation> = emptyList(),
+    /** why the query was searched without its translation (unavailable, loading, timeout, error) */
+    @SerialName("translation_skipped") val translationSkipped: String = "",
+)
+
+/** A query's translation a search also searched (story 5.8): the words, in [target]. */
+@Serializable
+data class SearchTranslation(
+    val source: String = "",
+    val target: String = "",
+    val text: String = "",
 )
 
 /** A video of Titles. */

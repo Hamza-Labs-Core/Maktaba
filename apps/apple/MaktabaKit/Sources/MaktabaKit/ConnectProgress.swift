@@ -38,6 +38,10 @@ public struct ConnectProgress: Equatable, Sendable {
         case notAHome
         /// A Maktaba home answered, but a different one than the link or the saved home names.
         case otherHome
+        /// The home does not speak HTTPS yet (story 35.17): it needs updating.
+        case needsHTTPS
+        /// The home's code was not confirmed (story 35.17), so the app did not connect.
+        case untrusted
         /// The home refused the username and password.
         case wrongPassword
         /// The sign-in code expired before anyone approved it.
@@ -77,6 +81,8 @@ public struct ConnectProgress: Equatable, Sendable {
         case .unreachable: .unreachable
         case .notAHome: .notAHome
         case .otherHome: .otherHome
+        case .needsHTTPS: .needsHTTPS
+        case .untrusted: .untrusted
         }
     }
 

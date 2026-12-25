@@ -33,11 +33,22 @@ On first start the launcher offers, in order:
 - **The home's code:** the sign-in inside `/tv/` (below), for a home found on the network or
   typed.
 
-When a home's discovery answer names an HTTPS address for the address it was found at (the
-direct names of story 50.15, `1-2-3-4.<home id>.<domain>`), the launcher uses it; it takes a
-name only when its first label is that address and its second the home's id, so a device on
-the network cannot send the TV to another site. Otherwise it uses plain HTTP on the network,
-and the sign-in and **Settings → Connection** say the connection is not encrypted.
+When a home's discovery answer names an HTTPS address for the address it was found at (its
+secure name of story 50.37, or the direct names of story 50.15, `1-2-3-4.<id>.<domain>`), the
+launcher uses it once it answers there as the same home. It takes a name only when its first
+label is that address and its second the home's `id` or its `name_id` (the secure name's key
+id, which discovery lists while the name is good), so a device on the network cannot send the
+TV to another site. A TV's web app can't pin the home's own CA (story 35.17 EC5), so with no
+such name the launcher opens no frame and says what to do instead:
+
+- the home lists no name: **Turn on this home's secure name** (the setting in the home's
+  **Settings → Storage & discovery**), or AirPlay from the phone;
+- the home lists a name and it doesn't answer: **Your router blocks this home's name**. Many
+  routers refuse a public name that answers with a private address (DNS rebinding protection);
+  allowing the name's domain in the router fixes it.
+
+The Roku channel (`apps/tv/roku`, `NetReachVerdict` and `NetDirectNames` in `source/net.brs`)
+does the same, and shows the same two screens.
 
 Before showing anything, the launcher checks the [API levels](api-levels.md): **This home
 needs an update** or **Update this app** (in the Samsung or LG store's words) when the two
@@ -112,6 +123,25 @@ launcher has answered `hello`, `/tv/` sends nothing but `ready` and `hello`.
   claim `null` too, and must read nothing that needs no sign-in. Starting a code
   (`POST /api/pairing/device`) is not answered, so the `--bundle-ui` copy signs in by the
   cloud code (a grant it redeems at the token route).
+
+## The home's secure name
+
+Every home, linked to Maktaba Cloud or not, gets a public name and a certificate the system
+trusts from the cloud, unless its admin turns it off (Epic 50 story 50.37, **Settings → Storage
+& discovery**, `rules.public_name`). That is what lets a TV that can't pin the home's own CA
+reach it over HTTPS on the LAN.
+
+- The home is known by its key (`api/internal/directaccess/public.go`): its name is
+  `*.<name id>.<domain>`, where the name id is
+  `SHA-256("direct-key-v1" ‖ SubjectPublicKeyInfo)`'s first 32 hex characters. The loop
+  `api:public_name` (core.api) asks the cloud with CSRs signed by the key and nothing else.
+- The web port picks its certificate by SNI (`cmd/maktaba-server/serve_https.go`): a name
+  under `.<name id>.<domain>` gets the public chain, anything else the home's own.
+- `GET /api/discovery/home` lists `https://<ip label>.<name id>.<domain>:8088` in `urls`, one
+  for each private IPv4 address, while the certificate is good for another day, and says the
+  name id as `name_id`.
+- `GET /api/public-name` (admins) is the settings page's view: `state` (`off`, `asking`,
+  `pending`, `ok`, `failed`, `busy`), `name`, `not_after` and `lan_urls`.
 
 ## Playing through the launcher
 

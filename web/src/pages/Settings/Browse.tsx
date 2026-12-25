@@ -172,7 +172,12 @@ export function Browse({
                     })
                   : t("plugins.browse.few_ratings")}
               </p>
-              {!p.newest && <Badge tone="warn">{t("plugins.browse.needs_newer")}</Badge>}
+              {p.maktaba && <Badge tone="success">{t("plugins.publisher.maktaba_verified")}</Badge>}
+              {!p.newest && (
+                <Badge tone="warn">
+                  {t(p.maktaba ? "plugins.browse.not_for_version" : "plugins.browse.needs_newer")}
+                </Badge>
+              )}
               {p.installed && (
                 <Badge tone="neutral">
                   {t("plugins.browse.installed", { version: p.installed })}
@@ -214,11 +219,15 @@ function StorePlugin({
   const mine = (l: string[], at: (x: string) => string) =>
     l.filter((x) => at(x).includes(`${p.id}/`));
   const machine = locale === "ar" && (p.machine_translated ?? []).includes("ar");
+  // a plugin this release carries is taken from it, so it waits for no list and no download
   const canInstall =
-    !!v &&
-    view.trust.store_installs_ok &&
-    !view.trust.catalog_expired &&
-    p.withdrawn?.action !== "disable";
+    p.maktaba && p.installed
+      ? false
+      : (p.maktaba && p.bundled) ||
+        (!!v &&
+          view.trust.store_installs_ok &&
+          !view.trust.catalog_expired &&
+          p.withdrawn?.action !== "disable");
   const run = async (f: () => Promise<unknown>, done: string) => {
     try {
       await f();
@@ -260,11 +269,15 @@ function StorePlugin({
       {error && <p role="alert">{error}</p>}
       {note && <p role="status">{note}</p>}
       <h4>{t("plugins.section.permissions")}</h4>
-      <ul>
-        {(v?.capabilities ?? []).map((c) => (
-          <li key={c}>{capabilityTitle(t, c).title}</li>
-        ))}
-      </ul>
+      {p.maktaba ? (
+        <p className="mkt-plugins__hint">{t("plugins.permissions.with_release")}</p>
+      ) : (
+        <ul>
+          {(v?.capabilities ?? []).map((c) => (
+            <li key={c}>{capabilityTitle(t, c).title}</li>
+          ))}
+        </ul>
+      )}
       {flow && (
         <>
           <h4>{t("plugins.browse.flow")}</h4>
@@ -294,7 +307,8 @@ function StorePlugin({
       )}
       <h4>{t("plugins.section.versions")}</h4>
       <ul>
-        {p.versions.map((x) => (
+        {/* a Maktaba plugin has one version for each Maktaba release: this server's is shown */}
+        {(p.maktaba ? (v ? [v] : []) : p.versions).map((x) => (
           <li key={x.version} dir="ltr">
             {x.version} · {x.maktaba} · {n(Math.ceil(x.size / 1024))} KB
           </li>
@@ -304,94 +318,114 @@ function StorePlugin({
       <Button
         disabled={!canInstall}
         onClick={() =>
-          void run(async () => {
-            const r = await pluginsApi.installFromStore(p.id, v!.version);
-            onInstalled(r.result.plugin_id);
-          }, t("plugins.browse.installed_now"))
-        }
-      >
-        {p.installed
-          ? t("plugins.browse.update", { version: v?.version ?? "" })
-          : t("plugins.browse.install")}
-      </Button>
-      {/* story 54.19 §5: a paid plugin's price, and Buy or "Link this home to buy" */}
-      {isPaid(p) && <BuyPlugin entry={p} />}
-
-      <h4>{t("plugins.browse.rate")}</h4>
-      <div role="radiogroup" aria-label={t("plugins.browse.rate")}>
-        {[1, 2, 3, 4, 5].map((s) => (
-          <button
-            key={s}
-            type="button"
-            role="radio"
-            aria-checked={stars === s}
-            aria-label={t("plugins.browse.stars", { n: s })}
-            onClick={() => setStars(s)}
-          >
-            {s <= stars ? "★" : "☆"}
-          </button>
-        ))}
-      </div>
-      <Input
-        label={t("plugins.browse.review")}
-        value={text}
-        onChange={(e) => setText(e.target.value)}
-        maxLength={2000}
-      />
-      <Button
-        disabled={!stars}
-        onClick={() =>
-          void run(() => pluginsApi.rate(p.id, stars, text), t("plugins.browse.rated"))
-        }
-      >
-        {t("plugins.browse.send_rating")}
-      </Button>
-
-      <h4>{t("plugins.browse.report")}</h4>
-      <Select
-        label={t("plugins.browse.report_reason")}
-        value={reason}
-        onChange={(e) => setReason(e.target.value)}
-      >
-        <option value="" />
-        {[
-          "malware",
-          "data_misuse",
-          "does_not_work",
-          "misleading",
-          "offensive",
-          "copyright",
-          "other",
-        ].map((r) => (
-          <option key={r} value={r}>
-            {t(`plugins.report.${r}`)}
-          </option>
-        ))}
-      </Select>
-      <Input
-        label={t("plugins.browse.report_details")}
-        value={details}
-        onChange={(e) => setDetails(e.target.value)}
-      />
-      {p.installed && (
-        <Checkbox
-          label={t("plugins.browse.report_logs")}
-          checked={attachLogs}
-          onChange={(e) => setAttachLogs(e.target.checked)}
-        />
-      )}
-      <Button
-        variant="ghost"
-        disabled={!reason}
-        onClick={() =>
           void run(
-            () => pluginsApi.report(p.id, reason, details, attachLogs && !!p.installed),
-            t("plugins.browse.reported")
+            async () => {
+              if (p.maktaba && p.bundled) {
+                await pluginsApi.installMaktaba(p.id, false);
+                onInstalled(p.id);
+                return;
+              }
+              const r = await pluginsApi.installFromStore(p.id, v!.version);
+              onInstalled(r.result.plugin_id);
+            },
+            t(p.maktaba ? "plugins.browse.installed_maktaba" : "plugins.browse.installed_now")
           )
         }
       >
-        {t("plugins.browse.send_report")}
+        {p.installed
+          ? p.maktaba
+            ? t("plugins.browse.installed", { version: p.installed })
+            : t("plugins.browse.update", { version: v?.version ?? "" })
+          : t("plugins.browse.install")}
       </Button>
+      {p.maktaba && (
+        <p className="mkt-plugins__hint" data-testid="browse-maktaba">
+          {t(
+            p.installed
+              ? "plugins.browse.maktaba_installed"
+              : p.bundled
+                ? "plugins.browse.maktaba_bundled"
+                : "plugins.browse.maktaba_store"
+          )}
+        </p>
+      )}
+      {/* story 54.19 §5: a paid plugin's price, and Buy or "Link this home to buy" */}
+      {isPaid(p) && <BuyPlugin entry={p} />}
+
+      {/* a Maktaba plugin is part of Maktaba: it is not rated or reported to the store */}
+      {!p.maktaba && (
+        <>
+          <h4>{t("plugins.browse.rate")}</h4>
+          <div role="radiogroup" aria-label={t("plugins.browse.rate")}>
+            {[1, 2, 3, 4, 5].map((s) => (
+              <button
+                key={s}
+                type="button"
+                role="radio"
+                aria-checked={stars === s}
+                aria-label={t("plugins.browse.stars", { n: s })}
+                onClick={() => setStars(s)}
+              >
+                {s <= stars ? "★" : "☆"}
+              </button>
+            ))}
+          </div>
+          <Input
+            label={t("plugins.browse.review")}
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            maxLength={2000}
+          />
+          <Button
+            disabled={!stars}
+            onClick={() =>
+              void run(() => pluginsApi.rate(p.id, stars, text), t("plugins.browse.rated"))
+            }
+          >
+            {t("plugins.browse.send_rating")}
+          </Button>
+
+          <h4>{t("plugins.browse.report")}</h4>
+          <Select
+            label={t("plugins.browse.report_reason")}
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+          >
+            <option value="" />
+            {["malware", "data_misuse", "does_not_work", "misleading", "offensive", "other"].map(
+              (r) => (
+                <option key={r} value={r}>
+                  {t(`plugins.report.${r}`)}
+                </option>
+              )
+            )}
+          </Select>
+          <Input
+            label={t("plugins.browse.report_details")}
+            value={details}
+            onChange={(e) => setDetails(e.target.value)}
+          />
+          {p.installed && (
+            <Checkbox
+              label={t("plugins.browse.report_logs")}
+              checked={attachLogs}
+              onChange={(e) => setAttachLogs(e.target.checked)}
+            />
+          )}
+          <Button
+            variant="ghost"
+            disabled={!reason}
+            onClick={() =>
+              void run(
+                () => pluginsApi.report(p.id, reason, details, attachLogs && !!p.installed),
+                t("plugins.browse.reported")
+              )
+            }
+          >
+            {t("plugins.browse.send_report")}
+          </Button>
+        </>
+      )}
     </section>
   );
 }

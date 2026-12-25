@@ -114,6 +114,9 @@ type Handler struct {
 	// Storage holds the storage servers and the home's share report (story
 	// 31.3). Nil: those routes answer 404.
 	Storage cluster.StorageStore
+	// Mounts holds each machine's mount definitions and its Remount request (the
+	// storage check's fix button). Nil: those routes answer 404.
+	Mounts cluster.MountStore
 	// WebURL and Version are the home's own web address and release (Epic 35 story
 	// 35.11), shown next to the machines'.
 	WebURL  string
@@ -127,6 +130,13 @@ type Handler struct {
 	// components chosen as it is approved, and its component switches kept in step with
 	// its stage switches. Nil: none (an approve with components is refused).
 	Components MachineComponents
+	// Copies is the home's side of the machines' copies of its database (nil, or nil from
+	// it: this home keeps none): GET /api/cluster/nodes/{id}/copy and its repair.
+	Copies func() CopyKeeper
+	// SeenAddrs are the addresses the home's database sees the machines' sessions come
+	// from, by role (cluster.SeenAddrs); nil: not seen (a machine's way to the home is not
+	// shown).
+	SeenAddrs func(ctx context.Context) (map[string][]string, error)
 
 	// csrs are the pending join requests' CSRs (kept until approved or expired; a home
 	// restarted meanwhile approves without one, and the machine asks on its channel)
@@ -206,7 +216,10 @@ func (h *Handler) Mount(r chi.Router) {
 		r.Post("/api/cluster/nodes/{id}/revoke", h.Revoke)
 		r.Put("/api/cluster/nodes/{id}", h.UpdateNode)
 		r.Delete("/api/cluster/nodes/{id}", h.DeleteNode)
+		r.Get("/api/cluster/nodes/{id}/copy", h.CopyHealth)
+		r.Post("/api/cluster/nodes/{id}/copy/repair", h.RepairCopy)
 		h.mountStorage(r)
+		h.mountMounts(r)
 	})
 }
 

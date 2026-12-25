@@ -258,11 +258,12 @@ class LiveApi(
 
     /**
      * Where [channel]'s logo loads from: its servable logo on this home (fetch it with the token,
-     * [logo]), else a logo given as a URL; null when it has none.
+     * [logo]), else a logo given as an https URL; null when it has none (a plain-HTTP logo is not
+     * loaded: the app speaks no cleartext, story 35.17).
      */
     fun logoUrl(channel: LiveChannel): HttpUrl? {
         channel.logoUrl?.takeIf { it.isNotBlank() }?.let { return resolve(it) }
-        return channel.logo?.takeIf { it.startsWith("http://", true) || it.startsWith("https://", true) }?.toHttpUrlOrNull()
+        return channel.logo?.takeIf { it.startsWith("https://", true) }?.toHttpUrlOrNull()
     }
 
     /** A programme's picture on this home (or a URL), null when it has none. */

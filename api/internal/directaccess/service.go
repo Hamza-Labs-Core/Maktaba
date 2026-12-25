@@ -83,6 +83,9 @@ type Service struct {
 	Log  *slog.Logger
 	Poll time.Duration // how often the settings are read again; default 30 s
 	Now  func() time.Time
+	// Public is the public name (story 50.37; nil: none). While it is active the listener
+	// presents it, the tunnel asks no name of its own, and the endpoints bind it to this server.
+	Public *Public
 
 	mu        sync.Mutex
 	st        Status
@@ -136,6 +139,13 @@ func (s *Service) Status() Status {
 	if st.Check != nil {
 		c := *st.Check
 		st.Check = &c
+	}
+	if s.Public.Active() {
+		n := s.Files.PublicName()
+		st.Name = n.Wildcard()
+		if c := s.Files.PublicCert(); c != nil && c.Leaf != nil {
+			st.NotAfter = c.Leaf.NotAfter
+		}
 	}
 	if st.Listening && !st.NotAfter.IsZero() && strings.HasPrefix(st.Name, "*.") && st.Internal > 0 {
 		st.LANURLs = lanURLs(s.lan(st.Internal), st.Name[1:])
@@ -219,7 +229,7 @@ func (s *Service) RunListener(ctx context.Context) {
 				ReadHeaderTimeout: 10 * time.Second,
 				IdleTimeout:       2 * time.Minute,
 				TLSConfig: &tls.Config{MinVersion: tls.VersionTLS12, GetCertificate: func(*tls.ClientHelloInfo) (*tls.Certificate, error) {
-					if c := s.Files.Cert(); c != nil {
+					if c := s.cert(); c != nil {
 						return c, nil
 					}
 					return nil, errors.New("direct: no certificate yet")
@@ -373,6 +383,7 @@ func (s *Service) RunPortmap(ctx context.Context) {
 			}
 			if ep.State != StateOff {
 				ep.LAN = s.lan(internal)
+				ep.KeyCSR = s.bindCSR()
 			}
 			s.report(ctx, ep)
 			via := ""
@@ -407,6 +418,11 @@ func (s *Service) lan(port int) []string {
 	if s.LAN != nil {
 		return s.LAN(port)
 	}
+	return privateIPv4s(port)
+}
+
+// privateIPv4s are this machine's private IPv4 addresses at port (ip:port).
+func privateIPv4s(port int) []string {
 	pv, err := portValue(port, false)
 	if err != nil {
 		return nil
@@ -466,6 +482,8 @@ func (s *Service) certOnce(ctx context.Context, lastCSR time.Time) time.Time {
 		}
 	}
 	switch {
+	case s.Public.Active():
+		// the public name serves instead (story 50.37 §5): no name or CSR over the tunnel
 	case n.Domain == "":
 		if err := s.Agent.Post(ctx, AgentRequest{AskName: true}); err != nil {
 			s.log().Warn("direct: asking the name", "err", err)
@@ -492,6 +510,32 @@ func (s *Service) certOnce(ctx context.Context, lastCSR time.Time) time.Time {
 		}
 	})
 	return lastCSR
+}
+
+// cert is what the listener presents: the public name's while it is active, else the tunnel's.
+func (s *Service) cert() *tls.Certificate {
+	if s.Public.Active() {
+		return s.Files.PublicCert()
+	}
+	return s.Files.Cert()
+}
+
+// bindCSR is the endpoints' binding while the public name is active and the home is claimed
+// (nil otherwise).
+func (s *Service) bindCSR() []byte {
+	if !s.Public.Active() || s.ServerID == nil {
+		return nil
+	}
+	id := s.ServerID()
+	if id == "" {
+		return nil
+	}
+	csr, err := s.Files.BindCSR(id)
+	if err != nil {
+		s.log().Warn("direct: the binding CSR", "err", err)
+		return nil
+	}
+	return csr
 }
 
 // CheckNow asks the cloud to check the home from outside now.

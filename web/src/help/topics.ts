@@ -20,15 +20,7 @@ export const HELP_CATEGORIES = [
   },
   {
     id: "tv",
-    topics: [
-      "channels",
-      "filler",
-      "live-tv-admin",
-      "tv-changes",
-      "broadcast-access",
-      "remote-tv",
-      "simulcast",
-    ],
+    topics: ["channels", "filler", "live-tv-admin", "tv-changes", "remote-tv", "simulcast"],
   },
   {
     id: "admin",
@@ -37,6 +29,7 @@ export const HELP_CATEGORIES = [
       "library-management",
       "library-access",
       "machines",
+      "machine-network",
       "system-health",
       "logs",
       "recovery",

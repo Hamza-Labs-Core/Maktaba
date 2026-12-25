@@ -53,6 +53,8 @@ extension ConnectProgress {
         case .unreachable: kit("Your home didn't answer.", locale)
         case .notAHome: kit("That address is not a Maktaba home.", locale)
         case .otherHome: kit("That address answers for a different home.", locale)
+        case .needsHTTPS: kit("This home does not speak HTTPS yet. Update the home to connect securely.", locale)
+        case .untrusted: kit("The home's code was not confirmed, so the app did not connect.", locale)
         case .wrongPassword: kit("That username or password is not right.", locale)
         case .approvalExpired: kit("The sign-in code expired before it was approved.", locale)
         case .busy: kit("Your home is busy right now.", locale)

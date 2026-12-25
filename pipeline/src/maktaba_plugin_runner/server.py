@@ -41,7 +41,18 @@ from maktaba_plugin_sdk.native import (
 
 from . import sandbox, winfiles
 
-__all__ = ["Runner", "load_impl"]
+
+def refusal_message(exc: PluginRefused) -> str:
+    """What a job refused by the plugin API fails with: the API's reason, which names the
+    statement and the row it refused, or, from an API that kept it to itself, the refused
+    call's status and code (never an empty message: "plugin_scope: " told nobody what)."""
+    detail = (exc.detail or "").strip()
+    if detail:
+        return detail
+    return f"the plugin API refused a call ({exc.status} {exc.code}) and gave no reason"
+
+
+__all__ = ["Runner", "load_impl", "refusal_message"]
 
 MAX_FRAME = 256 << 20
 
@@ -136,7 +147,7 @@ def runner_context(
 ) -> Any:
     """The job's :class:`StageContext` in the runner: what writes queue tables asks the
     worker; ``rules`` reads through the plugin's statements."""
-    from maktaba_pipeline.engine.context import JobCancelled, StageContext
+    from maktaba_pipeline.engine.context import JobCancelled, JobPaused, StageContext
 
     class RunnerContext(StageContext):
         #: a model question goes to the plugin API's compute.generate (story 54.31 §2)
@@ -168,6 +179,13 @@ def runner_context(
         async def check_cancel(self) -> None:
             if await relay.ask("check_cancel"):
                 raise JobCancelled(f"job {self.job.id} cancelled")
+
+        async def check_stop(self) -> None:
+            want = await relay.ask("check_stop")
+            if want == "cancel":
+                raise JobCancelled(f"job {self.job.id} cancelled")
+            if want == "pause":
+                raise JobPaused(f"job {self.job.id} paused")
 
     ctx = RunnerContext(db=db, job=job, stage=stage, write_mode=write_mode, path_map=path_map)
     return ctx
@@ -214,11 +232,14 @@ async def job_scope(db: Any, stage: str, job: Any, ctx: Any, roots: list[str]) -
 
 def with_services(ctx: Any, msg: dict[str, Any]) -> Any:
     """The job's extension settings (no secret, no service address) and the way its service
-    calls go (story 54.35), from the worker's run frame."""
+    calls go (story 54.35), and the home's review state (story 62.10), from the worker's run
+    frame."""
     settings = msg.get("extension_settings")
     if isinstance(settings, dict):
         ctx.settings = {str(k): dict(v) for k, v in settings.items() if isinstance(v, dict)}
     ctx.service_via = str(msg.get("service_via") or "api")
+    # story 62.10: the home's review state, which the worker read (absent: on, as before)
+    ctx.review_on = msg.get("review_on") is not False
     return ctx
 
 
@@ -372,7 +393,7 @@ class Runner:
         except StatementUnregistered as exc:
             out: dict[str, Any] = {"status": "unregistered", "message": str(exc)}
         except PluginRefused as exc:
-            out = {"status": "refused", "code": exc.code, "message": exc.detail}
+            out = {"status": "refused", "code": exc.code, "message": refusal_message(exc)}
         except asyncio.CancelledError:
             out = {"status": "deferred", "reason": "plugin_cancelled", "retry_after_sec": 0}
         except Exception as exc:  # noqa: BLE001 - every failure goes back to the worker as raised

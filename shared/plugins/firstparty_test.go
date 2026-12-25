@@ -1,7 +1,10 @@
 package plugins
 
 import (
+	"bytes"
+	"encoding/hex"
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -114,6 +117,63 @@ func TestMaktabaKeysAreEmbedded(t *testing.T) {
 	for _, k := range doc.DeveloperKeys {
 		if len(k) != 32 || strings.Trim(k, "0123456789abcdef") != "" {
 			t.Fatalf("%q is not a key id (the first 16 bytes of the key's sha256, in hex)", k)
+		}
+	}
+}
+
+// The screen files embedded beside the manifest schema parse (Epic 62 story 62.01): the
+// screen@1 schema, the plugins' screen prefixes, the host operations and the core routes.
+func TestEmbeddedScreenFiles(t *testing.T) {
+	var schema map[string]any
+	if err := json.Unmarshal(ScreenSchema, &schema); err != nil || schema["type"] != "object" {
+		t.Fatalf("screen.schema.json: %v", err)
+	}
+	var routes map[string]struct {
+		Prefixes     []string `json:"prefixes"`
+		ReplacesCore []string `json:"replaces_core"`
+	}
+	if err := json.Unmarshal(ScreenRoutes, &routes); err != nil || len(routes["tv.maktaba.review"].Prefixes) == 0 {
+		t.Fatalf("screen-routes.json: %v %v", routes, err)
+	}
+	var ops struct {
+		Schema int   `json:"schema"`
+		Ops    []any `json:"ops"`
+	}
+	if err := json.Unmarshal(HostOps, &ops); err != nil || ops.Schema != 1 {
+		t.Fatalf("hostops.json: %v", err)
+	}
+	var core struct {
+		Routes []string `json:"routes"`
+	}
+	if err := json.Unmarshal(CoreRoutes, &core); err != nil || !strings.Contains(strings.Join(core.Routes, " "), "/review/similar") {
+		t.Fatalf("core-routes.json: %v", err)
+	}
+}
+
+// The release pins the key Maktaba's plugins are signed with (story 54.45 §3): with none, no
+// store package of a Maktaba plugin could ever be installed. The file has key ids only (the
+// first 16 bytes of a hash, in lower-case hex), each once: a public or a private key pasted
+// here would pin nothing, and a private one would be published. Which key it is, is checked
+// against its public half in fppackage.
+func TestMaktabaKeysPinsKeyIDs(t *testing.T) {
+	var doc struct {
+		Comment       string   `json:"comment"`
+		DeveloperKeys []string `json:"developer_keys"`
+	}
+	dec := json.NewDecoder(bytes.NewReader(MaktabaKeys))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&doc); err != nil {
+		t.Fatalf("maktaba-keys.json: %v", err)
+	}
+	if len(doc.DeveloperKeys) == 0 {
+		t.Fatal("no key is pinned: every store package of a Maktaba plugin would be refused")
+	}
+	for i, id := range doc.DeveloperKeys {
+		if b, err := hex.DecodeString(id); err != nil || len(b) != 16 || id != strings.ToLower(id) {
+			t.Errorf("entry %d is not a key id (%d characters)", i, len(id))
+		}
+		if slices.Contains(doc.DeveloperKeys[:i], id) {
+			t.Errorf("%s is pinned twice", id)
 		}
 	}
 }

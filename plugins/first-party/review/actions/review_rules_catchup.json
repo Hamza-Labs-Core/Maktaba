@@ -1,0 +1,14 @@
+{
+  "$comment": "the input of the host op review.rules_catchup (api/internal/plugins/hostops/review): the library to catch up, or none for every one the person may change",
+  "additionalProperties": false,
+  "properties": {
+    "library": {
+      "format": "uuid",
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "type": "object"
+}

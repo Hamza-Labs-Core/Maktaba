@@ -1056,7 +1056,9 @@ test("T08 (49.14): Search's AI mode tab: the passages, cited sentences, a citati
 // (127.0.0.2…) at once; macOS has no such addresses and waits out each one.
 const PROBE_SKIP = process.platform !== "linux" && "the /24 probe runs on Linux only (macOS has no 127.0.0.x loopback addresses)";
 
-test("T03: Find on this network lists the home and signs in by the home's own code", { timeout: 180000, skip: PROBE_SKIP }, async () => {
+// A home found on the network with no HTTPS name refuses its API over plain HTTP (story 35.17):
+// the channel asks to turn on its secure name (story 50.37) instead of a code that cannot work.
+test("T03: Find on this network lists the home, and one with no HTTPS name is asked to turn on its secure name", { timeout: 180000, skip: PROBE_SKIP }, async () => {
   const fresh = mkdtempSync(join(tmpdir(), "maktaba-roku-"));
   const c = await Channel.start("find", zip, fresh);
   try {
@@ -1067,11 +1069,8 @@ test("T03: Find on this network lists the home and signs in by the home's own co
     await c.waitFor(/\[screen\] FindScreen ready found=\s*1/, 120000);
     await compare(c, "find-en");
     await c.key("Select");
-    await c.waitFor(/\[home\] h1test: plain HTTP on the LAN/, 10000);
-    // the home's own code carries its approve page (/pair?code=…) as a QR too
-    await c.waitFor(/\[qr\] encoded\s+\d+ bytes into\s+\d+ modules/, 20000);
-    await c.waitFor(/\[screen\] CodeScreen ready mode=home/);
-    await c.waitFor(/\[screen\] HomeScreen ready/, 20000);
+    await c.waitFor(/\[home\] h1test: no HTTPS name answered at http:\/\/127\.0\.0\.1:\d+/, 10000);
+    await c.waitFor(/\[screen\] CompatScreen ready secure_name/, 10000);
   } finally {
     await c.stop();
   }

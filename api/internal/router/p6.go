@@ -34,6 +34,7 @@ import (
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/handlers/filler"
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/handlers/jobs"
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/handlers/libraries"
+	"github.com/Hamza-Labs-Core/Maktaba/api/internal/handlers/ml"
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/handlers/models"
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/handlers/playqueue"
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/handlers/queues"
@@ -54,6 +55,7 @@ import (
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/libpaths"
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/parental"
 	perfpkg "github.com/Hamza-Labs-Core/Maktaba/api/internal/perf"
+	reviewops "github.com/Hamza-Labs-Core/Maktaba/api/internal/plugins/hostops/review"
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/runtimecfg"
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/secrets"
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/tvchange"
@@ -172,6 +174,21 @@ func searchSemantic(d P6Deps) search.SemanticClient {
 	return nil
 }
 
+// searchTranslator is the search's query translator (story 5.8): the Translate RPC of the
+// process that answers SemanticSearch (SearchPipelineClient, the index worker, else the
+// pipeline), where the search models load; nil (keyword search in the query's language
+// only) without one. A nil interface is returned as nil, never as a typed nil.
+func searchTranslator(d P6Deps) search.QueryTranslator {
+	client := d.PipelineClient
+	if d.SearchPipelineClient != nil {
+		client = d.SearchPipelineClient
+	}
+	if tr, ok := client.(grpcpipeline.Translator); ok && tr != nil {
+		return tr
+	}
+	return nil
+}
+
 // MountP6 attaches every Phase 6 handler onto r. Safe to call with a
 // nil DB — handlers gracefully degrade (returning 503 or empty lists
 // where appropriate), keeping the dev/test path runnable without a
@@ -267,6 +284,11 @@ func MountP6(r chi.Router, d P6Deps) {
 	if d.PerfRegistry != nil {
 		d.PerfRegistry.Register(embedCache)
 	}
+	// story 5.8: the query translations of this process (search_translations behind it)
+	translateCache := perfpkg.NewCache[string]("search_translate", 5000, time.Hour)
+	if d.PerfRegistry != nil {
+		d.PerfRegistry.Register(translateCache)
+	}
 	// one yt-dlp runner (its timeout cap and concurrency) for the Search page and
 	// for resolving a YouTube source the Queues page adds (Epic 47)
 	ytdlp := search.NewYtDlpSearcher(os.Getenv("MAKTABA_YTDLP"))
@@ -276,6 +298,8 @@ func MountP6(r chi.Router, d P6Deps) {
 		EmbedCache:     embedCache,
 		SemanticBudget: d.SearchSemanticBudget,
 		Settings:       runtimeSettings,
+		Translator:     searchTranslator(d),
+		TranslateCache: translateCache,
 		// Story 26.8: "From YouTube" runs yt-dlp's own search (no API key),
 		// the binary the TV live slots use. Without yt-dlp the Search page
 		// hides the section.
@@ -428,11 +452,15 @@ func MountP6(r chi.Router, d P6Deps) {
 	// rides the same /ws/queues + jobs streams for liveness, and gives
 	// the Transcribe card its time left.
 	transcriptionHandler := &transcription.Handler{DB: d.DB}
-	// Epic 52: word review (home admins only)
-	reviewHandler := &review.Handler{DB: d.DB}
+	// Epic 52: word review, the review plugin's since Epic 62 story 62.08: the core keeps its
+	// own routes (a home admin's); the rest are aliases of the plugin's actions, through the
+	// same door as its screens (reviewers in their libraries, the plugin on)
+	reviewService := &reviewops.Service{}
 	if d.URLSigner != nil {
-		reviewHandler.Signer = d.URLSigner
+		reviewService.Signer = d.URLSigner
 	}
+	reviewHandler := &review.Handler{DB: d.DB, Service: reviewService,
+		Door: pluginDoor(d.DB, nil, d.Capabilities, "", nil)}
 	reviewHandler.Components = func(ctx context.Context) ([]map[string]any, error) {
 		v, err := components.NewService(d.DB).List(ctx)
 		if err != nil {
@@ -446,6 +474,8 @@ func MountP6(r chi.Router, d P6Deps) {
 		return out, json.Unmarshal(raw, &out)
 	}
 	reviewHandler.Mount(r)
+	// Epic 61: custom ML models & A/B eval runs (home admins only)
+	(&ml.Handler{DB: d.DB}).Mount(r)
 	queuesHandler := &queues.Handler{DB: d.DB, Hub: hub, StageETA: map[string]func(context.Context, time.Time) (*float64, error){
 		"transcribe": transcriptionHandler.ETASeconds,
 	}}

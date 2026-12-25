@@ -145,6 +145,15 @@ NO_TEST_GPU = "no CUDA device (the tests never ask this machine's GPU)"
 
 
 @pytest.fixture(autouse=True)
+def _no_copy_wait(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A scan waits for files that may still be being copied, and a test's files are all
+    new: no wait here (tests/scanner/test_settling.py sets its own)."""
+    from maktaba_pipeline.scanner import service
+
+    monkeypatch.setattr(service, "SETTLE_S", 0.0)
+
+
+@pytest.fixture(autouse=True)
 def _no_gpu_probe(monkeypatch: pytest.MonkeyPatch) -> None:
     """No test imports torch to ask this machine's GPU whether the second listen fits (on
     the CTranslate2 engine): the GPU is absent unless a test stands in for one
@@ -152,6 +161,16 @@ def _no_gpu_probe(monkeypatch: pytest.MonkeyPatch) -> None:
     from maktaba_pipeline.stt import cohere_cuda
 
     monkeypatch.setattr(cohere_cuda, "_gpu_problem", lambda _index: NO_TEST_GPU)
+
+
+@pytest.fixture(autouse=True)
+def _no_storage_report(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The failure policy parks on the storage check a worker agent last made in the
+    process (engine/failure_policy.py): each test starts with none."""
+    from maktaba_pipeline.engine import failure_policy
+
+    monkeypatch.setattr(failure_policy, "_storage_machine", None)
+    monkeypatch.setattr(failure_policy, "_storage_report", None)
 
 
 @pytest.fixture(autouse=True)

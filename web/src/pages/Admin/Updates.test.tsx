@@ -24,6 +24,7 @@ import { ToastProvider } from "@ds/components/Toast/Toast";
 import en from "../../i18n/en.json";
 import ar from "../../i18n/ar.json";
 import { AdminUpdates, stateTone } from "./Updates";
+import { ApiError } from "../../lib/api";
 
 const target = { version: "1.5.0", tag: "v1.5.0", channel: "stable", verify_state: "verified" };
 
@@ -642,6 +643,134 @@ describe("Admin Updates", () => {
         confirm: true,
       })
     );
+  });
+
+  it.each(["en", "ar"] as const)("says why Update now was refused (%s)", async (locale) => {
+    const cat = (locale === "ar" ? ar : en) as Record<string, string>;
+    routes(overview(), null);
+    const user = userEvent.setup();
+    renderPage(locale);
+    const refuse = async (code: string, detail: string) => {
+      post.mockRejectedValueOnce(
+        new ApiError({ type: "about:blank#x", title: "conflict", status: 409, detail, code })
+      );
+      const now = { name: cat["updates.page.updateNow"] };
+      await user.click(await screen.findByRole("button", now));
+      await user.click(within(screen.getByRole("dialog")).getByRole("button", now));
+    };
+    for (const code of [
+      "run_active",
+      "role_not_running",
+      "supervisor_unreachable",
+      "switchover_open",
+    ]) {
+      await refuse(code, `an update cannot start now: ${code}`);
+      const words = cat["update.blocked"].replace("{reason}", cat[`updates.blocker.${code}`]);
+      expect(await screen.findByText(words)).toBeInTheDocument();
+    }
+    for (const code of ["no_update", "release_withdrawn", "orchestrator_unavailable"]) {
+      await refuse(code, "the server's English");
+      expect(await screen.findByText(cat[`updates.refused.${code}`])).toBeInTheDocument();
+    }
+    expect(screen.queryByText(/an update cannot start now|the server's English/)).toBeNull();
+    // a newer server's code: what it said
+    await refuse("a_new_reason", "said by the server");
+    expect(await screen.findByText(/said by the server/)).toBeInTheDocument();
+  });
+
+  it.each(["en", "ar"] as const)("says why a machine's action was refused (%s)", async (locale) => {
+    const cat = (locale === "ar" ? ar : en) as Record<string, string>;
+    const over = {
+      ...runView,
+      state: "done_with_failures",
+      finished_at: finishedAt,
+      detail: {},
+      targets: [needsPerson],
+    };
+    routes(
+      overview({ last_run: { ...liveRun, state: "done_with_failures", finished_at: finishedAt } }),
+      over,
+      [over]
+    );
+    const user = userEvent.setup();
+    renderPage(locale);
+    const row = await screen.findByTestId("updates-target-n2");
+    const refuse = async (code: string, detail: string) => {
+      post.mockRejectedValueOnce(
+        new ApiError({ type: "about:blank#x", title: "conflict", status: 409, detail, code })
+      );
+      await user.click(within(row).getByRole("button", { name: cat["updates.page.target.retry"] }));
+    };
+    for (const code of [
+      "home_behind",
+      "release_withdrawn",
+      "machine_offline",
+      "machine_lost",
+      "machine_timeout",
+      "no_rollback",
+      "update_no_run",
+      "nothing_held",
+    ]) {
+      await refuse(code, "the server's English");
+      expect(await screen.findByText(cat[`updates.refused.${code}`])).toBeInTheDocument();
+    }
+    // the machine's own words are its reason
+    await refuse("machine_refused", "nothing to go back to");
+    expect(
+      await screen.findByText(
+        cat["updates.refused.machine_refused"].replace("{detail}", "nothing to go back to")
+      )
+    ).toBeInTheDocument();
+    // an older server's no_update is not about what there is to install
+    await refuse("no_update", "no_update: the home does not run 1.5.0");
+    expect(await screen.findByText(/the home does not run 1.5.0/)).toBeInTheDocument();
+    expect(screen.queryByText(cat["updates.refused.no_update"])).toBeNull();
+  });
+
+  it.each(["en", "ar"] as const)(
+    "says why a check and a retry were refused (%s)",
+    async (locale) => {
+      const cat = (locale === "ar" ? ar : en) as Record<string, string>;
+      routes(
+        overview({
+          catalog: [{ ...target, version: "1.4.5", blocked_reason: "rolled_back", attempts: 1 }],
+        }),
+        null
+      );
+      const user = userEvent.setup();
+      renderPage(locale);
+      const refuse = async (code: string, button: string) => {
+        post.mockRejectedValueOnce(
+          new ApiError({ type: "about:blank#x", title: "conflict", status: 409, detail: "x", code })
+        );
+        await user.click(await screen.findByRole("button", { name: cat[button] }));
+        expect(await screen.findByText(cat[`updates.refused.${code}`])).toBeInTheDocument();
+      };
+      await refuse("disabled", "updates.page.check");
+      await refuse("not_blocked", "updates.blocked.unblock");
+    }
+  );
+
+  it.each(["en", "ar"] as const)("says why a cancel was refused (%s)", async (locale) => {
+    const cat = (locale === "ar" ? ar : en) as Record<string, string>;
+    routes(overview({ run: liveRun }), runView);
+    const user = userEvent.setup();
+    renderPage(locale);
+    for (const code of ["past_switch", "cancel_failed"]) {
+      post.mockRejectedValueOnce(
+        new ApiError({
+          type: "about:blank#x",
+          title: "conflict",
+          status: 409,
+          detail: "no answer",
+          code,
+        })
+      );
+      await user.click(await screen.findByRole("button", { name: cat["updates.page.cancel"] }));
+      expect(
+        await screen.findByText(cat[`updates.refused.${code}`].replace("{detail}", "no answer"))
+      ).toBeInTheDocument();
+    }
   });
 
   it("pauses and resumes automatic updates", async () => {
@@ -1914,5 +2043,50 @@ describe("Admin Updates: a TV held at an update", () => {
     expect(screen.getByTestId("updates-machine-home-tv")).toHaveTextContent(
       "بقي التلفاز على 1.4.0"
     );
+  });
+
+  it("localizes Check now 502/503 and tv_not_held refusals without showing raw server English", async () => {
+    routes(
+      overview({
+        current_version: "1.5.0",
+        machines: [home],
+        last_run: { ...liveRun, id: "run-9", state: "done", finished_at: finishedAt },
+        tv_held: { run_id: "run-9", version: "1.5.0", ...heldTV },
+      }),
+      done,
+      [done]
+    );
+    const user = userEvent.setup();
+    renderPage("ar");
+
+    // Check now codeless 502 -> Arabic GitHub unreachable wording
+    post.mockRejectedValueOnce(
+      new ApiError({
+        type: "about:blank",
+        title: "bad gateway",
+        status: 502,
+        detail: "check GitHub",
+      })
+    );
+    await user.click(await screen.findByRole("button", { name: "تحقّق الآن" }));
+    expect(await screen.findByText("تعذّر الوصول إلى GitHub")).toBeInTheDocument();
+
+    // TV Drop tv_not_held -> Arabic refusal wording
+    post.mockRejectedValueOnce(
+      new ApiError({
+        type: "about:blank#tv_not_held",
+        title: "conflict",
+        status: 409,
+        code: "tv_not_held",
+        detail: "the run's TV change is not held",
+      })
+    );
+    const box = await screen.findByTestId("updates-run-tv");
+    await user.click(within(box).getByRole("button", { name: "إسقاط" }));
+    expect(
+      await screen.findByText(
+        "لم يعد تغيير التلفاز لهذا التحديث معلّقًا (أُعيدت محاولته أو أُسقط أو استُبدل)."
+      )
+    ).toBeInTheDocument();
   });
 });

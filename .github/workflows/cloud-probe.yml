@@ -2,8 +2,10 @@
 # Hetzner, so a Hetzner-wide outage still pages. Every 5 minutes (Actions' minimum), each run
 # probing every 30 s for 5 minutes (deploy/cloud-ha/monitoring/probe.sh): the canary home
 # through the relay, the API and the status page; results to the witness's Pushgateway.
-# Two failed probes in a row fail the run, and GitHub mails the owner. Off until the pair
-# runs: set the repository variable CLOUD_PROBE to 'true'.
+# Two failed probes in a row fail the run, and GitHub mails the owner. The repository variable
+# CLOUD_PROBE turns it on: 'true' for the pair (the canary home, the status page, the 10 MB file),
+# 'single-node' for the one node of docs/cloud-single-node.md, which has neither a canary home nor
+# a status page: the relay's and the API's /readyz from outside. Unset or anything else: off.
 #
 # The status page (story 50.11): with STATUS_PAGE 'true', each round (beside network 1's view,
 # read from the witness) is folded into the status-data branch (status/publish-data.sh). A
@@ -25,7 +27,7 @@ concurrency:
 
 jobs:
   probe:
-    if: vars.CLOUD_PROBE == 'true'
+    if: vars.CLOUD_PROBE == 'true' || vars.CLOUD_PROBE == 'single-node'
     runs-on: ubuntu-24.04
     timeout-minutes: 8
     permissions:
@@ -57,10 +59,12 @@ jobs:
           fi
       - name: Probe from outside Hetzner
         env:
-          CANARY_URL: https://canary.relay.maktaba.tv/api/health
+          # the single node: its relay's /readyz stands for the canary, and there is no status page
+          # and no 10 MB file to fetch (probe.sh skips an empty URL)
+          CANARY_URL: ${{ vars.CLOUD_PROBE == 'single-node' && 'https://relay.maktaba.tv/readyz' || 'https://canary.relay.maktaba.tv/api/health' }}
           API_URL: https://api.maktaba.tv/readyz
-          STATUS_URL: https://status.maktaba.tv
-          FILE_URL: https://canary.relay.maktaba.tv/canary/10mb.bin
+          STATUS_URL: ${{ vars.CLOUD_PROBE != 'single-node' && 'https://status.maktaba.tv' || '' }}
+          FILE_URL: ${{ vars.CLOUD_PROBE != 'single-node' && 'https://canary.relay.maktaba.tv/canary/10mb.bin' || '' }}
           PUSHGATEWAY_URL: ${{ secrets.PUSHGATEWAY_URL }}
           PUSHGATEWAY_TOKEN: ${{ secrets.PUSHGATEWAY_TOKEN }}
           # the canary broadcast (story 50.28): played every 60 s once its pass URL is set

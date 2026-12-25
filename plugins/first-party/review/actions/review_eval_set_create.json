@@ -1,0 +1,93 @@
+{
+  "$comment": "the input of the host op review.eval_set_create (api/internal/plugins/hostops/review)",
+  "additionalProperties": false,
+  "properties": {
+    "items": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "end_sec": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "library_id": {
+            "maxLength": 20000,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "original_text": {
+            "maxLength": 20000,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "segment_seq": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "speaker_id": {
+            "maxLength": 20000,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "start_sec": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "transcript_id": {
+            "maxLength": 20000,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "video_id": {
+            "maxLength": 20000,
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    },
+    "kind": {
+      "maxLength": 20000,
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "language": {
+      "maxLength": 20000,
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "name": {
+      "maxLength": 20000,
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "type": "object"
+}

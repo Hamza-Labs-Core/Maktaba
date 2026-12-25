@@ -4,11 +4,12 @@ All notable changes to Maktaba are recorded here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning
 follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-The `[Unreleased]` section accrues entries between tagged releases.
-The CI changelog gate (Story 22.5 AC-3) blocks user-visible PRs that
-don't append a line here; docs-only PRs are exempt. Every entry is also added, in Arabic,
-to [CHANGELOG.ar.md](CHANGELOG.ar.md), in the same release and section; the maktaba.dev
-build fails when the two differ.
+A new entry does not go in this file: each pull request adds its own two small files, in English
+and Arabic, to [changelog.d/](changelog.d/README.md), and the lint job refuses a new line under
+`[Unreleased]` here. [maktaba.dev/changelog](https://maktaba.dev/changelog/) shows both, each new
+entry in the release that brought it. The `[Unreleased]` entries below are from before that, and
+are also in [CHANGELOG.ar.md](CHANGELOG.ar.md), in the same sections; the maktaba.dev build fails
+when the two differ.
 
 ## [Unreleased]
 
@@ -442,6 +443,23 @@ build fails when the two differ.
   second failed probe and Broadcasting shows an outage. It is no longer an expected failure.
 
 ### Fixed
+
+- **Less to write for every change on a home with a machine's copy.** Most of the library's
+  tables on the home moved to PostgreSQL 18 on 2026-11-20 had every change logged with the whole
+  old row (REPLICA IDENTITY FULL), where their primary key is enough. A migration (slot 0238)
+  gives every table with a primary key that key as its identity, one table at a time and without
+  rewriting any; the machines' copies keep following them. Tables without a primary key keep the
+  whole row, which a copy needs.
+
+- **The second listen stores its corrections again on PostgreSQL 18.** From the home's move to
+  PostgreSQL 18 on 2026-11-20, every second-listen job failed when it stored its corrected
+  transcript ("cannot update table transcript_segments"): PostgreSQL 18 refuses an update to a
+  table published for a machine's copy when its replica identity holds a generated column the
+  copy is not sent, and the home's transcript lines were set up that way (REPLICA IDENTITY FULL,
+  with the generated search column). A migration (slot 0237) gives such tables their primary key
+  as their identity, without rewriting them; the copy keeps them. The videos left with Whisper's
+  words since then are heard again by themselves, 100 at a time, and their subtitles, search
+  index and tags follow.
 
 - **A home that can't check for updates now says so.** When two checks in a row fail, the Updates
   page says "Can't check for updates since …" with the reason (GitHub's list is larger than this
@@ -1216,6 +1234,13 @@ build fails when the two differ.
   a sign that its key was copied, is turned off, every session of the account ends, the step
   is refused, and the owner is
   alerted.
+
+- **Broadcasting answers nothing while it is off.** Maktaba Cloud's broadcast and moderation routes
+  (publishing, invites, upload tokens, viewer analytics, broadcast billing, notices and reports)
+  answer as a page that doesn't exist while broadcasting is off, whoever asks; the kill switch, the
+  broadcast edge's copy of its list, and the homes Maktaba marks for its own tests still work. A
+  home refuses its viewer-access API (`/api/broadcast/access`) unless its licence includes
+  broadcasting, whatever the web app shows.
 
 ### Added
 
@@ -3866,6 +3891,37 @@ build fails when the two differ.
   screenshots on the Apps pages were retaken on test data with men's names only and on the new
   demo library. In English and Arabic.
 
+- **Homes find updates in Maktaba's own signed release feed.** A home no longer reads GitHub's
+  list of every release, which had grown to 10.5 MB and stopped every home's update check on
+  2026-11-23. It reads one small file for its channel and platform from maktaba.tv
+  (`/updates/v1/<channel>/<platform>.json`, about 4 KB as served). The file lists the newest 10
+  releases with only the files that platform installs. It is signed like a release, and every
+  home checks the signature before using any of it. The home's catalog, the re-check before an
+  update, the About page and `maktaba-server update` all read it. GitHub's list is read only when
+  the feed cannot be reached; a feed that fails its signature check stops the check instead.
+  A bad release is now pulled from the feed (`tools/release/pull-release.sh`), and every home
+  marks it withdrawn. Homes on v0.3.153 to v0.3.161 keep reading GitHub, unchanged.
+  `MAKTABA_UPDATE_FEED=off` turns the feed off.
+
+- **Broadcasting is off, and nothing about copyright shows.** Home broadcasting stays off for
+  now: no app shows **Watch a broadcast** (iPhone, iPad, Mac, Apple TV, Android, Android TV), and
+  invite links open nothing. The web app has no **Broadcast access** page unless the home's
+  licence includes broadcasting, and Maktaba Cloud's web app shows no **Broadcast** page,
+  broadcasting offer or **Viewers** link while the cloud has broadcasting off. The broadcast edge
+  (watch.maktaba.tv, live.maktaba.tv) answers "not found" to everything while broadcasting is
+  off. When it is on, a visitor without an invite sees no channel or guide, and no watch page is
+  indexed. maktaba.tv has no copyright page any more: /legal/copyright opens the terms page, and
+  the menu, footer, terms and privacy pages no longer mention it or copyright@maktaba.tv. The
+  plugin directory's report form has no Copyright reason. maktaba.dev no longer describes
+  watching a broadcast. In English and Arabic.
+
+- **No help or setting about broadcasting while it is off.** The Broadcast access help topic is
+  gone from the app's help and from maktaba.tv, in English and Arabic; its old address opens the
+  help index. The web app's Rules page has no Broadcasting section, the Components page has no
+  broadcasting row and Subscription does not list it, unless the home's licence includes
+  broadcasting. The broadcast edge takes no uploads while broadcasting is off, with a valid token
+  included; only the list of revoked access still reaches it.
+
 ### Fixed
 
 - **A TV held on its old streaming software stays there through schedule and settings
@@ -4524,6 +4580,91 @@ build fails when the two differ.
   migrations still fail part way, nothing is put back if what they changed is additive and the
   release before runs on it. Otherwise their own Down scripts undo them when they lose no data,
   in seconds. Only failing both does the backup go back, as before.
+
+- **A failed update is undone by its own Down scripts, not by putting the whole backup back.**
+  On 2026-11-23 and 2026-11-24 an update's migration (0235's index build, cancelled by its lock
+  timeout) failed part way, and the update put the whole 34 GB library database back from its
+  backup, about three hours down each time, though the migrations' Down scripts undo them in
+  seconds. The database step now undoes the migration that failed part way with its own Down
+  script (`maktaba-api migrate undo-failed`), drops the INVALID indexes it left, and runs the
+  Down scripts of the ones that ran, back to the slot the database was at before the update. It
+  puts the backup back only when those Down scripts fail, or when a migration that ran had
+  deleted data they cannot bring back. That is logged at level=error, and the Updates page says
+  why, in English and Arabic. migration-lint now requires a Down script in every migration, one
+  that works after any part of a NO TRANSACTION migration's Up, and an Up that loses no data or
+  says so. The update rehearsal runs every new migration's Down script after each partial Up on
+  the bundled PostgreSQL.
+
+- **A rollback never undoes the migrations kept by an earlier one.** When a rolled back update had
+  left the library database on its newer schema (kept, since its changes were additive), and the
+  next update was rolled back with its Down scripts, they went back to the previous release's own
+  newest migration, so they also undid the ones kept before and dropped what they held. The Down
+  scripts now stop at the slot the database was at before the update (`schema_before`), and that
+  schema stays kept for the previous release, which otherwise refused to start on it (`db_ahead`).
+  When that slot is not recorded, no Down script runs.
+
+- **A home linked to Maktaba Cloud after its owner chose a plan gets remote play through the
+  relay at once.** A newly linked home started on the Free plan whatever its owner's plan was, so
+  the relay refused it ("remote play through the relay needs a Basic or Pro plan") until the plan
+  was changed again. It now takes its owner's plan and extra streams when it is linked.
+
+- **Suspending a Maktaba Cloud account ends its homes' remote connections at once.** A home that
+  was already connected stayed reachable through the relay, and one that lost its connection
+  could connect again with its own secret. Reinstating the account lets its homes back.
+
+- **Linking a home to Maktaba Cloud can be tried again when the answer was lost.** The code was
+  spent and the home had no credentials, so linking needed a new code and another name. The same
+  home now uses the same code again, for as long as the code lasts.
+
+- **A failed update never puts the whole backup back by itself: it stops and asks.** Until now,
+  when an update's Down scripts could not take the library database back (they failed, a change
+  had deleted data they cannot bring back, or the way back could not be told), or when the
+  launcher's guard gave up on a new release after its migrations ran, the whole backup taken
+  before the update went back by itself: hours with the library stopped on a large home, and the
+  writes since that backup lost. Now the update stops there and the database stays as it is.
+  The previous release is switched back in and stops on it too, and the start page, the recovery
+  page (`/recovery`) and the Updates page say what happened and the two choices: put back the
+  backup taken before the update (**Restore** on the recovery page, which names it), or install
+  a newer release that fixes the update, which goes on from where it stopped. A restore mark
+  written by an older release or its launcher is held the same way. The first update to this is
+  protected too: until its watch passes, the new release's record names its backup where no older
+  launcher or release puts it back from. A held update stays held when the switch back
+  fails. In English and Arabic.
+
+- **An update's migrations no longer fight the machines' copies of the home's database.** An
+  automatic update waits while a machine is still making its copy of a table, and the
+  migrations wait up to 10 minutes for such copies, then keep the machines' copies out until the
+  database is settled (an update that stopped and asks included), so a copy no longer comes
+  straight back or holds an index build up. Since the
+  migrations run with the library stopped, their index builds now run plainly: they wait for no
+  older session and leave no half-built index behind. The machines go on from where they
+  stopped. The Updates page says when an update waits for a machine's copy, in English and
+  Arabic.
+
+- **`maktaba-server update` on a self-managed or package install is no longer undone after 15
+  minutes.** Its switch was never confirmed, so the launcher went back to the previous release
+  once the new one had run for a quarter of an hour. The new release now confirms itself once it
+  has run healthy, as it does after a switch by hand, including a switch made by an older
+  `maktaba-server update`.
+
+- **A release that hangs while it starts after an update is now timed out.** Its own update watch
+  pushed the launcher's deadline on every minute, without limit. The release that switches now
+  says how long the new one may run before it confirms, and the launcher counts that time itself.
+  A machine switched off or asleep, or a clock set forward, is no time it had: a good update is
+  not taken back after a long power cut.
+
+- **An update no longer waits forever for a desktop app that is not running.** When the Mac or
+  Windows app never takes the update, the update stops waiting at the end of its window (or after
+  three hours) and says so on the Updates page, in English and Arabic: open Maktaba on that machine,
+  then update again. A failed start of the app is now written in the update's log. The Linux app
+  has nothing to download for its update, so the update goes on without it after 10 minutes.
+
+- **Automatic updates wait while the list of releases cannot be read.** When the home has not
+  read the list for over 12 hours it reads it again before it installs by itself, and waits while
+  that fails: a stale list may not know the newest releases, nor that one was withdrawn. On
+  2026-11-24 a home installed a release older than one that had rolled back, from a list it had
+  not been able to read for a day. The Updates page says why the update waits and the admins are
+  notified once a day, in English and Arabic; **Update now** still installs.
 
 ## [0.2.0] - 2026-10-19
 

@@ -2,8 +2,9 @@
 """No language named outside a language pack (Epic 52, story 52.3).
 
 Word review must work the same in every language: only ``language_packs/`` may name one.
-This fails when the word review code (``word_review/`` and the ``word_*`` stages) holds a
-language code literal (``"ar"``, ``'en'``, ...), naming the file and line.
+This fails when the word review code (``word_review/`` and the ``word_*`` stages, the core's
+and ``tv.maktaba.review``'s) holds a language code literal (``"ar"``, ``'en'``, ...), naming
+the file and line.
 
     python3 tools/ci/word_review_languages.py [ROOT]
 """
@@ -22,8 +23,13 @@ LITERAL = re.compile(r"""(?<![\w.])(["'])(%s)\1""" % "|".join(CODES))
 
 def offenders(root: Path) -> list[str]:
     src = root / "pipeline" / "src" / "maktaba_pipeline"
-    files = sorted((src / "word_review").rglob("*.py")) + sorted(
-        (src / "engine" / "stages").glob("word_*.py")
+    # the word_* stages: the core's, and tv.maktaba.review's since story 62.07 moved
+    # word_check into it
+    review = root / "plugins" / "first-party" / "review" / "src"
+    files = (
+        sorted((src / "word_review").rglob("*.py"))
+        + sorted((src / "engine" / "stages").glob("word_*.py"))
+        + sorted(review.rglob("word_*.py"))
     )
     out = []
     for f in files:

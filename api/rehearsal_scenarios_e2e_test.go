@@ -70,6 +70,16 @@ func (k *rehearsalKit) nextConstraintFailing() payloadSpec {
 	return payloadSpec{variant: "next", version: k.next, extra: map[string]string{n1: b1, n2: b2}}
 }
 
+// afterConstraintFailing is this commit as the release after next, with next's additive
+// migration (kept by its rollback) and a CHECK past what its API takes: it migrates, then
+// cannot run, and its CHECK cannot be kept.
+func (k *rehearsalKit) afterConstraintFailing() payloadSpec {
+	p := k.afterSpec()
+	n, b := constraintNextMigration(k.rev + 3)
+	p.extra[n] = b
+	return p
+}
+
 // nextDestructiveFailing is the same with a destructive migration in place of the second.
 func (k *rehearsalKit) nextDestructiveFailing() payloadSpec {
 	n1, b1 := additiveMigration(k.rev + 1)
@@ -106,7 +116,15 @@ func (r *rehearsal) update(home *appMachine, p payloadSpec, d time.Duration) (ru
 	states := home.watchStates()
 	a := home.signIn()
 	mon := home.watchDowntime()
+	// a home running this commit's code (not the previous release's, which reads GitHub's
+	// list) finds the release in the release feed, at its real shape (release-feed
+	// generate's code, signed as update-feed.yml)
+	thisCommit := home.selfVersion() == r.kit.cur && r.gh.servesFeed()
+	reads := r.gh.feedReadCount()
 	id := a.updateNow(p.version)
+	if thisCommit && r.gh.feedReadCount() <= reads {
+		r.t.Errorf("this commit's home found %s without reading the release feed", p.version)
+	}
 	run := a.follow(id, d)
 	states.end()
 	r.logf("the record went %v; the journal %v", states.recordStates(), states.journalStates())
@@ -310,12 +328,14 @@ func TestUpdateRehearsal01NormalUpdate(t *testing.T) {
 	home.waitServing(k.cur, 3*time.Minute)
 	r.budget(mon, "a normal update (previous release -> this commit, with migrations)", 2*time.Minute)
 	home.assertServing(k.cur)
+	r.checksTheReleaseFeed(home)
 	r.countsUnchanged(before, seedCounts(t, db))
 	r.noRestore(home, states)
 	rec, _ := home.record()
 	if rec.State != "migrated" || rec.Version != k.cur {
 		t.Errorf("the database's record is %+v, want migrated for %s", rec, k.cur)
 	}
+	home.recordConfirmed(k.cur)
 	if !rehearsalTableExists(t, db, "rehearsal_probe") {
 		t.Error("the update's migration did not run (no rehearsal_probe)")
 	}
@@ -442,8 +462,10 @@ func TestUpdateRehearsal03bRollbackDownScripts(t *testing.T) {
 	r := newRehearsal(t)
 	k := r.kit
 	home, _ := r.homeOnPrev(profile("restore"))
+	home.env = append(home.env, "MAKTABA_CONFIRM_AFTER=20s")
 	home.installByHand(k.curSpec())
 	home.waitServing(k.cur, 10*time.Minute)
+	home.recordConfirmed(k.cur) // an app installed by hand: no update run's watch confirms it
 	db := home.superDB("maktaba")
 	before := seedCounts(t, db)
 	run, mon, states := r.update(home, k.nextConstraintFailing(), 25*time.Minute)
@@ -479,10 +501,70 @@ func TestUpdateRehearsal03bRollbackDownScripts(t *testing.T) {
 	r.countsUnchanged(before, seedCounts(t, db))
 }
 
+// =====================================================================================
+// 03c A rollback on a schema an earlier rollback kept undoes only its own migrations.
+// =====================================================================================
+
+// 03, then data written into what the failed release's kept schema added, then an update to
+// the release after it, whose own migration (03b's CHECK) cannot be kept and whose API
+// refuses what it migrated. Only that migration is undone: until 2026-11-24 the Down scripts
+// went back to this commit's newest migration, so they also dropped the kept one's table
+// with what was written since. The schema stays kept for this commit, which serves on it.
+func TestUpdateRehearsal03cRollbackOnAKeptSchema(t *testing.T) {
+	r := newRehearsal(t)
+	k := r.kit
+	if k.after == "" {
+		r.skipUnlessRequired("the kit has no release after the next")
+	}
+	home, _ := r.homeOnPrev(profile("restore"))
+	home.installByHand(k.curSpec())
+	home.waitServing(k.cur, 10*time.Minute)
+	db := home.superDB("maktaba")
+	before := seedCounts(t, db)
+	run, mon, _ := r.update(home, k.nextAdditiveFailing(), 25*time.Minute)
+	if run.State != "rolled_back" {
+		t.Fatalf("the update to %s ended %s, want rolled_back: %s", k.next, run.State, run.Error)
+	}
+	home.waitServing(k.cur, 5*time.Minute)
+	r.budget(mon, "a rollback after additive migrations", 4*time.Minute)
+	if rec, _ := home.record(); rec.KeptFor != k.cur {
+		t.Fatalf("the database's record is %+v: not kept for %s", rec, k.cur)
+	}
+	if _, err := db.Exec(`INSERT INTO rehearsal_probe_next (id) VALUES (1), (2), (3)`); err != nil {
+		t.Fatal(err)
+	}
+	run, mon, states := r.update(home, k.afterConstraintFailing(), 25*time.Minute)
+	if run.State != "rolled_back" {
+		t.Fatalf("the update to %s ended %s, want rolled_back: %s", k.after, run.State, run.Error)
+	}
+	home.waitServing(k.cur, 5*time.Minute)
+	r.budget(mon, "a rollback by the Down scripts on a kept schema", 4*time.Minute)
+	home.assertServing(k.cur)
+	r.noRestore(home, states)
+	rec, all := home.record()
+	if layoutVersion(rec.Version) != layoutVersion(k.cur) || layoutVersion(rec.KeptFor) != layoutVersion(k.cur) {
+		t.Errorf("the database's record is %+v: want %s's, kept for it", rec, k.cur)
+	}
+	if df, _ := all["down_from"].(string); layoutVersion(df) != layoutVersion(k.after) {
+		t.Errorf("the record does not say %s's Down scripts brought it back: %v", k.after, all)
+	}
+	if n := queryInt(t, db, `SELECT count(*) FROM rehearsal_probe_next`); n != 3 {
+		t.Errorf("%d of the 3 rows written on the kept schema are left", n)
+	}
+	if n := queryInt(t, db, `SELECT max(version_id) FROM goose_db_version WHERE is_applied`); n != int64(k.rev+2) {
+		t.Errorf("the schema is at %d, want the kept %d", n, k.rev+2)
+	}
+	if n := queryInt(t, db, `SELECT count(*) FROM pg_constraint WHERE conname = 'rehearsal_probe_note_short'`); n != 0 {
+		t.Error("the failed release's CHECK is still there: its Down script did not run")
+	}
+	r.countsUnchanged(before, seedCounts(t, db))
+}
+
 func layoutVersion(v string) string { return strings.TrimPrefix(v, "v") }
 
 // =====================================================================================
-// 04 A rollback after a destructive migration puts the dump back, whole.
+// 04 A rollback after a destructive migration stops and asks; the dump a person puts back is
+//    whole.
 // =====================================================================================
 
 func TestUpdateRehearsal04RollbackDestructive(t *testing.T) {
@@ -507,9 +589,9 @@ func TestUpdateRehearsal05RestoreUnderLogins(t *testing.T) {
 // 06 The restore killed part way.
 // =====================================================================================
 
-// kill -9 of the server (and its pg_restore) while the dump is put back: the library
-// database in place must be untouched, and the site must come back by itself (the next
-// start finishes or redoes the restore), with nothing done by hand.
+// kill -9 of the server (and its pg_restore) while the dump a person asked for is put back:
+// the library database in place must be untouched, and the site must come back by itself
+// (the next start finishes or redoes the restore), with nothing more done by hand.
 func TestUpdateRehearsal06RestoreKilled(t *testing.T) {
 	r := newRehearsal(t)
 	r.destructiveRollback(destructiveOptions{kill: true})
@@ -531,15 +613,42 @@ func (r *rehearsal) destructiveRollback(o destructiveOptions) {
 	if o.logins {
 		logins = home.machineLogins(seed.Machines, db)
 	}
+	// the update, as r.update starts it; its run is not followed to its end: once it stops
+	// and asks, the API (which says how a run ended) is down until a person chooses
+	p := k.nextDestructiveFailing()
+	r.publish(p.version, home.offer(p))
+	states := home.watchStates()
+	owner := home.signIn()
+	mon := home.watchDowntime()
+	runID := owner.updateNow(p.version)
+	// no automatic restore: the update stops and asks. The record is held (the failed
+	// release's version), the release before runs again and stops on it (db_held, or
+	// db_refused_older for a release from before the held record), and nothing is put back
+	// until a person chooses
+	var held dbRecord
+	waitFor(t, "the home stopped on the held database", 15*time.Minute, func() bool {
+		held, _ = home.record()
+		switchedBack := strings.TrimSpace(home.readFile(filepath.Join("updates", "payload-override"))) != ""
+		return held.State == "held" && switchedBack && strings.Contains(home.log.String(), "cannot start:")
+	})
+	if home.ready() {
+		t.Error("the API serves on a held database")
+	}
+	for _, s := range states.recordStates() {
+		if s == "restoring" || s == "restored" {
+			t.Errorf("a restore ran by itself: the database's record went %v", states.recordStates())
+			break
+		}
+	}
+	states.end()
+	r.logf("held: %+v (the record went %v; the journal %v); a person puts the backup back", held,
+		states.recordStates(), states.journalStates())
 	var killed chan string
 	if o.kill {
 		killed = make(chan string, 1)
 		go func() { killed <- home.killDuringRestore(40 * time.Minute) }()
 	}
-	run, mon, states := r.update(home, k.nextDestructiveFailing(), 40*time.Minute)
-	if run.State != "rolled_back" {
-		t.Errorf("the update to %s ended %s, want rolled_back: %s", k.next, run.State, run.Error)
-	}
+	home.restoreByHand(filepath.Base(held.Dump))
 	if o.kill {
 		select {
 		case what := <-killed:
@@ -551,7 +660,7 @@ func (r *rehearsal) destructiveRollback(o destructiveOptions) {
 			t.Fatal("no restore was seen to kill")
 		}
 	}
-	// the site comes back by itself, on the previous release, with the dump put back
+	// the site comes back, on the previous release, with the dump put back
 	// (the record says restored once the dump is back, then migrated once the previous
 	// release's database step checked it; a release from before 2026-10-28 goes from
 	// restoring to migrated): whether the dump came back whole, the fingerprint says
@@ -564,7 +673,7 @@ func (r *rehearsal) destructiveRollback(o destructiveOptions) {
 	if o.kill {
 		budget = 20 * time.Minute
 	}
-	r.budget(mon, "a rollback that puts the dump back", budget)
+	r.budget(mon, "a rollback that stops and asks, then the restore asked by hand", budget)
 	if logins != nil {
 		logins.end(r)
 	}
@@ -585,7 +694,16 @@ func (r *rehearsal) destructiveRollback(o destructiveOptions) {
 	if rehearsalTableExists(t, db, "rehearsal_probe") {
 		t.Error("the failed release's migrations are still there after the restore (rehearsal_probe)")
 	}
-	r.logf("the record went %v", states.recordStates())
+	// the run, as the API says it now: never committed (its row is the one the backup held,
+	// or the one the release before settled)
+	if code, body := home.signIn().get("/api/cluster/updates/runs/" + runID); code == 200 {
+		var run runView
+		_ = json.Unmarshal(body, &run)
+		r.logf("the run %s reads %s after the restore", runID, run.State)
+		if run.State == "done" {
+			t.Errorf("the update to %s reads done", k.next)
+		}
+	}
 }
 
 // machineLogins are fake joined machines logging in to the home's database again and
@@ -780,12 +898,14 @@ func TestUpdateRehearsal07HaltRecovers(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	gone := filepath.Join(home.root, "backups", "pre-"+k.cur+"-to-0.0.1.dump")
-	writeRec(map[string]any{"version": "0.0.1", "state": "restoring", "from": k.cur, "dump": gone, "failed": "0.0.1",
+	gone := filepath.Join(home.root, "backups", "pre-"+k.cur+"-to-9.9.9.dump")
+	// a release newer than this one failed (a release newer than the one that failed would go
+	// on from a held update by itself: #1605); the mark no person asked for is held
+	writeRec(map[string]any{"version": "9.9.9", "state": "restoring", "from": k.cur, "dump": gone, "failed": "9.9.9",
 		"error": "the rehearsal's failed update"})
 	home.start()
 	waitFor(t, "the roles halted by the database step", 5*time.Minute, func() bool {
-		return strings.Contains(home.log.String(), "cannot start: the update to 0.0.1")
+		return strings.Contains(home.log.String(), "cannot start: the update to 9.9.9")
 	})
 	time.Sleep(10 * time.Second)
 	if home.ready() {
@@ -1070,4 +1190,39 @@ func (m *appMachine) assertNodeServing(version string) {
 		t.Errorf("%s is paused: %s", m.name, tail(string(raw), 600))
 	}
 	m.r.logf("%s serves %s, not paused", m.name, version)
+}
+
+// checksTheReleaseFeed: a home on this commit's code checks for releases in the release feed
+// the fake serves at its real shape (release-feed generate's code, signed as update-feed.yml
+// on main), not in GitHub's list, and the check succeeds with this commit's release in the
+// catalog.
+func (r *rehearsal) checksTheReleaseFeed(home *appMachine) {
+	t := r.t
+	t.Helper()
+	reads := r.gh.feedReadCount()
+	a := home.signIn()
+	resp, body := a.b.do("POST", home.webURL()+"/api/cluster/updates/check", map[string]any{}, a.csrf)
+	if resp.StatusCode != http.StatusOK {
+		t.Errorf("this commit's update check: %d %s", resp.StatusCode, body)
+		return
+	}
+	if r.gh.feedReadCount() <= reads {
+		t.Errorf("this commit's home checked for releases without reading the release feed")
+	}
+	code, raw := a.get("/api/cluster/updates")
+	var o struct {
+		LastCheckError string `json:"last_check_error"`
+		Catalog        []struct {
+			Version string `json:"version"`
+		} `json:"catalog"`
+	}
+	_ = json.Unmarshal(raw, &o)
+	found := false
+	for _, c := range o.Catalog {
+		found = found || c.Version == r.kit.cur
+	}
+	if code != http.StatusOK || o.LastCheckError != "" || !found {
+		t.Errorf("after a check through the release feed: %d, error %q, %s in the catalog: %v", code, o.LastCheckError, r.kit.cur, found)
+	}
+	r.logf("this commit's home checked through the release feed (%d feed files read)", r.gh.feedReadCount()-reads)
 }

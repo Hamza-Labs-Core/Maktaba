@@ -6,6 +6,7 @@
 // `pnpm build:cloud` writes dist-cloud/.
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
+import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -16,7 +17,20 @@ export default defineConfig({
   root: path.resolve(__dirname, "cloud"),
   // the home app's public/ (service worker, manifest) is not the cloud's
   publicDir: false,
-  plugins: [react()],
+  plugins: [
+    react(),
+    {
+      // the home app's favicon.ico, for what asks for that name and not the page's SVG icon
+      name: "cloud-favicon",
+      generateBundle() {
+        this.emitFile({
+          type: "asset",
+          fileName: "favicon.ico",
+          source: fs.readFileSync(path.resolve(__dirname, "public/favicon.ico")),
+        });
+      },
+    },
+  ],
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "src"),

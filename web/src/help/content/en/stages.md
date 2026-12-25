@@ -143,7 +143,7 @@ Puts the previous TV release back on the air: when an admin rolls back, when a n
 
 ### Scan folders {#scan}
 
-Looks for new and changed files in a library's folders. It feeds **Length** for each file it finds. It runs when a library is scanned.
+Looks for new and changed files in a library's folders. It feeds **Length** for each file it finds. It runs when a library is scanned, by hand or as often as the library's settings say.
 
 ### Extract audio {#extract}
 
@@ -160,6 +160,10 @@ Listens to the speech again with a second model, Cohere Transcribe Arabic, and c
 ### Word review {#word-check}
 
 Finds the words of each transcript that may be wrong: words the language's dictionary does not know, words Whisper was unsure of, words the second listen heard differently, and words of a Quran verse that differ from the Quran text. It saves where each one is, with the reasons and suggested spellings, for a home admin to check in [Word review](/help/word-review). It never changes the transcript itself. It runs on any machine's CPU after **Second listen**, and again when a dictionary, the vocabulary or the library's word review settings change. Transcripts made before it are checked too, from their text alone, at the lowest priority and only while nothing waits to be transcribed ("waiting: transcription busy").
+
+### Fix everywhere {#review-fix}
+
+Applies a correction a reviewer started with **Fix everywhere** to every matching line of one library. It works through the library's videos page by page, so a large library takes a while, and it picks up where it stopped after a restart. A line someone changed while it ran is skipped. Each run can be undone from the Fix runs page, which puts every line back except lines someone changed since. It runs on the home, one library at a time, and only on a home that uses Postgres.
 
 ### Content screen {#content-screen}
 
@@ -208,6 +212,10 @@ The main machine converts the stored paths of your media to share paths every ma
 ### Catch up {#component-catchup}
 
 When an admin turns a component (for example Transcription) on again, the main machine queues the work its steps missed while it was off: one job, at a low priority, that shows its progress. Work already done or already queued is not queued twice.
+
+### Delete plugin data {#plugin-data-delete}
+
+Counts and deletes the data a plugin keeps, as an admin chose it on the plugin's Data page (Settings → Plugins → a plugin → Data). It first counts the exact rows; nothing is deleted until the admin confirms. Then it deletes in small batches, the rows other rows point to last, and stores where it is after every batch, so a restart goes on from there. A deletion can be cancelled between batches; what was already deleted stays deleted. Deletions run one at a time on the main machine, the next one waits. It uses only the plugin's own database rights, and when this machine cannot give it those, it stops instead of using wider ones. Each finished deletion leaves one record of what was deleted, by whom and when.
 
 ### Access check {#access-check}
 

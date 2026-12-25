@@ -13,7 +13,8 @@ import (
 
 // Dump is one finished dump in a backups folder (the Backups page lists them).
 type Dump struct {
-	Name string `json:"name"`
+	Compressed bool   `json:"compressed,omitempty"`
+	Name       string `json:"name"`
 	// Kind: nightly | update | failed | replaced | other.
 	Kind  string    `json:"kind"`
 	Bytes int64     `json:"bytes"`
@@ -55,7 +56,8 @@ func ListDumps(dir string) ([]Dump, error) {
 			continue
 		}
 		p := filepath.Join(dir, e.Name())
-		out = append(out, Dump{Name: e.Name(), Kind: kindOf(e.Name()), Bytes: DumpBytes(p), At: info.ModTime().UTC()})
+		kind, at := kindOf(e.Name()), dumpAt(e.Name(), info.ModTime())
+		out = append(out, Dump{Name: e.Name(), Kind: kind, Bytes: DumpBytes(p), At: at.UTC(), Compressed: info.IsDir() && dumpCompressed(p)})
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].At.After(out[j].At) })
 	return out, nil
@@ -88,13 +90,21 @@ func DeleteDump(dir, name string) error {
 	if err != nil {
 		return err
 	}
+	if err := RemoveDump(KeptPath(dir, name)); err != nil { // a link of it would hold its room
+		return err
+	}
 	return RemoveDump(p)
 }
 
 // MoveDumps moves every finished dump of from (and the record of the pre-update
 // dumps to keep) into to: renamed on the same disk, else copied, compared by size
 // and removed. A dump to already has stays as it is. It returns how many it moved.
+// What from holds for a restore that is not done (ReleaseBackups) is let go there: the next
+// start holds to.
 func MoveDumps(from, to string) (int, error) {
+	if err := ReleaseBackups(from); err != nil {
+		return 0, err
+	}
 	dumps, err := ListDumps(from)
 	if err != nil {
 		return 0, err
@@ -148,7 +158,7 @@ func copyDump(src, dst string) error {
 	ents, err := os.ReadDir(src)
 	if err == nil {
 		for _, e := range ents {
-			if !e.Type().IsRegular() {
+			if !e.Type().IsRegular() || strings.HasSuffix(e.Name(), ".partial") {
 				continue // a directory-format dump is flat: toc.dat and one file per table
 			}
 			if err = copySame(filepath.Join(src, e.Name()), filepath.Join(part, e.Name())); err != nil {
@@ -196,4 +206,15 @@ func copySame(src, dst string) error {
 	}
 	_ = os.Chtimes(part, info.ModTime(), info.ModTime())
 	return os.Rename(part, dst)
+}
+
+func dumpCompressed(path string) bool {
+	entries, _ := os.ReadDir(path)
+	for _, e := range entries {
+		name := e.Name()
+		if e.Type().IsRegular() && (name == archiveMarker || strings.HasPrefix(name, chunkPrefix) && strings.HasSuffix(name, chunkExt+".zst")) {
+			return true
+		}
+	}
+	return false
 }

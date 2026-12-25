@@ -9,8 +9,8 @@
 # the version check below fails the job if the archive ever moves it off
 # 4.4, so a new ffmpeg arrives as a deliberate change here.
 #
-# Service container digests are pinned like _integration.yml's; bump via
-# Renovate.
+# Service container digests are pinned like _integration.yml's; bump them by hand in a pull
+# request (Dependabot updates the Actions' tags, not service images).
 
 name: Media e2e
 

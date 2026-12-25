@@ -25,6 +25,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -278,6 +279,7 @@ func (b Bundle) hbaConf() string {
 	}
 	var s strings.Builder
 	s.WriteString("# Managed by Maktaba (pgbundle): written at every start, edits here are lost.\n")
+	s.WriteString(b.pausedHBA())
 	s.WriteString("# This machine: every role, with its password.\n")
 	s.WriteString("local   all          all                              scram-sha-256\n")
 	s.WriteString("host    all          all              127.0.0.1/32    scram-sha-256\n")
@@ -346,6 +348,10 @@ func (b Bundle) machinesFrom() []string {
 }
 
 func (b Bundle) writeHBA() error {
+	// one writer at a time (the machines' reach, a switch's freeze, the copies' pause): each
+	// writes what the markers say then, and none renames what another is writing
+	hbaMu.Lock()
+	defer hbaMu.Unlock()
 	path := filepath.Join(b.Data, "pg_hba.conf")
 	tmp := path + ".tmp"
 	if err := os.WriteFile(tmp, []byte(b.hbaConf()), 0o600); err != nil {
@@ -353,6 +359,9 @@ func (b Bundle) writeHBA() error {
 	}
 	return os.Rename(tmp, path)
 }
+
+// hbaMu is held while pg_hba.conf is written.
+var hbaMu sync.Mutex
 
 // clusterSQL lets the app role provision the machines: create their roles (and
 // their groups, which it then administers), their replication roles and slots, read
@@ -376,6 +385,7 @@ const clusterSQL = `\set ON_ERROR_STOP on
 ALTER ROLE ` + AppRole + ` WITH CREATEROLE REPLICATION;
 GRANT pg_monitor TO ` + AppRole + `;
 GRANT pg_signal_backend TO ` + AppRole + `;
+GRANT SELECT ON pg_catalog.pg_hba_file_rules TO ` + AppRole + `;
 DO $$
 BEGIN
     IF current_setting('server_version_num')::int >= 150000 THEN
@@ -450,8 +460,9 @@ const slotFunctions = `'pg_create_logical_replication_slot', 'pg_create_physical
 // before the bundle had it. 5: pg_textsearch (textsearchSQL), for a home made before the
 // bundle had it (a home upgraded to PostgreSQL 18 runs clusterSQL at its first start anyway).
 // 6: the app role's search_path ends with pg_textsearch's schema (textsearchSQL), for a
-// home whose extension a release before made.
-const clusterRev = 6
+// home whose extension a release before made. 7: the app role reads pg_hba_file_rules so
+// cluster_copies_paused() can tell joined machines when copies are paused for migrations.
+const clusterRev = 7
 
 // MendClusterGrants runs the cluster bootstrap's grants again on the running server, as
 // its superuser: the home's API asks for it (its supervisor's mend-roles) when its user

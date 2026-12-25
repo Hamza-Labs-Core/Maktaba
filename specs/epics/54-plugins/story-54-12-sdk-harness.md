@@ -63,7 +63,9 @@ smoke test; best effort. Other languages that make components (C, C#) work but g
     `development` (an unreviewed level, the same policy); it speaks HTTP to the home's LAN
     address (no TLS in `mkp`), and a home reached only over HTTPS takes `maktaba-server
     plugins dev` on the home; signing is `mkp pack <folder> <out> --key <id>`;
-  - `mkp submit` (Phase 2): uploads to the store.
+  - `mkp source <project> <out.tar.zst>`: the source archive a submission needs (54.16 C10), a
+    Rust project with its dependencies vendored. There is no `mkp submit`: a submission needs a
+    factor confirmed in the last 5 minutes, so it is made in the developer console (54.15).
 - **Bindings** generated from `shared/plugins/wit/` for each language, with small helpers:
   typed events, `subject()` helpers, a `Chapters` builder, a VTT writer, `data` as a key–value
   map, logging macros that use codes.
@@ -84,7 +86,7 @@ a library with a thin binary) and a **mock plugin API** in-process:
   that passes locally is not surprised at home;
 - it records every call (`trace.json`) and the outputs; `mkp test --golden` compares with
   stored goldens;
-- limits are the manifest's; `--limits strict` uses the store's review limits;
+- limits are the manifest's, in the store's checks too (54.16 C8);
 - `mkp test --with <other.mkplugin>` runs a two-plugin chain: events the first emits are
   delivered to the second's subscriber stages with their lineage, and `mkp flow` draws the
   flow as a text chart and Mermaid (54.41). The SDK's bindings add `events.emit` and its

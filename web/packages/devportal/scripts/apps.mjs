@@ -36,8 +36,14 @@ const shot = (file, kind, en, ar) => ({ file, kind, alt: t(en, ar) });
 const SIGN_IN = [
   {
     p: t(
-      "Every app starts at the **home picker**. **On this network** lists the homes that announce themselves on the local network, **Your homes** the ones this device used before, and **By address** takes the address you open Maktaba at in a browser, or a `maktaba://connect` link the home shared. Phones and tablets can also **scan a QR code**, and **Through Maktaba Cloud** reaches a home linked to a cloud account from anywhere.",
-      "يبدأ كل تطبيق من **منتقي الجهاز الرئيسي**. يعرض قسم **على هذه الشبكة** الأجهزة الرئيسية التي تعلن عن نفسها في الشبكة المحلية، ويعرض قسم **أجهزتك الرئيسية** ما استخدمه هذا الجهاز من قبل، ويقبل قسم **بالعنوان** العنوان الذي تفتح به «مكتبة» في المتصفح، أو رابط `maktaba://connect` الذي شاركه الجهاز الرئيسي. ويمكن للهواتف والأجهزة اللوحية أيضًا **مسح رمز QR**، ويصل خيار **عبر سحابة مكتبة** إلى جهاز رئيسي مرتبط بحساب سحابي من أي مكان."
+      "Every app starts at the **home picker**. **On this network** lists the homes that announce themselves on the local network, **Your homes** the ones this device used before, and **By address** takes the address you open Maktaba at in a browser, or a `maktaba://connect` link the home shared. Phones and tablets can also **scan a QR code**, and **Through Maktaba Cloud** reaches a home linked to a cloud account from anywhere. The Android apps and the desktop Player reach a home over HTTPS: the first time one reaches a home on the local network, it shows the home's code, to compare with **Settings → Account → This home's code** on the home, and from then on trusts only that home's own certificates at its addresses.",
+      "يبدأ كل تطبيق من **منتقي الجهاز الرئيسي**. يعرض قسم **على هذه الشبكة** الأجهزة الرئيسية التي تعلن عن نفسها في الشبكة المحلية، ويعرض قسم **أجهزتك الرئيسية** ما استخدمه هذا الجهاز من قبل، ويقبل قسم **بالعنوان** العنوان الذي تفتح به «مكتبة» في المتصفح، أو رابط `maktaba://connect` الذي شاركه الجهاز الرئيسي. ويمكن للهواتف والأجهزة اللوحية أيضًا **مسح رمز QR**، ويصل خيار **عبر سحابة مكتبة** إلى جهاز رئيسي مرتبط بحساب سحابي من أي مكان. وتصل تطبيقات أندرويد ومشغّل سطح المكتب إلى الجهاز الرئيسي عبر HTTPS: في أول مرة يصل فيها أحدها إلى جهاز رئيسي على الشبكة المحلية يعرض رمزه، لتقارنه بـ **الإعدادات ← الحساب ← رمز هذا الجهاز الرئيسي** على الجهاز الرئيسي، ومن بعدها لا يثق إلا بشهادات ذلك الجهاز الرئيسي على عناوينه."
+    ),
+  },
+  {
+    p: t(
+      "The Apple apps (Player, Remote and Apple TV) reach every home over HTTPS. The first time one reaches a home on the local network, it shows the home's code: compare it with **Settings → Account → This home's code** on the home, and tap **It matches**. From then on the app trusts only that home's own certificates at its addresses. A home added before is asked about once, on the next connection.",
+      "تصل تطبيقات آبل (المشغّل والريموت وApple TV) إلى كل جهاز رئيسي عبر HTTPS. في أول مرة يصل فيها أحدها إلى جهاز رئيسي على الشبكة المحلية يعرض رمز الجهاز الرئيسي: قارنه بـ **الإعدادات ← الحساب ← رمز هذا الجهاز الرئيسي** على الجهاز الرئيسي، ثم اضغط **إنه مطابق**. ومن بعدها لا يثق التطبيق إلا بشهادات ذلك الجهاز الرئيسي على عناوينه. والجهاز الرئيسي المضاف من قبل يُسأل عنه مرة واحدة عند الاتصال التالي."
     ),
   },
   {
@@ -155,6 +161,12 @@ export const APPS = [
             },
           },
           { p: TESTING },
+          {
+            p: t(
+              "On Apple devices, open **Privacy Policy** from **Profile** in Player or **Home → This device** in Remote. Apple TV shows a summary under **Settings → Privacy**. To manage or delete your Maktaba Cloud account, open **Through Maktaba Cloud** in Player or Remote, sign in and choose **Manage or delete account**.",
+              "على أجهزة آبل، افتح **سياسة الخصوصية** من **الملف الشخصي** في المشغّل أو من **الجهاز الرئيسي ← هذا الجهاز** في الريموت. يعرض Apple TV ملخّصًا في **الإعدادات ← الخصوصية**. لإدارة حسابك السحابي أو حذفه، افتح **عبر Maktaba Cloud** في المشغّل أو الريموت، وسجّل الدخول واختر **إدارة الحساب أو حذفه**."
+            ),
+          },
         ],
       },
       {
@@ -211,12 +223,12 @@ export const APPS = [
                 "**تسجيل الدخول إلى سحابة مكتبة على الويب**: تعرض صفحات تسجيل الدخول وإنشاء الحساب ونسيان كلمة المرور في app.maktaba.tv فحصًا قصيرًا للتحقق من أنك إنسان (Cloudflare Turnstile) قبل الإرسال، وغالبًا ما يمر وحده. وتسجّل التطبيقات على الهواتف والأجهزة اللوحية والتلفزيونات الدخول دونه. وتُوقَف المحاولات الكثيرة من شبكة واحدة في دقيقة لبعض الوقت مع رسالة «طلبات كثيرة. انتظر قليلًا ثم حاول مجددًا.» بالعربية أو الإنجليزية."
               ),
               t(
-                "**Remote play and the plans**: playing at home is free, and so is reaching the home directly from the internet once its router lets it. Playing through Maktaba Cloud's relay (when a direct connection isn't possible) needs a paid plan: **Basic** relays at up to about 3 Mbps on 2 devices at once, with 500 GB a month of fair use after which streams play at lower quality; **Pro** relays at full quality for a monthly allowance, then at Basic's quality. A paid plan never cuts remote play off: on Basic the home converts a relayed video to fit, and when the relay refuses (no plan with the relay, too many devices, the home too busy), the apps say which. The account's **Billing** page shows the plans; their prices come later.",
-                "**التشغيل عن بُعد والخطط**: التشغيل في المنزل مجاني، وكذلك الوصول إلى الجهاز الرئيسي مباشرة من الإنترنت حين يسمح جهاز التوجيه بذلك. أما التشغيل عبر وسيط سحابة مكتبة (حين لا يتاح الاتصال المباشر) فيتطلب خطة مدفوعة: **الأساسية** تمرّر بجودة تصل إلى نحو 3 ميغابت في الثانية على جهازين في الوقت نفسه، مع 500 غيغابايت شهريًا من الاستخدام العادل تُشغَّل بعدها البثوث بجودة أقل؛ و**الاحترافية** تمرّر بالجودة الكاملة ضمن حصة شهرية، ثم بجودة الأساسية. لا تقطع أي خطة مدفوعة التشغيل عن بُعد أبدًا: في الأساسية يحوّل الجهاز الرئيسي الفيديو المشغَّل عبر الوسيط ليلائم حدّها، وحين يرفض الوسيط (لا خطة فيها الوسيط، أو أجهزة كثيرة، أو الجهاز الرئيسي مشغول جدًا) تقول التطبيقات السبب. تعرض صفحة **الفوترة** في الحساب الخطط، وتأتي أسعارها لاحقًا."
+                "**Maktaba Cloud on the web**: app.maktaba.tv is drawn in maktaba.tv's look (its wordmark, faces, colours and footer), dark or light, in English or Arabic. A visitor who isn't signed in lands on a short page about what Maktaba Cloud does, with Create an account and Sign in; signed in, it opens your homes.",
+                "**سحابة مكتبة على الويب**: يظهر app.maktaba.tv بشكل موقع maktaba.tv (شعاره وخطوطه وألوانه وتذييله)، داكنًا أو فاتحًا، بالإنجليزية أو بالعربية. ومن يزوره دون تسجيل الدخول يجد صفحة قصيرة عمّا تقدّمه سحابة مكتبة، فيها إنشاء حساب وتسجيل الدخول؛ ومن سجّل دخوله تُفتح له منازله."
               ),
               t(
-                "**Viewers of a broadcast**: a home that broadcasts its channels through Maktaba Cloud has a **Viewers** page at app.maktaba.tv, from **Homes**, for the home's owner only: viewers watching now and the viewer-hours of today, the last 7 days and this month against the plan's allowance. The Broadcaster add-on also shows the most viewers at once, average watch time, countries, devices, quality watched, playback errors and viewers turned away, with a CSV export. Countries and devices with fewer than 5 viewers in an hour are grouped as **Other** for that hour, and nothing personal is kept: no names, accounts or addresses.",
-                "**مشاهدو البث**: للجهاز الرئيسي الذي يبث قنواته عبر سحابة مكتبة صفحة **المشاهدون** في app.maktaba.tv، يُوصَل إليها من **الأجهزة الرئيسية**، لمالك الجهاز وحده: من يشاهدون الآن وساعات المشاهدة اليوم وفي آخر 7 أيام وهذا الشهر مقابل حصة الخطة. وتعرض إضافة البث أيضًا أعلى عدد مشاهدين في وقت واحد ومتوسط مدة المشاهدة والبلدان والأجهزة والجودة المشاهَدة وأخطاء التشغيل والمشاهدين المرفوضين، مع تصدير بصيغة CSV. وتُجمع البلدان والأجهزة التي يقل مشاهدوها في ساعة عن 5 تحت **أخرى** في تلك الساعة، ولا يُحفظ شيء شخصي: لا أسماء ولا حسابات ولا عناوين."
+                "**Remote play and the plans**: playing at home is free, and so is reaching the home directly from the internet once its router lets it. Playing through Maktaba Cloud's relay (when a direct connection isn't possible) needs a paid plan: **Basic** relays at up to about 3 Mbps on 2 devices at once, with 500 GB a month of fair use after which streams play at lower quality; **Pro** relays at full quality for a monthly allowance, then at Basic's quality. A paid plan never cuts remote play off: on Basic the home converts a relayed video to fit, and when the relay refuses (no plan with the relay, too many devices, the home too busy), the apps say which. The account's **Billing** page shows the plans; their prices come later.",
+                "**التشغيل عن بُعد والخطط**: التشغيل في المنزل مجاني، وكذلك الوصول إلى الجهاز الرئيسي مباشرة من الإنترنت حين يسمح جهاز التوجيه بذلك. أما التشغيل عبر وسيط سحابة مكتبة (حين لا يتاح الاتصال المباشر) فيتطلب خطة مدفوعة: **الأساسية** تمرّر بجودة تصل إلى نحو 3 ميغابت في الثانية على جهازين في الوقت نفسه، مع 500 غيغابايت شهريًا من الاستخدام العادل تُشغَّل بعدها البثوث بجودة أقل؛ و**الاحترافية** تمرّر بالجودة الكاملة ضمن حصة شهرية، ثم بجودة الأساسية. لا تقطع أي خطة مدفوعة التشغيل عن بُعد أبدًا: في الأساسية يحوّل الجهاز الرئيسي الفيديو المشغَّل عبر الوسيط ليلائم حدّها، وحين يرفض الوسيط (لا خطة فيها الوسيط، أو أجهزة كثيرة، أو الجهاز الرئيسي مشغول جدًا) تقول التطبيقات السبب. تعرض صفحة **الفوترة** في الحساب الخطط، وتأتي أسعارها لاحقًا."
               ),
               t(
                 "**The play queue**: **Play** and **Shuffle** on a library, a series, a season, a collection or a playlist start one queue that the home keeps for each person. **Play next** and **Add to queue** add a video to it, Up next plays from it first, and Home offers **Continue your queue** on every device.",
@@ -366,10 +378,6 @@ export const APPS = [
                 "**الرئيسية**: ما كنت تشاهده، والدرس التالي من كل سلسلة تتابعها، وما أُضيف حديثًا، والصفوف التي يقترحها الجهاز الرئيسي."
               ),
               t(
-                "**Watch a broadcast** (iPhone, iPad, Mac and Android): a home's published channels, watched as a guest with no account, from the home picker (and **Profile** on Android) or an invite's link (pasted, opened as `maktaba://watch/i/…`, or its QR code scanned on a phone), or with the publisher's handle and an `MK-` short code. The publisher's channels with now and next, a CC BY programme's credit, and the player, where a vertical swipe changes the channel; a channel whose home is offline plays its slate with a note. Passes stay on the device (the Keychain, or a key in Android's Keystore) and out of backups; saved broadcasts each have **Remove**. Not shown under a parental limit; on Apple devices, shown only once the home has said there is no limit, and with no home signed in, not on a device where a sign-in was limited.",
-                "**شاهد بثًا** (آيفون وآيباد والماك وأندرويد): قنوات منشورة لجهاز رئيسي تُشاهَد كضيف دون حساب، من منتقي الجهاز الرئيسي (ومن **الملف الشخصي** على أندرويد) أو من رابط دعوة (يُلصق أو يُفتح بصيغة `maktaba://watch/i/…` أو يُمسح رمز QR الخاص به بالهاتف)، أو بمعرّف الناشر ورمز قصير يبدأ بـ`MK-`. قنوات الناشر مع ما يُعرض الآن وما يليه، ونسبة البرنامج المرخّص بـCC BY، والمشغّل الذي يبدّل فيه السحب العمودي القناة؛ والقناة التي انقطع جهازها الرئيسي تشغّل شريحتها البديلة مع ملاحظة. وتبقى التصاريح على الجهاز (في سلسلة المفاتيح، أو بمفتاح في مخزن مفاتيح أندرويد) وخارج النسخ الاحتياطية؛ ولكل بث محفوظ **إزالة**. ولا يظهر تحت قيود الرقابة الأبوية؛ وعلى أجهزة آبل لا يظهر إلا بعد أن يقول الجهاز الرئيسي إنه لا قيود، ودون جهاز رئيسي مسجَّل الدخول، لا يظهر على جهاز كان فيه دخولٌ مقيَّد."
-              ),
-              t(
                 "**Libraries**: each library with its series, collections, playlists and videos, filtered and sorted, with **Play** and **Shuffle**; a series shuffles too. Pin the libraries you use most.",
                 "**المكتبات**: كل مكتبة بسلاسلها ومجموعاتها وقوائم تشغيلها ومقاطعها، مع التصفية والترتيب، ومعها **تشغيل** و**تشغيل عشوائي**؛ ويمكن تشغيل السلسلة عشوائيًا أيضًا. وثبّت المكتبات التي تستعملها أكثر."
               ),
@@ -392,6 +400,10 @@ export const APPS = [
               t(
                 "**Search help** (iPhone, iPad and Mac): suggestions as you type, each saying what it is (an earlier search, a word, a video's title, which opens the video, or a speaker); **Did you mean** over the results when a search finds few videos, one tap away; **Filters**, a sheet with the counts of the videos found by library, language, speaker, year and length, several combined, the filters in use each removable or cleared together; and the order: relevance, newest or most matches.",
                 "**مساعدة البحث** (آيفون وآيباد وماك): اقتراحات أثناء الكتابة يبيّن كلٌّ منها نوعه (بحث سابق، أو كلمة، أو عنوان مقطع يفتح المقطع، أو متحدث)؛ و**هل تقصد** فوق النتائج حين يجد البحث مقاطع قليلة، بنقرة واحدة؛ و**التصفية**، لوحة بأعداد المقاطع التي وُجدت حسب المكتبة واللغة والمتحدث والسنة والمدة، يُجمع بين أكثر من واحد منها، ويُزال كل مرشّح مستخدم وحده أو تُزال كلها معًا؛ والترتيب: الأقرب صلة أو الأحدث أو الأكثر مطابقات."
+              ),
+              t(
+                "**Across languages** (Android, iPhone, iPad, Mac, Windows and Linux): a search also looks for its translation into the library's other language, an English search in Arabic and an Arabic one in English, and the results name it quietly under **Also searched**. Matches of the words typed come first. The home translates with a small model of its own, once per query.",
+                "**عبر اللغتين** (أندرويد وآيفون وآيباد وماك وويندوز ولينكس): يبحث البحث أيضًا بترجمته إلى لغة المكتبة الأخرى، فالبحث بالإنجليزية يبحث بالعربية والبحث بالعربية يبحث بالإنجليزية، وتذكرها النتائج بهدوء تحت **بحثنا أيضًا عن**. وتأتي مطابقات الكلمات المكتوبة أولًا. ويترجم الجهاز الرئيسي بنموذج صغير خاص به، مرة لكل استعلام."
               ),
               t(
                 "**AI mode** (iPhone, iPad and Mac): Search's second tab, beside **Results**. Ask a question and the home's own language model answers from the passages of your libraries: the sources show first, each opening the player at its passage, then the answer sentence by sentence, each with its citations, which play the video from the cited moment. While another answer is being written, the question's place in line shows. Follow-ups go in the same tab, with the conversation so far, and **New question** starts again. When the passages do not answer, it says so and keeps them shown. A home without a language model says so in the tab (an admin is told where to set one up, with the help page), as does a home where an admin turned AI mode off, or one too old to have it.",
@@ -474,13 +486,8 @@ export const APPS = [
               ],
               rows: [
                 [
-                  t("iPhone", "آيفون"),
-                  t("Maktaba Player", "المشغّل"),
-                  t("TestFlight", "‏TestFlight"),
-                ],
-                [
-                  t("iPad", "آيباد"),
-                  t("Maktaba Player for iPad", "المشغّل لآيباد"),
+                  t("iPhone and iPad", "آيفون وآيباد"),
+                  t("Maktaba Player (one app for both)", "المشغّل (تطبيق واحد للجهازين)"),
                   t("TestFlight", "‏TestFlight"),
                 ],
                 [
@@ -517,7 +524,7 @@ export const APPS = [
           },
         ],
       },
-      { h: t("Signing in", "تسجيل الدخول"), blocks: SIGN_IN.slice(0, 2) },
+      { h: t("Signing in", "تسجيل الدخول"), blocks: SIGN_IN.slice(0, 3) },
       {
         h: t("A child's account on a TV", "حساب طفل على التلفاز"),
         blocks: [
@@ -534,18 +541,6 @@ export const APPS = [
         blocks: [
           {
             shots: [
-              shot(
-                "player-iphone-guest-channels-en",
-                "phone",
-                "Watch a broadcast on an iPhone: Al-Noor on Maktaba, its channels with now and next, and one whose home is offline",
-                "شاهد بثًا على آيفون: Al-Noor على مكتبة، وقنواته مع ما يُعرض الآن وما يليه، وقناة جهازها الرئيسي غير متصل"
-              ),
-              shot(
-                "player-iphone-guest-code-ar",
-                "phone",
-                "Watch a broadcast on an iPhone, in Arabic: a short code already used on every device its invite allows",
-                "شاهد بثًا على آيفون، بالعربية: رمز قصير استُخدم على كل الأجهزة التي تسمح بها دعوته"
-              ),
               shot(
                 "player-iphone-home",
                 "phone",
@@ -617,18 +612,6 @@ export const APPS = [
                 "phone",
                 "Choosing a home in the Player on an Android phone",
                 "اختيار الجهاز الرئيسي في المشغّل على هاتف أندرويد"
-              ),
-              shot(
-                "android-player-guest-channels-phone",
-                "phone",
-                "Watch a broadcast on an Android phone: Al-Noor on Maktaba, its channels with now and next",
-                "شاهد بثًا على هاتف أندرويد: Al-Noor على مكتبة، وقنواته مع ما يُعرض الآن وما يليه"
-              ),
-              shot(
-                "android-player-guest-code-phone-ar",
-                "phone",
-                "Watch a broadcast on an Android phone, in Arabic: a short code already used on every device its invite allows",
-                "شاهد بثًا على هاتف أندرويد، بالعربية: رمز قصير استُخدم على كل الأجهزة التي تسمح بها دعوته"
               ),
               shot(
                 "android-player-code-phone",
@@ -785,7 +768,10 @@ export const APPS = [
             table: {
               head: [t("Platform", "المنصة"), t("How to get it", "طريقة الحصول عليه")],
               rows: [
-                [t("iPhone", "آيفون"), t("TestFlight", "‏TestFlight")],
+                [
+                  t("iPhone and iPad (one app)", "آيفون وآيباد (تطبيق واحد)"),
+                  t("TestFlight", "‏TestFlight"),
+                ],
                 [
                   t(
                     "Android phones, foldables and tablets (Android 8 or later)",
@@ -798,8 +784,8 @@ export const APPS = [
           },
           {
             p: t(
-              "The project also has an iPad build of the Remote, with a sidebar, but it is not uploaded to TestFlight yet. There is no Remote for the Mac: on a computer, the web app does all of this and more.",
-              "وفي المشروع أيضًا نسخة من هذا التطبيق لآيباد بشريط جانبي، لكنها لم تُرفع إلى TestFlight بعد. ولا توجد نسخة للماك: فعلى الحاسوب يؤدي تطبيق الويب هذا كله وأكثر."
+              "On an iPad the same app shows a sidebar, and on a wide screen a stage's page beside the queue. There is no Remote for the Mac: on a computer, the web app does all of this and more.",
+              "وعلى آيباد يعرض التطبيق نفسه شريطًا جانبيًا، وعلى الشاشة العريضة صفحة المرحلة بجانب قائمة الانتظار. ولا توجد نسخة للماك: فعلى الحاسوب يؤدي تطبيق الويب هذا كله وأكثر."
             ),
           },
         ],
@@ -959,12 +945,12 @@ export const APPS = [
                 "**وضع الذكاء الاصطناعي على روكو**: تبويب ثانٍ بجانب **النتائج** أعلى صفحة البحث، تصل إليه بزر الأعلى من النتائج. فتحُه بعد كتابة كلمات يسأل نموذج اللغة في الجهاز الرئيسي، و**اسأل** يسأل من جديد بكلمات جديدة سؤالًا تاليًا للأسئلة السابقة؛ و**موضوع جديد** يبدأ من جديد. تستشهد الإجابة بمقاطعها بأرقامها، والمقاطع مسرودة تحتها: اختر أحدها ليُشغَّل الفيديو من تلك اللحظة. وإذا لم تُجب المقاطع عن السؤال قالت ذلك وأبقتها مسرودة. وإن لم يُعدّ نموذج لغة في الجهاز الرئيسي، أو أُوقف وضع الذكاء الاصطناعي، أو كان الجهاز الرئيسي مشغولًا بأسئلة أخرى، قال التبويب ذلك. ويقرأ روكو الإجابة حين ينتهي الجهاز الرئيسي من كتابتها، فتظهر كاملة لا جملةً جملة. للمطوّرين: [وضع الذكاء الاصطناعي](/contributing/ai-mode/)."
               ),
               t(
-                "**Live TV**, when the person may watch a channel: **Now**, with every channel and what is on, and the **Guide**; choose a channel to watch it live.",
-                "**البث المباشر** حين يُسمح للشخص بمشاهدة قناة: قسم **الآن** بكل قناة وما يُعرض عليها، و**الدليل**؛ اختر قناة لتشاهدها مباشرة."
+                "**Across languages on Android TV, Google TV, Fire TV and Roku**: a search also looks for its translation into the library's other language, an English search in Arabic and an Arabic one in English, and a quiet line above the results names it: **Also searched**. Matches of the words typed come first.",
+                "**عبر اللغتين على أندرويد تي في وجوجل تي في وفاير تي في وروكو**: يبحث البحث أيضًا بترجمته إلى لغة المكتبة الأخرى، فالبحث بالإنجليزية يبحث بالعربية والبحث بالعربية يبحث بالإنجليزية، ويذكرها سطر هادئ فوق النتائج: **بحثنا أيضًا عن**. وتأتي مطابقات الكلمات المكتوبة أولًا."
               ),
               t(
-                "**Watch a broadcast** (Apple TV, Android TV, Google TV and Fire TV): a home's published channels, watched as a guest with no account and no home chosen, from the home picker, or **Settings** on Apple TV and **Account** on Android TV. Type the publisher's handle and the invite's `MK-` short code with the remote, or scan the QR code with a phone and check the 4-character code it shows; the phone sends the TV its pass. Then the publisher's channels with now and next, and the player, where up and down change the channel. A CC BY programme shows its credit, and a channel whose home is offline plays its slate with a note, never an error. Broadcasts are saved for next time, each with **Remove**. Not shown under a parental limit; on Apple devices, shown only once the home has said there is no limit, and with no home signed in, not on a device where a sign-in was limited.",
-                "**شاهد بثًا** (آبل تي في وأندرويد تي في وجوجل تي في وفاير تي في): قنوات منشورة لجهاز رئيسي تُشاهَد كضيف دون حساب ودون اختيار جهاز رئيسي، من منتقي الجهاز الرئيسي، أو من **الإعدادات** على آبل تي في و**الحساب** على أندرويد تي في. اكتب بجهاز التحكم معرّف الناشر ورمز الدعوة القصير الذي يبدأ بـ`MK-`، أو امسح رمز QR بالهاتف وطابق الرمز ذا الأحرف الأربعة الذي يعرضه؛ فيرسل الهاتف إلى التلفاز تصريحه. ثم قنوات الناشر مع ما يُعرض الآن وما يليه، والمشغّل الذي يبدّل فيه الأعلى والأسفل القناة. ويعرض البرنامج المرخّص بـCC BY نسبته، والقناة التي انقطع جهازها الرئيسي تشغّل شريحتها البديلة مع ملاحظة، دون رسالة خطأ أبدًا. وتُحفظ البثوث للمرة القادمة، ولكل منها **إزالة**. ولا يظهر تحت قيود الرقابة الأبوية؛ وعلى أجهزة آبل لا يظهر إلا بعد أن يقول الجهاز الرئيسي إنه لا قيود، ودون جهاز رئيسي مسجَّل الدخول، لا يظهر على جهاز كان فيه دخولٌ مقيَّد."
+                "**Live TV**, when the person may watch a channel: **Now**, with every channel and what is on, and the **Guide**; choose a channel to watch it live.",
+                "**البث المباشر** حين يُسمح للشخص بمشاهدة قناة: قسم **الآن** بكل قناة وما يُعرض عليها، و**الدليل**؛ اختر قناة لتشاهدها مباشرة."
               ),
               t(
                 "**Settings** on Apple TV, **Account** on Android TV: who is signed in, switch home, sign out.",
@@ -1158,38 +1144,14 @@ export const APPS = [
               shot(
                 "appletv-library-collections-ar",
                 "wide",
-                "A library's Collections tab on an Apple TV, in Arabic: a YouTube playlist, a Plex collection and one made by hand",
-                "تبويب المجموعات في مكتبة على آبل تي في، بالعربية: قائمة تشغيل من يوتيوب، ومجموعة من Plex، ومجموعة أُنشئت يدويًا"
+                "A library's Collections tab on an Apple TV, in Arabic: a YouTube playlist with its badge, a YouTube channel's collection and one made by hand",
+                "تبويب المجموعات في مكتبة على آبل تي في، بالعربية: قائمة تشغيل من يوتيوب مع شارتها، ومجموعة قناة على يوتيوب، ومجموعة أُنشئت يدويًا"
               ),
               shot(
                 "appletv-live-guide",
                 "wide",
                 "The Live TV guide on an Apple TV: three channels and what is on each",
                 "دليل البث المباشر على آبل تي في: ثلاث قنوات وما يُعرض على كل منها"
-              ),
-              shot(
-                "appletv-guest-space",
-                "wide",
-                "Watch a broadcast on an Apple TV: saved broadcasts, the publisher's handle and short code, and a QR code with the code Q7XZ to pair a phone",
-                "شاهد بثًا على آبل تي في: البثوث المحفوظة، ومعرّف الناشر والرمز القصير، ورمز QR مع الرمز Q7XZ لإقران هاتف"
-              ),
-              shot(
-                "appletv-guest-channels",
-                "wide",
-                "A broadcast's channels on an Apple TV, watched as a guest: Al-Noor on Maktaba, now and next, and a channel whose home is offline",
-                "قنوات بث على آبل تي في يشاهدها ضيف: Al-Noor على مكتبة، وما يُعرض الآن وما يليه، وقناة جهازها الرئيسي غير متصل"
-              ),
-              shot(
-                "androidtv-guest-channels",
-                "wide",
-                "A broadcast's channels on an Android TV, watched as a guest: Al-Noor on Maktaba, now and next",
-                "قنوات بث على أندرويد تي في يشاهدها ضيف: Al-Noor على مكتبة، وما يُعرض الآن وما يليه"
-              ),
-              shot(
-                "androidtv-guest-pair-ar",
-                "wide",
-                "Pairing a phone to watch a broadcast on an Android TV, in Arabic: the QR code and the code Q7XZ to check",
-                "إقران هاتف لمشاهدة بث على أندرويد تي في، بالعربية: رمز QR والرمز Q7XZ للمطابقة"
               ),
               shot(
                 "androidtv-code",
@@ -1370,6 +1332,10 @@ export const APPS = [
                 "يمكن أن يكون خادم التخزين الشبكي الجهازَ الرئيسي لعدة أجهزة: تنضم الحواسيب إليه عُقدًا وتتولى التفريغ والتحويل، وتفتح مجلداته عبر SMB (`/Volumes/Movies` على ماك). وعلى Synology وUnraid وQNAP يعرف الجهاز الرئيسي مشاركة كل مجلد من مكان حفظ الخادم له (`/volume1/Movies` هو المشاركة Movies)؛ ويطلب الإعداد تأكيدها، ويسأل عمّا لا يستطيع معرفته (TrueNAS، أو مجلد مربوط في مكان آخر)، ويمكنه تعليم مجلد بأنه غير مشارك على الشبكة. وتعرضها صفحة **الأجهزة ← مشاركات خادم التخزين هذا** وتعدّلها. وإن لم توجد مشاركة يستطيع Maktaba الكتابة فيها نزّلت العُقد نماذج الكلام بنفسها وقال الانضمام ذلك. ويُنبَّه خادم التخزين من الفئة الخفيفة قبل انضمامه عقدةً، ويحتاج إلى `--light-nas`."
               ),
               t(
+                "Finds its updates in Maktaba's signed release feed, not in GitHub's list of every release: every 6 hours it reads one small file for its channel and platform from maktaba.tv (`/updates/v1/stable/linux-amd64.json`, for example), listing the newest 10 releases with only the files that platform installs. It checks the file's signature first: it must be Maktaba's own feed workflow, on main. A file that fails is refused and the check stops; GitHub's list is read only when the feed cannot be reached. A home with machines reads the feed of each machine's platform too. A release found bad is pulled from the feed, and every home then refuses it. The files themselves still come from GitHub Releases, each verified as before. `MAKTABA_UPDATE_FEED=off` reads GitHub's list instead.",
+                "يجد تحديثاته في موجز الإصدارات الموقَّع الخاص بمكتبة، لا في قائمة GitHub بكل الإصدارات: كل 6 ساعات يقرأ ملفًا صغيرًا واحدًا لقناته ومنصته من maktaba.tv (مثل `/updates/v1/stable/linux-amd64.json`)، يسرد أحدث 10 إصدارات، ولكل إصدار الملفات التي تثبّتها تلك المنصة فقط. ويتحقق من توقيع الملف أولًا: يجب أن يكون من سير عمل الموجز الخاص بمكتبة، على الفرع main. والملف الذي يفشل يُرفض ويتوقف الفحص؛ ولا تُقرأ قائمة GitHub إلا حين يتعذّر الوصول إلى الموجز. ويقرأ المنزل الذي تنضم إليه أجهزة موجز منصة كل جهاز أيضًا. والإصدار الذي يتبيّن أنه معيب يُسحب من الموجز، فيرفضه كل منزل بعد ذلك. أما الملفات نفسها فما زالت تأتي من إصدارات GitHub، ويُتحقق من كل منها كما من قبل. ويقرأ `MAKTABA_UPDATE_FEED=off` قائمة GitHub بدلًا منه."
+              ),
+              t(
                 "Can run with no outbound call at all: `maktaba-server serve --offline` (or `MAKTABA_OFFLINE=1`) turns off the update check, pack and model downloads, usage data and the link to Maktaba Cloud at once.",
                 "ويمكن تشغيله دون أي اتصال صادر: يوقف الأمر `maktaba-server serve --offline` (أو `MAKTABA_OFFLINE=1`) التحقق من التحديثات وتنزيل الحزم والنماذج وبيانات الاستخدام والربط بسحابة مكتبة دفعةً واحدة."
               ),
@@ -1520,8 +1486,8 @@ export const APPS = [
           {
             ul: [
               t(
-                "On the home's network: the home's address on port `8088`, in any modern browser.",
-                "على شبكة الجهاز الرئيسي: عنوان الجهاز الرئيسي على المنفذ `8088`، في أي متصفح حديث."
+                "On the home's network: the home's address on port `8088`, in any modern browser; `http://` goes straight to `https://`. The browser does not know the home's own certificate, so it warns until you install it: past the warning once, download it from **Settings → Account → This home's code** and install it on the device after checking that code on a device that already trusts the home (the home's own desktop app, or an app that added it).",
+                "على شبكة الجهاز الرئيسي: عنوان الجهاز الرئيسي على المنفذ `8088`، في أي متصفح حديث؛ ويذهب `http://` مباشرة إلى `https://`. لا يعرف المتصفح شهادة الجهاز الرئيسي الخاصة، فيحذّر حتى تثبّتها: بعد تجاوز التحذير مرة واحدة، نزّلها من **الإعدادات ← الحساب ← رمز هذا الجهاز الرئيسي** وثبّتها على الجهاز بعد التحقق من ذلك الرمز على جهاز يثق بالجهاز الرئيسي أصلًا (تطبيق سطح المكتب على الجهاز الرئيسي نفسه، أو تطبيق أضافه)."
               ),
               t(
                 "From anywhere: through Maktaba Cloud, when the home is linked to it.",
@@ -1581,24 +1547,16 @@ export const APPS = [
                 "للمدراء: المكتبات ومعالجتها، والطابور وإخفاقاته، وقنوات البث المباشر، والأجهزة، والمستخدمون، والتحديثات، والإعدادات."
               ),
               t(
+                "**Copy details** on a full machine's card in **Machines**, for admins: each table of the home's database the machine is still copying (copying, catching up, or **Stuck** when nothing moved for 5 minutes, with how much it received and how often it was restarted), the slots the home keeps for the copy with the changes each holds against the cap, and **Repair**. Repair restarts a stuck table's copy, copying only that table again, and drops slots no table needs. The home and the machine also do this on their own: a table copy that moves nothing is restarted, a crash of the home's database no longer makes the machine copy the whole database again, and the slots can never hold more than half the database disk's free space.",
+                "**تفاصيل النسخة** في بطاقة الجهاز الكامل في صفحة **الأجهزة**، للمدراء: كل جدول من قاعدة بيانات الجهاز الرئيسي لا يزال الجهاز ينسخه (يُنسخ، أو يلحق بالتغييرات، أو **عالق** إذا لم يتقدّم منذ 5 دقائق، مع ما استلمه وعدد مرات إعادة تشغيله)، والفتحات التي يحتفظ بها الجهاز الرئيسي للنسخة مع التغييرات التي تحفظها كل منها مقارنةً بالحدّ، وزر **إصلاح**. يعيد الإصلاح تشغيل نسخ الجدول العالق فلا يُنسخ من جديد إلا ذلك الجدول، ويحذف الفتحات التي لا يحتاجها أي جدول. ويفعل الجهاز الرئيسي والجهاز ذلك بنفسيهما أيضًا: يُعاد تشغيل نسخ أي جدول لا يتقدّم، ولم يعد انهيار قاعدة بيانات الجهاز الرئيسي يجعل الجهاز ينسخ قاعدة البيانات كلها من جديد، ولا تحفظ الفتحات أبدًا أكثر من نصف المساحة الحرة في قرص قاعدة البيانات."
+              ),
+              t(
                 "**Folder access** on a library's admin page: what Maktaba itself may do in the library's folders on the disk, **Read and write**, **Read only** or **No access**, and **Some files can't be read** with example files. It names the user and group Maktaba runs as, says when a folder is mounted read-only in the container, and gives each folder's fix in the NAS's own terms (Synology DSM, TrueNAS, Unraid or any other system). **Check access** checks again after a change; nothing needs adding again. A read-only library is supported: it is scanned and played as usual and keeps the subtitles Maktaba makes in the home's database, while conversion, duplicate merging, YouTube downloads, re-downloads and restores are off, each saying why. First-run setup shows the same state for each folder.",
                 "**الوصول إلى المجلدات** في صفحة إدارة المكتبة: ما يستطيعه «مكتبة» نفسه في مجلدات المكتبة على القرص، **قراءة وكتابة** أو **قراءة فقط** أو **لا وصول**، و**بعض الملفات لا يمكن قراءتها** مع أمثلة منها. وتذكر المستخدم والمجموعة اللذين يعمل بهما «مكتبة»، وتقول متى يكون المجلد مربوطًا للقراءة فقط داخل الحاوية، وتعطي لكل مجلد طريقة إصلاحه بلغة جهاز التخزين الشبكي نفسه (Synology DSM أو TrueNAS أو Unraid أو أي نظام آخر). ويعيد زر **افحص الصلاحيات** الفحص بعد أي تغيير، دون حاجة إلى إضافة المكتبة من جديد. والمكتبة التي للقراءة فقط مدعومة: تُفحص وتُشغَّل كالمعتاد، وتُحفظ الترجمات التي يصنعها «مكتبة» في قاعدة بيانات الجهاز الرئيسي، بينما يتوقف التحويل ودمج المكررات وتنزيلات يوتيوب وإعادة التنزيل والاستعادة، مع ذكر السبب في كل منها. ويعرض الإعداد الأول الحالة نفسها لكل مجلد."
               ),
               t(
                 "**Word review** (`/review`), for admins: the words the home doubts in its transcripts, each with its sentence, its clip, why it was flagged and the spellings suggested. Accept, correct, mark as a name, add to the dictionary or skip, for one place or every place with the same word, and undo. Beside it: **Fixes**, the **Vocabulary**, the **Language packs**, and each library's word review settings.",
                 "**مراجعة الكلمات** (`/review`)، للمدراء: الكلمات التي يشكّ فيها الجهاز الرئيسي في نصوصه المفرَّغة، ومع كل منها جملتها ومقطعها الصوتي وسبب تعليمها والتهجئات المقترحة. اقبل أو صحّح أو علّم اسمًا أو أضف إلى القاموس أو تخطَّ، في موضع واحد أو في كل موضع فيه الكلمة نفسها، ويمكنك التراجع. وبجانبها: **التصحيحات** و**المفردات** و**حزم اللغات**، وإعدادات مراجعة الكلمات لكل مكتبة."
-              ),
-              t(
-                "**Broadcast access** (`/admin/broadcast-access`), for the home's owner and admins: who may watch the channels the home publishes through Maktaba Cloud. Each channel is **Invite only** or, for a verified account with the Broadcaster add-on, **Anyone with the link**. Create invite links and short TV codes (`MK-…`), each for some channels or all, a number of devices and a number of days; see the devices on each, remove one, or withdraw the invite, and its viewers stop within a minute. Viewer limits set the devices per network and the minutes a day. Viewers never pay and need no account. The same page is **Who can watch** in Maktaba Cloud's web app.",
-                "**الوصول إلى البث** (`/admin/broadcast-access`)، لمالك الجهاز الرئيسي ومدرائه: من يمكنه مشاهدة القنوات التي ينشرها الجهاز الرئيسي عبر سحابة مكتبة. كل قناة إما **بالدعوة فقط** أو، لحساب موثّق لديه إضافة المذيع، **أي شخص لديه الرابط**. أنشئ روابط دعوة ورموز تلفاز قصيرة (`MK-…`)، لكل منها بعض القنوات أو كلها، وعدد من الأجهزة وعدد من الأيام؛ واطّلع على أجهزة كل دعوة، وأزل جهازًا منها، أو اسحب الدعوة فيتوقف مشاهدوها خلال دقيقة. وتحدد حدود المشاهدة عدد الأجهزة على الشبكة الواحدة والدقائق في اليوم. لا يدفع المشاهدون شيئًا ولا يحتاجون إلى حساب. والصفحة نفسها هي **من يمكنه المشاهدة** في تطبيق سحابة مكتبة على الويب."
-              ),
-              t(
-                "**Viewers** on the **Broadcast** panel (**Live TV** → **Broadcast**), for the home's admins only: who watches the channels the home publishes through Maktaba Cloud. Viewers watching now and the viewer-hours of today, the last 7 days and this month against the plan's allowance; with the Broadcaster add-on, also the most viewers at once, average watch time, countries and devices. The numbers come from Maktaba Cloud, which the home asks with its own link, so no one needs the owner's cloud account. Countries and devices with fewer than 5 viewers in an hour are grouped as **Other** for that hour, and nothing personal is kept: no names, accounts or addresses.",
-                "**المشاهدون** في لوحة **البث** (**البث المباشر** ← **البث**)، لمدراء الجهاز الرئيسي فقط: من يشاهد القنوات التي ينشرها الجهاز الرئيسي عبر سحابة مكتبة. المشاهدون الآن وساعات المشاهدة اليوم وفي آخر 7 أيام وهذا الشهر مقابل حصة الخطة؛ ومع إضافة المذيع أيضًا أعلى عدد من المشاهدين في وقت واحد ومتوسط مدة المشاهدة والبلدان والأجهزة. تأتي الأرقام من سحابة مكتبة، ويطلبها الجهاز الرئيسي بارتباطه الخاص، فلا يحتاج أحد إلى حساب المالك في السحابة. تُجمع البلدان والأجهزة التي يقل مشاهدوها في ساعة عن 5 تحت **أخرى** في تلك الساعة، ولا يُحفظ شيء شخصي: لا أسماء ولا حسابات ولا عناوين."
-              ),
-              t(
-                "**Guests watch in a browser** at `watch.maktaba.tv`, with no account: an invite link opens the publisher's channels, each with its player, what is on now and next, today's programmes, the credit of a Creative Commons programme and a Report link, and a guide for all of them. Arabic is the default and English is a tap away. Channels switch with up and down, a swipe or the channel's number; when the home is offline its slate plays with a note. A page links only to the same publisher's channels. A TV without a keyboard shows a QR code that opens the pairing page on a phone, where the guest pastes the invite and the TV starts.",
-                "**يشاهد الضيوف في المتصفح** على `watch.maktaba.tv` من دون حساب: يفتح رابط الدعوة قنوات الناشر، ولكل قناة مشغّلها وما يُعرض الآن وما يليه وبرامج اليوم ونسبة البرنامج المرخّص بالمشاع الإبداعي إلى صاحبه ورابط للإبلاغ، ومعها دليل برامج لكل القنوات. العربية هي الأساس والإنجليزية على بُعد نقرة. وتتبدّل القنوات بالأعلى والأسفل أو بالسحب أو برقم القناة؛ وإن انقطع اتصال الجهاز الرئيسي عُرضت شريحته مع ملاحظة. ولا تربط الصفحة إلا بقنوات الناشر نفسه. أما التلفاز الذي لا لوحة مفاتيح له فيعرض رمز QR يفتح صفحة الربط على الهاتف، فيلصق الضيف الدعوة ويبدأ التلفاز."
               ),
               t(
                 "**Logs**, **Errors** and **Dashboards**, for admins. Logs searches every part's lines, follows one request from app to server and back, and follows new lines live. Errors groups repeated failures, with how often and since which version, and tells admins of a new one. **Diagnostics settings** choose how long logs are kept and turn on detailed logs for an hour. Dashboards draw the home's metrics over a chosen range; with several machines the Overview shows totals across them and the five most in need of attention, a machine that is offline first and named as offline, each machine by its name from the Machines page (its id beside it in the picker), says how many of how many it shows, and opens any one machine on its own.",
@@ -1776,12 +1734,6 @@ export const APPS = [
                 "wide",
                 "The Logs page: the filters, and the lines of every part with their request ids",
                 "صفحة السجلات: المرشّحات، وأسطر كل جزء مع معرّفات طلباتها"
-              ),
-              shot(
-                "web-broadcast-viewers",
-                "wide",
-                "Viewers on the Broadcast panel: watching now, viewer-hours against the allowance, and countries and devices with Other",
-                "المشاهدون في لوحة البث: من يشاهد الآن، وساعات المشاهدة مقابل الحصة، والبلدان والأجهزة مع أخرى"
               ),
               shot(
                 "big-home",

@@ -51,6 +51,28 @@ func TestReleaseSchema(t *testing.T) {
 	}
 }
 
+// The newest slot of a migrations folder, whatever else is in it, and none for a folder that is
+// not there: what the restore's look at the database takes for the schema of the release it goes
+// back to.
+func TestNewestMigration(t *testing.T) {
+	dir := t.TempDir()
+	m := filepath.Join(dir, "migrations")
+	for _, d := range []string{"", m} {
+		if got := NewestMigration(d); got != 0 {
+			t.Fatalf("%q: %d", d, got)
+		}
+	}
+	writeMigrations(t, dir, "0239", "0001", "0238")
+	for _, n := range []string{"0300_x.sqlite.sql", "README.md", "x_0400.sql", "0500_x.txt"} {
+		if err := os.WriteFile(filepath.Join(m, n), nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := NewestMigration(m); got != 239 {
+		t.Fatalf("%d, want 239", got)
+	}
+}
+
 // The plain layout keeps every valid release, each with its signed schema; running one
 // again points current at it, with no guard (a restore starts it on purpose).
 func TestKeptLayoutReleases(t *testing.T) {
@@ -79,6 +101,20 @@ func TestKeptLayoutReleases(t *testing.T) {
 	if len(kept) != 2 || kept[0] != (KeptRelease{Version: "1.4.0", Schema: 140}) ||
 		kept[1] != (KeptRelease{Version: "1.5.0", Schema: 149, Running: true}) {
 		t.Fatalf("kept %+v", kept)
+	}
+	// one that says what its restore can do
+	meta := filepath.Join(l.ReleaseDir("1.4.0"), "migrations", "meta")
+	if err := os.MkdirAll(meta, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(meta, "restore.json"), []byte(`{"protocol":1}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if again := li.Kept(); len(again) != 2 || !again[0].Inside || again[1].Inside {
+		t.Fatalf("kept %+v", again)
+	}
+	if err := os.RemoveAll(filepath.Dir(meta)); err != nil {
+		t.Fatal(err)
 	}
 	if err := l.Switch("1.5.0", "run-x", time.Now()); err != nil { // a guard a run left
 		t.Fatal(err)

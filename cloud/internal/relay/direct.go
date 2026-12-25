@@ -45,6 +45,10 @@ type EndpointsPayload struct {
 	State    string   `json:"state"`              // on, off, cgnat, mapping_failed
 	LAN      []string `json:"lan,omitempty"`      // the listener's LAN addresses (ip:port)
 	External string   `json:"external,omitempty"` // the router's reported external address
+	// KeyCSR binds the home's key (story 50.37): a CSR its key signed, subject CN=bind:<server_id>.
+	// The tunnel proves the server, the CSR the key; the home's name by its key then serves this
+	// server's home list and outside check.
+	KeyCSR []byte `json:"key_csr,omitempty"`
 }
 
 // CSRPayload carries a CSR (DER); the key stays on the home.
@@ -211,6 +215,9 @@ func (d *DBDirect) Endpoints(ctx context.Context, serverID string, from netip.Ad
 	if err := d.Store.SetEndpoints(ctx, serverID, from, p.Port, state); err != nil {
 		return err
 	}
+	if len(p.KeyCSR) > 0 {
+		d.bind(ctx, serverID, p.KeyCSR)
+	}
 	// the listener's LAN addresses (story 50.15 §3): the store keeps the private ones
 	lan := make([]netip.AddrPort, 0, len(p.LAN))
 	for _, s := range p.LAN {
@@ -219,6 +226,32 @@ func (d *DBDirect) Endpoints(ctx context.Context, serverID string, from netip.Ad
 		}
 	}
 	return d.Store.SetLAN(ctx, serverID, lan)
+}
+
+// bind attaches the home's key name to serverID when the CSR proves the key and names this
+// server. A refusal changes nothing and is only logged: the report itself is kept.
+func (d *DBDirect) bind(ctx context.Context, serverID string, der []byte) {
+	s, err := direct.ParseSignedCSR(der)
+	if err == nil {
+		err = s.Binds(serverID)
+	}
+	var ok bool
+	if err == nil {
+		ok, err = d.Store.BindKeyHome(ctx, s.HomeID, serverID)
+	}
+	switch {
+	case err != nil:
+		d.log().Warn("relay: a key binding refused", "server_id", serverID, "err", err, "event", "direct_bind_refused")
+	case !ok:
+		d.log().Warn("relay: a key binding for a name that is not this home's", "server_id", serverID, "home_id", s.HomeID, "event", "direct_bind_refused")
+	}
+}
+
+func (d *DBDirect) log() *slog.Logger {
+	if d.Logger != nil {
+		return d.Logger
+	}
+	return slog.Default()
 }
 
 // pick chooses a new home's domain and CA (the most room this week).

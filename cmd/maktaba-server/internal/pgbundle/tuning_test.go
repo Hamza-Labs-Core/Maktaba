@@ -46,7 +46,8 @@ func TestTuningByTier(t *testing.T) {
 		t.Errorf("standard: %v", got)
 	}
 	cfg.Server.Tier = "strong"
-	if got := Tuning(cfg, "/d"); !slices.Contains(got, "shared_buffers=4096MB") || !slices.Contains(got, "maintenance_work_mem=256MB") {
+	if got := Tuning(cfg, "/d"); !slices.Contains(got, "shared_buffers=8192MB") || !slices.Contains(got, "maintenance_work_mem=256MB") ||
+		!slices.Contains(got, "effective_cache_size=16384MB") {
 		t.Errorf("strong on 32 GB: %v", got)
 	}
 	cfg.Server.Tier = ""
@@ -96,5 +97,39 @@ func TestTuningHouseholdWins(t *testing.T) {
 	}
 	if strings.Contains(strings.Join(args, " "), "bad name") {
 		t.Errorf("a bad name passed: %v", args)
+	}
+}
+
+// Strong's memory is sized around the services the supervisor runs beside Postgres
+// (ServicesOf): on 32 GB with Ollama, two turbo speech workers and the index worker,
+// shared_buffers is a quarter of what they leave; without the hook, a quarter of it all.
+func TestTuningBesideServices(t *testing.T) {
+	fakeTuneDisk(t, hostinfo.DiskSSD, "darwin")
+	prev := ServicesOf
+	t.Cleanup(func() { ServicesOf = prev })
+	cfg := config.Defaults()
+	cfg.Server.Tier = "strong"
+	ServicesOf = nil
+	if got := Tuning(cfg, "/d"); !slices.Contains(got, "shared_buffers=8192MB") {
+		t.Fatalf("no services counted: %v", got)
+	}
+	turbo, _ := hostinfo.SpeechModelNamed(hostinfo.ModelTurbo)
+	ServicesOf = func(config.Config) hostinfo.Services {
+		return hostinfo.Services{LLM: true, SpeechWorkers: 2, SpeechWorkerMB: turbo.WorkerMB, IndexWorker: true}
+	}
+	got := Tuning(cfg, "/d")
+	if !slices.Contains(got, "shared_buffers=4673MB") || !slices.Contains(got, "effective_cache_size=9346MB") {
+		t.Fatalf("beside the services: %v", got)
+	}
+	// the household's own setting still wins (it comes last)
+	cfg.Postgres.Settings = map[string]string{"shared_buffers": "12GB"}
+	if got := Tuning(cfg, "/d"); got[len(got)-1] != "shared_buffers=12GB" {
+		t.Fatalf("[postgres] settings: %v", got)
+	}
+	// Light and Standard do not depend on them
+	cfg.Postgres.Settings = nil
+	cfg.Server.Tier = "standard"
+	if got := Tuning(cfg, "/d"); !slices.Contains(got, "shared_buffers=512MB") {
+		t.Fatalf("standard: %v", got)
 	}
 }

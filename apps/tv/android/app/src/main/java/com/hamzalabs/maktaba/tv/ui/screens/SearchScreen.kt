@@ -42,6 +42,7 @@ import com.hamzalabs.maktaba.core.api.Suggestion
 import com.hamzalabs.maktaba.core.api.TitleHit
 import com.hamzalabs.maktaba.core.api.TranscriptHit
 import com.hamzalabs.maktaba.core.api.languageName
+import com.hamzalabs.maktaba.core.i18n.withWesternDigits
 import com.hamzalabs.maktaba.core.search.SUGGEST_DELAY_MS
 import com.hamzalabs.maktaba.core.search.SearchAnswer
 import com.hamzalabs.maktaba.core.search.SearchModel
@@ -159,6 +160,10 @@ fun SearchScreen(
                 }
                 answer != null -> {
                     answer.didYouMean?.let { d -> item(key = "dym") { DidYouMean(d) { scope.launch { search.acceptDidYouMean() } } } }
+                    if (answer.alsoSearched.isNotEmpty()) {
+                        // story 5.8: the keyword search also searched the query's translation
+                        item(key = "also-searched") { AlsoSearched(answer.alsoSearched) }
+                    }
                     item(key = "refine") {
                         RefineRow(search, answer, filtersOpen, onFilters = { filtersOpen = !filtersOpen }, onSort = { scope.launch { search.sortBy(it) } }, onClear = { scope.launch { search.clearFilters() } })
                     }
@@ -196,6 +201,17 @@ fun SearchScreen(
 @Composable
 private fun Note(text: String) {
     Text(text, Modifier.padding(horizontal = Gutter).testTag("tv-search-note"), style = MaterialTheme.typography.titleLarge, color = MaktabaPalette.Text)
+}
+
+/** "Also searched: …", quietly: the query's translations the keyword search searched too (story 5.8). */
+@Composable
+private fun AlsoSearched(texts: List<String>) {
+    Text(
+        stringResource(R.string.search_also_searched, texts.joinToString(stringResource(R.string.search_also_searched_join))),
+        Modifier.padding(horizontal = Gutter).testTag("tv-also-searched"),
+        style = MaterialTheme.typography.bodyLarge,
+        color = MaktabaPalette.Muted,
+    )
 }
 
 @Composable
@@ -301,7 +317,7 @@ private fun facetName(f: Facet): String = stringResource(
 /** A bucket's name: a library's (or the one seen before), a language's, a year, a band's words, a speaker. */
 @Composable
 private fun bucketName(f: Facet, value: String, label: String?, libraries: Map<String, String>): String {
-    val locale = LocalConfiguration.current.locales[0]
+    val locale = LocalConfiguration.current.locales[0].withWesternDigits()
     return when (f) {
         Facet.Library -> label?.trim()?.takeIf { it.isNotEmpty() } ?: libraries[value] ?: value
         Facet.Language -> remember(value, locale) { languageName(value, locale) }

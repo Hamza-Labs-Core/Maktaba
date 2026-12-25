@@ -1,11 +1,16 @@
-"""From sentences to flags, without a database (Epic 52, story 52.6)."""
+"""From sentences to flags, without a database (Epic 52, story 52.6), and the library's
+names they read (the gazetteer's sources, on a fake database)."""
 
 from __future__ import annotations
+
+import asyncio
+from uuid import UUID, uuid4
 
 from maktaba_pipeline.language_packs.en import EnglishPack
 from maktaba_pipeline.language_packs.fallback import FallbackPack
 from maktaba_pipeline.stt.settings import Word
 from maktaba_pipeline.word_review import signals
+from maktaba_pipeline.word_review.gazetteer import load_names
 from maktaba_pipeline.word_review.settings import WordReviewConfig, effective
 
 from ..language_packs.fixtures import DICTS
@@ -81,3 +86,51 @@ def test_the_same_input_gives_the_same_flags() -> None:
     s = signals.SentenceIn(0, 0.0, 3.0, "teh sky zxq is blue")
     a, b = signals.check(_inp([s])), signals.check(_inp([s]))
     assert a == b and a
+
+
+# --- the names the signals read (gazetteer.load_names, Epic 62 story 62.07) ----------------
+#: the texts load_names ran before each became a fixed text of its own (a first-party
+#: plugin registers each): the same texts, so the same rows
+NAME_SOURCES = (
+    "SELECT name FROM libraries WHERE id = $1",
+    "SELECT COALESCE(name_override, name) AS name FROM series WHERE library_id = $1",
+    "SELECT DISTINCT s.name FROM speakers s JOIN videos v ON v.id = s.video_id"
+    " WHERE v.library_id = $1",
+    "SELECT title AS name FROM youtube_channels WHERE library_id = $1",
+    "SELECT title AS name FROM videos WHERE id = $1",
+)
+
+
+class _NamesDb:
+    """Answers each source's rows by its text; ``missing`` texts raise, as a table a test
+    database lacks does."""
+
+    def __init__(self, rows: dict[str, list[dict[str, object]]], missing: set[str]) -> None:
+        self.rows, self.missing = rows, missing
+        self.calls: list[tuple[str, tuple[object, ...]]] = []
+
+    async def fetch(self, sql: str, *args: object) -> list[dict[str, object]]:
+        self.calls.append((sql, args))
+        if sql in self.missing:
+            raise RuntimeError("no such table")
+        return self.rows.get(sql, [])
+
+
+def test_load_names_runs_each_fixed_text_with_its_id_and_skips_a_missing_source() -> None:
+    lib, vid = uuid4(), uuid4()
+    db = _NamesDb(
+        {
+            NAME_SOURCES[0]: [{"name": "دروس الشيخ"}],
+            NAME_SOURCES[1]: [{"name": "Tafsir"}, {"name": None}],
+            NAME_SOURCES[2]: [{"name": "Ibn Uthaymeen"}],
+            NAME_SOURCES[4]: [{"name": "Lesson 1"}],
+        },
+        missing={NAME_SOURCES[3]},
+    )
+    names = asyncio.run(load_names(db, str(lib), vid))
+    assert [sql for sql, _ in db.calls] == list(NAME_SOURCES)
+    # one argument each: the library for the first four, the video for the last
+    assert [len(a) for _, a in db.calls] == [1] * 5
+    assert [UUID(str(a[0])) for _, a in db.calls] == [lib] * 4 + [vid]
+    # an empty name is skipped, and the missing channels table is no failure
+    assert names == ["دروس الشيخ", "Tafsir", "Ibn Uthaymeen", "Lesson 1"]

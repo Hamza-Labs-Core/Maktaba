@@ -3,9 +3,11 @@ package components
 import (
 	"database/sql"
 	"encoding/json"
+	"strings"
 	"testing"
 
 	svc "github.com/Hamza-Labs-Core/Maktaba/api/internal/components"
+	"github.com/Hamza-Labs-Core/Maktaba/api/internal/plugins/inventory"
 	"github.com/Hamza-Labs-Core/Maktaba/shared/components"
 )
 
@@ -105,22 +107,33 @@ func TestResetSettings(t *testing.T) {
 	code(t, f.do("POST", "/api/components/nope/settings/reset", "", admin()), 404, svc.CodeUnknown)
 }
 
-// Remove with purge takes the component off and resets its settings; a refused remove
-// keeps them.
+// Remove with purge takes a component that is no plugin's off and resets its settings. A
+// component a plugin implements (youtube: tv.maktaba.youtube) refuses the purge with
+// plugin_delete_itemised and changes nothing: a plugin's data and settings are deleted item
+// by item on its data page (Epic 62 story 62.06 §4).
 func TestPurgeResetsTheSettings(t *testing.T) {
 	f := newFixture(t)
-	f.putSetting(t, "rules.exactdates", `{"enabled":true}`)
-	decode(t, f.do("DELETE", "/api/components/youtube?purge=true", "", admin()), 200, nil)
-	if f.want(t, "youtube").Want != components.WantAbsent {
-		t.Fatal("youtube not removed")
+	f.putSetting(t, "rules.enrich", `{"enabled":true}`)
+	decode(t, f.do("DELETE", "/api/components/enrich?purge=true", "", admin()), 200, nil)
+	if f.want(t, "enrich").Want != components.WantAbsent {
+		t.Fatal("enrich not removed")
 	}
-	if _, ok := f.setting(t, "rules.exactdates"); ok {
+	if _, ok := f.setting(t, "rules.enrich"); ok {
 		t.Fatal("purge kept the settings")
 	}
 
-	f.putSetting(t, "rules.transcription", `{"relisten_tries":9}`)
-	code(t, f.do("DELETE", "/api/components/transcription?purge=true", "", admin()), 409, svc.CodeRequiredBy)
-	if _, ok := f.setting(t, "rules.transcription"); !ok {
+	f.putSetting(t, "rules.exactdates", `{"enabled":true}`)
+	before := f.want(t, "youtube").Want
+	audits := f.audits(t)
+	rec := f.do("DELETE", "/api/components/youtube?purge=true", "", admin())
+	code(t, rec, 409, inventory.CodeItemised)
+	if !strings.Contains(rec.Body.String(), "/settings/plugins/tv.maktaba.youtube/data") {
+		t.Fatalf("the refusal names no data page: %s", rec.Body.String())
+	}
+	if f.want(t, "youtube").Want != before || f.audits(t) != audits {
+		t.Fatal("a refused purge changed the component")
+	}
+	if _, ok := f.setting(t, "rules.exactdates"); !ok {
 		t.Fatal("a refused purge reset the settings")
 	}
 }

@@ -29,8 +29,11 @@ import { mockHome, type MockHome } from "../tv/mockHome";
 
 const SHOTS = path.resolve(process.cwd(), "test-results/launcher/shots");
 const LAUNCHER = pathToFileURL(path.resolve(process.cwd(), "dist-launcher/index.html")).href;
-const HOME = "http://10.0.0.7:8088";
-const TV_UI = "http://localhost:5177";
+// where the TV finds the home on the LAN (plain HTTP: discovery only, story 35.17 AC4), and
+// the home's direct HTTPS name for that address, which the TV then uses (EC5)
+const LAN = "http://10.0.0.7:8088";
+const HOME = "https://10-0-0-7.h-test.direct.example:8443";
+const TV_UI = path.resolve(process.cwd(), "dist/tv");
 const TOKEN = "tv-access-1";
 const RELAY = "https://h-test.relay.maktaba.tv";
 // the relay's address as a pattern (every character a pattern gives meaning to escaped)
@@ -65,7 +68,9 @@ function shim(platform: Platform) {
     w.webOS = {
       service: {
         request: (_uri: string, req: { onSuccess: (r: unknown) => void }) =>
-          setTimeout(() => req.onSuccess({ wired: { state: "connected", ipAddress: "10.0.0.5" } })),
+          void Promise.resolve().then(() =>
+            req.onSuccess({ wired: { state: "connected", ipAddress: "10.0.0.5" } })
+          ),
       },
       deviceInfo: (cb: (d: unknown) => void) => cb({ modelName: "OLED55CX", uhd: true }),
       platformBack: () => (w.__exited = "webos"),
@@ -87,7 +92,10 @@ interface Trail {
 }
 
 /** The home on the LAN: discovery (open to any origin), /tv/, pairing and the bearer gate. */
-async function lanHome(page: Page): Promise<{ home: MockHome; trail: Trail }> {
+async function lanHome(
+  page: Page,
+  { lanName = true }: { lanName?: boolean } = {}
+): Promise<{ home: MockHome; trail: Trail }> {
   const trail: Trail = {
     console: [],
     network: [],
@@ -99,10 +107,9 @@ async function lanHome(page: Page): Promise<{ home: MockHome; trail: Trail }> {
   };
   page.on("console", (m) => trail.console.push(`[${m.type()}] ${m.text()}`));
   page.on("pageerror", (e) => trail.console.push(`[pageerror] ${e.message}`));
-  page.on("requestfinished", async (r) => {
-    const res = await r.response();
-    trail.network.push(`${res?.status() ?? "-"} ${r.method()} ${r.url()}`);
-  });
+  page.on("response", (r) =>
+    trail.network.push(`${r.status()} ${r.request().method()} ${r.url()}`)
+  );
   const home = await mockHome(page);
   // the rest of the /24 (every address but the home's): nothing answers
   await page.route(/^http:\/\/10\.0\.0\.(?!7:)\d+:8088\//, (route) =>
@@ -169,11 +176,32 @@ async function lanHome(page: Page): Promise<{ home: MockHome; trail: Trail }> {
         : body(202, { status: "pending", interval: 1 });
     return body(404, { error: "not_found" });
   });
-  await page.route(/^https:\/\/(10-0-0-7\.h-test\.direct\.example|10\.0\.0\.7):8443\//, (route) =>
-    route.abort("connectionrefused")
+  // without its LAN name (a TV at a relative's house) the home's LAN addresses answer nothing;
+  // with it, the API's bearer gate falls back to the mock home's tables, never to this
+  if (!lanName)
+    await page.route(/^https:\/\/(10-0-0-7\.h-test\.direct\.example|10\.0\.0\.7):8443\//, (route) =>
+      route.abort("connectionrefused")
+    );
+  // the LAN address answers discovery only, naming the home's HTTPS name for it
+  await page.route(`${LAN}/api/discovery/home`, (route) =>
+    json(route, 200, discovery(lanName ? HOME : LAN), true)
   );
-  for (const base of [HOME, RELAY]) await homeAt(page, base, trail, json);
+  for (const base of lanName ? [HOME, RELAY] : [RELAY]) await homeAt(page, base, trail, json);
   return { home, trail };
+}
+
+/** The home's discovery answer, as GET /api/discovery/home gives it. */
+function discovery(url: string) {
+  return {
+    id: "h-test",
+    name: "Test home",
+    version: "1.0.0",
+    urls: [url],
+    sign_in: { password: true, code: true },
+    api_level: 1,
+    api_level_oldest: 1,
+    client_floor: null,
+  };
 }
 
 /** The home at base: discovery (open to any origin), /tv/, pairing and the bearer gate. */
@@ -183,28 +211,14 @@ async function homeAt(
   trail: Trail,
   json: (route: Route, status: number, body: unknown, cors?: boolean) => Promise<void>
 ) {
-  // the home's discovery answer, as GET /api/discovery/home gives it
   await page.route(`${base}/api/discovery/home`, (route) =>
-    json(
-      route,
-      200,
-      {
-        id: "h-test",
-        name: "Test home",
-        version: "1.0.0",
-        urls: [base],
-        sign_in: { password: true, code: true },
-        api_level: 1,
-        api_level_oldest: 1,
-        client_floor: null,
-      },
-      true
-    )
+    json(route, 200, discovery(base), true)
   );
-  // /tv/ is the home's (dist/tv from vite preview)
-  await page.route(`${base}/tv/**`, async (route) => {
-    const res = await route.fetch({ url: route.request().url().replace(base, TV_UI) });
-    await route.fulfill({ response: res });
+  // /tv/ is the home's (dist/tv, read from disk: a fetch from the preview server could still
+  // be running when a test that is done closes its context, and fail it)
+  await page.route(`${base}/tv/**`, (route) => {
+    const file = new URL(route.request().url()).pathname.slice("/tv/".length) || "index.html";
+    return route.fulfill({ path: path.join(TV_UI, file) });
   });
   // the API: the bearer gate, then the mock home's tables
   await page.route(`${base}/api/**`, async (route) => {
@@ -253,21 +267,14 @@ async function homeAt(
   });
 }
 
-async function openLauncher(
-  context: BrowserContext,
-  page: Page,
-  platform: Platform,
-  lang: "en" | "ar"
-) {
+/**
+ * The language is the TV's own (the context's locale). No init script may touch the launcher's
+ * localStorage: on a file:// page Chromium can answer so early a read with an empty store, not
+ * the page's own, for as long as the document lives, and a home saved there (or one to be read
+ * there) is gone. The launcher's deferred script reads it late enough.
+ */
+async function openLauncher(context: BrowserContext, page: Page, platform: Platform) {
   await context.addInitScript(shim, platform);
-  await context.addInitScript((l) => {
-    try {
-      if (location.protocol === "file:" && !localStorage.getItem("maktaba.launcher.lang"))
-        localStorage.setItem("maktaba.launcher.lang", l);
-    } catch {
-      /* no storage: English */
-    }
-  }, lang);
   await page.goto(LAUNCHER);
 }
 
@@ -304,13 +311,14 @@ for (const platform of ["tizen", "webos"] as const) {
     }, info) => {
       const context = await browser.newContext({
         userAgent: UA[platform],
+        locale: lang,
         colorScheme: "dark",
         viewport: { width: 1920, height: 1080 },
       });
       const page = await context.newPage();
       const { home, trail } = await lanHome(page);
       try {
-        await openLauncher(context, page, platform, lang);
+        await openLauncher(context, page, platform);
         await expect(page.locator("html")).toHaveAttribute("dir", lang === "ar" ? "rtl" : "ltr");
 
         // no saved home: the start screen, the cloud code first; Find on this network
@@ -318,17 +326,23 @@ for (const platform of ["tizen", "webos"] as const) {
         await expect(page.getByTestId("cloud-code")).toHaveText("ABCD-2345");
         await shot(page, `${platform}-${lang}-start`);
         await expect(page.locator('[data-focus="find"]')).toBeFocused();
+        // an address gets 700 ms to answer (probe.test.ts times it): the page's clock waits here,
+        // so a slow machine's mock home is not taken for one that is not there
+        await page.clock.install();
+        // a minute ahead: a time already past when the call arrives is refused
+        await page.clock.pauseAt(Date.now() + 60_000);
         await page.keyboard.press("Enter");
         const found = page.getByTestId("found-home");
         await expect(found).toContainText("Test home");
+        await page.clock.resume();
         await shot(page, `${platform}-${lang}-found`);
         await found.focus();
         await page.keyboard.press("Enter");
 
-        // /tv/ in the frame, signed out: the home's code, plain HTTP said
+        // /tv/ in the frame by the home's HTTPS name, signed out: the home's code
         const frame = tvFrame(page);
         await expect(frame.getByTestId("tv-code")).toHaveText("KQ7M-4R2P");
-        await expect(frame.getByTestId("tv-plain")).toBeVisible();
+        await expect(frame.getByTestId("tv-plain")).toHaveCount(0);
         await expect(frame.locator("main")).toHaveAttribute("dir", lang === "ar" ? "rtl" : "ltr");
         await expect(page.getByTestId("tv-frame")).toBeVisible();
         await shot(page, `${platform}-${lang}-code`);
@@ -400,13 +414,14 @@ for (const platform of ["tizen", "webos"] as const) {
     }, info) => {
       const context = await browser.newContext({
         userAgent: UA[platform],
+        locale: lang,
         colorScheme: "dark",
         viewport: { width: 1920, height: 1080 },
       });
       const page = await context.newPage();
-      const { home, trail } = await lanHome(page);
+      const { home, trail } = await lanHome(page, { lanName: false });
       try {
-        await openLauncher(context, page, platform, lang);
+        await openLauncher(context, page, platform);
         await expect(page.locator("html")).toHaveAttribute("dir", lang === "ar" ? "rtl" : "ltr");
 
         // the first screen: the cloud code, its QR, and the other ways under it

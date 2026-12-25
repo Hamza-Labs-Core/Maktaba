@@ -25,7 +25,7 @@ vi.mock("../../lib/api", async () => {
 import en from "../../i18n/en.json";
 import ar from "../../i18n/ar.json";
 import { ApiError } from "../../lib/api";
-import type { Plugin, PluginDetail } from "../../lib/pluginsApi";
+import type { InstallOutcome, Plugin, PluginDetail } from "../../lib/pluginsApi";
 import { memberUser, renderPage } from "../../test/pageHarness";
 import { PluginsSection, capabilityTitle } from "./PluginsSection";
 
@@ -334,6 +334,25 @@ describe("Settings → Plugins", () => {
     expect(get).not.toHaveBeenCalled();
   });
 
+  it("62.05: the plugin's page links to its data, and /<id>/data opens the data page", async () => {
+    const d = detail();
+    routes(d);
+    const inner = get.getMockImplementation()!;
+    get.mockImplementation(async (path: string) => {
+      if (path.startsWith(`/api/plugins/${d.id}/data/deletions`)) return { deletions: [] };
+      if (path.startsWith(`/api/plugins/${d.id}/data`))
+        return { plugin: d.id, state: "enabled", label: "Tagger", categories: [], builtin: [] };
+      return inner(path);
+    });
+    open(`/settings/plugins/${d.id}`);
+    const link = await screen.findByRole("link", { name: EN["plugins.data.link"] });
+    expect(link).toHaveAttribute("href", `/settings/plugins/${d.id}/data`);
+    const user = userEvent.setup();
+    await user.click(link);
+    expect(await screen.findByRole("heading", { level: 2 })).toHaveTextContent("Tagger");
+    expect(get).toHaveBeenCalledWith(expect.stringMatching(`^/api/plugins/${d.id}/data\\?lang=`));
+  });
+
   it("54.10: an unreviewed file asks for the plugin's name, then installs with it", async () => {
     routes();
     upload
@@ -611,6 +630,20 @@ describe("Settings → Plugins: one page for every plugin (Epic 54, story 54.44)
       publisher: { id: "", verified: false },
       source: "store",
     });
+  /** What POST /api/plugins/{id}/install answers: the page, and what the install did. */
+  function installed(over: Partial<InstallOutcome> = {}) {
+    return {
+      ...maktabaDetail(),
+      result: {
+        plugin_id: "tv.maktaba.subtitles",
+        version: "0.3.90",
+        already_installed: false,
+        updated: false,
+        enabled: true,
+        ...over,
+      },
+    };
+  }
   function maktabaDetail(over: Partial<PluginDetail> = {}): PluginDetail {
     return {
       ...maktaba(),
@@ -1254,7 +1287,7 @@ describe("Settings → Plugins: one page for every plugin (Epic 54, story 54.44)
     // and it says what stays
     expect(screen.queryByRole("heading", { name: EN["plugins.section.writes"] })).toBeNull();
     expect(screen.getByRole("button", { name: EN["plugins.action.remove"] })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: EN["plugins.action.purge"] })).toBeNull();
+    expect(screen.queryByRole("button", { name: /clear what it wrote/i })).toBeNull();
     expect(screen.getByTestId("remove-maktaba")).toHaveTextContent(
       EN["plugins.remove.maktaba_hint"]
     );
@@ -1274,11 +1307,59 @@ describe("Settings → Plugins: one page for every plugin (Epic 54, story 54.44)
     const dialog = await screen.findByRole("dialog");
     expect(dialog).toHaveTextContent(EN["plugins.remove.maktaba_keep"]);
     expect(dialog).not.toHaveTextContent(/dropped/);
+    // story 62.11: its data stays, and the dialog says where to see exactly what it is
+    expect(within(dialog).getByTestId("remove-keeps")).toHaveTextContent(
+      EN["plugins.remove.keep_data"]
+    );
+    expect(within(dialog).getByTestId("remove-data-link")).toHaveAttribute(
+      "href",
+      "/settings/plugins/tv.maktaba.subtitles/data"
+    );
     del.mockResolvedValue({ id: "tv.maktaba.subtitles", want: "absent", queued_jobs_parked: 4 });
     await userEvent.click(
       within(dialog).getByRole("button", { name: EN["plugins.action.remove"] })
     );
     await waitFor(() => expect(del).toHaveBeenCalledWith("/api/plugins/tv.maktaba.subtitles"));
+  });
+
+  // Stories 54.45, 54.46: a Maktaba plugin that came from the store
+  it("a Maktaba plugin from the store: says so, with nothing to grant or update on its own", async () => {
+    const d = maktabaDetail({ source: "store", installed_at: "2026-12-22T10:00:00Z" });
+    page([d], { detail: d });
+    open("/settings/plugins/tv.maktaba.subtitles");
+    expect(await screen.findByTestId("plugin-source")).toHaveTextContent(
+      EN["plugins.source.long.maktaba_store"]
+    );
+    expect(screen.getByText(EN["plugins.source.store"])).toBeInTheDocument();
+    expect(screen.getByText(EN["plugins.fact.installed"])).toBeInTheDocument();
+    expect(screen.getByText(EN["plugins.permissions.with_release"])).toBeInTheDocument();
+    expect(screen.getByTestId("versions-with-release")).toHaveTextContent(
+      EN["plugins.versions.maktaba_store"]
+    );
+    expect(screen.queryByText(EN["plugins.auto_update.label"])).toBeNull();
+    expect(screen.queryByText(EN["plugins.report_logs.label"])).toBeNull();
+    expect(screen.getByRole("button", { name: EN["plugins.action.remove"] })).toBeInTheDocument();
+  });
+
+  it("a Maktaba plugin this release does not carry installs from the store, in Arabic too", async () => {
+    localStorage.setItem("mkt:locale", "ar");
+    const d = maktabaDetail({ source: "store", want: "absent" });
+    page([d], { detail: d });
+    open("/settings/plugins/tv.maktaba.subtitles");
+    expect(await screen.findByTestId("plugin-source")).toHaveTextContent(
+      AR["plugins.source.long.in_store"]
+    );
+    expect(screen.getByTestId("remove-maktaba")).toHaveTextContent(
+      AR["plugins.remove.maktaba_absent_store"]
+    );
+    expect(screen.queryByText(AR["plugins.source.store"])).toBeNull();
+    post.mockResolvedValue(installed());
+    await userEvent.click(screen.getByRole("button", { name: AR["plugins.browse.install"] }));
+    await waitFor(() =>
+      expect(post).toHaveBeenCalledWith("/api/plugins/tv.maktaba.subtitles/install", {
+        enable: true,
+      })
+    );
   });
 
   it("54.46: a removed Maktaba plugin says it is not installed and installs again from the release", async () => {
@@ -1289,7 +1370,7 @@ describe("Settings → Plugins: one page for every plugin (Epic 54, story 54.44)
       EN["plugins.remove.maktaba_absent"]
     );
     expect(screen.queryByRole("button", { name: EN["plugins.action.remove"] })).toBeNull();
-    post.mockResolvedValue(maktabaDetail());
+    post.mockResolvedValue(installed());
     await userEvent.click(screen.getByRole("button", { name: EN["plugins.browse.install"] }));
     await waitFor(() =>
       expect(post).toHaveBeenCalledWith("/api/plugins/tv.maktaba.subtitles/install", {
@@ -1297,6 +1378,48 @@ describe("Settings → Plugins: one page for every plugin (Epic 54, story 54.44)
       })
     );
   });
+
+  it.each([
+    ["en", EN],
+    ["ar", AR],
+  ] as const)(
+    "54.45: an install that could not turn the plugin on says so, and why (%s)",
+    async (locale, words) => {
+      localStorage.setItem("mkt:locale", locale);
+      const d = maktabaDetail({ want: "absent" });
+      page([maktaba({ want: "absent" })], { detail: d });
+      open("/settings/plugins/tv.maktaba.subtitles");
+      const press = async (over: Partial<InstallOutcome>) => {
+        post.mockResolvedValue(installed(over));
+        await userEvent.click(
+          await screen.findByRole("button", { name: words["plugins.browse.install"] })
+        );
+      };
+      // something that is on cannot run beside it: it is named
+      await press({
+        enabled: false,
+        enable_error: "component_conflicts",
+        enable_conflicts: [
+          { component: "livetv.inprocess", title_key: "components.livetv.inprocess.title" },
+        ],
+      });
+      const said = await screen.findByRole("alert");
+      const lead = words["plugins.install.not_on"].replace("{reason}", "").trim();
+      expect(said).toHaveTextContent(lead);
+      expect(said).toHaveTextContent(words["components.livetv.inprocess.title"]);
+      expect(screen.queryByText(words["plugins.remove.installed_again"])).toBeNull();
+      // a reason with no words of its own still says it is off
+      await press({ enabled: false, enable_error: "components: boom" });
+      await waitFor(() =>
+        expect(screen.getByRole("alert")).toHaveTextContent(words["components.refused.other"])
+      );
+      expect(screen.queryByText(words["plugins.remove.installed_again"])).toBeNull();
+      // and one that is on says that
+      await press({});
+      expect(await screen.findByText(words["plugins.remove.installed_again"])).toBeInTheDocument();
+      expect(screen.queryByRole("alert")).toBeNull();
+    }
+  );
 
   it("T08: processor use says what it measures even when memory says otherwise (54.52 review)", async () => {
     // just after a second runner starts: memory is this process's, processor use still the

@@ -12,6 +12,9 @@ name: Lint
 on:
   workflow_call:
     inputs:
+      base_ref:
+        description: the pull request target branch for branch-head CI
+        type: string
       go:
         description: the Go modules' linters, migration-lint, log-lint, go.mod drift
         type: boolean
@@ -83,12 +86,21 @@ jobs:
           done < <(git diff --name-only --diff-filter=AM "$base" HEAD)
           exit $bad
 
-      # tools/dev/merge-main.sh: merging main keeps both sides of the CHANGELOGs entry by
-      # entry, and stops on any other conflict (CONTRIBUTING.md, Bringing main into a branch)
+      # tools/dev/merge-main.sh: merging main moves the branch's CHANGELOG entries to a fragment,
+      # or keeps both sides of the CHANGELOGs entry by entry, and stops on any other conflict
+      # (CONTRIBUTING.md, Bringing main into a branch)
       - name: merge-main keeps both sides of the CHANGELOGs (tools/dev/merge-main-test.sh)
         run: |
           shellcheck tools/dev/merge-main.sh tools/dev/merge-main-test.sh
           bash tools/dev/merge-main-test.sh
+
+      # The gate validates bilingual fragments and protects frozen changelog entries.
+      - name: Changelog entries are fragments (tools/dev/changelog_fragment.py)
+        env:
+          # A direct push compares against its own branch and validates the fragments.
+          BASE: ${{ github.base_ref || inputs.base_ref || (startsWith(github.ref, 'refs/heads/release/') && github.ref_name) || 'main' }}
+          HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: python3 tools/dev/changelog_fragment.py check --base "origin/$BASE" --head "$HEAD"
 
       # Story 50.01: no host name under a domain that is not ours (maktaba.app), on the lines
       # the pull request adds; app identifiers (com.maktaba.app) pass.

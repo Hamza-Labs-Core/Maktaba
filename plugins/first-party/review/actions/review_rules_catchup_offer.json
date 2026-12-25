@@ -1,0 +1,6 @@
+{
+  "$comment": "the input of the host op review.rules_catchup_offer (api/internal/plugins/hostops/review): none",
+  "additionalProperties": false,
+  "properties": {},
+  "type": "object"
+}

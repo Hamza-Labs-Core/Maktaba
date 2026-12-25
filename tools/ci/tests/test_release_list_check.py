@@ -51,9 +51,9 @@ def test_the_list_check_follows_the_publish_step_and_can_fail_the_release(
     assert run[0]["env"]["TAG"] == "${{ github.ref_name }}"
 
 
-def test_the_hourly_check_reads_as_a_home_and_opens_an_issue() -> None:
+def test_the_scheduled_check_reads_as_a_home_and_opens_an_issue() -> None:
     wf = load(".github/workflows/github-release-list.yml")
-    assert wf[True]["schedule"][0]["cron"].split()[1:] == ["*", "*", "*", "*"]  # hourly
+    assert wf[True]["schedule"][0]["cron"].split()[1:] == ["*/6", "*", "*", "*"]  # every 6 hours
     job = wf["jobs"]["list"]
     assert job["permissions"] == {"contents": "read", "issues": "write"}
     steps = {s.get("name"): s for s in job["steps"]}
@@ -66,14 +66,26 @@ def test_the_hourly_check_reads_as_a_home_and_opens_an_issue() -> None:
 
 
 def run(
-    tmp_path: Path, draft: str, results: list[tuple[int, str]]
+    tmp_path: Path, draft: str | list[str], results: list[tuple[int, str]]
 ) -> tuple[int, str, int]:
-    """The script with a fake gh (`release view` answers isDraft) and a fake check that answers
-    each of results in turn (its exit status and output). Returns the status, the output and how
-    many times the check ran."""
+    """The script with a fake gh (`release view` answers isDraft, each of a list in turn and then
+    its last; "error: ..." fails with that message) and a fake check that answers each of results
+    in turn (its exit status and output). Returns the status, the output and how many times the
+    check ran."""
     fake = tmp_path / "bin"
     fake.mkdir(exist_ok=True)
-    (fake / "gh").write_text(f'#!/usr/bin/env bash\necho "{draft}"\n')
+    answers = tmp_path / "answers"
+    answers.write_text("\n".join([draft] if isinstance(draft, str) else draft) + "\n")
+    (fake / "gh").write_text(
+        f"""#!/usr/bin/env bash
+a="$(head -n 1 "{answers}")"
+if [ "$(wc -l < "{answers}")" -gt 1 ]; then
+    tail -n +2 "{answers}" > "{answers}.next" && mv "{answers}.next" "{answers}"
+fi
+case "$a" in error:*) echo "${{a#error: }}" >&2; exit 1 ;; esac
+echo "$a"
+"""
+    )
     (fake / "gh").chmod(0o755)
     count = tmp_path / "count"
     count.write_text("0")
@@ -102,6 +114,27 @@ def test_a_draft_is_checked_by_the_workflow_that_publishes_it(tmp_path: Path) ->
     code, out, ran = run(tmp_path, "true", [(1, "never")])
     assert code == 0, out
     assert ran == 0 and "still a draft" in out
+
+
+def test_a_draft_the_read_only_token_cannot_see_is_a_draft(tmp_path: Path) -> None:
+    # GitHub hides a draft from a token with contents: read, the only one these jobs have
+    # (v0.3.191 to v0.3.194: each desktop release failed here before release.yml published it)
+    code, out, ran = run(tmp_path, "error: release not found", [(1, "never")])
+    assert code == 0, out
+    assert ran == 0 and "still a draft" in out
+
+
+def test_a_release_published_a_moment_ago_is_looked_up_again(tmp_path: Path) -> None:
+    code, out, ran = run(tmp_path, ["error: release not found", "false"], [(0, "room to spare")])
+    assert code == 0, out
+    assert ran == 1 and "still a draft" not in out
+
+
+@pytest.mark.parametrize("message", ["HTTP 401: Bad credentials", "HTTP 404: Not Found"])
+def test_any_other_lookup_failure_fails_the_release(tmp_path: Path, message: str) -> None:
+    code, out, ran = run(tmp_path, f"error: {message}", [(0, "never")])
+    assert code != 0
+    assert ran == 0 and message in out and "still a draft" not in out
 
 
 def test_a_list_a_home_reads_passes(tmp_path: Path) -> None:

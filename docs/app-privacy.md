@@ -22,8 +22,14 @@ what an app collects or sends changes this file in the same pull request.
     shows everything it will send first: the app and device, the app's log for the last 30
     minutes (readable in the preview, already scrubbed), the last request ids, the kept
     crashes (a tick box) and a screenshot only when the person ticks it and sees it.
-- **To Maktaba**: nothing from the apps directly. A problem report also goes to Maktaba, through
-  the home, only when both of these hold (Epic 53 story 53.16):
+- **To Maktaba**, from the apps directly, only for Maktaba Cloud, and no diagnostic data:
+  - the email and password a person types to sign in to a Maktaba Cloud account, and, signed in,
+    the calls that list and reach their homes;
+  - a TV app that shows a sign-in code asks the cloud for it, with the platform and the app's
+    version, and no account. The cloud keeps the code for 10 minutes and its row an hour more.
+
+  A problem report also goes to Maktaba, through the home, only when both of these hold (Epic 53
+  story 53.16):
   - the home's admin turned on **Let people send problem reports to Maktaba** (Settings →
     Privacy, off by default, needing the home linked to Maktaba Cloud);
   - the person ticked **Also send to Maktaba** on the form (unticked by default), or an admin
@@ -34,6 +40,18 @@ what an app collects or sends changes this file in the same pull request.
   the cloud account that linked it, so Maktaba can answer, and never the person who sent it.
   Maktaba keeps it for 90 days, and the home's admin can delete every report of the home there
   (**Delete what Maktaba has**).
+- **To a Cast or AirPlay receiver** the person chose (their own TV), only while they cast: the
+  stream of what they play, which is not app data the forms ask about. A receiver can't check
+  the home's own certificate (Epic 35 story 35.17), so it is never handed the home's local
+  address: a Cast receiver reaches the home only by its public HTTPS names (the cloud's
+  certificate), with a grant that lets it play and nothing else, for at most 6 hours; an
+  AirPlay receiver at home gets the session's signed URL on the home's secure name (Epic 50
+  story 50.37: a public certificate, for the home's local address) when the device reaches the
+  home there, and otherwise reads the stream from the app's own proxy on the device's local
+  address, which serves that one stream under a random path and reaches the home over the
+  pinned HTTPS connection; away from home it gets the session's signed URL on a public HTTPS
+  name.
+  The home itself never serves the stream over plain HTTP to another device.
 - **No third party** receives crash or diagnostic data: no analytics or crash-reporting
   service is built in. The Apple TV app uses PLCrashReporter (MIT), a library that runs on the
   TV and sends nothing itself.
@@ -50,17 +68,41 @@ app keeps its own panics under its logs folder's `crashes/` and sends them throu
 in its window, only when the switch there is on. An Android crash report holds the
 exception's class and its frames, never its message (it can name a path or a person).
 
+## What the home sends for its secure name
+
+Not an app, but the home itself: so that TVs and AirPlay receivers can reach it on the LAN with
+a certificate they trust, every home asks `api.maktaba.tv` for a public name and certificate,
+with or without an account (Epic 50 story 50.37). It is on by default, and the home's admin
+turns it off on **Settings → Storage & discovery**; off, the home sends nothing for it.
+
+- **Sent:** the home's public key and a CSR signed with it (for `*.<home id>.<domain>`); on a
+  home linked to an account, a CSR naming its server ID, over its tunnel. No account, email,
+  library, title, LAN address or device name. The connection's source address is counted in
+  memory for the rate limits, never stored.
+- **Kept by Maktaba:** the home ID (a hash of its public key), the public key, the domain, the
+  CA, the CSR until it is issued, the chain, and the times of issuing, renewing and the last
+  request, until 120 days after the last request.
+- **Third parties:** the CA (Let's Encrypt, ZeroSSL or Google Trust Services) gets the CSR, and
+  public Certificate Transparency logs list the name. A device resolving the LAN name asks
+  Maktaba's name server, which answers from the name alone and logs no names.
+
+None of it is app data, so the App Store and Google Play answers below don't change.
+
 ## App Store Connect: App Privacy
 
 | Data type | Collected | Linked to the user | Used for tracking | Purpose |
 |---|---|---|---|---|
+| Contact Info → **Email Address** | Yes, optional (Player and Remote Cloud sign-in) | Yes | No | App Functionality |
+| Identifiers → **User ID** | Yes, optional (Player and Remote Cloud account) | Yes | No | App Functionality |
+| User Content → **Customer Support** | Yes, optional (a problem report the person sends) | No | No | App Functionality |
 | Diagnostics → **Crash Data** | Yes, optional (off until the person turns it on) | No | No | App Functionality |
 | Diagnostics → **Other Diagnostic Data** | Yes, optional (a problem report the person sends) | No | No | App Functionality |
 | Everything else | No | | | |
 
-"Collected" here means sent off the device: to a server the person chose (their home), and a
-problem report to Maktaba only as above. Neither is linked to the person's identity: a report at
-Maktaba names the home, not the person who sent it, and holds no name.
+Player on iPhone, iPad and Mac and Remote on iPhone and iPad offer Maktaba Cloud sign-in.
+Apple TV signs in to the person's home with a code or home credentials. It collects only
+the support and diagnostic data above. Reports forwarded to Maktaba identify the home
+and the account that linked it, without identifying the person who sent the report.
 
 ## Google Play: Data safety
 
@@ -68,8 +110,15 @@ Maktaba names the home, not the person who sent it, and holds no name.
 |---|---|---|---|---|
 | App info and performance → **Crash logs** | Yes | No | Yes (off until the person opts in) | App functionality |
 | App info and performance → **Diagnostics** | Yes | No | Yes (only in a report the person sends) | App functionality |
+| Personal info → **Email address** | Yes | No | Yes (only to sign in to Maktaba Cloud) | Account management |
 
-Data is encrypted in transit when the home is reached over HTTPS (the cloud relay, or a home
-with its own certificate); on a home's local network address it travels as the home serves
-it. The person can turn crash reports off at any time; **My reports** shows what they sent and
+The email is the one a person types to sign in to a Maktaba Cloud account; the apps reach
+their homes without one.
+
+**Is all of the user data collected by your app encrypted in transit?** Yes. The apps reach
+every home over HTTPS (Epic 35 story 35.17): the cloud's paths with their public certificates,
+and a home on the local network with the certificate of its own CA, which the app pins when
+the person adds the home after comparing its code. The apps never speak plain HTTP to a home;
+the one exception is this device itself (`localhost`), whose traffic never leaves it. The
+person can turn crash reports off at any time; **My reports** shows what they sent and
 the admin's reply.
