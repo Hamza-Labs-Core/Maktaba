@@ -926,8 +926,10 @@
     <string name="w_queue_running_step_download">Download</string>
     <string name="w_queue_running_step_embed">Index for search</string>
     <string name="w_queue_running_step_fan_out">Share out the work</string>
+    <string name="w_queue_running_step_fix">Fix the lines</string>
     <string name="w_queue_running_step_frames">Take frames</string>
     <string name="w_queue_running_step_full_hash">Compare whole files</string>
+    <string name="w_queue_running_step_list">Find the lines</string>
     <string name="w_queue_running_step_listen">Listen again</string>
     <string name="w_queue_running_step_listing">Read channel lists</string>
     <string name="w_queue_running_step_matching">Match episodes</string>
@@ -941,6 +943,7 @@
     <string name="w_queue_running_step_sources">Read sources</string>
     <string name="w_queue_running_step_store">Save</string>
     <string name="w_queue_running_step_swap">Swap in the new file</string>
+    <string name="w_queue_running_step_undo">Undo the fix</string>
     <string name="w_queue_running_step_verify">Check the result</string>
     <string name="w_queue_running_step_waiting">Waiting</string>
 </resources>

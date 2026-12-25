@@ -91,8 +91,10 @@ internal val jobStepWords: Map<String, Int> = mapOf(
     "download" to R.string.w_queue_running_step_download,
     "embed" to R.string.w_queue_running_step_embed,
     "fan_out" to R.string.w_queue_running_step_fan_out,
+    "fix" to R.string.w_queue_running_step_fix,
     "frames" to R.string.w_queue_running_step_frames,
     "full_hash" to R.string.w_queue_running_step_full_hash,
+    "list" to R.string.w_queue_running_step_list,
     "listen" to R.string.w_queue_running_step_listen,
     "listing" to R.string.w_queue_running_step_listing,
     "matching" to R.string.w_queue_running_step_matching,
@@ -106,6 +108,7 @@ internal val jobStepWords: Map<String, Int> = mapOf(
     "sources" to R.string.w_queue_running_step_sources,
     "store" to R.string.w_queue_running_step_store,
     "swap" to R.string.w_queue_running_step_swap,
+    "undo" to R.string.w_queue_running_step_undo,
     "verify" to R.string.w_queue_running_step_verify,
     "waiting" to R.string.w_queue_running_step_waiting,
 )

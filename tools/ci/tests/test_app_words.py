@@ -69,6 +69,27 @@ def test_a_new_step_without_words_is_named_on_each_client(repo: Path) -> None:
     ]
 
 
+def test_a_step_given_by_a_name_counts(repo: Path) -> None:
+    (repo / "pipeline/src/maktaba_pipeline/new_stage.py").write_text(
+        'step = "warp" if x else ("plan" if y else "drift")\nawait ctx.progress(step, 1, 2)\n'
+    )
+    assert [g for g in app_words.gaps(repo) if g.startswith("the web")] == [
+        "the web: no words for the step drift",
+        "the web: no words for the step warp",
+    ]
+
+
+def test_review_fixs_steps_are_read() -> None:
+    assert {"fix", "list", "undo"} <= app_words.steps()
+
+
+@pytest.mark.parametrize("src", ["await ctx.progress(name_of(job), 1, 2)", 'step = "warp"\nstep = step\nawait ctx.progress(step, 1, 2)'])
+def test_a_step_it_cannot_read_fails(repo: Path, src: str) -> None:
+    (repo / "pipeline/src/maktaba_pipeline/new_stage.py").write_text(src + "\n")
+    with pytest.raises(SystemExit, match="new_stage.py:[0-9]+ reports a step this cannot read"):
+        app_words.gaps(repo)
+
+
 def test_a_listed_step_counts(repo: Path) -> None:
     (repo / "pipeline/src/maktaba_pipeline/new_stage.py").write_text(
         'STEPS = ["decode", "warp"]\nawait ctx.progress(STEPS[0], 1, 2, steps=STEPS)\n'

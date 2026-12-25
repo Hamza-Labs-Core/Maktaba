@@ -15066,6 +15066,23 @@
         }
       }
     },
+    "queue.running.step.fix" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تصحيح الأسطر"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fix the lines"
+          }
+        }
+      }
+    },
     "queue.running.step.frames" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -15096,6 +15113,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Compare whole files"
+          }
+        }
+      }
+    },
+    "queue.running.step.list" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "البحث عن الأسطر"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Find the lines"
           }
         }
       }
@@ -15317,6 +15351,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Swap in the new file"
+          }
+        }
+      }
+    },
+    "queue.running.step.undo" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "التراجع عن التصحيح"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Undo the fix"
           }
         }
       }

@@ -12,7 +12,7 @@ the API. This reads only text, so it runs on every pull request (the lint job's 
     app_words.py            0 when every code has its words everywhere, 1 naming each gap
 
 Read: the stages (pipeline engine/graph.py, the first-party plugins' manifests), the steps
-(`.progress("<step>", ...)` and the steps they list, in the pipeline and the plugins) and the
+(`.progress("<step>", ...)`, by a name too, and the steps they list, in the pipeline and the plugins) and the
 causes (api queues/causes.go, pipeline engine/causes.py). A step that is a stage's id takes
 the stage's title; one named with spaces is keyed with underscores. The same step and the
 same stage read the same on the web and in both apps.
@@ -20,6 +20,7 @@ same stage read the same on the web and in both apps.
 
 from __future__ import annotations
 
+import ast
 import json
 import re
 import sys
@@ -58,6 +59,35 @@ def stages(root: Path = ROOT) -> dict[str, str]:
     return declared | out
 
 
+PASS_ON = {"cluster/agent/jobs.py", "engine/context.py", "engine/hooks.py", "plugins/native.py"}
+"""The pipeline's own files that hand on a step a stage gave them, not name one."""
+
+
+def said(node: ast.expr, tree: ast.AST) -> set[str] | None:
+    """The texts a step's expression can be: a text, one of two (`a if x else b`), or a name
+    the file sets to those; None when it can be anything else."""
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        return {node.value}
+    if isinstance(node, ast.Subscript) and isinstance(node.value, ast.Name) and node.value.id.endswith("STEPS"):
+        return set()  # one of a list `steps` reads whole
+    if isinstance(node, ast.IfExp):
+        one, other = said(node.body, tree), said(node.orelse, tree)
+        return None if one is None or other is None else one | other
+    if isinstance(node, ast.Name):
+        out: set[str] = set()
+        for n in ast.walk(tree):
+            targets = n.targets if isinstance(n, ast.Assign) else [n.target] if isinstance(n, ast.AnnAssign) else []
+            if n is not node and any(isinstance(t, ast.Name) and t.id == node.id for t in targets):
+                # a name set from itself says nothing new, and would never end
+                value = getattr(n, "value", None)
+                got = said(value, tree) if value is not None and not isinstance(value, ast.Name) else None
+                if got is None:
+                    return None
+                out |= got
+        return out or None
+    return None
+
+
 def steps(root: Path = ROOT) -> set[str]:
     """Every step a stage reports, keyed with underscores."""
     out: set[str] = set()
@@ -68,7 +98,19 @@ def steps(root: Path = ROOT) -> set[str]:
             src = path.read_text(encoding="utf-8")
             if "progress(" not in src:
                 continue
-            out.update(re.findall(r'\.progress\(\s*"([^"]+)"', src))
+            tree = ast.parse(src)
+            for call in ast.walk(tree):
+                if not (isinstance(call, ast.Call) and isinstance(call.func, ast.Attribute) and call.func.attr == "progress"):
+                    continue
+                step = next((k.value for k in call.keywords if k.arg == "step"), call.args[0] if call.args else None)
+                texts = said(step, tree) if step is not None else None
+                if texts is not None:
+                    out |= texts
+                elif not any(path.as_posix().endswith(f"maktaba_pipeline/{p}") for p in PASS_ON):
+                    raise SystemExit(
+                        f"app_words: {path.relative_to(root)}:{call.lineno} reports a step this cannot read;"
+                        " write the step as a text there"
+                    )
             for listed in re.findall(r"\bsteps\s*=\s*\[([^\]]*)\]", src):
                 out.update(re.findall(r'"([^"]+)"', listed))
             for listed in re.findall(r"\b[A-Z_]*STEPS\b[^=\n]*=\s*[\[(]([^\])]*)[\])]", src):

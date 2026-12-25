@@ -946,8 +946,10 @@
     <string name="w_queue_running_step_download">التنزيل</string>
     <string name="w_queue_running_step_embed">الفهرسة للبحث</string>
     <string name="w_queue_running_step_fan_out">توزيع العمل</string>
+    <string name="w_queue_running_step_fix">تصحيح الأسطر</string>
     <string name="w_queue_running_step_frames">التقاط الإطارات</string>
     <string name="w_queue_running_step_full_hash">مقارنة الملفات كاملة</string>
+    <string name="w_queue_running_step_list">البحث عن الأسطر</string>
     <string name="w_queue_running_step_listen">الاستماع مجددًا</string>
     <string name="w_queue_running_step_listing">قراءة قوائم القنوات</string>
     <string name="w_queue_running_step_matching">مطابقة الحلقات</string>
@@ -961,6 +963,7 @@
     <string name="w_queue_running_step_sources">قراءة المصادر</string>
     <string name="w_queue_running_step_store">الحفظ</string>
     <string name="w_queue_running_step_swap">وضع الملف الجديد مكان القديم</string>
+    <string name="w_queue_running_step_undo">التراجع عن التصحيح</string>
     <string name="w_queue_running_step_verify">التحقق من النتيجة</string>
     <string name="w_queue_running_step_waiting">في الانتظار</string>
 </resources>

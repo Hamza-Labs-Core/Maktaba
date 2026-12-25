@@ -86,8 +86,10 @@ public enum StageWords {
         "download": "Download",
         "embed": "Index for search",
         "fan_out": "Share out the work",
+        "fix": "Fix the lines",
         "frames": "Take frames",
         "full_hash": "Compare whole files",
+        "list": "Find the lines",
         "listen": "Listen again",
         "listing": "Read channel lists",
         "matching": "Match episodes",
@@ -101,6 +103,7 @@ public enum StageWords {
         "sources": "Read sources",
         "store": "Save",
         "swap": "Swap in the new file",
+        "undo": "Undo the fix",
         "verify": "Check the result",
         "waiting": "Waiting",
     ]
