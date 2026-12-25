@@ -63,7 +63,8 @@ def schema(request: pytest.FixtureRequest) -> sb.Schema:
 
 
 def _cat(trusted: dict[str, Any], cid: str) -> dict[str, Any]:
-    return next(c for c in trusted["data"] if c["id"] == cid)
+    found: dict[str, Any] = next(c for c in trusted["data"] if c["id"] == cid)
+    return found
 
 
 def test_the_review_categories_pass(schema: sb.Schema) -> None:
