@@ -154,23 +154,34 @@ impl Dialog {
         if i.build != build {
             return None;
         }
-        let unshown = i.phase == Phase::Building;
-        i.phase = Phase::None;
-        i.content = None;
-        let message = std::mem::take(&mut i.message);
-        unshown.then_some(message).filter(|m| !m.is_empty())
+        i.end().filter(|m| !m.is_empty())
+    }
+
+    /// Window `build`'s page has had its time: when it never asked for its words, the window is
+    /// over and the system's box says them (what it returns). Nothing once the page has asked,
+    /// even just now: that window is shown.
+    fn gave_up(&self, build: u64) -> Option<String> {
+        let mut i = self.lock();
+        if i.build != build || i.phase != Phase::Building {
+            return None;
+        }
+        i.end()
     }
 
     /// The window now is closed by its own button.
     fn closed(&self) {
-        let build = self.lock().build;
-        self.gone(build);
+        self.lock().end();
     }
+}
 
-    /// Whether window `build` still waits for its page to ask for its words.
-    fn waits(&self, build: u64) -> bool {
-        let i = self.lock();
-        i.build == build && i.phase == Phase::Building
+impl Inner {
+    /// No window from now on. Returns the error's message when its page never showed it.
+    fn end(&mut self) -> Option<String> {
+        let unshown = self.phase == Phase::Building;
+        self.phase = Phase::None;
+        self.content = None;
+        let message = std::mem::take(&mut self.message);
+        unshown.then_some(message)
     }
 }
 
@@ -235,22 +246,21 @@ fn build(app: &AppHandle, n: u64, title: &str, fallback: fn(&AppHandle, String))
     let handle = app.clone();
     window.on_window_event(move |event| {
         if let WindowEvent::Destroyed = event {
-            handle.state::<Dialog>().gone(n);
+            // destroyed before its page asked for its words: the system's box says them
+            if let Some(m) = handle.state::<Dialog>().gone(n) {
+                fallback(&handle, m);
+            }
         }
     });
     // a page that never asks for its words failed to load: the system's box says them
     std::thread::sleep(READY_WAIT);
-    let state = app.state::<Dialog>();
-    if !state.waits(n) {
+    let Some(message) = app.state::<Dialog>().gave_up(n) else {
         return;
-    }
-    let message = state.gone(n);
+    };
     if let Some(w) = app.get_webview_window(LABEL) {
         let _ = w.destroy();
     }
-    if let Some(m) = message {
-        fallback(app, m);
-    }
+    fallback(app, message);
 }
 
 /// The page asks for its words: the newest error's. The dialog shows, with the focus.
@@ -329,7 +339,7 @@ mod tests {
         );
         // the page asks: the newest words, and the dialog is shown
         assert_eq!(d.words().unwrap().title, "The server could not be paused.");
-        assert!(!d.waits(1));
+        assert_eq!(d.gave_up(1), None, "the page has asked");
         assert_eq!(d.report(words(), "third".into()).0, Step::Update);
         // closed: nothing for the system's box, and the next error makes a new window
         assert_eq!(d.gone(1), None);
@@ -352,8 +362,7 @@ mod tests {
         assert_eq!(step, Step::Build(2));
         // the first window's Destroyed, and the end of its wait
         assert_eq!(d.gone(1), None);
-        assert!(!d.waits(1), "the first window's wait ends nothing");
-        assert!(d.waits(2));
+        assert_eq!(d.gave_up(1), None, "the first window's wait ends nothing");
         assert_eq!(d.words().unwrap().title, "The logs could not be opened.");
         // its own end is its own
         d.report(words(), "third".into());
@@ -365,11 +374,18 @@ mod tests {
     fn a_page_that_never_shows_its_words_gives_them_to_the_system_s_box_once() {
         let d = Dialog::default();
         d.report(words(), "The update could not be installed.".into());
-        assert!(d.waits(1));
         assert_eq!(
-            d.gone(1).as_deref(),
+            d.gave_up(1).as_deref(),
             Some("The update could not be installed.")
         );
+        // the window this destroys says its end after it
         assert_eq!(d.gone(1), None);
+        // destroyed before its page asked
+        d.report(words(), "The server could not be paused.".into());
+        assert_eq!(
+            d.gone(2).as_deref(),
+            Some("The server could not be paused.")
+        );
+        assert_eq!(d.gave_up(2), None);
     }
 }

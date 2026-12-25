@@ -109,6 +109,16 @@ describe("help area", () => {
     }
   );
 
+  it.each(["fr", "", "__proto__"])(
+    "keeps its language for a ?lang= it has not: %j",
+    async (lang) => {
+      renderAt(`/help/desktop-player?lang=${lang}`, "ar");
+      await waitFor(() => expect(document.getElementById("video-engine")).not.toBeNull());
+      expect(document.documentElement.dir).toBe("rtl");
+      expect(localStorage.getItem("mkt:locale")).toBe("ar");
+    }
+  );
+
   it.each(["nope", "__proto__", "constructor", "toString", "hasOwnProperty"])(
     "says so for a topic that does not exist: %s",
     async (topic) => {

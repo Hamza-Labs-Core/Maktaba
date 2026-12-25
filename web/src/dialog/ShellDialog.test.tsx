@@ -125,6 +125,16 @@ describe("ShellDialog", () => {
     expect(screen.getByRole("alertdialog", { name: second.title })).toBeInTheDocument();
   });
 
+  it("draws an error that came before the page listened for them", async () => {
+    let listening: () => void = () => {};
+    listen.mockImplementation(() => new Promise((r) => (listening = () => r(() => {}))));
+    await open(PORT);
+    const second = { ...PORT, title: "The update could not be installed.", revision: 2 };
+    invoke.mockImplementation(async () => second);
+    await act(async () => listening());
+    expect(await screen.findByRole("alertdialog", { name: second.title })).toBeInTheDocument();
+  });
+
   it("keeps the newest error's words when an older answer comes late", async () => {
     const w = window as unknown as W;
     w.__TAURI_INTERNALS__ = {};
