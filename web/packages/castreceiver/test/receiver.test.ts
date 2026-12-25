@@ -478,6 +478,19 @@ describe("a home with every conversion slot taken (503 transcode_busy)", () => {
     expect(screen()).toBe("idle");
   });
 
+  it("an item's end ends its renewal while it waits: it is not played again", async () => {
+    const { ctx, home } = laterBusy(1, new Date(Date.now() + 130_000).toISOString());
+    await ctx.player.load(load({ video_id: fx.VIDEO }));
+    ctx.player.emit("PLAYING");
+    await vi.advanceTimersByTimeAsync(PROGRESS_MS);
+    await vi.waitFor(() => expect(sessions(home.calls)).toHaveLength(2));
+    ctx.player.emit("MEDIA_FINISHED", { endedReason: "END_OF_STREAM" });
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(sessions(home.calls)).toHaveLength(2);
+    expect(ctx.player.answers.at(-1)).toMatchObject({ type: "LOAD_CANCELLED" });
+    expect(screen()).toBe("idle");
+  });
+
   it("a stop while the second try as a transcode waits shows no error", async () => {
     const { ctx } = laterBusy(9);
     await ctx.player.load(load({ video_id: fx.VIDEO }));
@@ -614,6 +627,21 @@ describe("an item that is over", () => {
     await vi.advanceTimersByTimeAsync(1000);
     expect(home.calls).toHaveLength(before);
     expect(ctx.player.loads).toHaveLength(2);
+  });
+
+  it("leaves its title off another sender's media, which ends on the idle screen", async () => {
+    const { ctx } = setup();
+    await ctx.player.load(load({ video_id: fx.VIDEO }));
+    ctx.player.emit("PLAYING");
+    ctx.player.emit("PAUSE");
+    expect(screen()).toBe("paused");
+    await ctx.player.load({ media: { contentId: "https://example.test/a.mp4" } });
+    ctx.player.emit("PLAYING");
+    ctx.player.emit("SEEKED");
+    expect(screen()).toBe("playing");
+    expect(document.querySelector(".mk")?.classList.contains("mk-show")).toBe(false);
+    ctx.player.emit("MEDIA_FINISHED", { endedReason: "END_OF_STREAM" });
+    expect(screen()).toBe("idle");
   });
 });
 

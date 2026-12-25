@@ -133,6 +133,8 @@ export class Receiver {
   private playing = false;
   /** Moves on with each load: one still waiting for a busy home gives way to the next. */
   private load = 0;
+  /** The load that renews the item playing, if that was the last one. */
+  private renewal = 0;
   /** A load waits for a busy home with nothing playing: the waiting screen shows. */
   private waiting = false;
   /** A load is being filled in (the LOAD interceptor has not answered yet). */
@@ -178,7 +180,9 @@ export class Receiver {
       this.broadcast({ type: "state", state: "paused" });
     });
     pm.addEventListener(this.ev("BUFFERING"), (e) => this.ui.buffering(e.isBuffering === true));
-    pm.addEventListener(this.ev("SEEKED"), () => this.ui.flash());
+    pm.addEventListener(this.ev("SEEKED"), () => {
+      if (this.cur) this.ui.flash();
+    });
     pm.addEventListener(this.ev("TIME_UPDATE"), () => this.tick());
     pm.addEventListener(this.ev("MEDIA_FINISHED"), (e) => {
       // CAF says this too of an item that was stopped, replaced by another load or broken: only
@@ -209,7 +213,7 @@ export class Receiver {
     if (!data) {
       // another sender's media takes the item's place: its progress and its end are not ours
       this.leave();
-      this.ui.hideUpNext();
+      this.ui.other();
       return req;
     }
     this.loading = true;
@@ -219,6 +223,7 @@ export class Receiver {
     const same =
       this.cur !== null &&
       (data.video_id ? data.video_id === this.cur.video.id : data.queue_pos === this.cur.queuePos);
+    if (same && this.cur?.renewing) this.renewal = load;
     if (!same) {
       this.ui.loading("");
       this.broadcast({ type: "state", state: "loading" });
@@ -353,13 +358,18 @@ export class Receiver {
   /** The person stopped it, playing, loading or waiting: the home is not asked again, and
    * nothing starts. */
   private stopped(): void {
-    if (!this.cur && !this.loading) return;
+    if (!this.cur && !this.loading) return this.otherEnded();
     this.load++;
     this.waiting = false;
     this.loading = false;
     this.leave();
     this.ui.idle();
     this.broadcast({ type: "state", state: "idle" });
+  }
+
+  /** Another sender's media is over: the idle screen, as after our own. */
+  private otherEnded(): void {
+    if (this.ui.screen === "playing") this.ui.idle();
   }
 
   private async home(data: CastData): Promise<ResolvedHome> {
@@ -553,8 +563,14 @@ export class Receiver {
 
   private async finished(): Promise<void> {
     const c = this.cur;
-    if (!c) return;
+    if (!c) return this.otherEnded();
     this.playing = false;
+    if (this.renewal === this.load) {
+      // its renewal is still on the way: it would play the item that ended again
+      this.load++;
+      this.waiting = false;
+      this.loading = false;
+    }
     try {
       await c.client.progress(
         c.session.session_id,

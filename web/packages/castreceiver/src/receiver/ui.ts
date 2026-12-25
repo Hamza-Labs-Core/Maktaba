@@ -141,6 +141,15 @@ export class Screens {
     this.show("idle");
   }
 
+  /** Another sender's media plays: the picture alone, with nothing left of our last item. */
+  other(): void {
+    this.now = null;
+    clearTimeout(this.hideTimer);
+    this.box.classList.remove("mk-show", "mk-remote");
+    this.hideUpNext();
+    this.show("playing");
+  }
+
   loading(title: string): void {
     this.loadingText.textContent = title
       ? t(this.lang, "receiver.loading", title)
