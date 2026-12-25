@@ -58,6 +58,8 @@ export function useLibraryChanges(
         return;
       }
       changed.current = false;
+      // set first: a refresh that calls stale() at once waits its turn, it does
+      // not run again here
       last = Date.now();
       now.current.refresh();
     };

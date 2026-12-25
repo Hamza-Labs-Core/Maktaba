@@ -34,4 +34,35 @@ describe("usePageData", () => {
     expect(result.current.data).toEqual({ title: "video:b" });
     expect(cachedAnswer("u1", "video:a")).toEqual({ title: "video:a" });
   });
+
+  it("of two reads under way the one begun last wins, whichever answers last", async () => {
+    const answers: ((v: { n: number }) => void)[] = [];
+    const { result } = renderHook(() =>
+      usePageData<{ n: number }>("hub:a", () => new Promise((r) => answers.push(r)))
+    );
+    // refresh begun after the first read, answered before it
+    act(() => result.current.refresh());
+    await act(async () => answers[1]({ n: 2 }));
+    await act(async () => answers[0]({ n: 1 }));
+    expect(result.current.data).toEqual({ n: 2 });
+    // and a reload begun after a refresh
+    act(() => result.current.refresh());
+    act(() => result.current.reload());
+    await act(async () => answers[3]({ n: 4 }));
+    await act(async () => answers[2]({ n: 3 }));
+    expect(result.current.data).toEqual({ n: 4 });
+    expect(cachedAnswer("u1", "hub:a")).toEqual({ n: 4 });
+  });
+
+  it("a failed refresh leaves the page as it is", async () => {
+    let fail = false;
+    const { result } = renderHook(() =>
+      usePageData("hub:b", () => (fail ? Promise.reject(new Error("down")) : Promise.resolve(1)))
+    );
+    await waitFor(() => expect(result.current.data).toBe(1));
+    fail = true;
+    await act(async () => result.current.refresh());
+    expect(result.current.data).toBe(1);
+    expect(result.current.err).toBeNull();
+  });
 });

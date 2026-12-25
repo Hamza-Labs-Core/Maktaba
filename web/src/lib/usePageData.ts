@@ -48,6 +48,13 @@ export function usePageData<T>(
   // bumped by a change the page makes: a read that started before it is older
   // than the change and must not overwrite it
   const gen = useRef(0);
+  // each read's number, and the newest one answered: an older read that answers
+  // later says how things were before, and is left
+  const reads = useRef(0);
+  const answered = useRef(0);
+
+  const idNow = useRef(id);
+  idNow.current = id;
 
   // another page or user: what this one kept (or nothing), never the last one's
   let now = held;
@@ -60,15 +67,18 @@ export function usePageData<T>(
     if (key == null) return;
     let cancelled = false;
     const mine = gen.current;
+    const read = ++reads.current;
     setHeld((h) => (h.id === id && h.err != null ? { ...h, err: null } : h));
     load()
       .then((data) => {
-        if (cancelled || mine !== gen.current) return;
+        if (cancelled || mine !== gen.current || read < answered.current) return;
+        answered.current = read;
         keepAnswer(user, key, data);
         setHeld({ id, data, err: null });
       })
       .catch((err: unknown) => {
-        if (!cancelled && mine === gen.current) setHeld((h) => (h.id === id ? { ...h, err } : h));
+        if (cancelled || mine !== gen.current || read < answered.current) return;
+        setHeld((h) => (h.id === id ? { ...h, err } : h));
       });
     return () => {
       cancelled = true;
@@ -80,9 +90,11 @@ export function usePageData<T>(
   const refresh = () => {
     if (key == null) return;
     const mine = gen.current;
+    const read = ++reads.current;
     load()
       .then((data) => {
-        if (mine !== gen.current) return;
+        if (mine !== gen.current || idNow.current !== id || read < answered.current) return;
+        answered.current = read;
         // another page or user meanwhile: this answer is not theirs
         setHeld((h) => {
           if (h.id !== id) return h;

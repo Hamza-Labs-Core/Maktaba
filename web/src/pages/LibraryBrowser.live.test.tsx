@@ -174,6 +174,21 @@ describe("a library's page follows its library", () => {
     expect(feed.count(CH)).toBe(0);
   });
 
+  it("a read begun before the change and answered after it does not bring the old list back", async () => {
+    const page = await renderGrid();
+    page.unmount();
+    // back on the list: kept, and read again (the answer is slow)
+    let old: (v: unknown) => void = () => {};
+    list = () => new Promise((resolve) => (old = resolve));
+    await renderGrid();
+    expect(screen.getByText("Video v1")).toBeInTheDocument();
+    shows("v2", "v1");
+    await emit();
+    expect(screen.getByText("Video v2")).toBeInTheDocument();
+    await act(async () => old({ items: [video("v1")], next: null }));
+    expect(screen.getByText("Video v2")).toBeInTheDocument();
+  });
+
   it("the library's own page follows it: the count and the rows", async () => {
     const rows = {
       continue_watching: [],

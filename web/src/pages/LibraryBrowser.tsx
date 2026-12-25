@@ -390,6 +390,10 @@ export function LibraryBrowser(props: LibraryBrowserProps = {}) {
   // Bumped whenever the list starts over (new sort, library, filter or a
   // retry): a Load more answer for an older list is dropped.
   const listGen = useRef(0);
+  // each read of the list's top, and the newest one shown: an older read that
+  // answers later says how the list was before, and is left
+  const topReads = useRef(0);
+  const topShown = useRef(0);
   // The marks (watched, favorite) saved since the list's read began: that read
   // was answered before them, so its answer gets them too (else the old marks
   // come back on the cards while the home has the new ones).
@@ -529,10 +533,12 @@ export function LibraryBrowser(props: LibraryBrowserProps = {}) {
     // kept list keeps its later pages
     const shown = kept?.videos.length ?? 0;
     const limit = Math.min(MAX_PAGE, Math.max(PAGE_SIZE, shown));
+    const read = ++topReads.current;
     api
       .get<VideoListResponse>(videosUrl(buildQuery(null, limit)))
       .then((res) => {
-        if (cancelled) return;
+        if (cancelled || read < topShown.current) return;
+        topShown.current = read;
         const merged = withLaterPages(res, kept, limit);
         const next = marksSinceRead.current.reduce((vs, mark) => vs.map(mark), merged.videos);
         // a Load more asked for before this answer belongs to the old list
@@ -544,7 +550,7 @@ export function LibraryBrowser(props: LibraryBrowserProps = {}) {
         setCursor(merged.cursor);
       })
       .catch((e) => {
-        if (cancelled) return;
+        if (cancelled || read < topShown.current) return;
         setErr(errorText(e, t));
         if (!kept) setVideos([]);
       });
@@ -579,6 +585,7 @@ export function LibraryBrowser(props: LibraryBrowserProps = {}) {
       const marks = marksSinceRead.current;
       const from = marks.length;
       const limit = Math.min(MAX_PAGE, Math.max(PAGE_SIZE, videos.length));
+      const read = ++topReads.current;
       setFacetReads((x) => x + 1);
       api
         .get<VideoListResponse>(videosUrl(buildQuery(null, limit)))
@@ -586,6 +593,7 @@ export function LibraryBrowser(props: LibraryBrowserProps = {}) {
           const now = listNow.current;
           if (!mounted.current || now.listKey !== listKey) return;
           if (gen !== listGen.current || now.selecting || !atPageTop()) return stale();
+          topShown.current = read;
           const merged = withLaterPages(
             res,
             { videos: now.videos ?? [], cursor: now.cursor },
