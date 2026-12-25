@@ -164,8 +164,8 @@ class MpvVideoEntryTest {
 
     @Test
     fun noAudioDeviceEndsALiveStreamThatPlayedAndFailsOneThatDidNot() {
-        // CI's runners have no sound card: mpv ends the file with AO_INIT_FAILED even after the
-        // picture played to its end
+        // CI's runners have no sound card: mpv ends a channel's stream with AO_INIT_FAILED even
+        // after the picture played to its end (a video's end is eof-reached)
         val lib = FakeLib()
         val heard = Heard()
         val v = MpvVideo(lib, "http://127.0.0.1:1/c1.m3u8", 0, true, heard, null, live = true)

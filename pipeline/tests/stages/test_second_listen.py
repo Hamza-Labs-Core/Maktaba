@@ -5,6 +5,7 @@ On a database: the integration tier (SQLite; Postgres with ``MAKTABA_TEST_PG_URL
 
 from __future__ import annotations
 
+import asyncio
 import json
 from datetime import timedelta
 from pathlib import Path
@@ -122,6 +123,37 @@ def test_the_stages_that_read_a_transcript_follow_the_second_listen() -> None:
     assert (
         by["transcribe"].lane_order < by["second_listen"].lane_order < by["subtitle_gen"].lane_order
     )
+
+
+@pytest.mark.asyncio
+async def test_a_pause_stops_it_while_the_file_is_still_read(
+    db: Database, tmp_path: Path, fake: FakeTranscriber, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    heard = _hears(monkeypatch)
+    monkeypatch.setattr(tr, "STOP_CHECK_S", 0.02)
+    rt = await core_runtime(db)
+    vid, _ = await _one_video(db, tmp_path)
+    await enqueue_job(db, subject_kind="video", subject_id=vid, stage="transcribe")
+    assert await drain_core(db, rt, only={"transcribe"}) == ["transcribe"]
+    reading = asyncio.Event()
+
+    async def decode(path: str, timeout: float = 0, *, stream: int = 0) -> np.ndarray:
+        reading.set()
+        await asyncio.sleep(60)
+        raise AssertionError("read to its end")
+
+    monkeypatch.setattr(tr, "decode_audio", decode)
+    run = asyncio.create_task(drain_core(db, rt, only={"second_listen"}, max_jobs=1))
+    async with asyncio.timeout(20):
+        await reading.wait()
+        await db.execute(
+            "UPDATE processing_jobs SET pause_requested = true, paused_reason = 'user'"
+            " WHERE stage = 'second_listen'"
+        )
+        await run
+    row = await db.fetchrow("SELECT state FROM processing_jobs WHERE stage = 'second_listen'")
+    assert row["state"] == "paused"
+    assert heard == []
 
 
 @pytest.mark.asyncio
