@@ -18,9 +18,12 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/lib/pq"
 )
+
+// copyFrom is the bulk load of table's cols: Exec a row at a time, then Exec with none.
+func copyFrom(table string, cols ...string) string {
+	return "COPY " + table + " (" + strings.Join(cols, ", ") + ") FROM STDIN"
+}
 
 // relevanceWords are real words among the synthetic vocabulary: the spelling variants need
 // letters that fold.
@@ -78,7 +81,7 @@ func TestBM25_Relevance(t *testing.T) {
 	}
 	copyIn := func(table string, cols []string, rows func(add func(...any))) {
 		t.Helper()
-		st, err := tx.Prepare(pq.CopyIn(table, cols...))
+		st, err := tx.Prepare(copyFrom(table, cols...))
 		if err != nil {
 			t.Fatal(err)
 		}

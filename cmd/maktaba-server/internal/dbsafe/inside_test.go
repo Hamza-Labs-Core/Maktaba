@@ -9,7 +9,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/lib/pq"
+	"github.com/lib/pq/pqerror"
 )
 
 // What a grant of a dump is on, as the item that defines it names it: a function by its
@@ -199,7 +199,7 @@ func TestMayMake(t *testing.T) {
 // Which errors say the database's user may not make the extension there.
 func TestMayNotMakeCode(t *testing.T) {
 	for code, want := range map[string]bool{"42501": true, "42939": true, "42710": false, "42P07": false, "": false} {
-		if got := mayNotMakeCode(pq.ErrorCode(code)); got != want {
+		if got := mayNotMakeCode(pqerror.Code(code)); got != want {
 			t.Errorf("%s: %v", code, got)
 		}
 	}

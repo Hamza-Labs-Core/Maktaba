@@ -43,7 +43,7 @@ jobs:
 
       - uses: actions/setup-go@v7.1.0
         with:
-          go-version-file: shared/plugins/go.mod
+          go-version-file: shared/go/componentpack/go.mod
           cache: false
 
       - name: Go modules

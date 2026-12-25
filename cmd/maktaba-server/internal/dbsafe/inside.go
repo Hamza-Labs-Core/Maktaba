@@ -23,6 +23,7 @@ import (
 	"strings"
 
 	"github.com/lib/pq"
+	"github.com/lib/pq/pqerror"
 
 	"github.com/Hamza-Labs-Core/Maktaba/cmd/maktaba-server/internal/pgbundle"
 )
@@ -1079,7 +1080,7 @@ func (t Target) mayNotMakeIn(ctx context.Context, d *sql.DB, scratch string) (st
 // mayNotMakeCode is a CREATE EXTENSION error that says the database user may not make the
 // extension there: insufficient_privilege (42501), or the schema's name being a reserved one
 // (42939) — an untrusted extension in pg_catalog, which only a superuser may make again.
-func mayNotMakeCode(code pq.ErrorCode) bool {
+func mayNotMakeCode(code pqerror.Code) bool {
 	return code == "42501" || code == "42939"
 }
 

@@ -16,8 +16,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/lib/pq"
 )
 
 func TestBM25_LongDocuments(t *testing.T) {
@@ -38,7 +36,7 @@ func TestBM25_LongDocuments(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	vst, err := tx.Prepare(pq.CopyIn("videos", "id", "library_id", "content_hash", "path", "filename", "size_bytes", "mtime", "state"))
+	vst, err := tx.Prepare(copyFrom("videos", "id", "library_id", "content_hash", "path", "filename", "size_bytes", "mtime", "state"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -50,7 +48,7 @@ func TestBM25_LongDocuments(t *testing.T) {
 	if _, err := vst.Exec(); err != nil {
 		t.Fatal(err)
 	}
-	dst, err := tx.Prepare(pq.CopyIn("video_search_docs", "video_id", "library_id", "title", "speakers", "body", "transcript_id", "doc_version"))
+	dst, err := tx.Prepare(copyFrom("video_search_docs", "video_id", "library_id", "title", "speakers", "body", "transcript_id", "doc_version"))
 	if err != nil {
 		t.Fatal(err)
 	}
