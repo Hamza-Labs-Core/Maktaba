@@ -232,7 +232,24 @@ func TestNameFixSettingsAndImport(t *testing.T) {
 			t.Fatalf("%s: %d %s", body, rec.Code, rec.Body.String())
 		}
 	}
+	// a backfill job an operator paused is cancelled with the rest, and its pause goes with it
+	// (the name above left the video's check waiting: made one of a backfill's)
+	res, err := f.db.Exec(`UPDATE processing_jobs SET state = 'paused', payload = '{"backfill":true}', pause_requested = true,
+		paused_reason = 'user', library_id = $2 WHERE stage = 'word_check' AND subject_kind = 'video' AND subject_id = $1 AND state = 'pending'`,
+		f.w.VideoID, f.w.LibraryID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n, _ := res.RowsAffected(); n != 1 {
+		t.Fatalf("%d checks of the video waiting, want 1", n)
+	}
 	f.json(f.do("PUT", "/api/libraries/"+f.w.LibraryID+"/word-review", `{"sensitivity":"low","backfill":false}`, f.w.AdminID), 200, nil)
+	var cancelled int
+	_ = f.db.QueryRow(`SELECT COUNT(*) FROM processing_jobs WHERE stage = 'word_check' AND subject_kind = 'video'
+		AND state = 'cancelled' AND NOT pause_requested AND paused_reason IS NULL`).Scan(&cancelled)
+	if cancelled != 1 {
+		t.Fatalf("%d backfill jobs cancelled with their pause, want 1", cancelled)
+	}
 	var view WordReviewView
 	f.json(f.do("GET", "/api/libraries/"+f.w.LibraryID+"/word-review", "", f.w.AdminID), 200, &view)
 	if view.Settings.Sensitivity == nil || *view.Settings.Sensitivity != "low" || view.Backfill.Transcripts != 1 {

@@ -265,7 +265,7 @@ async def _running(db: Database, stage: str, subject: Any, *, worker: str = WORK
 async def _job(db: Database, job_id: int) -> Any:
     return await db.fetchrow(
         "SELECT state, paused_reason, attempts, last_segment_end_sec, paused_at_sec,"
-        " pause_requested, claimed_by FROM processing_jobs WHERE id = $1",
+        " pause_requested, claimed_by, finished_at FROM processing_jobs WHERE id = $1",
         job_id,
     )
 
@@ -444,6 +444,26 @@ async def test_a_dead_worker_s_job_keeps_only_an_operator_s_pause(
     row = await _job(db, job_id)
     assert (row["state"], row["paused_reason"]) == ("paused", reason)
     assert bool(row["pause_requested"]) is stays
+
+
+@pytest.mark.asyncio
+async def test_a_dead_worker_s_job_that_was_cancelled_ends_cancelled(db: Database) -> None:
+    from datetime import timedelta
+
+    from maktaba_pipeline.db.jobs_reaper import reap_once
+    from maktaba_pipeline.engine.sql import now, to_ts
+
+    lib = await make_library(db)
+    job_id = await _running(db, "transcribe", await make_video(db, lib))
+    await db.execute(
+        "UPDATE processing_jobs SET cancel_requested = true, last_heartbeat_at = $2 WHERE id = $1",
+        job_id,
+        to_ts(db, now() - timedelta(hours=1)),
+    )
+    assert [r.id for r in await reap_once(db, stale_claim_sec=90)] == [job_id]
+    row = await _job(db, job_id)
+    assert (row["state"], row["claimed_by"]) == ("cancelled", None)
+    assert row["finished_at"] is not None
 
 
 def test_safe_mode_keeps_all_but_the_safe_set_off(monkeypatch: pytest.MonkeyPatch) -> None:

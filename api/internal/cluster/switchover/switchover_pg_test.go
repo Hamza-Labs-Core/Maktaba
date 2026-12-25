@@ -257,6 +257,42 @@ func TestAPlannedSwitchRunsItsStepsInOrder(t *testing.T) {
 	}
 }
 
+// The jobs that do not end in time are paused for the switch; one an operator paused
+// stays theirs, and no other pause request stays on a job (no worker would claim it).
+func TestASwitchKeepsAnOperatorsPause(t *testing.T) {
+	o, _, _, b, _ := setup(t)
+	ctx := context.Background()
+	if _, err := o.DB.ExecContext(ctx, `INSERT INTO job_stages (stage, label, subject_kinds, pool, lane)
+	    VALUES ('fp_toy', 'Toy', '{library}', 'cpu', 'seasons')`); err != nil {
+		t.Fatal(err)
+	}
+	for name, by := range map[string]any{"theirs": "user", "other": nil} {
+		if _, err := o.DB.ExecContext(ctx, `WITH l AS (INSERT INTO libraries (name, roots) VALUES ($1, '{}') RETURNING id)
+		    INSERT INTO processing_jobs (stage, state, subject_kind, subject_id, library_id, claimed_by, pause_requested,
+		        paused_reason) SELECT 'fp_toy', 'running', 'library', id, id, 'w1', true, $2::text FROM l`, name, by); err != nil {
+			t.Fatal(err)
+		}
+	}
+	id, err := o.Start(ctx, b, "system")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p := waitState(t, o, id, "handed_over", "failed"); p.State != "handed_over" {
+		t.Fatalf("the switch: %+v", p)
+	}
+	for name, want := range map[string]string{"theirs": "paused user true", "other": "paused switchover false"} {
+		var got string
+		if err := o.DB.QueryRowContext(ctx, `SELECT concat_ws(' ', j.state, j.paused_reason,
+		    CASE WHEN j.pause_requested THEN 'true' ELSE 'false' END)
+		    FROM processing_jobs j JOIN libraries l ON l.id = j.library_id WHERE l.name = $1`, name).Scan(&got); err != nil {
+			t.Fatal(err)
+		}
+		if got != want {
+			t.Errorf("%s: %q, want %q", name, got, want)
+		}
+	}
+}
+
 // A copy without the marker refuses the switch, and everything is as it was: the
 // database thawed, the machines' jobs back, the row failed.
 func TestASwitchWithoutTheMarkerIsUndone(t *testing.T) {

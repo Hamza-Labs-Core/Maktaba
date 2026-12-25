@@ -9,6 +9,9 @@
 set -euo pipefail
 
 apk="$1" package="$2" category="$3" log="$4"
+# seconds: how long the app must stay open, the pause before a second try, and between looks
+# for its process (tests set them to 0)
+wait="${RELEASE_LAUNCH_WAIT:-20}" pause="${RELEASE_LAUNCH_PAUSE:-30}" poll="${RELEASE_LAUNCH_POLL:-2}"
 sdk="${ANDROID_HOME:?ANDROID_HOME is not set}"
 apksigner="$(find "$sdk/build-tools" -name apksigner | sort -V | tail -1)"
 work="$(mktemp -d)"
@@ -21,16 +24,56 @@ keytool -genkeypair -keystore "$work/key.jks" -storepass throwaway -alias k -key
 # another build of the app has another key
 adb uninstall "$package" >/dev/null 2>&1 || true
 adb install "$work/app.apk"
-adb logcat -c || true
-adb shell monkey -p "$package" -c "$category" 1 >/dev/null
-sleep 20
 mkdir -p "$(dirname "$log")"
-adb logcat -d -v threadtime >"$log"
-pid="$(adb shell pidof "$package" | tr -d '\r' || true)"
-if [ -z "$pid" ] || grep -q "Process: $package" "$log"; then
-  echo "::error::$package: the release app closed after it was opened"
+
+fail() {
+  echo "::error::$package: $1"
   grep -m 1 -A 79 'FATAL EXCEPTION' "$log" || true
   exit 1
+}
+
+app_pid() { adb shell pidof "$package" | tr -d '\r' || true; }
+
+# Opens the app and sets `first`, its process soon after.
+open_app() {
+  adb logcat -c || true
+  adb shell monkey -p "$package" -c "$category" 1 >/dev/null
+  first=""
+  for _ in 1 2 3 4 5; do
+    sleep "$poll"
+    first="$(app_pid)"
+    if [ -n "$first" ]; then break; fi
+  done
+  adb logcat -d -v threadtime >"$log"
+}
+
+open_app
+# An emulator that has only just booted can be out of memory for any new process. The app never
+# ran then, so that says nothing about it: open it once more. A second refusal fails.
+if [ -z "$first" ] && grep -q "Failure starting process $package" "$log"; then
+  echo "$package: the emulator could not start a process; opening it again in $pause s"
+  sleep "$pause"
+  open_app
 fi
-echo "$package: the release app is open after 20 s"
+sleep "$wait"
+adb logcat -d -v threadtime >"$log"
+last="$(app_pid)"
+if [ -z "$first" ] && [ -z "$last" ] && grep -q "Failure starting process $package" "$log"; then
+  fail "the emulator could not start a process for the release app, twice"
+fi
+if [ -z "$last" ] || grep -q "Process: $package" "$log"; then
+  fail "the release app closed after it was opened"
+fi
+if [ -n "$first" ] && [ "$first" != "$last" ]; then
+  fail "the release app's process ended and another was started ($first, then $last)"
+fi
+if grep -q "ANR in $package" "$log"; then
+  fail "the release app stopped answering"
+fi
+# its screen is still there (not always in front: a permission question may be over it)
+activities="$(adb shell dumpsys activity activities)"
+if ! grep -Eq "Hist +#[0-9]+: ActivityRecord\{[^}]* $package/" <<<"$activities"; then
+  fail "the release app's screen closed (its process is still running)"
+fi
+echo "$package: the release app is open after $wait s"
 adb uninstall "$package" >/dev/null

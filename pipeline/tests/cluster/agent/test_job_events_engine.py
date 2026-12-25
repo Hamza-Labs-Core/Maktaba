@@ -93,3 +93,31 @@ async def test_failed_deferred_and_skipped(db: Database, events: list[dict[str, 
         "retryable": True,
         "error": "short of memory",
     }
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("asked_by", "reason", "stays"),
+    [("user", "user", True), (None, "short of memory", False)],
+)
+async def test_a_job_given_back_keeps_only_an_operator_s_pause(
+    db: Database, asked_by: str | None, reason: str, stays: bool
+) -> None:
+    async def later(db_: DBConn, job: Job, ctx: StageContext) -> StageResult:
+        await db_.execute(
+            "UPDATE processing_jobs SET pause_requested = true, paused_reason = $2 WHERE id = $1",
+            job.id,
+            asked_by,
+        )
+        raise JobDeferred("short of memory", 60)
+
+    rt = await setup(db, Recorder(hooks={"t_a": later}))
+    v = await make_video(db, await make_library(db))
+    await enqueue_job(db, subject_kind="video", subject_id=v, stage="t_a")
+    await drain(db, rt)
+    row = await db.fetchrow(
+        "SELECT state, paused_reason, pause_requested FROM processing_jobs WHERE stage = 't_a'"
+    )
+    assert row is not None
+    assert (row["state"], row["paused_reason"]) == ("paused", reason)
+    assert bool(row["pause_requested"]) is stays

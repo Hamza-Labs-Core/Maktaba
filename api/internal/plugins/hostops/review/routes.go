@@ -384,7 +384,8 @@ func (s *Service) SettingsPut(ctx context.Context, c *hostops.Caller, in *Settin
 		return nil, nil, httperror.NotFound("library " + lib)
 	}
 	if set.Backfill != nil && !*set.Backfill {
-		if _, err := tx.ExecContext(ctx, `UPDATE processing_jobs SET state = 'cancelled', finished_at = now()
+		if _, err := tx.ExecContext(ctx, `UPDATE processing_jobs SET state = 'cancelled', finished_at = now(),
+			pause_requested = false, paused_reason = NULL
 			WHERE stage = 'word_check' AND library_id = $1 AND state IN ('pending', 'paused')
 			  AND (payload ->> 'backfill') = 'true'`, lib); err != nil {
 			return nil, nil, httperror.Internal("cancel backfill").Wrap(err)
