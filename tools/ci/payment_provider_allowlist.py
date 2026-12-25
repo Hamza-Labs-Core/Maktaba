@@ -12,6 +12,9 @@ fails when:
 - anything names Stripe or a Stripe-owned service (Lemon Squeezy) anywhere under `store/`:
   the store never uses them, for any payment (README §6.5).
 
+A dependency's donation link (a lockfile's `funding`) is no use of a provider: only Stripe is
+looked for there.
+
 Tests (`*.test.ts`, `store/testing/`) may name providers: they configure them. They are
 still checked for Stripe.
 
@@ -63,6 +66,17 @@ def providers(store: Path) -> dict[str, list[str]]:
     return out
 
 
+def without_funding(text: str) -> str:
+    """An npm lockfile's text without each package's `funding` (its authors' donation links)."""
+    try:
+        doc = json.loads(text)
+    except ValueError:
+        return text
+    for package in doc.get("packages", {}).values():
+        package.pop("funding", None)
+    return json.dumps(doc)
+
+
 def check(store: Path) -> list[str]:
     problems: list[str] = []
     mods = providers(store)
@@ -75,6 +89,8 @@ def check(store: Path) -> list[str]:
         parts = rel.parts
         if f.name.endswith(".test.ts") or parts[0] == "testing":
             continue
+        if f.name == "package-lock.json":
+            text = without_funding(text)
         own = parts[2] if len(parts) > 3 and parts[:2] == ("payments", "providers") else None
         allowed = set(mods.get(own, [])) if own else set()
         if own:

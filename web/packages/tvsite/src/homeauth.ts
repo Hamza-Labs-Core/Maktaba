@@ -18,7 +18,7 @@ export async function signHome(
   method: string,
   path: string,
   ts: number,
-  body: Uint8Array
+  body: Uint8Array<ArrayBuffer>
 ): Promise<string> {
   const sum = hex(await crypto.subtle.digest("SHA-256", body));
   const key = await crypto.subtle.importKey(
@@ -48,7 +48,7 @@ export async function verifyHome(
   method: string,
   path: string,
   headers: Headers,
-  body: Uint8Array,
+  body: Uint8Array<ArrayBuffer>,
   nowMs: number
 ): Promise<HomeCheck> {
   if (!secret) return { ok: false, why: "the site has no HOME_HMAC secret" };
