@@ -55,13 +55,13 @@
     "from": [
       "apps/android/remote/src/test/screenshots/demo/android-remote-queue-ar.png"
     ],
-    "sha256": "b990c3905d221eacaa0a7e46f00494b1d7f7f80ed1d91acff7828d9fdce68e87"
+    "sha256": "2254c170a383f4b0ac2513743d7aafd866fc33cb4c133fc4c706ce88c8e84631"
   },
   "remote/images/ar/phone-2.jpg": {
     "from": [
       "apps/android/remote/src/test/screenshots/demo/android-remote-attention-ar.png"
     ],
-    "sha256": "ef949b1561142493bfeba410c6fda62cb7144d370e596f1defc05bdcf77643ae"
+    "sha256": "8f6fcb3fa15af1b66e537b3987a69a772fbdc39795a26c1b06aa94687f9770c2"
   },
   "remote/images/ar/phone-3.jpg": {
     "from": [
@@ -80,13 +80,13 @@
     "from": [
       "apps/android/remote/src/test/screenshots/demo/android-remote-queue-en.png"
     ],
-    "sha256": "ff1731a2956dbba689ac4f076cf0d093600ddfc0eefc68e6e1744304b87634f5"
+    "sha256": "1692fbffd38fa9ec03c66900b1f9719eae89482e6a3e4205662e9ec437e5a275"
   },
   "remote/images/en-US/phone-2.jpg": {
     "from": [
       "apps/android/remote/src/test/screenshots/demo/android-remote-attention-en.png"
     ],
-    "sha256": "369dd5f868e47c82701b64f4fd3daef9ae0b01334f9f97480297df2f8440c492"
+    "sha256": "32083435585a39a224556c30194237d40e28a67da3885b622595f10b62b458c1"
   },
   "remote/images/en-US/phone-3.jpg": {
     "from": [
