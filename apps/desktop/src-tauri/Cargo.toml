@@ -76,7 +76,7 @@ libc = "0.2"
 # 38.4). The version tauri's own plugins already use (one copy in
 # Cargo.lock).
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.101", features = [
+windows-sys = { version = "0.61", features = [
   "Win32_Foundation",
   "Win32_Globalization",
   "Win32_Security",
@@ -94,7 +94,7 @@ windows-sys = { version = "0.101", features = [
 # (webcache.rs): the WebView2 profile's ClearBrowsingData, through the
 # window's controller. The versions wry already uses.
 webview2-com = "0.39"
-windows-core = "0.101"
+windows-core = "0.62"
 # The agent's download of an ordered release (agent_orders.rs): reqwest and rustls on ring
 # as tauri-plugin-updater builds them (its defaults: rustls, the system proxy), so no new
 # crate.
