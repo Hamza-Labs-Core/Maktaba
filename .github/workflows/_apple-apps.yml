@@ -929,7 +929,7 @@ jobs:
         run: python3 tools/apple/export-shots.py build/product-shots "$RESULTS/remote-ipad.xcresult"
       - name: Keep the product screenshots
         if: "!cancelled()"
-        uses: actions/upload-artifact@v7.0.1
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: product-shots-ipad-remote
           path: build/product-shots
@@ -938,7 +938,7 @@ jobs:
 
       - name: Keep the results and the app's log
         if: always()
-        uses: actions/upload-artifact@v7.0.1
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: remote-ui-tests-ipad
           path: build/remote-results
