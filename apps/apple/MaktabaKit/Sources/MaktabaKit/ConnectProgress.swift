@@ -75,6 +75,13 @@ public struct ConnectProgress: Equatable, Sendable {
         }
     }
 
+    /// Why the app does not send this home a sign-in: another home answers at its address, it
+    /// has no HTTPS, or its code was not confirmed. nil for any other step.
+    public var refusal: Failure? {
+        guard case let .failed(reason, _) = step, [.otherHome, .needsHTTPS, .untrusted].contains(reason) else { return nil }
+        return reason
+    }
+
     /// The failure a reach failure is.
     public static func failure(_ f: ReachFailure) -> Failure {
         switch f {

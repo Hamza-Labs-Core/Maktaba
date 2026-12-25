@@ -8,21 +8,35 @@ The UI tests drive an optimised build with the tests' hooks compiled in
 (apps/apple/Config/ReleaseTests.xcconfig), so nothing else runs the code a person gets. PRODUCTS
 is a derived data folder's Build/Products. The Player and the Remote open on a new iPhone
 simulator, Maktaba TV on a new Apple TV's, the Mac Player on this Mac. An app whose process is
-gone before the time is up fails the check. The simulators are deleted at the end.
+gone before the time is up fails the check, with its crash report's first lines. A simulator that
+has not booted in 5 minutes is made once more. The simulators are deleted at the end.
 """
 
 from __future__ import annotations
 
 import argparse
+import contextlib
+import importlib.util
+import io
 import os
 import pathlib
 import re
 import subprocess
 import sys
+import tempfile
 import time
 from collections.abc import Callable
 
+BOOT = 300  # seconds; a boot takes well under one minute
+REPORT_LINES = 60
 XCODE = pathlib.Path(__file__).with_name("xcode.py")
+REPORTS = pathlib.Path.home() / "Library/Logs/DiagnosticReports"
+
+_spec = importlib.util.spec_from_file_location("sim_log", pathlib.Path(__file__).with_name("sim-log.py"))
+assert _spec and _spec.loader
+sim_log = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(sim_log)
+
 SIMULATED = {
     "iphone": [
         ("Release-iphonesimulator/Maktaba Player.app", "com.hamzalabs.maktaba.player"),
@@ -63,42 +77,84 @@ def stays_open(
     return None if alive(pid) else waited
 
 
-def verdict(name: str, gone: float | None, seconds: float) -> bool:
+def crash_report(pid: int, since: float, folder: pathlib.Path, wait: float = 20) -> str:
+    """The first lines of the crash report of `pid` made since `since`, "" when there is none.
+    A simulator's app has its report on the host too, written some seconds after the end."""
+    until = time.monotonic() + wait
+    while True:
+        for report in sim_log.crash_reports(folder, since):
+            if sim_log.crash_pid(report) == pid:
+                lines = report.read_text(errors="replace").splitlines()
+                return "\n".join([str(report), *lines[:REPORT_LINES]])
+        if time.monotonic() >= until:
+            return ""
+        time.sleep(1)
+
+
+def verdict(name: str, pid: int, gone: float | None, seconds: float, since: float) -> bool:
     if gone is None:
         print(f"{name}: open after {seconds:.0f} s")
         return True
     print(f"::error::{name}: the Release app closed within {gone:.0f} s of opening")
+    print(crash_report(pid, since, REPORTS) or f"{name}: no crash report: it ended without crashing, or was killed")
     return False
 
 
 def simctl(*args: str, timeout: float = 300) -> str:
-    return subprocess.run(
-        ["xcrun", "simctl", *args], capture_output=True, text=True, check=True, timeout=timeout
-    ).stdout
+    """simctl's answer; what it said on stderr is printed when it fails."""
+    done = subprocess.run(["xcrun", "simctl", *args], capture_output=True, text=True, check=False, timeout=timeout)
+    if done.returncode:
+        print(f"::error::simctl {args[0]} failed ({done.returncode}): {done.stderr.strip() or 'it did not say why'}")
+        done.check_returncode()
+    return done.stdout
+
+
+def deleted(udid: str) -> None:
+    subprocess.run(["xcrun", "simctl", "delete", udid], check=False)
+
+
+def booted(make: Callable[[str], str], boot: Callable[[str], object], drop: Callable[[str], None]) -> str:
+    """A new simulator (`make`, given its name's ending), booted; made once more when it does not."""
+    for ending in ("", "-again"):
+        udid = make(ending)
+        try:
+            boot(udid)
+            return udid
+        except BaseException as why:
+            drop(udid)
+            if ending or not isinstance(why, subprocess.SubprocessError):
+                raise
+            print(f"::warning::the simulator did not boot ({why}): made again")
+    raise AssertionError("not reached")
 
 
 def simulated(kind: str, apps: list[tuple[pathlib.Path, str]], seconds: float) -> bool:
     name = f"maktaba-release-{os.environ.get('GITHUB_RUN_ID', os.getpid())}-{kind}"
-    udid = subprocess.run(
-        [sys.executable, str(XCODE), "simulator", kind, name], stdout=subprocess.PIPE, text=True, check=True
-    ).stdout.strip()
+
+    def make(ending: str) -> str:
+        return subprocess.run(
+            [sys.executable, str(XCODE), "simulator", kind, name + ending], stdout=subprocess.PIPE, text=True, check=True
+        ).stdout.strip()
+
+    udid = booted(make, lambda u: simctl("bootstatus", u, "-b", timeout=BOOT), deleted)
     ok = True
     try:
-        simctl("bootstatus", udid, "-b", timeout=900)
         for app, bundle in apps:
             simctl("install", udid, str(app))
+            since = time.time()
             pid = pid_of(simctl("launch", udid, bundle))
-            ok = verdict(app.stem, stays_open(pid, seconds), seconds) and ok
+            ok = verdict(app.stem, pid, stays_open(pid, seconds), seconds, since) and ok
     finally:
-        subprocess.run(["xcrun", "simctl", "delete", udid], check=False)
+        deleted(udid)
     return ok
 
 
 def on_this_mac(app: pathlib.Path, seconds: float) -> bool:
+    since = time.time()
     process = subprocess.Popen([str(app / "Contents/MacOS" / app.stem)])
     try:
         gone = stays_open(process.pid, seconds, alive=lambda _: process.poll() is None)
-        return verdict(app.stem, gone, seconds)
+        return verdict(app.stem, process.pid, gone, seconds, since)
     finally:
         process.kill()
         process.wait()
@@ -120,6 +176,40 @@ def self_test() -> int:
     time.sleep(0.5)  # ended and not waited for: a zombie
     assert not running(ended.pid)
     ended.wait()
+
+    made: list[str] = []
+    dropped: list[str] = []
+
+    def make(ending: str) -> str:
+        made.append(f"sim{ending}")
+        return made[-1]
+
+    def slow_once(udid: str) -> None:
+        if udid == "sim":
+            raise subprocess.TimeoutExpired("bootstatus", BOOT)
+
+    def never(udid: str) -> None:
+        raise subprocess.TimeoutExpired("bootstatus", BOOT)
+
+    said = io.StringIO()  # its warnings are not this run's
+    with contextlib.redirect_stdout(said):
+        assert booted(make, slow_once, dropped.append) == "sim-again" and dropped == ["sim"]
+        made.clear()
+        dropped.clear()
+        try:
+            booted(make, never, dropped.append)
+            raise AssertionError("a simulator that never boots was taken as booted")
+        except subprocess.TimeoutExpired:
+            assert dropped == made == ["sim", "sim-again"]
+    assert said.getvalue().count("made again") == 2
+
+    with tempfile.TemporaryDirectory() as d:
+        folder = pathlib.Path(d)
+        assert crash_report(7, 0, folder, wait=0) == ""
+        (folder / "Maktaba Player-1.ips").write_text('{"app_name":"Maktaba Player"}\n{"pid": 7, "why": "x"}\n')
+        assert '"why": "x"' in crash_report(7, 0, folder, wait=0)
+        assert crash_report(8, 0, folder, wait=0) == "", "another process's report"
+        assert crash_report(7, time.time() + 60, folder, wait=0) == "", "an old report"
     print("ok")
     return 0
 

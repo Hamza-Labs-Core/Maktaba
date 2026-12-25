@@ -98,6 +98,9 @@ import Testing
 final class TLSStub: URLProtocol, @unchecked Sendable {
     nonisolated(unsafe) static var trust: HomeTrust?
     nonisolated(unsafe) static var plain = false
+    /// The connection of an earlier answer is still open: no certificate is checked again.
+    nonisolated(unsafe) static var open = false
+    nonisolated(unsafe) static var asked: [String] = []
     static let good = Data("the home's CA".utf8)
     static let lock = NSLock()
 
@@ -113,11 +116,12 @@ final class TLSStub: URLProtocol, @unchecked Sendable {
 
     override func startLoading() {
         let url = request.url!
-        let (trust, plain) = Self.lock.withLock { (Self.trust, Self.plain) }
-        if plain || trust?.pinned(url).contains(Self.good) != true {
+        let (trust, plain, open) = Self.lock.withLock { (Self.trust, Self.plain, Self.open) }
+        if plain || !open && trust?.pinned(url).contains(Self.good) != true {
             client?.urlProtocol(self, didFailWithError: URLError(plain ? .secureConnectionFailed : .serverCertificateUntrusted))
             return
         }
+        Self.lock.withLock { Self.asked.append(url.path()) }
         let body = switch url.path() {
         case "/api/auth/login": #"{"access_token":"a.b.c","refresh_token":"r"}"#
         case "/api/auth/me": #"{"id":"u1","username":"tester","is_admin":false,"home_name":"Living room"}"#
@@ -140,6 +144,8 @@ final class TLSStub: URLProtocol, @unchecked Sendable {
         TLSStub.lock.withLock {
             TLSStub.trust = trust
             TLSStub.plain = noTLS
+            TLSStub.open = false
+            TLSStub.asked = []
         }
         let ca = self.ca
         return HomeProbe(session: TLSStub.session(), timeout: 2, trust: trust) { url in
@@ -208,12 +214,12 @@ final class TLSStub: URLProtocol, @unchecked Sendable {
 
     /// A session at the sign-in screen of a saved home whose CA was never confirmed: one added
     /// before HTTPS, or updated to it while the screen showed.
-    @MainActor private func signingIn(_ trust: HomeTrust, noTLS: Bool = false) throws -> AppSession {
+    @MainActor private func signingIn(_ trust: HomeTrust, noTLS: Bool = false, homeID: String? = nil) throws -> AppSession {
         let defaults = try #require(UserDefaults(suiteName: "test.signin.trust.\(UUID().uuidString)"))
         TokenStore(app: "test.signin.trust", home: home).clear()
         let s = AppSession(app: "test.signin.trust", defaults: defaults, probe: probe(trust, noTLS: noTLS), asksHomes: false,
                            homeSession: TLSStub.session(), discovery: NoDiscovery())
-        s.use(Home(url: home, name: "Maktaba Home"))
+        s.use(Home(url: home, name: "Maktaba Home", homeID: homeID))
         return s
     }
 
@@ -248,11 +254,67 @@ final class TLSStub: URLProtocol, @unchecked Sendable {
     @MainActor @Test func signingInDoesNotGoToAnotherHomeAtTheAddress() async throws {
         let trust = HomeTrust()
         trust.pin(URL(string: "https://other.local:8088")!, ca)
-        let s = try signingIn(trust)
-        s.use(Home(url: home, name: "Maktaba Home", homeID: "home-2"))
+        let s = try signingIn(trust, homeID: "home-2")
         await #expect(throws: ReachFailure.otherHome) { try await s.signIn(username: "tester", password: "pw") }
         #expect(!s.signedIn)
         #expect(TokenStore(app: "test.signin.trust", home: home).access == nil)
+        #expect(trust.pinned(home).isEmpty, "the other home is not trusted at this home's address")
+
+        // a second try, and a code, with the connection it answered on still open
+        TLSStub.lock.withLock { TLSStub.open = true }
+        await #expect(throws: ReachFailure.otherHome) { try await s.signIn(username: "tester", password: "pw") }
+        #expect(s.progress?.refusal == .otherHome)
+        let code = try #require(s.codeSignIn(label: "TV"))
+        await code.run()
+        #expect(code.progress?.refusal == .otherHome && code.pairing == nil)
+        let asked = TLSStub.lock.withLock { TLSStub.asked }
+        #expect(!asked.contains("/api/auth/login") && !asked.contains("/api/pairing/device"), "\(asked)")
+
+        // the home itself is back at its address
+        s.use(Home(url: home, name: "Maktaba Home", homeID: "home-1"))
+        try await s.signIn(username: "tester", password: "pw")
+        #expect(s.signedIn)
+        TokenStore(app: "test.signin.trust", home: home).clear()
+    }
+
+    /// The list's other places that ask who answers do not leave the other home trusted.
+    @MainActor @Test func aSavedSignInIsNotSentToAnotherHomeAtTheAddress() async throws {
+        let trust = HomeTrust()
+        trust.pin(URL(string: "https://other.local:8088")!, ca)
+        let s = try signingIn(trust, homeID: "home-2")
+        let tokens = TokenStore(app: "test.signin.trust", home: home)
+        tokens.save(AuthTokens(accessToken: "a", refreshToken: "r", user: nil))
+        defer { tokens.clear() }
+        for _ in 1...2 {
+            await s.retryRestore()
+            #expect(!s.signedIn && s.restoreProblem != nil && s.progress?.refusal == .otherHome, "it says why")
+            TLSStub.lock.withLock { TLSStub.open = true }
+        }
+        #expect(tokens.refresh == "r", "the sign-in stays for the home itself")
+        #expect(trust.pinned(home).isEmpty)
+        #expect(!TLSStub.lock.withLock { TLSStub.asked }.contains("/api/auth/me"))
+    }
+
+    @MainActor @Test func aRestoreSaysWhyTheHomeIsNotTrusted() async throws {
+        let trust = HomeTrust()
+        trust.ask = { _, _ in false }
+        let s = try signingIn(trust)
+        let tokens = TokenStore(app: "test.signin.trust", home: home)
+        tokens.save(AuthTokens(accessToken: "a", refreshToken: "r", user: nil))
+        defer { tokens.clear() }
+        await s.retryRestore()
+        #expect(s.restoreProblem != nil && s.progress?.refusal == .untrusted)
+        #expect(tokens.refresh == "r")
+    }
+
+    /// The same home set up again (its CA pinned already, another id) still signs in.
+    @MainActor @Test func aHomeSetUpAgainWithItsCASignsIn() async throws {
+        let trust = HomeTrust()
+        trust.pin(home, ca)
+        let s = try signingIn(trust, homeID: "home-2")
+        defer { TokenStore(app: "test.signin.trust", home: home).clear() }
+        try await s.signIn(username: "tester", password: "pw")
+        #expect(s.signedIn)
     }
 
     @Test func aHomeThatIsOffIsNotSaidToLackHTTPS() {

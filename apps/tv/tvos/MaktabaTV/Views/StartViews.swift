@@ -262,6 +262,9 @@ struct TVSignInView: View {
     @Bindable var session: AppSession
     @State private var method = TVStart.Method.code
     @State private var codeFlow: CodeSignIn?
+    /// A code asked for again after a refusal.
+    @State private var round = 0
+    private let errors = ErrorStrings.forPreferredLanguages()
     private let words = ConnectStrings.forPreferredLanguages()
     private let tv = TVConnectStrings.forPreferredLanguages()
 
@@ -290,12 +293,10 @@ struct TVSignInView: View {
         .background { LibraryBackdrop() }
         .environment(\.layoutDirection, words.isRightToLeft ? .rightToLeft : .leftToRight)
         // one code at a time, asked for only while it shows
-        .task(id: CodeFlowKey(home: session.current?.url, shown: codeShown)) {
+        .task(id: CodeFlowKey(home: session.current?.url, shown: codeShown, round: round)) {
             codeFlow = nil
-            guard codeShown, let client = session.client else { return }
-            let m = CodeSignIn(client: client, label: UIDevice.current.name) { [session] in
-                try await session.signedInByCode()
-            }
+            // the session's own: it asks about the home's code (story 35.17) as a password does
+            guard codeShown, let m = session.codeSignIn(label: UIDevice.current.name) else { return }
             codeFlow = m
             await m.run()
         }
@@ -304,20 +305,36 @@ struct TVSignInView: View {
     private struct CodeFlowKey: Equatable {
         let home: URL?
         let shown: Bool
+        let round: Int
     }
 
     private var codeShown: Bool {
         shown == .code && !session.restoring && session.restoreProblem == nil
     }
 
+    /// Why no code was asked for: the home there is not trusted, or is another one.
+    private var refusal: ConnectProgress.Failure? { codeFlow?.progress?.refusal }
+
     /// Still signed in, but the home did not answer the check: why, Try again, another home.
     private func restorePanel(_ f: HomeFailure) -> some View {
         VStack(alignment: .leading, spacing: 28) {
             SectionTitle(session.current?.name ?? "", size: 52)
-            Text(ErrorStrings.forPreferredLanguages().text(.restoreFailed))
+            Text(errors.text(.restoreFailed))
                 .font(Theme.body(30))
                 .foregroundStyle(Theme.muted)
-            ErrorBanner(failure: f) { Task { await session.retryRestore() } }
+            if let why = session.progress?.refusal {
+                Text(ConnectProgress.sentence(why))
+                    .font(Theme.body(30))
+                    .foregroundStyle(.red)
+                    .fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: 32) {
+                    Button(errors.text(.tryAgain), systemImage: "arrow.clockwise") { Task { await session.retryRestore() } }
+                    Button(tv.text(.otherHome), systemImage: "house") { session.switchHome() }
+                }
+                .buttonStyle(.gold)
+            } else {
+                ErrorBanner(failure: f) { Task { await session.retryRestore() } }
+            }
         }
         .frame(maxWidth: 1200)
         .readingPanel(padding: 56)
@@ -373,7 +390,14 @@ struct TVSignInView: View {
                         .foregroundStyle(Theme.muted)
                         .accessibilityIdentifier("signin.code.unsupported")
                 default:
-                    ProgressView()
+                    if let refusal {
+                        Text(ConnectProgress.sentence(refusal))
+                            .foregroundStyle(.red)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityIdentifier("signin.code.refused")
+                    } else {
+                        ProgressView()
+                    }
                 }
                 if let problem = codeFlow?.problem {
                     Text(problem).foregroundStyle(.red)
@@ -415,6 +439,10 @@ struct TVSignInView: View {
             Button(words.text(.newCode), systemImage: "arrow.clockwise") { codeFlow?.newCode() }
                 .lineLimit(1)
                 .accessibilityIdentifier("pairing-new-code")
+        } else if refusal != nil {
+            Button(errors.text(.tryAgain), systemImage: "arrow.clockwise") { round += 1 }
+                .lineLimit(1)
+                .accessibilityIdentifier("signin.code.retry")
         }
     }
 

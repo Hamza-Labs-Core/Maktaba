@@ -40,7 +40,8 @@ jobs:
     # Xcode 27 (App Store Connect wants the 27 SDKs from April 2027) is on the xcode-27 image
     # alone: macOS 27 with Xcode 27.0, 27.1 and 27.2, and only the 27 simulators (as testflight.yml)
     runs-on: xcode-27
-    timeout-minutes: 45
+    # about 30; the last step may wait 5 more for each of two simulators that has to be made again
+    timeout-minutes: 60
     env:
       DERIVED: ${{ github.workspace }}/build/apple-derived
     steps:
