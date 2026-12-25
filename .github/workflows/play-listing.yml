@@ -61,7 +61,7 @@ jobs:
       # access token for the Play Developer API instead of a credentials file.
       - name: Google sign-in (Workload Identity Federation)
         id: google
-        # google-github-actions/auth v2.1.13
+        # google-github-actions/auth v3.1.0
         uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77
         with:
           workload_identity_provider: ${{ vars.PLAY_WIF_PROVIDER }}

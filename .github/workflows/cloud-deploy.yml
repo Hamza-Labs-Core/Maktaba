@@ -116,7 +116,7 @@ jobs:
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
           echo "release $tag at $sha"
 
-      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - uses: sigstore/cosign-installer@d7543c93d881b35a8faa02e8e3605f69b7a1ce62 # v3.10.0
 
       # each image by digest, and each digest signed by the workflow that built it: the
       # release's by release.yml at the tag, Caddy's by relay.yml on main
