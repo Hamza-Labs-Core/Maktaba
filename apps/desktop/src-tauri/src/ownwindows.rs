@@ -287,6 +287,8 @@ fn open(app: &AppHandle, kind: Kind, show: bool) {
 
 /// Makes window `kind`, hidden (open shows it when asked).
 fn build(app: &AppHandle, kind: Kind) -> tauri::Result<WebviewWindow> {
+    // on its own thread (open): after an update, not before the older release's pages are cleared
+    webcache::wait_cleared(app);
     let words = crate::shell::words(app);
     let title = match kind {
         Kind::Setup => words.setup_title,
