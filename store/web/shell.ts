@@ -230,8 +230,9 @@ export function footer(lang: Lang, path: string): string {
 </footer>`;
 }
 
-/** The <head>'s shared part: fonts, stylesheet, icons, theme colours and the social card. */
-export function head(lang: Lang, opts: { title: string; description: string; path: string; origin: string }): string {
+/** The <head>'s shared part: fonts, stylesheet, icons, theme colours and the social card. A page
+ * that is not there (`missing`) names no address of its own, in either language. */
+export function head(lang: Lang, opts: { title: string; description: string; path: string; origin: string; missing?: boolean }): string {
   const en = `${opts.origin}${lang === "ar" ? twinOf("ar", opts.path) : opts.path}`;
   const ar = `${opts.origin}${lang === "ar" ? opts.path : twinOf("en", opts.path)}`;
   const url = `${opts.origin}${opts.path}`;
@@ -241,10 +242,14 @@ export function head(lang: Lang, opts: { title: string; description: string; pat
 <meta name="theme-color" content="#FFFFFF" media="(prefers-color-scheme: light)">
 <title>${esc(opts.title)}</title>
 <meta name="description" content="${esc(opts.description)}">
-<link rel="canonical" href="${esc(url)}">
+${
+  opts.missing
+    ? '<meta name="robots" content="noindex">'
+    : `<link rel="canonical" href="${esc(url)}">
 <link rel="alternate" hreflang="en" href="${esc(en)}">
 <link rel="alternate" hreflang="ar" href="${esc(ar)}">
-<link rel="alternate" hreflang="x-default" href="${esc(en)}">
+<link rel="alternate" hreflang="x-default" href="${esc(en)}">`
+}
 ${PRELOAD[lang].map((f) => `<link rel="preload" href="/brand/fonts/${f}.woff2" as="font" type="font/woff2" crossorigin>`).join("\n")}
 <link rel="stylesheet" href="/brand/brand.css">
 <link rel="icon" href="/brand/icon.svg" type="image/svg+xml">
@@ -252,8 +257,8 @@ ${PRELOAD[lang].map((f) => `<link rel="preload" href="/brand/fonts/${f}.woff2" a
 <meta property="og:site_name" content="${esc(SHELL[lang].title)}">
 <meta property="og:title" content="${esc(opts.title)}">
 <meta property="og:description" content="${esc(opts.description)}">
-<meta property="og:url" content="${esc(url)}">
-<meta property="og:locale" content="${lang === "ar" ? "ar_AR" : "en_US"}">
+${opts.missing ? "" : `<meta property="og:url" content="${esc(url)}">
+`}<meta property="og:locale" content="${lang === "ar" ? "ar_AR" : "en_US"}">
 <meta property="og:image" content="${esc(card)}">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
