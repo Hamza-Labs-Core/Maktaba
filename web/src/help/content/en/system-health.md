@@ -105,6 +105,15 @@ The free space of the disk with Maktaba's data (the library database, its backup
 
 Maktaba deletes nothing by itself. The line clears at the next check once there is room.
 
+### Video files {#item-file-check}
+
+Whether each video file still holds what Maktaba read when it added it. The home reads the start and end of every file about once a week, a few files at a time.
+
+- **No damaged file found**: fine.
+- **Video files may be damaged**: the start, the end or the size of these files changed while their date did not, and two reads agree. A disk that is failing does this. Play the file: if it is broken, put back a good copy from your backup, and check the disk it is on. If you changed the file yourself with a program that keeps the old date, nothing is wrong with it. The file is read again every day, and the line clears once it holds what Maktaba read, or once a scan has read a file with a new date.
+
+The check does not read the middle of a file, and it never changes, moves or deletes one. A file that was edited or replaced has a new date, and is not listed: the next scan reads it.
+
 ### Components {#item-components}
 
 The parts of Maktaba you can turn on and off (transcription, Live TV, YouTube and the rest), on every machine. Only a part that **failed**, or stayed **degraded** for more than 10 minutes, needs a look. A part you turned off or stopped, or one waiting for a part you turned off, is your choice and never counts. Open [Components](/settings/components) to see why a part failed and to start it again.

@@ -1,7 +1,7 @@
 """Per-video integrity check (Epic 24 plan-24-07).
 
-Runs across the video catalog (nightly or on-demand) and writes one
-``integrity_checks`` row per video with:
+Looks at one video's file; :mod:`.sweep` runs it over the library and writes the
+``integrity_checks`` row:
 
 * file_present — does the path still resolve?
 * size_bytes  — current file size
@@ -15,8 +15,7 @@ Runs across the video catalog (nightly or on-demand) and writes one
 * transcripts_ok — at least one active transcript
 * error — non-empty when any of the above fail
 
-A separate sweeper consumes the ``integrity_checks_problems`` partial
-index to surface broken videos in the admin UI.
+The System health page lists the damaged ones (api handlers/systemstatus/filecheck.go).
 """
 
 from __future__ import annotations
