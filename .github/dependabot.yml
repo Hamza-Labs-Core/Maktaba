@@ -155,6 +155,10 @@ updates:
 
   - package-ecosystem: uv
     directory: /pipeline
+    ignore:
+      # the second listen (stt/cohere.py) calls one of its inner functions, and no CI job runs it
+      # on a model: it moves by hand, with a transcription compared on an Apple Silicon Mac
+      - dependency-name: mlx-audio
     schedule:
       interval: weekly
       day: monday

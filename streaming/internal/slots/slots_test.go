@@ -23,15 +23,6 @@ func TestAllocator_OverCap_Exhausted(t *testing.T) {
 	}
 }
 
-func TestAllocator_OverCap_DirectCap(t *testing.T) {
-	a := NewAllocator(AllocatorConfig{MaxTranscode: 1})
-	_, _ = a.Decide(Request{})
-	d, _ := a.Decide(Request{CanDirectCap: true})
-	if d != DecisionDirectCap {
-		t.Fatalf("want direct-cap, got %s", d)
-	}
-}
-
 func TestAllocator_OverCap_Queue(t *testing.T) {
 	a := NewAllocator(AllocatorConfig{MaxTranscode: 1, QueueDepth: 5})
 	_, _ = a.Decide(Request{})

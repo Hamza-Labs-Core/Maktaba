@@ -409,15 +409,10 @@ func (s *Server) OpenSession(ctx context.Context, req OpenSessionRequest) (OpenS
 			return OpenSessionResponse{}, ErrNoDiskSpace
 		}
 		var decision slots.Decision
-		decision, holdID = s.Allocator.Decide(slots.Request{
-			CanDirectCap: row.Height >= 720 && verdict.Mode == capability.ModeTranscode,
-			AcceptQueue:  req.AcceptQueue,
-		})
+		decision, holdID = s.Allocator.Decide(slots.Request{AcceptQueue: req.AcceptQueue})
 		switch decision {
 		case slots.DecisionAdmit:
 			// proceed
-		case slots.DecisionDirectCap:
-			mode = session.ModeDirectDegraded
 		case slots.DecisionQueue:
 			state = session.StateQueued
 		case slots.DecisionExhausted:
@@ -657,7 +652,7 @@ func (s *Server) respFor(row *session.Row, ladder []ffmpeg.Rendition) OpenSessio
 		rends = append(rends, Rendition{Name: l.Name, Width: l.Width, Height: l.Height, BitrateKbps: l.BitrateKbps})
 	}
 	manifestPath := "/stream/" + row.ID.String() + "/manifest." + manifestExt(row.Format)
-	if row.Mode == session.ModeDirect || row.Mode == session.ModeDirectDegraded {
+	if row.Mode == session.ModeDirect {
 		manifestPath = "/stream/direct/" + row.VideoID.String()
 	}
 	resp := OpenSessionResponse{
