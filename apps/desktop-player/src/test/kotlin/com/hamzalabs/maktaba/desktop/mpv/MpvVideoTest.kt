@@ -319,6 +319,25 @@ class MpvVideoTest {
     }
 
     @Test
+    fun aHomesFileChosenAgainWhileItIsAddedIsAddedOnce() {
+        val v = open(events())
+        until("set up") { fake.calls.any { it.startsWith("loadfile") } }
+        fake.properties["track-list/count"] = "0"
+        val home = SubtitleOption(null, "en", SubtitleOption.Kind.Home, url = "http://127.0.0.1:1/x/en.vtt")
+        val held = java.util.concurrent.CountDownLatch(1)
+        fake.replyAfter = held
+        v.selectSubtitle(home)
+        v.selectSubtitle(home)
+        // a file's track after them, then the home's again: all three were asked before mpv answered
+        v.selectSubtitle(SubtitleOption(null, "ar", SubtitleOption.Kind.File, trackId = "1"))
+        v.selectSubtitle(home)
+        until("sid 1") { "set sid=1" in fake.calls }
+        held.countDown()
+        until("shown") { fake.calls.last { it.startsWith("set sid=") } == "set sid=9" }
+        assertEquals(1, fake.calls.count { it.startsWith("async sub-add") })
+    }
+
+    @Test
     fun aHomesFileAddedAfterAnotherChoiceIsNotShown() {
         // the reply comes after the person chose a file's track: that track stays
         val v = open(events())

@@ -429,6 +429,8 @@ class MpvVideo internal constructor(
                     show(c, known, picture = false)
                     return
                 }
+                // asked for already: shown once mpv has it (added twice, it would be two tracks)
+                if (adding.values.any { it.url == url }) return
                 val reply = replies.incrementAndGet()
                 adding[reply] = o
                 // "auto": mpv does not show it itself; it is shown once added, if still wanted

@@ -461,6 +461,8 @@ class PlaybackMpvTest {
         until("the menu") { playback.subtitleOptions.size == 4 }
         val menu = onMain { playback.subtitleOptions }
         onMain { playback.chooseSubtitle(menu[1]) }
+        // chosen twice before mpv answers: the choice before it is still the file's track
+        onMain { playback.chooseSubtitle(menu[0]) }
         onMain { playback.chooseSubtitle(menu[0]) }
         p.events.subtitleFailed(menu[0], "loading failed")
         until("back") { playback.subtitle == menu[1] }

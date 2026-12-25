@@ -494,7 +494,8 @@ class Playback(
 
     /** Subtitles in [o], or off (null); kept for the next video. */
     fun chooseSubtitle(o: SubtitleOption?) {
-        beforeChoice = subtitle to choice
+        // chosen again before the player answered: what was before it still is
+        if (o != subtitle) beforeChoice = subtitle to choice
         choice = if (o == null) choice.copy(textOff = true, textLanguage = null) else choice.copy(textOff = false, textLanguage = o.language)
         showSubtitle(o)
         if (o?.kind == SubtitleOption.Kind.Stream) video?.launch { loadCues(o) }
