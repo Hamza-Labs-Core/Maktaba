@@ -25,6 +25,7 @@ import kotlinx.coroutines.withContext
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.Collections
@@ -232,6 +233,30 @@ class PlaybackMpvTest {
         made[1].events.failed("again")
         Thread.sleep(300)
         assertEquals(2, opened.get())
+    }
+
+    /** Story 59.05: that transcode waits for a slot too; the file that does not play is no error meanwhile. */
+    @Test
+    fun aForcedTranscodeWaitsForAHomeWithNoSlotFree() {
+        home.answer("GET /api/stream/capabilities", """{"client_profiles":["desktop-mpv"]}""")
+        home.answer("POST /api/stream/sessions") {
+            val n = opened.incrementAndGet()
+            if (n == 2) {
+                TestHome.json("""{"title":"Another video is being converted","status":503,"code":"transcode_busy"}""", 503)
+                    .newBuilder().setHeader("Retry-After", "1").build()
+            } else {
+                TestHome.json("""{"session_id":"s$n","mode":"direct","direct_url":"/stream/s$n.mp4"}""")
+            }
+        }
+        onMain { playback.play(PlayRequest("v1", "v1", startSec = 0)) }
+        until("playing") { playback.player != null }
+        made.single().events.failed("no decoder for this stream")
+        until("waiting") { playback.waiting != null }
+        assertNull(onMain { playback.problem })
+        until("reopened") { opened.get() == 3 && (playback.player as? FakeMpv) === made.getOrNull(1) }
+        assertNull(onMain { playback.waiting })
+        assertNull(onMain { playback.problem })
+        assertTrue(bodies()[2], bodies()[2].contains("\"force_transcode\":true"))
     }
 
     /** Story 13.19 T06: the report goes with desktop-mpv, not on the forced transcode's reopen. */

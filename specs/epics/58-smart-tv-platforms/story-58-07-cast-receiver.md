@@ -109,6 +109,7 @@ web's catalog check:
 |---|---|---|
 | `receiver.idle` | Ready to play from Maktaba | جاهز للتشغيل من Maktaba |
 | `receiver.loading` | Getting %1$s ready… | جارٍ تجهيز %1$s… |
+| `receiver.waiting` | Your home is converting another video. Yours will start when it finishes. | يحوّل منزلك فيديو آخر الآن. سيبدأ الفيديو الخاص بك عند انتهائه. |
 | `receiver.upNext` | Up next | التالي |
 | `receiver.remote` | Through Maktaba Cloud | عبر Maktaba Cloud |
 | `receiver.error.home` | The TV can't reach your home. Check that the home is on, or turn on remote access. | لا يستطيع التلفاز الوصول إلى منزلك. تأكد من أن المنزل يعمل، أو فعِّل الوصول عن بُعد. |
@@ -121,6 +122,9 @@ web's catalog check:
   the first sees its mini controller end.
 - **The grant expires mid-film** (more than 6 hours): the receiver shows `receiver.error.grant`
   at the end of the current item, never mid-play. The segment URLs already signed play out.
+- **The home converts as many videos as it can** (503 `transcode_busy`, story 59.05): the receiver
+  shows `receiver.waiting` and asks again after the home's `Retry-After` (10 s when it names
+  none) until a slot is free. Another load ends the wait. A renewal's picture plays on meanwhile.
 - **A Chromecast 3rd gen** (H.264 1080p only): its `canDisplayType` answers make every HEVC
   source a transcode, with no special case.
 

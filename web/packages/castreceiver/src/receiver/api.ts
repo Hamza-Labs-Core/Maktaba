@@ -63,7 +63,9 @@ export class HomeError extends Error {
   constructor(
     readonly status: number,
     readonly code: string,
-    message: string
+    message: string,
+    /** The home's `Retry-After`, in seconds. */
+    readonly retryAfter?: number
   ) {
     super(message);
     this.name = "HomeError";
@@ -72,6 +74,11 @@ export class HomeError extends Error {
   /** The grant is over or does not reach this: a new cast is needed. */
   get grantEnded(): boolean {
     return this.status === 401 || this.code === "cast_scope";
+  }
+
+  /** The home converts as many videos as it can: asked again, it starts this one later. */
+  get busy(): boolean {
+    return this.status === 503 && this.code === "transcode_busy";
   }
 }
 
@@ -116,10 +123,12 @@ export class HomeClient {
       } catch {
         // not a problem document
       }
+      const after = res.headers.get("Retry-After")?.trim() ?? "";
       throw new HomeError(
         res.status,
         code,
-        `${method} ${path}: ${res.status}${detail ? ` (${detail})` : ""}`
+        `${method} ${path}: ${res.status}${detail ? ` (${detail})` : ""}`,
+        /^\d+$/.test(after) ? Number(after) : undefined
       );
     }
     if (res.status === 204) return undefined as T;

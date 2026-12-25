@@ -308,7 +308,7 @@ const LOCALE = { en: "en_US", ar: "ar_AR" };
  * (static/assets/card-<lang>.png, drawn by store/brand/cards.mjs).
  */
 export function shareTags({ lang, path: sitePath, title, description }) {
-  const url = (l) => ORIGIN + localPath(l, sitePath);
+  const url = (l) => esc(ORIGIN + localPath(l, sitePath));
   const card = `${ORIGIN}/assets/card-${lang}.png`;
   return [
     `<link rel="canonical" href="${url(lang)}">`,
@@ -369,6 +369,8 @@ export function page({
   description,
   body,
   head = "",
+  /** A page at no address of its own (the 404): search engines leave it out, and it names none. */
+  unlisted = false,
 }) {
   const t = (k) => tr(lang, k);
   const other = lang === "ar" ? "en" : "ar";
@@ -382,7 +384,9 @@ export function page({
   const docTitle = titleKey ? t(titleKey) : title;
   const desc = clip(descKey ? t(descKey) : (description ?? ""));
   if (!desc) throw new Error(`build: ${here} has no description`);
-  const share = shareTags({ lang, path: sitePath, title: docTitle, description: desc });
+  const share = unlisted
+    ? [`<meta name="robots" content="noindex">`]
+    : shareTags({ lang, path: sitePath, title: docTitle, description: desc });
   return `<!doctype html>
 <html lang="${lang}" dir="${DIR[lang]}">
 <head>
@@ -471,6 +475,7 @@ function notFound(lang) {
   return page({
     lang,
     path: "/404",
+    unlisted: true,
     titleKey: "404.title",
     descKey: "404.body",
     body: `    ${s("404.title", "h1")}

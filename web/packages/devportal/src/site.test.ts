@@ -787,6 +787,11 @@ describe("security.txt, robots.txt, sitemap", () => {
   it("there is a 404 page in each language", () => {
     expect(read("404.html")).toContain(`<h1>${STRINGS.en["404.title"]}</h1>`);
     expect(read("ar/404.html")).toContain(`<h1>${STRINGS.ar["404.title"]}</h1>`);
+    // shown at whatever address was asked for: it names no address, and is never listed
+    for (const f of ["404.html", "ar/404.html"]) {
+      expect(read(f), f).toContain('<meta name="robots" content="noindex">');
+      expect(read(f), f).not.toMatch(/rel="canonical"|hreflang="x-default"|og:url/);
+    }
   });
 });
 

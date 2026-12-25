@@ -6,7 +6,8 @@
 // accept_queue=true) or gets RESOURCE_EXHAUSTED, which the API answers
 // as 503 transcode_busy: the player waits and asks again. It never gets
 // the file as it is: a session asks for a transcode because its device
-// cannot play that.
+// cannot play that, or because the viewer's quality or a limit on the
+// bitrate needs a smaller stream.
 package slots
 
 import (

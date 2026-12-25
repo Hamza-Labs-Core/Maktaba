@@ -362,6 +362,69 @@ describe("while it plays", () => {
   });
 });
 
+describe("a home with every conversion slot taken (503 transcode_busy)", () => {
+  /** A home busy for the first `times` opens. */
+  function busyHome(times: number, retryAfter?: string) {
+    let n = 0;
+    const s = setup({
+      routes: {
+        [`POST ${fx.HOME}/api/stream/sessions`]: () =>
+          ++n <= times
+            ? {
+                status: 503,
+                body: { code: "transcode_busy" },
+                headers: retryAfter ? { "Retry-After": retryAfter } : undefined,
+              }
+            : { status: 201, body: fx.session() },
+      },
+    });
+    return s;
+  }
+  const said = () => document.querySelector(".mk-loading-text")?.textContent;
+
+  it("says so, asks again after the home's Retry-After, and plays: never an error", async () => {
+    const { ctx, home } = busyHome(2, "3");
+    const done = ctx.player.load(load({ video_id: fx.VIDEO }));
+    await vi.waitFor(() => expect(sessions(home.calls)).toHaveLength(1));
+    await vi.waitFor(() => expect(said()).toContain("converting another video"));
+    expect(screen()).toBe("loading");
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(sessions(home.calls)).toHaveLength(2);
+    await vi.advanceTimersByTimeAsync(3000);
+    await done;
+    expect(sessions(home.calls)).toHaveLength(3);
+    expect(said()).not.toContain("converting another video");
+    expect(ctx.player.answers[0]).toMatchObject({
+      media: { contentUrl: fx.session().manifest_url },
+    });
+    expect(ctx.sent.some((m) => (m.data as { type?: string }).type === "error")).toBe(false);
+  });
+
+  it("waits 10 seconds when the home names no time", async () => {
+    const { ctx, home } = busyHome(1);
+    void ctx.player.load(load({ video_id: fx.VIDEO }));
+    await vi.waitFor(() => expect(said()).toContain("converting another video"));
+    await vi.advanceTimersByTimeAsync(8000);
+    expect(sessions(home.calls)).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(sessions(home.calls)).toHaveLength(2);
+  });
+
+  it("gives way to the next load, and asks no more for the first", async () => {
+    const { ctx, home } = busyHome(1);
+    const first = ctx.player.load(load({ video_id: fx.VIDEO }));
+    await vi.waitFor(() => expect(said()).toContain("converting another video"));
+    await ctx.player.load(load({ video_id: fx.VIDEO2 }));
+    await vi.advanceTimersByTimeAsync(30_000);
+    await first;
+    expect(sessions(home.calls).map((c) => (c.body as { video_id: string }).video_id)).toEqual([
+      fx.VIDEO,
+      fx.VIDEO2,
+    ]);
+    expect(ctx.player.answers[1]).toMatchObject({ type: "LOAD_CANCELLED" });
+  });
+});
+
 describe("a load that fails", () => {
   it("shows that the TV cannot reach the home, and tells the sender", async () => {
     const { ctx, receiver } = setup({

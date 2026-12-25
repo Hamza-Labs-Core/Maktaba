@@ -77,8 +77,15 @@ describe("the store for search engines", () => {
   });
 
   it("a HEAD of a page answers as its GET does", async () => {
-    for (const path of ["/", "/ar", "/robots.txt", "/sitemap.xml"]) expect((await get(path, "HEAD")).status, path).toBe(200);
-    expect((await get("/no-such-page", "HEAD")).status).toBe(404);
+    for (const path of ["/", "/ar", "/robots.txt", "/sitemap.xml", "/no-such-page"]) {
+      const [head, whole] = [await get(path, "HEAD"), await get(path)];
+      expect(head.status, path).toBe(path === "/no-such-page" ? 404 : 200);
+      expect(head.status, path).toBe(whole.status);
+      for (const h of ["Content-Type", "Cache-Control", "X-Robots-Tag"])
+        expect(head.headers.get(h), `${path} ${h}`).toBe(whole.headers.get(h));
+      expect(await head.text(), path).toBe("");
+      await whole.text();
+    }
   });
 
   it("the console's sign-in pages stay out of search results", async () => {

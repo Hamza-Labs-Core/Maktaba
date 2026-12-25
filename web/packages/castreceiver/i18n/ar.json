@@ -2,6 +2,7 @@
   "receiver.idle": "جاهز للتشغيل من Maktaba",
   "receiver.loading": "جارٍ تجهيز %1$s…",
   "receiver.buffering": "جارٍ التحميل…",
+  "receiver.waiting": "يحوّل منزلك فيديو آخر الآن. سيبدأ الفيديو الخاص بك عند انتهائه.",
   "receiver.paused": "متوقف مؤقتًا",
   "receiver.position": "%1$s من %2$s",
   "receiver.chapter": "الفصل: %1$s",

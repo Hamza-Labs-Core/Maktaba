@@ -13,6 +13,7 @@ import {
   grantExpiry,
   sidecarTracks,
   type Chapter,
+  type OpenSession,
   type Queue,
   type Session,
   type SubtitleTrack,
@@ -32,6 +33,8 @@ export const PROGRESS_MS = 10_000;
 export const RENEW_BEFORE_MS = 120_000;
 /** The Up next card shows this long before the end (s). */
 export const UP_NEXT_SEC = 30;
+/** A home with every conversion slot taken is asked again after its `Retry-After`, or this (s). */
+export const BUSY_RETRY_SEC = 10;
 
 /** What a Maktaba sender puts in the load's custom data (58.06). */
 export interface CastData {
@@ -128,6 +131,8 @@ export class Receiver {
   private homeCache: { key: string; home: ResolvedHome } | null = null;
   private timer: ReturnType<typeof setInterval> | undefined;
   private playing = false;
+  /** Moves on with each load: one still waiting for a busy home gives way to the next. */
+  private load = 0;
   /** The grant ran out (or stopped reaching this) while an item played: the end of the item
    * shows receiver.error.grant instead of the next one. */
   private grantEnded = false;
@@ -172,6 +177,7 @@ export class Receiver {
   /** The LOAD interceptor: the request to play, filled in, or an error for the sender. */
   async onLoad(req: CafLoadRequest): Promise<CafLoadRequest | object> {
     const data = castData(req.media?.customData ?? req.customData);
+    const load = ++this.load;
     if (!data) return req;
     this.ui.setLang(data.lang);
     // a renewal or a retry of the item playing keeps its picture: no loading screen
@@ -200,12 +206,13 @@ export class Receiver {
       }
       const video = await client.video(videoId);
       if (!same) this.ui.loading(video.title);
-      const session = await client.openSession({
+      const session = await this.openWhenFree(client, load, same, video.title, {
         video_id: videoId,
         start_sec: data.start_sec,
         device_caps: deviceCaps(this.ctx, this.fw),
         force_transcode: data.force_transcode,
       });
+      if (!session) return this.loadError("LOAD_CANCELLED");
       const chapters = await client.chapters(videoId).catch(() => [] as Chapter[]);
       const subs =
         session.direct_url && session.stream_sig
@@ -243,6 +250,41 @@ export class Receiver {
       return req;
     } catch (e) {
       return this.loadFailed(e);
+    }
+  }
+
+  /** The session, once the home has a conversion slot free (503 `transcode_busy` until then, as
+   * every Maktaba app waits: story 59.05). Null when another load came while this one waited. */
+  private async openWhenFree(
+    client: HomeClient,
+    load: number,
+    same: boolean,
+    title: string,
+    req: OpenSession
+  ): Promise<Session | null> {
+    let waited = false;
+    for (;;) {
+      try {
+        const session = await client.openSession(req);
+        if (waited && load !== this.load) {
+          void client.closeSession(session.session_id).catch(() => {});
+          return null;
+        }
+        if (waited && !(same && this.playing)) this.ui.loading(title);
+        return session;
+      } catch (e) {
+        if (!(e instanceof HomeError) || !e.busy) throw e;
+        if (load !== this.load) return null;
+        waited = true;
+        // a renewal's picture plays on while it waits
+        if (!(same && this.playing)) {
+          this.ui.waiting();
+          this.broadcast({ type: "state", state: "loading" });
+        }
+        const sec = Math.min(60, Math.max(1, e.retryAfter ?? BUSY_RETRY_SEC));
+        await new Promise((r) => setTimeout(r, sec * 1000));
+        if (load !== this.load) return null;
+      }
     }
   }
 
@@ -326,11 +368,15 @@ export class Receiver {
       key = "receiver.error.grant";
     this.log("cast load failed", { error: String(e) });
     this.showError(key);
-    const m = this.fw.messages;
-    const type = constant(m.ErrorType, "LOAD_FAILED", "LOAD_FAILED");
-    const err = m.ErrorData ? new m.ErrorData(type) : { type };
+    const err = this.loadError("LOAD_FAILED");
     (err as { customData?: unknown }).customData = { error: key.replace("receiver.error.", "") };
     return err;
+  }
+
+  private loadError(name: "LOAD_FAILED" | "LOAD_CANCELLED"): object {
+    const m = this.fw.messages;
+    const type = constant(m.ErrorType, name, name);
+    return m.ErrorData ? new m.ErrorData(type) : { type };
   }
 
   private showError(key: Key): void {
@@ -475,6 +521,7 @@ export class Receiver {
   private async playError(): Promise<void> {
     const c = this.cur;
     if (!c) return;
+    this.playing = false;
     if (!c.retried) {
       c.retried = true;
       const at = this.ctx.getPlayerManager().getCurrentTimeSec();

@@ -125,7 +125,7 @@ export function fakeFramework(ctx: FakeContext): CafFramework {
       HlsSegmentFormat: { TS: "ts", FMP4: "fmp4" },
       HlsVideoSegmentFormat: { MPEG2_TS: "mpeg2_ts", FMP4: "fmp4" },
       StreamType: { BUFFERED: "BUFFERED" },
-      ErrorType: { LOAD_FAILED: "LOAD_FAILED" },
+      ErrorType: { LOAD_FAILED: "LOAD_FAILED", LOAD_CANCELLED: "LOAD_CANCELLED" },
       ErrorData,
     },
     events: {
@@ -156,13 +156,17 @@ export interface Call {
   body: unknown;
 }
 
-type Route = (call: Call) => { status?: number; body?: unknown; hang?: boolean } | undefined;
+interface Answer {
+  status?: number;
+  body?: unknown;
+  hang?: boolean;
+  headers?: Record<string, string>;
+}
+type Route = (call: Call) => Answer | undefined;
 
 /** A fake fetch over a table of "METHOD url-prefix" → answer. An unknown route is a 404; a
  * `hang` answer never resolves (until aborted), as a LAN address the TV cannot reach. */
-export function fakeHome(
-  routes: Record<string, Route | { status?: number; body?: unknown; hang?: boolean }>
-) {
+export function fakeHome(routes: Record<string, Route | Answer>) {
   const calls: Call[] = [];
   const fetchFn = (input: string, init: RequestInit = {}): Promise<Response> => {
     const method = (init.method ?? "GET").toUpperCase();
@@ -191,7 +195,7 @@ export function fakeHome(
     return Promise.resolve(
       new Response(answer?.body === undefined ? null : JSON.stringify(answer.body), {
         status,
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...answer?.headers },
       })
     );
   };

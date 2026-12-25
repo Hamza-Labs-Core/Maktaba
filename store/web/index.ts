@@ -175,8 +175,8 @@ async function adminPage(req: Request, env: Env): Promise<Response> {
   };
   if (!staffOK) return Response.redirect(`${env.STORE_ORIGIN}/signin?next=/admin`, 302);
   if (!env.ASSETS) return new Response("not built", { status: 503, headers });
-  // admin.html by the name the assets serve it under: "/admin.html" itself answers a redirect
-  // to "/admin", which comes back here, and the review page never opens
+  // admin.html by the name the assets serve it under, "/admin": asked for "/admin.html" they
+  // answer a redirect to it (a browser that asks for "/admin.html" gets the store's 404)
   const page = await env.ASSETS.fetch(new Request(new URL("/admin", req.url), req));
   const out = new Response(page.body, page);
   for (const [k, v] of Object.entries(headers)) out.headers.set(k, v);
