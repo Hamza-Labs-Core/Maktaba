@@ -493,7 +493,7 @@ jobs:
           tags: |
             ${{ env.CADDY_IMAGE }}:${{ steps.tag.outputs.tag }}
             ${{ env.CADDY_IMAGE }}:sha-${{ github.sha }}
-      - uses: sigstore/cosign-installer@d7543c93d881b35a8faa02e8e3605f69b7a1ce62 # v3.10.0
+      - uses: sigstore/cosign-installer@7e8b541eb2e61bf99390e1afd4be13a184e9ebc5 # v3.10.1
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
       - name: Sign
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
