@@ -83,7 +83,7 @@ export interface CafFramework {
     ErrorReason?: Record<string, string>;
     ErrorData?: new (type: string) => { reason?: string; customData?: unknown };
   };
-  events: { EventType: Record<string, string> };
+  events: { EventType: Record<string, string>; EndedReason?: Record<string, string> };
   system?: { DeviceCapabilities?: Record<string, string> };
 }
 
