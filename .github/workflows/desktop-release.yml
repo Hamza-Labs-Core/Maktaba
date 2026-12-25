@@ -179,7 +179,7 @@ jobs:
       # App Store Connect API key (APPLE_API_KEY_P8, the .p8's text; its key id; the issuer)
       APPLE_NOTARIZE: ${{ startsWith(matrix.os, 'macos') && secrets.APPLE_CERTIFICATE != '' && ((secrets.APPLE_ID != '' && secrets.APPLE_PASSWORD != '' && secrets.APPLE_TEAM_ID != '') || (secrets.APPLE_API_KEY_P8 != '' && secrets.APPLE_API_KEY_ID != '' && secrets.APPLE_API_ISSUER != '')) }}
     steps:
-      - uses: actions/checkout@v6.0.2
+      - uses: actions/checkout@v7.0.1
 
       # Linux GUI build deps for Tauri 2 (webkit2gtk 4.1, appindicator,
       # rsvg, patchelf for AppImage). No-op on macOS/Windows.
@@ -210,13 +210,13 @@ jobs:
           save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
 
       - name: Set up pnpm
-        uses: pnpm/action-setup@0e279bb959325dab635dd2c09392533439d90093 # v6.0.8
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           version: 9.15.4
           run_install: false
 
       - name: Set up Node
-        uses: actions/setup-node@v6.4.0
+        uses: actions/setup-node@v7.2.0
         with:
           node-version-file: web/.nvmrc
           package-manager-cache: false
@@ -239,7 +239,7 @@ jobs:
           node design-system/build/build-tokens.mjs
           pnpm build
 
-      - uses: actions/setup-go@v6.4.0
+      - uses: actions/setup-go@v7.1.0
         if: matrix.payload || matrix.linux_payload
         with:
           go-version-file: api/go.mod
@@ -259,7 +259,7 @@ jobs:
           modules: api streaming cmd/maktaba-server cmd/maktaba-launcher cloud tools/release
           offline: "false"
 
-      - uses: astral-sh/setup-uv@v8.1.0
+      - uses: astral-sh/setup-uv@v10.4.2
         if: matrix.payload || matrix.linux_payload
         with:
           # the constraints name PyTorch's index: uv export --emit-index-url needs uv 0.12+
@@ -272,14 +272,14 @@ jobs:
 
       # restore only: the entries main's CI saved (_mac-app.yml, _win-app.yml, _linux-app.yml)
       - id: downloads-cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         if: matrix.payload
         with:
           path: build/${{ matrix.payload }}/downloads
           key: ${{ matrix.payload }}-downloads-${{ hashFiles(format('tools/release/{0}/pins.env', matrix.payload)) }}
 
       - id: linux-downloads-cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         if: matrix.linux_payload
         with:
           path: build/linux-app/downloads
@@ -419,7 +419,7 @@ jobs:
         run: echo "key=$(tools/release/linux-app/tauri-tools.sh --key "$(uname -m)")" >>"$GITHUB_OUTPUT"
       - name: tauri's AppImage tools (cache)
         if: runner.os == 'Linux'
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: build/ci-pinned/tauri-tools
           key: ${{ steps.tauri-tools-pin.outputs.key }}
@@ -681,7 +681,7 @@ jobs:
           ls -l out/release
 
       - name: Hand them to the publish job
-        uses: actions/upload-artifact@v7.0.1
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: desktop-${{ matrix.label }}
           path: out/release/*
@@ -721,14 +721,14 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v6.0.2
+      - uses: actions/checkout@v7.0.1
 
       - name: Gradle wrapper is Gradle's
         # Gradle's published SHA-256 of the jar, fetched with retries
         run: tools/ci/gradle-wrapper.sh check apps/desktop-player
 
       - name: Set up Java
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '17'
@@ -739,7 +739,7 @@ jobs:
       - name: JBR's cache key
         id: jbr-pin
         run: echo "key=$(apps/desktop-player/jbr.sh --key ${{ matrix.jbr }})" >>"$GITHUB_OUTPUT"
-      - uses: actions/cache/restore@v4
+      - uses: actions/cache/restore@v6
         with:
           path: build/ci-pinned/jbr
           key: ${{ steps.jbr-pin.outputs.key }}
@@ -756,7 +756,7 @@ jobs:
       # Home main's Desktop Player job saved (_desktop-player.yml; the job key names that job)
       # for this OS, with its dependency, wrapper and compiled-script entries.
       - name: Gradle caches
-        uses: gradle/actions/setup-gradle@v6.4.0
+        uses: gradle/actions/setup-gradle@v6.5.0
         env:
           GRADLE_BUILD_ACTION_CACHE_KEY_JOB: desktop-player
         with:
@@ -783,7 +783,7 @@ jobs:
         id: mpv-pin
         run: echo "key=libmpv-${{ matrix.mpv }}-${{ hashFiles('apps/desktop-player/libmpv/**', 'tools/release/fetch-pinned.sh') }}" >>"$GITHUB_OUTPUT"
       - id: mpv-cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: apps/desktop-player/build/libmpv
           key: ${{ steps.mpv-pin.outputs.key }}
@@ -799,7 +799,7 @@ jobs:
           echo "$HOME/.local/bin" >>"$GITHUB_PATH"
       - name: MSYS2, for libmpv (Windows)
         if: runner.os == 'Windows' && steps.mpv-cache.outputs.cache-hit != 'true'
-        uses: msys2/setup-msys2@ec48f7c5447b3140e2b088413ae3a55687bccb6e # v2.33.0
+        uses: msys2/setup-msys2@44f5200f40cc9c28b5d3fdc83540783f92d61f5e # v2.35.0
         with:
           msystem: UCRT64
           update: false
@@ -917,14 +917,14 @@ jobs:
 
       - name: Set up pnpm
         if: ${{ env.SIGN == 'true' }}
-        uses: pnpm/action-setup@0e279bb959325dab635dd2c09392533439d90093 # v6.0.8
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           version: 9.15.4
           run_install: false
 
       - name: Set up Node
         if: ${{ env.SIGN == 'true' }}
-        uses: actions/setup-node@v6.4.0
+        uses: actions/setup-node@v7.2.0
         with:
           node-version-file: web/.nvmrc
 
@@ -948,7 +948,7 @@ jobs:
           ls -l out/player
 
       - name: Hand them to the publish job
-        uses: actions/upload-artifact@v7.0.1
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: player-${{ matrix.label }}
           path: out/player/*
@@ -977,9 +977,9 @@ jobs:
     permissions:
       contents: write # create the release (when release.yml has not yet) and attach to it
     steps:
-      - uses: actions/checkout@v6.0.2
+      - uses: actions/checkout@v7.0.1
 
-      - uses: actions/setup-go@v6.4.0
+      - uses: actions/setup-go@v7.1.0
         with:
           go-version-file: tools/release/go.mod
           cache: false
@@ -999,7 +999,7 @@ jobs:
       - name: Download the checked bundles
         id: artifact-desktop
         continue-on-error: true
-        uses: actions/download-artifact@v8.0.1
+        uses: actions/download-artifact@v8.0.2
         with:
           pattern: desktop-*
           path: staged
@@ -1012,7 +1012,7 @@ jobs:
         id: artifact-desktop-2
         if: steps.artifact-desktop.outcome == 'failure'
         continue-on-error: true
-        uses: actions/download-artifact@v8.0.1
+        uses: actions/download-artifact@v8.0.2
         with:
           pattern: desktop-*
           path: staged
@@ -1025,7 +1025,7 @@ jobs:
         id: artifact-desktop-3
         if: steps.artifact-desktop-2.outcome == 'failure'
         continue-on-error: true
-        uses: actions/download-artifact@v8.0.1
+        uses: actions/download-artifact@v8.0.2
         with:
           pattern: desktop-*
           path: staged
@@ -1043,7 +1043,7 @@ jobs:
       - name: Download the checked players
         id: artifact-player
         continue-on-error: true
-        uses: actions/download-artifact@v8.0.1
+        uses: actions/download-artifact@v8.0.2
         with:
           pattern: player-*
           path: staged-player
@@ -1056,7 +1056,7 @@ jobs:
         id: artifact-player-2
         if: steps.artifact-player.outcome == 'failure'
         continue-on-error: true
-        uses: actions/download-artifact@v8.0.1
+        uses: actions/download-artifact@v8.0.2
         with:
           pattern: player-*
           path: staged-player
@@ -1069,7 +1069,7 @@ jobs:
         id: artifact-player-3
         if: steps.artifact-player-2.outcome == 'failure'
         continue-on-error: true
-        uses: actions/download-artifact@v8.0.1
+        uses: actions/download-artifact@v8.0.2
         with:
           pattern: player-*
           path: staged-player
@@ -1160,7 +1160,7 @@ jobs:
       contents: read
       actions: write # gh workflow run website-deploy.yml
     steps:
-      - uses: actions/checkout@v6.0.2
+      - uses: actions/checkout@v7.0.1
         with:
           sparse-checkout: tools/release
           persist-credentials: false
@@ -1186,10 +1186,10 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v6.0.2
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-go@v6.4.0
+      - uses: actions/setup-go@v7.1.0
         with:
           go-version-file: api/go.mod
           cache: false

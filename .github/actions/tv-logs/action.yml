@@ -43,7 +43,7 @@ runs:
   steps:
     - name: Upload the app logs (kept 30 days)
       id: upload
-      uses: actions/upload-artifact@v7.0.1
+      uses: actions/upload-artifact@v7.0.2
       with:
         name: ${{ inputs.name }}
         path: ${{ inputs.path }}

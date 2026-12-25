@@ -59,7 +59,7 @@ jobs:
       # A closing keyword (close, fixes, resolved…) before an open pull request's number
       # closes that pull request when this one merges: GitHub did so to a waiting PR once
       # (the trail's d20261107-closing-keyword-closed-a-pr). Closing issues stays allowed.
-      - uses: actions/checkout@v6.0.2
+      - uses: actions/checkout@v7.0.1
         if: github.event_name == 'pull_request'
         with:
           sparse-checkout: tools/ci

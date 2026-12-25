@@ -39,7 +39,7 @@ jobs:
     env:
       DERIVED: ${{ github.workspace }}/build/apple-derived
     steps:
-      - uses: actions/checkout@v6.0.2
+      - uses: actions/checkout@v7.0.1
 
       # every key has its Arabic: seconds, before anything is built
       - name: String Catalogs have their Arabic
@@ -117,7 +117,7 @@ jobs:
           echo "apple-kit:apps/apple/MaktabaKit/Tests/MaktabaKitTests" >build/coverage-fragment/maktabakit.xccov.json.id
       - if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         continue-on-error: true
-        uses: actions/upload-artifact@v7.0.1
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: coverage-fragment-apple-kit
           path: build/coverage-fragment
@@ -192,7 +192,7 @@ jobs:
     env: &player-ui-build-env
       DERIVED: ${{ github.workspace }}/build/player-ui-derived
     steps: &player-ui-build-steps
-      - uses: actions/checkout@v6.0.2
+      - uses: actions/checkout@v7.0.1
 
       # the newest released Xcode, 27 or later, or the job fails (tools/apple/xcode.py)
       - name: Select Xcode
@@ -225,7 +225,7 @@ jobs:
 
       # kept a week: a failed shard run again (a later attempt of this run) downloads the app its
       # first attempt built
-      - uses: actions/upload-artifact@v7.0.1
+      - uses: actions/upload-artifact@v7.0.2
         with:
           name: player-ui-build-${{ matrix.device }}
           path: ${{ runner.temp }}/player-ui-build.tar
@@ -265,7 +265,7 @@ jobs:
       SHOTS: ${{ github.workspace }}/build/player-shots
       RESULTS: ${{ github.workspace }}/build/player-results
     steps: &player-ui-tests-steps
-      - uses: actions/checkout@v6.0.2
+      - uses: actions/checkout@v7.0.1
 
       # the newest released Xcode, 27 or later, or the job fails (tools/apple/xcode.py)
       - name: Select Xcode
@@ -348,7 +348,7 @@ jobs:
       - name: Download player-ui-build-${{ matrix.device }}
         id: artifact-player-ui-build
         continue-on-error: true
-        uses: actions/download-artifact@v8.0.1
+        uses: actions/download-artifact@v8.0.2
         with:
           name: player-ui-build-${{ matrix.device }}
           path: ${{ runner.temp }}
@@ -360,7 +360,7 @@ jobs:
         id: artifact-player-ui-build-2
         if: steps.artifact-player-ui-build.outcome == 'failure'
         continue-on-error: true
-        uses: actions/download-artifact@v8.0.1
+        uses: actions/download-artifact@v8.0.2
         with:
           name: player-ui-build-${{ matrix.device }}
           path: ${{ runner.temp }}
@@ -372,7 +372,7 @@ jobs:
         id: artifact-player-ui-build-3
         if: steps.artifact-player-ui-build-2.outcome == 'failure'
         continue-on-error: true
-        uses: actions/download-artifact@v8.0.1
+        uses: actions/download-artifact@v8.0.2
         with:
           name: player-ui-build-${{ matrix.device }}
           path: ${{ runner.temp }}
@@ -483,7 +483,7 @@ jobs:
         run: python3 tools/apple/export-shots.py build/product-shots "$RESULTS/${{ matrix.device }}-shots.xcresult"
       - name: Keep the product screenshots
         if: "!cancelled() && matrix.shard == 'shots'"
-        uses: actions/upload-artifact@v7.0.1
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: product-shots-${{ matrix.device }}
           path: build/product-shots
@@ -496,7 +496,7 @@ jobs:
       - name: Keep the screenshots, results and the app's log
         if: always()
         continue-on-error: true
-        uses: actions/upload-artifact@v7.0.1
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: player-ui-tests-${{ matrix.device }}-${{ matrix.shard }}
           path: |
@@ -535,13 +535,15 @@ jobs:
     name: TV UI tests
     if: inputs.build
     runs-on: xcode-27
-    timeout-minutes: 60
+    # 50 min in a run that passed; a slow simulator boot (19 min, not 11) went past 60 with
+    # every test so far passed (job 160022878464)
+    timeout-minutes: 90
     env:
       DERIVED: ${{ github.workspace }}/build/tv-ui-derived
       SHOTS: ${{ github.workspace }}/build/tv-shots
       RESULTS: ${{ github.workspace }}/build/tv-results
     steps:
-      - uses: actions/checkout@v6.0.2
+      - uses: actions/checkout@v7.0.1
 
       # the newest released Xcode, 27 or later, or the job fails (tools/apple/xcode.py)
       - name: Select Xcode
@@ -598,7 +600,7 @@ jobs:
         run: python3 tools/apple/export-shots.py build/product-shots "$RESULTS/tv.xcresult"
       - name: Keep the product screenshots
         if: "!cancelled()"
-        uses: actions/upload-artifact@v7.0.1
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: product-shots-appletv
           path: build/product-shots
@@ -607,7 +609,7 @@ jobs:
 
       - name: Keep the screenshots, results and the app's log
         if: always()
-        uses: actions/upload-artifact@v7.0.1
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: tv-ui-tests
           path: |
@@ -629,7 +631,7 @@ jobs:
       SHOTS: ${{ github.workspace }}/build/player-shots
       RESULTS: ${{ github.workspace }}/build/player-results
     steps:
-      - uses: actions/checkout@v6.0.2
+      - uses: actions/checkout@v7.0.1
 
       # the newest released Xcode, 27 or later, or the job fails (tools/apple/xcode.py)
       - name: Select Xcode
@@ -660,15 +662,27 @@ jobs:
                 -only-testing "Maktaba Player Mac Tests/PageSnapshots"
                 -only-testing "Maktaba Player Mac Tests/PlaybackUnderALimit"
                 -only-testing "Maktaba Player Mac Tests/HomeCardActions"
+                -only-testing "Maktaba Player Mac Tests/MacSidebarLogic"
+                -only-testing "Maktaba Player Mac Tests/MacLanguagePromptTests"
+                -only-testing "Maktaba Player Mac Tests/PlayerShellMac"
+                -only-testing "Maktaba Player Mac Tests/ProfileSnapshots"
                 -only-testing "Maktaba Player Mac UITests")
           if [ "$SHOTS_ONLY" = true ]; then only=(-only-testing "Maktaba Player Mac UITests/PlayerMacDemoShotsUITests"); fi
           printf '%s\n' "${only[@]}" > "$RESULTS/mac.selection"
-          TEST_RUNNER_MAKTABA_SHOTS="$SHOTS" xcodebuild test -project Maktaba.xcodeproj -scheme "Maktaba Player Mac" \
-            -configuration Release -xcconfig Config/ReleaseTests.xcconfig \
-            -destination platform=macOS -derivedDataPath "$DERIVED-mac" ${cover[@]+"${cover[@]}"} \
-            CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER= \
-            CODE_SIGN_ENTITLEMENTS="$PWD/PlayerMacTests/UI/PlayerMacUITests.entitlements" \
+          mac=(-project Maktaba.xcodeproj -scheme "Maktaba Player Mac" -configuration Release
+               -xcconfig Config/ReleaseTests.xcconfig -destination platform=macOS -derivedDataPath "$DERIVED-mac"
+               CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER=
+               CODE_SIGN_ENTITLEMENTS="$PWD/PlayerMacTests/UI/PlayerMacUITests.entitlements")
+          TEST_RUNNER_MAKTABA_SHOTS="$SHOTS" xcodebuild test "${mac[@]}" ${cover[@]+"${cover[@]}"} \
             -resultBundlePath "$RESULTS/mac.xcresult" "${only[@]}" || status=1
+          # Profile again with the test host started in Arabic (story 13.16): its words are then
+          # the app's own Arabic, MaktabaKit's too, and AppKit lays it out right to left
+          if [ "$SHOTS_ONLY" != true ]; then
+            ar=(-only-testing "Maktaba Player Mac Tests/ProfileSnapshots")
+            printf '%s\n' "${ar[@]}" > "$RESULTS/mac-ar.selection"
+            xcodebuild test-without-building "${mac[@]}" -testLanguage ar -testRegion JO \
+              -resultBundlePath "$RESULTS/mac-ar.xcresult" "${ar[@]}" || status=1
+          fi
           log show --start "$start" --style compact --info --debug \
             --predicate 'subsystem BEGINSWITH "com.hamzalabs.maktaba"' > "$RESULTS/mac-app.log" || true
           # and the Mac app's crash reports from this run, as the simulators' jobs keep theirs
@@ -684,7 +698,11 @@ jobs:
 
       # the result bundle ran every selected test (as the Player's shards check theirs)
       - name: Check every selected test ran
-        run: python3 tools/ci/xcresult_ran.py "mac" "$RESULTS/mac.xcresult" "$RESULTS/mac.selection"
+        run: |
+          python3 tools/ci/xcresult_ran.py "mac" "$RESULTS/mac.xcresult" "$RESULTS/mac.selection"
+          if [ -f "$RESULTS/mac-ar.selection" ]; then
+            python3 tools/ci/xcresult_ran.py "mac in Arabic" "$RESULTS/mac-ar.xcresult" "$RESULTS/mac-ar.selection"
+          fi
 
       # tools/affected-tests: which source files the Mac Player's tests execute. The iPhone and
       # iPad runs are not measured (they take most of an hour as it is): their tests are
@@ -699,7 +717,7 @@ jobs:
           echo "apple-mac:apps/apple/PlayerMacTests" >build/coverage-fragment/player-mac.xccov.json.id
       - if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         continue-on-error: true
-        uses: actions/upload-artifact@v7.0.1
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: coverage-fragment-apple-mac
           path: build/coverage-fragment
@@ -711,7 +729,7 @@ jobs:
         run: python3 tools/apple/export-shots.py build/product-shots "$RESULTS/mac.xcresult"
       - name: Keep the product screenshots
         if: "!cancelled()"
-        uses: actions/upload-artifact@v7.0.1
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: product-shots-mac
           path: build/product-shots
@@ -720,7 +738,7 @@ jobs:
 
       - name: Keep the screenshots and results
         if: always()
-        uses: actions/upload-artifact@v7.0.1
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: player-ui-tests-mac
           path: |
@@ -742,7 +760,7 @@ jobs:
       SHOTS: ${{ github.workspace }}/build/remote-shots
       RESULTS: ${{ github.workspace }}/build/remote-results
     steps:
-      - uses: actions/checkout@v6.0.2
+      - uses: actions/checkout@v7.0.1
 
       # the newest released Xcode, 27 or later, or the job fails (tools/apple/xcode.py)
       - name: Select Xcode
@@ -800,7 +818,7 @@ jobs:
         run: python3 tools/apple/export-shots.py build/product-shots "$RESULTS/remote.xcresult"
       - name: Keep the product screenshots
         if: "!cancelled()"
-        uses: actions/upload-artifact@v7.0.1
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: product-shots-iphone-remote
           path: build/product-shots
@@ -809,7 +827,7 @@ jobs:
 
       - name: Keep the screenshots, results and the app's log
         if: always()
-        uses: actions/upload-artifact@v7.0.1
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: remote-ui-tests
           path: |

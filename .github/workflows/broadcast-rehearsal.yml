@@ -82,9 +82,9 @@ jobs:
       matrix: ${{ steps.sets.outputs.matrix }}
       unbuilt: ${{ steps.sets.outputs.unbuilt }}
     steps:
-      - uses: actions/checkout@v6.0.2
+      - uses: actions/checkout@v7.0.1
       # streaming's Go: the newer of the two modules it downloads (test_go_mod_download)
-      - uses: actions/setup-go@v6.4.0
+      - uses: actions/setup-go@v7.1.0
         with:
           go-version-file: streaming/go.mod
           cache: false
@@ -114,7 +114,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v6.0.2
+      - uses: actions/checkout@v7.0.1
       - name: Build
         run: |
           docker build -f tools/rehearsal-cloud/broadcast/Dockerfile.edge -t maktaba-broadcast-edge:rehearsal .
@@ -122,7 +122,7 @@ jobs:
           docker build -f tools/rehearsal-cloud/broadcast/Dockerfile.monitor -t maktaba-broadcast-monitor:rehearsal .
       - name: Save
         run: docker save maktaba-broadcast-edge:rehearsal maktaba-broadcast-home:rehearsal maktaba-broadcast-monitor:rehearsal | gzip -1 > /tmp/broadcast-images.tar.gz
-      - uses: actions/upload-artifact@v7.0.1
+      - uses: actions/upload-artifact@v7.0.2
         with:
           name: broadcast-images
           path: /tmp/broadcast-images.tar.gz
@@ -138,8 +138,8 @@ jobs:
       matrix:
         scenario: ${{ fromJSON(needs.unit.outputs.matrix) }}
     steps:
-      - uses: actions/checkout@v6.0.2
-      - uses: actions/setup-go@v6.4.0
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-go@v7.1.0
         with:
           go-version-file: tools/broadcast-viewers/go.mod
           cache: false # the viewers' module has no dependency
@@ -151,7 +151,7 @@ jobs:
       - name: Download broadcast-images
         id: artifact-broadcast-images
         continue-on-error: true
-        uses: actions/download-artifact@v8.0.1
+        uses: actions/download-artifact@v8.0.2
         with:
           name: broadcast-images
           path: /tmp
@@ -163,7 +163,7 @@ jobs:
         id: artifact-broadcast-images-2
         if: steps.artifact-broadcast-images.outcome == 'failure'
         continue-on-error: true
-        uses: actions/download-artifact@v8.0.1
+        uses: actions/download-artifact@v8.0.2
         with:
           name: broadcast-images
           path: /tmp
@@ -175,7 +175,7 @@ jobs:
         id: artifact-broadcast-images-3
         if: steps.artifact-broadcast-images-2.outcome == 'failure'
         continue-on-error: true
-        uses: actions/download-artifact@v8.0.1
+        uses: actions/download-artifact@v8.0.2
         with:
           name: broadcast-images
           path: /tmp
@@ -203,7 +203,7 @@ jobs:
           go test -tags broadcastrehearsal -run "TestBroadcast/${{ matrix.scenario }}$" -timeout 70m -v ./rehearsal/ 2>&1 | tee "${RUNNER_TEMP}/scenario.log"
           exit "${PIPESTATUS[0]}"
       # the stack's logs, the scenario's record and its test log, whether it passed or not
-      - uses: actions/upload-artifact@v7.0.1
+      - uses: actions/upload-artifact@v7.0.2
         if: always()
         with:
           name: broadcast-${{ matrix.scenario }}
@@ -219,8 +219,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v6.0.2
-      - uses: actions/setup-go@v6.4.0
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-go@v7.1.0
         with:
           go-version-file: tools/broadcast-viewers/go.mod
           cache: false # the viewers' module has no dependency
@@ -234,7 +234,7 @@ jobs:
       - name: Download broadcast-broadcast-*
         id: artifact-broadcast-results
         continue-on-error: true
-        uses: actions/download-artifact@v8.0.1
+        uses: actions/download-artifact@v8.0.2
         with:
           pattern: broadcast-broadcast-*
           path: ${{ runner.temp }}/results
@@ -246,7 +246,7 @@ jobs:
         id: artifact-broadcast-results-2
         if: steps.artifact-broadcast-results.outcome == 'failure'
         continue-on-error: true
-        uses: actions/download-artifact@v8.0.1
+        uses: actions/download-artifact@v8.0.2
         with:
           pattern: broadcast-broadcast-*
           path: ${{ runner.temp }}/results
@@ -258,7 +258,7 @@ jobs:
         id: artifact-broadcast-results-3
         if: steps.artifact-broadcast-results-2.outcome == 'failure'
         continue-on-error: true
-        uses: actions/download-artifact@v8.0.1
+        uses: actions/download-artifact@v8.0.2
         with:
           pattern: broadcast-broadcast-*
           path: ${{ runner.temp }}/results
@@ -292,7 +292,7 @@ jobs:
             [ "$r" = success ] || { echo "::error::$j: $r"; fail=1; }
           done
           exit $fail
-      - uses: actions/upload-artifact@v7.0.1
+      - uses: actions/upload-artifact@v7.0.2
         if: always()
         with:
           name: broadcast-report

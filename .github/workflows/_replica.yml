@@ -22,9 +22,9 @@ jobs:
     env:
       PG16: /usr/lib/postgresql/16
     steps:
-      - uses: actions/checkout@v6.0.2
+      - uses: actions/checkout@v7.0.1
 
-      - uses: actions/setup-go@v6.4.0
+      - uses: actions/setup-go@v7.1.0
         with:
           go-version-file: api/go.mod
           cache: false
@@ -196,11 +196,11 @@ jobs:
       # generated column the publication does not send, and the integration tier's Postgres is
       # 16, which does not check. The home as it was from 2026-11-20 (transcript_segments at
       # REPLICA IDENTITY FULL), the slot, and the sweep that queues the videos left behind.
-      - uses: actions/setup-python@v6.2.0
+      - uses: actions/setup-python@v7.1.0
         with:
           python-version-file: pipeline/.python-version
 
-      - uses: astral-sh/setup-uv@v8.1.0
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
           enable-cache: true
           cache-dependency-glob: pipeline/uv.lock
@@ -287,7 +287,7 @@ jobs:
       - name: Keep the machines' logs
         # the failed run prints only each machine's tail: its whole log is what says why
         if: failure()
-        uses: actions/upload-artifact@v7.0.1
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: replica-machine-logs
           retention-days: 7
@@ -306,9 +306,9 @@ jobs:
       PG16: /usr/lib/postgresql/16
       MAKTABA_TEST_PG_BIN: /usr/lib/postgresql/16
     steps:
-      - uses: actions/checkout@v6.0.2
+      - uses: actions/checkout@v7.0.1
 
-      - uses: actions/setup-go@v6.4.0
+      - uses: actions/setup-go@v7.1.0
         with:
           go-version-file: api/go.mod
           cache: false
@@ -382,7 +382,7 @@ jobs:
 
       - name: Keep the machines' logs
         if: failure()
-        uses: actions/upload-artifact@v7.0.1
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: e2e-machine-logs
           retention-days: 7

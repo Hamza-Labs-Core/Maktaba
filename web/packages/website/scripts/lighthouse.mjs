@@ -323,7 +323,70 @@ export async function measure({
   }
 }
 
+/** Lighthouse's own bars for an image bigger than it is shown: the bytes it could save, for an
+ * image with other sizes to choose from (srcset, <picture>) and for one without. */
+const SAVES_WITH_SIZES = 12288;
+const SAVES = 4096;
+
+/** Puts right a run that lost the emulated device pixel ratio. The trace of some runs lacks the
+ * event that carries it, and image-delivery-insight then compares each file to its CSS size
+ * (1.75 times too small). Such an item says so itself: the displayed size it names is the
+ * element's CSS box. Its savings are counted again at the ratio, and it stays only when they
+ * are still above Lighthouse's bar. Returns whether the run was changed. */
+export function atRatio(lhr) {
+  const audit = lhr.audits?.["image-delivery-insight"];
+  const ratio = lhr.configSettings?.screenEmulation?.deviceScaleFactor ?? 1;
+  const items = audit?.details?.items;
+  if (!items?.length || ratio <= 1) return false;
+  let changed = false;
+  const kept = items.filter((item) => {
+    const box = item.node?.boundingRect;
+    const reasons = item.subItems?.items;
+    if (!box || !reasons) return true;
+    const bar =
+      /\bsrcset=/.test(item.node.snippet ?? "") || /,PICTURE,/.test(item.node.path ?? "")
+        ? SAVES_WITH_SIZES
+        : SAVES;
+    let again = false;
+    const left = reasons.filter((r) => {
+      const m = /\((\d+)x(\d+)\)\D*\((\d+)x(\d+)\)/.exec(r.reason ?? "");
+      if (!m) return true;
+      const [fileW, fileH, w, h] = m.slice(1).map(Number);
+      if (Math.abs(w - box.width) > 1 || Math.abs(h - box.height) > 1) return true;
+      again = true;
+      const need = (w * h * ratio * ratio) / (fileW * fileH);
+      r.wastedBytes = Math.max(0, Math.round(item.totalBytes * (1 - need)));
+      return r.wastedBytes > bar;
+    });
+    if (!again) return true;
+    changed = true;
+    item.subItems.items = left;
+    item.wastedBytes = left.length ? Math.max(...left.map((r) => r.wastedBytes)) : 0;
+    return left.length > 0;
+  });
+  if (!changed) return false;
+  audit.details.items = kept;
+  if (!kept.length) audit.score = 1;
+  return true;
+}
+
+/** Every run in `work` at the emulated ratio (`atRatio`), before lhci reads them. */
+function runsAtRatio(work) {
+  const dir = path.join(work, ".lighthouseci");
+  if (!fs.existsSync(dir)) return;
+  for (const f of fs.readdirSync(dir).filter((f) => /^lhr-.*\.json$/.test(f))) {
+    const file = path.join(dir, f);
+    const lhr = JSON.parse(fs.readFileSync(file, "utf8"));
+    if (!atRatio(lhr)) continue;
+    fs.writeFileSync(file, JSON.stringify(lhr, null, 2));
+    console.log(
+      `lighthouse: a run of ${pathOf(lhr.requestedUrl)} lost the emulated pixel ratio; its images were compared again with it`
+    );
+  }
+}
+
 async function judge({ work, rcFile, log }) {
+  runsAtRatio(work);
   const r = await lhci(["assert", `--config=${rcFile}`], work, log);
   const file = path.join(work, ".lighthouseci/assertion-results.json");
   const results = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) : [];

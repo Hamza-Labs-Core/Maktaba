@@ -8,6 +8,7 @@ import path from "node:path";
 import { createRequire } from "node:module";
 import zlib from "node:zlib";
 import {
+  atRatio,
   config,
   familiesChanged,
   handMadePattern,
@@ -374,6 +375,56 @@ test("image delivery: an image listed in most runs, or in a single run, still fa
     assert.equal(failed.length, 1, `listed ${listed}`);
     assert.equal(failed[0].level, "error");
   }
+});
+
+/** A run of the Arabic home page whose image-delivery-insight lists one image: a `file` px wide
+ * and high, in a CSS box `box`, `bytes` long, named as displayed at `shown`. */
+function listing({ file, box, shown = box, bytes, srcset = true }) {
+  const run = homeRun(1, 1000);
+  run.configSettings = { screenEmulation: { deviceScaleFactor: 1.75 } };
+  run.audits["image-delivery-insight"].details.items = [
+    {
+      node: {
+        path: srcset ? "1,HTML,1,BODY,0,PICTURE,2,IMG" : "1,HTML,1,BODY,0,IMG",
+        snippet: srcset ? '<img src="a.avif" srcset="a.avif 1200w">' : '<img src="a.avif">',
+        boundingRect: { width: box[0], height: box[1] },
+      },
+      url: "http://127.0.0.1:8787/a.avif",
+      totalBytes: bytes,
+      subItems: {
+        items: [
+          {
+            reason: `This image file is larger than it needs to be (${file.join("x")}) for its displayed dimensions (${shown.join("x")}). Use responsive images to reduce the image download size.`,
+            wastedBytes: 18204,
+          },
+        ],
+      },
+    },
+  ];
+  return run;
+}
+
+test("image delivery: runs that lost the ratio are compared again with it, however many there are", () => {
+  // CI run 51750860328: two of /ar/'s three runs compared the arch (1200 px, right for its
+  // 505 px box at 1.75) to the box itself
+  const arch = { file: [1200, 900], box: [505, 379], bytes: 22130 };
+  const runs = [homeRun(0, 1000), listing(arch), listing(arch)];
+  assert.equal(imageDelivery(config(), runs).length, 1, "as Lighthouse gave them");
+  assert.deepEqual(runs.map(atRatio), [false, true, true]);
+  assert.deepEqual(imageDelivery(config(), runs), []);
+});
+
+test("image delivery: an image too big at the ratio too stays listed", () => {
+  // the control's own: 300 px for a 48 px box
+  const big = listing({ file: [300, 300], box: [48, 48], bytes: 270000, srcset: false });
+  assert.equal(atRatio(big), true);
+  assert.equal(imageDelivery(config(), [big]).length, 1);
+  // a run that kept the ratio is left as it is
+  const kept = listing({ file: [1200, 900], box: [288, 216], shown: [504, 378], bytes: 22130 });
+  const before = structuredClone(kept);
+  assert.equal(atRatio(kept), false);
+  assert.deepEqual(kept, before);
+  assert.equal(imageDelivery(config(), [kept]).length, 1);
 });
 
 test("the control's oversized image: a real PNG, 300 px square, too noisy to compress", () => {

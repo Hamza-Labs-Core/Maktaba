@@ -47,9 +47,9 @@ jobs:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
     steps:
-      - uses: actions/checkout@v6.0.2
+      - uses: actions/checkout@v7.0.1
 
-      - uses: actions/setup-node@v6.4.0
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version-file: store/.nvmrc
           package-manager-cache: false
@@ -57,7 +57,7 @@ jobs:
       - name: Download store-build
         id: artifact-store-build
         continue-on-error: true
-        uses: actions/download-artifact@v8.0.1
+        uses: actions/download-artifact@v8.0.2
         with:
           name: store-build
           path: store
@@ -69,7 +69,7 @@ jobs:
         id: artifact-store-build-2
         if: steps.artifact-store-build.outcome == 'failure'
         continue-on-error: true
-        uses: actions/download-artifact@v8.0.1
+        uses: actions/download-artifact@v8.0.2
         with:
           name: store-build
           path: store
@@ -81,7 +81,7 @@ jobs:
         id: artifact-store-build-3
         if: steps.artifact-store-build-2.outcome == 'failure'
         continue-on-error: true
-        uses: actions/download-artifact@v8.0.1
+        uses: actions/download-artifact@v8.0.2
         with:
           name: store-build
           path: store

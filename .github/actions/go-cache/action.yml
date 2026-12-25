@@ -20,7 +20,7 @@
 #     run: tools/ci/go-cache-fill.sh
 #   - name: Save the Go caches
 #     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.go-cache.outputs.cache-hit != 'true'
-#     uses: actions/cache/save@v4
+#     uses: actions/cache/save@v6
 #     with:
 #       path: ${{ steps.go-cache.outputs.path }}
 #       key: ${{ steps.go-cache.outputs.key }}
@@ -66,7 +66,7 @@ runs:
         } >> "${GITHUB_OUTPUT}"
 
     - id: restore
-      uses: actions/cache/restore@v4
+      uses: actions/cache/restore@v6
       with:
         path: ${{ steps.key.outputs.path }}
         key: ${{ steps.key.outputs.key }}
