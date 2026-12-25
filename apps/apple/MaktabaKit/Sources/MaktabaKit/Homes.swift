@@ -120,6 +120,13 @@ public final class AppSession {
     public private(set) var homes: [Home]
     public private(set) var current: Home?
     public private(set) var phase: Phase = .choosingHome
+    /// Saved homes' addresses where another home answered (`answer(at:of:)`).
+    @ObservationIgnored private var otherHomeAt: Set<URL> = []
+    /// The connection whose home said it is the one saved.
+    @ObservationIgnored private weak var sameHome: APIClient?
+    /// Asking who answers at the home in use, whose CA is not pinned yet: until it is known, the
+    /// CA it pins may be another home's.
+    @ObservationIgnored private var firstAnswer: Task<Void, Never>?
     public private(set) var client: APIClient?
     /// How the current home lets one sign in (nil: it has not said, or is from before).
     public private(set) var signInMethods: SignInMethods?
@@ -345,6 +352,7 @@ public final class AppSession {
         phase = .signingIn
         signInMethods = nil
         restoreProblem = nil
+        firstAnswer = nil
         // checked at once: no sign-in form flashes while it is
         restoring = allowed && tokens.access != nil
         attempt = 1
@@ -363,8 +371,8 @@ public final class AppSession {
             // story 58.01: the home's level decides before its kept sign-in is used; a home
             // that does not answer is not decided here (the restore says why it failed)
             let client = self.client
-            Task { [probe] in
-                let answer = await probe.check(home.url)
+            Task {
+                let answer = await self.answer(at: home.url, of: home.homeID)
                 guard self.client === client else { return }
                 if case let .success(r) = answer, !self.admit(home, r) { return }
                 signIn()
@@ -374,11 +382,12 @@ public final class AppSession {
         }
         if ask {
             // how it signs in, and its id when the list did not say
-            Task { [probe] in
-                guard case let .success(r) = await probe.check(home.url), current?.url == r.url else { return }
+            let asking = Task {
+                guard case let .success(r) = await self.answer(at: home.url, of: home.homeID), current?.url == r.url else { return }
                 signInMethods = r.signIn
                 if current?.homeID == nil, let id = r.id { update(home.url) { $0.homeID = id } }
             }
+            if home.homeID != nil, home.url.scheme == "https", probe.trust.pinned(home.url).isEmpty { firstAnswer = asking }
         }
     }
 
@@ -516,6 +525,7 @@ public final class AppSession {
             // the home just answered: its level decides here, with no second request
             let allowed = admit(found, r)
             use(found, ask: false, checked: true, allowed: allowed)
+            sameHome = client
             signInMethods = r.signIn
             return nil
         case let .failure(f):
@@ -651,6 +661,7 @@ public final class AppSession {
         publish(.signingIn(home: current?.name ?? client.home.progressAddress))
         do {
             do {
+                try await stillTheHome(client)
                 _ = try await client.signIn(username: username, password: password)
             } catch {
                 // the home's code confirmed now: signed in after all
@@ -677,6 +688,47 @@ public final class AppSession {
         }
     }
 
+    /// Which home answers at `url`, saved as the home `id`. Asking pins its CA there when the
+    /// person confirmed it (now, or at another address): when it is another home's, what was
+    /// pinned before is put back and the address is remembered (`stillTheHome`). A home whose CA
+    /// was pinned already and says another id is itself, set up again, unless the id is another
+    /// saved home's: that one's CA has no place here either.
+    private func answer(at url: URL, of id: String?) async -> Result<ReachedHome, ReachFailure> {
+        let before = probe.trust.pinned(url)
+        let answer = await probe.check(url)
+        guard case let .success(r) = answer else { return answer }
+        if let id, let its = r.id, its.lowercased() != id.lowercased() {
+            let known = homes.filter { $0.url != url && $0.homeID?.lowercased() == its.lowercased() }
+            guard otherHomeAt.contains(url) || probe.trust.pinned(url) != before || !known.isEmpty else { return answer }
+            let theirs = known.flatMap { probe.trust.pinned($0.url) }
+            probe.trust.putBack(url, before.filter { !theirs.contains($0) })
+            otherHomeAt.insert(url)
+            return .failure(.otherHome)
+        }
+        otherHomeAt.remove(url)
+        if id != nil, r.id != nil, client?.home == url { sameHome = client }
+        return answer
+    }
+
+    /// Asked before a password, a pairing or a saved sign-in goes to `client`'s address: where
+    /// another home answered, which one does now (the pin put back is not enough: the
+    /// connection that home answered on can still be open, and is not checked again); where a CA
+    /// is trusted, once whose it is.
+    func stillTheHome(_ client: APIClient) async throws {
+        await firstAnswer?.value
+        guard self.client === client else { throw CancellationError() }
+        let suspect = otherHomeAt.contains(client.home)
+        guard suspect || current?.homeID != nil && sameHome !== client && !probe.trust.pinned(client.home).isEmpty else { return }
+        let answer = await self.answer(at: client.home, of: current?.homeID)
+        guard self.client === client else { throw CancellationError() }
+        guard case let .failure(f) = answer else { return }
+        switch f {
+        case .otherHome, .needsHTTPS, .untrusted: throw f
+        // off, or busy as it starts: the sign-in itself says so
+        case .unreachable, .notAHome: if suspect { throw f }
+        }
+    }
+
     /// Whether `client`'s home is worth asking again after `error`: a home whose CA is not
     /// pinned yet (one added before HTTPS, or updated to it while the sign-in screen showed), or
     /// whose CA changed, is asked about by the probe, and the person confirmed its code. false:
@@ -686,24 +738,26 @@ public final class AppSession {
         guard case APIError.transport = error, client.home.scheme == "https",
               probe.trust.wasRefused(client.home) || probe.trust.pinned(client.home).isEmpty,
               !(client.home.host().map(Home.isLoopback) ?? true) else { return false }
-        let answer = await probe.check(client.home)
+        let answer = await self.answer(at: client.home, of: current?.homeID)
         guard self.client === client else { throw CancellationError() }
         switch answer {
         case let .success(r):
             if let id = r.id, let mine = current?.homeID, id.lowercased() != mine.lowercased() { throw ReachFailure.otherHome }
             return true
-        case let .failure(f) where f == .needsHTTPS || f == .untrusted: throw f
+        case let .failure(f) where f == .needsHTTPS || f == .untrusted || f == .otherHome: throw f
         case .failure: return false
         }
     }
 
     /// The sign-in by code on the home in use (nil: none is), which asks about the home's code
     /// as the one by password does. `label`: this device's name.
-    func codeSignIn(label: String, attempt: Int = 1, clock: ConnectClock = .system) -> CodeSignIn? {
+    public func codeSignIn(label: String, attempt: Int = 1, clock: ConnectClock = .system) -> CodeSignIn? {
         guard let client else { return nil }
         return CodeSignIn(client: client, label: label, homeName: current?.name ?? "", attempt: attempt, clock: clock,
+                          check: { [weak self] in try await self?.stillTheHome(client) },
                           confirmed: { [weak self] in try await self?.homeConfirmed(client, after: $0) ?? false }) { [weak self] in
-            try await self?.signedInByCode()
+            guard let self, self.client === client else { throw CancellationError() }
+            try await signedInByCode()
         }
     }
 
@@ -711,7 +765,10 @@ public final class AppSession {
     /// who is it now.
     public func signedInByCode() async throws {
         guard let client else { return }
-        signedIn(try await client.whoami())
+        let me = try await client.whoami()
+        // the person moved on to another home meanwhile
+        guard self.client === client else { throw CancellationError() }
+        signedIn(me)
     }
 
     public func signOut() {
@@ -760,10 +817,13 @@ public final class AppSession {
         while true {
             publish(.reconnecting(name: name))
             do {
+                try await stillTheHome(client)
                 let me = try await client.whoami()
                 guard self.client === client else { return }
                 signedIn(me)
                 return
+            } catch let why as ReachFailure {
+                return restoreStopped(why, client)
             } catch {
                 guard self.client === client else { return }
                 Log.failure("restore sign-in", error, logger: Log.session)
@@ -784,9 +844,7 @@ public final class AppSession {
                             continue
                         }
                     } catch {
-                        if self.client === client, let f = error as? ReachFailure {
-                            publish(.failed(reason: ConnectProgress.failure(f), tried: [client.home.progressAddress]))
-                        }
+                        if let why = error as? ReachFailure { restoreStopped(why, client) }
                         return
                     }
                     guard self.client === client else { return }
@@ -805,6 +863,13 @@ public final class AppSession {
                 return
             }
         }
+    }
+
+    /// The saved sign-in stays, not sent to the home that answered: the sign-in screen says why.
+    private func restoreStopped(_ why: ReachFailure, _ client: APIClient) {
+        guard self.client === client else { return }
+        restoreProblem = HomeFailure(kind: .unreachable)
+        publish(.failed(reason: ConnectProgress.failure(why), tried: [client.home.progressAddress]))
     }
 
     // MARK: Maktaba Cloud (story 42.7)
@@ -900,6 +965,7 @@ public final class AppSession {
         for u in r.addresses + home.addresses where u != r.url && !others.contains(u) { others.append(u) }
         use(Home(url: r.url, name: r.name ?? home.name, homeID: r.id, addresses: others.isEmpty ? nil : others,
                  cloudServerID: home.serverID), ask: false, quietCloud: false)
+        sameHome = client
         signInMethods = r.signIn
         guard let client else { return }
         if !restoring { publish(.signingIn(home: current?.name ?? home.name)) }
@@ -943,6 +1009,7 @@ public final class AppSession {
         }
         // the person moved on to another home meanwhile
         guard self.client?.home == client.home else { return }
+        try await stillTheHome(client)
         _ = try await client.signIn(assertion: a.assertion)
         let me = try await client.whoami()
         if self.client?.home == client.home { signedIn(me) }

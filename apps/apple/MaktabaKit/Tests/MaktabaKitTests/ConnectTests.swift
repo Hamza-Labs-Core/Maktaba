@@ -551,7 +551,8 @@ extension RouteStub.Answer {
             #expect(s.open(URL(string: "maktaba://connect?id=home-1&u=https://relay.test")!))
             #expect(s.pendingLink?.urls.map(\.absoluteString) == ["https://relay.test"])
             try await Task.sleep(for: .milliseconds(200))
-            #expect(RouteStub.seen.isEmpty && s.current == nil && s.phase == .choosingHome)
+            // the stub is shared: an earlier test's late request is not this link's
+            #expect(!RouteStub.seen.contains { $0.route.contains("relay.test") } && s.current == nil && s.phase == .choosingHome)
             s.dismissLink()
             #expect(s.pendingLink == nil && s.current == nil)
             // yes: then it connects

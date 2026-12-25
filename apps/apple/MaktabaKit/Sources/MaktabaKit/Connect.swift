@@ -225,9 +225,12 @@ public struct HomeProbe: Sendable {
         for (i, url) in candidates.enumerated() {
             if Task.isCancelled { break }
             await trying?(url, i + 1, candidates.count)
+            let before = trust.pinned(url)
             switch await check(url) {
             case let .success(home):
                 if let expectedID, let id = home.id, id.lowercased() != expectedID.lowercased() {
+                    // looking for one home leaves no other trusted at its address
+                    if trust.pinned(url) != before { trust.putBack(url, before) }
                     failure = .otherHome
                     continue
                 }

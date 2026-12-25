@@ -123,15 +123,15 @@ final class PlayerCastUITests: PlayerUITestCase {
         openWatch("en", cast: "real")
         let configuration = element("cast.sdk")
         guard configuration.waitForExistence(timeout: 10) else {
-            let message = "Build with MAKTABA_CAST_ENABLED=YES and MAKTABA_CAST_APP_ID to test receiver discovery"
+            let message = "Cast is off. Either the SDK has no method for `CastTXTGuard` to guard (a new Google Cast SDK), or build with MAKTABA_CAST_ENABLED=YES and MAKTABA_CAST_APP_ID to test receiver discovery"
             if ProcessInfo.processInfo.environment["MAKTABA_REQUIRE_CAST_SDK"] == "1" {
                 XCTFail(message)
                 return
             }
             throw XCTSkip(message)
         }
-        // its record has keys with no "=", which ended the app before `CastTXTGuard` (#1705). One
-        // TV only: of two advertised by the runner, one address and port, the SDK listed one
+        // its record has keys with no "=", which ended the app before `CastTXTGuard` (#1705). It
+        // is the only TV: of two at one address and port the SDK lists one, maybe the other
         let tv = try CastBeacon(receivers: [Self.defaultMediaReceiver], bareKeys: ["rs", "ca"])
         defer { tv.stop() }
         tapCast()

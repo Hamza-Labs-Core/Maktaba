@@ -70,6 +70,8 @@ final class PlayerSignInKeyboardUITests: PlayerUITestCase {
         let advanced = element("cloud.advanced")
         if !advanced.isHittable { scrollUntil(advanced) }
         shot("cloud-keyboard-arrows", wholeScreen: true)
+        // else the tap says nothing of a row beside the arrows: a scroll may have put them away
+        XCTAssertTrue(app.keyboards.firstMatch.exists && next.exists && advanced.isHittable, "Advanced beside the keyboard's arrows")
         advanced.tap()
         let address = app.textFields["cloud.address"]
         // under the keyboard at first: a form lists only the rows in sight
