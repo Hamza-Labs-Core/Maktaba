@@ -49,6 +49,13 @@ def test_stripe_is_refused_everywhere_even_in_tests_and_lockfiles(tmp_path: Path
         assert any("Stripe" in p for p in out), name
 
 
+def test_a_dependencys_donation_link_is_no_provider(tmp_path: Path) -> None:
+    lock = '{"packages": {"node_modules/x": {%s"funding": [{"url": "https://paypal.me/someone"}]}}}'
+    assert ppa.check(_store(tmp_path / "a", {"package-lock.json": lock % ""})) == []
+    out = ppa.check(_store(tmp_path / "b", {"package-lock.json": lock % '"resolved": "https://x.test/paypal-sdk.tgz", '}))
+    assert any("'paypal'" in p for p in out)
+
+
 def test_tests_may_configure_providers(tmp_path: Path) -> None:
     assert ppa.check(_store(tmp_path, {"payments/registry.test.ts": 'id: "acme"', "testing/h.ts": "PAYMENTS_ACME_KEY"})) == []
 

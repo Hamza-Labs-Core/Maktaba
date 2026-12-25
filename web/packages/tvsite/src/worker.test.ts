@@ -74,7 +74,7 @@ const play = (env: Env, slug: string) =>
     env
   );
 
-function b64urlBytes(s: string): Uint8Array {
+function b64urlBytes(s: string): Uint8Array<ArrayBuffer> {
   const bin = atob(s.replace(/-/g, "+").replace(/_/g, "/"));
   return Uint8Array.from(bin, (c) => c.charCodeAt(0));
 }
