@@ -150,8 +150,6 @@ export function ModelsSection() {
           }}
           options={downloadedStt.map((m) => ({ value: m.id, label: m.name }))}
         />
-
-        <p className="mkt-models__apikey mkt-muted">{t("settings.models.apiKeyServer")}</p>
       </div>
 
       {GROUPS.map((group) => {
