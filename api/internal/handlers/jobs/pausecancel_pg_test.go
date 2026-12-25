@@ -33,6 +33,7 @@ func TestPauseAndCancelOnTheRow(t *testing.T) {
 		{"cancel a running job", "running", []string{"cancel"}, "running", false, true, "", false},
 		{"cancel a claimed job", "claimed", []string{"cancel"}, "claimed", false, true, "", false},
 		{"cancel a finished job", "done", []string{"cancel"}, "done", false, false, "", false},
+		{"cancel a job an operator paused", "running", []string{"pause?force=true", "cancel"}, "cancelled", false, false, "user-force", true},
 		{"pause a running job", "running", []string{"pause"}, "running", true, false, "user", false},
 		{"force pause", "running", []string{"pause?force=true"}, "paused", true, false, "user-force", false},
 		{"resume before it stopped", "running", []string{"pause", "resume"}, "running", false, false, "", false},
@@ -52,6 +53,18 @@ func TestPauseAndCancelOnTheRow(t *testing.T) {
 				if rec := call(r, "POST", fmt.Sprintf("/api/jobs/%d/%s", id, a), true); rec.Code != 200 {
 					t.Fatalf("%s: %d %s", a, rec.Code, rec.Body.String())
 				}
+			}
+			if tc.name == "resume a paused job" { // cancelled, but its worker died before it stopped
+				t.Run("with a cancel left on it", func(t *testing.T) {
+					var left bool
+					if _, err := db.Exec(`UPDATE processing_jobs SET state = 'paused', cancel_requested = true WHERE id = $1`, id); err != nil {
+						t.Fatal(err)
+					}
+					call(r, "POST", fmt.Sprintf("/api/jobs/%d/resume", id), true)
+					if err := db.QueryRow(`SELECT cancel_requested FROM processing_jobs WHERE id = $1`, id).Scan(&left); err != nil || left {
+						t.Fatalf("cancel left %v: %v", left, err)
+					}
+				})
 			}
 			var state string
 			var pause, cancel, finished bool

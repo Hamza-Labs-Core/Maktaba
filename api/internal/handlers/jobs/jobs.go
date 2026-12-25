@@ -259,11 +259,14 @@ const (
 	// worker ends it.
 	cancelSetSQL = `cancel_requested=(state IN ('claimed','running','resuming')), updated_at=$2,
 		       finished_at=CASE WHEN state IN ('pending','paused') THEN $2 ELSE finished_at END,
+		       pause_requested=(pause_requested AND state NOT IN ('pending','paused')),
 		       state=CASE WHEN state IN ('pending','paused') THEN 'cancelled' ELSE state END`
 
 	// resumeSetSQL makes a paused job claimable. One that has not stopped yet (its pause
-	// was only asked for) goes on as it was.
-	resumeSetSQL = `not_before=CASE WHEN state='paused' THEN $2 ELSE not_before END, updated_at=$2,
+	// was only asked for) goes on as it was. A paused one's cancel, left by a worker that died
+	// before it stopped, goes too: with it set no worker would ever claim the job.
+	resumeSetSQL = `cancel_requested=(cancel_requested AND state<>'paused'),
+		       not_before=CASE WHEN state='paused' THEN $2 ELSE not_before END, updated_at=$2,
 		       state=CASE WHEN state='paused' THEN 'pending' ELSE state END`
 )
 

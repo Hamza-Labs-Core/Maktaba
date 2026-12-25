@@ -1341,7 +1341,9 @@ async def _transcribe_file(
 ) -> StageResult:
     """Decode ``found`` (the video's audio stream ``stream``, or extract's WAV) and
     store its transcript against ``audio_track_id``."""
-    await ctx.check_stop()  # asked while it waited for its turn: nothing decoded yet
+    stop = await _asked_to_stop(ctx)  # while it waited for its turn: nothing decoded yet
+    if stop is not None:
+        raise stop
     try:
         audio = await decode_audio(found, stream=stream)
     except TimeoutError as exc:
