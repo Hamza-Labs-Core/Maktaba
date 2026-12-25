@@ -30,9 +30,11 @@ use crate::autoinstall;
 use crate::flavour;
 use crate::lang::{self, Lang};
 use crate::mode::{self, AppMode, Target};
+use crate::ownwindows::{self, Kind};
 use crate::recovery;
 use crate::setup::{self, Progress, StepError};
 use crate::status::{self, Probe, Quiet, ServerStatus, StatusView};
+use crate::statusview::{self, StatusWindowView, UpdateView};
 use crate::tray::{self, Entry};
 use crate::webcache;
 
@@ -77,7 +79,144 @@ fn mode_path(app: &AppHandle) -> PathBuf {
 /// a release's first start (webcache.rs); hidden when the app starts in its tray.
 pub fn open_window(app: &AppHandle, hidden: bool) -> tauri::Result<()> {
     let stamp = webcache::Stamp::new(state_dir(app).join(webcache::STAMP_FILE));
-    webcache::open_main(app, &bundled_url(app), stamp, &own_version(app), hidden)
+    // story 13.13: a machine not set up shows its setup window (setup_at_start); the main
+    // window waits hidden until the setup opens a server
+    let setup = launch_setup(app);
+    webcache::open_main(
+        app,
+        &bundled_url(app),
+        stamp,
+        &own_version(app),
+        hidden || setup,
+    )
+}
+
+/// Whether the app starts on its setup (no saved mode): read before the shell is made.
+pub fn launch_setup(app: &AppHandle) -> bool {
+    mode::start_target(mode::load(&mode_path(app)).as_ref(), server_bin().is_some())
+        == Target::Setup
+}
+
+/// The bundled maktaba-server, when this build carries the server. MAKTABA_SERVER_BIN points
+/// a dev build (`tauri dev`, outside Maktaba.app) at a maktaba-server to run setup against.
+fn server_bin() -> Option<PathBuf> {
+    std::env::var_os("MAKTABA_SERVER_BIN")
+        .map(PathBuf::from)
+        .or_else(|| {
+            let exe = std::env::current_exe().ok()?;
+            let paths = BundlePaths::from_exe(&exe)?;
+            paths.payload_present().then(|| paths.server_bin())
+        })
+}
+
+/// Story 13.13: at start, a machine that is not set up runs its setup in its own window, and
+/// the main window stays hidden (the window-state plugin may have shown it). Started at
+/// sign-in only the tray shows; Open Maktaba brings the setup window.
+pub fn setup_at_start(app: &AppHandle, hidden: bool) {
+    if shell(app).target() != Target::Setup {
+        return;
+    }
+    ownwindows::claim_setup(app);
+    if let Some(w) = app.get_webview_window(webcache::MAIN) {
+        let _ = w.hide();
+    }
+    if !hidden {
+        ownwindows::show(app, Kind::Setup);
+    } else if shell(app).server_bin.is_some() {
+        // made hidden: its page re-registers a server this machine already runs (a reset
+        // config dir), as the main window's did, with only the tray showing
+        ownwindows::prepare_setup(app);
+    }
+}
+
+/// Whether this machine is not set up (the setup window is the app's window): the menu bar's
+/// Big Screen does nothing then.
+pub(crate) fn setup_running(app: &AppHandle) -> bool {
+    app.try_state::<Shell>()
+        .is_some_and(|sh| sh.target() == Target::Setup)
+}
+
+/// The setup window could not be made: the main window shows the setup screens (its page
+/// asks again what to show), and shows when `show`.
+pub(crate) fn setup_in_main(app: &AppHandle, show: bool) {
+    if let Err(e) = navigate_main(app, &bundled_url(app)) {
+        applog::warn("the window could not show the setup screens", e);
+    }
+    if show {
+        if let Some(w) = app.get_webview_window(webcache::MAIN) {
+            let _ = w.show();
+            let _ = w.set_focus();
+        }
+    }
+}
+
+/// The shell's words (the system's language).
+pub(crate) fn words(app: &AppHandle) -> &'static lang::Words {
+    shell(app).lang.words()
+}
+
+/// A status window's button that is a tray item: as a click on it.
+pub(crate) fn act_as_tray(app: &AppHandle, id: &str) {
+    on_tray_event(app, id);
+}
+
+/// A page of this machine's web app in the main window (the status window's Libraries and
+/// Devices).
+pub(crate) fn open_local_page(app: &AppHandle, path: &str) -> Result<(), String> {
+    let Some(AppMode::Server { web_url, .. }) = shell(app).mode() else {
+        return Err("this machine does not run the server".into());
+    };
+    navigate_main(app, &format!("{}{path}", web_url.trim_end_matches('/')))?;
+    focus_main(app);
+    Ok(())
+}
+
+/// The status window's release on its way: the home's order (it installs by itself), else an
+/// update this app installs on a click (`ready`: the Linux app catching up with its server, the
+/// release `own`).
+fn update_view(
+    order: Option<&autoinstall::Shown>,
+    ready: bool,
+    own: Option<String>,
+    installing: bool,
+) -> Option<UpdateView> {
+    match order {
+        Some(order) => Some(UpdateView::of_order(order)),
+        None if ready => Some(UpdateView {
+            version: own.unwrap_or_default(),
+            by: String::new(),
+            installing,
+            install: true,
+        }),
+        None => None,
+    }
+}
+
+/// What the status window shows (statusview.rs): the status as the tray has it, the last
+/// snapshot's parts, and a release on its way.
+pub(crate) fn status_window_view(app: &AppHandle) -> StatusWindowView {
+    let sh = shell(app);
+    let snap = sh.snapshot.locked().clone();
+    let own = sh
+        .catch_up
+        .locked()
+        .clone()
+        .or_else(|| sh.update_version.locked().clone());
+    let update = update_view(
+        autoinstall::shown(sh.order.locked().as_ref()).as_ref(),
+        sh.update_ready.load(Ordering::SeqCst),
+        own,
+        sh.installing.load(Ordering::SeqCst),
+    );
+    let status = sh.status.locked().clone();
+    StatusWindowView {
+        status,
+        host: snap.as_ref().map(|s| s.host.clone()).unwrap_or_default(),
+        version: own_version(app),
+        since: snap.as_ref().and_then(|s| s.started_at.clone()),
+        parts: statusview::parts(snap.as_ref()),
+        update,
+    }
 }
 
 pub struct Shell {
@@ -120,6 +259,9 @@ pub struct Shell {
     #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     catch_up_at: Mutex<Option<Instant>>,
     status: Mutex<StatusView>,
+    /// The supervisor's last answer (the status window's parts, story 13.13); None while it
+    /// does not answer.
+    snapshot: Mutex<Option<status::Snapshot>>,
     menu: Mutex<Vec<Entry>>,
     /// The badge the tray icon shows now (tray::badge_color), and the plain
     /// icon it is drawn on (RGBA, width, height). Not on a Mac.
@@ -143,13 +285,7 @@ impl Shell {
         if attempts::set_local_build_from(updater_pubkey(app).as_deref()) {
             attempts::log("this app was built locally (no release key): it updates nothing itself");
         }
-        let server_bin = std::env::var_os("MAKTABA_SERVER_BIN")
-            .map(PathBuf::from)
-            .or_else(|| {
-                let exe = std::env::current_exe().ok()?;
-                let paths = BundlePaths::from_exe(&exe)?;
-                paths.payload_present().then(|| paths.server_bin())
-            });
+        let server_bin = server_bin();
         let core_feed_key = std::env::current_exe()
             .ok()
             .and_then(|exe| BundlePaths::from_exe(&exe))
@@ -186,6 +322,7 @@ impl Shell {
                 status: ServerStatus::Starting,
                 detail: None,
             }),
+            snapshot: Mutex::new(None),
             menu: Mutex::new(Vec::new()),
             badge: Mutex::new(None),
             plain_icon: Mutex::new(None),
@@ -260,6 +397,7 @@ impl Shell {
                 status: ServerStatus::SetupNeeded,
                 detail: None,
             };
+            *self.snapshot.locked() = None;
             return (view, None);
         };
         let addr = status::addr_of(&supervisor_url)
@@ -267,6 +405,10 @@ impl Shell {
         let probe = status::probe(&addr);
         let model = match &probe {
             Probe::Snapshot(s) => status::model_line(s.llm.as_ref(), self.lang.words()),
+            Probe::Unreachable => None,
+        };
+        *self.snapshot.locked() = match &probe {
+            Probe::Snapshot(s) => Some(s.clone()),
             Probe::Unreachable => None,
         };
         // a live agent (Windows, Linux) whose supervisor does not answer is
@@ -393,6 +535,21 @@ fn portable_app() -> bool {
 }
 
 pub fn focus_main(app: &AppHandle) {
+    // story 13.13: while this machine is not set up, the setup window is the app's window
+    // (unless it could not be made this run: then the main window has the setup)
+    let apart = app.try_state::<ownwindows::SetupApart>();
+    let setup_window = apart.as_ref().is_some_and(|a| !a.failed());
+    if setup_window && setup_running(app) {
+        ownwindows::show(app, Kind::Setup);
+        return;
+    }
+    // a main window whose page was told the setup runs elsewhere shows nothing: it asks again
+    // (the setup saved a server, but could not open it)
+    if apart.is_some_and(|a| a.take_told()) {
+        if let Err(e) = navigate_main(app, &bundled_url(app)) {
+            applog::warn("the window could not load the app's pages again", e);
+        }
+    }
     if let Some(w) = app.get_webview_window("main") {
         let _ = w.show();
         let _ = w.unminimize();
@@ -403,6 +560,10 @@ pub fn focus_main(app: &AppHandle) {
 fn navigate_main(app: &AppHandle, url: &str) -> Result<(), String> {
     let w = app.get_webview_window("main").ok_or("no main window")?;
     let url: tauri::Url = url.parse().map_err(|e| format!("bad address {url}: {e}"))?;
+    // story 13.13: a new page asks for itself; what the last one was told no longer holds
+    if let Some(apart) = app.try_state::<ownwindows::SetupApart>() {
+        apart.take_told();
+    }
     // while the window's caches are cleared (a release's first start) the load
     // waits for the clear's end
     let Some(url) = webcache::admit(app, url) else {
@@ -1175,6 +1336,8 @@ fn refresh(app: &AppHandle) {
         lang.words().brand.into()
     };
     *sh.status.locked() = view.clone();
+    // story 13.13: an open status window follows each refresh
+    ownwindows::status_changed(app);
     let mut last = sh.menu.locked();
     let mut last_badge = sh.badge.locked();
     let new_badge = *last_badge != badge;
@@ -1286,6 +1449,11 @@ fn handle_tray_event(app: &AppHandle, id: &str) {
             focus_main(app);
             Ok(())
         }
+        // story 13.13: the server's status in its own window
+        "show-status" => {
+            ownwindows::show(app, Kind::Status);
+            Ok(())
+        }
         // Transport controls, Settings and Report a problem go to the web shell through the
         // same "menu" channel as the menu bar (web/src/lib/desktop.ts); all but the
         // transport controls bring the window forward first.
@@ -1316,8 +1484,14 @@ fn handle_tray_event(app: &AppHandle, id: &str) {
         "start-safe" => start_choice("safe"),
         "start-rollback" => start_choice("rollback"),
         "update-logs" => see_logs(app),
+        // story 13.13: the setup in its own window, the main window hidden until it is done
+        // (marked first: the main window's page asks again, and must not show it too)
         "change-server" => sh.clear_mode().and_then(|()| {
-            focus_main(app);
+            ownwindows::claim_setup(app);
+            if let Some(w) = app.get_webview_window(webcache::MAIN) {
+                let _ = w.hide();
+            }
+            ownwindows::show(app, Kind::Setup);
             navigate_main(app, &bundled_url(app))
         }),
         "update" => update_clicked(app),
@@ -2231,12 +2405,22 @@ pub struct AppState {
     /// screens' words follow it ("this Mac" / "this PC", the menu bar / the
     /// tray; Epic 38 story 38.6).
     platform: &'static str,
+    /// Story 13.13: the setup screens run in their own window, not this one (the main
+    /// window's page shows nothing then).
+    setup_window: bool,
 }
 
 #[tauri::command(async)]
-pub fn app_state(app: AppHandle) -> AppState {
+pub fn app_state(app: AppHandle, window: tauri::WebviewWindow) -> AppState {
     let sh = shell(&app);
+    let apart = app.state::<ownwindows::SetupApart>();
+    let setup_window = ownwindows::setup_elsewhere(apart.get(), window.label());
+    // the main window's page shows nothing from now on: it must ask again before it shows
+    if setup_window && window.label() == webcache::MAIN {
+        apart.tell_main();
+    }
     AppState {
+        setup_window,
         target: sh.target(),
         server_available: sh.server_bin.is_some(),
         login_item: agent::login_item(),
@@ -2249,7 +2433,11 @@ pub fn app_state(app: AppHandle) -> AppState {
 /// (Windows; setup::OWNER_WINDOW_ENV). None elsewhere, or with no window.
 #[cfg(windows)]
 fn owner_window(app: &AppHandle) -> Option<isize> {
-    let hwnd = app.get_webview_window("main")?.hwnd().ok()?;
+    // story 13.13: the setup window, while the setup runs in it
+    let window = app
+        .get_webview_window(ownwindows::SETUP)
+        .or_else(|| app.get_webview_window(webcache::MAIN))?;
+    let hwnd = window.hwnd().ok()?;
     Some(hwnd.0 as isize)
 }
 
@@ -2382,7 +2570,10 @@ pub fn open_local_server(app: AppHandle) -> Result<(), String> {
             }
             // Epic 46: Start in Big Screen opens the page at /big
             let start = app.state::<crate::bigscreen::BigScreen>().start();
-            navigate_main(&app, &crate::bigscreen::entry_url(&web_url, start))
+            navigate_main(&app, &crate::bigscreen::entry_url(&web_url, start))?;
+            // story 13.13: the setup window's server is open: the main window shows it
+            ownwindows::setup_done(&app);
+            Ok(())
         }
         _ => Err("this Mac does not run the server".into()),
     }
@@ -2404,7 +2595,9 @@ pub fn use_remote_server(app: AppHandle, url: String) -> Result<(), String> {
         server_url: url.clone(),
     })?;
     refresh(&app);
-    navigate_main(&app, &url)
+    navigate_main(&app, &url)?;
+    ownwindows::setup_done(&app);
+    Ok(())
 }
 
 /// Pages the setup screens may open in the browser (Plex link, the
@@ -2489,6 +2682,27 @@ mod tests {
         assert!(between[refused..].contains("attempts::DISK_FULL"));
         // the server was not stopped for it: nothing has to start it again
         assert!(!run[..room].contains("stopped.store(true"));
+    }
+
+    #[test]
+    fn the_status_window_says_the_home_s_order_else_an_update_to_click() {
+        // story 13.13: the home's order installs by itself, by its time or shortly
+        let order = autoinstall::Shown::Ready {
+            version: "0.3.113".into(),
+            by: "03:00".into(),
+        };
+        let v = update_view(Some(&order), true, Some("9.9.9".into()), false).unwrap();
+        assert_eq!((v.version.as_str(), v.by.as_str()), ("0.3.113", "03:00"));
+        assert!(!v.install, "an order is never a button");
+        // the Linux app catching up with its server: a button, until it installs
+        let v = update_view(None, true, Some("0.3.113".into()), false).unwrap();
+        assert!(v.install && !v.installing && v.by.is_empty());
+        assert!(update_view(None, true, None, true).unwrap().installing);
+        // nothing on its way
+        assert_eq!(
+            update_view(None, false, Some("0.3.113".into()), false),
+            None
+        );
     }
 
     #[test]
