@@ -135,12 +135,27 @@ public struct RailItem: Codable, Identifiable, Hashable, Sendable {
 public struct DevicePairing: Codable, Sendable, Equatable {
     public let code: String
     public let deviceCode: String
-    public let expiresAt: Date
+    public internal(set) var expiresAt: Date
     public let verifyPath: String
     /// The whole approve page's address, when the home gives it (Epic 42: a home that
     /// knows its public address); the QR code holds it.
     public let verifyLink: String?
     public let interval: Int
+
+    /// How long the home keeps a code (its `DeviceCodeTTL`).
+    static let lifetime: TimeInterval = 600
+
+    /// The code with an expiry this device's clock can count to. `expires_at` is the home's
+    /// time: on a device whose clock is ahead a new code is over, or all but, as it comes, so
+    /// it would never show and the home would be asked for another at once, over and over.
+    /// Such a code gets its whole life from now; the home says when it is really over (410).
+    /// Android's `DeviceSignIn` guards against such a clock too.
+    func counted(from now: Date) -> DevicePairing {
+        guard expiresAt.timeIntervalSince(now) < 10 else { return self }
+        var p = self
+        p.expiresAt = now.addingTimeInterval(Self.lifetime)
+        return p
+    }
 
     public enum State: Sendable, Equatable {
         /// Not approved yet; `lookedUp`: not yet, but a phone signed in on the home has

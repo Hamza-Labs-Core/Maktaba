@@ -298,6 +298,30 @@ extension AgainstAStubHome {
                 .detail(now: expiry1.addingTimeInterval(-65), Locale(identifier: "en")) == "Code \u{2068}AAAA-1111\u{2069} · 1:05 left")
         }
 
+        /// A device whose clock is an hour ahead: the code shows for its ten minutes and is
+        /// asked about, and the home is not asked for another.
+        @Test func aCodeOnADeviceWhoseClockIsAhead() async throws {
+            let clock = LatchClock(Date(timeIntervalSince1970: 1_900_000_000), autoAdvance: true)
+            let start = clock.now
+            let sent = ISO8601DateFormatter().string(from: start.addingTimeInterval(600 - 3600))
+            RouteStub.reset()
+            RouteStub.on("POST code.test/api/pairing/device",
+                         .json(201, #"{"code":"AAAA-1111","device_code":"dc1","expires_at":"\#(sent)","interval":5}"#))
+            RouteStub.on("POST code.test/api/pairing/device/token",
+                         .json(202, #"{"status":"pending"}"#), .json(200, #"{"access_token":"a.b.c","refresh_token":"r"}"#))
+            let tokens = TokenStore(app: "test.progress.ahead", home: Self.code)
+            tokens.clear()
+            defer { tokens.clear() }
+            let (f, log) = codeFlow(clock, tokens: tokens)
+            await f.run()
+            #expect(f.status == .approved)
+            #expect(log.steps == [
+                ConnectProgress(.signingIn(home: "Living room")),
+                ConnectProgress(.awaitingApproval(code: "AAAA-1111", expiresAt: start.addingTimeInterval(600))),
+                ConnectProgress(.signingIn(home: "Living room")),
+            ])
+        }
+
         /// A home that is starting answers the code request 503 with Retry-After: the wait
         /// shows, then the code, as attempt 2.
         @Test func aBusyHomeBeforeTheCode() async throws {

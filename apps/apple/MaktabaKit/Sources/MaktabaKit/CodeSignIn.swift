@@ -88,7 +88,7 @@ public final class CodeSignIn {
             do {
                 status = .starting
                 publish(.signingIn(home: homeName))
-                guard let p = try await client.startDevicePairing(label: label) else {
+                guard let p = try await client.startDevicePairing(label: label)?.counted(from: clock.now()) else {
                     status = .unsupported
                     publish(nil)
                     return

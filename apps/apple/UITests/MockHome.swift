@@ -190,8 +190,6 @@ final class MockHome: @unchecked Sendable {
               headers: [String: String] = [:]) {
         // a playlist as the home's web port types it (AVPlayer reads it by its type)
         let type = path.hasSuffix(".m3u8") ? "application/vnd.apple.mpegurl" : "application/json"
-        // `{{now}}`, `{{now-600}}` in a stubbed body are times relative to now, as in a fixture
-        let body = body.contains("{{now") ? Self.fillTimes(body) : body
         lock.withLock { stubs["\(method) \(path)"] = Answer(status: status, body: Data(body.utf8), contentType: type, delay: delay, headers: headers) }
     }
 
@@ -379,7 +377,14 @@ final class MockHome: @unchecked Sendable {
     /// What a request gets, before any `delay`: a stub, the connect and Remote routes, an
     /// image, the fixture for this path and query, or 404.
     private func resolve(_ r: Request, approved ok: Bool) -> Answer {
-        if let stubbed = lock.withLock({ stubs["\(r.method) \(r.path)"] }) { return stubbed }
+        if var stubbed = lock.withLock({ stubs["\(r.method) \(r.path)"] }) {
+            // `{{now}}`, `{{now-600}}` in a stubbed body are times relative to the answer, as in a
+            // fixture: a code stubbed to last 25 s had 3 left once a slow launch asked for it
+            if stubbed.body.range(of: Data("{{now".utf8)) != nil {
+                stubbed.body = Data(Self.fillTimes(String(decoding: stubbed.body, as: UTF8.self)).utf8)
+            }
+            return stubbed
+        }
         if let bodies = lock.withLock({ pages["\(r.method) \(r.path)"] }) {
             let n = r.value("page").flatMap(Int.init) ?? 0
             return Answer(status: 200, body: Data((bodies.indices.contains(n) ? bodies[n] : #"{"items":[]}"#).utf8))
