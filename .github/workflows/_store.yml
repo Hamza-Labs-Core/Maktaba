@@ -121,7 +121,7 @@ jobs:
 
       - name: Keep the build for the deploy
         if: inputs.artifact
-        uses: actions/upload-artifact@v7.0.1
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: store-build
           path: |

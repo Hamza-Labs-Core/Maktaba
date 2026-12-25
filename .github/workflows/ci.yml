@@ -174,7 +174,7 @@ jobs:
       # `!x` matches nearly every file). On a push to main or release/** it does not run:
       # every output is true. A pull request's changes come from GitHub's list of its files
       # (base and ref are ignored there); a branch head's are its diff from the merge-base.
-      - uses: dorny/paths-filter@v4.0.1
+      - uses: dorny/paths-filter@v4.0.3
         id: filter
         if: steps.scope.outputs.full != 'true'
         with:
@@ -183,7 +183,7 @@ jobs:
           ref: ${{ github.event_name == 'push' && github.sha || '' }}
       # `repo`: a changed file other than docs/claude-trail.md. Here every glob must match
       # (predicate-quantifier every), so the one negated glob matches any other file.
-      - uses: dorny/paths-filter@v4.0.1
+      - uses: dorny/paths-filter@v4.0.3
         id: repo
         if: steps.scope.outputs.full != 'true'
         with:

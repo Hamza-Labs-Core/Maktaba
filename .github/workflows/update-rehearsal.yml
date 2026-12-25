@@ -343,7 +343,7 @@ jobs:
       - name: Pack the pipeline environments
         run: tar -C "$VENVS/.." -cf "$RUNNER_TEMP/rh-venvs.tar" "$(basename "$VENVS")"
 
-      - uses: actions/upload-artifact@v7.0.1
+      - uses: actions/upload-artifact@v7.0.2
         with:
           name: rehearsal-venvs
           path: ${{ runner.temp }}/rh-venvs.tar
@@ -407,7 +407,7 @@ jobs:
       - name: Pack the kit
         run: tar -C "$KIT/.." -cf "$RUNNER_TEMP/rh-kit.tar" "$(basename "$KIT")"
 
-      - uses: actions/upload-artifact@v7.0.1
+      - uses: actions/upload-artifact@v7.0.2
         with:
           name: rehearsal-kit
           path: ${{ runner.temp }}/rh-kit.tar
@@ -457,7 +457,7 @@ jobs:
         id: artifact-rehearsal-kit
         if: steps.cache.outputs.cache-hit != 'true'
         continue-on-error: true
-        uses: actions/download-artifact@v8.0.1
+        uses: actions/download-artifact@v8.0.2
         with:
           name: rehearsal-kit
           path: ${{ runner.temp }}
@@ -469,7 +469,7 @@ jobs:
         id: artifact-rehearsal-kit-2
         if: steps.artifact-rehearsal-kit.outcome == 'failure'
         continue-on-error: true
-        uses: actions/download-artifact@v8.0.1
+        uses: actions/download-artifact@v8.0.2
         with:
           name: rehearsal-kit
           path: ${{ runner.temp }}
@@ -481,7 +481,7 @@ jobs:
         id: artifact-rehearsal-kit-3
         if: steps.artifact-rehearsal-kit-2.outcome == 'failure'
         continue-on-error: true
-        uses: actions/download-artifact@v8.0.1
+        uses: actions/download-artifact@v8.0.2
         with:
           name: rehearsal-kit
           path: ${{ runner.temp }}
@@ -528,7 +528,7 @@ jobs:
       # keeps the seed's symlinks and modes, which an artifact's zip does not
       - name: Hand the seed to the scenarios
         run: tar -C "$SEEDS" -cf "$RUNNER_TEMP/rh-seed-${{ matrix.profile }}.tar" .
-      - uses: actions/upload-artifact@v7.0.1
+      - uses: actions/upload-artifact@v7.0.2
         with:
           name: rehearsal-seed-${{ matrix.profile }}
           path: ${{ runner.temp }}/rh-seed-${{ matrix.profile }}.tar
@@ -537,7 +537,7 @@ jobs:
           if-no-files-found: error
 
       - if: failure()
-        uses: actions/upload-artifact@v7.0.1
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: rehearsal-seed-logs-${{ matrix.profile }}
           retention-days: 7
@@ -635,7 +635,7 @@ jobs:
       - name: Download rehearsal-kit
         id: artifact-rehearsal-kit
         continue-on-error: true
-        uses: actions/download-artifact@v8.0.1
+        uses: actions/download-artifact@v8.0.2
         with:
           name: rehearsal-kit
           path: ${{ runner.temp }}
@@ -647,7 +647,7 @@ jobs:
         id: artifact-rehearsal-kit-2
         if: steps.artifact-rehearsal-kit.outcome == 'failure'
         continue-on-error: true
-        uses: actions/download-artifact@v8.0.1
+        uses: actions/download-artifact@v8.0.2
         with:
           name: rehearsal-kit
           path: ${{ runner.temp }}
@@ -659,7 +659,7 @@ jobs:
         id: artifact-rehearsal-kit-3
         if: steps.artifact-rehearsal-kit-2.outcome == 'failure'
         continue-on-error: true
-        uses: actions/download-artifact@v8.0.1
+        uses: actions/download-artifact@v8.0.2
         with:
           name: rehearsal-kit
           path: ${{ runner.temp }}
@@ -676,7 +676,7 @@ jobs:
       - name: Download rehearsal-seed-${{ matrix.profile }}
         id: artifact-rehearsal-seed
         continue-on-error: true
-        uses: actions/download-artifact@v8.0.1
+        uses: actions/download-artifact@v8.0.2
         with:
           name: rehearsal-seed-${{ matrix.profile }}
           path: ${{ runner.temp }}
@@ -688,7 +688,7 @@ jobs:
         id: artifact-rehearsal-seed-2
         if: steps.artifact-rehearsal-seed.outcome == 'failure'
         continue-on-error: true
-        uses: actions/download-artifact@v8.0.1
+        uses: actions/download-artifact@v8.0.2
         with:
           name: rehearsal-seed-${{ matrix.profile }}
           path: ${{ runner.temp }}
@@ -700,7 +700,7 @@ jobs:
         id: artifact-rehearsal-seed-3
         if: steps.artifact-rehearsal-seed-2.outcome == 'failure'
         continue-on-error: true
-        uses: actions/download-artifact@v8.0.1
+        uses: actions/download-artifact@v8.0.2
         with:
           name: rehearsal-seed-${{ matrix.profile }}
           path: ${{ runner.temp }}
@@ -718,7 +718,7 @@ jobs:
         id: artifact-rehearsal-venvs
         if: matrix.venvs
         continue-on-error: true
-        uses: actions/download-artifact@v8.0.1
+        uses: actions/download-artifact@v8.0.2
         with:
           name: rehearsal-venvs
           path: ${{ runner.temp }}
@@ -730,7 +730,7 @@ jobs:
         id: artifact-rehearsal-venvs-2
         if: steps.artifact-rehearsal-venvs.outcome == 'failure'
         continue-on-error: true
-        uses: actions/download-artifact@v8.0.1
+        uses: actions/download-artifact@v8.0.2
         with:
           name: rehearsal-venvs
           path: ${{ runner.temp }}
@@ -742,7 +742,7 @@ jobs:
         id: artifact-rehearsal-venvs-3
         if: steps.artifact-rehearsal-venvs-2.outcome == 'failure'
         continue-on-error: true
-        uses: actions/download-artifact@v8.0.1
+        uses: actions/download-artifact@v8.0.2
         with:
           name: rehearsal-venvs
           path: ${{ runner.temp }}
@@ -811,7 +811,7 @@ jobs:
 
       - name: Keep the servers' logs
         if: failure()
-        uses: actions/upload-artifact@v7.0.1
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: rehearsal-logs-${{ matrix.id }}
           retention-days: 7
@@ -868,7 +868,7 @@ jobs:
           cache-dependency-glob: pipeline/uv.lock
           save-cache: false
 
-      - uses: pnpm/action-setup@0e279bb959325dab635dd2c09392533439d90093 # v6.0.8
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           version: 9.15.4
           run_install: false
@@ -984,7 +984,7 @@ jobs:
             | zstd -T0 -3 -q -o "$RUNNER_TEMP/rh-nas-images-$ARCH.tar.zst"
           ls -lh "$RUNNER_TEMP/rh-nas-images-$ARCH.tar.zst"
 
-      - uses: actions/upload-artifact@v7.0.1
+      - uses: actions/upload-artifact@v7.0.2
         with:
           name: rehearsal-nas-images-${{ matrix.arch }}
           path: ${{ runner.temp }}/rh-nas-images-${{ matrix.arch }}.tar.zst
@@ -1017,7 +1017,7 @@ jobs:
       - name: Download rehearsal-nas-images-${{ matrix.arch }}
         id: artifact-nas-images
         continue-on-error: true
-        uses: actions/download-artifact@v8.0.1
+        uses: actions/download-artifact@v8.0.2
         with:
           name: rehearsal-nas-images-${{ matrix.arch }}
           path: ${{ runner.temp }}
@@ -1029,7 +1029,7 @@ jobs:
         id: artifact-nas-images-2
         if: steps.artifact-nas-images.outcome == 'failure'
         continue-on-error: true
-        uses: actions/download-artifact@v8.0.1
+        uses: actions/download-artifact@v8.0.2
         with:
           name: rehearsal-nas-images-${{ matrix.arch }}
           path: ${{ runner.temp }}
@@ -1041,7 +1041,7 @@ jobs:
         id: artifact-nas-images-3
         if: steps.artifact-nas-images-2.outcome == 'failure'
         continue-on-error: true
-        uses: actions/download-artifact@v8.0.1
+        uses: actions/download-artifact@v8.0.2
         with:
           name: rehearsal-nas-images-${{ matrix.arch }}
           path: ${{ runner.temp }}
@@ -1094,7 +1094,7 @@ jobs:
       # kept pass or fail: the update and the rollback's logs are the leg's evidence
       - name: Keep the logs
         if: always()
-        uses: actions/upload-artifact@v7.0.1
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: rehearsal-nas-leg-${{ matrix.leg }}-${{ matrix.arch }}
           path: ${{ runner.temp }}/nas-leg

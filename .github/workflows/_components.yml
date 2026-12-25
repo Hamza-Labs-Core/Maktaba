@@ -112,7 +112,7 @@ jobs:
           -q -p no:cacheprovider -rsx
       - name: Keep the logs
         if: always()
-        uses: actions/upload-artifact@v7.0.1
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: components-live-logs
           retention-days: 7
@@ -159,7 +159,7 @@ jobs:
         run: uv run --extra dev pytest ../tests/components/test_chaos.py -q -p no:cacheprovider -rs
       - name: Keep the logs and the job history
         if: always()
-        uses: actions/upload-artifact@v7.0.1
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: components-chaos-logs
           retention-days: 7

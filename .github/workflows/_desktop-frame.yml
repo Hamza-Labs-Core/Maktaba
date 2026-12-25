@@ -32,7 +32,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: pnpm/action-setup@0e279bb959325dab635dd2c09392533439d90093 # v6.0.8
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           version: 9.15.4
           run_install: false
@@ -75,7 +75,7 @@ jobs:
 
       - name: Upload the references this run wrote
         if: always() && steps.new-references.outputs.written == 'true'
-        uses: actions/upload-artifact@v7.0.1
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: desktop-frame-new-references
           path: new-references/
@@ -84,7 +84,7 @@ jobs:
 
       - name: Upload the report
         if: always()
-        uses: actions/upload-artifact@v7.0.1
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: desktop-frame-report
           path: |
