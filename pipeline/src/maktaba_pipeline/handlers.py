@@ -468,6 +468,7 @@ async def scan_handler(
             files_inserted=result.files_inserted,
             files_unchanged=result.files_unchanged,
             files_skipped=result.files_skipped,
+            files_settling=result.files_settling,
             errors=len(result.errors),
         )
         if getattr(db, "engine_hooks", False):
