@@ -426,7 +426,7 @@ fn bundled_url(app: &AppHandle) -> String {
 }
 
 /// An error dialog in the tray's language: `sentence`, then the programs' own
-/// errors as they are (lang::error_message).
+/// errors as they are (lang::error_message), in Maktaba's own dialog (shelldialog.rs).
 fn show_error(app: &AppHandle, sentence: &str, errors: &[&str]) {
     // the dialog goes once it is closed: app.log keeps what it said
     applog::error(
@@ -434,11 +434,32 @@ fn show_error(app: &AppHandle, sentence: &str, errors: &[&str]) {
         lang::error_message(sentence, errors).replace("\n\n", ": "),
     );
     let lang = shell(app).lang;
+    // story 13.11: Maktaba's own dialog; the system's message box only when it cannot open
+    let content = error_content(lang, sentence, errors, &tray_entries(app));
+    let message = lang::error_message(sentence, errors);
+    crate::shelldialog::show(app, content, message, system_box);
+}
+
+/// The system's message box: Maktaba's own dialog could not be made, or its page never showed.
+fn system_box(app: &AppHandle, message: String) {
+    let lang = shell(app).lang;
     app.dialog()
-        .message(lang::error_message(sentence, errors))
+        .message(message)
         .title(lang.words().brand)
         .kind(MessageDialogKind::Error)
         .show(|_| {});
+}
+
+/// The error dialog's words: the way to the logs only when the tray offers Open logs (a
+/// machine that runs the server).
+fn error_content(
+    lang: Lang,
+    sentence: &str,
+    errors: &[&str],
+    entries: &[Entry],
+) -> crate::shelldialog::DialogContent {
+    let logs = crate::traypanel::choosable(entries, "open-logs");
+    crate::shelldialog::DialogContent::new(lang, sentence, errors, logs)
 }
 
 /// The record of this app's update attempts (attempts.rs: app-attempts.json beside the
@@ -1855,6 +1876,8 @@ fn start_after_failed_update(app: &AppHandle) -> (&'static str, Option<String>) 
 /// update check. Called from lib.rs setup().
 pub fn init(app: &AppHandle) -> tauri::Result<()> {
     app.manage(Shell::new(app));
+    // story 13.11: Maktaba's own dialog for the shell's errors
+    app.manage(crate::shelldialog::Dialog::default());
 
     let sh = shell(app);
     // the failed update's notification: its button and a click on it see the logs (the
@@ -2400,6 +2423,18 @@ fn tray_icon() -> Image<'static> {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn the_error_dialog_offers_the_logs_only_where_the_server_runs() {
+        let sentence = "The Maktaba server could not start.";
+        let server = tray::entries(Lang::En, true, &ServerStatus::Running, false);
+        let c = error_content(Lang::En, sentence, &["bind: in use"], &server);
+        assert!(c.logs);
+        assert_eq!(c.errors, vec!["bind: in use"]);
+        // an app connected to another Maktaba has no logs of a server here
+        let client = tray::entries(Lang::En, false, &ServerStatus::Running, false);
+        assert!(!error_content(Lang::En, sentence, &[], &client).logs);
+    }
 
     #[test]
     fn the_tray_panel_s_colour_follows_the_server() {
