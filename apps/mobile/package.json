@@ -46,7 +46,7 @@
       "minimatch@11": "^11.0.10"
     },
     "patchedDependencies": {
-      "@capacitor/cli@6.2.2": "patches/@capacitor__cli@6.2.2.patch"
+      "@capacitor/cli@6.2.4": "patches/@capacitor__cli@6.2.4.patch"
     }
   }
 }
