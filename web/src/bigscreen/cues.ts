@@ -100,12 +100,15 @@ export function raiseCues(el: HTMLVideoElement, scale: number): () => void {
   const list = el.textTracks;
   list?.addEventListener?.("change", run);
   list?.addEventListener?.("addtrack", run);
+  // while it is paused nothing else says that the window changed
+  window.addEventListener("resize", run);
   run();
   return () => {
     for (const e of events) el.removeEventListener(e, run);
     el.removeEventListener("load", run, true);
     list?.removeEventListener?.("change", run);
     list?.removeEventListener?.("addtrack", run);
+    window.removeEventListener("resize", run);
     for (const cue of ours) cue.line = "auto";
   };
 }

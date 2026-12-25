@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import asyncio
 import dataclasses
+import math
 import os
 import time
 from collections.abc import AsyncIterator, Iterable, Iterator
@@ -278,6 +279,8 @@ class ScanConfig:
 YOUNG_S = 600.0
 #: how long after the walk; a file whose size or date moved meanwhile waits for the next scan
 SETTLE_S = 10.0
+#: A cancel asked for during that wait is seen this often.
+SETTLE_POLL_S = 2.0
 
 
 @dataclass(slots=True, frozen=True)
@@ -439,7 +442,9 @@ class Scanner:
             async for candidate, settled in self._walked_then_settled(
                 lib.roots, walk_cfg, young, result
             ):
-                if settled:
+                if candidate is None:
+                    files_since_poll = poll_every  # waiting: ask now
+                elif settled:
                     await self._process_candidate(lib, candidate, result, None)
                 else:
                     result.files_walked += 1
@@ -504,18 +509,23 @@ class Scanner:
         walk_cfg: WalkConfig,
         young: list[Candidate],
         result: ScanResult,
-    ) -> AsyncIterator[tuple[Candidate, bool]]:
+    ) -> AsyncIterator[tuple[Candidate | None, bool]]:
         """Every file of the walk, then those the caller put in ``young`` meanwhile that
-        have not changed for :data:`SETTLE_S` (``True``). A half-copied file would become a
+        have not changed for :data:`SETTLE_S` (``True``); ``None`` now and then during that
+        wait, for the caller to see a cancel. A half-copied file would become a
         video of its own, and the whole file a second one: it waits for the next scan."""
         for candidate in self._candidates(roots, walk_cfg):
             yield candidate, False
         if not young:
             return
-        await asyncio.sleep(SETTLE_S)
+        slices = max(1, math.ceil(SETTLE_S / SETTLE_POLL_S))
+        for _ in range(slices):
+            await asyncio.sleep(SETTLE_S / slices)
+            yield None, True
         for candidate in young:
             try:
-                st = os.stat(to_local(candidate.path))
+                # off the loop: a NAS can take its time over each
+                st = await asyncio.to_thread(os.stat, to_local(candidate.path))
             except OSError:
                 now = None  # renamed or gone: the copy's end, for the next scan
             else:

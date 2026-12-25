@@ -206,7 +206,12 @@ export class Receiver {
     const load = ++this.load;
     this.waiting = false;
     this.loading = false;
-    if (!data) return req;
+    if (!data) {
+      // another sender's media takes the item's place: its progress and its end are not ours
+      this.leave();
+      this.ui.hideUpNext();
+      return req;
+    }
     this.loading = true;
     this.started = false;
     this.ui.setLang(data.lang);
@@ -590,6 +595,8 @@ export class Receiver {
     } catch (e) {
       // stopped or replaced while it waited, or its error is on the screen already
       this.log("next item not loaded", { error: String(e) });
+      // the item that ended goes too: its renewal would play it again
+      if (this.cur === c) this.leave();
     }
   }
 
