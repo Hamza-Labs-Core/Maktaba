@@ -1,6 +1,7 @@
 package directaccess
 
 import (
+	"bytes"
 	"crypto"
 	"crypto/ecdsa"
 	"crypto/elliptic"
@@ -45,7 +46,18 @@ type Files struct {
 	mu   sync.Mutex
 	key  crypto.Signer
 	cert *tls.Certificate
+	pub  *tls.Certificate
 }
+
+// The public name's files (story 50.37), beside the tunnel's: the same key, its own name and
+// chain. PublicWebFile is the chain the supervisor's web port presents by SNI while the
+// public name is on (cmd/maktaba-server serve_https.go keeps the same name), with key.pem.
+const (
+	publicNameFile  = "public-name.json"
+	publicChainFile = "public-chain.pem"
+	PublicWebFile   = "public-web.pem"
+	KeyFile         = "key.pem"
+)
 
 func (f *Files) path(name string) string { return filepath.Join(f.Dir, name) }
 
@@ -60,7 +72,7 @@ func (f *Files) keyLocked() (crypto.Signer, error) {
 	if f.key != nil {
 		return f.key, nil
 	}
-	p := f.path("key.pem")
+	p := f.path(KeyFile)
 	if b, err := os.ReadFile(p); err == nil {
 		blk, _ := pem.Decode(b)
 		if blk == nil {
@@ -109,32 +121,56 @@ func (f *Files) CSR(n Name) ([]byte, error) {
 	}, k)
 }
 
-// Name is the name the cloud assigned (zero: none yet).
-func (f *Files) Name() Name {
+// Name is the name the cloud assigned over the tunnel (zero: none yet).
+func (f *Files) Name() Name { return f.readName("name.json") }
+
+// SetName keeps the name assigned over the tunnel.
+func (f *Files) SetName(n Name) error { return f.writeName("name.json", n) }
+
+// PublicName is the public name (story 50.37; zero: none yet).
+func (f *Files) PublicName() Name { return f.readName(publicNameFile) }
+
+// SetPublicName keeps the public name (zero: forgets it).
+func (f *Files) SetPublicName(n Name) error {
+	if n == (Name{}) {
+		err := os.Remove(f.path(publicNameFile))
+		if errors.Is(err, os.ErrNotExist) {
+			err = nil
+		}
+		return err
+	}
+	return f.writeName(publicNameFile, n)
+}
+
+func (f *Files) readName(file string) Name {
 	var n Name
-	if b, err := os.ReadFile(f.path("name.json")); err == nil {
+	if b, err := os.ReadFile(f.path(file)); err == nil {
 		_ = json.Unmarshal(b, &n)
 	}
 	return n
 }
 
-// SetName keeps the assigned name.
-func (f *Files) SetName(n Name) error {
+func (f *Files) writeName(file string, n Name) error {
 	if err := os.MkdirAll(f.Dir, 0o700); err != nil {
 		return err
 	}
 	b, _ := json.Marshal(n)
-	return writeAtomic(f.path("name.json"), b, 0o600)
+	return writeAtomic(f.path(file), b, 0o600)
 }
 
-// Cert is the certificate the listener presents (nil: none yet).
-func (f *Files) Cert() *tls.Certificate {
+// Cert is the tunnel name's certificate (nil: none yet).
+func (f *Files) Cert() *tls.Certificate { return f.loaded(&f.cert, "chain.pem") }
+
+// PublicCert is the public name's certificate (nil: none yet).
+func (f *Files) PublicCert() *tls.Certificate { return f.loaded(&f.pub, publicChainFile) }
+
+func (f *Files) loaded(slot **tls.Certificate, file string) *tls.Certificate {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if f.cert != nil {
-		return f.cert
+	if *slot != nil {
+		return *slot
 	}
-	b, err := os.ReadFile(f.path("chain.pem"))
+	b, err := os.ReadFile(f.path(file))
 	if err != nil {
 		return nil
 	}
@@ -142,7 +178,7 @@ func (f *Files) Cert() *tls.Certificate {
 	if err != nil {
 		return nil
 	}
-	f.cert = c
+	*slot = c
 	return c
 }
 
@@ -177,9 +213,18 @@ func (f *Files) pairLocked(chainPEM []byte) (*tls.Certificate, error) {
 	return &c, nil
 }
 
-// SetChain keeps a chain the cloud delivered when it is for this home's key and n's name;
-// anything else is refused and the last good one stays.
+// SetChain keeps a chain the cloud delivered over the tunnel when it is for this home's key
+// and n's name; anything else is refused and the last good one stays.
 func (f *Files) SetChain(chainPEM []byte, n Name) error {
+	return f.keep(&f.cert, "chain.pem", chainPEM, n)
+}
+
+// SetPublicChain keeps the public name's chain on the same terms.
+func (f *Files) SetPublicChain(chainPEM []byte, n Name) error {
+	return f.keep(&f.pub, publicChainFile, chainPEM, n)
+}
+
+func (f *Files) keep(slot **tls.Certificate, file string, chainPEM []byte, n Name) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	c, err := f.pairLocked(chainPEM)
@@ -189,11 +234,32 @@ func (f *Files) SetChain(chainPEM []byte, n Name) error {
 	if err := c.Leaf.VerifyHostname("x." + n.HomeID + "." + n.Domain); err != nil {
 		return fmt.Errorf("directaccess: the chain is not for %s: %w", n.Wildcard(), err)
 	}
-	if err := writeAtomic(f.path("chain.pem"), chainPEM, 0o600); err != nil {
+	if err := writeAtomic(f.path(file), chainPEM, 0o600); err != nil {
 		return err
 	}
-	f.cert = c
+	*slot = c
 	return nil
+}
+
+// ShowPublic puts the public chain where the web port presents it (on), or takes it away
+// (off). The chain and the key stay in either case.
+func (f *Files) ShowPublic(on bool) error {
+	dst := f.path(PublicWebFile)
+	if !on {
+		err := os.Remove(dst)
+		if errors.Is(err, os.ErrNotExist) {
+			err = nil
+		}
+		return err
+	}
+	b, err := os.ReadFile(f.path(publicChainFile))
+	if err != nil {
+		return err
+	}
+	if cur, err := os.ReadFile(dst); err == nil && bytes.Equal(cur, b) {
+		return nil
+	}
+	return writeAtomic(dst, b, 0o600)
 }
 
 // RenewDue says whether c should be renewed now: at two thirds of its life, or once it no

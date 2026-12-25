@@ -159,5 +159,6 @@ jobs:
         uses: actions/upload-artifact@v7.0.1
         with:
           name: runner-stages-logs
+          retention-days: 7
           path: ${{ runner.temp }}/runner-stages-logs
           if-no-files-found: warn

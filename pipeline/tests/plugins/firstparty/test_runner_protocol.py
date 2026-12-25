@@ -483,3 +483,17 @@ async def test_a_runners_publish_is_checked_before_the_worker_publishes_it(
     ]
     rows = await db.fetch("SELECT payload FROM events WHERE type = 'job.progress'")
     assert len(rows) == 1
+
+
+async def test_the_frame_carries_review_on_for_the_commit_stages_only() -> None:
+    """Story 62.10: the worker's review switch reaches the runner's context."""
+    from types import SimpleNamespace
+
+    from maktaba_pipeline.plugins.native import _review_frame
+    from maktaba_plugin_runner.server import with_services
+
+    assert _review_frame("transcribe", SimpleNamespace(review_on=False)) == {"review_on": False}
+    assert _review_frame("second_listen", SimpleNamespace(review_on=True)) == {"review_on": True}
+    assert _review_frame("subtitle_gen", SimpleNamespace(review_on=False)) == {}
+    assert with_services(SimpleNamespace(), {"review_on": False}).review_on is False
+    assert with_services(SimpleNamespace(), {}).review_on is True  # an older worker's frame

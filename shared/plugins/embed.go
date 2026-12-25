@@ -51,8 +51,8 @@ var RevokedEmbedded []byte
 var StoreKeysEmbedded []byte
 
 // MaktabaKeys is maktaba-keys.json: the developer keys of Maktaba's own plugins, pinned in
-// the signed server binary (story 54.45 §3). Empty until the key is made, so no store
-// package of a Maktaba plugin is trusted before then.
+// the signed server binary (story 54.45 §3): a store package of a Maktaba plugin
+// is trusted only when one of them signed it.
 //
 //go:embed maktaba-keys.json
 var MaktabaKeys []byte
@@ -73,3 +73,34 @@ var FlowMessages []byte
 //
 //go:embed firstparty.json
 var FirstParty []byte
+
+// ScreenSchema is screen.schema.json: a plugin screen, screen@1 (Epic 62 story 62.01 §2).
+//
+//go:embed screen.schema.json
+var ScreenSchema []byte
+
+// ScreenRoutes is screen-routes.json: per first-party plugin, the path prefixes its screens
+// may use and the core paths it replaces (Epic 62 README §5.5).
+//
+//go:embed screen-routes.json
+var ScreenRoutes []byte
+
+// HostOps is hostops.json: the host operations a trusted action may name, written from the
+// Go registry (api/internal/plugins/hostops, story 62.02). Empty until that registry exists.
+//
+//go:embed hostops.json
+var HostOps []byte
+
+// CoreRoutes is core-routes.json: the web app's signed-in server routes
+// (web/src/serverRoutes.tsx, exported by web/src/serverRoutes.test.tsx). A screen may take
+// one only when screen-routes.json lists it under replaces_core.
+//
+//go:embed core-routes.json
+var CoreRoutes []byte
+
+// WriteRevertible is write_revertible.sql: whether a plugin's attributed write w is still
+// revertible (its target holds the plugin's value) or was changed since (Epic 62 story
+// 62.06 §2). One Postgres boolean expression over the alias w.
+//
+//go:embed write_revertible.sql
+var WriteRevertible string

@@ -27,6 +27,11 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    // CI runs the unit tests on the release variant too: the plugin makes them for one build type
+    if (providers.gradleProperty("maktaba.releaseTests").isPresent) {
+        testBuildType = "release"
+    }
+
     testOptions {
         unitTests.isReturnDefaultValues = true
         // TranslationsTest reads every Android module's strings (and the TV app's): it runs again
@@ -86,4 +91,9 @@ dependencies {
     // Compose's test rule idles through Espresso; Android 17 needs a current one
     androidTestImplementation(libs.espresso.core)
     debugImplementation(libs.compose.ui.test.manifest)
+    // the release variant's unit tests need its activity too (CI's -Pmaktaba.releaseTests); never
+    // in an app that ships
+    if (providers.gradleProperty("maktaba.releaseTests").isPresent) {
+        releaseImplementation(libs.compose.ui.test.manifest)
+    }
 }

@@ -184,6 +184,10 @@ export interface CatalogEntry {
   installed?: string;
   update?: string;
   auto_update: boolean;
+  /** Maktaba publishes it: updated with Maktaba, with nothing to grant (story 54.45) */
+  maktaba?: boolean;
+  /** this release carries it, so installing it downloads nothing */
+  bundled?: boolean;
   withdrawn?: { action: string; reason_code: string } | null;
 }
 
@@ -230,6 +234,9 @@ export interface PluginDetail extends Plugin {
   manifest: Record<string, unknown>;
   stages: PluginStage[];
   writes: number;
+  /** story 62.06: the writes an undo reverts, and those someone changed since */
+  writes_revertible?: number;
+  writes_changed?: number;
   data_rows: number;
   data_bytes: number;
   data_mb: number;
@@ -267,6 +274,8 @@ export interface PluginWrite {
   after: unknown;
   at: string;
   reverted_at?: string;
+  /** story 62.06: revertible, changed (since, by someone else) or undone */
+  state?: "revertible" | "changed" | "undone";
 }
 
 export interface SettingProperty {
@@ -301,16 +310,21 @@ export interface InstallForm {
   confirmName: string;
 }
 
+/** What an install did: whether the plugin is on now, and when it was asked to be and is
+ * not, why (a refusal's code) and what is in its way. */
+export interface InstallOutcome {
+  plugin_id: string;
+  version: string;
+  already_installed: boolean;
+  updated: boolean;
+  kept_off?: string;
+  enabled: boolean;
+  enable_error?: string;
+  enable_conflicts?: { component: string; title_key: string; plugin?: string }[];
+}
+
 export interface InstallResult {
-  result: {
-    plugin_id: string;
-    version: string;
-    already_installed: boolean;
-    updated: boolean;
-    kept_off?: string;
-    enabled: boolean;
-    enable_error?: string;
-  };
+  result: InstallOutcome;
   plugin: PluginDetail;
 }
 
@@ -453,20 +467,26 @@ export const pluginsApi = {
   disable: (id: string) => api.post<PluginDetail>(`/api/plugins/${enc(id)}/disable`),
   start: (id: string) => api.post<PluginDetail>(`/api/plugins/${enc(id)}/start`),
   stop: (id: string) => api.post<PluginDetail>(`/api/plugins/${enc(id)}/stop`),
-  rollback: (id: string, clearData: boolean) =>
-    api.post<PluginDetail>(
-      `/api/plugins/${enc(id)}/rollback${clearData ? "?clear_data=true" : ""}`
-    ),
-  remove: (id: string, purge: boolean) =>
+  /** to the kept version; clear is the confirm of a preview of its stored data (story
+   * 62.06), for a kept version that cannot read the data */
+  rollback: (id: string, clear?: { deletion_id: string; token: string }) =>
+    clear
+      ? api.post<PluginDetail>(`/api/plugins/${enc(id)}/rollback?clear_data=true`, clear)
+      : api.post<PluginDetail>(`/api/plugins/${enc(id)}/rollback`),
+  /** removes it; its data stays (story 62.06: no route deletes on removal) */
+  remove: (id: string) =>
     api.delete<{
       id: string;
       queued_jobs_dropped?: number;
       queued_jobs_parked?: number;
-      writes_reverted?: number;
-    }>(`/api/plugins/${enc(id)}${purge ? "?purge=true" : ""}`),
-  /** a Maktaba plugin installed again from this release (story 54.46 §2) */
-  installFromRelease: (id: string, enable: boolean) =>
-    api.post<PluginDetail>(`/api/plugins/${enc(id)}/install`, { enable }),
+      data_page?: string;
+    }>(`/api/plugins/${enc(id)}`),
+  /** a Maktaba plugin installed: from this release when it carries the plugin, else from the
+   * store (stories 54.46 §2, 54.45); result says whether it is on */
+  installMaktaba: (id: string, enable: boolean) =>
+    api.post<PluginDetail & { result: InstallOutcome }>(`/api/plugins/${enc(id)}/install`, {
+      enable,
+    }),
   writes: (id: string, before?: number) =>
     api.get<{ writes: PluginWrite[] }>(
       `/api/plugins/${enc(id)}/writes${before ? `?before=${before}` : ""}`

@@ -1,0 +1,126 @@
+{
+  "$comment": "the input of the host op review.rule_create (api/internal/plugins/hostops/review)",
+  "additionalProperties": false,
+  "properties": {
+    "action": {
+      "maxLength": 20000,
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "enabled": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "form": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "maxLength": 20000,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "enabled": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "language": {
+          "maxLength": 20000,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "match_mode": {
+          "maxLength": 20000,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "right_text": {
+          "maxLength": 20000,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "scope": {
+          "maxLength": 20000,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "scope_id": {
+          "maxLength": 20000,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "wrong": {
+          "maxLength": 20000,
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "language": {
+      "maxLength": 20000,
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "match_mode": {
+      "maxLength": 20000,
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "right_text": {
+      "maxLength": 20000,
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "scope": {
+      "maxLength": 20000,
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "scope_id": {
+      "maxLength": 20000,
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "wrong": {
+      "maxLength": 20000,
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "type": "object"
+}

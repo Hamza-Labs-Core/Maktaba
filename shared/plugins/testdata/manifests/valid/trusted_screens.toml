@@ -1,0 +1,127 @@
+# mode: trusted
+# A first-party manifest with screens, actions and data (Epic 62 story 62.01).
+schema = 1
+id = "tv.maktaba.review"
+version = "0.0.0-dev"
+plugin_api = "1.0"
+maktaba = ">=0.0.0"
+licence = "AGPL-3.0-only"
+runtime = "native-python"
+
+[strings]
+name = "plugin.name"
+summary = "plugin.summary"
+
+[trusted]
+runner = "light"
+component = "review.words"
+db.read = ["libraries", "transcript_segments"]
+db.write = ["word_flags", "eval_sets", "eval_items", "eval_runs"]
+owns = ["word_flags", "eval_sets", "eval_items", "eval_runs"]
+catchup = { word_check = "review.fix_catchup_libraries" }
+
+[[trusted.screen]]
+id = "queue"
+path = "/review"
+file = "ui/screens/queue.json"
+role = "reviewer"
+apps = ["web"]
+nav = { section = "manage", label = "screen.queue.nav", icon = "check", order = 10, badge = "summary.open" }
+
+[[trusted.screen]]
+id = "similar"
+path = "/review/similar"
+file = "ui/screens/similar.json"
+role = "reviewer"
+apps = ["web"]
+db = "postgres"
+
+[[trusted.screen]]
+id = "studio"
+path = "/review/studio/:videoId"
+file = "ui/screens/studio.json"
+role = "admin"
+apps = ["web", "remote-apple"]
+
+[[trusted.action]]
+name = "flags.list"
+kind = "statement"
+statement = "review.flags_list"
+role = "reviewer"
+input = "actions/args.json"
+
+[[trusted.action]]
+name = "flags.summary"
+kind = "statement"
+statement = "review.flags_summary"
+role = "reviewer"
+input = "actions/args.json"
+
+[[trusted.action]]
+name = "flags.clip"
+kind = "statement"
+statement = "review.flags_clip"
+role = "reviewer"
+input = "actions/args.json"
+
+[[trusted.action]]
+name = "flags.resolve"
+kind = "statement"
+statement = "review.flags_resolve"
+role = "reviewer"
+input = "actions/args.json"
+undo = "flags.reopen"
+confirm = "confirm.resolve"
+
+[[trusted.action]]
+name = "flags.reopen"
+kind = "statement"
+statement = "review.flags_reopen"
+role = "reviewer"
+input = "actions/args.json"
+
+[[trusted.action]]
+name = "flags.skip"
+kind = "statement"
+statement = "review.flags_skip"
+role = "reviewer"
+input = "actions/args.json"
+
+[[trusted.action]]
+name = "similar.search"
+kind = "statement"
+statement = "review.similar_search"
+role = "reviewer"
+input = "actions/args.json"
+db = "postgres"
+
+[[trusted.data]]
+id = "word_flags"
+label = "data.word_flags.title"
+what = "data.word_flags.what"
+on_delete = "data.word_flags.on_delete"
+tables = ["word_flags"]
+estimate = ["word_flags"]
+count = "review.data_word_flags_count"
+delete = ["review.data_word_flags_delete"]
+
+[[trusted.data]]
+id = "eval_sets"
+label = "data.eval_sets.title"
+what = "data.eval_sets.what"
+on_delete = "data.eval_sets.on_delete"
+tables = ["eval_items", "eval_runs", "eval_sets"]
+estimate = ["eval_sets", "eval_items", "eval_runs"]
+groups = "review.data_eval_sets_groups"
+group_key = "eval_sets.id"
+count = "review.data_eval_sets_count"
+examples = "review.data_eval_sets_examples"
+delete = ["review.data_eval_items_delete", "review.data_eval_runs_delete", "review.data_eval_sets_delete"]
+batch = 2000
+
+[[stage]]
+name = "word_check"
+subject = "video"
+export = "word-check"
+version = 1
+entry = "fp_review.word_check:IMPL"

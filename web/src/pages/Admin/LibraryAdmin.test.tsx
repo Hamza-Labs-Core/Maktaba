@@ -190,6 +190,12 @@ describe("LibraryAdmin", () => {
       "read"
     );
     expect(within(section("Access")).getByRole("combobox", { name: /omar/ })).toHaveValue("none");
+    // story 62.11: the word review settings are Review & correct's screen, linked on this library
+    expect(
+      within(section("Word review")).getByRole("link", {
+        name: "Open this library's word review settings",
+      })
+    ).toHaveAttribute("href", `/review/settings?library=${ID}`);
     expect(await axeViolations(container)).toEqual([]);
   });
 

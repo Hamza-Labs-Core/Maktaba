@@ -1,0 +1,118 @@
+{
+  "screen": 1,
+  "title": "screen.settings.title",
+  "layout": "list",
+  "sources": {
+    "settings": {
+      "action": "settings.get",
+      "args": {
+        "library": "$filter.library",
+        "form": true
+      }
+    }
+  },
+  "blocks": [
+    {
+      "type": "filters",
+      "id": "f",
+      "fields": [
+        {
+          "key": "library",
+          "kind": "library-picker",
+          "label": "filter.library"
+        }
+      ]
+    },
+    {
+      "type": "form",
+      "id": "s",
+      "source": "settings",
+      "fields": [
+        {
+          "key": "enabled",
+          "kind": "switch",
+          "label": "field.enabled"
+        },
+        {
+          "key": "backfill",
+          "kind": "switch",
+          "label": "field.backfill"
+        },
+        {
+          "key": "sensitivity",
+          "kind": "select",
+          "label": "field.sensitivity",
+          "options": [
+            [
+              "low",
+              "option.low"
+            ],
+            [
+              "normal",
+              "option.normal"
+            ],
+            [
+              "high",
+              "option.high"
+            ]
+          ]
+        },
+        {
+          "key": "budget_per_hour",
+          "kind": "number",
+          "label": "field.budget"
+        },
+        {
+          "key": "reason_low_confidence",
+          "kind": "switch",
+          "label": "field.reason.low_confidence"
+        },
+        {
+          "key": "reason_not_in_dictionary",
+          "kind": "switch",
+          "label": "field.reason.not_in_dictionary"
+        },
+        {
+          "key": "reason_listeners_disagree",
+          "kind": "switch",
+          "label": "field.reason.listeners_disagree"
+        },
+        {
+          "key": "reason_quran_mismatch",
+          "kind": "switch",
+          "label": "field.reason.quran_mismatch"
+        },
+        {
+          "key": "reason_named_entity",
+          "kind": "switch",
+          "label": "field.reason.named_entity"
+        },
+        {
+          "key": "reason_near_vocabulary",
+          "kind": "switch",
+          "label": "field.reason.near_vocabulary"
+        },
+        {
+          "key": "reviewers_note",
+          "kind": "textarea",
+          "label": "field.note"
+        }
+      ],
+      "submit": {
+        "label": "action.settings_save",
+        "action": "settings.put",
+        "then": "refresh",
+        "args": {
+          "library": "$filter.library",
+          "form": "$value.s"
+        }
+      }
+    },
+    {
+      "type": "notice",
+      "id": "n",
+      "text": "notice.settings",
+      "tone": "info"
+    }
+  ]
+}

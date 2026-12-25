@@ -32,6 +32,7 @@ import {
   type ListView,
   type Preview,
 } from "../../lib/componentsApi";
+import { LANGUAGE_PACKS_PATH } from "../../lib/capabilities";
 import { errorText } from "../../lib/errorText";
 import { useI18n } from "../../lib/i18n";
 import { HelpLink } from "../../help/HelpLink";
@@ -384,6 +385,11 @@ function ComponentsInner({ pollMs }: { pollMs: number }) {
         onOffline={offline ? undefined : () => setOfflineOpen(true)}
         onImported={() => void reload()}
       />
+      {/* the language packs, which word review checks with (moved here from
+          /review/languages, Epic 62 story 62.11) */}
+      <p className="mkt-comp__packs">
+        <Link to={LANGUAGE_PACKS_PATH}>{t("wordReview.packs.title")}</Link>
+      </p>
       {offlineOpen && (
         <OfflineDownload basedOn={list.bundle?.base ?? ""} onClose={() => setOfflineOpen(false)} />
       )}

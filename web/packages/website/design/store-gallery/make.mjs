@@ -214,7 +214,7 @@ export const SHEETS = {
     rows: [{ height: 760, shots: gallery("apple", "iphone-6.9", "player", "iphone") }],
   },
   "apple-player-ipad": {
-    title: 'App Store · Maktaba Player for iPad · iPad 13"',
+    title: 'App Store · Maktaba Player · iPad 13"',
     note: "2752 × 2064, landscape. Stand-ins: the Android tablet's screens until the iPad captures exist.",
     rows: [{ height: 360, shots: gallery("apple", "ipad-13", "player", "ipad") }],
   },
@@ -225,7 +225,7 @@ export const SHEETS = {
   },
   "apple-remote-iphone": {
     title: "App Store · Maktaba Remote · iPhone",
-    note: "1320 × 2868 (and 1206 × 2622). The iPad Remote uses the same beats at 2752 × 2064.",
+    note: "1320 × 2868 (and 1206 × 2622). On iPad (the same universal app) the same beats at 2752 × 2064.",
     rows: [{ height: 760, shots: gallery("apple", "iphone-6.9", "remote", "iphone") }],
   },
   "apple-tv": {
@@ -244,7 +244,7 @@ export const SHEETS = {
           one(
             512,
             512,
-            `<div class="shot tile bare" style="--w:512px;--h:512px;--u:512px"><img src="/tools/icons/source/maktaba-icon.png" alt="" style="inline-size:512px;block-size:512px"></div>`,
+            `<div class="shot tile bare" style="--w:512px;--h:512px;--u:512px"><img src="/tools/icons/source/maktaba-art.png" alt="" style="inline-size:512px;block-size:512px"></div>`,
             "icon"
           ),
         ],
@@ -305,7 +305,7 @@ export const SHEETS = {
           one(
             400,
             400,
-            `<div class="shot tile bare" style="--w:400px;--h:400px;--u:400px"><img src="/tools/icons/source/maktaba-icon.png" alt="" style="inline-size:400px;block-size:400px"></div>`,
+            `<div class="shot tile bare" style="--w:400px;--h:400px;--u:400px"><img src="/tools/icons/source/maktaba-art.png" alt="" style="inline-size:400px;block-size:400px"></div>`,
             "store icon"
           ),
           ...tvSet("lg", "lg", true)("en"),

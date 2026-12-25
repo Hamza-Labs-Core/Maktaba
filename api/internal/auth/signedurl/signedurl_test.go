@@ -140,8 +140,15 @@ func TestSignClipURL_ForTheVideo(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c := claimsOf(t, set, signed, AudDirect); c.Sub != vid {
-		t.Fatalf("clip sub=%s want the video", c.Sub)
+	if c := claimsOf(t, set, signed, AudDirect); c.Sub != vid || c.ClipMode != "" {
+		t.Fatalf("clip sub=%s cm=%q want the video and empty mode", c.Sub, c.ClipMode)
+	}
+	segSigned, _, err := m.SignStreamURL("/stream/clip/"+vid+"?track=1&start=2&end=25&mode=segment", vid, usr, lib, 5*time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c := claimsOf(t, set, segSigned, AudDirect); c.Sub != vid || c.ClipMode != "segment" {
+		t.Fatalf("segment clip sub=%s cm=%q want segment", c.Sub, c.ClipMode)
 	}
 }
 

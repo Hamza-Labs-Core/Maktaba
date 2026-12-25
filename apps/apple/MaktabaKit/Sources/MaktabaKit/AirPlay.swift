@@ -6,7 +6,12 @@ import SwiftUI
 // AirPlay (Epic 48 story 48.24, FR-38). A receiver (an Apple TV) is handed the URL and
 // fetches the stream itself, so it can't read the app's loopback proxy:
 // - a video gets the session's signed URL, which the home's web port lets through without a
-//   token (story 48.12) and whose `?sig=` the streaming service copies onto every child URI;
+//   token (story 48.12) and whose `?sig=` the streaming service copies onto every child URI,
+//   when its certificate chains to a public root (the cloud's paths); at the home's own
+//   address, whose CA only this app pinned (story 35.17), it gets the same signed URL on the
+//   home's secure LAN name (story 50.37: a public certificate) when this device reaches the
+//   home there with only the public roots, else the proxy on the device's LAN address,
+//   serving that stream only, as a live channel does;
 // - a live channel at home gets the proxy on the device's LAN address (`StreamProxy.Reach`),
 //   serving that channel only: the web port opens channel paths to a signed-in caller only;
 // - a live channel away gets the remote session's signed Cloudflare URL itself (the relay
@@ -44,9 +49,57 @@ public struct RouteSwitch: Sendable, Equatable {
 
 /// The URL an item opens, for where it plays.
 public enum RouteURL {
-    /// A video: the proxy's loopback address on the device; the signed URL on a receiver.
-    public static func video(signed: URL, proxied: URL, route: PlaybackRoute) -> URL {
-        route == .receiver ? signed : proxied
+    /// A video: the proxy's loopback address on the device; on a receiver the LAN proxy when
+    /// there is one (`needsLANProxy`), else the signed URL.
+    public static func video(signed: URL, proxied: URL, lanProxied: URL? = nil, route: PlaybackRoute) -> URL {
+        route == .receiver ? (lanProxied ?? signed) : proxied
+    }
+
+    /// Whether a receiver must be handed the LAN proxy for `url` rather than `url` itself: an
+    /// https address whose certificate this app trusts by the home's pinned CA (story 35.17),
+    /// which a receiver cannot check. A public certificate (the cloud's paths) it reads itself.
+    public static func needsLANProxy(_ url: URL, trust: HomeTrust = .shared) -> Bool {
+        url.scheme?.lowercased() == "https" && !trust.pinned(url).isEmpty
+    }
+
+    /// The home's secure LAN names among its discovery addresses (story 50.37):
+    /// `https://<ip label>.<id>.<domain>:<port>`, whose certificate chains to a public root,
+    /// so a receiver reads it itself. The one naming `url`'s own address and port comes first,
+    /// then those on its port, then the rest. An address of a LAN name is its first label
+    /// (`192-168-1-20` is 192.168.1.20, `fd00--7` is fd00::7).
+    public static func secureNames(for url: URL, among discovery: [String]) -> [URL] {
+        let host = (url.host() ?? "").lowercased()
+        let port = url.port ?? 443
+        let names = discovery.compactMap(URL.init(string:)).filter { u in
+            guard u.scheme?.lowercased() == "https", let h = u.host()?.lowercased() else { return false }
+            let labels = h.split(separator: ".")
+            return labels.count >= 4 && labels[1].count == 32 && !h.hasSuffix(".local")
+        }
+        func rank(_ u: URL) -> Int {
+            let same = (u.port ?? 443) == port
+            let label = String(u.host()?.lowercased().split(separator: ".").first ?? "")
+            let named = label.replacingOccurrences(of: "-", with: host.contains(":") ? ":" : ".") == host
+            return same && named ? 0 : same ? 1 : 2
+        }
+        return names.enumerated().sorted { (rank($0.element), $0.offset) < (rank($1.element), $1.offset) }.map(\.element)
+    }
+
+    /// `url` on another base (scheme, host and port), its path and query (the `?sig=`) kept.
+    public static func rebased(_ url: URL, onto base: URL) -> URL? {
+        guard var c = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              let b = URLComponents(url: base, resolvingAgainstBaseURL: false) else { return nil }
+        c.scheme = b.scheme
+        c.host = b.host
+        c.port = b.port
+        return c.url
+    }
+
+    /// The home path a video's LAN proxy serves: a session's directory (`/stream/{sid}/`: its
+    /// playlists, segments and subtitles), or a direct play's or a clip's own path.
+    public static func videoScope(_ url: URL) -> String {
+        let path = url.path(percentEncoded: true)
+        if path.contains("/stream/direct/") || path.contains("/stream/clip/") { return path }
+        return channelScope(url)
     }
 
     /// What a live channel's item opens.
@@ -249,3 +302,37 @@ extension AirPlayButton: UIViewRepresentable {
 }
 #endif
 #endif // !os(tvOS): the TV is the receiver, it has no route button
+
+/// The home's secure LAN name for a receiver (story 50.37): the first of its names
+/// (`RouteURL.secureNames`) where this device, trusting only the public roots as a receiver
+/// does, finds the same home (`/api/discovery/home` answering with its id). nil: none does (no
+/// name yet, the setting off, or a router that refuses names answering with a private address),
+/// and the receiver gets the LAN proxy.
+public enum SecureName {
+    /// GETs a URL with the public roots alone: the body of a 200, nil otherwise.
+    public typealias Fetch = @Sendable (URL) async -> Data?
+
+    public static func reach(_ url: URL, home: HomeDiscovery, fetch: Fetch = publicFetch) async -> URL? {
+        guard let id = home.id else { return nil }
+        for base in RouteURL.secureNames(for: url, among: home.urls).prefix(2) {
+            guard let probe = URL(string: "/api/discovery/home", relativeTo: base)?.absoluteURL,
+                  let body = await fetch(probe),
+                  let there = try? JSONDecoder().decode(HomeDiscovery.self, from: body),
+                  there.id == id else { continue }
+            return RouteURL.rebased(url, onto: base)
+        }
+        return nil
+    }
+
+    /// A GET through an ephemeral session with no pinned CA (the system's trust alone), 3 s.
+    public static let publicFetch: Fetch = { url in
+        let config = URLSessionConfiguration.ephemeral
+        config.timeoutIntervalForRequest = 3
+        config.timeoutIntervalForResource = 3
+        let session = URLSession(configuration: config)
+        defer { session.finishTasksAndInvalidate() }
+        guard let (data, response) = try? await session.data(from: url),
+              (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
+        return data
+    }
+}

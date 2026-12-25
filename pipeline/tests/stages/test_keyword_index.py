@@ -295,7 +295,51 @@ async def test_the_worker_plans_each_library_now_and_then(db: Database) -> None:
         " WHERE stage = 'keyword_index'"
     )
     assert [(j["subject_kind"], str(j["subject_id"]), j["priority"]) for j in jobs] == [
-        ("library", str(lib), stage.BACKFILL_PRIORITY)]  # fmt: skip
+        ("library", str(lib), stage.PLAN_PRIORITY)]  # fmt: skip
+
+
+@pytest.mark.asyncio
+async def test_a_plan_runs_ahead_of_the_language_model_backlog(db: Database) -> None:
+    """The home on 2026-11-29: 65 library plans queued at 900 on 2026-11-24 were never
+    claimed, with 21,524 older content_screen jobs at 900 in the same pool ahead of them
+    (one priority is claimed by id). A plan is claimed before the older backlog, a plan
+    left waiting at 900 moves to its own priority at the next round, and the videos it
+    plans take turns with the backlog instead of waiting behind all of it."""
+    from maktaba_pipeline.engine.claim import claim_for_pool
+    from maktaba_pipeline.engine.stages import content_screen
+
+    await core_runtime(db)
+    lib = await make_library(db)
+    backlog = [await make_video(db, lib, title=f"b{i}") for i in range(3)]
+    # a plan queued by an older release, at the backlog's priority, after the backlog
+    for v in backlog:
+        await enqueue_job(db, subject_kind="video", subject_id=v, stage="content_screen",
+                          priority=content_screen.BACKFILL_PRIORITY)  # fmt: skip
+    await enqueue_job(db, subject_kind="library", subject_id=lib, stage="keyword_index",
+                      priority=900)  # fmt: skip
+    stages = ["content_screen", "keyword_index"]
+    await stage.refresh(db, True)
+    assert (
+        await db.fetchval("SELECT priority FROM processing_jobs WHERE stage = 'keyword_index'")
+        == stage.PLAN_PRIORITY
+    )
+    first = await claim_for_pool(db, worker_id="w", pool="cpu", stages=stages)
+    assert first is not None and first.stage == "keyword_index"
+    assert first.subject_kind == "library"
+
+    # the plan's videos are a class of their own: claimed beside the backlog
+    await db.execute("UPDATE processing_jobs SET state = 'done' WHERE id = $1", first.id)
+    for i in range(2):
+        v = await make_video(db, lib, title=f"k{i}")
+        await _transcript(db, v, [f"كلمة {i}"])
+    assert (await stage.plan_library(db, lib)).summary["planned"] == 2
+    order = []
+    for _ in range(4):
+        job = await claim_for_pool(db, worker_id="w", pool="cpu", stages=stages)
+        assert job is not None
+        order.append(job.stage)
+    assert order.count("keyword_index") >= 1 and order[:3] != ["content_screen"] * 3
+    assert content_screen.BACKFILL_PRIORITY > stage.BACKFILL_PRIORITY > 100
 
 
 @pytest.mark.asyncio
@@ -469,3 +513,183 @@ async def test_a_video_whose_library_was_merged_away_is_counted_in_its_new_one(
     assert (await _terms(db, new))["الصبر"] == ("الصبر", 1)
     d = await _doc(db, vid)
     assert d is not None and str(d["library_id"]) == str(new)
+
+
+# --- #1799's follow-up: concurrent jobs share the library's common words ---------------
+
+
+def _doc_of(vid: Any, lib: Any, body: str, *, title: str = "t") -> dict[str, Any]:
+    return {"video_id": str(vid), "library_id": str(lib), "language": "ar", "title": title,
+            "speakers": "", "body": body, "transcript_id": str(uuid4()),
+            "transcript_revision": 0, "doc_version": stage.KEYWORD_INDEX_VERSION}  # fmt: skip
+
+
+@pytest.mark.asyncio
+async def test_concurrent_jobs_count_exactly_and_hold_no_lock_while_the_client_waits(
+    db: Database, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """On the home (2026-11-29) keyword_index jobs sat idle in transaction for 15 to 50 s
+    after their search_terms upsert, and every other job waited on their common words.
+    Each statement here is followed by a wait of the client: no session may be left in a
+    transaction across it, and six jobs writing shared words at once count them exactly."""
+    if not is_pg(db):
+        pytest.skip("Postgres: SQLite has one writer")
+    import asyncio
+    from collections import Counter
+
+    import asyncpg  # type: ignore[import-untyped]  # no stubs ship with asyncpg
+
+    from maktaba_pipeline.search.terms import doc_terms
+
+    lib = await make_library(db)
+    common = "الصبر مفتاح الفرج والعلم نور "
+    docs = []
+    for i in range(18):
+        vid = await make_video(db, lib, title=f"t{i}", filename=f"v{i}.mp4")
+        docs.append(_doc_of(vid, lib, common * 3 + f"كلمة{i} " * 2 + ("خاص " if i % 2 else "")))
+    mon = await asyncpg.connect(db._dsn)
+    open_tx: list[int] = []
+    one = asyncio.Lock()
+    real_execute, real_fetchrow = Database.execute, Database.fetchrow
+
+    async def wait_after(result: Any) -> Any:
+        await asyncio.sleep(0.02)
+        async with one:
+            open_tx.append(await mon.fetchval(
+            "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database()"
+                " AND state LIKE 'idle in transaction%' AND pid <> pg_backend_pid()"))  # fmt: skip
+        return result
+
+    async def execute(self: Database, sql: str, *a: Any) -> Any:
+        return await wait_after(await real_execute(self, sql, *a))
+
+    async def fetchrow(self: Database, sql: str, *a: Any) -> Any:
+        return await wait_after(await real_fetchrow(self, sql, *a))
+
+    monkeypatch.setattr(Database, "execute", execute)
+    monkeypatch.setattr(Database, "fetchrow", fetchrow)
+    try:
+
+        async def job(k: int) -> None:
+            for d in docs[k::6]:
+                await stage._write(db, d)
+
+        await asyncio.gather(*(job(k) for k in range(6)))
+        # half of them lose their transcript: their words leave the counts
+        await asyncio.gather(*(stage._drop(db, d["video_id"]) for d in docs[::2]))
+    finally:
+        monkeypatch.setattr(Database, "execute", real_execute)
+        monkeypatch.setattr(Database, "fetchrow", real_fetchrow)
+        await mon.close()
+    assert open_tx and max(open_tx) == 0, open_tx
+    want: Counter[str] = Counter()
+    for d in docs[1::2]:
+        want.update(doc_terms(d["title"], d["speakers"], d["body"]).keys())
+    got = {k: n for k, (_, n) in (await _terms(db, lib)).items()}
+    assert got == dict(want)
+    assert "خاص" in got and not any(f"كلمه{i}" in got for i in range(0, 18, 2))
+
+
+@pytest.mark.asyncio
+async def test_a_document_changed_while_it_is_written_is_read_again(
+    db: Database, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The write changes the document only while it is the version read (Postgres): a job
+    that wrote it in between makes the write read it again, so the counts moved are the
+    ones of the document it replaces."""
+    if not is_pg(db):
+        pytest.skip("Postgres")
+    lib = await make_library(db)
+    vid = await make_video(db, lib, title="t", filename="t.mp4")
+    await stage._write(db, _doc_of(vid, lib, "الصبر جميل"))
+    real = stage._deltas
+    calls = 0
+
+    async def racing(db_: Any, old: Any, doc: Any) -> Any:
+        nonlocal calls
+        calls += 1
+        out = await real(db_, old, doc)
+        if calls == 1:  # another job writes the document after this one read it
+            monkeypatch.setattr(stage, "_deltas", real)
+            await stage._write(db, _doc_of(vid, lib, "المصيبة عظيمة"))
+            monkeypatch.setattr(stage, "_deltas", racing)
+        return out
+
+    monkeypatch.setattr(stage, "_deltas", racing)
+    await stage._write(db, _doc_of(vid, lib, "الفرج قريب"))
+    t = await _terms(db, lib)
+    assert {k: n for k, (_, n) in t.items()} == {"الفرج": 1, "قريب": 1}, t
+    assert calls == 2
+
+
+#: slot 0231's maktaba_stem_prepare, as a document built before slot 0240 was written with it
+_STEM_PREPARE_0231 = r"""CREATE OR REPLACE FUNCTION maktaba_stem_prepare(t text) RETURNS text
+LANGUAGE sql IMMUTABLE PARALLEL SAFE STRICT AS $f$
+  SELECT regexp_replace(
+           regexp_replace(public.maktaba_normalize(t),
+             '(^|\s)(وال|بال|فال|كال|لل)(?=[ء-ي]{2})', '\1', 'g'),
+           '(^|\s)[يتن](?=[ء-ي]{3}(ون|ين|ان|وا)?(\s|$))', '\1', 'g')
+$f$"""
+
+
+@pytest.mark.asyncio
+async def test_version_3_writes_each_documents_stems_again_and_keeps_the_counts(
+    db: Database, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Slot 0240 changed maktaba_stem_prepare, and stem_text is a stored column: a document
+    keeps the stems it was written with until the stage writes it again. Version 3's plan
+    rewrites every document; its stem_text then follows the new function, so a query for
+    الصلاة (maktaba_query_stem, the API's side) finds a video that only says للصلاة or
+    صلاته. The dictionary's counts are exactly what they were: the words did not change."""
+    assert stage.KEYWORD_INDEX_VERSION >= 3
+    rt = await core_runtime(db)
+    lib = await make_library(db)
+    a = await make_video(db, lib, title="درس", filename="a.mp4")
+    b = await make_video(db, lib, title="درس", filename="b.mp4")
+    await _transcript(db, a, ["قام للصلاة في المسجد"])
+    await _transcript(db, b, ["حافظ على صلاته وصلاتهم"])
+    for v in (a, b):
+        await _index(db, rt, v)
+    before = await _terms(db, lib)
+    assert before["للصلاه"] == ("للصلاة", 1) and before["صلاته"] == ("صلاته", 1)
+    if is_pg(db):
+        # the documents as an older release left them: built with slot 0231's function, at
+        # the version before
+        new_fn = await db.fetchval(
+            "SELECT pg_get_functiondef('public.maktaba_stem_prepare(text)'::regprocedure)"
+        )
+        await db.execute(_STEM_PREPARE_0231)
+        # a stored column is worked out again only when a column it reads is set
+        await db.execute(
+            "UPDATE video_search_docs SET doc_version = $1, body = body",
+            stage.KEYWORD_INDEX_VERSION - 1,
+        )
+        await db.execute(new_fn)
+        old = await db.fetchval(
+            "SELECT stem_text FROM video_search_docs WHERE video_id = $1", str(a)
+        )
+        assert "المسجد" in old  # slot 0231 left a bare ال to Snowball
+    else:
+        await db.execute(
+            "UPDATE video_search_docs SET doc_version = $1", stage.KEYWORD_INDEX_VERSION - 1
+        )
+    plan = await stage.plan_library(db, lib)
+    assert plan.summary["planned"] == 2
+    await drain_core(db, rt, only={"keyword_index"})
+    for v in (a, b):
+        assert (await _doc(db, v) or {})["doc_version"] == stage.KEYWORD_INDEX_VERSION
+    assert await _terms(db, lib) == before
+    if not is_pg(db):
+        return
+    rows = await db.fetch(
+        "SELECT video_id, stem_text = public.maktaba_stem_prepare(title || E'\\n' || speakers"
+        " || E'\\n' || body) AS current FROM video_search_docs ORDER BY video_id"
+    )
+    assert all(r["current"] for r in rows)
+    for q in ("الصلاة", "للصلاة", "صلاته", "بالصلاة"):
+        found = await db.fetch(
+            "SELECT video_id FROM video_search_docs"
+            " WHERE to_tsvector('public.maktaba_stem', stem_text) @@ maktaba_query_stem($1)",
+            q,
+        )
+        assert {str(r["video_id"]) for r in found} == {str(a), str(b)}, q

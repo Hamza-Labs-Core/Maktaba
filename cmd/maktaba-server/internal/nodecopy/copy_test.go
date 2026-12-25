@@ -140,6 +140,9 @@ func TestAHomeThatCannotBeVerifiedIsNotAsked(t *testing.T) {
 // A database this machine had before it joined is kept, moved aside, never emptied.
 func TestClaimKeepsADatabaseOfThisMachinesOwn(t *testing.T) {
 	c := testCopy(t)
+	if c.HasMark() {
+		t.Fatal("an unclaimed directory was classified as a copy")
+	}
 	if aside, err := c.Claim(time.Now()); err != nil || aside != "" {
 		t.Fatalf("nothing there: %q %v", aside, err)
 	}
@@ -159,6 +162,9 @@ func TestClaimKeepsADatabaseOfThisMachinesOwn(t *testing.T) {
 	_ = os.WriteFile(filepath.Join(c.DB.Data, "PG_VERSION"), []byte("16\n"), 0o600)
 	if err := c.writeMark(Marker{}); err != nil {
 		t.Fatal(err)
+	}
+	if !c.HasMark() {
+		t.Fatal("a claimed directory was classified as a pre-join database")
 	}
 	if aside, err := c.Claim(time.Now()); err != nil || aside != "" {
 		t.Fatalf("the copy's own: %q %v", aside, err)
@@ -188,13 +194,24 @@ func TestResubscribeReason(t *testing.T) {
 			t.Fatalf("%+v %d: %q, want %q", tc.g, tc.local, got, tc.want)
 		}
 	}
-	// errors applying the home's changes for long: subscribe anew
+	// errors applying the home's changes that keep rising for long: subscribe anew
 	now := time.Now()
 	m.Now = func() time.Time { return now }
-	m.noteErrors(Status{Errors: 3, State: StateBehind})
-	now = now.Add(11 * time.Minute)
+	for i := int64(1); i <= 12; i++ {
+		m.noteErrors(Status{Errors: 3 * i, State: StateBehind})
+		now = now.Add(time.Minute)
+	}
 	if got := m.resubscribeReason(g, 144); !strings.Contains(got, "keep failing") {
 		t.Fatalf("stuck: %q", got)
+	}
+	// errors that stopped rising are not a copy that cannot follow, followed or not
+	now = now.Add(errQuiet)
+	if got := m.resubscribeReason(g, 144); got != "" {
+		t.Fatalf("errors that stopped: %q", got)
+	}
+	m.noteErrors(Status{Errors: 36, State: StateBehind})
+	if !m.erring.IsZero() {
+		t.Fatal("a streak that went quiet was kept")
 	}
 	// a first copy that finishes no table for two hours: anew; one that moves: kept
 	m.erring = time.Time{}

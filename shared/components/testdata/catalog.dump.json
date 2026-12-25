@@ -83,7 +83,9 @@
         "api:plugins_catalog",
         "api:parental_recompute",
         "api:parental_activity",
-        "api:search_index"
+        "api:search_index",
+        "api:home_web_cert",
+        "api:public_name"
       ],
       "on_demand": false,
       "placement": "any",
@@ -106,7 +108,8 @@
       "settings": [
         "rules.storage",
         "rules.system_health",
-        "rules.search"
+        "rules.search",
+        "rules.public_name"
       ],
       "since": "0.3.66",
       "source": "",
@@ -234,7 +237,8 @@
         "access_check",
         "storage_canonicalize",
         "categorize",
-        "component_catchup"
+        "component_catchup",
+        "plugin_data_delete"
       ],
       "stop_grace_s": 5,
       "switchable": false,
@@ -806,7 +810,7 @@
         "linux-amd64",
         "linux-arm64"
       ],
-      "plugin": "",
+      "plugin": "tv.maktaba.review",
       "processes": [],
       "requires": [
         [
@@ -825,7 +829,8 @@
       "source": "",
       "sources": {},
       "stages": [
-        "word_check"
+        "word_check",
+        "review_fix"
       ],
       "stop_grace_s": 0,
       "switchable": true,

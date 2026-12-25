@@ -1273,6 +1273,38 @@
       }
     },
     {
+      "id": "story-5.8",
+      "type": "story",
+      "title": "Cross-language keyword search: the query translated once per search",
+      "epic": "05-search-indexing",
+      "phase": 1,
+      "content": "# Story 5.8 — Cross-language keyword search: the query translated once per search\n\n## Description\n\nKeyword search (Postgres full-text search, BM25 and `pg_trgm` titles) matches only words in\nthe query's own language: an English query never finds a passage spoken in Arabic, and the\nreverse. Meaning search already crosses languages (multilingual e5, Story 5.3). This story\ntranslates each search's query once, into the library's other language, with a model that\nruns on the home, and searches the keyword indexes with the query or its translation.\n\n## Acceptance criteria\n\n- A search in `fts` or `hy",
+      "tags": [
+        "story",
+        "05-search-indexing",
+        "phase-1"
+      ],
+      "related": [
+        "epic-05-search-indexing",
+        "plan-05.08-query-translation",
+        "ep-get-search",
+        "ep-post-search"
+      ],
+      "files": {
+        "story": "specs/epics/05-search-indexing/story-05-08-query-translation.md",
+        "plan": "specs/epics/05-search-indexing/plan-05-08-query-translation.md",
+        "mockups": []
+      },
+      "api_endpoints": [
+        "GET /search",
+        "POST /search"
+      ],
+      "db_tables": [],
+      "metadata": {
+        "slug": "query-translation"
+      }
+    },
+    {
       "id": "story-6.1",
       "type": "story",
       "title": "Schema, migration, indexes",
@@ -4537,6 +4569,28 @@
       },
       "metadata": {
         "slug": "chapter-inference"
+      }
+    },
+    {
+      "id": "plan-05.08-query-translation",
+      "type": "plan",
+      "title": "Cross-language keyword search — implementation",
+      "epic": "05-search-indexing",
+      "phase": 1,
+      "content": "# Plan 5.8 — Cross-language keyword search — implementation\n\n> Implementation plan for [story-05-08-query-translation.md](story-05-08-query-translation.md).\n> It ends the deferral of query translation in the [epic README](README.md) (architecture\n> Appendix B): retrieval across languages was meaning search's alone (Plan 5.3); keyword\n> search now crosses them too. Owns migration slot 0241.\n\n---\n\n## 0. Decisions\n\n| # | Decision | Rationale |\n|---|----------|-----------|\n| D1 | **Model: Helsinki-NLP opus-mt-ar-en and opus-mt-en-ar** (Marian, Apache-2.0), converted to CTranslate2 int8 and run on ",
+      "tags": [
+        "plan",
+        "05-search-indexing"
+      ],
+      "related": [
+        "epic-05-search-indexing",
+        "story-5.8"
+      ],
+      "files": {
+        "plan": "specs/epics/05-search-indexing/plan-05-08-query-translation.md"
+      },
+      "metadata": {
+        "slug": "query-translation"
       }
     },
     {

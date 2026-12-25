@@ -179,3 +179,20 @@ func TestUpdatesListsTheReleaseFeed(t *testing.T) {
 	}
 	t.Fatal("no updates call")
 }
+
+// Epic 61 story 61.06: the embedder training set's Gemini provider is the only call to
+// Google's Gemini API. An admin starts it by hand (the server never does), and it is refused
+// offline.
+func TestGeminiDatasetQueriesAreAdminOnly(t *testing.T) {
+	for _, c := range Outbound {
+		if c.Name != "ml-dataset-queries" {
+			continue
+		}
+		if len(c.Hosts) != 1 || c.Hosts[0] != "generativelanguage.googleapis.com" || c.By != "admin" ||
+			!strings.Contains(c.Off, "never started by the server") || !strings.Contains(c.Off, "offline") {
+			t.Errorf("ml-dataset-queries: %+v", c)
+		}
+		return
+	}
+	t.Fatal("no ml-dataset-queries call")
+}

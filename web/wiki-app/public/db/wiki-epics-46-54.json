@@ -2991,6 +2991,39 @@
       }
     },
     {
+      "id": "story-50.37",
+      "type": "story",
+      "title": "A public name and certificate for every home, with no account",
+      "epic": "50-cloud-no-downtime",
+      "phase": 5,
+      "content": "# Story 50.37 — A public name and certificate for every home, with no account\n\n> Epic 50 · Phase 1b · Depends on: 50.15 (the names, the responder, issuing), Epic 35 story\n> 35.17 (HTTPS to the home) · Needed by: 35.17 D7, EC4 and EC5 (AirPlay and the TV launchers\n> on a home with no cloud account)\n\n## Why\n\nSince story 35.17 the home refuses plain HTTP on the LAN, and the apps pin the home's own CA\nafter a code check. Some devices can't pin anything: AirPlay receivers, the Samsung and LG web\nlauncher (`apps/tv/web`) and the Roku channel (`apps/tv/roku`) trust only the system's roots.\nToday they",
+      "tags": [
+        "story",
+        "50-cloud-no-downtime",
+        "phase-5"
+      ],
+      "related": [
+        "epic-50-cloud-no-downtime",
+        "ep-get-components",
+        "ep-get-home",
+        "ep-get-discovery-home"
+      ],
+      "files": {
+        "story": "specs/epics/50-cloud-no-downtime/story-50-37-public-names-without-account.md",
+        "plan": null,
+        "mockups": []
+      },
+      "api_endpoints": [
+        "GET /components",
+        "GET /home",
+        "GET /discovery/home"
+      ],
+      "db_tables": [],
+      "metadata": {
+        "slug": "public-names-without-account"
+      }
+    },
+    {
       "id": "story-51.1",
       "type": "story",
       "title": "The component catalog",

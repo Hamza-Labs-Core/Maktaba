@@ -6,8 +6,8 @@
 #              maktaba-plugind (Epic 54: the plugin host, Rust; cargo builds it)
 #   postgres/  bin/ lib/ share/          PostgreSQL 16, relocatable, with pgvector
 #   postgres-18/                         PostgreSQL 18 with pgvector and pg_textsearch (Epic 49,
-#                                        story 49.1): the next major, unused until the
-#                                        updater's upgrade (49.2)
+#                                        story 49.1), its bin/postgres built from source with
+#                                        postgres-patches/ (postgres-server.sh)
 #   ffmpeg/    ffmpeg ffprobe            static
 #   ollama/    ollama llama-server       the language model server (arm64; the full flavour only)
 #   python/    CPython 3.12              python-build-standalone, stdlib precompiled
@@ -168,6 +168,15 @@ done
 find "$OUT/postgres-18/lib" -type f ! -name 'pgoutput.*' -exec grep -l -a -F _PG_output_plugin_init {} + 2>/dev/null |
     while IFS= read -r f; do rm -f "$f"; done || true
 cp "$pg18/COPYRIGHT" "$OUT/licenses/postgresql-18.txt"
+# bin/postgres from source with Maktaba's patches (postgres-patches/: open() retried on EINTR,
+# which macOS returns under vnode pressure and 18.7 PANICs on for a WAL segment), checked to
+# be a drop-in for the theseus-rs one it replaces; the other programs stay theseus-rs's
+log "PostgreSQL $POSTGRES18_SRC_VERSION server, patched"
+"$SCRIPT_DIR/postgres-server.sh" \
+    "$(fetch "$POSTGRES18_SRC_URL" "$POSTGRES18_SRC_SHA256" "postgresql-$POSTGRES18_SRC_VERSION.tar.bz2")" \
+    "$pg18" "$SCRIPT_DIR/postgres-patches" "$WORK/pg18-src" "$OUT/postgres-18/bin/postgres"
+PG18_PATCHES="$(cd "$SCRIPT_DIR/postgres-patches" && for f in 18-*.patch; do printf '"%s", ' "$f"; done)"
+PG18_PATCHES="[${PG18_PATCHES%, }]"
 log "pgvector $PGVECTOR_VERSION for PostgreSQL $POSTGRES18_VERSION"
 mkdir -p "$WORK/pgv18"
 tar -xzf "$(fetch "$PGVECTOR_URL" "$PGVECTOR_SHA256" "pgvector-$PGVECTOR_VERSION.tar.gz")" -C "$WORK/pgv18"
@@ -301,7 +310,8 @@ cat >"$OUT/payload.json" <<EOF
   "postgres": {"version": "$POSTGRES_VERSION", "source": "$POSTGRES_URL", "sha256": "$POSTGRES_SHA256"},
   "pgvector": {"version": "$PGVECTOR_VERSION", "source": "$PGVECTOR_URL", "sha256": "$PGVECTOR_SHA256"},
   "postgres_18": {"version": "$POSTGRES18_VERSION", "source": "$POSTGRES18_URL", "sha256": "$POSTGRES18_SHA256",
-                  "dir": "postgres-18"},
+                  "dir": "postgres-18",
+                  "server": {"source": "$POSTGRES18_SRC_URL", "sha256": "$POSTGRES18_SRC_SHA256", "patches": $PG18_PATCHES}},
   "pg_textsearch": {"version": "$PGTEXTSEARCH_VERSION", "source": "$PGTEXTSEARCH_URL", "sha256": "$PGTEXTSEARCH_SHA256"},
   "ffmpeg": {"version": "$FFMPEG_VERSION", "source": "$FFMPEG_URL", "sha256": "$FFMPEG_SHA256",
              "ffprobe_source": "$FFPROBE_URL", "ffprobe_sha256": "$FFPROBE_SHA256"},

@@ -1,0 +1,239 @@
+{
+  "screen": 1,
+  "title": "screen.queue.title",
+  "layout": "workbench",
+  "sources": {
+    "items": {
+      "action": "flags.list",
+      "args": {
+        "status": "$filter.status",
+        "library": "$filter.library",
+        "language": "$filter.language",
+        "reason": "$filter.reason"
+      },
+      "page": "cursor"
+    },
+    "summary": {
+      "action": "summary",
+      "args": {
+        "library": "$filter.library"
+      }
+    },
+    "detail": {
+      "action": "flags.get",
+      "args": {
+        "id": "$sel.q.id"
+      }
+    }
+  },
+  "blocks": [
+    {
+      "type": "header",
+      "id": "h",
+      "source": "summary",
+      "fields": [
+        "open"
+      ]
+    },
+    {
+      "type": "filters",
+      "id": "f",
+      "fields": [
+        {
+          "key": "library",
+          "kind": "library-picker",
+          "label": "filter.library"
+        },
+        {
+          "key": "status",
+          "kind": "select",
+          "label": "filter.status",
+          "options": [
+            [
+              "open",
+              "option.open"
+            ],
+            [
+              "skipped",
+              "option.skipped"
+            ]
+          ]
+        },
+        {
+          "key": "language",
+          "kind": "language-picker",
+          "label": "filter.language"
+        },
+        {
+          "key": "reason",
+          "kind": "select",
+          "label": "filter.reason",
+          "options": [
+            [
+              "low_confidence",
+              "reason.low_confidence"
+            ],
+            [
+              "not_in_dictionary",
+              "reason.not_in_dictionary"
+            ],
+            [
+              "listeners_disagree",
+              "reason.listeners_disagree"
+            ],
+            [
+              "quran_mismatch",
+              "reason.quran_mismatch"
+            ],
+            [
+              "named_entity",
+              "reason.named_entity"
+            ],
+            [
+              "near_vocabulary",
+              "reason.near_vocabulary"
+            ],
+            [
+              "manual",
+              "reason.manual"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "type": "queue",
+      "id": "q",
+      "source": "items",
+      "primary": "$row.original",
+      "secondary": "$row.video_title",
+      "dir": "$row.direction"
+    },
+    {
+      "type": "clip_player",
+      "id": "clip",
+      "clip": {
+        "action": "flags.clip",
+        "args": {
+          "id": "$sel.q.id"
+        }
+      },
+      "rates": [
+        0.75,
+        1,
+        1.25
+      ],
+      "loop": false,
+      "nudge_ms": 500,
+      "autoplay": true
+    },
+    {
+      "type": "kv",
+      "id": "ctx",
+      "source": "detail",
+      "fields": [
+        "before",
+        "after",
+        "verse.label_ar",
+        "verse.label_en",
+        "verse.expected"
+      ]
+    },
+    {
+      "type": "transcript_line",
+      "id": "line",
+      "text": "$sel.q.context",
+      "dir": "$sel.q.direction",
+      "flags": "$sel.q.span",
+      "editable": true
+    },
+    {
+      "type": "word_picker",
+      "id": "pick",
+      "for": "line",
+      "candidates": "$sel.q.candidates"
+    },
+    {
+      "type": "actions",
+      "id": "a",
+      "buttons": [
+        {
+          "label": "action.save",
+          "action": "flags.resolve",
+          "key": "Enter",
+          "tone": "primary",
+          "then": "next",
+          "args": {
+            "id": "$sel.q.id",
+            "line": "$value.line"
+          }
+        },
+        {
+          "label": "action.fix_everywhere",
+          "key": "KeyF",
+          "fix": {
+            "line": "line",
+            "library": "$sel.q.library_id"
+          }
+        },
+        {
+          "label": "action.name",
+          "action": "flags.resolve",
+          "key": "KeyN",
+          "then": "next",
+          "args": {
+            "id": "$sel.q.id",
+            "action": "name"
+          }
+        },
+        {
+          "label": "action.dictionary",
+          "action": "flags.resolve",
+          "key": "KeyD",
+          "then": "next",
+          "args": {
+            "id": "$sel.q.id",
+            "action": "dictionary"
+          }
+        },
+        {
+          "label": "action.apply_all",
+          "action": "flags.resolve",
+          "key": "KeyA",
+          "then": "next",
+          "args": {
+            "id": "$sel.q.id",
+            "line": "$value.line",
+            "apply_to_same_key": true
+          }
+        },
+        {
+          "label": "action.skip",
+          "action": "flags.skip",
+          "key": "KeyS",
+          "then": "next",
+          "args": {
+            "id": "$sel.q.id"
+          }
+        },
+        {
+          "label": "action.similar",
+          "navigate": "similar",
+          "key": "KeyG"
+        }
+      ]
+    },
+    {
+      "type": "notice",
+      "id": "n",
+      "text": "notice.queue",
+      "tone": "info"
+    },
+    {
+      "type": "notice",
+      "id": "credit",
+      "text": "notice.quran_credit",
+      "tone": "info"
+    }
+  ]
+}

@@ -92,14 +92,18 @@ TRANSCRIBE_VERSION = 1
 #: second_listen (Cohere on Whisper's stored transcript): stages/second_listen.py
 SECOND_LISTEN_VERSION = 1
 SUBTITLE_VERSION = 1
-#: word_check (Epic 52): stages/word_check.py; bumps re-check every transcript
+#: word_check (Epic 52): tv.maktaba.review's stages/word_check.py (story 62.07); bumps
+#: re-check every transcript
 WORD_CHECK_VERSION = 1
 #: content_screen (Epic 57, story 57.17): stages/content_screen.py
 CONTENT_SCREEN_VERSION = 1
 #: keyword_index (Epic 49, story 49.6): stages/keyword_index.py; a bump rebuilds every
 #: video's keyword search document through the planner, behind all other work
-#: (2, story 49.8: the terms dictionary, search_terms, filled as each document is rebuilt)
-KEYWORD_INDEX_VERSION = 2
+#: (2, story 49.8: the terms dictionary, search_terms, filled as each document is rebuilt;
+#: 3, slot 0240: stem_text written again with maktaba_stem_prepare's clitics, so الصلاة,
+#: للصلاة and صلاته share a stem. The row is rewritten as it was, so search_terms' counts
+#: do not move: a document's words are the same words)
+KEYWORD_INDEX_VERSION = 3
 #: transcript analysis (stages/chapter_infer.py, topic_assign.py, topic_recluster.py)
 CHAPTER_VERSION = 1
 CHAPTER_THUMBS_VERSION = 1
@@ -495,16 +499,12 @@ GRAPH: tuple[StageDef, ...] = (
     # admin to review (the review.words component). CPU only, re-runnable without the GPU
     # whenever a language pack, the vocabulary or the library's settings change. On a
     # library it plans the backfill of the transcripts made before it (story 52.6 §7)
-    StageDef(
-        name="word_check",
-        label="Word review",
-        subject_kinds=("video", "library"),
-        pool="cpu",
-        lane="speech",
-        lane_order=4,
-        version=WORD_CHECK_VERSION,
-        max_attempts=3,
-    ),
+    # Epic 62 (story 62.07): defined by tv.maktaba.review's manifest
+    _fp("word_check"),
+    # Epic 62 (story 62.09): Fix everywhere's runs, a library's at a time, through the home's
+    # Go host ops (trusted/hostop); defined by tv.maktaba.review's manifest. No edge: the
+    # action fix.start enqueues it, and no schedule
+    _fp("review_fix"),
     # Epic 57 (story 57.17): the video's age tier worked out from its transcript on the
     # home's own model (classify/content_screen.py), written to video_content_signals for
     # the API's recompute. Home only: the transcript goes to the cluster's LLM door and
@@ -618,6 +618,20 @@ GRAPH: tuple[StageDef, ...] = (
     StageDef(
         name="component_catchup",
         label="Catch up",
+        subject_kinds=("catalog",),
+        pool="cpu",
+        lane="media",
+        lane_order=99,
+        version=1,
+        placement="home",
+        hidden=True,
+    ),
+    # Epic 62 (story 62.05): a plugin's declared data, counted exactly and deleted in
+    # batches. Core, so it runs while the plugin is off or removed; the API queues it (catalog
+    # subject, no payload) and it drains plugin_data_deletions in order
+    StageDef(
+        name="plugin_data_delete",
+        label="Delete plugin data",
         subject_kinds=("catalog",),
         pool="cpu",
         lane="media",

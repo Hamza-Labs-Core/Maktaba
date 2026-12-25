@@ -160,7 +160,7 @@ export function FrameBar() {
     >
       <FrameStart />
       <span className="mkt-frame-bar__title">
-        <img src="/icons/favicon-32.png" alt="" width={16} height={16} />
+        <img src="/icons/frame-32.png" alt="" width={16} height={16} />
         {setup ? t("frame.setupTitle") : t("app.title")}
       </span>
       <span className="mkt-frame-bar__grow" />

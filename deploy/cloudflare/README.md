@@ -21,7 +21,7 @@ The tools are in `tools/cloudflare/` (Node 22, no dependency):
 | Tool | What |
 | --- | --- |
 | `token-check.mjs` | Runs first in every deploy job: the token is active and can do what the piece needs (the table below), or the job fails naming the missing permission, before any write |
-| `smoke.mjs` | After a deploy: the live hosts answer as they should (the app's marker and CSP; an admin path's 404 on a user name and 401 on the admin name; `readyz` through the Tunnel; the edge's own 404 JSON) |
+| `smoke.mjs` | After a deploy: the live hosts answer as they should (the app's marker and CSP, through Cloudflare (CF-Ray), not the origin; an admin path's 404 on a user name and 401 on the admin name; `readyz` through the Tunnel; the edge's own 404 JSON) |
 | `ips.mjs` | Fetches Cloudflare's published ranges and checks each line |
 | `zone.mjs`, `tunnel.mjs` | `check` (offline), `plan`, `apply` (50.30, 50.31) |
 

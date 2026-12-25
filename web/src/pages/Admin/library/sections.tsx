@@ -575,14 +575,19 @@ export function TrashSection({
   );
 }
 
+/** The choices of "Look for new files", in seconds (`sweep_interval_sec`; 0: only when asked). */
+const SCAN_EVERY = [0, 3600, 21600, 86400] as const;
+
 export function SettingsSection({
   lib,
+  onSaved,
   onEdit,
   onMerge,
   onRemove,
   canMerge,
 }: {
   lib: ManagedLibrary;
+  onSaved: () => void;
   onEdit: () => void;
   onMerge: () => void;
   onRemove: () => void;
@@ -590,9 +595,49 @@ export function SettingsSection({
 }) {
   const { t, n } = useI18n();
   const keys = Object.keys(lib.settings ?? {});
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
   const sweep = Number(lib.settings?.sweep_interval_sec ?? 0);
+  const listed = SCAN_EVERY.some((s) => s === sweep);
+  const setSweep = async (seconds: number) => {
+    setBusy(true);
+    try {
+      await libraryAdminApi.update(lib.id, {
+        settings: { ...lib.settings, sweep_interval_sec: seconds },
+      });
+      toast.show({ tone: "success", message: t("libpage.settings.scanSaved") });
+      forgetAnswers("admin:libraries");
+      onSaved();
+    } catch (e) {
+      toast.show({ tone: "error", message: problemMessage(e, t("common.error")) });
+    } finally {
+      setBusy(false);
+    }
+  };
   return (
     <Section id="settings" title={t("libpage.settings.title")} desc={t("libpage.settings.desc")}>
+      <Select
+        label={t("libpage.settings.scanEvery")}
+        description={t("libpage.settings.scanEveryHint")}
+        value={String(sweep)}
+        disabled={busy}
+        onChange={(e) => void setSweep(Number(e.target.value))}
+        options={[
+          ...SCAN_EVERY.map((s) => ({
+            value: String(s),
+            label: t(`libpage.settings.scanEvery.${s}`),
+          })),
+          // an interval set in the advanced settings
+          ...(listed
+            ? []
+            : [
+                {
+                  value: String(sweep),
+                  label: t("libpage.settings.scanEvery.custom", { minutes: n(sweep / 60) }),
+                },
+              ]),
+        ]}
+      />
       {sweep > 0 && (
         <p className="mkt-muted" data-testid="sweep-awake">
           {t("library.sweep_keeps_awake")}

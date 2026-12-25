@@ -620,3 +620,85 @@ async def test_the_chosen_track_of_a_two_track_file_is_the_one_decoded(
     else:
         assert heard == pytest.approx(ENGLISH_HZ, abs=5)
         assert t["track_index"] == 0
+
+
+async def _asked_while_it_runs(
+    db: Database, rt: Any, fake: FakeTranscriber, vid: Any, sets: str
+) -> Any:
+    """The transcribe job after the home set ``sets`` on it while it decoded."""
+    fake.slow = 30.0
+    await enqueue_job(db, subject_kind="video", subject_id=vid, stage="transcribe")
+    run = asyncio.create_task(drain_core(db, rt, only={"transcribe"}, max_jobs=1))
+    async with asyncio.timeout(20):
+        while not fake.calls:
+            await asyncio.sleep(0.01)
+        await db.execute(f"UPDATE processing_jobs SET {sets} WHERE stage = 'transcribe'")
+        await run
+    return await db.fetchrow("SELECT * FROM processing_jobs WHERE stage = 'transcribe'")
+
+
+@pytest.mark.asyncio
+async def test_a_pause_stops_it_with_its_place_saved_until_it_is_resumed(
+    db: Database, tmp_path: Path, fake: FakeTranscriber, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(tr, "STOP_CHECK_S", 0.02)
+    rt = await core_runtime(db)
+    vid, _ = await _one_video(db, tmp_path)
+    row = await _asked_while_it_runs(
+        db, rt, fake, vid, "pause_requested = true, paused_reason = 'user'"
+    )
+    assert (row["state"], row["paused_reason"], row["claimed_by"]) == ("paused", "user", None)
+    assert row["pause_requested"]
+    q = "SELECT seek_frames FROM transcribe_checkpoints WHERE video_id = $1"
+    assert await db.fetchval(q, str(vid)) == 150
+
+    # no worker takes it back while the pause stands
+    assert await drain_core(db, rt, only={"transcribe"}) == []
+
+    fake.slow = 0.0
+    await db.execute(
+        "UPDATE processing_jobs SET state = 'pending', pause_requested = false,"
+        " paused_reason = NULL WHERE stage = 'transcribe'"
+    )
+    await drain_core(db, rt, only={"transcribe"})
+    assert fake.resumed is not None and fake.resumed.seek == 150
+    row = await db.fetchrow("SELECT state FROM processing_jobs WHERE stage = 'transcribe'")
+    assert row["state"] == "done"
+
+
+@pytest.mark.asyncio
+async def test_a_stopping_worker_s_pause_is_picked_up_again(
+    db: Database, tmp_path: Path, fake: FakeTranscriber, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(tr, "STOP_CHECK_S", 0.02)
+    rt = await core_runtime(db)
+    vid, _ = await _one_video(db, tmp_path)
+    row = await _asked_while_it_runs(
+        db, rt, fake, vid, "pause_requested = true, paused_reason = 'shutdown'"
+    )
+    assert (row["state"], row["paused_reason"]) == ("paused", "shutdown")
+    assert not row["pause_requested"]
+    fake.slow = 0.0
+    assert await drain_core(db, rt, only={"transcribe"}) == ["transcribe"]
+    assert fake.resumed is not None and fake.resumed.seek == 150
+
+
+@pytest.mark.asyncio
+async def test_a_cancel_stops_it_and_stores_no_transcript(
+    db: Database, tmp_path: Path, fake: FakeTranscriber, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(tr, "STOP_CHECK_S", 0.02)
+    rt = await core_runtime(db)
+    vid, _ = await _one_video(db, tmp_path)
+    row = await _asked_while_it_runs(db, rt, fake, vid, "cancel_requested = true")
+    assert (row["state"], row["claimed_by"]) == ("cancelled", None)
+    assert await db.fetchval("SELECT count(*) FROM transcripts") == 0
+
+
+@pytest.mark.asyncio
+async def test_a_stop_check_the_home_cannot_answer_does_not_end_the_work() -> None:
+    class Ctx:
+        async def check_stop(self) -> None:
+            raise ConnectionError("the database is away")
+
+    assert await tr._asked_to_stop(Ctx()) is None  # type: ignore[arg-type]

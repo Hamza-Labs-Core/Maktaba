@@ -79,6 +79,15 @@ enum class FailReason {
     /** A Maktaba home answered, but not the one asked for. */
     OtherHome,
 
+    /** The home does not speak HTTPS yet (a home from before story 35.17): it needs an update. */
+    NeedsHttps,
+
+    /**
+     * The home's certificate is not from a CA the person confirmed (story 35.17): they did not
+     * confirm its code, or what it presented does not hold together.
+     */
+    Untrusted,
+
     /** The home refused the username and password. */
     WrongPassword,
 

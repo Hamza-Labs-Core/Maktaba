@@ -44,7 +44,8 @@ fun foundHome(instance: String, host: InetAddress?, port: Int, txt: Map<String, 
     val name = txt["name"]?.takeIf { it.isNotBlank() }
         ?: Regex("""^Maktaba \((.*)\)$""").find(instance)?.groupValues?.get(1)
         ?: instance
-    val scheme = if (txt["tls"]?.trim()?.lowercase() in setOf("1", "true", "yes")) "https" else "http"
+    // every home speaks HTTPS on its web port (story 35.17): never plain HTTP, whatever `tls` says
+    val scheme = "https"
     val id = (txt["home"] ?: txt["id"])?.takeIf { it.isNotBlank() }
     return FoundHome(name, "$scheme://$address:$webPort${basePath(txt["path"])}", id, txt["version"])
 }

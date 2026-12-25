@@ -7,6 +7,8 @@ import { ToastProvider } from "@ds/components/Toast/Toast";
 import { I18nProvider, useI18n } from "./shared/i18n";
 import { SessionProvider, useSession } from "./shared/session";
 import { Loading, Page } from "./shared/ui";
+import { LanguageSwitch, SiteFooter, Wordmark } from "./brand/Brand";
+import { Landing } from "./pages/Landing";
 import { MESSAGES } from "./catalogs";
 import { forgetSavedHomes } from "./savedHomes";
 import { StatusStrip } from "./StatusStrip";
@@ -32,16 +34,9 @@ export function Providers({ children }: { children: ReactNode }) {
   );
 }
 
-function LanguageToggle() {
-  const { t, locale, setLocale } = useI18n();
-  const next = locale === "ar" ? "en" : "ar";
-  return (
-    <Button variant="ghost" size="sm" lang={next} onClick={() => setLocale(next)}>
-      {t("shell.switchLanguage")}
-    </Button>
-  );
-}
-
+/** Every page's shell (maktaba.tv's, web/packages/website/scripts/shell.mjs): the skip link, the
+ * header with the wordmark, the nav and the language switch, the status strip, the page and the
+ * footer. */
 function Shell() {
   const { t } = useI18n();
   const { status, signOut } = useSession();
@@ -49,43 +44,69 @@ function Shell() {
   const broadcastOn = useBroadcastOn();
   return (
     <div className="mkc-shell">
-      <header className="mkc-shell__header">
-        <Link to={signedIn ? "/account" : "/sign-in"} className="mkc-shell__brand">
-          {t("shell.brand")}
-        </Link>
-        {signedIn && (
-          <nav className="mkc-shell__nav" aria-label={t("shell.nav")}>
-            <NavLink to="/account" className="mkc-shell__link">
-              {t("nav.account")}
-            </NavLink>
-            <NavLink to="/homes" className="mkc-shell__link">
-              {t("nav.homes")}
-            </NavLink>
-            <NavLink to="/billing" className="mkc-shell__link">
-              {t("nav.billing")}
-            </NavLink>
-            {/* broadcasting is off by default (broadcast.enabled): no link to its pages */}
-            {broadcastOn && (
-              <NavLink to="/broadcast" className="mkc-shell__link">
-                {t("nav.broadcast")}
-              </NavLink>
-            )}
-          </nav>
-        )}
-        <div className="mkc-row">
-          <LanguageToggle />
+      <a className="mkc-skip" href="#main">
+        {t("shell.skip")}
+      </a>
+      <header className="mkc-shell__header mkc-topbar">
+        <div className="mkc-frame mkc-topbar__bar">
+          <Wordmark />
           {signedIn && (
-            <Button variant="secondary" size="sm" onClick={() => void signOut()}>
-              {t("shell.signOut")}
-            </Button>
+            <nav className="mkc-shell__nav" aria-label={t("shell.nav")}>
+              <NavLink to="/homes" className="mkc-shell__link">
+                {t("nav.homes")}
+              </NavLink>
+              <NavLink to="/account" className="mkc-shell__link">
+                {t("nav.account")}
+              </NavLink>
+              <NavLink to="/billing" className="mkc-shell__link">
+                {t("nav.billing")}
+              </NavLink>
+              {/* broadcasting is off by default (broadcast.enabled): no link to its pages */}
+              {broadcastOn && (
+                <NavLink to="/broadcast" className="mkc-shell__link">
+                  {t("nav.broadcast")}
+                </NavLink>
+              )}
+            </nav>
           )}
+          <div className="mkc-topbar__end">
+            <LanguageSwitch />
+            {signedIn && (
+              <Button variant="secondary" size="sm" onClick={() => void signOut()}>
+                {t("shell.signOut")}
+              </Button>
+            )}
+            {status === "signed_out" && <SignedOutActions />}
+          </div>
         </div>
       </header>
       <StatusStrip />
-      <main className="mkc-shell__main">
+      <main id="main" className="mkc-shell__main" tabIndex={-1}>
         <Outlet />
       </main>
+      {/* not while the session is being asked for: the page that follows would push it down */}
+      {status !== "loading" && <SiteFooter />}
     </div>
+  );
+}
+
+/** Sign in and Create account in the header, except on the page that is already that form. */
+function SignedOutActions() {
+  const { t } = useI18n();
+  const { pathname } = useLocation();
+  return (
+    <>
+      {pathname !== "/sign-in" && (
+        <Link to="/sign-in" className="mkc-topbar__link">
+          {t("shell.signIn")}
+        </Link>
+      )}
+      {pathname !== "/register" && (
+        <Link to="/register" className="mkc-cta mkc-cta--small">
+          {t("shell.register")}
+        </Link>
+      )}
+    </>
   );
 }
 
@@ -115,10 +136,12 @@ function RequireBroadcast() {
   return <Outlet />;
 }
 
+/** /: the front page for a signed-out visitor, their homes for a signed-in one. */
 function Home() {
   const { status } = useSession();
   if (status === "loading") return <Loading />;
-  return <Navigate to={status === "signed_in" ? "/account" : "/sign-in"} replace />;
+  if (status === "signed_in") return <Navigate to="/homes" replace />;
+  return <Landing />;
 }
 
 function NotFound() {

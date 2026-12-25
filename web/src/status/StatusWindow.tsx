@@ -75,7 +75,7 @@ export function StatusWindow() {
       <header className="mkt-dwin__bar" data-tauri-drag-region="">
         <FrameStart menu={false} />
         <span className="mkt-dwin__app">
-          <img src="/icons/favicon-32.png" alt="" width={18} height={18} />
+          <img src="/icons/frame-32.png" alt="" width={18} height={18} />
           {t("app.title")}
         </span>
         {view?.host && (

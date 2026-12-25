@@ -47,6 +47,10 @@ const (
 	CodeBadTrigger          = "manifest_bad_trigger"
 	CodeBadEvent            = "manifest_bad_event"
 	CodeBadDepends          = "manifest_bad_depends"
+	// Epic 62 story 62.01: a trusted screen, action or data category that fails its checks
+	CodeBadScreen = "manifest_bad_screen"
+	CodeBadAction = "manifest_bad_action"
+	CodeBadData   = "manifest_bad_data"
 	// CodeTrustedField: a key, a stage name or a subject only Maktaba's own
 	// release-signed plugins may use (story 54.22 §1)
 	CodeTrustedField           = "plugin_trusted_field"
@@ -172,6 +176,7 @@ func load() error {
 			eventByName[e.Name] = e
 		}
 		idRe = schemaRoot.Properties["id"].re
+		loadErr = loadScreens()
 	})
 	return loadErr
 }

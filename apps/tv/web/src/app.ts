@@ -8,9 +8,10 @@
 //              answers as that home is loaded, and the grant goes to its /tv/ (signIn)
 //   find       the subnet probe of the TV's /24 (probe.ts); each home found is listed
 //   typed      an address typed with the remote
-//   connect    GET /api/discovery/home, the HTTPS name or the plain-HTTP fallback
-//              (discovery.ts), the compatibility check (compat.ts): Update the home or
-//              Update this app, and the iframe is never loaded
+//   connect    GET /api/discovery/home, the HTTPS name (discovery.ts), the compatibility
+//              check (compat.ts): Update the home or Update this app, and the iframe is never
+//              loaded; a home with no HTTPS name (not linked to Maktaba Cloud) says to link
+//              it, as the home refuses its API over plain HTTP (story 35.17 EC5)
 //   frame      the home's /tv/?bridge=1 full screen, the bridge (bridge.ts) to it, the video
 //              plane under it
 //
@@ -50,6 +51,12 @@ export const CONNECT_TIMEOUT_MS = 5000;
 /** How long /tv/ gets to say it listens before the launcher calls it unreachable. */
 export const READY_TIMEOUT_MS = 20000;
 
+/**
+ * Why a home is not loaded: compat.ts's verdict, or no HTTPS name to reach it by (story 35.17
+ * EC5): the home has no secure name (story 50.37), or it has one the router won't resolve.
+ */
+type Refusal = Exclude<Verdict, "ok"> | "secure_name" | "router_blocks";
+
 export interface LauncherDeps {
   window: Window;
   platform: Platform;
@@ -66,7 +73,7 @@ type Screen =
   | { kind: "unreachable"; home: SavedHome }
   | { kind: "cloudUnreachable"; approval: CloudApproval }
   | { kind: "notHome"; address: string }
-  | { kind: "compat"; verdict: Exclude<Verdict, "ok">; home: HomeAnswer; at: string }
+  | { kind: "compat"; verdict: Refusal; home: HomeAnswer; at: string }
   | { kind: "tooOld" }
   | { kind: "frame" };
 
@@ -195,6 +202,15 @@ export class Launcher {
       built_for_api_level: BUILT_FOR_API_LEVEL,
     });
     log("launcher", `home ${conn.home.id} level ${conn.home.api_level ?? 0}: ${verdict}`);
+    if (verdict === "ok" && conn.plain) {
+      // the home answers its apps over HTTPS only, and a TV's web app trusts only public
+      // certificates: it is reached by its secure name (story 35.17 EC5, story 50.37)
+      const why = conn.named ? "router_blocks" : "secure_name";
+      log("launcher", `home ${conn.home.id}: no HTTPS name answered (${why})`);
+      this.grant = null;
+      this.show({ kind: "compat", verdict: why, home: conn.home, at });
+      return;
+    }
     if (verdict !== "ok") {
       this.grant = null;
       this.show({ kind: "compat", verdict, home: conn.home, at });
@@ -779,10 +795,21 @@ export class Launcher {
     );
   }
 
-  private compatView(verdict: Exclude<Verdict, "ok">, home: HomeAnswer, at: string): HTMLElement {
+  private compatView(verdict: Refusal, home: HomeAnswer, at: string): HTMLElement {
     const name = home.name || home.id;
+    const key = {
+      update_home: "updateHome",
+      update_app: "updateApp",
+      secure_name: "secureName",
+      router_blocks: "routerBlocks",
+    }[verdict];
     const body =
-      verdict === "update_home"
+      verdict === "secure_name" || verdict === "router_blocks"
+        ? [
+            h("p", { class: "ml-lead", text: t(`compat.${key}.why`, name) }),
+            h("p", { text: t(`compat.${key}.how`) }),
+          ]
+        : verdict === "update_home"
         ? [
             h("p", { class: "ml-lead", text: t("compat.updateHome.admin", name) }),
             h("p", { text: t("compat.updateHome.viewer", name) }),
@@ -799,8 +826,8 @@ export class Launcher {
         )
       : null;
     return page(
-      verdict === "update_home" ? "update-home" : "update-app",
-      t(verdict === "update_home" ? "compat.updateHome.title" : "compat.updateApp.title"),
+      verdict.replace("_", "-"),
+      t(`compat.${key}.title`),
       ...body,
       version,
       h(

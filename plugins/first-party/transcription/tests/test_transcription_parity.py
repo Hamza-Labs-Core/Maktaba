@@ -3,7 +3,9 @@
 database, Whisper and the second listen in-process on one and through the plugin (the ml
 runner, the real plugin API, its statements and its role) on the other. Whisper, the audio
 decode and the second listen's model are fakes, the same on both sides (the runner runs in
-this test's process); the rows each side stores are compared."""
+this test's process); the rows each side stores are compared. With a correction rule, once
+with review on at the home (the rule's edits and hits) and once with it off (no edit, the
+transcripts marked ``rules_skipped``: story 62.10)."""
 
 from __future__ import annotations
 
@@ -37,6 +39,16 @@ KEYS = {
     "relisten_attempts": ("video_id",),
 }
 LINES = [(0.5, 2.25, "السلام عليكم ورحمة الله"), (2.5, 5.0, "اليوم نتكلم عن السيرة النبوية")]
+#: story 62.10: the rule's rows, beside the tables of parity.toml (the edits' own ids, batch
+#: and carried-from edit are uuid4's of the rules module, not the stages')
+RULE_KEYS = {
+    "transcript_edits": ("transcript_id", "segment_seq", "char_start"),
+    "correction_rules": ("id",),
+}
+RULE_IGNORE = {
+    "transcript_edits": ["id", "batch_id", "carried_from", "created_at"],
+    "correction_rules": ["created_at", "updated_at"],
+}
 
 
 def selected() -> list[str]:
@@ -109,7 +121,7 @@ def fakes(monkeypatch: pytest.MonkeyPatch) -> Iterator[SameIds]:
     yield ids
 
 
-def seeder(root: Path) -> Any:
+def seeder(root: Path, review: bool) -> Any:
     from tests.engine.factory import make_library, make_video
 
     show = root / "lib" / "دروس السيرة"
@@ -123,6 +135,19 @@ def seeder(root: Path) -> Any:
             await db.execute(
                 "UPDATE libraries SET roots = $1 WHERE id = $2", [str(root / "lib")], lib
             )
+            # story 62.10: an automatic rule, and review on (no components row) or off
+            await db.execute(
+                "INSERT INTO correction_rules (id, scope, scope_id, language, wrong, wrong_key,"
+                " right_text, match_mode, action, enabled)"
+                " VALUES ('00000000-0000-4000-8000-000000006210', 'library', $1, 'ar', 'نتكلم',"
+                " 'نتكلم', 'نتحدث', 'exact', 'auto_apply', true)",
+                lib,
+            )
+            if not review:
+                await db.execute(
+                    "INSERT INTO components (id, want, updated_by)"
+                    " VALUES ('review.words', 'installed', 'test')"
+                )
             for i in (1, 2):
                 media = show / f"درس {i:02d}.mp4"
                 media.write_bytes(b"\x00" * 64)
@@ -133,8 +158,9 @@ def seeder(root: Path) -> Any:
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("review", [True, False], ids=["review_on", "review_off"])
 async def test_transcription_wave_3_is_identical(
-    template: str, fakes: SameIds, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    template: str, fakes: SameIds, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, review: bool
 ) -> None:
     from maktaba_pipeline.plugins import firstparty
 
@@ -145,7 +171,7 @@ async def test_transcription_wave_3_is_identical(
         bundle=firstparty._raw(),
         stages=selected(),
         group="ml",
-        seed=seeder(tmp_path),
+        seed=seeder(tmp_path, review),
         files={"library": tmp_path / "lib"},
         monkeypatch=monkeypatch,
     ) as p:
@@ -157,14 +183,25 @@ async def test_transcription_wave_3_is_identical(
             "SELECT count(*) FROM plugin_invocations WHERE plugin_id = 'tv.maktaba.transcription'"
         )
         assert n >= len(selected()), f"only {n} jobs went through the plugin"
-        tables = [(t, KEYS[t]) for t in cfg.tables]
-        ignore = {k: list(v) for k, v in cfg.ignore.items()}
+        tables = [(t, KEYS[t]) for t in cfg.tables] + list(RULE_KEYS.items())
+        ignore = {k: list(v) for k, v in cfg.ignore.items()} | RULE_IGNORE
         rows = await p.compare(tables, ignore=ignore, perf=False)
         assert rows == [], "\n".join(rows[:30])
+        for side in (p.a, p.b):
+            edits = await side.db.fetchval("SELECT count(*) FROM transcript_edits")
+            marked = await side.db.fetchval(
+                "SELECT count(*) FROM transcripts WHERE metadata->>'rules_skipped' = 'true'"
+            )
+            hits = await side.db.fetchval("SELECT hits FROM correction_rules")
+            if review:
+                assert edits > 0 and hits > 0 and marked == 0, (edits, hits, marked)
+            else:
+                assert edits == 0 and hits == 0 and marked > 0, (edits, hits, marked)
         # N16's bench runs each stage again on both sides in turns, with the ids running on:
         # the rows were compared above; only the timing is judged after it
         problems = await p.compare_n16(
             [], ignore=ignore, stages=selected(), perf=cfg.perf, timing_only=True
         )
-        slowest = p.report("tv.maktaba.transcription")
+        # each case its own report (the review-off one has no edits to write)
+        slowest = p.report("tv.maktaba.transcription" + ("" if review else ".review_off"))
     assert problems == [], "\n".join(problems[:20]) + "\nslowest plugin jobs:\n" + slowest

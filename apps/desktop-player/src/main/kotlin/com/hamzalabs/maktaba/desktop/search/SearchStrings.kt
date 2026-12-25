@@ -20,6 +20,9 @@ object SearchStrings {
             "search.emptyHint" to "Search for a title, or for words said in a video.",
             "search.noResults" to "Nothing matches “{0}”.",
             "search.degraded" to "Text matches only: the meaning search did not answer.",
+            // story 5.8, in the web's words (web/src/i18n/en.json, search.alsoSearched*)
+            "search.alsoSearched" to "Also searched: {0}",
+            "search.alsoSearchedJoin" to ", ",
             "search.wordsOnly" to "Searching by words only. Search by meaning is off.",
             "search.failed" to "Search failed",
             "search.previewHint" to "Choose a result to see it on this page.",
@@ -92,6 +95,8 @@ object SearchStrings {
             "search.emptyHint" to "ابحث عن عنوان، أو عن كلمات قيلت في فيديو.",
             "search.noResults" to "لا شيء يطابق «{0}».",
             "search.degraded" to "مطابقات نصية فقط: لم يستجب البحث بالمعنى.",
+            "search.alsoSearched" to "بحثنا أيضًا عن: {0}",
+            "search.alsoSearchedJoin" to "، ",
             "search.wordsOnly" to "البحث بالكلمات فقط. البحث بالمعنى متوقف.",
             "search.failed" to "تعذّر البحث",
             "search.previewHint" to "اختر نتيجة لتراها في هذه الصفحة.",

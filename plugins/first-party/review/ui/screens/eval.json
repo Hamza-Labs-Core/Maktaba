@@ -1,0 +1,117 @@
+{
+  "screen": 1,
+  "title": "screen.eval.title",
+  "layout": "workbench",
+  "sources": {
+    "items": {
+      "action": "eval.items",
+      "args": {
+        "set": "$param.setId",
+        "status": "$filter.status",
+        "pending_first": true,
+        "limit": 500
+      }
+    }
+  },
+  "blocks": [
+    {
+      "type": "filters",
+      "id": "f",
+      "fields": [
+        {
+          "key": "status",
+          "kind": "select",
+          "label": "filter.status",
+          "options": [
+            [
+              "pending",
+              "option.pending"
+            ],
+            [
+              "verified",
+              "option.verified"
+            ],
+            [
+              "skipped",
+              "option.skipped"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "type": "queue",
+      "id": "q",
+      "source": "items",
+      "primary": "$row.current_text",
+      "secondary": "$row.video_title",
+      "dir": "$row.direction",
+      "badge": "$row.status"
+    },
+    {
+      "type": "clip_player",
+      "id": "clip",
+      "clip": {
+        "action": "clip.segment",
+        "args": {
+          "video": "$sel.q.video_id",
+          "seq": "$sel.q.segment_seq",
+          "start": "$sel.q.start_sec",
+          "end": "$sel.q.end_sec"
+        }
+      },
+      "rates": [
+        0.75,
+        1,
+        1.25
+      ],
+      "loop": false,
+      "nudge_ms": 500,
+      "autoplay": true
+    },
+    {
+      "type": "transcript_line",
+      "id": "line",
+      "text": "$sel.q.current_text",
+      "dir": "$sel.q.direction",
+      "editable": true
+    },
+    {
+      "type": "actions",
+      "id": "a",
+      "buttons": [
+        {
+          "label": "action.verify",
+          "action": "eval.verify",
+          "key": "Enter",
+          "tone": "primary",
+          "then": "next",
+          "args": {
+            "set": "$param.setId",
+            "item": "$sel.q.id",
+            "action": "verify",
+            "text": "$value.line",
+            "before": "$sel.q.current_text"
+          }
+        },
+        {
+          "label": "action.skip",
+          "action": "eval.verify",
+          "key": "KeyS",
+          "then": "next",
+          "args": {
+            "set": "$param.setId",
+            "item": "$sel.q.id",
+            "action": "skip"
+          }
+        }
+      ]
+    },
+    {
+      "type": "notice",
+      "id": "n",
+      "text": "notice.eval",
+      "tone": "info"
+    }
+  ]
+}

@@ -40,9 +40,8 @@ page under 20% Latin.
 
 A household's own library at night: ink and brass, the app's own palette (Epic 48's Ink &
 Brass), calm and unhurried. The pages are mostly words set well: one face, two weights, wide
-margins, a measure of about 70 characters. The one decoration is the arch from the app icon,
-drawn as two brass lines with the lamp's light inside it over an open book, at the end of the
-line on the front door and the 404 at desktop width. Everything else is quiet: hairline rules
+margins, a measure of about 70 characters. The one decoration is the arch of the app icon: the
+hero illustration (below), beside the text on the home page and the 404. Everything else is quiet: hairline rules
 instead of boxes, brass only where something means something (a link, the current page, a
 step, the call to action). Dark is the default; light follows the system.
 
@@ -55,30 +54,30 @@ dark values in `tokens.dark.json`. `build-tokens.mjs` writes `site-tokens.css` f
 `site`; the app's hand-written `web/src/styles/tokens.css` is untouched, and `make test-tokens`
 fails if it gains a `--site-` token.
 
-| Key                                                                                                 | Dark                                  | Light           | For                                                       |
-| --------------------------------------------------------------------------------------------------- | ------------------------------------- | --------------- | --------------------------------------------------------- |
-| `site.type.family`                                                                                  | Maktaba Text, its fallback, system-ui |                 | both scripts                                              |
-| `site.type.mono`                                                                                    | the system monospace                  |                 | code (no download)                                        |
-| `site.type.display-1…3`                                                                             | 56/64, 44/52, 34/42                   |                 | part B's headlines (Latin)                                |
-| `site.type-arabic.display-1…3`                                                                      | 60/84, 48/68, 37/54                   |                 | part B's headlines (Arabic)                               |
-| `site.type.heading-1`, `heading-1-phone`, `heading-2`, `heading-3`, `lead`, `body`, `small`, `code` | see the scale                         |                 | the shell's text                                          |
-| `site.type-arabic.*`                                                                                | see the scale                         |                 | the same steps in Arabic                                  |
-| `site.measure.text`                                                                                 | 36rem                                 |                 | about 70 Latin characters at body size, about 60 Arabic   |
-| `site.measure.wide`                                                                                 | 72rem                                 |                 | the frame of header, footer and grids                     |
-| `site.surface.hero`                                                                                 | `#0E1624`                             | `#FBF5E8`       | the page head band                                        |
-| `site.surface.section`                                                                              | `#0F1725`                             | `#FFF9EA`       | footer, callouts, side boxes                              |
-| `site.surface.shot`                                                                                 | `#131D2E`                             | `#F4EAD3`       | the screenshot backdrop (part B)                          |
-| `site.surface.code`                                                                                 | `#131D2E`                             | `#FBF5E8`       | code and compose blocks, inline code                      |
-| `site.line.rule`                                                                                    | `#22304A`                             | `#EFE3C8`       | hairlines that only separate                              |
-| `site.line.control`                                                                                 | `#6B7A94`                             | `#8C7A55`       | a control's edge (3:1)                                    |
-| `site.accent.cta`                                                                                   | brand 500                             | brand 500       | the call to action's fill                                 |
-| `site.accent.cta-hover`                                                                             | brand 300                             | brand 600       | the same, hovered                                         |
-| `site.accent.cta-fg`                                                                                | `#1A1408`                             | `#1A1408`       | text on the call to action                                |
-| `site.accent.focus`                                                                                 | brand 400                             | brand 700       | the focus ring                                            |
-| `site.accent.mark`                                                                                  | brand 500                             | brand 700       | brass as a mark: current page, step ring, edges, the arch |
-| `site.callout.note`, `warning`, `tip`                                                               | info, warn, success                   | the same, light | callout edges and icons                                   |
-| `site.space.section`                                                                                | clamp(48px, 8vw, 96px)                |                 | between page bands                                        |
-| `site.space.gutter`                                                                                 | clamp(16px, 4vw, 32px)                |                 | the page's inline padding                                 |
+| Key                                                                                                 | Dark                                  | Light           | For                                                     |
+| --------------------------------------------------------------------------------------------------- | ------------------------------------- | --------------- | ------------------------------------------------------- |
+| `site.type.family`                                                                                  | Maktaba Text, its fallback, system-ui |                 | both scripts                                            |
+| `site.type.mono`                                                                                    | the system monospace                  |                 | code (no download)                                      |
+| `site.type.display-1…3`                                                                             | 56/64, 44/52, 34/42                   |                 | part B's headlines (Latin)                              |
+| `site.type-arabic.display-1…3`                                                                      | 60/84, 48/68, 37/54                   |                 | part B's headlines (Arabic)                             |
+| `site.type.heading-1`, `heading-1-phone`, `heading-2`, `heading-3`, `lead`, `body`, `small`, `code` | see the scale                         |                 | the shell's text                                        |
+| `site.type-arabic.*`                                                                                | see the scale                         |                 | the same steps in Arabic                                |
+| `site.measure.text`                                                                                 | 36rem                                 |                 | about 70 Latin characters at body size, about 60 Arabic |
+| `site.measure.wide`                                                                                 | 72rem                                 |                 | the frame of header, footer and grids                   |
+| `site.surface.hero`                                                                                 | `#0E1624`                             | `#FBF5E8`       | the page head band                                      |
+| `site.surface.section`                                                                              | `#0F1725`                             | `#FFF9EA`       | footer, callouts, side boxes                            |
+| `site.surface.shot`                                                                                 | `#131D2E`                             | `#F4EAD3`       | the screenshot backdrop (part B)                        |
+| `site.surface.code`                                                                                 | `#131D2E`                             | `#FBF5E8`       | code and compose blocks, inline code                    |
+| `site.line.rule`                                                                                    | `#22304A`                             | `#EFE3C8`       | hairlines that only separate                            |
+| `site.line.control`                                                                                 | `#6B7A94`                             | `#8C7A55`       | a control's edge (3:1)                                  |
+| `site.accent.cta`                                                                                   | brand 500                             | brand 500       | the call to action's fill                               |
+| `site.accent.cta-hover`                                                                             | brand 300                             | brand 600       | the same, hovered                                       |
+| `site.accent.cta-fg`                                                                                | `#1A1408`                             | `#1A1408`       | text on the call to action                              |
+| `site.accent.focus`                                                                                 | brand 400                             | brand 700       | the focus ring                                          |
+| `site.accent.mark`                                                                                  | brand 500                             | brand 700       | brass as a mark: current page, step ring, edges         |
+| `site.callout.note`, `warning`, `tip`                                                               | info, warn, success                   | the same, light | callout edges and icons                                 |
+| `site.space.section`                                                                                | clamp(48px, 8vw, 96px)                |                 | between page bands                                      |
+| `site.space.gutter`                                                                                 | clamp(16px, 4vw, 32px)                |                 | the page's inline padding                               |
 
 Part A fixed the names; part B may move the values.
 
@@ -97,7 +96,7 @@ and UI parts 3:1).
 | callout.tip                | code                    | the Copied label              | 4.5   | 7.63                       | 5.83                       |
 | line.control               | bg, hero, section, code | control edges                 | 3     | 4.35, 4.17, 4.14, 3.89     | 4.17, 3.84, 3.97, 3.84     |
 | accent.focus               | bg, hero, section, code | focus ring                    | 3     | 10.81, 10.36, 10.27, 9.66  | 5.47, 5.04, 5.21, 5.04     |
-| accent.mark                | bg, hero                | current page, step ring, arch | 3     | 9.68, 9.28                 | 5.47, 5.04                 |
+| accent.mark                | bg, hero                | current page, step ring       | 3     | 9.68, 9.28                 | 5.47, 5.04                 |
 | callout.note, warning, tip | section                 | callout edges and icons       | 3     | 6.24, 8.22, 8.11           | 5.70, 5.71, 6.03           |
 
 `line.rule` is below 3:1 on purpose: a rule only separates, and nothing is understood from it
@@ -247,7 +246,7 @@ on any overflow (WCAG 1.4.10).
 | **Problem page**               | `problem`       | back to Messages, the title, the "who sees this" pill; What this means, What you can do (steps), Who can help; side boxes for related pages and details for developers (status, type URI, code), beside the text from 1024 px and under it below |
 | **Problem index**              | `problems`      | title, lead, the **filter** (`role="search"`, a label, a live count, filtering in the page with no request); the areas as titled lists, two columns from 768 px; each entry's title and slug (monospace, LTR)                                    |
 | **Install guide in the shell** | `install-guide` | the shell's header and footer around Epic 59's guide, which keeps its own stylesheet                                                                                                                                                             |
-| **404**                        | `404`           | the page head with "This page isn't here", four places to go as tiles (two columns from 768 px), and the address asked for in code; the arch from 1024 px                                                                                        |
+| **404**                        | `404`           | the page head with "This page isn't here", four places to go as tiles (two columns from 1024 px), and the address asked for in code; the hero illustration beside them from 768 px, under them below                                             |
 
 **The install guide in the shell.** The guide's stylesheet sets a width and padding on `<body>`,
 so the shell loads after it, gives the body back (`body.in-shell`) and puts the guide in the
@@ -277,7 +276,7 @@ as 60.05 says. One clash for 60.05 to settle in the install package: the guide's
 - One stylesheet for both directions: logical properties only (`margin-inline-start`,
   `inset-inline-end`, `border-inline-start`), refused otherwise by T04.
 - **Mirror** (class `dir-icon`): the onward arrow, the back chevron, the external-link arrow.
-- **Never mirror:** the app icon, the arch (it is symmetric), the globe, menu, copy, search,
+- **Never mirror:** the app icon, the hero illustration (it is symmetric), the globe, menu, copy, search,
   callout icons, the person icon, code, and (part B) screenshots, play and media controls,
   platform marks, checkmarks.
 - Icons: 24-unit grid, drawn at 20 px, 1.75 stroke, round caps and joins, `currentColor`,
@@ -287,7 +286,7 @@ as 60.05 says. One clash for 60.05 to settle in the install package: the guide's
 
 - `forced-colors: active`: focus rings use `Highlight`; buttons, fields, copy buttons, callouts,
   code blocks, boxes and the step rings use `CanvasText` borders; the current page is
-  underlined; the arch is hidden.
+  underlined; the hero illustration is hidden.
 - `prefers-reduced-motion`: the only motion is a 120 ms colour change on hover, and it is off
   under reduce.
 - Print hides the nav, menu, copy buttons and the language hint.
@@ -330,8 +329,8 @@ not illustrations. Three boards, described in words:
 
 1. **The reading room at night.** Deep ink blue going to black at the edges; a single warm
    light falling on a page; brass fittings, not gold leaf. Hairline rules, wide margins, a
-   serif headline that looks set, not typed. (The hero's glow behind the screenshot, the
-   section bands, the arch at the end of a line.)
+   serif headline that looks set, not typed. (The hero illustration behind the
+   screenshot, the section bands.)
 2. **The good book jacket.** Two faces only, one of them with a calligraphic Arabic: a large
    headline in Amiri, short and true, and a plain line under it. The name in both scripts,
    side by side, a brass rule between them. (The wordmark lockups, the social card, the
@@ -361,11 +360,14 @@ The app icon beside the name in the display face (`wordmark()` in `mockups/shell
 - **Never:** recolour the icon or set it on a light tile; stretch, rotate or mirror it; set
   the name in another face, or letter-space the Arabic; put both names on one line without
   the rule.
-- **The icon as SVG:** `../static/icon.svg` (3 KB) is traced from `web/public/icons/icon-512.png`
-  (the arch, the open book and the lamp, symmetrised; the gradients sampled from the PNG). It
-  matches the PNG at every size the site uses (16 to 72 px). At 512 px one difference shows:
-  the tops of the book's pages next to the spine are slightly flatter under the lamp. The
-  PNGs stay the source for the app; the site draws the SVG through one `<symbol>`.
+- **The icon as SVG:** `../static/icon.svg` (3 KB) is traced from the flat mark,
+  `tools/icons/source/maktaba-icon.png` (the arch, the open book and the lamp, symmetrised; the
+  gradients sampled from the PNG). The app icon is now the realistic art
+  (`tools/icons/source/maktaba-art.png`: a thin brass arch over an open book, lit from above),
+  whose lines vanish at small sizes. The site draws the icon at 16 to 72 px, so it keeps the
+  flat mark's SVG through one `<symbol>`; the PNGs (`web/public/icons/`, written by
+  `tools/icons/make-icons.py`) carry the art: 64 px and up the art, 32 and 48 px a crop of it
+  zoomed in on the arch and book, 16 and 24 px the flat mark.
 
 ## Display face (Q9): Amiri Bold, as "Maktaba Display"
 
@@ -415,7 +417,7 @@ the rest are part A's, used in new places.
 
 | Role    | Token (dark / light)                                           | Pairs and ratios (dark / light)                                                                       |
 | ------- | -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| hero    | `site.surface.hero` #0E1624 / #FBF5E8, with `site.accent.glow` | headline 11.81 / 14.30; lead 6.62 / 6.39 (over the glow)                                              |
+| hero    | `site.surface.hero` #0E1624 / #FBF5E8                          | headline 15.29 / 16.28; lead 8.57 / 7.28                                                              |
 | section | `site.surface.section` #0F1725 / #FFF9EA                       | text 15.15 / 16.83; muted 8.49 / 7.53; links 9.20 / 5.21; badge 11.65 / 14.98; card edges 4.14 / 3.97 |
 | shot    | `site.surface.shot` #131D2E / #F4EAD3                          | caption name 14.26 / 14.78; caption 7.99 / 6.61; kicker 8.65 / 4.58; shelf line 8.65 / 4.58           |
 | cta     | `site.accent.cta` #E3B252 (both)                               | label 9.37 / 9.37                                                                                     |
@@ -441,14 +443,28 @@ are dark stand-ins), and a dark bezel reads as a device on a light page.
 - **How many:** home 8 (the hero's TV; the shelf's TV, phone, tablet, computer and browser;
   the English and Arabic pair), download 2 (the pair), an install guide one per step that
   needs one (the Synology mockup shows one), help and the problem pages none, legal none.
-- **Backdrop:** a screenshot sits on the shot band (`site.surface.shot`), or on the hero with
-  the brass glow behind it; never on a photograph or a gradient of its own.
+- **Backdrop:** a screenshot sits on the shot band (`site.surface.shot`), or in the home hero in
+  front of the hero illustration; never on another picture or a gradient of its own.
 - **Screenshots:** dark, real, on test data. The mockups use the devportal Apps screenshots
   as stand-ins (`web/packages/devportal/static/assets/apps/`); story 60.09 replaces them with
   the demo library. Never a household's library, never a drawn screen. Each has an alt text
   that says what the screen shows, written per language.
 - **Language of a screenshot:** an Arabic page shows the Arabic screen and an English page the
   English one, except the pair, which shows both on purpose.
+- **The hero illustration** (since 2026-12-22, in place of the arch drawn as two brass lines,
+  which the mockups still show): a thin double brass arch, lit from above, over an open book, on
+  deep navy. The master is `art/arch-book-hero.png` (1365 × 1024); `../scripts/art.mjs` writes
+  `../src/art/` from it (480, 768, 1200 and 1365 px, AVIF, WebP and JPEG), resized and encoded and
+  otherwise untouched. It is never recoloured, redrawn or mirrored.
+  - **Where:** behind the hero's TV on the home page, which leaves the arch's point and the book in
+    view; in the privacy band from 1024 px; on the 404 and the plugin store's front page beside the
+    text from 768 px and under it below; on both sites' social cards. The app icon and the
+    favicons keep their own marks.
+  - **Dark:** its edges fade into the band (a mask), so it has no frame.
+  - **Light:** a panel with `radius.lg` corners. The same fade on a cream page turns the navy into
+    a grey smudge around the arch.
+  - **Markup:** `artPicture()`: `alt=""`, width and height set, `data-nomirror`; fetched first
+    (`fetchpriority="high"`) in a head, lazy in the privacy band.
 - **Icons:** one style, part A's: a 24-unit grid, a 1.75 stroke, round caps and joins, no
   fill, `currentColor`. Part B adds star, library, subtitles, live, updates, server, check,
   download, tv, phone, laptop, window, terminal, box, clock, lock, shield, chevron, play and
@@ -517,7 +533,7 @@ Anatomy, states, sizes, RTL, and accessible name and role. All use logical prope
   topics), one column below; app routes the site cannot link show as text, "In Maktaba:
   **Search**".
 - **Social card** (`.card-canvas`, 1200 × 630): the both-script wordmark at the top, the
-  title in display face (68/80 Latin, 72/108 Arabic, at most three lines), the arch at the
+  title in display face (68/80 Latin, 72/108 Arabic, at most three lines in 700 px), the hero illustration at the
   inline end, and maktaba.tv with one line at the foot. It is an image: its text is repeated
   in `og:title` and `og:description`.
 

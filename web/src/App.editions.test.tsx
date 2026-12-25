@@ -130,6 +130,9 @@ describe("player edition", () => {
   it.each([
     "/queue",
     "/transcription",
+    "/review/studio",
+    "/review/similar",
+    "/review/rules",
     "/settings/privacy",
     "/admin/users",
     "/billing",

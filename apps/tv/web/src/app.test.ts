@@ -1,6 +1,7 @@
 // Story 58.09 — the launcher's screens in jsdom: a home at a level it cannot use shows its
 // own Update page and the iframe is never loaded; a home that fits is saved and loaded in
-// the iframe, by its HTTPS name or over plain HTTP; a typed address that is not a home says so.
+// the iframe by its HTTPS name; a home with none (not linked to Maktaba Cloud) is asked to be
+// linked (story 35.17 EC5); a typed address that is not a home says so.
 import { Launcher, READY_TIMEOUT_MS } from "./app";
 import { setLang } from "./i18n";
 import { clearLog, logText } from "./log";
@@ -43,6 +44,10 @@ const HOME = {
   client_floor: {},
 };
 
+/** HOME with its direct HTTPS name (story 50.15): a home linked to Maktaba Cloud. */
+const NAMED = "https://10-0-0-7.h1.direct-a.example:8443";
+const LINKED = { ...HOME, urls: [NAMED, "http://10.0.0.7:8088"] };
+
 beforeEach(() => {
   localStorage.clear();
   clearLog();
@@ -76,15 +81,52 @@ describe("the launcher", () => {
     expect(m.frame()).toBeNull();
   });
 
-  it("loads a home that fits over plain HTTP, with bridge=1 and plain=1, and saves it", async () => {
+  it("asks to turn on the secure name of a home with no HTTPS name, and never loads the iframe", async () => {
     const m = mount(async () => json(HOME));
     await m.l.start();
     await m.l.connectAddress("http://10.0.0.7:8088");
-    const f = m.frame()!;
-    expect(f.src).toBe("http://10.0.0.7:8088/tv/?bridge=1&lang=en&plain=1");
-    expect(f.style.visibility).toBe("hidden");
-    expect(savedHomes()[0]).toMatchObject({ id: "h1", plain: true, lan: "http://10.0.0.7:8088" });
-    expect(m.l.connection()?.plain).toBe(true);
+    expect(m.app().querySelector('[data-testid="screen-secure-name"]')).not.toBeNull();
+    expect(m.app().textContent).toContain("Turn on this home's secure name");
+    expect(m.app().textContent).toContain("turn on A secure name for this home in the home's Settings");
+    expect(m.app().textContent).toContain("AirPlay");
+    expect(m.app().textContent).not.toContain("Maktaba Cloud");
+    expect(m.app().textContent).not.toContain("Update this app");
+    expect(m.frame()).toBeNull();
+    expect(savedHomes()).toEqual([]);
+    expect(logText()).toContain("no HTTPS name answered (secure_name)");
+  });
+
+  it("asks to turn on the secure name in Arabic too", async () => {
+    setLang("ar");
+    const m = mount(async () => json(HOME));
+    await m.l.start();
+    await m.l.connectAddress("http://10.0.0.7:8088");
+    expect(m.app().querySelector('[data-testid="screen-secure-name"]')).not.toBeNull();
+    expect(m.app().textContent).toContain("فعّل الاسم الآمن لهذا الجهاز الرئيسي");
+  });
+
+  it("loads a home with no account by its secure name (story 50.37: the name id, not the home id)", async () => {
+    const name = "https://10-0-0-7.706f72dd6f5b9c89e59d881815bef9f8.direct-a.example:8088";
+    const answer = { ...HOME, urls: ["http://10.0.0.7:8088", name], name_id: "706f72dd6f5b9c89e59d881815bef9f8" };
+    const m = mount(async () => json(answer));
+    await m.l.start();
+    await m.l.connectAddress("http://10.0.0.7:8088");
+    expect(m.frame()!.src).toBe(`${name}/tv/?bridge=1&lang=en`);
+    expect(savedHomes()[0]).toMatchObject({ id: "h1", base: name, plain: false });
+  });
+
+  it("says the router blocks the name when the home names one and it doesn't answer", async () => {
+    const name = "https://10-0-0-7.706f72dd6f5b9c89e59d881815bef9f8.direct-a.example:8088";
+    const answer = { ...HOME, urls: [name], name_id: "706f72dd6f5b9c89e59d881815bef9f8" };
+    const m = mount(async (url) =>
+      url.startsWith(name) ? Promise.reject(new TypeError("blocked")) : json(answer)
+    );
+    await m.l.start();
+    await m.l.connectAddress("http://10.0.0.7:8088");
+    expect(m.app().querySelector('[data-testid="screen-router-blocks"]')).not.toBeNull();
+    expect(m.app().textContent).toContain("Your router blocks this home's name");
+    expect(m.app().textContent).toContain("DNS rebinding");
+    expect(m.frame()).toBeNull();
   });
 
   it("loads a home by its HTTPS name when it answers", async () => {
@@ -93,11 +135,13 @@ describe("the launcher", () => {
     const m = mount(async () => json(answer));
     await m.l.start();
     await m.l.connectAddress("http://10.0.0.7:8088");
-    expect(m.frame()!.src).toBe(`${name}/tv/?bridge=1&lang=en`);
-    expect(savedHomes()[0]).toMatchObject({ base: name, plain: false });
+    const f = m.frame()!;
+    expect(f.src).toBe(`${name}/tv/?bridge=1&lang=en`);
+    expect(f.style.visibility).toBe("hidden");
+    expect(savedHomes()[0]).toMatchObject({ id: "h1", base: name, plain: false, lan: "http://10.0.0.7:8088" });
   });
 
-  it("keeps a saved HTTPS address when the name fails and it falls back to plain HTTP", async () => {
+  it("keeps a saved HTTPS address when the name fails, and says the router blocks it instead of plain HTTP", async () => {
     const name = "https://10-0-0-7.h1.direct-a.example:8443";
     const answer = { ...HOME, urls: [name, "http://10.0.0.7:8088"] };
     let nameUp = true;
@@ -108,7 +152,7 @@ describe("the launcher", () => {
     await m.l.connectAddress("http://10.0.0.7:8088");
     nameUp = false;
     await m.l.connectSaved(savedHomes()[0]!);
-    expect(m.l.connection()).toMatchObject({ base: "http://10.0.0.7:8088", plain: true });
+    expect(m.app().querySelector('[data-testid="screen-router-blocks"]')).not.toBeNull();
     expect(savedHomes()[0]).toMatchObject({
       base: name,
       plain: false,
@@ -117,13 +161,13 @@ describe("the launcher", () => {
   });
 
   it("opens the last home at once at the next start, and shows the picker on Switch home", async () => {
-    const m = mount(async () => json(HOME));
+    const m = mount(async () => json(LINKED));
     await m.l.start();
     await m.l.connectAddress("http://10.0.0.7:8088");
-    const again = mount(async () => json(HOME));
+    const again = mount(async () => json(LINKED));
     await again.l.start();
     await flush();
-    expect(again.frame()!.src).toContain("http://10.0.0.7:8088/tv/");
+    expect(again.frame()!.src).toContain(`${NAMED}/tv/`);
   });
 
   it("says when no home answers at a typed address", async () => {
@@ -139,7 +183,7 @@ describe("the launcher", () => {
   it("calls a home whose /tv/ never answers unreachable", async () => {
     vi.useFakeTimers();
     try {
-      const m = mount(async () => json(HOME));
+      const m = mount(async () => json(LINKED));
       await m.l.start();
       await m.l.connectAddress("http://10.0.0.7:8088");
       expect(m.frame()).not.toBeNull();

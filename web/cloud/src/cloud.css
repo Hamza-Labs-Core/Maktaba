@@ -1,6 +1,54 @@
 /* Maktaba Cloud layout. Colours, type and spacing come from the shared design
    tokens (web/src/styles/tokens.css); components bring their own CSS. Logical
    properties only, so Arabic (rtl) mirrors without overrides. */
+/* Maktaba Cloud: maktaba.tv's look (web/packages/website: design/site-tokens.css and
+   design/fonts.css, imported by main.tsx; the shell after scripts/shell.mjs and design/shell.css).
+   Colours come from the shared tokens (web/src/styles/tokens.css), which follow
+   <html data-theme>; the site's own (--site-*) are read with a fallback, because the operator
+   console (web/admin) shares this file without the site's tokens. Logical properties only, so
+   Arabic (rtl) mirrors without overrides. Style attributes are not allowed (the CSP's
+   style-src 'self'): every size is a class. */
+:root {
+  --font-family: var(--site-type-family, "IBM Plex Sans Arabic", system-ui, sans-serif);
+  --font-heading: var(--site-type-family-display, "Amiri", "IBM Plex Sans Arabic", serif);
+  --mkc-hero: var(--site-surface-hero, var(--color-subtle));
+  --mkc-section: var(--site-surface-section, var(--color-subtle));
+  --mkc-rule: var(--site-line-rule, var(--color-border));
+  --mkc-control: var(--site-line-control, var(--color-muted));
+  --mkc-glow: var(--site-accent-glow, rgba(227, 178, 82, 0.14));
+  --mkc-mark: var(--site-accent-mark, var(--color-accent));
+  --mkc-cta: var(--site-accent-cta, var(--color-accent));
+  --mkc-cta-hover: var(--site-accent-cta-hover, var(--color-brand-100));
+  --mkc-cta-fg: var(--site-accent-cta-fg, var(--color-accent-fg));
+  --mkc-measure: var(--site-measure-wide, 72rem);
+  --mkc-gutter: var(--site-space-gutter, clamp(16px, 4vw, 32px));
+  /* the display steps (design/site.css), phone first */
+  --mkc-d1: 40px;
+  --mkc-d1-lh: 48px;
+  --mkc-d2: 30px;
+  --mkc-d2-lh: 38px;
+}
+:root:lang(ar) {
+  --mkc-d1: 44px;
+  --mkc-d1-lh: 68px;
+  --mkc-d2: 32px;
+  --mkc-d2-lh: 48px;
+}
+@media (min-width: 768px) {
+  :root {
+    --mkc-d1: 52px;
+    --mkc-d1-lh: 60px;
+    --mkc-d2: 32px;
+    --mkc-d2-lh: 40px;
+  }
+  :root:lang(ar) {
+    --mkc-d1: 58px;
+    --mkc-d1-lh: 88px;
+    --mkc-d2: 36px;
+    --mkc-d2-lh: 56px;
+  }
+}
+
 *,
 *::before,
 *::after {
@@ -24,7 +72,9 @@ h1,
 h2,
 h3 {
   font-family: var(--font-heading);
+  font-weight: 700;
   margin: 0;
+  text-wrap: balance;
 }
 h1 {
   font-size: var(--font-size-h1);
@@ -39,10 +89,49 @@ h3 {
 a {
   color: var(--color-accent-text);
   text-decoration: none;
+  text-underline-offset: 0.2em;
 }
 a:hover {
   text-decoration: underline;
 }
+
+:focus-visible {
+  outline: 2px solid var(--site-accent-focus, var(--color-accent));
+  outline-offset: 2px;
+}
+
+/* an icon that means a direction points the way the line reads; the app icon never mirrors */
+[dir="rtl"] .mkc-dir-icon {
+  transform: scaleX(-1);
+}
+.mkc-dir-icon {
+  flex: none;
+  vertical-align: -3px;
+}
+
+.mkc-frame {
+  inline-size: 100%;
+  max-inline-size: var(--mkc-measure);
+  margin-inline: auto;
+  padding-inline: var(--mkc-gutter);
+}
+
+.mkc-skip {
+  position: absolute;
+  inset-inline-start: var(--space-3);
+  inset-block-start: -100px;
+  z-index: 300;
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--mkc-cta);
+  color: var(--mkc-cta-fg);
+  font-weight: 600;
+}
+.mkc-skip:focus {
+  inset-block-start: var(--space-2);
+}
+
+/* ---------------------------------------------------------------- the shell */
 
 .mkc-shell {
   display: flex;
@@ -56,41 +145,534 @@ a:hover {
   gap: var(--space-4);
   padding-block: var(--space-3);
   padding-inline: var(--space-5);
-  border-block-end: 1px solid var(--color-border);
+  border-block-end: 1px solid var(--mkc-rule);
   background: var(--color-bg);
   position: sticky;
   inset-block-start: 0;
   z-index: 10;
 }
+/* the user app's header: the website's bar inside the frame */
+.mkc-topbar {
+  display: block;
+  padding: 0;
+}
+.mkc-topbar__bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  min-block-size: 64px;
+  padding-block: var(--space-2);
+}
+.mkc-topbar__end {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-inline-start: auto;
+}
+.mkc-topbar__link {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 44px;
+  padding-inline: var(--space-3);
+  border-radius: var(--radius-md);
+  color: var(--color-fg);
+}
+.mkc-topbar__end .mk-btn {
+  min-block-size: 44px;
+}
+.mkc-topbar__link:hover {
+  background: var(--mkc-section);
+  text-decoration: none;
+}
+
 .mkc-shell__brand {
   font-family: var(--font-heading);
   font-weight: 700;
   font-size: var(--font-size-lg);
   color: var(--color-fg);
 }
+
+/* the wordmark lockup (design/site.css "the wordmark") */
+.mkc-wordmark {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  font-family: var(--font-heading);
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+}
+.mkc-wordmark a {
+  color: var(--color-fg);
+  text-decoration: none;
+}
+.mkc-wordmark__site {
+  display: inline-flex;
+  align-items: center;
+  gap: 11px;
+  min-block-size: 44px;
+  font-size: 23px;
+}
+:root:lang(ar) .mkc-wordmark__site,
+:root:lang(ar) .mkc-wordmark__cloud {
+  font-size: 26px;
+}
+.mkc-mark-icon {
+  flex: none;
+  display: block;
+}
+.mkc-wordmark__rule {
+  inline-size: 1px;
+  block-size: 22px;
+  background: var(--mkc-mark);
+  opacity: 0.6;
+}
+.mkc-wordmark__cloud {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 44px;
+  font-size: 23px;
+}
+.mkc-wordmark a.mkc-wordmark__cloud {
+  color: var(--color-accent-text);
+}
+
 .mkc-shell__nav {
   display: flex;
-  gap: var(--space-3);
+  gap: var(--space-1);
   flex: 1;
+}
+.mkc-topbar .mkc-shell__nav {
+  margin-inline-start: var(--space-4);
 }
 .mkc-shell__header > .mkc-row {
   margin-inline-start: auto;
 }
-.mkc-shell__link,
+.mkc-shell__link {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 44px;
+  padding-inline: var(--space-3);
+  border-radius: var(--radius-md);
+  color: var(--color-fg);
+}
+.mkc-shell__link:hover {
+  background: var(--mkc-section);
+  text-decoration: none;
+}
 .mkc-subnav__link {
   color: var(--color-muted);
   padding-block: var(--space-1);
   border-block-end: 2px solid transparent;
 }
-.mkc-shell__link.active,
+/* the current page: a brass rule under the word, as on maktaba.tv */
+.mkc-shell__link.active {
+  box-shadow: inset 0 -2px 0 var(--mkc-mark);
+  border-end-start-radius: 0;
+  border-end-end-radius: 0;
+}
 .mkc-subnav__link.active {
   color: var(--color-fg);
   border-block-end-color: var(--color-accent);
   text-decoration: none;
 }
+
+.mkc-lang {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-block-size: 44px;
+  margin: 0;
+  padding-block: 0;
+  padding-inline: var(--space-3);
+  border: 1px solid var(--mkc-control);
+  border-radius: 9999px;
+  background: transparent;
+  color: var(--color-fg);
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.mkc-lang:hover {
+  border-color: var(--mkc-mark);
+}
+
 .mkc-shell__main {
   flex: 1;
+  inline-size: 100%;
+  max-inline-size: var(--mkc-measure);
+  margin-inline: auto;
+  padding-block: var(--space-8) var(--space-12, 48px);
+  padding-inline: var(--mkc-gutter);
+}
+.mkc-shell__main:focus {
+  outline: none;
+}
+/* the front page runs edge to edge */
+.mkc-shell__main:has(> .mkc-landing) {
+  max-inline-size: none;
+  padding: 0;
+}
+
+/* the website's buttons (design/shell.css .button): brass, and quiet */
+.mkc-cta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-block-size: 48px;
+  padding-block: var(--space-2);
+  padding-inline: var(--space-5);
+  border: 1px solid var(--mkc-cta);
+  border-radius: var(--radius-md);
+  background: var(--mkc-cta);
+  color: var(--mkc-cta-fg);
+  font-weight: 600;
+  text-align: center;
+}
+.mkc-cta:hover {
+  background: var(--mkc-cta-hover);
+  border-color: var(--mkc-cta-hover);
+  text-decoration: none;
+}
+.mkc-cta--quiet {
+  background: transparent;
+  border-color: var(--mkc-control);
+  color: var(--color-fg);
+}
+.mkc-cta--quiet:hover {
+  background: transparent;
+  border-color: var(--mkc-mark);
+}
+.mkc-cta--small {
+  min-block-size: 44px;
+  padding-inline: var(--space-4);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .mkc-cta,
+  .mkc-lang,
+  .mkc-shell__link,
+  .mkc-topbar__link {
+    transition:
+      background-color 120ms ease-out,
+      border-color 120ms ease-out,
+      color 120ms ease-out;
+  }
+}
+
+/* under 768 px the nav takes its own row under the wordmark, and scrolls if it must */
+@media (max-width: 767.98px) {
+  .mkc-topbar .mkc-shell__nav {
+    order: 3;
+    flex-basis: 100%;
+    margin-inline: calc(-1 * var(--space-3));
+    overflow-x: auto;
+  }
+  .mkc-wordmark__site,
+  .mkc-wordmark__cloud {
+    font-size: 20px;
+  }
+  :root:lang(ar) .mkc-wordmark__site,
+  :root:lang(ar) .mkc-wordmark__cloud {
+    font-size: 22px;
+  }
+  .mkc-wordmark {
+    gap: var(--space-2);
+  }
+}
+/* a phone: the language switch keeps its globe and loses its word in the header only when the
+   bar would otherwise wrap */
+/* a phone: the header's lockup and its action a size smaller, so the bar keeps one row */
+@media (max-width: 479.98px) {
+  .mkc-wordmark .mkc-mark-icon {
+    inline-size: 28px;
+    block-size: 28px;
+  }
+  .mkc-wordmark__site {
+    gap: var(--space-2);
+  }
+  .mkc-wordmark__site,
+  .mkc-wordmark__cloud {
+    font-size: 19px;
+  }
+  :root:lang(ar) .mkc-wordmark__site,
+  :root:lang(ar) .mkc-wordmark__cloud {
+    font-size: 21px;
+  }
+  .mkc-topbar__bar {
+    gap: var(--space-2);
+  }
+  .mkc-topbar__end {
+    gap: var(--space-1);
+  }
+  .mkc-topbar__end .mkc-cta--small {
+    padding-inline: var(--space-3);
+    font-size: 14px;
+  }
+  /* the front page has both actions in its hero: the header keeps Sign in */
+  .mkc-shell:has(.mkc-landing) .mkc-topbar__end .mkc-cta--small {
+    display: none;
+  }
+}
+@media (max-width: 419.98px) {
+  .mkc-topbar__end .mkc-lang span {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+  .mkc-topbar__link {
+    padding-inline: var(--space-2);
+  }
+}
+
+/* ---------------------------------------------------------------- the footer */
+
+.mkc-footer {
+  margin-block-start: auto;
+  background: var(--mkc-section);
+  border-block-start: 1px solid var(--mkc-rule);
+  font-size: 14px;
+  line-height: 22px;
+  color: var(--color-muted);
+}
+.mkc-footer__cols {
+  display: grid;
+  gap: var(--space-8);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  padding-block: var(--space-12, 48px) var(--space-8);
+}
+@media (min-width: 1024px) {
+  .mkc-footer__cols {
+    grid-template-columns: 2fr repeat(3, minmax(0, 1fr));
+  }
+}
+.mkc-footer__about {
+  grid-column: 1 / -1;
+}
+@media (min-width: 1024px) {
+  .mkc-footer__about {
+    grid-column: auto;
+  }
+}
+.mkc-footer__mark {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--color-fg);
+  font-family: var(--font-heading);
+  font-weight: 700;
+  font-size: 19px;
+}
+.mkc-footer__about p {
+  margin: var(--space-3) 0 0;
+  max-inline-size: 24rem;
+}
+.mkc-footer__title {
+  margin: 0 0 var(--space-2);
+  font-family: var(--font-family);
+  font-size: 14px;
+  line-height: 22px;
+  font-weight: 600;
+  color: var(--color-fg);
+}
+.mkc-footer ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.mkc-footer li a {
+  display: inline-block;
+  padding-block: 5px;
+  color: var(--color-muted);
+}
+.mkc-footer li a:hover {
+  color: var(--color-fg);
+}
+.mkc-footer__base {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3) var(--space-6);
+  padding-block: var(--space-4);
+  border-block-start: 1px solid var(--mkc-rule);
+}
+.mkc-footer__base p {
+  margin: 0;
+}
+
+/* ---------------------------------------------------------------- the front page */
+
+.mkc-hero {
+  background: radial-gradient(
+      45% 60% at var(--mkc-glow-x, 72%) 40%,
+      var(--mkc-glow),
+      transparent 70%
+    ),
+    var(--mkc-hero);
+  border-block-end: 1px solid var(--mkc-rule);
+  padding-block: var(--space-12, 48px) var(--space-16, 64px);
+}
+[dir="rtl"] .mkc-hero {
+  --mkc-glow-x: 28%;
+}
+@media (min-width: 1024px) {
+  .mkc-hero {
+    padding-block: 80px 96px;
+  }
+}
+.mkc-arch {
+  display: none;
+}
+@media (min-width: 1024px) {
+  .mkc-hero__grid {
+    display: grid;
+    grid-template-columns: minmax(0, 7fr) minmax(0, 4fr);
+    gap: var(--space-12, 48px);
+    align-items: end;
+  }
+  .mkc-arch {
+    display: block;
+    inline-size: 100%;
+    max-inline-size: 320px;
+    block-size: auto;
+    justify-self: center;
+    color: var(--mkc-mark);
+    opacity: 0.55;
+  }
+}
+@media (forced-colors: active) {
+  .mkc-arch {
+    display: none;
+  }
+}
+.mkc-kicker {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-3);
+  color: var(--color-accent-text);
+  font-size: 14px;
+  line-height: 22px;
+  font-weight: 600;
+}
+.mkc-display {
+  margin: 0;
+  max-inline-size: 15ch;
+  font-size: var(--mkc-d1);
+  line-height: var(--mkc-d1-lh);
+}
+.mkc-display-2 {
+  margin: 0 0 var(--space-8);
+  max-inline-size: 22ch;
+  font-size: var(--mkc-d2);
+  line-height: var(--mkc-d2-lh);
+}
+.mkc-lead {
+  margin: var(--space-5) 0 0;
+  max-inline-size: 36rem;
+  font-size: 19px;
+  line-height: 30px;
+  color: var(--color-muted);
+}
+:root:lang(ar) .mkc-lead {
+  font-size: 20px;
+  line-height: 34px;
+}
+.mkc-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin-block-start: var(--space-8);
+}
+.mkc-actions--center {
+  justify-content: center;
+}
+.mkc-fine {
+  margin: var(--space-5) 0 0;
+  font-size: 14px;
+  line-height: 22px;
+  color: var(--color-muted);
+}
+.mkc-fine a {
+  font-weight: 600;
+  white-space: nowrap;
+}
+@media (max-width: 479.98px) {
+  .mkc-hero .mkc-actions .mkc-cta {
+    inline-size: 100%;
+  }
+}
+
+.mkc-band {
+  padding-block: var(--space-16, 64px);
+  background: var(--mkc-section);
+  border-block-end: 1px solid var(--mkc-rule);
+}
+.mkc-band--plain {
+  background: var(--color-bg);
+  border-block-end: 0;
+}
+.mkc-features-grid {
+  display: grid;
+  gap: var(--space-4);
+  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.mkc-feature {
   padding: var(--space-5);
+  border: 1px solid var(--mkc-rule);
+  border-radius: var(--radius-lg);
+  background: var(--color-bg);
+}
+.mkc-feature h3,
+.mkc-steps h3 {
+  font-family: var(--font-family);
+  font-size: 19px;
+  line-height: 28px;
+  font-weight: 600;
+}
+.mkc-feature p,
+.mkc-steps p {
+  margin: var(--space-2) 0 0;
+  color: var(--color-muted);
+}
+.mkc-steps {
+  display: grid;
+  gap: var(--space-6);
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+}
+.mkc-steps li {
+  counter-increment: step;
+  padding-block-start: var(--space-4);
+  border-block-start: 1px solid var(--mkc-rule);
+}
+.mkc-steps li::before {
+  content: counter(step);
+  display: block;
+  margin-block-end: var(--space-2);
+  color: var(--color-accent-text);
+  font-family: var(--font-heading);
+  font-weight: 700;
+  font-size: 28px;
+  line-height: 1.2;
+}
+.mkc-stays {
+  margin: var(--space-12, 48px) auto 0;
+  max-inline-size: 36rem;
+  text-align: center;
+  color: var(--color-muted);
 }
 
 .mkc-subnav {
@@ -111,7 +693,18 @@ a:hover {
   align-items: center;
   justify-content: space-between;
   gap: var(--space-4);
-  margin-block-end: var(--space-5);
+  margin-block-end: var(--space-6);
+  padding-block-end: var(--space-4);
+  border-block-end: 1px solid var(--mkc-rule);
+}
+/* a page's title: the display face, as maktaba.tv's page heads */
+.mkc-page__header h1 {
+  font-size: 32px;
+  line-height: 40px;
+}
+:root:lang(ar) .mkc-page__header h1 {
+  font-size: 34px;
+  line-height: 52px;
 }
 .mkc-page h2 {
   margin-block: var(--space-4) var(--space-3);
@@ -158,12 +751,34 @@ a:hover {
 }
 
 .mkc-auth {
-  max-width: 420px;
+  max-width: 440px;
   margin-inline: auto;
-  margin-block-start: var(--space-8);
+  margin-block-start: var(--space-4);
+}
+/* the auth forms' card: the website's raised surface, a brass line on top */
+.mkc-shell .mkc-auth .mk-card {
+  background: radial-gradient(80% 50% at 50% 0%, var(--mkc-glow), transparent 70%),
+    var(--color-subtle);
+  border-color: var(--mkc-rule);
+  border-block-start: 2px solid var(--mkc-mark);
+}
+.mkc-auth .mk-card__header {
+  padding: var(--space-6) var(--space-6) var(--space-2);
+  border-block-end: 0;
+}
+.mkc-auth .mk-card__body {
+  padding: var(--space-2) var(--space-6) var(--space-6);
+}
+.mkc-auth .mk-btn {
+  min-block-size: 44px;
 }
 .mkc-auth__title {
-  font-size: var(--font-size-h2);
+  font-size: 28px;
+  line-height: 36px;
+}
+:root:lang(ar) .mkc-auth__title {
+  font-size: 30px;
+  line-height: 46px;
 }
 .mkc-auth__providers {
   border-block-start: 1px solid var(--color-border);
@@ -171,6 +786,7 @@ a:hover {
 }
 .mkc-auth__links {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   gap: var(--space-3);
   margin-block-end: 0;
@@ -181,6 +797,8 @@ a:hover {
   border-radius: var(--radius-md);
   border-inline-start: 4px solid var(--color-info);
   background: var(--color-subtle);
+  border-block: 1px solid var(--mkc-rule);
+  border-inline-end: 1px solid var(--mkc-rule);
   margin-block: var(--space-3);
 }
 .mkc-banner p {
@@ -304,7 +922,7 @@ a:hover {
 
 @media (max-width: 640px) {
   .mkc-shell__main {
-    padding: var(--space-3);
+    padding-block: var(--space-5) var(--space-8);
   }
   .mkc-table {
     display: block;

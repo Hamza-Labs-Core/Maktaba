@@ -67,4 +67,46 @@ describe("store admin", () => {
       .first<{ suspended_at: string | null }>();
     expect(k!.suspended_at).not.toBeNull();
   });
+
+  it("the admin pages' lists: accounts by search (audited), revocations in force and lifted, the tv.maktaba publisher", async () => {
+    const admin = await account();
+    await grant(admin.id, "store_admin");
+    const { cookie } = await addPasskey(admin.cookie);
+    const rv = await account();
+    await grant(rv.id, "store_reviewer");
+    const rvCookie = (await addPasskey(rv.cookie)).cookie;
+    for (const p of ["/v1/admin/accounts?q=example", "/v1/admin/revocations", "/v1/admin/maktaba-publisher"])
+      expect((await call("GET", p, { cookie: rvCookie })).body.error, p).toBe("forbidden");
+
+    const dev = await developer();
+    expect((await call("GET", "/v1/admin/accounts?q=x", { cookie })).body.error).toBe("field_invalid");
+    const found = await call("GET", `/v1/admin/accounts?q=${encodeURIComponent(dev.email.toUpperCase())}`, { cookie });
+    expect(found.status).toBe(200);
+    const acc = (found.body.accounts as { id: string; email: string; roles: string[] }[]).find((a) => a.id === dev.id)!;
+    expect(acc.roles).toContain("developer");
+    expect((await call("GET", `/v1/admin/accounts?q=${dev.id}`, { cookie })).body.accounts).toHaveLength(1);
+    // a LIKE wildcard is a literal
+    expect((await call("GET", "/v1/admin/accounts?q=%25%25", { cookie })).body.accounts).toEqual([]);
+    const searched = await E.DB_ACCOUNTS.prepare("SELECT count(*) AS n FROM audit WHERE actor = ? AND action = 'account.search'")
+      .bind(admin.id)
+      .first<{ n: number }>();
+    expect(searched!.n).toBe(3);
+
+    const add = await call("POST", "/v1/admin/revocations", {
+      cookie,
+      body: { plugin_id: "dev.listed.one", versions: "<1.2.0", action: "warn", reason_code: "policy" },
+    });
+    expect(add.status).toBe(201);
+    let list = await call("GET", "/v1/admin/revocations", { cookie });
+    expect((list.body.active as { id: number }[]).some((r) => r.id === add.body.id)).toBe(true);
+    expect((await call("DELETE", `/v1/admin/revocations/${add.body.id}`, { cookie })).status).toBe(200);
+    list = await call("GET", "/v1/admin/revocations", { cookie });
+    expect((list.body.active as { id: number }[]).some((r) => r.id === add.body.id)).toBe(false);
+    expect((list.body.lifted as { id: number }[]).some((r) => r.id === add.body.id)).toBe(true);
+
+    const pub = await call("GET", "/v1/admin/maktaba-publisher", { cookie });
+    expect(pub.status).toBe(200);
+    const held = await E.DB_CATALOG.prepare("SELECT account FROM developer_prefixes WHERE prefix = 'tv.maktaba'").first<{ account: string }>();
+    expect((pub.body.publisher as { account: string } | null)?.account ?? null).toBe(held?.account ?? null);
+  });
 });

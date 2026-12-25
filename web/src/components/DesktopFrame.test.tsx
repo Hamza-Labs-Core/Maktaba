@@ -103,6 +103,15 @@ describe("DesktopFrame", () => {
     expect(document.documentElement.dataset.frame).toBe("windows");
   });
 
+  it("shows the flat mark in the title bar, not the app icon's art, which is lost at 16 px", async () => {
+    shell({ controls: "windows" });
+    const { container } = renderFrame();
+    await screen.findByTestId("frame-bar");
+    const icon = container.querySelector(".mkt-frame-bar__title img");
+    expect(icon).toHaveAttribute("src", "/icons/frame-32.png");
+    expect(icon).toHaveAttribute("width", "16");
+  });
+
   it("puts the frame in the app's header instead, so there is one bar", async () => {
     shell({ controls: "windows", maximized: true });
     renderFrame(<Header />);

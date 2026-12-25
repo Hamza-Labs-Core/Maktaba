@@ -51,6 +51,8 @@ data class SearchAnswer(
     val didYouMean: String? = null,
     /** counts of the videos found, from the first page; null from an older home or when none were found */
     val facets: SearchFacets? = null,
+    /** the query's translations the keyword search also searched (story 5.8): "Also searched" */
+    val alsoSearched: List<String> = emptyList(),
 ) {
     val isEmpty: Boolean get() = titles.isEmpty() && transcripts.isEmpty()
     val moreTitles: Boolean get() = searchId.isNotEmpty() && titles.size < titlesTotal
@@ -242,6 +244,7 @@ class SearchModel(
                 sort = shown,
                 didYouMean = didYouMean(asSent, r.didYouMean),
                 facets = r.facets,
+                alsoSearched = r.translations.map { it.text.trim() }.filter { it.isNotEmpty() },
             )
         } catch (e: ApiException.SignedOut) {
             signedOut()
