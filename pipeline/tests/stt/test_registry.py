@@ -7,7 +7,7 @@ from collections.abc import AsyncIterator
 from datetime import UTC, datetime
 from uuid import UUID
 
-from maktaba_pipeline.stt.protocol import BackendHealth
+from maktaba_pipeline.stt.protocol import BackendHealth, Segment, TranscriptionHints
 from maktaba_pipeline.stt.registry import (
     BackendRegistry,
     NoBackendReady,
@@ -28,8 +28,10 @@ class _FakeBackend:
         self.supports_word_timestamps = False
         self._ready = ready
 
-    async def transcribe(self, audio, language, hints):  # type: ignore[no-untyped-def]
-        async def _g() -> AsyncIterator[object]:
+    def transcribe(
+        self, audio: AsyncIterator[bytes] | str, language: str | None, hints: TranscriptionHints
+    ) -> AsyncIterator[Segment]:
+        async def _g() -> AsyncIterator[Segment]:
             return
             yield  # pragma: no cover
 

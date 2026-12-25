@@ -181,6 +181,8 @@ class MetricsCollector:
         try:
             io = psutil.net_io_counters()
         except OSError:
+            io = None
+        if io is None:  # psutil's answer on a machine with no network interface
             return {"rx_bps": 0.0, "tx_bps": 0.0}
         now = self.clock()
         last, self._last_net = self._last_net, (now, int(io.bytes_recv), int(io.bytes_sent))

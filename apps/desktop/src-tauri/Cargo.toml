@@ -42,10 +42,10 @@ regex = "1"
 # The server agent installs the home's update orders itself on Windows (agent_orders.rs):
 # it checks the installer as tauri's updater does (minisign, the key and signature
 # base64-wrapped), with the versions tauri-plugin-updater already pulls in.
-base64 = "0.22"
+base64 = "0.23"
 minisign-verify = "0.3"
 # Story 13.5 — passive mDNS browse for `_maktaba._tcp.local.`
-mdns-sd = "0.11"
+mdns-sd = "0.23"
 
 # Epic 36 story 36.5 — the server login item. SMAppService (macOS 13+)
 # registers the LaunchAgent plist shipped inside the bundle; the objc2
@@ -82,6 +82,7 @@ windows-sys = { version = "0.61", features = [
   "Win32_Security",
   "Win32_Security_Authentication_Identity",
   "Win32_Security_Authorization",
+  "Win32_Storage_FileSystem",
   "Win32_System_JobObjects",
   "Win32_System_Registry",
   "Win32_System_Threading",
@@ -107,7 +108,7 @@ rustls = { version = "0.23", default-features = false, features = ["ring"] }
 # past 0.21.1; no PR CI builds the Linux desktop. Drop it once deep-link
 # builds against current rust-ini.
 [target.'cfg(target_os = "linux")'.dependencies]
-rust-ini = "=0.21.1"
+rust-ini = "=0.21.3"
 # The window's service workers and caches cleared after an app update
 # (webcache.rs): WebKitGTK's website data manager. The version (and the
 # WebKitGTK API level) wry already uses.

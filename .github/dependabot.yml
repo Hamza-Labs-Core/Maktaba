@@ -123,6 +123,13 @@ updates:
     directories:
       - /apps/desktop/src-tauri
       - /plugind
+    ignore:
+      # the desktop shell shares these two with wry and webview2-com: it moves when tauri does
+      # (another version's Interface is another trait, and webcache.rs no longer builds)
+      - dependency-name: windows-core
+        update-types: ['version-update:semver-major', 'version-update:semver-minor']
+      - dependency-name: windows-sys
+        update-types: ['version-update:semver-major', 'version-update:semver-minor']
     schedule:
       interval: weekly
       day: monday
@@ -144,6 +151,13 @@ updates:
 
   - package-ecosystem: uv
     directory: /pipeline
+    ignore:
+      # the second listen (stt/cohere.py) calls one of its inner functions, and no CI job runs it
+      # on a model: it moves by hand, with a transcription compared on an Apple Silicon Mac
+      - dependency-name: mlx-audio
+      # this release has no Windows wheel, and Windows PCs with an NVIDIA card need one
+      - dependency-name: nvidia-cublas-cu12
+        versions: ['12.9.3.13']
     schedule:
       interval: weekly
       day: monday

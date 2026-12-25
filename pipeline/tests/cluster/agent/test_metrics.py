@@ -84,3 +84,10 @@ def test_no_transcriber_means_no_mlx() -> None:
     f = c.collect()
     assert f["llm"] is None and "files" not in f
     assert f["pipeline"]["stt"]["files_in_flight"] >= 0
+
+
+def test_a_machine_with_no_network_interface_reports_no_traffic(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("psutil.net_io_counters", lambda: None)
+    assert MetricsCollector().collect()["system"]["net"] == {"rx_bps": 0.0, "tx_bps": 0.0}

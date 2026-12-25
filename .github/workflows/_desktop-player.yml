@@ -228,11 +228,11 @@ jobs:
           mkdir -p "resources/${{ matrix.mpv }}"
           cp -R build/libmpv/. "resources/${{ matrix.mpv }}/"
           ls -l "resources/${{ matrix.mpv }}"
-      # T01 and T02's files (MpvRealTest reads them)
-      - name: Test media (story 13.18, Linux)
+      # the files MpvRealTest (13.18 T01, T02) and ChannelMpvRealTest (13.22 T02-T04) play
+      - name: Test media (stories 13.18 and 13.22, Linux)
         if: runner.os == 'Linux'
         run: libmpv/test-media.sh build/test-media
-      - name: Test media (story 13.18, Windows)
+      - name: Test media (stories 13.18 and 13.22, Windows)
         if: runner.os == 'Windows'
         shell: msys2 {0}
         run: libmpv/test-media.sh build/test-media
@@ -261,13 +261,18 @@ jobs:
           sign=()
           [ "$RUNNER_OS" != Windows ] || sign=("-Pmaktaba.winSign=${MAKTABA_WIN_SIGN}")
           ./gradlew --no-daemon --stacktrace :client:test test ${{ matrix.tasks }} -Pmaktaba.version=0.0.1 "-Pmaktaba.jbr=${JBR}" "${sign[@]}"
-          # the real libmpv's tests ran, not skipped (story 13.18), and what they measured (13.19's
-          # T04 and T05: the decoder probe's time and results, the audio device's channels)
-          report=(build/test-results/test/TEST-*MpvRealTest.xml)
-          counts=$(grep -m 1 -oE 'tests="[0-9]+" skipped="[0-9]+"' "${report[0]}" || true)
-          echo "MpvRealTest: ${counts}"
-          grep -oE '(T0[0-9][^<]*|mpv-configuration[^<]*)' "${report[0]}" || true
-          grep -q 'skipped="0"' <<<"${counts}" || { echo "::error::MpvRealTest was skipped: no libmpv or no test media"; exit 1; }
+          # the real libmpv's tests ran, not skipped, and what they measured: videos (story
+          # 13.18, MpvRealTest; 13.19's T04 and T05: the decoder probe's time and results, the
+          # audio device's channels; 13.20's) and channels (story 13.22, ChannelMpvRealTest)
+          shopt -s nullglob
+          reports=(build/test-results/test/TEST-*MpvRealTest.xml)
+          [ "${#reports[@]}" -ge 2 ] || { echo "::error::expected MpvRealTest and ChannelMpvRealTest reports, found ${#reports[@]}"; exit 1; }
+          for report in "${reports[@]}"; do
+            counts=$(grep -m 1 -oE 'tests="[0-9]+" skipped="[0-9]+"' "${report}" || true)
+            echo "${report##*/}: ${counts}"
+            grep -oE '(T0[0-9][^<]*|13\.2[02] [^<]*|mpv-configuration[^<]*)' "${report}" || true
+            grep -q 'skipped="0"' <<<"${counts}" || { echo "::error::${report##*/} was skipped: no libmpv or no test media"; exit 1; }
+          done
 
       # Story 13.15: the Player as packaged, on the JetBrains Runtime, started on a virtual
       # display: it must come up with its own title bar and still be running 25 s later
@@ -333,6 +338,9 @@ jobs:
             Windows)
               msi=("$out"/msi/*.msi)
               [ "${#msi[@]}" = 1 ] || { echo "::error::want one .msi"; exit 1; }
+              # story 13.14: Maktaba's bitmaps and text styles, and the Arabic transform
+              # (packageMsi ran theme_msi.py), read back through Windows Installer
+              python ../../tools/release/msi/theme_msi.py --check "${msi[0]}"
               ;;
           esac
 
@@ -370,6 +378,18 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           & tools/release/win-sign/check-args.ps1
+
+      # Story 13.14: the .msi with its Arabic transform installed and uninstalled by msiexec (the
+      # check above applies it without Windows Installer). check-msi.ps1 installs it in English and
+      # takes it away again before this.
+      - name: The Arabic .msi, through Windows Installer
+        if: runner.os == 'Windows'
+        timeout-minutes: 15
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $msi = (Get-ChildItem build/compose/binaries/main/msi/*.msi).FullName
+          ../../tools/release/msi/install-arabic.ps1 -Msi $msi
 
       # Story 13.15's visual references (FrameReferencesTest, compared on Linux): one missing
       # is written here and fails the job; the pull request commits it from this artifact into

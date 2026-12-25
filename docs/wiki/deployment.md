@@ -158,7 +158,6 @@ DB-stored runtime knobs.
 | `MAKTABA_ADMIN_TOKEN` | api | bootstrap admin token (single-user mode) |
 | `MAKTABA_JWT_PRIVATE_KEY_PEM` | api | RS256 private key (pem) |
 | `MAKTABA_JWT_PUBLIC_KEY_PEM` | api, streaming | RS256 public key (pem) |
-| `OPENAI_API_KEY` | pipeline (and per-backend equivalents) | STT API auth |
 
 ### Per-service env namespaces
 - `MAKTABA_API_*` — overrides `api.toml` values.
