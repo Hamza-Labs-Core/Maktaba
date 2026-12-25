@@ -1,9 +1,8 @@
 // Settings → Models. Model Management surface backed by the
 // /api/models endpoints (api/internal/handlers/models). Models are
 // grouped by type into cards; each card exposes download (with live
-// progress), delete, activate and test. An active-backend selector and
-// a note on where the OpenAI API key is set (the server's OPENAI_API_KEY)
-// sit above the groups: the key is never typed into, or kept by, a browser.
+// progress), delete, activate and test. An active-backend selector sits
+// above the groups.
 //
 // State lifecycle: download returns 202 and then advances progress
 // server-side, so we poll `list()` on a short interval but ONLY while
