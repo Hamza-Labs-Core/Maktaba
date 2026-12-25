@@ -403,7 +403,9 @@ describe("English and Arabic", () => {
       const arHtml = read(`ar/${p}`);
       expect(arHtml, p).toContain('<html lang="ar" dir="rtl">');
       expect(arHtml, p).toMatch(new RegExp(`id="lang-switch"[^>]*href="${sitePath}"`));
-      expect(arHtml, p).toContain(`hreflang="en" href="https://maktaba.dev${sitePath}"`);
+      // the 404 page is at no address of its own, so it names none to a search engine
+      if (p !== "404.html")
+        expect(arHtml, p).toContain(`hreflang="en" href="https://maktaba.dev${sitePath}"`);
     }
     // the Arabic chrome links Arabic pages
     const home = read("ar/index.html");
