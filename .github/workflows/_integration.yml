@@ -471,7 +471,7 @@ jobs:
 
       - name: Keep the home's log
         if: always()
-        uses: actions/upload-artifact@v7.0.1
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: parental-bypass-log
           retention-days: 7
@@ -582,7 +582,7 @@ jobs:
 
       - name: Keep the home's log
         if: always()
-        uses: actions/upload-artifact@v7.0.1
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: tv-clients-log
           retention-days: 7

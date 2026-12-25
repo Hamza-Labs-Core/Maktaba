@@ -69,7 +69,7 @@ jobs:
 
       - name: Keep the rehearsal's report and log
         if: always()
-        uses: actions/upload-artifact@v7.0.1
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: broadcast-edge-rehearsal
           path: |
