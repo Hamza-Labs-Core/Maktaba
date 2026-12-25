@@ -73,7 +73,7 @@ export interface CafContext {
 export interface CafFramework {
   CastReceiverContext: { getInstance(): CafContext };
   messages: {
-    MessageType: { LOAD: string };
+    MessageType: { LOAD: string; STOP?: string };
     HlsSegmentFormat?: Record<string, string>;
     HlsVideoSegmentFormat?: Record<string, string>;
     StreamType?: Record<string, string>;

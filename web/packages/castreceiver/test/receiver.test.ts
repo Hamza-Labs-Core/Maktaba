@@ -423,6 +423,66 @@ describe("a home with every conversion slot taken (503 transcode_busy)", () => {
     ]);
     expect(ctx.player.answers[1]).toMatchObject({ type: "LOAD_CANCELLED" });
   });
+
+  it.each(["the event", "the message"])("ends when the phone stops it (%s)", async (how) => {
+    const { ctx, home } = busyHome(1);
+    const done = ctx.player.load(load({ video_id: fx.VIDEO }));
+    await vi.waitFor(() => expect(said()).toContain("converting another video"));
+    if (how === "the event") ctx.player.emit("REQUEST_STOP");
+    else ctx.player.onStop?.({ media: {} });
+    expect(screen()).toBe("idle");
+    await vi.advanceTimersByTimeAsync(30_000);
+    await done;
+    expect(sessions(home.calls)).toHaveLength(1);
+    expect(ctx.player.answers).toEqual([expect.objectContaining({ type: "LOAD_CANCELLED" })]);
+    expect(screen()).toBe("idle");
+  });
+
+  /** A home that opens the first session and is busy for the `times` opens after it. */
+  function laterBusy(times: number, expires?: string) {
+    let n = 0;
+    return setup({
+      routes: {
+        [`POST ${fx.HOME}/api/stream/sessions`]: () => {
+          n++;
+          return n > 1 && n <= 1 + times
+            ? { status: 503, body: { code: "transcode_busy" } }
+            : { status: 201, body: fx.session(n === 1 && expires ? { expires_at: expires } : {}) };
+        },
+      },
+    });
+  }
+
+  it("keeps a paused item's screen while its renewal waits", async () => {
+    const { ctx, home } = laterBusy(1, new Date(Date.now() + 130_000).toISOString());
+    await ctx.player.load(load({ video_id: fx.VIDEO }));
+    ctx.player.emit("PLAYING");
+    ctx.player.emit("PAUSE");
+    await vi.advanceTimersByTimeAsync(PROGRESS_MS);
+    await vi.waitFor(() => expect(sessions(home.calls)).toHaveLength(2));
+    expect(screen()).toBe("paused");
+    await vi.advanceTimersByTimeAsync(11_000);
+    expect(sessions(home.calls)).toHaveLength(3);
+  });
+
+  it("the item before stops and is not renewed while the queue's next one waits", async () => {
+    // the first item's URLs end while the next one waits
+    const { ctx, home } = laterBusy(3, new Date(Date.now() + 135_000).toISOString());
+    await ctx.player.load(load({ video_id: undefined, queue_id: fx.QUEUE }));
+    ctx.player.emit("PLAYING");
+    ctx.player.emit("MEDIA_FINISHED");
+    await vi.waitFor(() => expect(said()).toContain("converting another video"));
+    await vi.advanceTimersByTimeAsync(35_000);
+    expect(sessions(home.calls).map((c) => (c.body as { video_id: string }).video_id)).toEqual([
+      fx.VIDEO,
+      fx.VIDEO2,
+      fx.VIDEO2,
+      fx.VIDEO2,
+      fx.VIDEO2,
+    ]);
+    expect(home.calls.some((c) => c.method === "DELETE")).toBe(true);
+    expect(ctx.player.answers.at(-1)).toMatchObject({ media: { customData: { queue_pos: 1 } } });
+  });
 });
 
 describe("a load that fails", () => {

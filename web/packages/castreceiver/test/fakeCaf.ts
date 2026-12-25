@@ -14,6 +14,8 @@ type Listener = (event: { type: string; [k: string]: unknown }) => void;
 
 export class FakePlayer implements CafPlayerManager {
   interceptor: ((req: CafLoadRequest) => unknown) | null = null;
+  onStop: ((req: CafLoadRequest) => unknown) | null = null;
+  pauses = 0;
   listeners = new Map<string, Listener[]>();
   time = 0;
   duration = 0;
@@ -21,8 +23,9 @@ export class FakePlayer implements CafPlayerManager {
   /** What the interceptor answered for each load the receiver itself started. */
   answers: unknown[] = [];
 
-  setMessageInterceptor(_type: string, fn: ((req: CafLoadRequest) => unknown) | null): void {
-    this.interceptor = fn;
+  setMessageInterceptor(type: string, fn: ((req: CafLoadRequest) => unknown) | null): void {
+    if (type === "STOP") this.onStop = fn;
+    else this.interceptor = fn;
   }
   addEventListener(type: string | string[], fn: Listener): void {
     for (const t of Array.isArray(type) ? type : [type])
@@ -30,6 +33,10 @@ export class FakePlayer implements CafPlayerManager {
   }
   emit(type: string, extra: Record<string, unknown> = {}): void {
     for (const fn of this.listeners.get(type) ?? []) fn({ type, ...extra });
+  }
+  pause(): void {
+    this.pauses++;
+    this.emit("PAUSE");
   }
   getCurrentTimeSec(): number {
     return this.time;
@@ -121,7 +128,7 @@ export function fakeFramework(ctx: FakeContext): CafFramework {
   return {
     CastReceiverContext: { getInstance: () => ctx },
     messages: {
-      MessageType: { LOAD: "LOAD" },
+      MessageType: { LOAD: "LOAD", STOP: "STOP" },
       HlsSegmentFormat: { TS: "ts", FMP4: "fmp4" },
       HlsVideoSegmentFormat: { MPEG2_TS: "mpeg2_ts", FMP4: "fmp4" },
       StreamType: { BUFFERED: "BUFFERED" },
@@ -137,6 +144,7 @@ export function fakeFramework(ctx: FakeContext): CafFramework {
         TIME_UPDATE: "TIME_UPDATE",
         MEDIA_FINISHED: "MEDIA_FINISHED",
         ERROR: "ERROR",
+        REQUEST_STOP: "REQUEST_STOP",
       },
     },
     system: {

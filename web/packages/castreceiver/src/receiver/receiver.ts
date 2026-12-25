@@ -133,6 +133,10 @@ export class Receiver {
   private playing = false;
   /** Moves on with each load: one still waiting for a busy home gives way to the next. */
   private load = 0;
+  /** A load waits for a busy home with nothing playing: the waiting screen shows. */
+  private waiting = false;
+  /** The player gave up on the item (ERROR) and nothing has played since. */
+  private broken = false;
   /** The grant ran out (or stopped reaching this) while an item played: the end of the item
    * shows receiver.error.grant instead of the next one. */
   private grantEnded = false;
@@ -156,6 +160,7 @@ export class Receiver {
     const pm = this.ctx.getPlayerManager();
     pm.addEventListener(this.ev("PLAYING"), () => {
       this.playing = true;
+      this.broken = false;
       if (this.ui.screen === "paused") this.ui.resumed();
       else if (this.cur) this.ui.playing(this.nowPlaying(this.cur));
       this.broadcast({ type: "state", state: "playing" });
@@ -172,12 +177,20 @@ export class Receiver {
     pm.addEventListener(this.ev("TIME_UPDATE"), () => this.tick());
     pm.addEventListener(this.ev("MEDIA_FINISHED"), () => void this.finished());
     pm.addEventListener(this.ev("ERROR"), () => void this.playError());
+    // Stop on the phone ends a wait for a busy home. Both ways CAF tells it: the event may
+    // need an item that plays, which a waiting load is not yet.
+    pm.addEventListener(this.ev("REQUEST_STOP"), () => this.endWait());
+    pm.setMessageInterceptor(this.fw.messages.MessageType.STOP ?? "STOP", (req) => {
+      this.endWait();
+      return req;
+    });
   }
 
   /** The LOAD interceptor: the request to play, filled in, or an error for the sender. */
   async onLoad(req: CafLoadRequest): Promise<CafLoadRequest | object> {
     const data = castData(req.media?.customData ?? req.customData);
     const load = ++this.load;
+    this.waiting = false;
     if (!data) return req;
     this.ui.setLang(data.lang);
     // a renewal or a retry of the item playing keeps its picture: no loading screen
@@ -270,14 +283,20 @@ export class Receiver {
           void client.closeSession(session.session_id).catch(() => {});
           return null;
         }
-        if (waited && !(same && this.playing)) this.ui.loading(title);
+        if (this.waiting) this.ui.loading(title);
+        this.waiting = false;
         return session;
       } catch (e) {
-        if (!(e instanceof HomeError) || !e.busy) throw e;
         if (load !== this.load) return null;
+        if (!(e instanceof HomeError) || !e.busy) {
+          this.waiting = false;
+          throw e;
+        }
         waited = true;
-        // a renewal's picture plays on while it waits
-        if (!(same && this.playing)) {
+        // a renewal's picture stays, playing or paused, while it waits
+        if (!same || this.broken) {
+          if (!same) this.leave();
+          this.waiting = true;
           this.ui.waiting();
           this.broadcast({ type: "state", state: "loading" });
         }
@@ -286,6 +305,29 @@ export class Receiver {
         if (load !== this.load) return null;
       }
     }
+  }
+
+  /** The item before goes while the next one waits: it stops, its position is kept, its session
+   * is closed, and nothing renews it (that renewal's load would end the wait). */
+  private leave(): void {
+    const c = this.cur;
+    if (!c) return;
+    const kept = this.playing ? this.report(false) : Promise.resolve();
+    void kept.then(() => c.client.closeSession(c.session.session_id)).catch(() => {});
+    this.stop();
+    this.cur = null;
+    this.playing = false;
+    this.ctx.getPlayerManager().pause?.();
+  }
+
+  /** The person stopped it while it waited: the home is not asked again, and nothing starts. */
+  private endWait(): void {
+    if (!this.waiting) return;
+    this.load++;
+    this.waiting = false;
+    this.leave();
+    this.ui.idle();
+    this.broadcast({ type: "state", state: "idle" });
   }
 
   private async home(data: CastData): Promise<ResolvedHome> {
@@ -513,7 +555,12 @@ export class Receiver {
         return;
       }
     }
-    await this.ctx.getPlayerManager().load(this.loadFor(c.data, next.id, next.pos, 0, false));
+    try {
+      await this.ctx.getPlayerManager().load(this.loadFor(c.data, next.id, next.pos, 0, false));
+    } catch (e) {
+      // stopped or replaced while it waited, or its error is on the screen already
+      this.log("next item not loaded", { error: String(e) });
+    }
   }
 
   /** The player could not play what the home sent: once, ask again for a transcode (the home
@@ -522,6 +569,7 @@ export class Receiver {
     const c = this.cur;
     if (!c) return;
     this.playing = false;
+    this.broken = true;
     if (!c.retried) {
       c.retried = true;
       const at = this.ctx.getPlayerManager().getCurrentTimeSec();

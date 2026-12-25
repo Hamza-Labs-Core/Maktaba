@@ -124,7 +124,8 @@ web's catalog check:
   at the end of the current item, never mid-play. The segment URLs already signed play out.
 - **The home converts as many videos as it can** (503 `transcode_busy`, story 59.05): the receiver
   shows `receiver.waiting` and asks again after the home's `Retry-After` (10 s when it names
-  none) until a slot is free. Another load ends the wait. A renewal's picture plays on meanwhile.
+  none) until a slot is free. Another load or Stop on the phone ends the wait. An item before it
+  stops and its session is closed; a renewal's picture stays, playing or paused.
 - **A Chromecast 3rd gen** (H.264 1080p only): its `canDisplayType` answers make every HEVC
   source a transcode, with no special case.
 

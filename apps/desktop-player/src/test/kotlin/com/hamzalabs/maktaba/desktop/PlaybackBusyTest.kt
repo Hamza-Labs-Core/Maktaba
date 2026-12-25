@@ -1,9 +1,11 @@
 package com.hamzalabs.maktaba.desktop
 
 import com.hamzalabs.maktaba.core.api.ErrorKind
+import com.hamzalabs.maktaba.core.playback.QualityOption
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Test
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -84,6 +86,24 @@ class PlaybackBusyTest {
         assertEquals(1, asked.get())
         main.pass(1_000)
         main.until("the video plays") { playback.player != null }
+    }
+
+    /** A stream that plays is left playing when a change of quality finds the home busy. */
+    @Test
+    fun aPlayingStreamPlaysOnWhenAnotherQualityFindsTheHomeBusy() {
+        play()
+        main.until("the video plays") { playback.player != null }
+        val playing = main.run { playback.player }
+        busy.set(1)
+        main.run { playback.chooseQuality(QualityOption(720, 3000)) }
+        main.until("the change refused") { playback.note != null }
+        assertSame(playing, main.run { playback.player })
+        assertNull("nothing waits: the stream plays", main.run { playback.waiting })
+        assertNull(main.run { playback.problem })
+        assertEquals(QualityOption.Auto, main.run { playback.quality })
+        main.pass(15_000)
+        assertEquals("the change is not asked for again by itself", 2, asked.get())
+        assertSame(playing, main.run { playback.player })
     }
 
     @Test
