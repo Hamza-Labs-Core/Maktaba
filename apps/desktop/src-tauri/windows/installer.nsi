@@ -860,7 +860,7 @@ FunctionEnd
 
 ; MaktabaCount: adds to $MkRoomOld the bytes the file on the stack takes on the disk (as Windows
 ; counts them: a compressed or a sparse file frees only what it takes). Nothing for none, a
-; folder or a link (what it points to is not what goes), or for 2 GB or more, which NSIS's numbers
+; folder or a link (what it points to is not what goes), or for 4 GB or more, which NSIS's numbers
 ; do not hold.
 Function MaktabaCount
   Exch $0

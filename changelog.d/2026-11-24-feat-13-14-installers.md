@@ -8,5 +8,5 @@
   Windows is Arabic. On the Mac, opening the `.dmg` shows Maktaba standing in the arch and an
   arrow to Applications. On a new install, a silent one too, there is no desktop shortcut unless
   you tick it; an upgrade keeps the one you have. The setup and the updater look at the free space
-  first, on the install's drive and where it unpacks: with too little they say how much is needed,
-  change nothing, and the home keeps running on the release it has.
+  first, on the install's drive and where it unpacks: with too little they say how much is needed
+  and change nothing, and the home goes on with the release it has.
