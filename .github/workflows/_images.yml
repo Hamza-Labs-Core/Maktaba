@@ -33,7 +33,7 @@ jobs:
           - { platform: linux/amd64, runner: ubuntu-22.04 }
           - { platform: linux/arm64, runner: ubuntu-22.04-arm }
     steps:
-      - uses: actions/checkout@v6.0.2
+      - uses: actions/checkout@v7.0.1
 
       # Each Dockerfile takes the repository root as its context (release.yml's builds too).
       # Release also embeds the license-server key and the plugin store's lists before it

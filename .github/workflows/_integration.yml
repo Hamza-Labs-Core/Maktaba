@@ -53,9 +53,9 @@ jobs:
       DATABASE_URL: postgres://maktaba:maktaba@localhost:5432/maktaba?sslmode=disable
 
     steps:
-      - uses: actions/checkout@v6.0.2
+      - uses: actions/checkout@v7.0.1
 
-      - uses: actions/setup-go@v6.4.0
+      - uses: actions/setup-go@v7.1.0
         with:
           go-version-file: api/go.mod
           cache: false
@@ -71,11 +71,11 @@ jobs:
         with:
           modules: all
 
-      - uses: actions/setup-python@v6.2.0
+      - uses: actions/setup-python@v7.1.0
         with:
           python-version-file: pipeline/.python-version
 
-      - uses: astral-sh/setup-uv@v8.1.0
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
           enable-cache: true
           cache-dependency-glob: pipeline/uv.lock
@@ -192,11 +192,11 @@ jobs:
       DATABASE_URL: postgres://maktaba:maktaba@localhost:5432/maktaba?sslmode=disable
 
     steps:
-      - uses: actions/checkout@v6.0.2
+      - uses: actions/checkout@v7.0.1
 
       # the plugin API's dev server (tests/plugins/firstparty/test_dev_api_sessions.py), the
       # relay's Go hub, and `make migrate` build Go
-      - uses: actions/setup-go@v6.4.0
+      - uses: actions/setup-go@v7.1.0
         with:
           go-version-file: api/go.mod
           cache: false
@@ -212,11 +212,11 @@ jobs:
         with:
           modules: all
 
-      - uses: actions/setup-python@v6.2.0
+      - uses: actions/setup-python@v7.1.0
         with:
           python-version-file: pipeline/.python-version
 
-      - uses: astral-sh/setup-uv@v8.1.0
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
           enable-cache: true
           cache-dependency-glob: pipeline/uv.lock
@@ -267,7 +267,7 @@ jobs:
       # installed only after the tier, which ran without it before.
       - name: Apt package cache
         id: apt-cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: ~/apt-cache
           key: apt-integration-${{ hashFiles('tools/ci/apt-install.sh', '.github/workflows/_integration.yml') }}
@@ -310,7 +310,7 @@ jobs:
 
       - name: Save the apt package cache
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.apt-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: ~/apt-cache
           key: apt-integration-${{ hashFiles('tools/ci/apt-install.sh', '.github/workflows/_integration.yml') }}
@@ -346,12 +346,12 @@ jobs:
       PGPASSWORD: maktaba
 
     steps:
-      - uses: actions/checkout@v6.0.2
+      - uses: actions/checkout@v7.0.1
         with:
           # the previous release's tag and its tree
           fetch-depth: 0
 
-      - uses: actions/setup-go@v6.4.0
+      - uses: actions/setup-go@v7.1.0
         with:
           go-version-file: api/go.mod
           cache: false
@@ -417,9 +417,9 @@ jobs:
       MAKTABA_TEST_PG_URL: postgres://maktaba:maktaba@localhost:5432/maktaba?sslmode=disable
 
     steps:
-      - uses: actions/checkout@v6.0.2
+      - uses: actions/checkout@v7.0.1
 
-      - uses: actions/setup-go@v6.4.0
+      - uses: actions/setup-go@v7.1.0
         with:
           go-version-file: api/go.mod
           cache: false
@@ -511,9 +511,9 @@ jobs:
       MAKTABA_TEST_PG_URL: postgres://maktaba:maktaba@localhost:5432/maktaba?sslmode=disable
 
     steps:
-      - uses: actions/checkout@v6.0.2
+      - uses: actions/checkout@v7.0.1
 
-      - uses: actions/setup-go@v6.4.0
+      - uses: actions/setup-go@v7.1.0
         with:
           go-version-file: api/go.mod
           cache: false

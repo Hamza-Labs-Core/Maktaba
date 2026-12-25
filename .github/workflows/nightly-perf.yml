@@ -31,9 +31,9 @@ jobs:
     env:
       OUT: ${{ github.workspace }}/build/logbench
     steps:
-      - uses: actions/checkout@v6.0.2
+      - uses: actions/checkout@v7.0.1
 
-      - uses: actions/setup-go@v6.4.0
+      - uses: actions/setup-go@v7.1.0
         with:
           go-version-file: cmd/maktaba-server/go.mod
           cache: false
@@ -43,11 +43,11 @@ jobs:
         with:
           modules: cmd/maktaba-server
 
-      - uses: actions/setup-python@v6.2.0
+      - uses: actions/setup-python@v7.1.0
         with:
           python-version-file: pipeline/.python-version
 
-      - uses: astral-sh/setup-uv@v8.1.0
+      - uses: astral-sh/setup-uv@v10.4.2
 
       - name: The Go log benches
         working-directory: cmd/maktaba-server

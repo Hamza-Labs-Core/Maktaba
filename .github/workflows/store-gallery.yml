@@ -47,7 +47,7 @@ jobs:
       run:
         working-directory: web/packages/website
     steps:
-      - uses: actions/checkout@v6.0.2
+      - uses: actions/checkout@v7.0.1
 
       - name: Install
         run: npm ci --no-audit --no-fund

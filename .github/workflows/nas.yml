@@ -129,7 +129,7 @@ jobs:
       run: ${{ steps.plan.outputs.run }}
       truenas: ${{ steps.plan.outputs.truenas }}
     steps:
-      - uses: actions/checkout@v6.0.2
+      - uses: actions/checkout@v7.0.1
 
       # a pull request: what it changed; a push or a dispatch: everything
       - uses: dorny/paths-filter@v4.0.1
@@ -254,12 +254,12 @@ jobs:
             echo "no $ARCH cell in the plan" >>"$GITHUB_STEP_SUMMARY"
           fi
 
-      - uses: actions/checkout@v6.0.2
+      - uses: actions/checkout@v7.0.1
         if: steps.wanted.outputs.build == 'true'
         with:
           fetch-depth: 0 # payload.sh names the version with git describe
 
-      - uses: actions/setup-go@v6.4.0
+      - uses: actions/setup-go@v7.1.0
         if: steps.wanted.outputs.build == 'true'
         with:
           go-version-file: api/go.mod
@@ -270,7 +270,7 @@ jobs:
         if: steps.wanted.outputs.build == 'true'
         uses: ./.github/actions/go-cache
 
-      - uses: astral-sh/setup-uv@v8.1.0
+      - uses: astral-sh/setup-uv@v10.4.2
         if: steps.wanted.outputs.build == 'true'
         with:
           enable-cache: true
@@ -283,7 +283,7 @@ jobs:
           version: 9.15.4
           run_install: false
 
-      - uses: actions/setup-node@v6.4.0
+      - uses: actions/setup-node@v7.2.0
         if: steps.wanted.outputs.build == 'true'
         with:
           node-version-file: web/.nvmrc
@@ -307,7 +307,7 @@ jobs:
           save-if: false
 
       # the Linux app job's pinned downloads (Postgres, Python, pgvector), main's entry
-      - uses: actions/cache/restore@v4
+      - uses: actions/cache/restore@v6
         if: steps.wanted.outputs.build == 'true'
         with:
           path: |
@@ -391,7 +391,7 @@ jobs:
       fail-fast: false
       matrix: ${{ fromJSON(needs.plan.outputs.cells) }}
     steps:
-      - uses: actions/checkout@v6.0.2
+      - uses: actions/checkout@v7.0.1
 
       - name: Download nas-image-${{ matrix.arch }}
         id: artifact-nas-image
@@ -516,7 +516,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v6.0.2
+      - uses: actions/checkout@v7.0.1
 
       - name: truenas/apps at the pinned commit
         run: tests/nas/truenas/clone-catalog.sh "$RUNNER_TEMP/catalog"
@@ -547,7 +547,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     steps:
-      - uses: actions/checkout@v6.0.2
+      - uses: actions/checkout@v7.0.1
 
       - name: Download nas-image-amd64
         id: artifact-nas-image
@@ -623,7 +623,7 @@ jobs:
       contents: read
       actions: read
     steps:
-      - uses: actions/checkout@v6.0.2
+      - uses: actions/checkout@v7.0.1
 
       - name: Every cell's result, with its logs
         env:

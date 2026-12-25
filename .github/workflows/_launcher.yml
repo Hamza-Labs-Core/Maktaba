@@ -24,9 +24,9 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v6.0.2
+      - uses: actions/checkout@v7.0.1
 
-      - uses: actions/setup-go@v6.4.0
+      - uses: actions/setup-go@v7.1.0
         with:
           go-version-file: cmd/maktaba-server/go.mod
           cache: false
@@ -147,7 +147,7 @@ jobs:
       - name: Postgres download (Windows)
         id: pgbin-cache
         if: runner.os == 'Windows'
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: ${{ runner.temp }}/pgbin
           key: pgbin-windows-${{ hashFiles('cmd/maktaba-server/internal/pgbin/pgbin.go') }}
@@ -163,7 +163,7 @@ jobs:
 
       - name: Save the postgres download (Windows)
         if: (runner.os == 'Windows') && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.pgbin-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: ${{ runner.temp }}/pgbin
           key: pgbin-windows-${{ hashFiles('cmd/maktaba-server/internal/pgbin/pgbin.go') }}
@@ -173,9 +173,9 @@ jobs:
     runs-on: ubuntu-22.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v6.0.2
+      - uses: actions/checkout@v7.0.1
 
-      - uses: actions/setup-go@v6.4.0
+      - uses: actions/setup-go@v7.1.0
         with:
           go-version-file: cmd/maktaba-server/go.mod
           cache: false
@@ -189,7 +189,7 @@ jobs:
       # caches, which this job's run on main saves). Keep the version in step with it.
       - name: nfpm from the cache
         id: nfpm-cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: ~/go/bin/nfpm
           key: nfpm-v2.46.3-static-${{ runner.os }}-${{ runner.arch }}
@@ -318,7 +318,7 @@ jobs:
 
       - name: Save the static nfpm
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.nfpm-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: ~/go/bin/nfpm
           key: nfpm-v2.46.3-static-${{ runner.os }}-${{ runner.arch }}

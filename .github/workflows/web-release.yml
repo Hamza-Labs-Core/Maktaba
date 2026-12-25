@@ -40,7 +40,7 @@ jobs:
       contents: write # gh release upload (only when an input tag is given)
     steps:
       # the tag's own code when one is given (the run's ref, a branch, otherwise)
-      - uses: actions/checkout@v6.0.2
+      - uses: actions/checkout@v7.0.1
         with:
           ref: ${{ inputs.tag || github.ref }}
 
@@ -51,7 +51,7 @@ jobs:
           run_install: false
 
       - name: Set up Node
-        uses: actions/setup-node@v6.4.0
+        uses: actions/setup-node@v7.2.0
         with:
           node-version-file: web/.nvmrc
           package-manager-cache: false

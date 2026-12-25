@@ -28,7 +28,7 @@ jobs:
       run:
         working-directory: apps/tv/android
     steps:
-      - uses: actions/checkout@v6.0.2
+      - uses: actions/checkout@v7.0.1
 
       # The wrapper's jar runs the build: it must be Gradle's own for the version it names,
       # checked here so a wrong jar fails the PR and not the release (play-bundles.yml).
@@ -38,13 +38,13 @@ jobs:
         run: tools/ci/gradle-wrapper.sh check apps/tv/android
 
       - name: Set up Java
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '17'
 
       - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
         # compileSdk 37, as the core's; AGP fetches its build-tools.
         with:
           packages: platform-tools platforms;android-37.0
@@ -76,7 +76,7 @@ jobs:
         working-directory: .
         run: echo "key=$(tools/ci/gradle-wrapper.sh --key apps/tv/android)" >>"$GITHUB_OUTPUT"
       - id: gradle-dist-cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: build/ci-pinned/gradle
           key: ${{ steps.gradle-dist-key.outputs.key }}
@@ -85,7 +85,7 @@ jobs:
         run: tools/ci/gradle-wrapper.sh dist apps/tv/android build/ci-pinned/gradle
       - name: Save the Gradle distribution
         if: steps.gradle-dist-cache.outputs.cache-hit != 'true' && hashFiles('build/ci-pinned/gradle/*.zip') != ''
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: build/ci-pinned/gradle
           key: ${{ steps.gradle-dist-key.outputs.key }}
@@ -156,7 +156,7 @@ jobs:
       run:
         working-directory: apps/tv/android
     steps:
-      - uses: actions/checkout@v6.0.2
+      - uses: actions/checkout@v7.0.1
 
       # The wrapper's jar runs the build: it must be Gradle's own for the version it names,
       # checked here so a wrong jar fails the PR and not the release (play-bundles.yml).
@@ -166,13 +166,13 @@ jobs:
         run: tools/ci/gradle-wrapper.sh check apps/tv/android
 
       - name: Set up Java
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '17'
 
       - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
         # compileSdk 37, as the core's; AGP fetches its build-tools.
         with:
           packages: platform-tools platforms;android-37.0
@@ -204,7 +204,7 @@ jobs:
         working-directory: .
         run: echo "key=$(tools/ci/gradle-wrapper.sh --key apps/tv/android)" >>"$GITHUB_OUTPUT"
       - id: gradle-dist-cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: build/ci-pinned/gradle
           key: ${{ steps.gradle-dist-key.outputs.key }}
@@ -213,7 +213,7 @@ jobs:
         run: tools/ci/gradle-wrapper.sh dist apps/tv/android build/ci-pinned/gradle
       - name: Save the Gradle distribution
         if: steps.gradle-dist-cache.outputs.cache-hit != 'true' && hashFiles('build/ci-pinned/gradle/*.zip') != ''
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: build/ci-pinned/gradle
           key: ${{ steps.gradle-dist-key.outputs.key }}

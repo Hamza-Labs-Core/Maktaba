@@ -31,10 +31,10 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v6.0.2
+      - uses: actions/checkout@v7.0.1
 
       # the newer of the two modules' Go (api's), which builds cmd/maktaba-server too
-      - uses: actions/setup-go@v6.4.0
+      - uses: actions/setup-go@v7.1.0
         with:
           go-version-file: api/go.mod
           cache: false
@@ -46,11 +46,11 @@ jobs:
         with:
           modules: cmd/maktaba-server api
 
-      - uses: actions/setup-python@v6.2.0
+      - uses: actions/setup-python@v7.1.0
         with:
           python-version-file: pipeline/.python-version
 
-      - uses: astral-sh/setup-uv@v8.1.0
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
           enable-cache: true
           cache-dependency-glob: pipeline/uv.lock
@@ -65,7 +65,7 @@ jobs:
 
       # the pinned Postgres the app bundles (pgbin), from the launcher job's cache
       - name: Postgres download
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: ${{ runner.temp }}/pgbin
           key: pgbin-windows-${{ hashFiles('cmd/maktaba-server/internal/pgbin/pgbin.go') }}
@@ -90,7 +90,7 @@ jobs:
           echo "key=$(tools/release/fetch-pinned.sh --key "$FFMPEG_URL" "$FFMPEG_SHA256")" >>"$GITHUB_OUTPUT"
           echo "path=build/ci-pinned/ffmpeg-$FFMPEG_VERSION.zip" >>"$GITHUB_OUTPUT"
       - id: ffmpeg-cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: ${{ steps.ffmpeg-cache-pin.outputs.path }}
           key: ${{ steps.ffmpeg-cache-pin.outputs.key }}
@@ -103,7 +103,7 @@ jobs:
           tools/release/fetch-pinned.sh "$FFMPEG_URL" "$FFMPEG_SHA256" "$ZIP"
       - name: Save the ffmpeg download
         if: steps.ffmpeg-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: ${{ steps.ffmpeg-cache-pin.outputs.path }}
           key: ${{ steps.ffmpeg-cache-pin.outputs.key }}

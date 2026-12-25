@@ -39,7 +39,7 @@ jobs:
     env:
       DERIVED: ${{ github.workspace }}/build/apple-derived
     steps:
-      - uses: actions/checkout@v6.0.2
+      - uses: actions/checkout@v7.0.1
 
       # every key has its Arabic: seconds, before anything is built
       - name: String Catalogs have their Arabic
@@ -192,7 +192,7 @@ jobs:
     env: &player-ui-build-env
       DERIVED: ${{ github.workspace }}/build/player-ui-derived
     steps: &player-ui-build-steps
-      - uses: actions/checkout@v6.0.2
+      - uses: actions/checkout@v7.0.1
 
       # the newest released Xcode, 27 or later, or the job fails (tools/apple/xcode.py)
       - name: Select Xcode
@@ -265,7 +265,7 @@ jobs:
       SHOTS: ${{ github.workspace }}/build/player-shots
       RESULTS: ${{ github.workspace }}/build/player-results
     steps: &player-ui-tests-steps
-      - uses: actions/checkout@v6.0.2
+      - uses: actions/checkout@v7.0.1
 
       # the newest released Xcode, 27 or later, or the job fails (tools/apple/xcode.py)
       - name: Select Xcode
@@ -541,7 +541,7 @@ jobs:
       SHOTS: ${{ github.workspace }}/build/tv-shots
       RESULTS: ${{ github.workspace }}/build/tv-results
     steps:
-      - uses: actions/checkout@v6.0.2
+      - uses: actions/checkout@v7.0.1
 
       # the newest released Xcode, 27 or later, or the job fails (tools/apple/xcode.py)
       - name: Select Xcode
@@ -629,7 +629,7 @@ jobs:
       SHOTS: ${{ github.workspace }}/build/player-shots
       RESULTS: ${{ github.workspace }}/build/player-results
     steps:
-      - uses: actions/checkout@v6.0.2
+      - uses: actions/checkout@v7.0.1
 
       # the newest released Xcode, 27 or later, or the job fails (tools/apple/xcode.py)
       - name: Select Xcode
@@ -742,7 +742,7 @@ jobs:
       SHOTS: ${{ github.workspace }}/build/remote-shots
       RESULTS: ${{ github.workspace }}/build/remote-results
     steps:
-      - uses: actions/checkout@v6.0.2
+      - uses: actions/checkout@v7.0.1
 
       # the newest released Xcode, 27 or later, or the job fails (tools/apple/xcode.py)
       - name: Select Xcode

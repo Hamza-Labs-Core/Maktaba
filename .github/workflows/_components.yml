@@ -58,8 +58,8 @@ jobs:
       # 51.04 N3, #641)
       MAKTABA_COMPONENTS_SERVER_BIN: ${{ github.workspace }}/components-bin
     steps:
-      - uses: actions/checkout@v6.0.2
-      - uses: actions/setup-go@v6.4.0
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-go@v7.1.0
         with:
           go-version-file: api/go.mod
           cache: false
@@ -93,10 +93,10 @@ jobs:
           cargo build --locked --release --manifest-path plugind/Cargo.toml -p maktaba-plugind
           install -m 0755 plugind/target/release/maktaba-plugind "$MAKTABA_COMPONENTS_SERVER_BIN/"
           make plugind-guests
-      - uses: actions/setup-python@v6.2.0
+      - uses: actions/setup-python@v7.1.0
         with:
           python-version-file: pipeline/.python-version
-      - uses: astral-sh/setup-uv@v8.1.0
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
           enable-cache: true
           cache-dependency-glob: pipeline/uv.lock
@@ -143,11 +143,11 @@ jobs:
       # the run's schedule is printed in components-chaos.json; set it to repeat a run
       MAKTABA_CHAOS_SEED: ${{ github.run_id }}
     steps:
-      - uses: actions/checkout@v6.0.2
-      - uses: actions/setup-python@v6.2.0
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-python@v7.1.0
         with:
           python-version-file: pipeline/.python-version
-      - uses: astral-sh/setup-uv@v8.1.0
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
           enable-cache: true
           cache-dependency-glob: pipeline/uv.lock
