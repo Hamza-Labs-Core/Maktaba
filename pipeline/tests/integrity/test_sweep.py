@@ -17,6 +17,7 @@ from maktaba_pipeline.engine.sql import is_pg, now, to_ts
 from maktaba_pipeline.identity import hash_file
 from maktaba_pipeline.integrity import sweep
 from maktaba_pipeline.integrity.sweep import DAMAGED, check_once, run_file_check
+from maktaba_pipeline.integrity.verify import verify_video
 from maktaba_pipeline.runtime import Database
 from tests.engine.factory import make_library, make_video
 
@@ -185,11 +186,11 @@ def test_two_reads_must_agree(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -
     f = tmp_path / "a.mp4"
     _write(f, b"abc")
     good = hash_file(f).content_hash
-    real, reads = sweep.verify_video, []
+    reads: list[int] = []
 
     def flaky(**kw: Any) -> Any:
         reads.append(1)
-        return real(**{**kw, "expected_hash": "0" * 64} if len(reads) == 1 else kw)
+        return verify_video(**{**kw, "expected_hash": "0" * 64} if len(reads) == 1 else kw)
 
     monkeypatch.setattr(sweep, "verify_video", flaky)
     assert sweep._look(str(f), 3, good, DATE).error is None  # noqa: SLF001
