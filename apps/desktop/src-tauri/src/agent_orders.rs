@@ -526,7 +526,10 @@ pub struct Net {
 #[cfg(windows)]
 impl Io for Net {
     fn get(&self, url: &str) -> Result<Vec<u8>, String> {
-        // the updater's TLS: rustls on ring, set once per process
+        // the updater's TLS: rustls on ring, set once per process. rustls calls it deprecated for
+        // having no post-quantum key exchange; tauri-plugin-updater builds on it, and aws-lc-rs
+        // would be a second crypto library in the app.
+        #[allow(deprecated)]
         if rustls::crypto::CryptoProvider::get_default().is_none() {
             let _ = rustls::crypto::ring::default_provider().install_default();
         }
