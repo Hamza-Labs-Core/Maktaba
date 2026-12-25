@@ -25,9 +25,12 @@ packages:
   # Player's iOS target only, on iPhone and iPad (the SDK is iOS and iPadOS only: never the Mac or
   # the Apple TV). The dynamic build carries the SDK's UI resources. Started only when the
   # build names a receiver (Config/Cast.xcconfig, from shared/cast/app.json).
+  # Not 4.8.6: it ends the app when it finds a Cast device and a part of the build number has
+  # more than 6 digits, as TestFlight's and the App Store's have (20261224.093100). A newer one
+  # must pass PlayerCastUITests, whose build has such a number (#1705).
   GoogleCast:
     url: https://github.com/googlecast/google-cast-ios-sdk
-    exactVersion: 4.8.6
+    exactVersion: 4.8.4
 settings:
   base:
     DEVELOPMENT_TEAM: G58UVTKQPB
