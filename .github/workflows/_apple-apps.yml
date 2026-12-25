@@ -536,7 +536,9 @@ jobs:
     name: TV UI tests
     if: inputs.build
     runs-on: xcode-27
-    timeout-minutes: 60
+    # 50 min in a run that passed; a slow simulator boot (19 min, not 11) went past 60 with
+    # every test so far passed (job 160022878464)
+    timeout-minutes: 90
     env:
       DERIVED: ${{ github.workspace }}/build/tv-ui-derived
       SHOTS: ${{ github.workspace }}/build/tv-shots
