@@ -1,9 +1,10 @@
 // Package push (handlers) exposes the registration and ingest
-// endpoints. Server agents POST to /v1/push/dispatch over the relay
-// tunnel; user devices register via /v1/push/devices.
+// endpoints, both for the signed-in user: devices register via
+// /v1/push/devices, and /v1/push/dispatch sends to that user's devices.
 package push
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -15,7 +16,12 @@ import (
 
 type Deps struct {
 	DB         *sql.DB
-	Dispatcher *pushpkg.Dispatcher
+	Dispatcher Sender
+}
+
+// Sender delivers one notification (*pushpkg.Dispatcher).
+type Sender interface {
+	Send(ctx context.Context, n pushpkg.Notification) error
 }
 
 func Mount(r interface {
@@ -84,27 +90,32 @@ type dispatchReq struct {
 	Data   map[string]string `json:"data"`
 }
 
-// Dispatch is called by an on-prem server (over the relay) to push to
-// its user's devices. Authentication is via the relay's server-side
-// auth — the request is signed by the tunnel before it reaches us.
+// Dispatch pushes to the caller's own devices. The route takes a user's
+// sign-in, so the recipient is that user and nobody else: a user_id in
+// the body is optional, and another account's is refused.
 func (d *Deps) Dispatch(w http.ResponseWriter, r *http.Request) {
+	uid := middleware.GetUserID(r.Context())
+	if uid == "" {
+		writeErr(w, 401, "unauthorized", "")
+		return
+	}
 	var req dispatchReq
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeErr(w, 400, "invalid_body", err.Error())
 		return
 	}
-	if req.UserID == "" {
-		writeErr(w, 422, "missing_user_id", "")
+	if req.UserID != "" && req.UserID != uid {
+		writeErr(w, 403, "not_your_account", "")
 		return
 	}
 	err := d.Dispatcher.Send(r.Context(), pushpkg.Notification{
-		UserID: req.UserID,
+		UserID: uid,
 		Title:  req.Title,
 		Body:   req.Body,
 		Topic:  req.Topic,
 		Data:   req.Data,
 	})
-	if errors.Is(err, errors.New("push: no devices registered")) {
+	if errors.Is(err, pushpkg.ErrNoDevices) {
 		w.WriteHeader(http.StatusAccepted)
 		return
 	}
