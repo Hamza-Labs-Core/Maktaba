@@ -49,6 +49,27 @@ updates:
       - /web/packages/devportal
       - /web/packages/website
       - /web/wiki-app
+    # No new majors: each is a migration done by hand (React, Vite, Vitest, TypeScript, Tailwind,
+    # ESLint, Capacitor). The packages named below are held at every version: each is tied to
+    # something Dependabot does not change with it. Security updates still come for all of them.
+    # What waits, and what each one needs, is in #2017.
+    ignore:
+      - dependency-name: '*'
+        update-types: ['version-update:semver-major']
+      # the broadcast page's integrity hash and version test, and the players' types
+      - dependency-name: hls.js
+      # the Roku channel's reference screens
+      - dependency-name: brs-node
+      # CI's Playwright image, its version in the workflows, and the reference screens
+      - dependency-name: '@playwright/test'
+      - dependency-name: axe-core
+      - dependency-name: '@axe-core/playwright'
+      # the crate of the same minor version (apps/desktop/src-tauri)
+      - dependency-name: '@tauri-apps/api'
+      - dependency-name: '@tauri-apps/cli'
+      # every file formatted again; the built CSS's reference
+      - dependency-name: prettier
+      - dependency-name: lightningcss
     schedule:
       interval: weekly
       day: monday
@@ -62,10 +83,6 @@ updates:
         applies-to: version-updates
         patterns: ['*']
         update-types: [minor, patch]
-      major:
-        applies-to: version-updates
-        patterns: ['*']
-        update-types: [major]
     open-pull-requests-limit: 3
 
   - package-ecosystem: gomod
