@@ -157,7 +157,10 @@ func (h *Handler) flip(ctx context.Context, stage, impl, by string) (int64, erro
 	}
 	defer func() { _ = tx.Rollback() }()
 	// what did not end in time is paused with its checkpoint: it runs again, no attempt spent
-	rows, err := tx.QueryContext(ctx, `UPDATE processing_jobs SET state = 'paused', paused_reason = 'impl_flip',
+	// (one an operator paused stays theirs until they resume it)
+	rows, err := tx.QueryContext(ctx, `UPDATE processing_jobs SET state = 'paused',
+		paused_reason = CASE WHEN pause_requested AND COALESCE(paused_reason, '') LIKE 'user%' THEN paused_reason ELSE 'impl_flip' END,
+		pause_requested = (pause_requested AND COALESCE(paused_reason, '') LIKE 'user%'),
 		paused_at = now(), claimed_by = NULL WHERE stage = $1 AND state IN ('claimed', 'running', 'resuming') RETURNING id`, stage)
 	if err != nil {
 		return 0, err

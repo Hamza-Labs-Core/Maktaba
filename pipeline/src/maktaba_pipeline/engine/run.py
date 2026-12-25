@@ -10,7 +10,13 @@ from typing import Any
 from ..cluster.agent import jobs as job_events
 from ..db import claim_owner
 from ..db.jobs import Job
-from ..db.jobs_state import StageError, mark_cancelled, mark_failed_or_retry, mark_paused
+from ..db.jobs_state import (
+    USER_PAUSED,
+    StageError,
+    mark_cancelled,
+    mark_failed_or_retry,
+    mark_paused,
+)
 from ..log import get_logger
 from . import library_access
 from .context import JobCancelled, JobDeferred, JobPaused, StageContext, StageFailure
@@ -378,12 +384,15 @@ async def _pause(db: Any, job: Job) -> None:
 
 
 async def _defer(db: Any, job: Job, stage: StageDef, exc: JobDeferred) -> None:
-    """Back to ``paused`` (claiming it again is no new attempt), not before the retry time."""
+    """Back to ``paused`` (claiming it again is no new attempt), not before the retry time.
+    An operator's pause already on the row stays theirs."""
     from datetime import timedelta
 
     at = now()
     await db.execute(
-        "UPDATE processing_jobs SET state = 'paused', paused_at = $2, paused_reason = $3,"
+        "UPDATE processing_jobs SET state = 'paused', paused_at = $2,"
+        f" paused_reason = CASE WHEN {USER_PAUSED} THEN paused_reason ELSE $3 END,"
+        f" pause_requested = {USER_PAUSED},"
         " claimed_by = NULL, not_before = $4"
         " WHERE id = $1 AND state IN ('claimed', 'running', 'resuming')"
         f" AND {claim_owner.guard(db, 5)}",

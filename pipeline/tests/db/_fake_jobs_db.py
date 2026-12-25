@@ -448,7 +448,13 @@ class FakeDB:
         row.paused_at_sec = row.last_segment_end_sec
         _paused_for(row, "crash")
         row.claimed_by = None
-        return _Row({"paused_at": row.paused_at, "paused_at_sec": row.paused_at_sec})
+        return _Row(
+            {
+                "paused_at": row.paused_at,
+                "paused_at_sec": row.paused_at_sec,
+                "cancel_requested": row.cancel_requested,
+            }
+        )
 
     def _do_reap(self, stale_sec: float) -> list[_Row]:
         cutoff = self._now() - timedelta(seconds=stale_sec)
@@ -476,6 +482,7 @@ class FakeDB:
                             "paused_at_sec": row.paused_at_sec,
                             "paused_at": row.paused_at,
                             "last_heartbeat_at": row.last_heartbeat_at,
+                            "cancel_requested": row.cancel_requested,
                         }
                     )
                 )

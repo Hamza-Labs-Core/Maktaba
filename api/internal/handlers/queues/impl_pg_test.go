@@ -161,3 +161,33 @@ func TestPutImplKeepsAnUnchangedChoiceThroughTheUpdateFlip(t *testing.T) {
 		t.Fatalf("pin of a pinned stage: held %v by %v err %v", held, by, err)
 	}
 }
+
+// A flip pauses what did not end in time, but a job an operator paused stays theirs, and
+// no other pause request stays on a job, which would keep every worker from claiming it.
+func TestFlipKeepsAnOperatorsPause(t *testing.T) {
+	db, _ := clustertest.ScratchDB(t)
+	if _, err := db.Exec(`INSERT INTO job_stages (stage, label, subject_kinds, pool, lane) VALUES ('fp_toy','Toy','{library}','cpu','seasons')`); err != nil {
+		t.Fatal(err)
+	}
+	for name, by := range map[string]any{"theirs": "user", "other": nil} {
+		if _, err := db.Exec(`WITH l AS (INSERT INTO libraries (name, roots) VALUES ($1, '{}') RETURNING id)
+			INSERT INTO processing_jobs (stage, state, subject_kind, subject_id, library_id, claimed_by, pause_requested, paused_reason)
+			SELECT 'fp_toy', 'running', 'library', id, id, 'w1', true, $2::text FROM l`, name, by); err != nil {
+			t.Fatal(err)
+		}
+	}
+	h := &Handler{DB: db, FlipGrace: time.Millisecond}
+	if n, err := h.flip(t.Context(), "fp_toy", "plugin", "test"); err != nil || n != 2 {
+		t.Fatalf("paused %d (%v), want 2", n, err)
+	}
+	for name, want := range map[string]string{"theirs": "paused user true", "other": "paused impl_flip false"} {
+		var got string
+		if err := db.QueryRow(`SELECT concat_ws(' ', j.state, j.paused_reason, CASE WHEN j.pause_requested THEN 'true' ELSE 'false' END)
+			FROM processing_jobs j JOIN libraries l ON l.id = j.library_id WHERE l.name = $1`, name).Scan(&got); err != nil {
+			t.Fatal(err)
+		}
+		if got != want {
+			t.Errorf("%s: %q, want %q", name, got, want)
+		}
+	}
+}

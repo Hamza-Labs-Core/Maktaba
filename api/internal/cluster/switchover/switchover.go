@@ -579,7 +579,10 @@ func (o *Orchestrator) run(id string) {
 		}
 		if time.Now().After(end) {
 			// what did not end in time is paused: it runs again on the new home
-			_, _ = o.DB.ExecContext(ctx, `UPDATE processing_jobs SET state = 'paused', paused_reason = 'switchover',
+			// (one an operator paused stays theirs until they resume it)
+			_, _ = o.DB.ExecContext(ctx, `UPDATE processing_jobs SET state = 'paused',
+			    paused_reason = CASE WHEN pause_requested AND COALESCE(paused_reason, '') LIKE 'user%' THEN paused_reason ELSE 'switchover' END,
+			    pause_requested = (pause_requested AND COALESCE(paused_reason, '') LIKE 'user%'),
 			    paused_at = now(), claimed_by = NULL WHERE state IN ('claimed', 'running', 'resuming')`)
 			break
 		}
