@@ -65,7 +65,7 @@ type rehearsalKit struct {
 	prev, failed, cur, next string
 	rev                     int // this commit's newest migration slot
 	// guard is the last release whose launcher and server put a backup back by themselves
-	// (guard/: scenarios 21, 21b); "" in a kit without it
+	// (guard/: scenarios 17b, 21, 21b); "" in a kit without it
 	guard string
 	// prevVariant is the folder of the previous release's binaries ("prev"; under
 	// onGuardRelease "guard")

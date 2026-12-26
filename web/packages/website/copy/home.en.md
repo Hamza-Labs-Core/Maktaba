@@ -107,7 +107,7 @@ The Mac app, and Maktaba Player for Windows and Linux
 
 ## screens.computer.alt
 
-The Mac app, in English: the libraries, with Documentaries chosen, beside the rows to carry on watching and what was added lately.
+The Mac app: the Documentaries library, with rows to carry on watching, what was added lately and what was watched lately.
 
 ## screens.browser.name
 

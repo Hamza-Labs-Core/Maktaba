@@ -101,10 +101,7 @@ test("the screenshots exist, and none the site may not show yet", () => {
       for (const size of shot(key).sizes)
         for (const f of [size.webp, size.avif])
           assert.ok(fs.existsSync(path.join(PKG, "static", f)), f);
-      // #1198: the Mac window does not mirror in Arabic; #1199: the Android TV player and home
-      // show Eastern Arabic digits in Arabic
-      assert.notEqual(key, "mac-library-ar");
-      assert.notEqual(key, "mac-player-ar");
+      // #1199: the Android TV player and home show Eastern Arabic digits in Arabic
       assert.ok(!/^androidtv-(player|home)-ar$/.test(key), key);
       assert.ok(!key.startsWith("iphone-remote"), key);
     }
