@@ -57,6 +57,7 @@ export class SubtitleLayer {
   private cues: readonly Cue[] = [];
   private lang: string | null = null;
   private shown = "";
+  private drawn = "";
   private scale = 1;
 
   constructor(host: HTMLElement) {
@@ -80,7 +81,7 @@ export class SubtitleLayer {
   /** Draws the cues showing at t seconds. */
   render(t: number): void {
     if (this.cues.length === 0) return;
-    this.draw(cuesAt(this.cues, t).map((c) => c.text));
+    this.draw(cuesAt(this.cues, t));
   }
 
   /** Draws one text (AVPlay's onsubtitlechange, a track's active cues), its tags removed;
@@ -89,7 +90,7 @@ export class SubtitleLayer {
     this.cues = [];
     if (lang !== undefined) this.lang = lang;
     const plain = text ? cueText(text) : "";
-    this.draw(plain ? [plain] : []);
+    this.draw(plain ? [{ text: plain }] : []);
   }
 
   /** The person's size (one of SUBTITLE_SCALES; anything else is 1). */
@@ -114,15 +115,18 @@ export class SubtitleLayer {
     return this.shown;
   }
 
-  private draw(texts: string[]): void {
-    const key = texts.join("\n\n");
-    if (key === this.shown) return;
-    this.shown = key;
+  private draw(cues: readonly Pick<Cue, "text" | "top">[]): void {
+    const key = cues.map((c) => (c.top ? "top " : "low ") + c.text).join("\n\n");
+    if (key === this.drawn) return;
+    this.drawn = key;
+    this.shown = cues.map((c) => c.text).join("\n\n");
     const el = this.element;
     while (el.firstChild) el.removeChild(el.firstChild);
-    el.hidden = texts.length === 0;
+    el.hidden = cues.length === 0;
     const doc = el.ownerDocument;
-    for (const t of texts) {
+    // the cues the file puts at the top, in a box of their own there
+    let top: HTMLElement | null = null;
+    for (const { text: t, top: atTop } of cues) {
       const cue = doc.createElement("div");
       cue.className = "ml-cue";
       cue.dir = textDir(t, this.lang);
@@ -130,7 +134,12 @@ export class SubtitleLayer {
       const span = doc.createElement("span");
       span.textContent = t;
       cue.appendChild(span);
-      el.appendChild(cue);
+      if (atTop && !top) {
+        top = doc.createElement("div");
+        top.className = "ml-subs-top";
+        el.appendChild(top);
+      }
+      (atTop && top ? top : el).appendChild(cue);
     }
   }
 }

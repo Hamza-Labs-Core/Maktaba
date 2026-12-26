@@ -10,8 +10,13 @@
 /** A line's letters are this much of the video's height (the browser's 5%). */
 const CUE_EM = 0.05;
 
+/** Marks drawn over or under the letter before them (Arabic vowels, combining accents): no width. */
+const MARK =
+  /[\u0300-\u036f\u0610-\u061a\u064b-\u065f\u0670\u06d6-\u06dc\u06df-\u06e4\u06e7\u06e8\u06ea-\u06ed\u08d3-\u08e1\u08e3-\u08ff]/;
+
 /** A letter's width in ems: a capital is wide, a Chinese, Japanese or Korean one a whole em. */
 function letterEm(c: string): number {
+  if (MARK.test(c)) return 0;
   if (c >= "\u2e80" && c <= "\uffdc") return c >= "\ufb50" && c <= "\ufefc" ? 0.5 : 1;
   return c !== c.toLowerCase() ? 0.7 : 0.5;
 }

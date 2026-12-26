@@ -751,7 +751,11 @@ fn settle_newest_on(
     };
     let failed = failed.or_else(|| {
         newest(path).filter(|a| {
-            a.outcome == FAILED && a.code == DISK_FULL && refused.of(a, SystemTime::now())
+            // not of a release the app now runs (installed by hand since)
+            a.outcome == FAILED
+                && a.code == DISK_FULL
+                && !at_least(&plain(own), &a.to)
+                && refused.of(a, SystemTime::now())
         })
     });
     // after the record says it: an agent that finds no refusal finds the attempt settled
@@ -791,6 +795,7 @@ fn settle_one(
     };
     let mut settled = settle_on(&newest, own, &ctx, &rfc3339(now), windows)?;
     let id = settled.id.clone();
+    let mut server_failed = false;
     if settled.outcome == INSTALLED {
         if let Some(back) = server_back {
             log(&format!(
@@ -802,6 +807,7 @@ fn settle_one(
             let res = back(&newest);
             settled.ended_at = rfc3339(SystemTime::now());
             if let Err(f) = res {
+                server_failed = true;
                 settled.outcome = FAILED.into();
                 settled.step = f.step.into();
                 settled.code = f.code.into();
@@ -812,8 +818,11 @@ fn settle_one(
     }
     let put = settled.clone();
     if let Err(e) = change(path, |all| {
-        // one another process settled meanwhile stays as it said
-        if let Some(a) = all.iter_mut().find(|a| a.id == id && a.outcome == RUNNING) {
+        // one another process settled meanwhile stays as it said, but not an "installed" (the
+        // agent's, which looks at the release alone) whose server this app waited for in vain
+        if let Some(a) = all.iter_mut().find(|a| {
+            a.id == id && (a.outcome == RUNNING || (server_failed && a.outcome == INSTALLED))
+        }) {
             *a = put;
         }
     }) {
@@ -1818,6 +1827,51 @@ mod tests {
         let mut never = |_: &Attempt| -> Result<(), Failure> { panic!("no wait") };
         let failed = settle_newest(&p, "0.3.1", &Ctx::default(), Some(&mut never)).unwrap();
         assert_eq!(failed.code, "relaunch_failed");
+    }
+
+    /// The agent starts while the app waits for the server, and settles the attempt as installed
+    /// (it sees the release alone): the server that never came back is what the record says. A
+    /// failure another process wrote stays.
+    #[test]
+    fn a_server_that_is_not_back_replaces_the_agents_installed() {
+        for (theirs, kept) in [(INSTALLED, LOGIN_ITEM_UNSIGNED), (FAILED, RELAUNCH_FAILED)] {
+            let dir = tempfile::tempdir().unwrap();
+            let p = path(dir.path());
+            let id = begin(&p, TRIGGER_BADGE, "0.3.0", "0.3.1");
+            set_step(&p, &id, STEP_RELAUNCH);
+            let mut back = |_: &Attempt| -> Result<(), Failure> {
+                update(&p, &id, |a| {
+                    a.outcome = theirs.into();
+                    if theirs == FAILED {
+                        a.code = RELAUNCH_FAILED.into();
+                    }
+                });
+                Err(Failure::new(
+                    STEP_RELAUNCH,
+                    LOGIN_ITEM_UNSIGNED,
+                    "no answer",
+                ))
+            };
+            let told = settle_newest(&p, "0.3.1", &Ctx::default(), Some(&mut back)).unwrap();
+            assert_eq!(told.code, LOGIN_ITEM_UNSIGNED);
+            let a = newest(&p).unwrap();
+            assert_eq!((a.outcome.as_str(), a.code.as_str()), (FAILED, kept));
+        }
+    }
+
+    /// The agent settled the refusal, and the release was installed by hand before the app
+    /// started to tell it: nothing is said of the disk.
+    #[test]
+    fn a_refusal_is_not_told_once_the_release_runs() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = path(dir.path());
+        let id = begin(&p, TRIGGER_BADGE, "0.3.0", "0.3.1");
+        set_step(&p, &id, STEP_INSTALL);
+        std::fs::write(refused_path(&p), "0.3.1").unwrap();
+        settle_newest_for_agent_on(&p, "0.3.0", &Ctx::default(), true);
+        assert_eq!(newest(&p).unwrap().code, DISK_FULL);
+        assert!(settle_newest_on(&p, "0.3.1", &Ctx::default(), None, true).is_none());
+        assert!(!refused_path(&p).exists());
     }
 
     // The wait for the server: its release (or a newer one) ends it; silence, or an older

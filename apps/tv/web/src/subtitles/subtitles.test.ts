@@ -1,6 +1,7 @@
 // Epic 58 (58.10 T02, 58.11 T01) — the shared subtitle layer: the WebVTT reader, the cue
 // picker, the direction (Arabic right to left, from the language or the text) and the sizes.
 import { cueText, cuesAt, loadVtt, parseTime, parseVtt } from "./index";
+import { placedAtTop } from "./vtt";
 import { BASE_FONT_PX, SUBTITLE_SCALES, SubtitleLayer, textDir, validScale } from "./layer";
 
 const VTT = `\uFEFFWEBVTT - Maktaba
@@ -50,6 +51,21 @@ describe("parseVtt", () => {
     expect(parseTime("02:03.040")).toBeCloseTo(123.04);
     expect(parseTime("1:00:00.000")).toBe(3600);
     expect(parseTime("nope")).toBeNaN();
+  });
+  it("reads where a cue goes from its line setting", () => {
+    for (const s of ["line:0", "line:1 align:start", "align:start line:10%", "line:49.5%,center"])
+      expect(placedAtTop(s), s).toBe(true);
+    for (const s of [
+      "",
+      "line:90%",
+      "line:-1",
+      "line:-3",
+      "line:12",
+      "line:50%",
+      "position:10%",
+      "line:auto",
+    ])
+      expect(placedAtTop(s), s).toBe(false);
   });
   it("strips tags so no markup from a file reaches the page", () => {
     expect(cueText('<b onclick="x()">bold</b><img src=x onerror=alert(1)>')).toBe("bold");
@@ -123,6 +139,24 @@ describe("SubtitleLayer", () => {
     layer.render(3.6);
     expect(layer.element.hidden).toBe(true);
     expect(layer.text()).toBe("");
+  });
+
+  it("draws a cue its file places in the upper half at the top, the others below", () => {
+    const layer = new SubtitleLayer(host);
+    layer.setCues(
+      parseVtt(
+        "WEBVTT\n\n00:01.000 --> 00:03.000 line:10%,start align:center\na sign\n\n00:01.000 --> 00:04.000\nspeech\n\n00:03.000 --> 00:04.000\na sign\n"
+      ),
+      "en"
+    );
+    layer.render(2);
+    expect(layer.text()).toBe("a sign\n\nspeech");
+    const top = layer.element.querySelector(".ml-subs-top") as HTMLElement;
+    expect(top.textContent).toBe("a sign");
+    expect(layer.element.querySelectorAll(".ml-cue").length).toBe(2);
+    layer.render(3.5); // the same words, now below
+    expect(layer.element.querySelector(".ml-subs-top")).toBeNull();
+    expect(layer.element.textContent).toBe("speecha sign");
   });
 
   it("shows an escaped tag in a cue as the letters it is, never as an element", () => {

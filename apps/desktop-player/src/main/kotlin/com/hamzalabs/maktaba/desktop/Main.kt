@@ -1,6 +1,7 @@
 package com.hamzalabs.maktaba.desktop
 
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.hamzalabs.maktaba.desktop.diagnostics.CrashConsent
 import com.hamzalabs.maktaba.desktop.diagnostics.CrashQuestionDialog
 import com.hamzalabs.maktaba.desktop.diagnostics.DesktopCrashes
@@ -123,7 +124,11 @@ fun main(args: Array<String>) {
         // story 13.18: a packaged Player whose libmpv did not load says so, and plays with JavaFX;
         // story 13.21: once per Player version and reason, not at every start
         val notices = remember { com.hamzalabs.maktaba.desktop.mpv.EngineNotice(stores.settings, BuildInfo.VERSION) }
-        var engineNotice by remember { mutableStateOf(notices.pending(com.hamzalabs.maktaba.desktop.mpv.Engine.noticeReason())) }
+        var engineNotice by remember { mutableStateOf<String?>(null) }
+        // off the UI thread: with Automatic chosen it looks for libmpv
+        LaunchedEffect(notices) {
+            engineNotice = withContext(Dispatchers.IO) { notices.pending(com.hamzalabs.maktaba.desktop.mpv.Engine.noticeReason()) }
+        }
         var myReports by remember { mutableStateOf(false) }
         var askCrashes by remember { mutableStateOf(false) }
         var crashesOn by remember { mutableStateOf(false) }

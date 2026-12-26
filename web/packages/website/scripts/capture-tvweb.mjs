@@ -176,9 +176,14 @@ export function releaseTags(log) {
     process.env.GITHUB_REPOSITORY && process.env.GITHUB_SERVER_URL
       ? `${process.env.GITHUB_SERVER_URL}/${process.env.GITHUB_REPOSITORY}.git`
       : git(["remote", "get-url", "origin"], REPO).trim();
-  if (remote)
-    for (const line of git(["ls-remote", "--tags", "--refs", remote, "v*"], tmpdir()).split("\n"))
-      if (line.includes("refs/tags/")) tags.push(line.slice(line.indexOf("refs/tags/") + 10));
+  // asked again after a network's moment: "" is what a failed git gives
+  let listed = "";
+  for (let i = 0; remote && !listed && i < 3; i++) {
+    if (i) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, i * 2000);
+    listed = git(["ls-remote", "--tags", "--refs", remote, "v*"], tmpdir());
+  }
+  for (const line of listed.split("\n"))
+    if (line.includes("refs/tags/")) tags.push(line.slice(line.indexOf("refs/tags/") + 10));
   return tags.filter(Boolean);
 }
 

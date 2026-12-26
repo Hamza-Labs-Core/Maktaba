@@ -25,6 +25,9 @@ describe("cueLines", () => {
     expect(cueLines("one two three four", WIDE, 1, 20)).toBe(2);
     expect(cueLines("WORDS ".repeat(10), WIDE, 1)).toBe(2);
     expect(cueLines("字".repeat(40), WIDE, 1)).toBe(2);
+    // Arabic vowel marks take no room: 60 letters are one line, with or without them
+    expect(cueLines("ب".repeat(60), WIDE, 1)).toBe(1);
+    expect(cueLines("بَ".repeat(60), WIDE, 1)).toBe(1);
     // a larger subtitle wraps sooner
     expect(cueLines("word ".repeat(10), WIDE, 1)).toBe(1);
     expect(cueLines("word ".repeat(10), WIDE, 2)).toBe(2);

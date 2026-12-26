@@ -496,6 +496,20 @@ class PlaybackMpvTest {
     }
 
     @Test
+    fun aHomesFilePickedByTheSettingsThatCannotBeAddedGivesWayToTheFilesOwnTrack() {
+        settings = PlaybackValues(subtitlesOn = true, subtitleLanguage = SubtitleLanguage.Arabic)
+        home.answer("GET /api/videos/v1/subtitles", """{"items":[{"id":7,"language":"ar","format":"srt","source":"external"}]}""")
+        val p = playDirect(listOf(FileSubtitle("1", null, "ara", "subrip")))
+        until("the home's") { playback.subtitle?.kind == SubtitleOption.Kind.Home }
+        val menu = onMain { playback.subtitleOptions }
+        p.events.subtitleFailed(menu[0], "loading failed")
+        until("the file's own") { playback.subtitle?.let { it.kind != SubtitleOption.Kind.Home && it.language == "ara" } == true }
+        // that one cannot be drawn either: off, not back to the first
+        p.events.subtitleFailed(onMain { playback.subtitle!! }, "no")
+        until("off") { playback.subtitle == null }
+    }
+
+    @Test
     fun theHomesAddressesAreTheSessionsInUseAfterTheWait() {
         // the file's tracks come late: the addresses are made then, for the session then playing
         home.answer("GET /api/videos/v1/subtitles", """{"items":[{"id":7,"language":"en","format":"srt","source":"external"}]}""")

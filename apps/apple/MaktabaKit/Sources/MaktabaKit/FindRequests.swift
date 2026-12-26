@@ -2,7 +2,7 @@ import Foundation
 import Observation
 
 /// The ⌘F presses of a window (View ▸ Search). Each is taken once, by the search field in view
-/// (`playerFindFocus()`) or by the one of the Search section the press opens. A press with
+/// (`playerFindFocus`) or by the one of the Search section the press opens. A press with
 /// neither is not kept, so a field that comes later, or a Search screen built again (the Mac
 /// builds a section's screen when it is chosen, story 13.16), never takes the focus for it.
 @MainActor @Observable
