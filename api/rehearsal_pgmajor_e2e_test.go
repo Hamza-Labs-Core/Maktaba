@@ -35,10 +35,25 @@ import (
 //
 // A release with 0237 and 0238 does not run them again, and nothing in the product makes a table
 // with a primary key FULL (a machine's publication and a switchover's do it only where there is
-// none): a home on one cannot be in that state, so it is not set up there.
+// none): a home on one cannot be in that state, so it is not set up there. 17b has it.
 func TestUpdateRehearsal17PostgresMajorUpgrade(t *testing.T) {
+	postgresMajorUpgrade(newRehearsal(t))
+}
+
+// TestUpdateRehearsal17PostgresMajorUpgradeOldHome is the same (17b) from the kit's guard/
+// (v0.3.162, before slots 0237 and 0238), whatever the previous release is: homes still run it
+// and older ones, and their tables with a primary key can be at REPLICA IDENTITY FULL.
+func TestUpdateRehearsal17PostgresMajorUpgradeOldHome(t *testing.T) {
 	r := newRehearsal(t)
-	k := r.kit
+	r.onGuardRelease()
+	if slot := newestSlot(filepath.Join(r.kit.dir, r.kit.prevVariant, "migrations")); slot >= 237 {
+		t.Fatalf("the kit's %s has slot %d: 17b needs a release from before slot 0237", r.kit.prev, slot)
+	}
+	postgresMajorUpgrade(r)
+}
+
+func postgresMajorUpgrade(r *rehearsal) {
+	t, k := r.t, r.kit
 	if k.pg18Home == "" {
 		t.Fatal("MAKTABA_REHEARSAL_PG18_HOME is unset (tools/rehearsal/postgres18.sh)")
 	}

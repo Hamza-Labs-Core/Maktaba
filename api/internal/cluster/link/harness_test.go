@@ -5,6 +5,7 @@ import (
 	"crypto/tls"
 	"net"
 	"net/http"
+	"os"
 	"strconv"
 	"sync"
 	"testing"
@@ -68,12 +69,35 @@ func newHarness(t *testing.T, api http.Handler, opts ...func(*harness)) *harness
 	sl := NewSniffListener(ln, h.srv.TLSConfig())
 	hs := &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second}
 	go func() { _ = hs.Serve(sl) }()
-	t.Cleanup(func() { _ = hs.Close() })
 	h.port = ln.Addr().(*net.TCPAddr).Port
 	h.home = "http://127.0.0.1:" + strconv.Itoa(h.port)
-	h.dir = t.TempDir()
+	h.dir = machineDir(t)
+	// after the folder's, so it runs before it: client, server, then folder
+	t.Cleanup(func() { _ = hs.Close() })
 	h.issueNode()
 	return h
+}
+
+// machineDir is the machine's folder, gone after the test. Not t.TempDir: a session that just
+// ended may still be keeping its web certificate (keepWebCert), and a file written while the
+// folder is being removed fails the test.
+func machineDir(t *testing.T) string {
+	t.Helper()
+	dir, err := os.MkdirTemp("", "link-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		var err error
+		for range 100 {
+			if err = os.RemoveAll(dir); err == nil {
+				return
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+		t.Errorf("the machine's folder: %v", err)
+	})
+	return dir
 }
 
 // issueNode gives the machine a certificate (key made here, CSR signed by the CA).
@@ -98,8 +122,15 @@ func (h *harness) connect(offer func(context.Context, string, string, net.Conn))
 	ctx, cancel := context.WithCancel(context.Background())
 	h.cancel = cancel
 	h.client = &Client{Home: h.home, NodeID: testNode, Files: CertFiles{Dir: h.dir}, Offer: offer}
-	go h.client.Run(ctx)
-	h.t.Cleanup(cancel)
+	stopped := make(chan struct{})
+	go func() {
+		defer close(stopped)
+		h.client.Run(ctx)
+	}()
+	h.t.Cleanup(func() {
+		cancel()
+		<-stopped
+	})
 	h.waitFor(func() bool { return h.client.Connected() && h.srv.Live(testNode) }, "the control channel")
 	return h.client
 }

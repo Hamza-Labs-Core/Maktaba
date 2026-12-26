@@ -283,12 +283,10 @@ describe("the built site (dist/)", () => {
     expect(read("legal/privacy/index.html")).not.toContain('aria-current="true"');
   });
 
-  it("every product screenshot is in its page's language, but the two-language pair and #1198's", () => {
+  it("every product screenshot is in its page's language, but the two-language pair", () => {
     // The visual references mask the apps' screenshots, so this is what checks a page shows
-    // its own language's screens. Allowed in the other language: the pair that shows both side
-    // by side (<ul class="pair">), and the Mac window in English on both pages until the Arabic
-    // one mirrors (#1198).
-    const OTHER_ALLOWED = new Set(["mac-library-en"]);
+    // its own language's screens. The pair that shows both side by side
+    // (<ul class="pair">) is left out.
     const pages = ["index.html", "ar/index.html", "download/index.html", "ar/download/index.html"];
     for (const rel of pages) {
       const lang = rel.startsWith("ar/") ? "ar" : "en";
@@ -300,11 +298,7 @@ describe("the built site (dist/)", () => {
       ];
       for (const [tag, key, shotLang] of shots) {
         expect(tag, `${rel}: an image's lang is its picture's`).toContain(`lang="${shotLang}"`);
-        if (shotLang !== lang)
-          expect(
-            OTHER_ALLOWED.has(`${key}-${shotLang}`),
-            `${rel}: ${key}-${shotLang} is not in the page's language`
-          ).toBe(true);
+        expect(shotLang, `${rel}: ${key}-${shotLang} is not in the page's language`).toBe(lang);
       }
     }
     expect(read("ar/index.html")).toMatch(/\/shots\/webphone-home-ar-\d+\.webp/);

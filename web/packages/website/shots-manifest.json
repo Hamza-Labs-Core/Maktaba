@@ -1,5 +1,5 @@
 {
-  "from": "../../../../../../../../../private/tmp/claude-501/-Users-mahmouddarwish--t3-worktrees-Maktaba-t3-57a39367-f8d9a779f51cbe4d/a0368eb0-9e83-4dbf-8f4e-e64674284368/scratchpad/empty",
+  "from": "../../../../../../../../../private/tmp/claude-501/-Users-mahmouddarwish-Code-Maktaba/3982f8a4-9e7c-409e-957c-4e972074ddcc/scratchpad/macshots",
   "images": {
     "android-phone-film-ar": {
       "app": "android-phone",
@@ -1093,33 +1093,33 @@
       "app": "mac",
       "screen": "library",
       "lang": "ar",
-      "width": 1024,
-      "height": 674,
+      "width": 1280,
+      "height": 800,
       "quality": 82,
       "sizes": [
         {
           "width": 640,
-          "height": 421,
+          "height": 400,
           "webp": "/shots/mac-library-ar-640.webp",
           "avif": "/shots/mac-library-ar-640.avif",
-          "webpBytes": 14268,
-          "avifBytes": 12201
+          "webpBytes": 16186,
+          "avifBytes": 13946
         },
         {
           "width": 960,
-          "height": 632,
+          "height": 600,
           "webp": "/shots/mac-library-ar-960.webp",
           "avif": "/shots/mac-library-ar-960.avif",
-          "webpBytes": 23138,
-          "avifBytes": 19696
+          "webpBytes": 30112,
+          "avifBytes": 24262
         },
         {
-          "width": 1024,
-          "height": 674,
-          "webp": "/shots/mac-library-ar-1024.webp",
-          "avif": "/shots/mac-library-ar-1024.avif",
-          "webpBytes": 25112,
-          "avifBytes": 19981
+          "width": 1280,
+          "height": 800,
+          "webp": "/shots/mac-library-ar-1280.webp",
+          "avif": "/shots/mac-library-ar-1280.avif",
+          "webpBytes": 45204,
+          "avifBytes": 35803
         }
       ]
     },
@@ -1127,33 +1127,33 @@
       "app": "mac",
       "screen": "library",
       "lang": "en",
-      "width": 1024,
-      "height": 674,
+      "width": 1280,
+      "height": 800,
       "quality": 82,
       "sizes": [
         {
           "width": 640,
-          "height": 421,
+          "height": 400,
           "webp": "/shots/mac-library-en-640.webp",
           "avif": "/shots/mac-library-en-640.avif",
-          "webpBytes": 15720,
-          "avifBytes": 13175
+          "webpBytes": 17322,
+          "avifBytes": 14372
         },
         {
           "width": 960,
-          "height": 632,
+          "height": 600,
           "webp": "/shots/mac-library-en-960.webp",
           "avif": "/shots/mac-library-en-960.avif",
-          "webpBytes": 25594,
-          "avifBytes": 21377
+          "webpBytes": 32146,
+          "avifBytes": 25676
         },
         {
-          "width": 1024,
-          "height": 674,
-          "webp": "/shots/mac-library-en-1024.webp",
-          "avif": "/shots/mac-library-en-1024.avif",
-          "webpBytes": 27492,
-          "avifBytes": 21618
+          "width": 1280,
+          "height": 800,
+          "webp": "/shots/mac-library-en-1280.webp",
+          "avif": "/shots/mac-library-en-1280.avif",
+          "webpBytes": 47778,
+          "avifBytes": 37741
         }
       ]
     },
@@ -1161,33 +1161,33 @@
       "app": "mac",
       "screen": "player",
       "lang": "ar",
-      "width": 1024,
-      "height": 674,
+      "width": 1280,
+      "height": 800,
       "quality": 82,
       "sizes": [
         {
           "width": 640,
-          "height": 421,
+          "height": 400,
           "webp": "/shots/mac-player-ar-640.webp",
           "avif": "/shots/mac-player-ar-640.avif",
-          "webpBytes": 15062,
-          "avifBytes": 13647
+          "webpBytes": 14490,
+          "avifBytes": 13157
         },
         {
           "width": 960,
-          "height": 632,
+          "height": 600,
           "webp": "/shots/mac-player-ar-960.webp",
           "avif": "/shots/mac-player-ar-960.avif",
-          "webpBytes": 23324,
-          "avifBytes": 21414
+          "webpBytes": 23596,
+          "avifBytes": 21138
         },
         {
-          "width": 1024,
-          "height": 674,
-          "webp": "/shots/mac-player-ar-1024.webp",
-          "avif": "/shots/mac-player-ar-1024.avif",
-          "webpBytes": 25198,
-          "avifBytes": 22414
+          "width": 1280,
+          "height": 800,
+          "webp": "/shots/mac-player-ar-1280.webp",
+          "avif": "/shots/mac-player-ar-1280.avif",
+          "webpBytes": 32888,
+          "avifBytes": 28421
         }
       ]
     },
@@ -1195,33 +1195,33 @@
       "app": "mac",
       "screen": "player",
       "lang": "en",
-      "width": 1024,
-      "height": 674,
+      "width": 1280,
+      "height": 800,
       "quality": 82,
       "sizes": [
         {
           "width": 640,
-          "height": 421,
+          "height": 400,
           "webp": "/shots/mac-player-en-640.webp",
           "avif": "/shots/mac-player-en-640.avif",
-          "webpBytes": 14590,
-          "avifBytes": 13630
+          "webpBytes": 14476,
+          "avifBytes": 13129
         },
         {
           "width": 960,
-          "height": 632,
+          "height": 600,
           "webp": "/shots/mac-player-en-960.webp",
           "avif": "/shots/mac-player-en-960.avif",
-          "webpBytes": 23206,
-          "avifBytes": 21268
+          "webpBytes": 23592,
+          "avifBytes": 21159
         },
         {
-          "width": 1024,
-          "height": 674,
-          "webp": "/shots/mac-player-en-1024.webp",
-          "avif": "/shots/mac-player-en-1024.avif",
-          "webpBytes": 25832,
-          "avifBytes": 22280
+          "width": 1280,
+          "height": 800,
+          "webp": "/shots/mac-player-en-1280.webp",
+          "avif": "/shots/mac-player-en-1280.avif",
+          "webpBytes": 32892,
+          "avifBytes": 28394
         }
       ]
     },

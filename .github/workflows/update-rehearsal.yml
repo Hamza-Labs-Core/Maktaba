@@ -287,7 +287,7 @@ jobs:
           PREV: ${{ steps.prev.outputs.tag }}
           CUR_REF: ${{ inputs.cur_ref }}
           # the last release whose launcher and server put a backup back by themselves (the
-          # next has #1605): what scenarios 21 and 21b try this commit under, whatever the
+          # next has #1605): what scenarios 17b, 21 and 21b try this commit under, whatever the
           # previous release is. Homes still run it, and older ones: it stays pinned
           GUARD: v0.3.162
         run: |
@@ -591,6 +591,9 @@ jobs:
           # Epic 49 story 49.2: PostgreSQL 16 → 18 with data (pg_upgrade into a cluster of its own), a
           # rollback onto the untouched 16 cluster, then the upgrade again
           - { id: '17', name: PostgreSQL 16 to 18 with data then a rollback, test: TestUpdateRehearsal17PostgresMajorUpgrade, profile: small }
+          # the same from v0.3.162 (the kit's guard/), whose tables can be at REPLICA IDENTITY FULL
+          # (slots 0237 and 0238 repair them on the way to 18), on a seed it makes itself
+          - { id: '17b', name: PostgreSQL 16 to 18 from an old release, test: TestUpdateRehearsal17PostgresMajorUpgradeOldHome, profile: small }
           # Epic 43 story 43.5: a home whose Chroma copy stopped part way updates to the
           # release without Chroma: the copy finishes, nothing is embedded again
           - { id: '18', name: a home whose Chroma copy stopped part way updates (the copy finishes), test: TestUpdateRehearsal18ChromaCopyFinished, profile: small, venvs: true }

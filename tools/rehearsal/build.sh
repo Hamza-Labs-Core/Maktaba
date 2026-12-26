@@ -9,7 +9,7 @@
 #   prev/   the previous release, built from its tag (version PREV, the tag's own schema)
 #   guard/  the last release whose launcher and server put a backup back by themselves
 #           (v0.3.162: the next one, v0.3.163, has #1605), as it shipped them, whatever the
-#           previous release is: scenarios 21 and 21b (with --guard-src)
+#           previous release is: scenarios 17b, 21 and 21b (with --guard-src)
 #   cur/    this commit as the next release (version PREV+2; its API takes the rehearsal's
 #           test-only migration, slot REV+1, for its own)
 #   next/   this commit as the release after it (version PREV+3; the same API: a payload

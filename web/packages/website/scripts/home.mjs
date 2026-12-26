@@ -117,8 +117,7 @@ export const SHOTS_MANIFEST = path.join(PKG, "shots-manifest.json");
  * Which capture each frame shows (60.09's, in shots-manifest.json), `{lang}` the picture's
  * language. Chosen for what the screen shows and for the rules the pictures keep: no Arabic
  * screen with Eastern Arabic digits where a clean one exists (#1199: not the Android TV player
- * or home in Arabic), no Mac window in Arabic until it mirrors (#1198: the English one on both
- * pages), and no app named as available that is not publicly installable (Q5: the TV and the
+ * or home in Arabic), and no app named as available that is not publicly installable (Q5: the TV and the
  * phone show the screens, the captions name no app). design/review-phase-2.md has each choice.
  */
 export const SHOTS = {
@@ -128,7 +127,7 @@ export const SHOTS = {
   // phone's browser, not the iPhone app, which is not publicly installable (Q5)
   phone: { kind: "phone", key: "webphone-home-{lang}" },
   tablet: { kind: "tablet", key: "web-search-{lang}" },
-  computer: { kind: "window", key: "mac-library-en", chrome: "own" },
+  computer: { kind: "window", key: "mac-library-{lang}", chrome: "own" },
   browser: { kind: "browser", key: "web-home-{lang}" },
   pair: { kind: "browser", key: "web-home-{lang}" },
 };
@@ -141,7 +140,7 @@ export const SIZES = {
   tv: "(min-width: 1024px) 680px, (min-width: 768px) 68vw, calc(100vw - 40px)",
   phone: "(min-width: 1024px) 180px, (min-width: 768px) 20vw, 42vw",
   tablet: "(min-width: 1024px) 360px, (min-width: 768px) 46vw, calc(100vw - 40px)",
-  // the Mac capture comes at 640, 960 and 1024: a phone at 412 px (Lighthouse's, 1.75×) takes 640
+  // the Mac capture comes at 640, 960 and 1280: a phone at 412 px (Lighthouse's, 1.75×) takes 640
   computer: "(min-width: 1024px) 360px, (min-width: 768px) 46vw, calc(100vw - 48px)",
   browser: "(min-width: 1024px) 360px, (min-width: 768px) 46vw, calc(100vw - 40px)",
   pair: "(min-width: 1024px) 560px, (min-width: 768px) 46vw, calc(100vw - 40px)",
