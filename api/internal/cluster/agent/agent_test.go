@@ -474,7 +474,7 @@ func TestEventsFileRecordsConnections(t *testing.T) {
 		f.hub.files.Flush()
 		events = events[:0]
 		have := map[string]bool{}
-		for _, l := range readLines(t, eventsPath(f)) {
+		for _, l := range eventLines(t, f) {
 			var m map[string]any
 			_ = json.Unmarshal([]byte(l), &m)
 			e, _ := m["event"].(string)
