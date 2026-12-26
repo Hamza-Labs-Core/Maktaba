@@ -2,7 +2,7 @@
 // it is explained, or nowhere until that page exists), the links as the site grows (Download
 // and Help before and after 60.11 and 60.12), story 60.09 T04 on the page (every <img> has
 // width, height and an alt text in the page's language), the screenshots the page may not show
-// (#1198, #1199), and the apps it may not name (Q5).
+// (#1199), and the apps it may not name (Q5).
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
