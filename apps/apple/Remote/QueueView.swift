@@ -162,36 +162,59 @@ struct StageRow: View {
     let busy: Bool
     var selected: Bool = false
 
+    private var ink: Color { MaktabaTokens.Colors.accentFg.color }
+
     var body: some View {
         HStack(alignment: .firstTextBaseline) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(verbatim: row.info.title()).font(.headline)
-                HStack(spacing: 12) {
-                    Counter(text: Text("\(row.waiting) waiting"), systemImage: "hourglass")
-                    Counter(text: Text("\(row.running) running"), systemImage: "gearshape.2")
-                    if row.failed > 0 {
-                        Counter(text: Text("\(row.failed) failed"), systemImage: "xmark.octagon")
-                            .foregroundStyle(selected ? AnyShapeStyle(.primary) : AnyShapeStyle(.red))
+                Text(verbatim: row.info.title())
+                    .font(.headline)
+                    .foregroundStyle(selected ? AnyShapeStyle(ink) : AnyShapeStyle(.primary))
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 12) { counters }
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 12) {
+                            Counter(text: Text("\(row.waiting) waiting"), systemImage: "hourglass")
+                            Counter(text: Text("\(row.running) running"), systemImage: "gearshape.2")
+                        }
+                        if row.failed > 0 {
+                            failedCounter
+                        }
                     }
+                    VStack(alignment: .leading, spacing: 2) { counters }
                 }
                 .font(.caption)
-                .foregroundStyle(selected ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
+                .foregroundStyle(selected ? AnyShapeStyle(ink) : AnyShapeStyle(.secondary))
                 // Epic 51: its component holds the stage back (the web's grey off tile)
                 if let line = row.componentLine() {
                     Text(verbatim: line)
                         .font(.caption)
-                        .foregroundStyle(selected ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
+                        .foregroundStyle(selected ? AnyShapeStyle(ink) : AnyShapeStyle(.secondary))
                         .accessibilityIdentifier("queue.component.\(row.id)")
                 }
             }
             Spacer()
             if busy {
                 ProgressView()
+                    .tint(selected ? ink : nil)
             } else {
-                StateBadge(row: row)
+                StateBadge(row: row, selected: selected)
             }
         }
         .padding(.vertical, 2)
+    }
+
+    @ViewBuilder private var counters: some View {
+        Counter(text: Text("\(row.waiting) waiting"), systemImage: "hourglass")
+        Counter(text: Text("\(row.running) running"), systemImage: "gearshape.2")
+        if row.failed > 0 {
+            failedCounter
+        }
+    }
+
+    private var failedCounter: some View {
+        Counter(text: Text("\(row.failed) failed"), systemImage: "xmark.octagon")
+            .foregroundStyle(selected ? AnyShapeStyle(ink) : AnyShapeStyle(.red))
     }
 }
 
@@ -213,14 +236,18 @@ struct Counter: View {
 
 struct StateBadge: View {
     let row: QueueRow
+    var selected: Bool = false
 
     var body: some View {
+        let tint = selected ? MaktabaTokens.Colors.accentFg.color : color
         Text(row.state)
             .font(.caption.bold())
+            .lineLimit(1)
+            .fixedSize(horizontal: true, vertical: false)
             .padding(.horizontal, 8)
             .padding(.vertical, 3)
-            .background(color.opacity(0.18), in: .capsule)
-            .foregroundStyle(color)
+            .background(tint.opacity(0.18), in: .capsule)
+            .foregroundStyle(tint)
     }
 
     private var color: Color {
