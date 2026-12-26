@@ -164,8 +164,8 @@ class MpvVideoEntryTest {
 
     @Test
     fun noAudioDeviceEndsALiveStreamThatPlayedAndFailsOneThatDidNot() {
-        // CI's runners have no sound card: mpv ends the file with AO_INIT_FAILED even after the
-        // picture played to its end
+        // CI's runners have no sound card: mpv ends a channel's stream with AO_INIT_FAILED even
+        // after the picture played to its end (a video's end is eof-reached)
         val lib = FakeLib()
         val heard = Heard()
         val v = MpvVideo(lib, "http://127.0.0.1:1/c1.m3u8", 0, true, heard, null, live = true)
@@ -182,6 +182,25 @@ class MpvVideoEntryTest {
             lib.endFile(2, MpvConst.END_ERROR, MpvConst.ERROR_AO_INIT_FAILED)
             until("the second stream ended") { heard.ended == 1 }
             assertEquals(1, heard.failed.size)
+        } finally {
+            v.dispose()
+        }
+    }
+
+    @Test
+    fun aVideoItsAudioDeviceStoppedMidwaySaysSo() {
+        val lib = FakeLib()
+        val heard = Heard()
+        val v = MpvVideo(lib, "http://127.0.0.1:1/v.mp4", 0, true, heard, null)
+        try {
+            until("the loadfile") { lib.commands.any { it[0] == "loadfile" } }
+            lib.startFile(1)
+            lib.push(MpvConst.EVENT_FILE_LOADED)
+            lib.push(MpvConst.EVENT_PLAYBACK_RESTART)
+            until("the video started") { v.started }
+            lib.endFile(1, MpvConst.END_ERROR, MpvConst.ERROR_AO_INIT_FAILED)
+            until("the video failed") { heard.failed.size == 1 }
+            assertEquals(0, heard.ended)
         } finally {
             v.dispose()
         }

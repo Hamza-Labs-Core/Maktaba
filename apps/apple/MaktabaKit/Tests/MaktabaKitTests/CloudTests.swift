@@ -65,11 +65,11 @@ extension AgainstAStubHome {
 
         func client() -> CloudClient { CloudClient(base: Self.cloud, session: RouteStub.session()) }
 
-        func session(_ app: String) throws -> (AppSession, UserDefaults) {
+        func session(_ app: String, trust: HomeTrust = .shared) throws -> (AppSession, UserDefaults) {
             let defaults = try #require(UserDefaults(suiteName: "maktabakit.test.\(UUID().uuidString)"))
             CloudAddress.set(Self.cloud.absoluteString, in: defaults)
             for u in [Self.relay, Self.lan, URL(string: "https://cabin.test")!, Self.cloud] { TokenStore(app: app, home: u).clear() }
-            let s = AppSession(app: app, defaults: defaults, probe: HomeProbe(session: RouteStub.session(), timeout: 2),
+            let s = AppSession(app: app, defaults: defaults, probe: HomeProbe(session: RouteStub.session(), timeout: 2, trust: trust),
                                asksHomes: false, homeSession: RouteStub.session(), cloudSession: RouteStub.session())
             return (s, defaults)
         }
@@ -191,6 +191,28 @@ extension AgainstAStubHome {
         }
 
         // MARK: signing in to a home with an assertion
+
+        /// Another of the person's homes answers at the address: no assertion goes to it, and
+        /// the sign-in screen says so without waiting for a try by hand.
+        @Test func theQuietSignInSaysThatAnotherHomeAnswers() async throws {
+            RouteStub.reset()
+            RouteStub.on("POST cloud.test/v1/auth/login", .json(200, Self.login))
+            RouteStub.on("GET cloud.test/v1/homes", .json(200, Self.homes))
+            RouteStub.on("GET cloudrelay.test/api/discovery/home", .json(200, Self.discovery))
+            RouteStub.on("POST cloud.test/v1/homes/srv-1/assertion", .json(200, Self.assertion))
+            let app = "test.cloud.quiet"
+            let trust = HomeTrust(), ca = Data("home-k's CA".utf8), kitchen = Home(url: Self.lan, name: "Kitchen", homeID: "home-k")
+            trust.pin(Self.lan, ca)
+            trust.pin(Self.relay, ca)
+            let (s, _) = try session(app, trust: trust)
+            defer { cleared(app) }
+            s.use(kitchen)
+            try await s.cloudSignIn(email: "sara@example.com", password: "pw")
+            s.use(Home(url: Self.relay, name: "Cabin", homeID: "home-c"))
+            for _ in 0..<500 where s.progress == nil { try await Task.sleep(for: .milliseconds(10)) }
+            #expect(s.progress?.refusal == .otherHome && !s.signedIn)
+            #expect(!RouteStub.seen.contains { $0.route.hasSuffix("/api/auth/cloud") })
+        }
 
         @Test func signingInThroughTheCloudKeepsTheHomesTokensAtThatAddressOnly() async throws {
             RouteStub.reset()

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import os
 from pathlib import Path
 from typing import Any
 
@@ -693,6 +694,70 @@ async def test_a_cancel_stops_it_and_stores_no_transcript(
     row = await _asked_while_it_runs(db, rt, fake, vid, "cancel_requested = true")
     assert (row["state"], row["claimed_by"]) == ("cancelled", None)
     assert await db.fetchval("SELECT count(*) FROM transcripts") == 0
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("sets", "state"),
+    [
+        ("pause_requested = true, paused_reason = 'user'", "paused"),
+        ("cancel_requested = true", "cancelled"),
+    ],
+)
+async def test_it_stops_while_a_long_file_is_still_read(
+    db: Database,
+    tmp_path: Path,
+    fake: FakeTranscriber,
+    monkeypatch: pytest.MonkeyPatch,
+    sets: str,
+    state: str,
+) -> None:
+    reading, ended = asyncio.Event(), asyncio.Event()
+
+    async def decode(path: str, timeout: float = 0, *, stream: int = 0) -> np.ndarray:
+        reading.set()
+        try:
+            await asyncio.sleep(60)
+        finally:
+            ended.set()
+        raise AssertionError("read to its end")
+
+    monkeypatch.setattr(tr, "decode_audio", decode)
+    monkeypatch.setattr(tr, "STOP_CHECK_S", 0.02)
+    rt = await core_runtime(db)
+    vid, _ = await _one_video(db, tmp_path)
+    await enqueue_job(db, subject_kind="video", subject_id=vid, stage="transcribe")
+    run = asyncio.create_task(drain_core(db, rt, only={"transcribe"}, max_jobs=1))
+    async with asyncio.timeout(20):
+        await reading.wait()
+        await db.execute(f"UPDATE processing_jobs SET {sets} WHERE stage = 'transcribe'")
+        await run
+    row = await db.fetchrow("SELECT state FROM processing_jobs WHERE stage = 'transcribe'")
+    assert row["state"] == state
+    assert ended.is_set()
+    assert fake.calls == 0
+
+
+@pytest.mark.asyncio
+async def test_a_stopped_read_ends_its_ffmpeg(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from maktaba_pipeline.stt import env as stt_env
+
+    pid = tmp_path / "pid"
+    ffmpeg = tmp_path / "ffmpeg"
+    ffmpeg.write_text(f'#!/bin/sh\necho $$ > "{pid}.new"\nmv "{pid}.new" "{pid}"\nexec sleep 60\n')
+    ffmpeg.chmod(0o755)
+    monkeypatch.setattr(stt_env, "ffmpeg_binary", lambda: str(ffmpeg))
+    read = asyncio.create_task(stt_env.decode_audio("a.mp4"))
+    async with asyncio.timeout(20):
+        while not pid.exists():
+            await asyncio.sleep(0.01)
+        read.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await read
+    with pytest.raises(ProcessLookupError):
+        os.kill(int(pid.read_text()), 0)
 
 
 @pytest.mark.asyncio

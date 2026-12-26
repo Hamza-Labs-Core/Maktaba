@@ -986,12 +986,21 @@ public final class AppSession {
     }
 
     /// Signed in to the cloud, at an address it vouches for, and not signed in here: a new
-    /// assertion for this address, without asking. Any failure leaves the sign-in screen.
+    /// assertion for this address, without asking. Any failure leaves the sign-in screen, which
+    /// says why when who answers there is not this home, or is not trusted.
     private func signInQuietlyThroughCloud() async {
         guard cloudUser != nil, phase == .signingIn, let client, let home = current, home.url == client.home else { return }
         if cloudServer(for: home.url) == nil { try? await loadCloudHomes() }
         guard let serverID = cloudServer(for: home.url), phase == .signingIn, self.client?.home == client.home else { return }
-        try? await signInWithAssertion(serverID: serverID, client: client)
+        do {
+            try await signInWithAssertion(serverID: serverID, client: client)
+        } catch let why as ReachFailure {
+            // unless the person is signing in by themselves already
+            guard self.client === client, phase == .signingIn, progress == nil else { return }
+            publish(.failed(reason: ConnectProgress.failure(why), tried: [client.home.progressAddress]))
+        } catch {
+            Log.failure("quiet cloud sign-in", error, logger: Log.session)
+        }
     }
 
     /// A new assertion for `serverID`, traded at `client`'s address only for that home's

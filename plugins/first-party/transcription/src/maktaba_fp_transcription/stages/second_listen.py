@@ -203,7 +203,7 @@ async def run(db: Any, job: Job, ctx: StageContext) -> StageResult:
     try:
         await tr.wait_for_memory(ctx)
         try:
-            audio = await tr.decode_audio(found, stream=stream)
+            audio = await tr._decode_unless_stopped(ctx, found, stream)
         except TimeoutError as exc:
             raise StageFailure("nas_timeout", f"{found}: decoding took too long") from exc
         total = round(audio.size / SAMPLE_RATE)
