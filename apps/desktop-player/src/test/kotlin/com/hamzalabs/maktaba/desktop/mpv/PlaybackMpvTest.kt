@@ -434,7 +434,44 @@ class PlaybackMpvTest {
         playDirect()
         until("the menu") { playback.subtitleOptions.size == 3 }
         assertTrue(onMain { playback.subtitleOptions }.all { it.kind == SubtitleOption.Kind.File })
-        assertTrue(logged.toString(), logged.any { it.startsWith("subtitles: the home's list of v1 was not read") })
+        assertTrue(logged.toString(), logged.any { it == "subtitles: the home's list of v1 was not read: HTTP 500" })
+    }
+
+    @Test
+    fun aTransportErrorListingSubtitlesDoesNotLeakTheHomesAddress() {
+        val sentinel = "secret-home.local:8443"
+        val http = com.hamzalabs.maktaba.core.api.ApiClient.defaultHttp.newBuilder()
+            .addInterceptor { chain ->
+                if (chain.request().url.encodedPath == "/api/videos/v1/subtitles") {
+                    throw java.io.IOException("failed to connect to $sentinel")
+                }
+                chain.proceed(chain.request())
+            }
+            .build()
+        val client = com.hamzalabs.maktaba.core.api.ApiClient(
+            home.server.url("/"),
+            com.hamzalabs.maktaba.core.MemoryTokens(com.hamzalabs.maktaba.core.jwt(4_000_000_000L), "r"),
+            http,
+        )
+        val p2 = Playback(
+            client, scope, background, signedOut = {}, settings = { settings }, features = { features },
+            engine = { engines.players() }, log = { logged += it },
+        )
+        try {
+            home.answer("GET /api/stream/capabilities", """{"client_profiles":["desktop-mpv"]}""")
+            val tracks = listOf(
+                FileSubtitle("1", "English", "eng", "subrip"),
+                FileSubtitle("2", "Arabic", "ara", "subrip"),
+            )
+            onMain { p2.play(PlayRequest("v1", "v1", startSec = 0)) }
+            until("mpv") { p2.player is FakeMpv }
+            made.last().events.subtitleTracks(tracks)
+            until("the menu") { p2.subtitleOptions.size == 2 }
+            assertTrue(logged.toString(), logged.any { it == "subtitles: the home's list of v1 was not read: transport error" })
+            assertTrue(logged.toString(), logged.none { it.contains(sentinel) })
+        } finally {
+            runBlocking(main) { p2.close() }
+        }
     }
 
     @Test

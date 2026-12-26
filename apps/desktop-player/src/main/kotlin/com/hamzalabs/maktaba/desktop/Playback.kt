@@ -667,7 +667,15 @@ class Playback(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                log("subtitles: the home's list of ${r.videoId} was not read: ${e.message ?: e}")
+                val why = when (e) {
+                    is ApiException.Status -> "HTTP ${e.code}"
+                    is ApiException.NotReady -> "HTTP ${e.code} (not ready)"
+                    is ApiException.SignedOut -> "signed out"
+                    is ApiException.Transport -> "transport error"
+                    is ApiException.Decoding -> "unexpected answer"
+                    else -> e::class.simpleName ?: "error"
+                }
+                log("subtitles: the home's list of ${r.videoId} was not read: $why")
                 emptyList()
             }
         }

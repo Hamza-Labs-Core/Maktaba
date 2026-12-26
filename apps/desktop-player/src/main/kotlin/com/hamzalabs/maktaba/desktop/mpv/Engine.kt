@@ -157,13 +157,13 @@ open class Engines(
     @Volatile private var last: Pick? = null
 
     /**
-     * The players for a video opening now, by [pick]; each open is kept for the problem report
-     * (the last [KEPT] lines), so a report says which engine played each video.
+     * The players for a video or channel opening now, by [pick]; each open is kept for the problem
+     * report (the last [KEPT] lines), so a report says which engine played each item.
      */
-    fun players(now: Instant = Instant.now()): Players {
+    fun players(now: Instant = Instant.now(), what: String = "video"): Players {
         val p = pick()
         last = p
-        note("video opened: playback: ${p.describe()}", now)
+        note("$what opened: playback: ${p.describe()}", now)
         return if (p.mpv) mpvPlayers ?: fx else fx
     }
 

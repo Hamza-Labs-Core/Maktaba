@@ -180,14 +180,27 @@ fn the_window_state_plugin_leaves_the_shell_s_own_windows_alone() {
         .expect("UNSAVED_WINDOWS in lib.rs");
     let list = &lib[start..start + lib[start..].find("];").expect("its end")];
     let makers = window_makers();
-    for file in ["traypanel.rs", "shelldialog.rs"] {
+    for file in ["traypanel.rs", "shelldialog.rs", "ownwindows.rs"] {
         assert!(makers.contains(&file.to_string()), "{makers:?}");
     }
-    for file in makers {
+    for file in &makers {
         let module = file.trim_end_matches(".rs");
         assert!(
             list.contains(&format!("{module}::")),
             "{file} makes a window whose state would be kept: {list}"
+        );
+    }
+    // Check every individual window label constant, not only its module name, so dropping one
+    // label from a multi-window module (like ownwindows::STATUS) fails the test.
+    for label in [
+        "traypanel::LABEL",
+        "shelldialog::LABEL",
+        "ownwindows::SETUP",
+        "ownwindows::STATUS",
+    ] {
+        assert!(
+            list.contains(label),
+            "{label} is missing from UNSAVED_WINDOWS: {list}"
         );
     }
     let builder = &lib[lib
@@ -198,6 +211,28 @@ fn the_window_state_plugin_leaves_the_shell_s_own_windows_alone() {
         builder.contains(".with_denylist(&UNSAVED_WINDOWS)"),
         "{builder}"
     );
+}
+
+/// Closing the main window routes through `ownwindows::on_close(webcache::MAIN, ...)` so the
+/// close-to-tray vs quit decision stays in one tested place.
+#[test]
+fn the_main_window_close_goes_through_ownwindows_on_close() {
+    let lib = code("lib.rs");
+    let main_block = &lib[lib
+        .find("get_webview_window(webcache::MAIN)")
+        .expect("main window lookup in lib.rs")..];
+    let close = &main_block[main_block
+        .find("WindowEvent::CloseRequested")
+        .expect("main window CloseRequested handler")..];
+    let handler = &close[..close
+        .find("WindowEvent::Resized")
+        .expect("end of CloseRequested")];
+    assert!(
+        handler.contains("ownwindows::on_close(webcache::MAIN,"),
+        "main window CloseRequested does not call ownwindows::on_close: {handler}"
+    );
+    assert!(handler.contains("ownwindows::Closing::Hide"), "{handler}");
+    assert!(handler.contains("ownwindows::Closing::Quit"), "{handler}");
 }
 
 /// A window is made with the app's menu bar: on Linux it is drawn inside the window, on Windows

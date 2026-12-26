@@ -193,11 +193,11 @@ class EngineTest {
         val e = Engines(emptyMap(), load = { loaded }, mpv = { FakeMpv }, fx = FakeFx).apply { setting = { choice } }
         e.players(Instant.parse("2026-11-24T10:00:00Z"))
         choice = EngineChoice.Older
-        e.players(Instant.parse("2026-11-24T10:05:00Z"))
+        e.players(Instant.parse("2026-11-24T10:05:00Z"), what = "channel")
         val lines = e.logLines(Instant.parse("2026-11-24T10:06:00Z"))
         assertEquals(3, lines.size)
-        assertTrue(lines[0], lines[0].contains("2026-11-24T10:00:00Z") && lines[0].contains("libmpv, automatic"))
-        assertTrue(lines[1], lines[1].contains("JavaFX, chosen in Profile"))
+        assertTrue(lines[0], lines[0].contains("2026-11-24T10:00:00Z") && lines[0].contains("video opened: playback: libmpv, automatic"))
+        assertTrue(lines[1], lines[1].contains("channel opened: playback: JavaFX, chosen in Profile"))
         assertTrue(lines[2], lines[2].contains("\"msg\":\"playback: JavaFX, chosen in Profile\""))
     }
 

@@ -35,7 +35,7 @@ data class SubtitleOption(
     val trackId: String? = null,
     /** A picture track (PGS, DVD): drawn as authored, neither size nor colour. */
     val picture: Boolean = false,
-    /** The home's subtitle source (`external`, `auto`): its [url] is the session's, made again for a new one. */
+    /** The home's subtitle source (`external`, `generated`): its [url] is the session's, made again for a new one. */
     val source: String? = null,
 ) {
     enum class Kind { Stream, Home, File }
@@ -51,7 +51,6 @@ data class SubtitleStyle(val size: SubtitleSize = SubtitleSize.Medium, val colou
     val scale: Float get() = size.scale
 }
 
-/** The home's subtitle sources a session serves: a sidecar file and Maktaba's transcription. */
 /**
  * The home's subtitle sources a session serves (`subtitle_files.source`): a file beside the
  * video (`external`) and Maktaba's own transcription (`generated`), both at the session's
