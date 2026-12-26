@@ -4438,6 +4438,7 @@
       "twitter:description",
       "twitter:image",
       "twitter:title",
+      "usage",
       "viewport",
       "website"
     ],
@@ -14795,6 +14796,7 @@
       "twitter:description",
       "twitter:image",
       "twitter:title",
+      "usage",
       "viewport",
       "website"
     ],

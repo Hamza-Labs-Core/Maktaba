@@ -40,6 +40,12 @@ what an app collects or sends changes this file in the same pull request.
   the cloud account that linked it, so Maktaba can answer, and never the person who sent it.
   Maktaba keeps it for 90 days, and the home's admin can delete every report of the home there
   (**Delete what Maktaba has**).
+- **Anonymous usage data, to Maktaba through the home** (Epic 16 story 16.5), only from the web
+  app (Maktaba in a browser, and the Mac, Windows and Linux home app that shows it), and only
+  after its user pressed **Share**; the apps in the stores neither ask nor send any. The home's
+  admin has a switch of their own for the server's (Settings → Privacy, off by default). What
+  it holds, and how long it is kept: `cloud/docs/usage-data.md`. The website's privacy page
+  says it to people (`#usage`).
 - **To a Cast or AirPlay receiver** the person chose (their own TV), only while they cast: the
   stream of what they play, which is not app data the forms ask about. A receiver can't check
   the home's own certificate (Epic 35 story 35.17), so it is never handed the home's local

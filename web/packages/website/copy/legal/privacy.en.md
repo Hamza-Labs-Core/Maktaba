@@ -1,11 +1,11 @@
 ---
 title: Privacy
 description: What Maktaba's website, apps and cloud do with your information, in plain words: no cookies, no analytics, and your library stays in your home.
-updated: 2026-12-16
-apps-source: sha256:876e47ee995b2800528f47ff8d5399860f60473bb94eb7a9518ef531ce30d32f
+updated: 2026-12-25
+apps-source: sha256:e96d9ab39031b484d62dc45bfb93f4f4f67e59be7cc7927031b4251da2642acc
 ---
 
-Maktaba runs in your home, and your films, series and recordings stay there. This website sets no cookies and counts no visitors. The apps send nothing to us unless you use Maktaba Cloud or choose to send us a problem report. The cloud's statistics are only anonymous totals, deleted after 90 days. A Maktaba Cloud account, if you make one, holds what it needs to work, and its emails go through Resend, a company in the United States.
+Maktaba runs in your home, and your films, series and recordings stay there. This website sets no cookies and counts no visitors. Maktaba sends nothing to us unless you use Maktaba Cloud, send us a problem report or agree to share anonymous usage data; your home's secure name, below, is the one exception. The cloud's statistics are only anonymous totals, deleted after 90 days. A Maktaba Cloud account, if you make one, holds what it needs to work, and its emails go through Resend, a company in the United States.
 
 ## This website {#website}
 
@@ -35,6 +35,18 @@ What Maktaba's apps send, and to whom:
 When a problem report does come to us: before it leaves your home, names, titles, file names, folders and network addresses are removed, and you appear only as `user-1`. We see which home sent it, so we can answer, never who you are. We keep it for 90 days, and your home's admin can delete every report of the home at any time, with **Delete what Maktaba has**.
 
 When crash reports are off, no crash report leaves your device.
+
+## Anonymous usage data {#usage}
+
+You can help us see what works and what breaks. It is off until someone turns it on, and each switch answers only for itself:
+
+- **The web app** asks once, on each device. If you press **Share**, it sends its version, the kind of device, its system and language, how often each part of the app is opened, and the kinds of errors that happen. You can change your answer in Preferences → Privacy.
+- **Your home** sends a report once a day only if its admin turns that on in Settings → Privacy: Maktaba's version, the system and how it was installed, rough ranges for how many videos, libraries, users and machines there are, which apps, features and components are in use, and the kinds of errors. The admin can see exactly what is sent.
+- **The apps from the app stores** neither ask nor send any.
+
+It never holds file names, titles, transcripts, searches or who you are. It carries a random ID that is not linked to a person, an account or a home. It reaches us from your home, and we use the network address it comes from only in memory, to limit how much is sent, and never store it.
+
+We keep what the web app sends for 90 days at most, and a home's daily reports for 400 days. **Delete what this app sent** and **Delete what this server sent**, next to the switches, ask us to delete it sooner.
 
 ## Maktaba Cloud and the relay {#cloud}
 
