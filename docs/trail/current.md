@@ -1,11 +1,11 @@
 ---
 schema: 1
-tag: v0.3.199
-up_to_commit: 7e4805843
-built_from: v0.3.198
+tag: v0.3.200
+up_to_commit: dd31d9ed8
+built_from: v0.3.199
 ---
 
-# Trail snapshot: v0.3.199
+# Trail snapshot: v0.3.200
 
 ## Keep doing
 
@@ -331,6 +331,16 @@ built_from: v0.3.198
 | #2035 | 2026-12-25 | fix: Windows setup waits for its look; a cast's renewal ends with its item; CI drops stuck downloads |
 | #2036 | 2026-12-25 | fix: Windows setup waits for the app's answer; two test fixes; the test hook names a stuck animation |
 | #2037 | 2026-12-25 | fix(apple): a sign-in code shows on a device whose clock is ahead |
+| #2038 | 2026-12-25 | fix(jobs): an operator's pause and cancel are kept; the Android release check survives a full emulator |
+| #2039 | 2026-12-25 | fix(apple): a sign-in never goes to another home at a saved address; the TV's code asks for the home's code |
+| #2040 | 2026-12-25 | fix(mobile): the lockfile has its overrides and its patch again |
+| #2041 | 2026-12-25 | fix: a cancel left on a paused job is done; CI jobs outlive a connection that is never made |
+| #2042 | 2026-12-25 | feat(library): an open library page follows its library by itself (HLB-261) |
+| #2043 | 2026-12-25 | fix: a stopped job ends its file's read, and small leftovers (#1979) |
+| #2044 | 2026-12-25 | docs(privacy): say what the opt-in usage data is (#1731) |
+| #2045 | 2026-12-25 | Rehearse 16 to 18 from an old release, and show the Mac app in Arabic |
+| #2046 | 2026-12-25 | Small app leftovers: Mac search focus, TV subtitle placement, desktop update records |
+| #2047 | 2026-12-25 | test(dbsafe): close fake psql stdin before signaling to remove 20ms sleep race |
 
 ## Index
 
