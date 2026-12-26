@@ -166,7 +166,7 @@ export function hlsErrorOf(data: {
   frag?: { url?: string };
   context?: { url?: string };
   response?: { code?: number; text?: string };
-  networkDetails?: { status?: number };
+  networkDetails?: { status?: number } | null;
 }): Omit<VodError, "engine" | "outcome"> {
   return {
     code: data.details || data.type || "hls_error",
@@ -179,7 +179,7 @@ export function hlsErrorOf(data: {
 /** HTTP status of an hls.js error, when it has one. */
 export function httpStatusOf(data: {
   response?: { code?: number };
-  networkDetails?: { status?: number };
+  networkDetails?: { status?: number } | null;
 }): number {
   const code = data.response?.code ?? data.networkDetails?.status;
   return typeof code === "number" ? code : 0;

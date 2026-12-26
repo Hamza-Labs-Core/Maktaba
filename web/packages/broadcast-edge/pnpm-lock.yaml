@@ -22,8 +22,8 @@ importers:
         specifier: 22.20.8
         version: 22.20.8
       hls.js:
-        specifier: 1.5.20
-        version: 1.5.20
+        specifier: 1.7.5
+        version: 1.7.5
       typescript:
         specifier: 5.9.3
         version: 5.9.3
@@ -879,8 +879,8 @@ packages:
     engines: {node: ^8.16.0 || ^10.6.0 || >=11.0.0}
     os: [darwin]
 
-  hls.js@1.5.20:
-    resolution: {integrity: sha512-uu0VXUK52JhihhnN/MVVo1lvqNNuhoxkonqgO3IpjvQiGpJBdIXMGkofjQb/j9zvV7a1SW8U9g1FslWx/1HOiQ==}
+  hls.js@1.7.5:
+    resolution: {integrity: sha512-QeE7+eC4fQ5LoeUbfg86tf6M5Nr9LMPMtRCRN42SsKM7AAKGjNULFFlWfKlNZDtBbFBmwQ8VM/pKIcx7TvNE5g==}
 
   kleur@4.1.5:
     resolution: {integrity: sha512-o+NO+8WrRiQEE4/7nwRJhN1HWpVmJm511pBHUxPLtp0BUISzlBplORYSmTclCnJvQq2tKu/sgl3xVpkc7ZWuQQ==}
@@ -1837,7 +1837,7 @@ snapshots:
   fsevents@2.3.3:
     optional: true
 
-  hls.js@1.5.20: {}
+  hls.js@1.7.5: {}
 
   kleur@4.1.5: {}
 

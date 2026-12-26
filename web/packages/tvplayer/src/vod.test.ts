@@ -38,6 +38,7 @@ describe("httpStatusOf", () => {
   it("prefers the loader response code, then the XHR status", () => {
     expect(httpStatusOf({ response: { code: 403 } })).toBe(403);
     expect(httpStatusOf({ networkDetails: { status: 401 } })).toBe(401);
+    expect(httpStatusOf({ networkDetails: null })).toBe(0);
     expect(httpStatusOf({})).toBe(0);
   });
 });

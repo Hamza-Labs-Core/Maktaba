@@ -15,10 +15,10 @@ import { viewerState } from "./states";
  * the npm package's file (jsDelivr serves the package's files unchanged) and fails if either the
  * version or the hash drifts from package.json.
  */
-export const HLS_VERSION = "1.5.20";
+export const HLS_VERSION = "1.7.5";
 export const HLS_SRC = `https://cdn.jsdelivr.net/npm/hls.js@${HLS_VERSION}/dist/hls.min.js`;
 export const HLS_INTEGRITY =
-  "sha384-V5ruNBgmYcC3SJRUQeNykAAAgde5gOFq/Hu0CZj7bygDP0yRIhkvX8+w0u/7mRvr";
+  "sha384-OYXwUsBNRex9vwWB4Qxhv5BJQXmysScivKT6Q/AC3xiCOcczxtUcVMrTZ4DbM7M2";
 /** Turnstile's loader: Cloudflare changes it in place and asks that it never be pinned or hashed. */
 export const TURNSTILE_SRC = "https://challenges.cloudflare.com/turnstile/v0/api.js";
 /** The cloud reads a report's channel from a watch URL on this host (cloud/internal/moderation). */
