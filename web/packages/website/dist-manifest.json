@@ -4422,6 +4422,7 @@
       "cloud",
       "color-scheme",
       "description",
+      "downloads",
       "home-name",
       "lang-switch",
       "main",
@@ -4438,6 +4439,7 @@
       "twitter:description",
       "twitter:image",
       "twitter:title",
+      "usage",
       "viewport",
       "website"
     ],
@@ -14779,6 +14781,7 @@
       "cloud",
       "color-scheme",
       "description",
+      "downloads",
       "home-name",
       "lang-switch",
       "main",
@@ -14795,6 +14798,7 @@
       "twitter:description",
       "twitter:image",
       "twitter:title",
+      "usage",
       "viewport",
       "website"
     ],

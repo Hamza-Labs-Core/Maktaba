@@ -146,7 +146,7 @@ func TestAStandbyKitChunkIsSentAndNotLogged(t *testing.T) {
 	// the hub writes its events in the background
 	logged := ""
 	for end := time.Now().Add(5 * time.Second); time.Now().Before(end); time.Sleep(50 * time.Millisecond) {
-		if logged = strings.Join(readLines(t, eventsPath(f)), "\n"); strings.Contains(logged, "standby.kit") {
+		if logged = strings.Join(eventLines(t, f), "\n"); strings.Contains(logged, "standby.kit") {
 			break
 		}
 	}

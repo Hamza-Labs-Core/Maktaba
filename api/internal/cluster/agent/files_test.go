@@ -29,8 +29,19 @@ func nodeRow(id string, pub []byte, exp time.Time) cluster.Node {
 	return cluster.Node{ID: id, Name: "n", NodePubkey: cluster.EncodeKey(pub), ExpiresAt: &exp, CreatedAt: time.Now()}
 }
 
-func eventsPath(f *fixture) string {
-	return filepath.Join(f.dir, testHomeIP, KindEvents, time.Now().UTC().Format("2006-01-02"), hubFile)
+// eventLines is the hub's event log, every day of it: a test that runs over
+// midnight (UTC) writes to one day's file and looks on the next.
+func eventLines(t *testing.T, f *fixture) []string {
+	t.Helper()
+	days, err := filepath.Glob(filepath.Join(f.dir, testHomeIP, KindEvents, "*", hubFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []string
+	for _, p := range days {
+		out = append(out, readLines(t, p)...)
+	}
+	return out
 }
 
 func readLines(t *testing.T, p string) []string {

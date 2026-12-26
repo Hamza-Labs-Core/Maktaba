@@ -127,7 +127,7 @@ func TestHomeAccessPasswordNotLogged(t *testing.T) {
 	logged := ""
 	for end := time.Now().Add(5 * time.Second); time.Now().Before(end); time.Sleep(50 * time.Millisecond) {
 		f.hub.files.Flush()
-		if logged = strings.Join(readLines(t, eventsPath(f)), "\n"); strings.Contains(logged, "home.access") {
+		if logged = strings.Join(eventLines(t, f), "\n"); strings.Contains(logged, "home.access") {
 			break
 		}
 	}
@@ -157,7 +157,7 @@ func TestLogFilesAnswerNotLogged(t *testing.T) {
 	logged := ""
 	for end := time.Now().Add(5 * time.Second); time.Now().Before(end); time.Sleep(50 * time.Millisecond) {
 		f.hub.files.Flush()
-		if logged = strings.Join(readLines(t, eventsPath(f)), "\n"); strings.Contains(logged, `"cmd.result"`) {
+		if logged = strings.Join(eventLines(t, f), "\n"); strings.Contains(logged, `"cmd.result"`) {
 			break
 		}
 	}
@@ -400,7 +400,7 @@ func TestAMachineAsksForItsAccess(t *testing.T) {
 	logged := ""
 	for end := time.Now().Add(5 * time.Second); time.Now().Before(end); time.Sleep(50 * time.Millisecond) {
 		f.hub.files.Flush()
-		if logged = strings.Join(readLines(t, eventsPath(f)), "\n"); strings.Count(logged, `"access_request"`) >= 5 {
+		if logged = strings.Join(eventLines(t, f), "\n"); strings.Count(logged, `"access_request"`) >= 5 {
 			break
 		}
 	}
@@ -437,7 +437,7 @@ func TestMetricsCommandQuiet(t *testing.T) {
 	logged := ""
 	for end := time.Now().Add(5 * time.Second); time.Now().Before(end); time.Sleep(50 * time.Millisecond) {
 		f.hub.files.Flush()
-		if logged = strings.Join(readLines(t, eventsPath(f)), "\n"); strings.Contains(logged, `"cmd.result"`) {
+		if logged = strings.Join(eventLines(t, f), "\n"); strings.Contains(logged, `"cmd.result"`) {
 			break
 		}
 	}

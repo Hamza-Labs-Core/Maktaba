@@ -1,11 +1,11 @@
 ---
 title: Privacy
 description: What Maktaba's website, apps and cloud do with your information, in plain words: no cookies, no analytics, and your library stays in your home.
-updated: 2026-12-16
-apps-source: sha256:876e47ee995b2800528f47ff8d5399860f60473bb94eb7a9518ef531ce30d32f
+updated: 2026-12-25
+apps-source: sha256:e96d9ab39031b484d62dc45bfb93f4f4f67e59be7cc7927031b4251da2642acc
 ---
 
-Maktaba runs in your home, and your films, series and recordings stay there. This website sets no cookies and counts no visitors. The apps send nothing to us unless you use Maktaba Cloud or choose to send us a problem report. The cloud's statistics are only anonymous totals, deleted after 90 days. A Maktaba Cloud account, if you make one, holds what it needs to work, and its emails go through Resend, a company in the United States.
+Maktaba runs in your home, and your films, series and recordings stay there. This website sets no cookies and counts no visitors. Nothing about you or what you watch is sent to us unless you use Maktaba Cloud, link a plugin store account, send us a problem report or agree to share anonymous usage data. Your home does download public files from us, such as the list of new releases, and gets a secure name from us; both are explained below. The cloud's statistics are only anonymous totals, deleted after 90 days. A Maktaba Cloud account, if you make one, holds what it needs to work, and its emails go through Resend, a company in the United States.
 
 ## This website {#website}
 
@@ -36,6 +36,18 @@ When a problem report does come to us: before it leaves your home, names, titles
 
 When crash reports are off, no crash report leaves your device.
 
+## Anonymous usage data {#usage}
+
+You can help us see what works and what breaks. It is off until someone turns it on, and each switch answers only for itself:
+
+- **The web app** asks once, on each device. If you press **Share**, it sends its version, the kind of device, its system and language, how often each part of the app is opened, and the kinds of errors that happen. You can change your answer in Preferences → Privacy.
+- **Your home** sends a report once a day only if its admin turns that on in Settings → Privacy: Maktaba's version, the system and how it was installed, rough ranges for how many videos, libraries, users and machines there are, which apps are used with rough ranges for how many people use each and how much, which features and components are on, and the kinds of errors. The admin can see exactly what is sent.
+- **The apps from the app stores** neither ask nor send any.
+
+It never holds file names, titles, transcripts, searches or who you are. It carries a random ID that is not linked to a person, an account or a home. It reaches us from your home, and we use the network address it comes from only in memory, to limit how much is sent, and never store it.
+
+We keep what the web app sends for 90 days at most, and a home's daily reports for 400 days (the kinds of errors in them for 90). **Delete what this app sent** and **Delete what this server sent**, next to the switches, ask us to delete it sooner.
+
 ## Maktaba Cloud and the relay {#cloud}
 
 Maktaba Cloud lets you reach your home from outside it, through the relay. This is the cloud's privacy policy, word for word as the relay itself publishes it to apps:
@@ -43,6 +55,16 @@ Maktaba Cloud lets you reach your home from outside it, through the relay. This 
 {{policy}}
 
 To use any of these rights, write to the contact above.
+
+## What your home downloads from us {#downloads}
+
+Your home asks our servers for public files. These requests hold no account, no ID of your home and nothing about you or your library. As with any download, Cloudflare, which serves the files for us, sees the network address that asks.
+
+- **Updates.** Every few hours your home reads the list of new releases on this website. The address it reads names your system (for example Windows) and the kind of releases you follow, nothing more. The updates themselves come from GitHub, which your home also asks when this website cannot be reached. The person who looks after your home can turn the checks off with the setting `MAKTABA_UPDATE_DISABLE=1`.
+- **Withdrawn licences.** Once a day your home reads the public list of licences that are no longer valid.
+- **Plugins.** While you use plugins, your home reads the list of plugins, and every few minutes checks the list of those withdrawn for safety. It also downloads the plugins you install. These requests name the version of Maktaba.
+
+**If you link a plugin store account,** your home's requests to the store are signed with a key made for the store alone, so the store knows which account they belong to. When you link it, your home sends the store its name, its system and its version of Maktaba. After that it asks each day which paid plugins you own, sends any purchase, rating or report you make, and tells the store each day which plugins it has installed. The setting `MAKTABA_TELEMETRY_ENABLED=off` stops that daily list, and removing the link stops all of it.
 
 ## A secure name for your home {#home-name}
 
