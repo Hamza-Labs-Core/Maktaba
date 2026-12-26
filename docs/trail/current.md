@@ -1,128 +1,101 @@
 ---
 schema: 1
-tag: v0.3.198
-up_to_commit: 3efad1742
-built_from: v0.3.197
+tag: v0.3.199
+up_to_commit: 7e4805843
+built_from: v0.3.198
 ---
 
-# Trail snapshot: v0.3.198
+# Trail snapshot: v0.3.199
 
 ## Keep doing
 
 **Working**
 - Verify every claim before acting: search `origin/main` (not the stale checkout) and the code, not the spec, before saying something is missing, unfixed or undecided. (#1158, #1228)
-- Prove each guard by removing it and watching its test fail; give scope tests a negative control. (#1810, #1761)
+- Prove each guard and new test by removing the fix or restoring the old behaviour and watching it fail; pair every refusal test or gate with a positive control. An assertion that depends only on a value the test itself sets proves nothing. (#1810, #679, #1639)
 - Test native code, roles, updates and restores against the real thing: real homes, released binaries, old dumps. (#1591, #1609, #1605)
 - Run the PR flow to the merge; ask only for real product decisions, filed in the decisions inbox. (d20261031-standing-rules, #1610)
-- Merge only on the reviewed head with every required check read as green by its full rollup name; stop watchers before rerunning a failed gate. (d20261107-watcher-check-name, #893)
+- Merge only on the reviewed head with every required check read as green by its full rollup name; stop watchers before rerunning a failed gate. After a failed merge call, read the PR's state before retrying: it may have merged. (d20261107-watcher-check-name, #893, #1080)
 - After each push, confirm the PR is MERGEABLE and the run is for the pushed sha. (#1120, #1049)
-- Bring main in with `tools/dev/merge-main.sh`, check for markers, compile and re-run the suite. (#826, #1240)
+- Bring main in with `tools/dev/merge-main.sh`, check for markers, compile and re-run the suite. Read an old branch against what main gained since, not only for conflicts. (#826, #1240, #1994)
 - Stack PRs that touch the same files or status lines and merge in order. A stacked PR's green checks mean little (`ci.yml` runs only on PRs to `main`): retarget it to `main` and push before merging. (#835, #1505, #1878)
 - Use closing keywords before `#N` only to close it on purpose. (d20261107-closing-keyword-closed-a-pr)
-- Before a push, check for binaries, files over 1 MB and stray build outputs. (#819, #877)
 - Put each event in its own trail-only PR and check it exists after the code PR merges. (#655, d20261110-epic59-stranded-trail-events)
-- Get one independent review of large or secret-handling changes; green checks do not replace it. Review a delegated build against the merged schema and live-scale numbers, re-review every fix round, and cut a feature that keeps failing review into its own story. (#1243, #1348, #1878)
-- Put cross-platform rules in shared vector files and reuse the home's own code. (#1239, #753)
+- Get one independent review of large or secret-handling changes, and re-review every fix round. Check a delegated build against the merged schema and live-scale numbers; cut a feature that keeps failing review into its own story. (#1243, #1878)
 - Audit a story against main before building; a story with nothing to build says so. (#1322, #1342)
 - Measure a suspect before naming a cause; count a failure's signature before calling it a flake. (#1319, #1419)
-- Time-limit background work, record PIDs and check for orphans on the live home's Mac. (d20261107-orphaned-cpu-load)
 - Keep worktrees under `.claude/worktrees/` and remove merged ones. (d20261102-worktree-cleanup)
-- Use only real PR numbers, never quote the owner, and build no placeholder features. (#655, #603, #128)
 - Start a session and each new area with `trail recall "<words>"`, not by reading `current.md` whole. (#1869)
-
-- Restore the red release gate on main before feature work. (#859, #1449)
 - One owner per branch; read a child's report as a claim and check the PR's state. (#1390, #1237)
-- After a failed merge call, read the PR's state before retrying; it may have merged. (#1080)
-- Wait on CI in the foreground and say what is pending. (#1207)
-- Split a fix found inside a large PR into its own small PR. (#986, #1124)
 - Map new API errors through the web app's existing `error.<code>` keys. (#873)
 
 **Releases and live**
 - Nothing touching update, restore or migration ships unless `update-rehearsal` passed on that exact commit. (d20261031-standing-rules)
 - Every migration has a Down that undoes its Up; seed with `ON CONFLICT DO UPDATE`. (d20261107-rollback-down-scripts, #1497)
 - Read live state read-only and reproduce on scratch before fixing; never stop live processes during an update watch. (d20261123-cic-lock-timeout)
-- Give every role a test that starts its real process. (#877)
 - Tags come from `next_tag.py --green` only. (#730)
 - Keep secrets out of output; optional-service release steps warn, not fail. (#78, #957)
 - Upload release assets one per call and verify each is `uploaded`. (d20261130-release-upload-504-then-422)
 - Prove deploy rollback by comparing the whole node before and after each injected failure, on a real VM for decisive cases. (d20261124-cloud-deploy-goes-back)
 - A failed update holds for a person instead of auto-restoring a dump. (#1601)
-- Prove a signing setup with a small manual check workflow on main before a release tag depends on it, and read working public implementations first. Run release-only scripts on pull requests as a dry run with the release's exact call forms and several files: a one-file check cannot catch a list bug. A dry run proves only the argument lists, so also sign for real in PR CI with a throwaway self-signed certificate (`tools/release/win-sign/test-cert.ps1`), and push the test alone first to see it fail as the release did. (#1930, #1935, #1938)
+- Prove a signing setup with a small manual workflow on main before a tag depends on it. Dry-run release scripts on PRs with the release's exact call forms and several files, and sign for real in PR CI with a throwaway certificate (`tools/release/win-sign/test-cert.ps1`). (#1930, #1935, #1938)
 
 **Tests and CI**
-- A code change ships with its tests in the same push; run the affected-tests gate locally before every push, and put a module's tests in its own test file so the gate maps them. (#516, #791, #1110)
-- Run CI's own checks for what changed before pushing (gofmt, golangci-lint per module, `make lint-py`, `npm run typecheck`, `pytest tools/ci/tests`, tagged router tests). (#825, #1497)
-- Fix flaky tests at the root: read the log and failing step first, since a flaky-looking test is often a real bug. A second failure for the same reason is a defect, not a rerun. (d20261031-standing-rules, #963, #1228)
+- A code change ships with its tests in the same push. Run the affected-tests gate before every push; it maps from main's coverage, so add tests to a mapped file in the same package or name new ones in a `No-Test-Change` trailer. (#516, #1110, #1237)
+- Run CI's own checks for what changed before pushing (gofmt, golangci-lint per module, `make lint-py`, `npm run typecheck`, `pytest tools/ci/tests`). (#825, #1497)
+- Fix flaky tests at the root: a flaky-looking test is often a real bug. Read the log and failing step first; a second failure for the same reason is a defect, not a rerun. (d20261031-standing-rules, #1228)
 - An unrelated flake gets one rerun, then its own small fix PR off main the same day; run the failing check on origin/main first. (#1243, #856)
 - Read every failed job's log and group failures by message before fixing one: twelve UI failures were two causes. (#1027, #1550)
 - Reproduce a race by forcing the interleaving (hold a transaction, slow one side), never by looping or adding sleeps. (#1383, #1002)
-- Verify each new test fails without its fix, and pair every refusal test or gate with a positive control so it cannot pass vacuously. (#679, #1171, #871)
 - A timing test proves it waits: make the awaited work slower than the old window, and put the old behaviour back to check it still fails. (#792, #1144)
-- Before touching a UI wait, read the xcresult hierarchy, the ` t = ` lines and the screen recording. A UI retry keys on a deterministic signal and never repeats a tap that may have landed. (#1000, #1309, d20261122-xcode27-ui-failures)
-- Look at every new reference image in both languages before committing it, pin its clock at noon, and render references in CI's image. (#1307, #936, #1296)
-- Performance gates measure CPU time as a median of rounds, comparing base and change on one runner; read the gate's spread on main before changing a threshold. (#690, #838, #1059)
+- Before touching a UI wait, read the xcresult hierarchy, the ` t = ` lines and the recording. A UI retry keys on a deterministic signal and never repeats a tap that may have landed. (#1309, d20261122-xcode27-ui-failures)
+- Look at every new reference, demo and store image at full size, in both languages, before committing or shipping it: size, count and pixel checks pass a black frame, a cut subtitle or a wrong font. Pin its clock at noon and render references in CI's image. A stale reference can pass within the tolerance: remove a whole set to retake it. (#1307, #1565, #1593, #1630)
+- Performance gates measure process CPU time as a median of rounds, comparing base and change on one runner (runner spread is 15% or more); read the gate's spread on main before changing a threshold. (#690, #1059, #1144)
 - Build perf and relevance fixtures with production shape, document length included; `EXPLAIN ANALYZE` before tuning. (d20261122-bm25-score-from-scan)
 - Profile a slow test before trimming it, and meet budgets at the cause, never by raising caps. (#996, #1467)
 - `ScratchDB` tests skip without `MAKTABA_TEST_PG_URL`, so a local pass without it proves nothing. Run pipeline suites on a fresh `initdb -E UTF8` cluster. (#858, #847)
-- Re-check main's newest migration slot (and open PRs') right before push and merge; run `make compat-prev`. A stage version bump ships its goldens, seed migration and floors together. (#998, #750, #1497)
+- Re-check main's (and open PRs') newest migration slot right before push and merge; run `make compat-prev`. A stage version bump ships its goldens, seed migration and floors together. (#998, #750, #1497)
 - NAS cells: read each cell's `report.json` before trusting a green, set `[schedule] quiet_hours = ""` in harnesses, and include a large library. (#1091, #1104, #1138)
-- Run the whole-stack rehearsal before pushing. Set rehearsal state through the app's routes, not table writes. Give every assert in a rehearsal case a message: a bare `assert "[direct]" not in toml` matched the template's own comment and failed with an empty detail. (#705, #953, #1922)
-- Fakes answer in the real server's shape, check method and path first, and give distinct ids distinct values. Test AI retrieval against a real model. (#864, d20261122-search-state-kept, #1354, #1511)
-- Wait for what the code under test asks for, never a fixed time, and bound every async wait; a demo shot waiting for data also waits for the loading text to be gone. (#1119, #945, #1914)
-- Get ports from the server or config, never a literal; tests bind 127.0.0.1. (#571, #1224)
+- Run the whole-stack rehearsal before pushing; set its state through the app's routes, not table writes, and give every assert a message. (#705, #953, #1922)
+- Fakes answer in the real server's or SDK's shape, ranges and failures included, check method and path first, and give distinct ids distinct values: a fake kinder than the real thing hides the bug. Test AI retrieval against a real model. (#864, #1354, #1511, #1994)
+- Wait for the state the test asserts (a button enabled, the picture drawn, the loading text gone), never a fixed time or "not busy", and bound every async wait. A screenshot waits for everything it shows; CI is slower than the Mac. (#1119, #1914, #1593, #1630)
 - Pin clock-sensitive fixtures and reproduce time windows by moving the clock or `TZ=`, not by waiting. (#1772, #1265, #1560)
-- Pass another job's build through `needs:` and an artifact; load every workflow with PyYAML after editing. (#1653, #727)
 - Read `tools/ci/tests` before changing a workflow: they record why each choice was made. (#1862)
 - Fetch pinned assets through `tools/release/fetch-pinned.sh`; a job holding secrets never runs the repository's code. (#1003, #1118)
 - A merge watcher waits for a new matrix job by name and starts a couple of minutes after the push. (#961, #1007)
-- Share deterministic test vectors across Go, Rust and TypeScript, goldens written from one language. (#751)
 - Ship Arabic with English on every platform, and update maktaba.dev, in the same PR. (#454, #703)
 - Regenerate generated files when their inputs change, and commit before `make catalog-check`. (#1675, #742)
 - Check a guide's claims against the code that makes them true, not the spec. (#704, #1546)
-- Lift a sandbox guard one stage at a time with an end-to-end check that fails on fallback; `exec` names the program really started. (#986, #806)
-- Parity proofs give both sides the same ids and frozen `now`; after a wave run every parity test. (#800, #934)
-- Give each test session its own path; a checkout-keyed path is shared by every session. (#1049)
-- When two PRs touch the same tests, merge main into the second and run the combined suite. (#1068)
-- Split a security fix out into its own PR with a test failing on the old file; check Caddy's adapted route order. (#927, #988)
-- Measure a cache's restored size and job time before trimming it; one writer per entry on main. (#1036, #1190)
 - One journey test per platform plays a stream end to end; check the report lists the new tests. (#1408)
-- Drive Roku tests with `pressUntil` on the logged focus, not key counts. (d20261122-bigscreen-roku-search)
 - Keep state a leader acts on in the database and decide from it at write time. (#659)
 - Maktaba replaces Plex (only Live TV stays); a removal takes two releases. (d20261108-remove-plex-sync)
-
-- Fix new dependency advisories by upgrading affected modules together, without suppressions. Merge Dependabot PRs like any other change (green `ci-success`, nothing auto-merges); a transitive dependency its parent pins needs a pnpm override plus `pnpm install --lockfile-only`. Check a Go bump with `tools/security/cve-gate.sh --go-only` before the push. `web/packages/devportal` has npm and pnpm lockfiles: pin in both `overrides` and `pnpm.overrides`, and regenerate npm lockfiles from main's with npm 10 (npm 11 on macOS drops entries CI's `npm ci` needs). (#1554, #1864, #1873, #1943)
-- Inspect every demo and store image at full size before shipping it. (#1565, #1566)
+- Fix dependency advisories by upgrading affected modules together, without suppressions. Dependabot PRs merge like any other; it refuses YAML anchors in `dependabot.yml` and can open an update to a version with open advisories. A pinned transitive needs a pnpm override; regenerate npm lockfiles with npm 10; `web/packages/devportal` has both lockfiles. Check Go bumps with `tools/security/cve-gate.sh --go-only`. (#1864, #1873, #1943, #1994)
 - Start the packaged desktop app in CI so runtime failures cannot pass. (#1568)
 - Read the live home's logs before reasoning about updater behaviour from code. (d20261124-stale-catalog-step-down)
 - Read a failed rehearsal's full home log (`rehearsal-logs-NN` artifact) before calling it a flake; the job log's tail is too short to show the cause. (#1889)
 
 ## Stop doing
 
-- Reading a failed read as an empty answer: pipes into `tail`/`head`/`grep -q` hide exit codes, and a watcher that failed open merged PRs early. Never `gh pr merge --auto`. (#705, d20261107-watcher-merged-early, #1237)
+- Reading a failed read as an empty answer: pipes hide exit codes, and a watcher that failed open merged PRs early. Never `gh pr merge --auto`. (#705, d20261107-watcher-merged-early, #1237)
 - Re-running a failed or flaky CI job, or shipping a CI fix, before reading which assertion failed and why. (#525, #1144, d20261122-xcode27-ui-failures)
-- Bare `git stash`, cleanup `git checkout -- .`, `git add -A` or `reset --soft origin/main` in a worktree; commit WIP early and stage named paths (`go build ./...` in `tools/` leaves an untracked binary). (#698, #707, #701, #1905)
+- Bare `git stash`, cleanup `git checkout -- .`, `git add -A` or `reset --soft origin/main` in a worktree; commit WIP early and stage named paths. (#698, #707, #1905)
 - Plain `git merge origin/main`; use `tools/dev/merge-main.sh` and keep main's CHANGELOG entries. (#1025, #1263)
-- Killing processes or deleting temp files by name or pattern; act only on PIDs and paths the session recorded. (#1700, #1066, d20261107-orphaned-cpu-load)
+- Killing processes or deleting temp files by name or pattern; act only on PIDs and paths the session recorded, and keep files in the session's own scratchpad: `/tmp/claude-501` is shared and another session's text reached a PR body. (#1700, #1066, #1593)
 - Running heavy servers, UI tests or same-day fix stacks on the live home's Mac; use CI or CPU-limited Docker. (#1754, d20261031-standing-rules, #433)
 - Restoring a whole dump because a migration failed part way. (d20261124-dump-instead-of-down)
 - Trusting client-set headers, path shape or server-supplied lists for identity. (#1358, #1277)
-- Fixing an unrelated failing check inside your PR. (#787)
-- Ending a turn, or letting a child end one, on running CI or a background command. (#1186, d20261110-epic59-stranded-trail-events)
-- Writing figures, menu paths or guide steps from memory; read the run, docs or code. (#666, #1548, #1137)
+- Ending a turn, or letting a child end one, on running CI or a background command. (#1207, #1186, d20261110-epic59-stranded-trail-events)
 
 ## What we learned
 
 - A clean merge of a refactored function still needs its tests run: context-only merging can move another branch's call without a conflict. (#1810)
 - A table sync's `COPY` walsender has no timeout of its own; guard it externally and make first copies fit the WAL cap. (#1845)
 
-- Goose's current version is the migration applied last, not the highest slot; readiness must not trust it alone. (#1737)
 **Architecture decisions**
 - Everything is a queue job pulled by machines from the home; no central scheduler. The cluster channel is a sealed WebSocket; the DB is a cache. (#47, #56, #58)
 - Full nodes keep a logical-replication copy of the home DB (`pgoutput` only); a node newer than its home's schema pauses. (#178)
 - A machine's directories are a home's in waiting: what a switchover may promote sits where the new home looks, and nothing stale does. (#1459)
 - Machines update only after the home commits; backups and TV changes never block an update. (#434, #397, #429)
 - Plugins on joined machines verify packages before writing, serve reads locally, and send every write, quota and compute call to the home. (#767)
-- A new field in a signed list goes where old readers ignore it (the entry's raw `extra`), never as a top-level key strict decoders refuse. (#835, #897)
 - A value old homes would refuse (a renamed tier) ships over two releases: alias first, then switch. (#832)
 - "Not found, so allow" is safe only when ids are compared in the form the database compares them. (#937)
 - A dependency optional "for tests" that soft-fails to success hides missing production wiring; answer 503 instead. (#1147)
@@ -131,146 +104,125 @@ built_from: v0.3.197
 - A new route touches six registries (placement, components, parental surfaces, three OpenAPI files, `everyMount`, fixtures); confirm a role finding from the route's mount. (#1261, #1271)
 - Widening a list an API returns breaks clients that treat entries alike: grep every client and widen behind a parameter. (#1243)
 - Claim with a database compare-and-set, then act; stamping after the side effect races. (#1383)
-- A fallback that runs jobs in-process hides a crashed runner; report it to admins. (#833, #938)
-- Read the existing transport before adding one; a cloud contract change after deploy needs a compatibility window. (#1373, #1284)
-- Durable Objects write one key per entity, never the whole map per event. (#1399)
-- In React, derive server data in render instead of copying it into state in an effect. (#1042, #1467)
-
-- Anything recomputed from a kept search applies the caller's current scope. (d20261122-search-state-kept)
 
 **CI and releases**
 - A `GITHUB_TOKEN` push starts no workflow; `gh workflow run` does. Tags come from a session's push, and only `push`-triggered releases pass `releaseverify`. (#725, #739)
 - A rehearsal `workflow_run`'s `head_sha` is main's head, not the rehearsed commit; read the sha from the run name. (#737)
 - Publish a release only when every file in `checksums.txt` is attached; otherwise keep the draft. (#1447)
-- Fix CodeQL findings in the PR that adds them; teach it with code changes before dismissing, and set content type where the response is written. (#734, #1204)
 - A new outbound host in Go trips `TestOutboundHostsAreListed`: list it in `ports.Outbound` with its off switch, and change a test beside `outbound.go` for the affected-tests gate. (#752, #1878)
-- Under `pipefail`, capture output before `grep -q`/`head`; `| tail` hides failures. (#658, #1260)
+- Under `pipefail`, capture output before `grep -q`/`head`; `| tail` and `| grep` hide failures. macOS has no `timeout` command. (#658, #1260, #1644)
 - Scripts run in bash 3.2 on macOS: guard empty arrays, no `grep -P`, no `source <(...)`; run push/merge sequences as bash, not zsh. (#739, #1447)
 - A `needs` on a skipped job skips unless `!cancelled()`; a cancelled job fails `ci-success` too: re-run or merge main. (#528, #1491)
+- A guard that reads another part's files must run where those files change. `tools/ci/app_words.py` runs in lint on every PR: a new stage, step or cause needs words in the web and both Remotes, in both languages. (#1593, #1994)
+- A check that reads one report from a glob hides the others: check every report, and that each expected one exists. (#1636)
+- A checkout can hang without a byte (Git's low-speed limit ends it), an Apple TV simulator can take 19 minutes to boot, and Lighthouse's `image-delivery-insight` can fail on an unchanged page: rerun it before changing the page. (#1994)
 - PR workflows do not start while a PR conflicts with main, and a re-run uses the old merge ref: merge main and push. (#166, #1109)
 - No `cancel-in-progress` on checks two events can start on one head. (#1207)
 - `gh run rerun --job` is refused while the run is still in progress, and auto-merge is not available on this repository. (#1905)
-- Size timing gates by base-vs-head on one runner; runner spread is 15% or more. (#740, #1144)
 - A check that cannot see (empty `git status`, nil reference) must fail closed. (#1209, #1014)
-- Run `git ls-files` checks after `git add`. (#932)
-- A liveness watch confirms each pid's version once; supervision owns liveness. (d20261107-update-watch-rollback)
-- A client should stay quiet on an unknown server state. (#777)
-- Wrap Caddy rules that must run first in their own `handle`; `caddy validate` misses order. (#927)
-- `affected-tests` wants a changed test in the changed file's own package. (#1274)
-- `actions/cache` save and restore paths must match. (#1014)
-- Production cloud config is the repo plus GitHub secrets, deployed by CI: read the template and target env to know what is live, without SSH. The single node's `dns` role on its own address does not collide with systemd-resolved's 127.0.0.53 stub. (#1922)
-- Main's ruleset requires a pull request and `ci-success` (no up-to-date rule, no bypass actors). CodeQL runs through GitHub's default setup with no workflow file: check `code-scanning/default-setup` before calling it missing. (#1864)
+- Run `git ls-files` checks (`ci_paths.py guard` too) after `git add`: they pass an untracked file. (#932, #1593)
+- Production cloud config is the repo plus GitHub secrets, deployed by CI: read the template and target env to know what is live, without SSH. (#1922)
+- Main's ruleset requires a PR and `ci-success`, with no up-to-date rule. CodeQL runs through GitHub's default setup, with no workflow file. (#1864)
 - A new tracked file under `.github/` needs a filter in `.github/ci-paths.yml` or a `NOT_IN_CI` entry, or `lint / repo` fails. (#1864)
-- GitHub refuses `pull_request_target` on public repos by default, so the labeler runs on `pull_request` and skips fork and Dependabot PRs. A `startup_failure` with no jobs gives its reason only on the run's web page. (#1873)
-- Measure Actions minutes with the jobs API and the org billing usage API (a public repo's run timing reports 0); `xcode-27` is macOS. PRs skip the iPad UI test shards 1-6 but still build the iPad app and its `shots`, since the tag guard takes any passing CI run on the SHA. An iPad-only break first fails on main. (#1862)
-- Windows releases are Authenticode-signed through Certum SimplySign (`.github/actions/certum-sign`), with the secrets used only on tag runs and the manual `sign-check.yml`. SimplySign's TOTP is HMAC-SHA256, and a failed sign-in prints nothing (no certificate in `CurrentUser\My`). In PowerShell only `@name` splats. Compose's signing hook is a `doLast` on `createDistributable`. (#1930, #1935)
-- tauri-bundler puts the unsigned build back in `target/release` after bundling: verify the files unpacked from the installer, and sign the portable `.exe` after the build. jpackage leaves its launcher read-only, so signtool fails with `Access is denied` until it is writable. `ProcessBuilder.inheritIO()` under Gradle loses output in CI: read it and log it. (#1938)
+- The labeler runs on `pull_request`: GitHub refuses `pull_request_target` on public repos by default. A `startup_failure` gives its reason only on the run's web page. (#1873)
+- PRs skip the iPad UI test shards 1-6 but build the iPad app, so an iPad-only break first fails on main. Measure Actions minutes with the jobs and org billing APIs; a public repo's run timing reports 0. (#1862)
+- Windows releases are signed through Certum SimplySign (`.github/actions/certum-sign`), only on tag runs and `sign-check.yml`. A failed sign-in prints nothing: look for the certificate in `CurrentUser\My`. (#1930, #1935)
+- tauri-bundler puts the unsigned build back in `target/release`: verify files unpacked from the installer and sign the portable `.exe` after the build. jpackage's launcher is read-only, so make it writable before signing. (#1938)
 - `uv run --with ...` in a worktree root writes a `uv.lock` that the ci-paths guard rejects; check `git status` before committing. (#1930)
-
-- Per-snapshot history reads hide on CI and explode on a Mac. (d20261122-trail-check-git-reads)
-- Snapshots carried every lesson forward and never shrank; `trail check` now enforces the 40,000-character budget. Fold each new event into an existing item instead of appending. (#1869, #1876)
-- `trail init --agent agents` rewrites everything between the AGENTS.md markers: keep repo notes outside them. A PR changing `.trail.toml` is not trail-only and needs its own event. An event describing several PRs lists the others in `prs:`; `trail missing` matches by number. (#1869, #1876, d20261204-1873-event-covers)
+- The snapshot's lessons have a 40,000-character budget: fold each new event into an existing item instead of appending. (#1869, #1876)
+- `trail init --agent agents` rewrites everything between the AGENTS.md markers. A PR changing `.trail.toml` is not trail-only and needs its own event. An event covering several PRs lists the others in `prs:`. (#1869, #1876)
 
 **Database and migrations**
-- Number a migration slot only when merging main and check `origin/main`'s migrations before each push; assign slots up front when work is split between parallel agents. Rebuild `cluster_copy_excluded()` from main's newest definition and raise all three `SchemaRev` constants together. (#1336, #925, #1878)
+- Number a migration slot only when merging main, and assign slots up front for parallel agents. Rebuild `cluster_copy_excluded()` from main's newest definition and raise all three `SchemaRev` constants together. (#1336, #925, #1878)
 - A statement timeout aborts the whole Postgres transaction: a lookup that tolerates a timeout runs in its own savepoint, or the next statement fails with 25P02. (#1878)
-- A build can pass CI and still do nothing: tests that create their own schema hid SQL that did not match the merged migration, and settings were written that nothing read. Test against the real migrations and 53M-row scale (no full-table loads, no automatic GIN builds at start). (#1878)
+- A build can pass CI and still do nothing: SQL that did not match the merged migration, settings nothing read, and finished features with unit tests but no caller (the integrity check, the scan interval, device push). Look for the caller, and test against the real migrations and 53M-row scale. (#1878, #1994)
 - A new table must be decided for the node copy; run `go test ./internal/cluster/` with `MAKTABA_TEST_PG_URL` before pushing. (#693, #1078)
 - Build indexes `CONCURRENTLY` in NO TRANSACTION files, and build growing tables' indexes after start, not in a migration. (#731, #1478)
 - After a cancelled `CREATE INDEX CONCURRENTLY`, drop the INVALID index before rerunning; end what a migration waits on via `pg_blocking_pids`. (d20261123-cic-lock-timeout)
-- Insert a row in the slot that owns its value so its Down is a delete; added constraints count as destructive. (#1204, #669)
 - PostgreSQL 17+ builds indexes with `search_path` = `pg_catalog`: schema-qualify calls in index-expression functions. (#1476)
 - Restores commit only after whole-COPY and row-count checks; `pg_restore` can succeed on a truncated table. (#1670, #1698)
 - Make limits and caps with `RETURNING` or a lock between check and insert, never a read then write. (#1587, #1239)
 - Sum every pool maximum against `max_connections`; idle cleanup needs a timer, not the next request. (#627, #1424)
-- Test query plans and locale behaviour on production-shaped data: the bundled `C` locale breaks pg_trgm on Arabic, so test search on a `--locale=C` database with Arabic data, and keyword search on PostgreSQL 18 with `pg_textsearch`. (#1801, d20261122-0098-arabic-title-trgm, #1813)
-- Retry checks after a cluster change repeatedly with a bound, never once. (#1324)
-
+- Test search on production-shaped Arabic data in a `--locale=C` database (the bundled locale, which breaks pg_trgm on Arabic), and keyword search on PostgreSQL 18 with `pg_textsearch`. (#1801, d20261122-0098-arabic-title-trgm, #1813)
+- Read a column's CHECK constraint before matching on its values: spec, code and fixtures all agreed on a subtitle source (`auto`) the database never writes. (#1644)
 - A handler that skips rows on a scan error hides SQLite/Postgres type mismatches. (d20261122-search-state-kept)
 
 **Platforms**
 - Windows: services cannot see mapped drives, `os.Rename` cannot cross drives, `psql` rows end in `\r\n`, and a venv `python.exe` is a launcher (start the base interpreter, hold its handle). (#175, #1445, #986)
 - Windows' own `tar.exe` is bsdtar and reads zip files (runner images can drop `unzip`); Git Bash's GNU `tar` does not. (#1905)
 - On Windows an atomic replace can still fail an open: readers retry. A file shim must cover every lookup path or a refusal reads as absence. (#684, #997)
-- macOS: use the system mDNS responder, never a second one; `/tmp` is `/private/tmp`, so Seatbelt rules name real paths and must allow `/` and system libraries for child processes. "Operation not permitted" listing a mounted share is that app's privacy control, not the NAS. (#520, #842, #1904)
-- SQLite fsync is cheap on macOS and costly on Linux/Windows runners; serialize in-process writers in Go. (#521, #1426)
-- The log redactor rewrites IPs and the home folder; never assert on raw addresses in logs. (#705)
-- A health check answers from the last background result, not by doing the work. (#714)
-- A "nothing new" check must cover every file form, or it becomes a hot loop. (#1426)
-- Bound a length prefix by bytes received before allocating. (#691)
-- Signatures need a canonical JSON parser per language; Go escapes HTML and keeps duplicate keys. (#733)
-- Docker: set `stop_grace_period` for long drains; Caddy reloads cut streams, so blue/green moves by readiness. (#701, #722)
-- Match a relay host suffix with its dot. (#752)
-- A plugin cross-event needs its own allowance, not a `may_request` edge, which can form a refused cycle. (#759, #800)
-- Parity tests must fail on any worker fallback. (#789)
-- Stamp "last done" when the work returns, not when it starts. (#792)
-- Pin LAN TLS by name per home; an address two homes pin is pinned to neither. Every home's port 8088 speaks HTTPS with its cluster-CA certificate; plain HTTP from the LAN gets 426 `https_required` (loopback, `X-Forwarded-Proto: https` and 8081 excepted). Apps pin the CA per address once the person confirms the home's code, and pre-HTTPS app versions are refused. A loop a bundle does not run cannot own a certificate every home needs: the `core` bundle had none until the core API issued it. (#903, #1917, #1918, #1919)
-- When an app cannot reach a home, check the home's version and how it answers on 8088 before installing a newer app: homes speak HTTPS there only from v0.3.186. Every sign-in path (password, code, picked home, kept sign-in) must ask to confirm the home's CA, and a network error is not "does not speak HTTPS". (#1978)
-- App icons: the full art at 64 px and up, a zoomed and lightened crop at 32-48 px, the flat mark at 16-24 px (tray, title bars, `icon.svg`, Android monochrome), all from `tools/icons/make-icons.py`. (#1915)
+- macOS: use the system mDNS responder; Seatbelt rules name real paths (`/private/tmp`). "Operation not permitted" listing a mounted share is that app's privacy control, not the NAS. (#520, #842, #1904)
+- Every home's port 8088 speaks HTTPS with its cluster-CA certificate; plain HTTP from the LAN gets 426 `https_required` (loopback, `X-Forwarded-Proto: https` and 8081 excepted). Apps pin the CA per address once the person confirms the home's code; an address two homes pin is pinned to neither. (#903, #1917, #1919)
+- When an app cannot reach a home, check the home's version first: homes speak HTTPS on 8088 only from v0.3.186. Every sign-in path must ask to confirm the home's CA, and a network error is not "does not speak HTTPS". (#1978)
+- App icons (full art, lightened small crops, the flat mark at 16-24 px) all come from `tools/icons/make-icons.py`. (#1915)
 - Send `Content-Length` on media: URLSession accepts a cut chunked body. (#1407)
-- NAS: run setup before the server container exists, and follow the guide's order in harnesses. (#1091, #1478)
-- Shared TV behaviour goes in `:client`; the TV app does not use `:player`. (#1134)
 - Roku draws no Arabic shaping or bidi: shape at build time, mirror layouts by hand, and guard wording with exact string tests. (#1288, #1347)
 - TV emulators cannot run in CI; Playwright shims stand in, playing VP9. (#1290)
-- Build media fixtures from a real header plus seeded junk. (#526)
-- Re-run a test with the old behaviour to prove it checks the wiring. (#907)
-- Google Play listings live in `apps/play-store` (en-US and ar); `play-listing.yml` writes only what differs. Play takes no alpha in screenshots, feature graphics or TV banners, and nothing over 2:1. macOS `sips --cropOffset` is silently ignored: crop with ffmpeg. CI fails until `render.sh` re-runs after a demo shot, `graphics.html` or `art.png` changes. (#1912)
+- Google Play listings live in `apps/play-store`; `play-listing.yml` writes only what differs. Play takes no alpha and nothing over 2:1. Re-run `render.sh` after a demo shot or art change. macOS `sips --cropOffset` is silently ignored: crop with ffmpeg. (#1912)
 
 **Apps and UI tests**
 - Read OkHttp bodies (including non-2xx) on OkHttp's thread, never main. Under Robolectric use settling waits and v2 Compose rules. (#1743, #1738, #508)
 - The portable Kotlin client compiles against the desktop JDK, so a newer JDK method passes JVM tests then fails on old Android. Only the emulator catches it. (#1531, #745)
 - Stream clients: Apple reads SSE byte by byte (`lines` drops empty lines). Kotlin reads in a `channelFlow` child and cancels the `Call` in `finally`. (#1529, #1531)
 - Xcode's `OS_ACTIVITY_DT_MODE` blocks on stderr and times out XCTest queries. Debug builds send fd 2 to /dev/null behind `-maktaba-console-off`. (#1550)
+- AppKit does not mirror an Arabic app by itself: set `AppleTextDirection` before any window opens. A view's `.locale` does not reach words a package reads, so take Arabic pictures in a host started in Arabic. (#1632)
+- SwiftUI layout: a filled picture in a `ZStack` sizes the stack (use `.background`), a `NavigationSplitView` nested in another's detail is inset twice, and replacing `TabView` loses the state its hidden tabs kept. (#1593, #1632)
+- Cancellation: a Swift task group waits for a child that ignores it, so race a timer outside one. Kotlin's `withContext(NonCancellable)` throws on return if the caller was cancelled, so show or dispose inside the block. (#1632, #1636)
+- Take a store shot through the app that draws it (the TV launcher, not `/tv/` in a browser), with a condition on pixels. GitHub's macOS runner is 1×: `tools/apple/hidpi-display.m` makes a 2× display. tvOS shows no subtitle until one is chosen; brs-engine draws no video. (#1593)
+- The Cast receiver says `MEDIA_FINISHED` of a stopped or replaced item too: read `endedReason`. (#1994)
+- The web app's `setLocale` saves the choice; a link's `?lang=` must pass `{ keep: false }`. (#1639)
+- A subtitle URL belongs to its session (`/stream/{session}/subs/…`, signed with `stream_sig`): build it when used, and again at each reopen. (#1644)
 - XCUITest: read one `snapshot()` when an element can vanish between queries. Let go of focus before replacing the form holding it. (#1550, #1419)
 - Log state at each step of a UI failure instead of guessing. Export the `.xcresult` recording and diagnostics to see focus and timing. (d20261122-xcode27-ui-failures, #1515, #1309)
-- Wait for the effect itself, not "not busy". Raise timer-hidden UI and act on it with no query in between. (#1278, #1402)
-- Wrap paths and URLs in Arabic text in U+2066/U+2069. `String(localized:)` adds isolates, so tests strip or expect them. (#1120, #1515)
+- Raise timer-hidden UI and act on it with no query in between. (#1278, #1402)
+- Isolate paths, URLs, codes and each `formatBytes` value in Arabic text (U+2066/U+2069, `bidiIsolate`), or "412.0 GB" reorders. `String(localized:)` adds isolates, so tests strip or expect them. (#1120, #1515, #1630)
 - Apps call the product «مكتبة» and the home الجهاز الرئيسي. App vocabulary wins over a story's table. (#1089, #1244)
 - Edit `.xcstrings` and Arabic JSON in place. A JSON round trip re-sorts the whole file. (#824, #959)
 - A read started before a write must not overwrite it on screen (`ReadOrder`). A `@State` built in `init` is a snapshot, so rebuild when the store loads. (#613, #1309)
 - SwiftUI: a `Label` can read as its symbol name, so use `Text` for tested words. Empty lazy items still take spacing on every platform. (#970, #1204, #541)
 - SwiftUI's `.keyboard` toolbar spans the form's width and takes taps meant for the row under it; use a trailing `safeAreaInset`. (#1978)
 - The Apple UI tests' mock home is plain HTTP on loopback, where no CA is asked about: test certificate behaviour in MaktabaKit with `TLSStub`. (#1978)
-- The affected-tests gate maps from main's coverage. Add tests to existing mapped files, or name new ones in a `No-Test-Change` trailer. (#707, #1237)
 - Windows `os.path.exists` and friends return False on any error, and `glob` swallows `OSError`. Wrap them so refusals reach the fallback. (#976, #988)
-- Use per-field lenient serializers: `coerceInputValues` only covers null. (#993)
 - Web: StrictMode runs cleanup right after setup, which tests without it miss. Under load, run a failing file alone first. (#1533, #746)
-- Time CPU budgets by process CPU time, not wall clock. State per-call cost instead of a fixed allowance. (#767, #1059)
-- Moving a stage out of process drops every process-wide setting it read. (#1062)
-- Keep expensive package-level values lazy (`sync.OnceValue`): they run in every role. (#1077)
 - Downloads from github.com fail for long stretches. Fall back to the API asset route and retry every network call. (#1003, #1007, #1420)
-- An error that echoes its input leaks user data into logs. (#1048)
 - New `PlayerMacTests` suites run only once listed in `_apple-apps.yml`. (#1310)
-
 - "0 failures" with exit 65 means a relaunch: search the log for "Restarting after unexpected exit". (#1001)
 - A client omitting `client_profile` silently gets `generic`. Check each client's body when playback is slow. (#1521)
 - A full disk corrupts Gradle test results: check `df -h /` and delete the module's `build`. (#1517)
+
+**Desktop app and Player (story 13)**
+- Build a Tauri window hidden, off the main thread and never in the tray's event handler (Windows can deadlock), with a "being made" flag so a second request does not build twice. Show it when its page asks for its words, with a timeout and the system's box as fallback. It first waits for `webcache::wait_cleared`. (#1588, #1630, #1648, #1994)
+- Tauri 2's global `listen` hears events sent to any window, `emit_to` included: listen with `getCurrentWebviewWindow().listen` and let the page ask for data by command. (#1588, #1630)
+- Each shell window has its own capability file, checked by `tests/commands_contract.rs`; one with a fixed size goes on the window-state plugin's denylist. Set focus in `useLayoutEffect`, only on open. (#1588, #1648)
+- Tray icon rectangles are physical pixels. On Windows the press blurs the panel first, so a click just after a blur is a close. Without a tray, closing the main window must quit the app. (#1588, #1630)
+- Compose empties jpackage's resource folder, so the Player's `.msi` is themed after the build (`theme_msi.py`). tauri skips the `.dmg` layout when `CI=true`. Mount a `.dmg` at its real path (`pwd -P`), or its alias points outside the volume. (#1634)
+- Compile-check the NSIS template on the Mac with `nsis_template.py --makensis`; a comment ending in a backslash swallows the next line. A tauri CLI update needs the template taken again. (#1634)
+- An installer unpacks into `%TEMP%` first and a custom NSIS page checks no disk space: the app checks the room before stopping its server, counting the old payload as room. (#1634)
+- A reused mpv handle still hears the replaced stream: read `playlist/0/id` after each `loadfile` and count only that entry's events. mpv draws a black frame before the picture, so wait for `playback-restart`. (#1636)
+- mpv without a sound card ends a file with `AO_INIT_FAILED`: set `audio-fallback-to-null=yes`. Its `bgr0` leaves the fourth byte undefined (use an opaque format), and `sub-add` blocks unless asynchronous. Its `log-file` explains CI-only failures fastest. (#1636, #1644)
+- A status line must not load what its setting avoids: naming the engine loaded libmpv for people who chose the older one. (#1639)
 
 **NAS (Epic 59)**
 - Only a fresh empty volume shows first-run bugs: stale guards, missing folders, steps only an import queued. NAS cells start empty. (#1095, #1098)
 - Clear a stale Postgres lock when `postmaster.pid` names no live postgres. Container restarts reuse PIDs. (#1094)
 - A loopback caller is one anonymous client to a pre-auth rate limiter. Internal callers get a bucket keyed by the local token. (#1148)
-- Process-global state does not reach the plugin runner; only the job frame does. (#1140)
-- Ask the sandboxing component itself (`--sandbox-check`), not a lookalike probe. (#1109)
 - A port set by a `MAKTABA_*_PORT` variable is never moved; setup stops and names the holder. Only web, API and live TV ports fall back. (#1224, #1546)
-- A commented compose block works only if CI uncomments and runs it. (#1117)
-- NFS: `resvport` needs root, so a non-root worker mounts with `-o rw,nolocks`. An empty mount point is a dropped mount: ignore `.DS_Store` and Maktaba's `.maktaba-*.tmp` when judging it. A remount `local` must start with `/`, so tests that mount skip win32. (#1904)
-
+- NFS: a non-root worker mounts with `-o rw,nolocks`. An empty mount point is a dropped mount: ignore `.DS_Store` and `.maktaba-*.tmp` when judging it. (#1904)
 - A behaviour change updates the static guides too. Install pages must name the real platform (`qts`). (#1546, #1548)
+
 **maktaba.tv (Epic 60)**
 - Every problem type must be in `shared/api/problems.json`. An unregistered type fails the unit job. (#1158, #1185)
 - Wrangler `versions deploy` never applies routes; use `triggers deploy`. Roll back to a recorded live version. (#1158, #1161)
 - The link check reads every tracked file: run `links.mjs` before merging. Green PRs broke main together. (#1169)
-- Faces are `font-display: optional` with metric twins, plus `blocking="render"` on the header. Stops layout shifts. (#1192, #1204)
-- Screenshot tests wait on a condition with a deadline, never a delay. Playwright's `route.fallback()` goes to earlier-registered routes, so another case's `route.abort` must be conditional. When two PRs change the privacy page, the second retakes its references from its own CI artifact and recomputes `appsSource` (`legal.mjs`). (#1186, #1215, #1917, #1923)
-- app.maktaba.tv's DNS record is not proxied: the node's Caddy serves it, the `maktaba-cloud-web` Worker gets no traffic, and "Cloud web deploy" passes without changing it. The live app changes only with a hand-run "Cloud deploy" of a release, QA then production. (#1908)
-- plugins.maktaba.tv deploys only on a `store-v*` tag, maktaba.tv on a push to main. The store's gradual deploy can serve the old version just after its run passes: check again before calling it failed. Google's faviconV2 service shows whether Google has a site's icon; an icon shows only beside an indexed page. (#1908)
-
-- Summaries that repeat details go stale; link instead. (#1549)
+- Site faces are `font-display: optional` with metric twins, which stops layout shifts; a composed picture needs `block`, or a late face is never used. (#1192, #1204, #1593)
+- Playwright's `route.fallback()` goes to earlier-registered routes, so another case's `route.abort` must be conditional. When two PRs change the privacy page, the second retakes its references from its own CI and recomputes `appsSource` (`legal.mjs`). (#1186, #1917, #1923)
+- app.maktaba.tv is served by the node's Caddy, not the `maktaba-cloud-web` Worker: it changes only with a hand-run "Cloud deploy" of a release, QA then production. (#1908)
+- plugins.maktaba.tv deploys only on a `store-v*` tag, maktaba.tv on a push to main. The store's gradual deploy can serve the old version just after its run passes: check again. (#1908)
+- Summaries that repeat details go stale; link instead. A version written twice needs a test holding it to its source. (#1549, #1994)
 - A 8 MiB release-list cap froze update catalogs. Paginate and gate on a fresh catalog. (d20261124-stale-catalog-step-down)
-- Postgres takes no lock for GRANT/REVOKE: a migration changing a table's ACL while a machine logs in fails with `tuple concurrently updated`. Take `LOCK TABLE cluster_nodes IN EXCLUSIVE MODE` first; the migration-lint rule `acl-lock` requires it from slot 0245. (#1889)
+- A migration changing a table's ACL while a machine logs in fails with `tuple concurrently updated`: take `LOCK TABLE cluster_nodes IN EXCLUSIVE MODE` first (lint rule `acl-lock`). (#1889)
 - Merged is not released: check `git tag --contains` before treating a migration as frozen. (#1889)
-- A new pipeline stage needs help entries and `queue.stage.*` strings in both languages, and a rebuilt website `dist-manifest.json`. `TestMigrationsDownAfterPartialUp` needs every Down to tolerate missing objects. (#1889)
+- A new pipeline stage needs help entries and `queue.stage.*` strings in both languages, and a rebuilt website `dist-manifest.json`. Every Down must tolerate missing objects. (#1889)
 - First-party plugins may have trusted screens and host operations that third-party ones may not. Removing a plugin never deletes its data; deleting is optional and lists exactly what goes. (#1889)
 
 ## Open
@@ -278,10 +230,8 @@ built_from: v0.3.197
 - Find why Windows stopped reading seven table `COPY`s at once, using the per-worker wait events. (#1845)
 - Re-queue storage jobs that failed while the NFS mount was absent; validate remount folders in the API too. NAS share connect and Reconnect are tested with fakes only (no real NFS mount by the new code); SMB is guidance only. (#1796, #1904)
 - Vector inserts still miss about 300 pages a row; start the live Mac's PostgreSQL with 20.6 GB shared buffers. (#1804, #1826)
-
 - Verify the `EINTR` panics stop after deployment; Linux and Windows payloads keep the unpatched server. (#1825, d20261130-postgres-eintr-panic)
 - After this release reaches the home, check no table keeps FULL replica identity and `second_listen` jobs drain. (d20261124-replica-identity-default)
-
 - Cloud production lacks off-node backups, mail webhooks, applied-set readiness, privacy retention and DKIM/DMARC checks. (d20261130-cloud-prod-live, #1716)
 - Failure healing covers only video stages; scan healing has no retry cap. (#1761)
 - Plugin store go-live waits on root keys, Worker secrets, the CDN domain, bucket versioning and the WAF limit. (#1833, d20261130-cloud-web-and-store-first-deploys)
@@ -296,7 +246,7 @@ built_from: v0.3.197
 - A real transcode queue is missing; full homes answer 503, and the ladder is H.264 only. (#1269)
 - Arabic stemming of words ending in ة is inconsistent; fixing it means rebuilding `stem_text`. (#1803)
 - Search translation beyond Arabic and English needs more model pairs and real language detection. (#1810)
-- Cloud QA needs a full pass with broadcasting, licensing and applied-set readiness. (#1708, #1754)
+- Cloud QA needs a full pass with broadcasting and licensing. (#1708, #1754)
 - Restore follow-ups: `--abandon` needs the running server; pgvector can block an unprivileged restore from recreating `public`. (#1727, #1749)
 - A release between a kept schema and its owner can still refuse the record as `db_ahead`. (#1732)
 - Security: an unread library answers 403, not 404; cast grants on a cluster node are untested. (#1342, #1354)
@@ -305,18 +255,20 @@ built_from: v0.3.197
 - NAS browser, direct and TV slot ports are still fixed. (#1224)
 - No CI job runs actionlint. (#1233)
 - Dependabot does not cover Dockerfile base images, the Xcode project's Swift packages or workflow service images; bump them by hand. (#1864)
-- tar 8 declares Node >=22 while `mobile-release.yml` runs Node 20: if a mobile release fails on `cap add`, look there first. (#1873)
+- tar 8 declares Node >=22 while `web/.nvmrc` is 20: if a mobile release fails on `cap add`, look there first. (#1873)
 - Move the release-session note in AGENTS.md outside the agent-trail markers. (#1869)
 - Epic 61: story 61.09 (live embedder activation) is not built; Find Similar's GIN fallback has no inner limit and its dedupe preload is unbounded. Confirm the Cohere and Gemini terms before training on their outputs. (#1878)
 - OpenAPI omits 374 older routes. (#1142)
-- Flaky on CI: `TestReplaceSelf`, the StreamProxy cut-body test. (#1278, #1407)
-- Epic 62: the Playwright screens walk does not run in CI, and a statement action's audit write (62.02) is not in the statement's transaction. The old `/api/review/*` routes stay for one release. (#1889)
-- app.maktaba.tv serves the new `favicon.ico` only after the next hand-run cloud deploy of a release (production last had v0.3.174). (#1908)
-- Play's public review needs `review.maktaba.tv` deployed (no DNS record yet) and a reviewer admin account for the Remote. (#1912)
+- Flaky on CI: `TestReplaceSelf`, the StreamProxy cut-body test, `Channels.cases.test.tsx` CHN-13, and `TestRealMajorUpgrade` on Windows. (#1278, #1407, #1588, #1630)
+- Epic 62: the Playwright screens walk does not run in CI, and a statement action's audit write is outside its transaction. (#1889)
+- Play's public review needs `review.maktaba.tv` deployed and a reviewer admin account for the Remote. (#1912)
 - HTTPS homes: Cast, AirPlay receivers and TV launchers cannot confirm a home's code (Samsung, LG and Roku need the home's secure name); a reverse proxy that omits `X-Forwarded-Proto: https` gets 426. (#1917, #1925)
-- Minor review points on the Apple sign-in, field arrows and Release tests are in issue #1979. (#1978)
+- Desktop: the setup, status and hidden-start windows and the packaged Player's engine notice are untried on real machines. Removing JavaFX (13.22 part two) waits for 30 days of releases and 14 days of green real-libmpv runs. (#1630, #1636, #1639)
+- Desktop Player Live TV: a 404 mid-stream reads as the channel ended, and a 503 while a channel warms up is not retried. (#1636)
+- Mac Player: Search's tab, scroll positions and the open Profile sub-page are lost on a section switch. (#1632)
+- Store galleries: retake LG's code screen before an upload (it shows a version, which no package lint checks); Roku's focus ring and Arabic row start are in issue #1709. (#1593)
 - Direct-name domains are not bought; one domain on the Public Suffix List, plus a spare, is recommended. (#1922)
-- `cloud/installers/windows/build.ps1` is built by no workflow and lacks `installer.wxs`. The Windows signing paths are proven on a tag: v0.3.190 signed and checked the app, portable, `.msi` and updater signatures. (#1930, #1938)
+- `cloud/installers/windows/build.ps1` is built by no workflow and lacks `installer.wxs`. (#1930)
 
 ## Missing events
 
@@ -345,7 +297,6 @@ built_from: v0.3.197
 | #1959 | 2026-12-22 | feat(store): releases submit Maktaba's plugins by signed request (story 54.45) |
 | #1960 | 2026-12-22 | feat(plugins): install Maktaba's plugins from the store (stories 54.45, 54.46) |
 | #1961 | 2026-12-22 | feat(release): each release submits Maktaba's plugins to the store (story 54.45) |
-| #1962 | 2026-12-24 | feat(website,store): the arch and open book illustration as the hero of both sites |
 | #1963 | 2026-12-22 | feat(store): a developer can submit the first plugin, end to end |
 | #1964 | 2026-12-24 | chore(deps-dev): bump postcss-selector-parser from 7.1.6 to 7.2.1 in /web/wiki-app |
 | #1966 | 2026-12-23 | feat(store): admin console — Approve on the queue row, bulk approve, section nav |
@@ -357,11 +308,29 @@ built_from: v0.3.197
 | #1973 | 2026-12-23 | fix(store): a staff decision says why it asks for the passkey and how long it lasts; approve selected is one request |
 | #1975 | 2026-12-23 | fix(release): a draft the read-only token cannot see is a draft, not a failed release |
 | #1982 | 2026-12-24 | ci(e2e): the compose stack publishes Caddy on high ports |
-| #1985 | 2026-12-24 | feat(plugins): Title check, a community plugin to rehearse the plugin store with |
-| #1986 | 2026-12-24 | fix(apple): two faults of the Google Cast SDK can no longer end the Player (#1705) |
-| #1987 | 2026-12-24 | ci(cast): the receiver's live check runs in bash |
-| #1988 | 2026-12-24 | fix(jobs): pausing or cancelling a transcription stops it, and a pause stands |
-| #1989 | 2026-12-24 | fix(sites): search engines can read the plugin store, and maktaba.dev's links show what they open |
+| #1996 | 2026-12-25 | chore(deps): Bump pytest from 9.0.3 to 9.2.0 in /apps/tv/roku/tools in the minor-and-patch group |
+| #1998 | 2026-12-25 | chore(deps): Bump the minor-and-patch group in /pipeline with 22 updates |
+| #1999 | 2026-12-25 | chore(deps): Bump the major group across 2 directories with 12 updates |
+| #2000 | 2026-12-25 | chore(deps): Bump the major group in /pipeline with 3 updates |
+| #2001 | 2026-12-25 | chore(deps): Bump types-pyyaml from 6.0.12.20260510 to 6.0.12.20261220 in /pipeline |
+| #2002 | 2026-12-25 | chore(deps): Bump the minor-and-patch group across 13 directories with 35 updates |
+| #2007 | 2026-12-25 | chore(deps-dev): Bump canvas from 4.0.0-rc3 to 4.0.0-rc5 in /apps/tv/roku |
+| #2008 | 2026-12-25 | fix(streaming): a full conversion queue answers busy for every video |
+| #2011 | 2026-12-25 | chore(deps): Bump types-psutil from 7.2.2.20260906 to 7.2.2.20261217 in /pipeline |
+| #2013 | 2026-12-25 | chore(deps): Bump the minor-and-patch group across 2 directories with 20 updates |
+| #2016 | 2026-12-25 | fix(website): the image check counts the phone's pixel ratio in every Lighthouse run |
+| #2023 | 2026-12-25 | chore(deps): Bump the minor-and-patch group across 10 directories with 28 updates |
+| #2025 | 2026-12-25 | chore(deps): Bump sigstore/cosign-installer from 3.10.0 to 3.10.1 in the minor-and-patch group |
+| #2026 | 2026-12-25 | fix(cast): Stop on the TV is not the video's end; small points from reviews; CI drops a stalled checkout |
+| #2029 | 2026-12-25 | chore(deps): Bump actions/upload-artifact from 7.0.1 to 7.0.2 in the minor-and-patch group across 1 directory |
+| #2030 | 2026-12-25 | chore(deps): hold sigstore's Go libraries from the first version that needs Go 1.27 |
+| #2031 | 2026-12-25 | chore(deps): Bump the minor-and-patch group across 4 directories with 5 updates |
+| #2032 | 2026-12-25 | chore(deps): Bump actions/checkout from 6.0.2 to 7.0.1 in the major group |
+| #2033 | 2026-12-25 | chore(deps-dev): Bump the minor-and-patch group across 5 directories with 1 update |
+| #2034 | 2026-12-25 | fix: a cast's ended item stays ended; a scan sees a cancel while it waits; small points from reviews |
+| #2035 | 2026-12-25 | fix: Windows setup waits for its look; a cast's renewal ends with its item; CI drops stuck downloads |
+| #2036 | 2026-12-25 | fix: Windows setup waits for the app's answer; two test fixes; the test hook names a stuck animation |
+| #2037 | 2026-12-25 | fix(apple): a sign-in code shows on a device whose clock is ahead |
 
 ## Index
 
@@ -1182,7 +1151,10 @@ built_from: v0.3.197
 | 1582-devportal-no-women | 2026-11-24 | pr | maktaba.dev's screenshots, and the test data behind every app's screens, show no woman or girl |
 | 1583-player-chrome | 2026-11-24 | pr | Story 13.15: the Windows and Linux Player draws its own title bar and dialogs, on a pinned JetBrains Runtime, with colours from the token build |
 | 1587-ratelimit-take | 2026-11-24 | pr | The cloud's shared rate limit decides from the token it took, not the time it wrote |
+| 1588-tray-panel | 2026-11-24 | pr | Story 13.12: the Maktaba app's tray panel on a left click (Windows and the Mac), the native menu kept on a right click |
 | 1591-player-libmpv | 2026-11-24 | pr | Story 13.18: the Windows and Linux Player plays with libmpv (LGPL, built in CI), and asks the home for desktop-mpv |
+| 1593-store-gallery-captures | 2026-11-24 | pr | Store galleries (60.14 part 2): every screen captured on the demo library, and the full set composed |
+| 1593-store-gallery-defects | 2026-11-24 | pr | Store galleries: the defects the first full set showed, fixed at their source before the owner's review |
 | 1597-release-list-real-size | 2026-11-24 | pr | Why no test caught the frozen release catalog: CI now reads GitHub's real release list as a home does, and a failing check is reported, not only logged |
 | 1599-signed-release-feed | 2026-11-24 | pr | Homes find releases in Maktaba's own signed release feed on maktaba.tv, not in GitHub's list of every release |
 | 1601-update-process-research | 2026-11-24 | pr | Research: a separate update process, every updater issue, and how other software updates |
@@ -1197,7 +1169,14 @@ built_from: v0.3.197
 | 1621-apple-cast-real-sdk | 2026-11-24 | pr | The real Google Cast SDK runs in CI; how Cast goes on for App Store review |
 | 1624-broadcast-off-no-copyright | 2026-11-24 | pr | Broadcasting stays off, and no copyright surface anywhere |
 | 1629-player-followup-specs | 2026-11-24 | pr | Specs 13.19-13.22: the desktop Player's libmpv follow-ups (device_caps, subtitles, engine setting, Live TV and JavaFX's removal) |
+| 1630-setup-status-windows | 2026-11-24 | pr | Story 13.13: setup and the server's status as their own windows, restyled to the desktop design |
+| 1632-mac-player-sidebar | 2026-11-24 | pr | Story 13.16: the Mac Player's brass sidebar, Profile rows, and the sidebar on the right in Arabic |
 | 1633-player-device-caps | 2026-11-24 | pr | Story 13.19: the Windows and Linux Player reports what the machine plays (device_caps) |
+| 1634-installers | 2026-11-24 | pr | Story 13.14: the branded two-page NSIS installer, the Player's themed .msi with an Arabic transform, the laid-out .dmg |
+| 1636-player-live-mpv | 2026-11-24 | pr | Story 13.22, part one: Live TV in the Windows and Linux Player plays with libmpv, with the same fallback |
+| 1639-player-engine-choice | 2026-11-24 | pr | Story 13.21: the Windows and Linux Player's video engine as a setting in Profile |
+| 1644-player-mpv-subtitles | 2026-11-24 | pr | Story 13.20: subtitles in the Windows and Linux Player drawn by mpv, a file's own tracks, size and colour |
+| 1648-shell-dialog | 2026-11-24 | pr | Story 13.11: Maktaba's own dialog for the shell's errors, the system's box kept only as the fallback |
 | 1653-hide-broadcast-help | 2026-11-24 | pr | Nothing about broadcasting in the help or the settings while it is off |
 | 1655-no-held-runners | 2026-11-24 | pr | A Player UI shard is queued after its device's build; no Mac or Windows runner waits for another job |
 | 1657-broadcast-off-server | 2026-11-24 | pr | Broadcast and moderation routes answer nothing while broadcasting is off (cloud and home API) |
@@ -1315,4 +1294,5 @@ built_from: v0.3.197
 | 1943-dependency-alerts | 2026-12-20 | pr | Dependabot alerts closed across npm, pnpm and uv lockfiles |
 | 1915-realistic-app-icon | 2026-12-21 | pr | Maktaba’s realistic brass arch and book across app icons |
 | 1978-apple-signin-and-release-tests | 2026-12-24 | pr | Apple apps: signing in confirms the home's code, arrows between fields, Release tests in CI |
+| 1994-december-backlog | 2026-12-25 | pr | The December backlog: damaged files, scans by themselves, pausing a transcription, sites search engines can read |
 
