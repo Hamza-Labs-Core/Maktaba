@@ -133,9 +133,11 @@ export function forEsCheck(js) {
 export function esCheck(scripts) {
   if (scripts.length === 0) return [];
   // es-check's own script run by this node: node_modules/.bin holds a .cmd shim on
-  // Windows (make build-web runs there for the Windows app), which execFile cannot start
-  const pkg = createRequire(path.join(WEB, "package.json")).resolve("es-check/package.json");
-  const bin = path.join(path.dirname(pkg), "index.js");
+  // Windows (make build-web runs there for the Windows app), which execFile cannot start.
+  // es-check 9 defines "exports" without "./package.json", so resolve the main entry
+  // (lib/index.js) and step to its CLI entry (lib/cli/index.js).
+  const entry = createRequire(path.join(WEB, "package.json")).resolve("es-check");
+  const bin = path.join(path.dirname(entry), "cli", "index.js");
   const tmp = mkdtempSync(path.join(os.tmpdir(), "tvcheck-"));
   try {
     const copies = scripts.map((f, i) => {
