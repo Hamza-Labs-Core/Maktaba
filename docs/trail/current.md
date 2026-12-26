@@ -1,11 +1,11 @@
 ---
 schema: 1
-tag: v0.3.200
-up_to_commit: dd31d9ed8
-built_from: v0.3.199
+tag: v0.3.201
+up_to_commit: 93749ff49
+built_from: v0.3.200
 ---
 
-# Trail snapshot: v0.3.200
+# Trail snapshot: v0.3.201
 
 ## Keep doing
 
@@ -341,6 +341,10 @@ built_from: v0.3.199
 | #2045 | 2026-12-25 | Rehearse 16 to 18 from an old release, and show the Mac app in Arabic |
 | #2046 | 2026-12-25 | Small app leftovers: Mac search focus, TV subtitle placement, desktop update records |
 | #2047 | 2026-12-25 | test(dbsafe): close fake psql stdin before signaling to remove 20ms sleep race |
+| #2050 | 2026-12-26 | Small leftovers from #1686 and #1709: iPad queue contrast, Player logs, desktop contract tests |
+| #2051 | 2026-12-26 | chore(web): bump hls.js from 1.5.20 to 1.7.5 |
+| #2052 | 2026-12-26 | chore(web): bump lightningcss from 1.29.3 to 1.33.0 |
+| #2053 | 2026-12-26 | chore(web): bump prettier from 3.4.2 to 3.10.3 and reformat |
 
 ## Index
 
