@@ -181,7 +181,8 @@
 /* ---------------------------------------------------------------- bands */
 
 .band.shot {
-  background: radial-gradient(60% 50% at 50% 0%, var(--site-accent-glow), transparent 70%),
+  background:
+    radial-gradient(60% 50% at 50% 0%, var(--site-accent-glow), transparent 70%),
     var(--site-surface-shot);
   border-block: 1px solid var(--site-line-rule);
 }
@@ -818,12 +819,14 @@
 /* The visitor's own platform: first, wider, marked in words and with a brass edge. */
 .card.mine {
   border-color: var(--site-accent-mark);
-  background: radial-gradient(70% 90% at 100% 0%, var(--site-accent-glow), transparent 70%),
+  background:
+    radial-gradient(70% 90% at 100% 0%, var(--site-accent-glow), transparent 70%),
     var(--site-surface-section);
 }
 
 :root[dir="rtl"] .card.mine {
-  background: radial-gradient(70% 90% at 0% 0%, var(--site-accent-glow), transparent 70%),
+  background:
+    radial-gradient(70% 90% at 0% 0%, var(--site-accent-glow), transparent 70%),
     var(--site-surface-section);
 }
 
@@ -1300,11 +1303,8 @@ body.social-card {
   padding: 64px 80px;
   display: flex;
   flex-direction: column;
-  background: radial-gradient(
-      40% 70% at var(--glow-x, 84%) 70%,
-      var(--site-accent-glow),
-      transparent 70%
-    ),
+  background:
+    radial-gradient(40% 70% at var(--glow-x, 84%) 70%, var(--site-accent-glow), transparent 70%),
     var(--site-surface-hero);
   color: var(--color-semantic-fg);
   overflow: hidden;

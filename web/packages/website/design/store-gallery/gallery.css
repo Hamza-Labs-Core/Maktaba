@@ -26,7 +26,8 @@
   overflow: hidden;
   inline-size: var(--w);
   block-size: var(--h);
-  background: radial-gradient(ellipse 75% 42% at 50% 40%, var(--glow), transparent 72%),
+  background:
+    radial-gradient(ellipse 75% 42% at 50% 40%, var(--glow), transparent 72%),
     linear-gradient(180deg, var(--hero) 0%, var(--ink) 55%, var(--deep) 100%);
   color: var(--fg);
   font-family: "Maktaba Text", "Maktaba Text Fallback", system-ui, sans-serif;

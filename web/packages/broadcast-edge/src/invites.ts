@@ -63,8 +63,7 @@ export interface OpenClaims {
 }
 
 export type InviteCheck =
-  | { ok: true; claims: InviteClaims }
-  | { ok: false; status: 401 | 410; error: string };
+  { ok: true; claims: InviteClaims } | { ok: false; status: 401 | 410; error: string };
 
 /** verifyInvite: a bad signature or shape is 401; an expired invite 410 invite_expired. */
 export async function verifyInvite(

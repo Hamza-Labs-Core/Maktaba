@@ -271,8 +271,7 @@ function watchMain(viewerStateFn: typeof viewerState): void {
 
     const turnstileApi = () =>
       win.turnstile as
-        | { render(el: Any, o: object): unknown; reset(id: unknown): void }
-        | undefined;
+        { render(el: Any, o: object): unknown; reset(id: unknown): void } | undefined;
     const renderWidget = () => {
       const ts = turnstileApi();
       if (widget !== null || !ts || !cfg.turnstile) return;

@@ -16,11 +16,7 @@ export type AppTarget =
   | { target: "bundled" };
 
 export type LoginItem =
-  | "not_registered"
-  | "enabled"
-  | "requires_approval"
-  | "not_found"
-  | "unsupported";
+  "not_registered" | "enabled" | "requires_approval" | "not_found" | "unsupported";
 
 /** The OS the app runs on (Rust's std::env::consts::OS). */
 export type Platform = "macos" | "windows" | "linux";

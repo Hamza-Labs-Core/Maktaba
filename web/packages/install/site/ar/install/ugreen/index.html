@@ -46,8 +46,8 @@
           بكثير، وتبقى وسائطك على الأقراص الصلبة.
         </li>
         <li>
-          <strong>معالج رسوميات:</strong> تحوّل طرز Intel ‏(N100 وPentium وCore) الفيديو بتقنية
-          Quick Sync عبر <code>/dev/dri</code>.
+          <strong>معالج رسوميات:</strong> تحوّل طرز Intel ‏(N100 وPentium وCore) الفيديو بتقنية Quick
+          Sync عبر <code>/dev/dri</code>.
         </li>
         <li>
           <strong>‏SSH:</strong> من «Control Panel» ← <strong>«Terminal»</strong> فعّل SSH. وادخل
@@ -64,10 +64,9 @@
       <h2 id="folders">2. امنحه مجلداته</h2>
       <ul>
         <li>
-          <strong>البيانات:</strong> ينشئ تثبيت تطبيق Docker مجلدًا مشتركًا اسمه
-          <code>docker</code>. أنشئ داخله المجلد <code>maktaba</code>، مثل
-          <code>/volume1/docker/maktaba</code> (على وحدة SSD إن وُجدت)، وامنح
-          <code>maktaba</code> صلاحية القراءة والكتابة عليه.
+          <strong>البيانات:</strong> ينشئ تثبيت تطبيق Docker مجلدًا مشتركًا اسمه <code>docker</code>.
+          أنشئ داخله المجلد <code>maktaba</code>، مثل <code>/volume1/docker/maktaba</code> (على وحدة
+          SSD إن وُجدت)، وامنح <code>maktaba</code> صلاحية القراءة والكتابة عليه.
         </li>
         <li>
           <strong>الوسائط:</strong> افتح في «Files» ← «Shared Folder» خصائص كل مجلد فيه مقاطع، وامنح
@@ -89,8 +88,8 @@
       <p>
         من «Docker» ← <strong>«Project»</strong> ← <strong>«Create»</strong>: سمّه
         <code>maktaba</code>، وأبقِ مسار تخزينه داخل المجلد <code>docker</code>، والصق الملف، ثم
-        <strong>«Deploy»</strong>. فينزّل UGOS Pro الصورة ويشغّلها، ويقول سجل الحاوية حتى الإعداد
-        كيف تشغّله.
+        <strong>«Deploy»</strong>. فينزّل UGOS Pro الصورة ويشغّلها، ويقول سجل الحاوية حتى الإعداد كيف
+        تشغّله.
       </p>
       <figure class="placeholder" data-shot="screenshots/ugreen/project.ar.png">
         <figcaption>
@@ -112,10 +111,10 @@
         <strong>«الإدارة ← إدارة المكتبات ← إضافة مكتبة»</strong>.
       </p>
       <p>
-        تجعل هذه الخطوات الخادم <strong>الجهاز الرئيسي</strong> لـ Maktaba. ويمكن لاحقًا أن ينضم
-        إليه حاسوب فيه بطاقة رسوميات (<a href="/ar/install/after-setup/#gpu-node">بعد الإعداد</a>).
-        وإن كان جهازك الرئيسي يعمل على حاسوب آخر، فلا يحتاج الخادم إلى Maktaba: شارك مجلداته فيقرؤها
-        ذلك الجهاز (<a href="/ar/install/nas/#roles">جهاز رئيسي أم جهاز منضم أم مساحة تخزين</a>).
+        تجعل هذه الخطوات الخادم <strong>الجهاز الرئيسي</strong> لـ Maktaba. ويمكن لاحقًا أن ينضم إليه
+        حاسوب فيه بطاقة رسوميات (<a href="/ar/install/after-setup/#gpu-node">بعد الإعداد</a>). وإن
+        كان جهازك الرئيسي يعمل على حاسوب آخر، فلا يحتاج الخادم إلى Maktaba: شارك مجلداته فيقرؤها ذلك
+        الجهاز (<a href="/ar/install/nas/#roles">جهاز رئيسي أم جهاز منضم أم مساحة تخزين</a>).
       </p>
       <h2 id="ports">المنافذ</h2>
       <ul>
@@ -130,8 +129,8 @@
         </li>
         <li>
           <strong>ولتختار منفذًا بنفسك</strong> احذف علامة <code>#</code> أمام سطره في كتلة
-          <code>[ports]</code> من الملف، واضبط منفذًا حرًا، وانشر المشروع من جديد. فالمنفذ الذي
-          تضبطه لا يُنقل أبدًا: إن شغله برنامج آخر توقف Maktaba وذكر سجله المنفذ (<a
+          <code>[ports]</code> من الملف، واضبط منفذًا حرًا، وانشر المشروع من جديد. فالمنفذ الذي تضبطه
+          لا يُنقل أبدًا: إن شغله برنامج آخر توقف Maktaba وذكر سجله المنفذ (<a
             href="/ar/install/troubleshooting/#port-taken"
             >منفذ مشغول</a
           >).
@@ -148,9 +147,9 @@
       <h2 id="updates">التحديثات</h2>
       <p>
         يحدّث Maktaba نفسه في نافذة التحديث (الإدارة ← التحديثات)، ونشر المشروع من جديد بصورة أحدث
-        آمن أيضًا: لا تحلّ صورة أقدم أبدًا محلّ نسخة أحدث من Maktaba. ويأخذ كل تحديث نسخة احتياطية
-        من قاعدة البيانات أولًا، فأبقِ لها مساحة على وحدة التخزين التي فيها مجلد البيانات. وإن تعذّر
-        على إصدارٍ تعديل قاعدة البيانات، عاد Maktaba بنفسه إلى الإصدار الذي كان عندك (<a
+        آمن أيضًا: لا تحلّ صورة أقدم أبدًا محلّ نسخة أحدث من Maktaba. ويأخذ كل تحديث نسخة احتياطية من
+        قاعدة البيانات أولًا، فأبقِ لها مساحة على وحدة التخزين التي فيها مجلد البيانات. وإن تعذّر على
+        إصدارٍ تعديل قاعدة البيانات، عاد Maktaba بنفسه إلى الإصدار الذي كان عندك (<a
           href="/ar/install/troubleshooting/#update-failed"
           >لم يكتمل تحديث</a
         >).
@@ -159,8 +158,8 @@
       <ul>
         <li>
           <strong>تتوقف الحاوية فورًا:</strong> يذكر سجلها، في تطبيق Docker، المجلد والمستخدم. امنح
-          <code>maktaba</code> القراءة والكتابة على <code>docker/maktaba</code> (الخطوة 2) وشغّلها
-          من جديد.
+          <code>maktaba</code> القراءة والكتابة على <code>docker/maktaba</code> (الخطوة 2) وشغّلها من
+          جديد.
         </li>
         <li>
           <strong>تظهر مكتبة بعبارة لا وصول:</strong> امنح <code>maktaba</code> صلاحية على ذلك

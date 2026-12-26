@@ -62,9 +62,11 @@ const NOW = {
 function caps(liveTv: "on" | "off"): CapabilitiesClient {
   const features = Object.fromEntries(KNOWN_FEATURES.map((f) => [f, "on"]));
   features.live_tv = liveTv;
-  const load = vi.fn(
-    async (): Promise<CapabilitiesAnswer> => ({ status: "ok", body: { features }, etag: null })
-  );
+  const load = vi.fn(async (): Promise<CapabilitiesAnswer> => ({
+    status: "ok",
+    body: { features },
+    etag: null,
+  }));
   return new CapabilitiesClient(load, () => Date.now(), true);
 }
 

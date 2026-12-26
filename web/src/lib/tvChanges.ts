@@ -65,13 +65,7 @@ export const CHANGE_STATES: ChangeState[] = [
 ];
 
 export type ChangeAction =
-  | "stage"
-  | "verify"
-  | "approve"
-  | "schedule"
-  | "promote"
-  | "cancel"
-  | "rollback";
+  "stage" | "verify" | "approve" | "schedule" | "promote" | "cancel" | "rollback";
 
 /** The order the action buttons are always laid out in (fixed: no reflow on a poll). */
 export const ACTION_ORDER: ChangeAction[] = [

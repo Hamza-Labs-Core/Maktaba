@@ -5,14 +5,7 @@ import { api } from "./api";
 
 export type SubjectKind = "video" | "library" | "series" | "season" | "catalog";
 export type JobState =
-  | "pending"
-  | "claimed"
-  | "running"
-  | "paused"
-  | "resuming"
-  | "done"
-  | "failed"
-  | "cancelled";
+  "pending" | "claimed" | "running" | "paused" | "resuming" | "done" | "failed" | "cancelled";
 export type Lane = "sources" | "episodes" | "speech" | "seasons" | "channels" | "media";
 
 export interface JobRef {
@@ -403,13 +396,7 @@ export const FILE_ACTION_KINDS: FileActionKind[] = [
   "purge",
 ];
 export type FileActionState =
-  | "planned"
-  | "staged"
-  | "verified"
-  | "swapped"
-  | "done"
-  | "rolled_back"
-  | "failed";
+  "planned" | "staged" | "verified" | "swapped" | "done" | "rolled_back" | "failed";
 export const FILE_ACTION_STATES: FileActionState[] = [
   "done",
   "failed",
@@ -719,12 +706,7 @@ export interface RetriggerRequest {
   priority?: number;
 }
 export type EnqueueOutcome =
-  | "inserted"
-  | "coalesced"
-  | "rerun_requested"
-  | "disabled"
-  | "unknown_stage"
-  | "invalid_subject";
+  "inserted" | "coalesced" | "rerun_requested" | "disabled" | "unknown_stage" | "invalid_subject";
 export interface RetriggerResponse {
   results: {
     subject_kind: string;

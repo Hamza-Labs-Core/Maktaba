@@ -105,7 +105,7 @@ export function imageMetadata(buf) {
     buf.toString("ascii", 0, 4) === "RIFF" &&
     buf.toString("ascii", 8, 12) === "WEBP"
   ) {
-    for (let at = 12; at + 8 <= buf.length; ) {
+    for (let at = 12; at + 8 <= buf.length;) {
       const id = buf.toString("ascii", at, at + 4);
       const size = buf.readUInt32LE(at + 4);
       const body = buf.subarray(at + 8, at + 8 + size);
@@ -116,7 +116,7 @@ export function imageMetadata(buf) {
       at += 8 + size + (size % 2);
     }
   } else if (buf.length >= 8 && buf.readUInt32BE(0) === 0x89504e47) {
-    for (let at = 8; at + 12 <= buf.length; ) {
+    for (let at = 8; at + 12 <= buf.length;) {
       const size = buf.readUInt32BE(at);
       const id = buf.toString("ascii", at + 4, at + 8);
       const body = buf.subarray(at + 8, at + 8 + size);
@@ -158,7 +158,7 @@ export function imageMetadata(buf) {
       at += 12 + size;
     }
   } else if (buf.length >= 4 && buf[0] === 0xff && buf[1] === 0xd8) {
-    for (let at = 2; at + 4 <= buf.length && buf[at] === 0xff; ) {
+    for (let at = 2; at + 4 <= buf.length && buf[at] === 0xff;) {
       const marker = buf[at + 1];
       if (marker === 0xda || marker === 0xd9) break; // the picture itself, or its end
       const size = buf.readUInt16BE(at + 2);

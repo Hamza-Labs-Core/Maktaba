@@ -26,9 +26,7 @@ describe("localizeSections", () => {
     const enc = out.fields.find((f) => f.name === "encoder")!;
     expect(enc.label).toBe("مُرمِّز الفيديو");
     expect(enc.choices).toEqual(["auto", "nvenc", "videotoolbox", "software"]);
-    expect(out.fields.find((f) => f.name === "nvenc_max_sessions")!.group).toBe(
-      "المُرمِّز العتادي"
-    );
+    expect(out.fields.find((f) => f.name === "nvenc_max_sessions")!.group).toBe("المُرمِّز العتادي");
     const tv = localizeSections(sections(), "ar").find((s) => s.key === "tv")!;
     expect(tv.fields.find((f) => f.name === "horizon_days")!.label).toBe("أيام الدليل القادمة");
   });

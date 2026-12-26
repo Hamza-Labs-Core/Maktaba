@@ -509,11 +509,8 @@ a:hover {
 /* ---------------------------------------------------------------- the front page */
 
 .mkc-hero {
-  background: radial-gradient(
-      45% 60% at var(--mkc-glow-x, 72%) 40%,
-      var(--mkc-glow),
-      transparent 70%
-    ),
+  background:
+    radial-gradient(45% 60% at var(--mkc-glow-x, 72%) 40%, var(--mkc-glow), transparent 70%),
     var(--mkc-hero);
   border-block-end: 1px solid var(--mkc-rule);
   padding-block: var(--space-12, 48px) var(--space-16, 64px);
@@ -757,8 +754,8 @@ a:hover {
 }
 /* the auth forms' card: the website's raised surface, a brass line on top */
 .mkc-shell .mkc-auth .mk-card {
-  background: radial-gradient(80% 50% at 50% 0%, var(--mkc-glow), transparent 70%),
-    var(--color-subtle);
+  background:
+    radial-gradient(80% 50% at 50% 0%, var(--mkc-glow), transparent 70%), var(--color-subtle);
   border-color: var(--mkc-rule);
   border-block-start: 2px solid var(--mkc-mark);
 }

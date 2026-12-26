@@ -434,8 +434,7 @@ export function Player({ routes = DESK_ROUTES }: { routes?: LiveRoutes } = {}) {
 
   async function togglePip() {
     const el = player.activeVideo() as
-      | (HTMLVideoElement & { requestPictureInPicture?: () => Promise<unknown> })
-      | null;
+      (HTMLVideoElement & { requestPictureInPicture?: () => Promise<unknown> }) | null;
     if (!el) return;
     try {
       if (document.pictureInPictureElement) await document.exitPictureInPicture();

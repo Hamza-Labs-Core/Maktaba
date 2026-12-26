@@ -190,7 +190,8 @@
   inline-size: 288px;
   padding: 26px 26px 0;
   overflow: hidden;
-  background: radial-gradient(260px 220px at 50% 92%, rgba(227, 178, 82, 0.16), transparent 70%),
+  background:
+    radial-gradient(260px 220px at 50% 92%, rgba(227, 178, 82, 0.16), transparent 70%),
     var(--color-desktop-pane);
   border-inline-end: 1px solid var(--color-desktop-line);
 }

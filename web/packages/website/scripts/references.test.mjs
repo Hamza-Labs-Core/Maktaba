@@ -17,7 +17,7 @@ const METADATA = new Set(["tEXt", "iTXt", "zTXt", "tIME", "eXIf"]);
 export function chunks(buf) {
   if (!buf.subarray(0, 8).equals(SIG)) throw new Error("not a PNG");
   const out = [];
-  for (let at = 8; at < buf.length; ) {
+  for (let at = 8; at < buf.length;) {
     const len = buf.readUInt32BE(at);
     out.push(buf.toString("latin1", at + 4, at + 8));
     at += 12 + len;

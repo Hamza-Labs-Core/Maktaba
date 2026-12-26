@@ -681,16 +681,16 @@ export function LibraryBrowser(props: LibraryBrowserProps = {}) {
 
   const filtersActive = Boolean(
     lang ||
-      year ||
-      watched ||
-      q ||
-      tag ||
-      speaker ||
-      favorite ||
-      letter ||
-      duration ||
-      added ||
-      resolution
+    year ||
+    watched ||
+    q ||
+    tag ||
+    speaker ||
+    favorite ||
+    letter ||
+    duration ||
+    added ||
+    resolution
   );
   const bandValues: Record<BandKey, string> = { duration, added, resolution };
   const listName = embedded ? t("libraryPage.tab.browse") : t("videosAll.title");

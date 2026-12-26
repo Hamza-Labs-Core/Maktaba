@@ -10,13 +10,7 @@
 import { api } from "./api";
 
 export type RemoteLineKey =
-  | "token"
-  | "stream"
-  | "storage"
-  | "analytics"
-  | "signing_key"
-  | "customer_domain"
-  | "push";
+  "token" | "stream" | "storage" | "analytics" | "signing_key" | "customer_domain" | "push";
 
 export interface RemoteTestLine {
   key: RemoteLineKey | string;

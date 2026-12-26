@@ -226,14 +226,7 @@ export interface TVCheck {
  * live (a retry passed and swapped), dropped, replaced (a later release's change), failed
  * (a retry's swap failed), gone. */
 export type RunTVState =
-  | "held"
-  | "retrying"
-  | "live"
-  | "dropped"
-  | "replaced"
-  | "failed"
-  | "gone"
-  | "pending";
+  "held" | "retrying" | "live" | "dropped" | "replaced" | "failed" | "gone" | "pending";
 
 /** A TV held at the home's commit (decided 2026-10-28): its change's check
  * failed before any swap, so the release installed and the live TV stayed on `held_on`. */
