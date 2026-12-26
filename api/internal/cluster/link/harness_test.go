@@ -69,10 +69,11 @@ func newHarness(t *testing.T, api http.Handler, opts ...func(*harness)) *harness
 	sl := NewSniffListener(ln, h.srv.TLSConfig())
 	hs := &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second}
 	go func() { _ = hs.Serve(sl) }()
-	t.Cleanup(func() { _ = hs.Close() })
 	h.port = ln.Addr().(*net.TCPAddr).Port
 	h.home = "http://127.0.0.1:" + strconv.Itoa(h.port)
 	h.dir = machineDir(t)
+	// after the folder's, so it runs before it: client, server, then folder
+	t.Cleanup(func() { _ = hs.Close() })
 	h.issueNode()
 	return h
 }
@@ -121,8 +122,15 @@ func (h *harness) connect(offer func(context.Context, string, string, net.Conn))
 	ctx, cancel := context.WithCancel(context.Background())
 	h.cancel = cancel
 	h.client = &Client{Home: h.home, NodeID: testNode, Files: CertFiles{Dir: h.dir}, Offer: offer}
-	go h.client.Run(ctx)
-	h.t.Cleanup(cancel)
+	stopped := make(chan struct{})
+	go func() {
+		defer close(stopped)
+		h.client.Run(ctx)
+	}()
+	h.t.Cleanup(func() {
+		cancel()
+		<-stopped
+	})
 	h.waitFor(func() bool { return h.client.Connected() && h.srv.Live(testNode) }, "the control channel")
 	return h.client
 }
