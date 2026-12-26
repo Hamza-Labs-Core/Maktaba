@@ -434,7 +434,7 @@ class PlaybackMpvTest {
         playDirect()
         until("the menu") { playback.subtitleOptions.size == 3 }
         assertTrue(onMain { playback.subtitleOptions }.all { it.kind == SubtitleOption.Kind.File })
-        assertTrue(logged.toString(), logged.any { it.startsWith("subtitles: the home's list of v1 was not read") })
+        assertTrue(logged.toString(), logged.any { it == "subtitles: the home's list of v1 was not read: HTTP 500" })
     }
 
     @Test

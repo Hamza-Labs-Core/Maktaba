@@ -13,7 +13,6 @@ import com.hamzalabs.maktaba.core.api.VideoQuery
 import com.hamzalabs.maktaba.core.api.VideoSort
 import com.hamzalabs.maktaba.core.api.chapters
 import com.hamzalabs.maktaba.core.api.videoSubtitles
-import com.hamzalabs.maktaba.core.api.videoSubtitles
 import com.hamzalabs.maktaba.core.api.clearRecentSearches
 import com.hamzalabs.maktaba.core.api.dismissRail
 import com.hamzalabs.maktaba.core.api.dismissRecommendation

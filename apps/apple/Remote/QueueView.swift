@@ -69,7 +69,7 @@ struct QueueView: View {
         Section {
             ForEach(model.queue?.rows ?? []) { row in
                 NavigationLink(value: row.id) {
-                    StageRow(row: row, busy: model.busy.contains(row.id))
+                    StageRow(row: row, busy: model.busy.contains(row.id), selected: selection?.wrappedValue == row.id)
                 }
                 .accessibilityIdentifier("queue.stage.\(row.id)")
                 .swipeActions {
@@ -160,6 +160,7 @@ struct RunningJobRow: View {
 struct StageRow: View {
     let row: QueueRow
     let busy: Bool
+    var selected: Bool = false
 
     var body: some View {
         HStack(alignment: .firstTextBaseline) {
@@ -170,16 +171,16 @@ struct StageRow: View {
                     Counter(text: Text("\(row.running) running"), systemImage: "gearshape.2")
                     if row.failed > 0 {
                         Counter(text: Text("\(row.failed) failed"), systemImage: "xmark.octagon")
-                            .foregroundStyle(.red)
+                            .foregroundStyle(selected ? AnyShapeStyle(.primary) : AnyShapeStyle(.red))
                     }
                 }
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(selected ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
                 // Epic 51: its component holds the stage back (the web's grey off tile)
                 if let line = row.componentLine() {
                     Text(verbatim: line)
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(selected ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
                         .accessibilityIdentifier("queue.component.\(row.id)")
                 }
             }
@@ -201,6 +202,8 @@ struct Counter: View {
     var body: some View {
         Label {
             text.monospacedDigit()
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
         } icon: {
             Image(systemName: systemImage)
         }
