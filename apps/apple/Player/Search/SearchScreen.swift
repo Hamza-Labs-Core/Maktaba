@@ -113,6 +113,9 @@ struct SearchScreen: View {
             .searchable(text: $model.query, placement: Self.placement,
                         prompt: Text("Search titles and transcripts", tableName: "Search", comment: "The search field's placeholder"))
             .searchFocused($typing)
+            #if os(macOS)
+            .playerFindFocus($typing)
+            #endif
             .searchSuggestions {
                 ForEach(model.suggestions) { s in
                     Button {

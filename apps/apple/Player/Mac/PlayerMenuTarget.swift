@@ -10,7 +10,7 @@ struct PlayerMenuTarget {
     let chosen: PlayerSection
     let choose: (PlayerSection) -> Void
     /// ⌘F: the Search section if the window has it (hidden from the Mac's sidebar too), and its
-    /// search field focused (`playerFindFocus()`).
+    /// search field focused (`playerFindFocus`).
     let find: () -> Void
 
     /// `offered`: every section of the window, those hidden from its sidebar too.
@@ -47,7 +47,7 @@ extension FocusedValues {
 }
 
 extension EnvironmentValues {
-    /// The window's ⌘F presses; a screen with a search field takes each one (`playerFindFocus()`).
+    /// The window's ⌘F presses; a screen with a search field takes each one (`playerFindFocus`).
     @Entry var playerFind: FindRequests?
 }
 
@@ -59,9 +59,10 @@ extension View {
         modifier(PlayerMenuTargetModifier(sections: sections, offered: offered, selection: selection))
     }
 
-    /// A screen's search field takes the focus at ⌘F (View ▸ Search). Put it after `searchable`.
-    func playerFindFocus() -> some View {
-        modifier(PlayerFindFocus())
+    /// A screen's search field takes the focus at ⌘F (View ▸ Search): `focused` is the screen's own
+    /// `searchFocused` binding (a second one on the same field would not follow the first).
+    func playerFindFocus(_ focused: FocusState<Bool>.Binding) -> some View {
+        modifier(PlayerFindFocus(focused: focused))
     }
 }
 
@@ -81,14 +82,13 @@ private struct PlayerMenuTargetModifier: ViewModifier {
 
 private struct PlayerFindFocus: ViewModifier {
     @Environment(\.playerFind) private var find
-    @FocusState private var focused: Bool
+    let focused: FocusState<Bool>.Binding
 
     func body(content: Content) -> some View {
         content
-            .searchFocused($focused)
             .onAppear { find?.fieldAppeared() }
             .onDisappear { find?.fieldDisappeared() }
             // at each ⌘F, and when ⌘F is what brought this screen up (asked, not yet taken)
-            .task(id: find?.asked ?? 0) { if find?.take() == true { focused = true } }
+            .task(id: find?.asked ?? 0) { if find?.take() == true { focused.wrappedValue = true } }
     }
 }

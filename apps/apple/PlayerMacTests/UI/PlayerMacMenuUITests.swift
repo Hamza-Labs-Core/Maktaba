@@ -61,6 +61,11 @@ final class PlayerMacMenuUITests: XCTestCase {
         XCTAssertTrue(element("screen.home").waitForExistence(timeout: 5))
         app.typeKey("f", modifierFlags: .command)
         XCTAssertTrue(element("screen.search").waitForExistence(timeout: 5), "⌘F goes to Search")
+        // and its field has the keyboard: what is typed next is in it
+        let field = app.searchFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 5), "Search has its field")
+        let focused = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hasKeyboardFocus == true"), object: field)
+        XCTAssertEqual(XCTWaiter.wait(for: [focused], timeout: 5), .completed, "⌘F puts the keyboard in the search field")
         menu("View", "Home")
         XCTAssertTrue(element("screen.home").waitForExistence(timeout: 5))
         menu("View", "Search…")

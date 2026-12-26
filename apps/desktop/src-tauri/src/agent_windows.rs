@@ -434,7 +434,8 @@ fn release_stale_hold() {
     {
         return;
     }
-    let detail = format!(
+    let mut code = crate::attempts::INSTALLER_NOT_FINISHED;
+    let mut detail = format!(
         "the installer the app started as it closed did not finish within {} minutes (it \
          failed, or was cancelled): the server starts again on the release it had",
         HOLD_STALE.as_secs() / 60
@@ -446,11 +447,12 @@ fn release_stale_hold() {
     let rec = crate::attempts::path(&root);
     if let Some(a) = crate::attempts::newest(&rec).filter(|a| a.outcome == crate::attempts::RUNNING)
     {
-        let code = if crate::attempts::refused_for_room(&rec, &a) {
-            crate::attempts::DISK_FULL
-        } else {
-            crate::attempts::INSTALLER_NOT_FINISHED
-        };
+        if crate::attempts::refused_for_room(&rec, &a) {
+            code = crate::attempts::DISK_FULL;
+            detail = "the installer found too little free space on the disk and changed nothing: \
+                      the server starts again on the release it had"
+                .into();
+        }
         crate::attempts::fail(
             &rec,
             &a.id,
@@ -468,7 +470,7 @@ fn release_stale_hold() {
             &order,
             &r,
             crate::autoinstall::FAILED,
-            &crate::autoinstall::order_error(crate::attempts::INSTALLER_NOT_FINISHED, &detail),
+            &crate::autoinstall::order_error(code, &detail),
         );
     }
 }

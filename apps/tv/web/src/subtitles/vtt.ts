@@ -5,7 +5,7 @@
 //
 // It reads what the home writes (story 48.4's WebVTT renditions and sidecar files): the
 // header, NOTE, STYLE and REGION blocks skipped, cue ids, hh:mm:ss.ttt or mm:ss.ttt times,
-// cue settings ignored, and the cue text with its tags removed (<i>, <b>, <c.x>, <v Name>,
+// of the cue settings only a line in the picture's upper half (Cue.top), and the cue text with its tags removed (<i>, <b>, <c.x>, <v Name>,
 // <ruby>, inline timestamps): the layer shows plain text, set with textContent, so no
 // markup from a file is ever run.
 
@@ -15,6 +15,15 @@ export interface Cue {
   end: number;
   /** Plain text; lines separated by "\n". */
   text: string;
+  /** Its `line` setting puts it in the picture's upper half (over a sign or a name below). */
+  top?: true;
+}
+
+/** Whether a cue's settings place it in the upper half: `line:10%`, or `line:1` (lines from the top). */
+export function placedAtTop(settings: string): boolean {
+  const m = /(?:^|[ \t])line:(\d+(?:\.\d+)?)(%?)(?=[ \t,]|$)/.exec(settings);
+  // a picture is about 16 lines high
+  return !!m && Number(m[1]) < (m[2] ? 50 : 8);
 }
 
 const TIME = /^(?:(\d+):)?([0-5]?\d):([0-5]\d)[.,](\d{1,3})$/;
@@ -63,10 +72,14 @@ export function parseVtt(text: string): Cue[] {
     if (at < 0) continue;
     const timing = lines[at]!.split("-->");
     const start = parseTime(timing[0]!);
-    const end = parseTime((timing[1] ?? "").trim().split(/[ \t]+/)[0] ?? "");
+    const [until = "", ...settings] = (timing[1] ?? "").trim().split(/[ \t]+/);
+    const end = parseTime(until);
     if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) continue;
     const body = cueText(lines.slice(at + 1).join("\n"));
-    if (body) cues.push({ start, end, text: body });
+    if (!body) continue;
+    const cue: Cue = { start, end, text: body };
+    if (placedAtTop(settings.join(" "))) cue.top = true;
+    cues.push(cue);
   }
   return cues;
 }

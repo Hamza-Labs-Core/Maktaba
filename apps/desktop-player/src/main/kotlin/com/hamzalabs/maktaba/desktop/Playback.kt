@@ -519,6 +519,13 @@ class Playback(
     private fun subtitleFailed(o: SubtitleOption, why: String) {
         log("subtitles: ${o.language ?: "?"} from the home could not be shown: $why")
         if (subtitle != o) return
+        if (beforeChoice == null) {
+            // picked by the settings, not by hand: the next one in its language (the file's own track)
+            val at = subtitleOptions.indexOf(o)
+            val next = subtitleOptions.drop(at + 1).takeIf { at >= 0 }
+                ?.firstOrNull { n -> n.language?.let { l -> o.language?.let { sameLanguage(l, it) } } == true }
+            if (next != null) return showSubtitle(next)
+        }
         val (was, wasChoice) = beforeChoice ?: (null to choice)
         subtitle = was
         choice = wasChoice

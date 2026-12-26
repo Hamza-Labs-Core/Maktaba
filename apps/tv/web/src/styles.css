@@ -297,6 +297,14 @@ bdi {
   display: none;
 }
 
+/* a cue its file places in the picture's upper half */
+.ml-subs-top {
+  position: fixed;
+  inset-inline: 0;
+  inset-block-start: 6%;
+  padding-inline: 8%;
+}
+
 .ml-cue {
   margin-block-start: 0.2em;
   unicode-bidi: plaintext;
