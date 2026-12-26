@@ -93,8 +93,10 @@ func fakeProgram(args []string) {
 				for sc.Scan() {
 					l := strings.TrimSpace(sc.Text())
 					if w, ok := strings.CutPrefix(l, `\warn `); ok && strings.HasSuffix(w, "-ran") {
+						// Its input closes before it says the script ran, so the COMMIT written
+						// after that fails with EPIPE, however slow the machine is.
+						_ = os.Stdin.Close()
 						_, _ = os.Stdout.WriteString(w + "\n")
-						// Die immediately after signaling ran so COMMIT write fails with EPIPE.
 						os.Exit(7)
 					}
 				}
@@ -295,11 +297,7 @@ func TestRestoreAtomicCommitWriteFailureSaysNothingChanged(t *testing.T) {
 	tg := Target{URL: "postgres://u:p@127.0.0.1:1/db?sslmode=disable", Bin: func(string) string { return self }}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	err = tg.restoreAtomic(ctx, "pre-0.3.1-to-0.3.2.dump", "", publicAfresh, "", "", nil, func(string) error {
-		// Give pre-commit-exit a moment to exit before COMMIT is written.
-		time.Sleep(20 * time.Millisecond)
-		return nil
-	}, io.Discard)
+	err = tg.restoreAtomic(ctx, "pre-0.3.1-to-0.3.2.dump", "", publicAfresh, "", "", nil, func(string) error { return nil }, io.Discard)
 	if err == nil || !strings.Contains(err.Error(), "nothing changed: one transaction") {
 		t.Fatalf("the error: %v", err)
 	}
