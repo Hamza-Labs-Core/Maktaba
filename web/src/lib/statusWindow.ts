@@ -15,13 +15,7 @@ import type { ServerStatus } from "./desktopSetup";
 export type PartTone = "error" | "busy" | "ok" | "idle" | "off";
 
 export type PartId =
-  | "database"
-  | "server"
-  | "playback"
-  | "indexing"
-  | "model"
-  | "plugins"
-  | "remote";
+  "database" | "server" | "playback" | "indexing" | "model" | "plugins" | "remote";
 
 export interface StatusPart {
   id: PartId;
@@ -60,15 +54,7 @@ export interface StatusWindowView {
 }
 
 export type StatusAction =
-  | "open"
-  | "pause"
-  | "resume"
-  | "logs"
-  | "report"
-  | "settings"
-  | "update"
-  | "libraries"
-  | "devices";
+  "open" | "pause" | "resume" | "logs" | "report" | "settings" | "update" | "libraries" | "devices";
 
 /** The tile each of the server's processes is in (statusview.rs PARTS): what it is called. */
 export const PART_OF_ROLE: Record<string, string> = {

@@ -65,7 +65,7 @@ const inline = (s) =>
  * read back (esc() escapes it again where it is written). */
 export const plain = (s) => {
   let out = s;
-  for (let prev = ""; prev !== out; ) {
+  for (let prev = ""; prev !== out;) {
     prev = out;
     out = out.replace(/<[^<>]*>/g, "");
   }

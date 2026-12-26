@@ -28,14 +28,16 @@
 :root[data-platform="linux"] #linux {
   order: -1;
   border-color: var(--site-accent-mark);
-  background: radial-gradient(70% 90% at 100% 0%, var(--site-accent-glow), transparent 70%),
+  background:
+    radial-gradient(70% 90% at 100% 0%, var(--site-accent-glow), transparent 70%),
     var(--site-surface-section);
 }
 
 :root[dir="rtl"][data-platform="mac"] #mac,
 :root[dir="rtl"][data-platform="windows"] #windows,
 :root[dir="rtl"][data-platform="linux"] #linux {
-  background: radial-gradient(70% 90% at 0% 0%, var(--site-accent-glow), transparent 70%),
+  background:
+    radial-gradient(70% 90% at 0% 0%, var(--site-accent-glow), transparent 70%),
     var(--site-surface-section);
 }
 

@@ -99,11 +99,9 @@ export type Refusal = { ok: false; status: number; error: string };
 
 export type RedeemResult = { ok: true; id: string; reused: boolean } | Refusal;
 export type PlayResult =
-  | { ok: true; session: string; key: string; mode: Mode; channels: string[] }
-  | Refusal;
+  { ok: true; session: string; key: string; mode: Mode; channels: string[] } | Refusal;
 export type BeatResult =
-  | { ok: true; ch: string; mode: Mode; refresh: boolean; concurrent: number }
-  | Refusal;
+  { ok: true; ch: string; mode: Mode; refresh: boolean; concurrent: number } | Refusal;
 
 export interface PlanView {
   mode: Mode;

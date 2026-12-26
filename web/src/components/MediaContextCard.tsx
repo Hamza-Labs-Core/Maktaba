@@ -107,7 +107,7 @@ export function MediaContextCard({ videoId }: { videoId: string }) {
   const rating = facts ? ratingText(facts.rating) : null;
   const hasFacts = Boolean(
     facts &&
-      (rating || facts.summary || facts.cast?.length || facts.genres?.length || facts.runtime_min)
+    (rating || facts.summary || facts.cast?.length || facts.genres?.length || facts.runtime_min)
   );
   const isUnenriched = !hasFacts && data.related_in_library.length === 0;
 

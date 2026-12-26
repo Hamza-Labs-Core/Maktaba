@@ -40,7 +40,7 @@ const PNG_SIG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 function png(buf: Buffer) {
   expect(buf.subarray(0, 8).equals(PNG_SIG)).toBe(true);
   const chunks: string[] = [];
-  for (let at = 8; at < buf.length; ) {
+  for (let at = 8; at < buf.length;) {
     const len = buf.readUInt32BE(at);
     chunks.push(buf.toString("latin1", at + 4, at + 8));
     at += 12 + len;

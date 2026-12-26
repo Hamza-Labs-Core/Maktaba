@@ -448,7 +448,7 @@ test("the control's oversized image: a real PNG, 300 px square, too noisy to com
   assert.equal(png.readUInt32BE(16), 300);
   assert.equal(png.readUInt32BE(20), 300);
   // each chunk's CRC is right, so a browser decodes it
-  for (let at = 8; at < png.length; ) {
+  for (let at = 8; at < png.length;) {
     const len = png.readUInt32BE(at);
     const body = png.subarray(at + 4, at + 8 + len);
     assert.equal(png.readUInt32BE(at + 8 + len), zlib.crc32(body));

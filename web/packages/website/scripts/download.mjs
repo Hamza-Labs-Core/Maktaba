@@ -59,7 +59,7 @@ const inline = (s) =>
 // the tags are dropped until none is left, and any < or > that is left goes too.
 export const plain = (html) => {
   let out = html;
-  for (let prev = ""; prev !== out; ) {
+  for (let prev = ""; prev !== out;) {
     prev = out;
     out = out.replace(/<[^<>]*>/g, "");
   }

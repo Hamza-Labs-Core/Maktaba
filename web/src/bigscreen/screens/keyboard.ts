@@ -21,10 +21,7 @@ export const LAYOUTS: Record<KeyboardLayout, readonly string[][]> = {
 };
 
 export type KeyEdit =
-  | { kind: "char"; char: string }
-  | { kind: "space" }
-  | { kind: "delete" }
-  | { kind: "clear" };
+  { kind: "char"; char: string } | { kind: "space" } | { kind: "delete" } | { kind: "clear" };
 
 /** The text after an on-screen key. Delete removes one character (a whole surrogate pair). */
 export function applyKey(text: string, key: KeyEdit): string {

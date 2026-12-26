@@ -667,8 +667,7 @@ export function PluginScreen({
       }
       case "submit": {
         const form = blocks.find((b) => b.id === act.form && b.type === "form") as
-          | FormBlock
-          | undefined;
+          FormBlock | undefined;
         if (form) run(form.submit, `${form.id}:0`);
         break;
       }

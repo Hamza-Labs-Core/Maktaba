@@ -8,8 +8,10 @@ import "./choice.css";
 // role="switch" so screen readers announce on/off; the visible track +
 // thumb is CSS-only and animates via the motion tokens.
 
-export interface ToggleProps
-  extends Omit<InputHTMLAttributes<HTMLInputElement>, "id" | "type" | "role"> {
+export interface ToggleProps extends Omit<
+  InputHTMLAttributes<HTMLInputElement>,
+  "id" | "type" | "role"
+> {
   id?: string;
   label?: ReactNode;
 }

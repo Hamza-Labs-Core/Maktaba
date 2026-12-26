@@ -68,10 +68,7 @@ export function AdminTvChangeDetail() {
 const NOT_YET: Partial<Record<ChangeAction, string>> = {};
 
 type Dialog =
-  | { kind: "swap"; mode: SwapDialogMode }
-  | { kind: "cancel" }
-  | { kind: "rollback" }
-  | null;
+  { kind: "swap"; mode: SwapDialogMode } | { kind: "cancel" } | { kind: "rollback" } | null;
 
 /** channel id → "101 Quran", from everything the change names. */
 function channelNames(

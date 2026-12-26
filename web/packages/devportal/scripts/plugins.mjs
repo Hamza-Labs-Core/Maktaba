@@ -412,8 +412,7 @@ function limitsOf(s, lang) {
     parts.push(`${s.minimum ?? "…"}–${s.maximum !== undefined ? num(s.maximum) : "…"}`);
   if (s.maxLength)
     parts.push(ar ? `${s.maxLength} محرفًا على الأكثر` : `at most ${s.maxLength} characters`);
-  if (s.maxItems)
-    parts.push(ar ? `${s.maxItems} عنصرًا على الأكثر` : `at most ${s.maxItems} items`);
+  if (s.maxItems) parts.push(ar ? `${s.maxItems} عنصرًا على الأكثر` : `at most ${s.maxItems} items`);
   if (s.pattern) parts.push(ar ? "نمط في المخطط" : "a pattern, in the schema");
   return parts.join(ar ? "؛ " : "; ") || "—";
 }

@@ -26,7 +26,8 @@
   --bs-tile-w: clamp(220px, 20vw, 560px);
   --bs-gap: clamp(14px, 1.25vw, 36px);
   --bs-radius: clamp(10px, 0.83vw, 22px);
-  --bs-ring: 0 0 0 clamp(3px, 0.21vw, 6px) var(--bs-gold),
+  --bs-ring:
+    0 0 0 clamp(3px, 0.21vw, 6px) var(--bs-gold),
     0 0 clamp(14px, 1.25vw, 34px) rgba(227, 178, 82, 0.55);
 
   color-scheme: dark;
@@ -281,8 +282,8 @@
   background: #000;
 }
 .bs-pic--none {
-  background: radial-gradient(circle at 30% 30%, rgba(227, 178, 82, 0.16), transparent 60%),
-    var(--bs-ink-3);
+  background:
+    radial-gradient(circle at 30% 30%, rgba(227, 178, 82, 0.16), transparent 60%), var(--bs-ink-3);
 }
 /* a name in its own direction (<bdi>, dir=auto) still lines up with the screen's
    start: an English title on an Arabic screen sits on the right, by its number */

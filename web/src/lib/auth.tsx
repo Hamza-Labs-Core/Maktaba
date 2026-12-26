@@ -97,9 +97,7 @@ export const AuthContext = createContext<AuthState | undefined>(undefined);
 /** The user from a login / register answer; an answer without one is an error. */
 function signedIn(
   res:
-    | { user?: User; session?: User["session"]; cloud_scope?: User["cloud_scope"] }
-    | null
-    | undefined
+    { user?: User; session?: User["session"]; cloud_scope?: User["cloud_scope"] } | null | undefined
 ): User {
   if (!res?.user) throw new Error("the server's answer has no user");
   const u = res.session ? { ...res.user, session: res.session } : res.user;

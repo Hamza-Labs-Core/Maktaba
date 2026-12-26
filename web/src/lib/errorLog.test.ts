@@ -48,9 +48,8 @@ describe("errorLog", () => {
 
 describe("the log ring (Epic 53 story 53.01)", () => {
   it("keeps the newest 2,000 lines in the shared shape, scrubbed", async () => {
-    const { appLog, clearLogLines, logLines, RING_LINES, setLogAppVersion } = await import(
-      "./errorLog"
-    );
+    const { appLog, clearLogLines, logLines, RING_LINES, setLogAppVersion } =
+      await import("./errorLog");
     clearLogLines();
     setLogAppVersion("v0.3.50");
     for (let i = 0; i < 3000; i++) appLog("info", "tick", { i });
@@ -72,9 +71,8 @@ describe("the log ring (Epic 53 story 53.01)", () => {
   });
 
   it("logs a route by its pattern and an API failure without its query", async () => {
-    const { clearLogLines, logApiFailure, logLines, logRouteChanged, routePattern } = await import(
-      "./errorLog"
-    );
+    const { clearLogLines, logApiFailure, logLines, logRouteChanged, routePattern } =
+      await import("./errorLog");
     clearLogLines();
     logRouteChanged(routePattern("/videos/01J9ZK2/watch"));
     logApiFailure("GET", "/api/videos/01J9ZK2?q=secret", 502);

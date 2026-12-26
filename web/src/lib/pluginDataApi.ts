@@ -134,14 +134,7 @@ export interface DeletionItem {
 }
 
 export type DeletionState =
-  | "counting"
-  | "previewed"
-  | "queued"
-  | "running"
-  | "done"
-  | "failed"
-  | "cancelled"
-  | "expired";
+  "counting" | "previewed" | "queued" | "running" | "done" | "failed" | "cancelled" | "expired";
 
 /** Rows per table, per item key ("<category>" or "<category>:<group>"). */
 export type Counts = Record<string, Record<string, number>>;

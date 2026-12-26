@@ -17,11 +17,7 @@ import {
 
 /** A machine's or the home's update status, in the words both screens use. */
 export type UpdateStatusWord =
-  | "up_to_date"
-  | "update_available"
-  | "updating"
-  | "behind"
-  | "offline";
+  "up_to_date" | "update_available" | "updating" | "behind" | "offline";
 
 /** A message key and its values (the caller's t() renders it). */
 export interface Words {

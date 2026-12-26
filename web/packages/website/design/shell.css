@@ -369,7 +369,8 @@ kbd {
   inline-size: 100%;
   block-size: 100%;
   object-fit: cover;
-  mask-image: linear-gradient(
+  mask-image:
+    linear-gradient(
       90deg,
       transparent,
       #000 var(--art-fade, 26%),

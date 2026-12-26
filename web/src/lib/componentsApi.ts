@@ -311,8 +311,7 @@ export interface ImportResult {
 
 /** Where an offline file stands: still being built, or ready to save from `url`. */
 export type OfflineState =
-  | { ready: false; progress: InstallProgress | null }
-  | { ready: true; url: string };
+  { ready: false; progress: InstallProgress | null } | { ready: true; url: string };
 
 /**
  * GET /api/components/offline/{name}. While it builds the answer is 202 with its progress;

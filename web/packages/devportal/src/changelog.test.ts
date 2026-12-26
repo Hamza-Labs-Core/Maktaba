@@ -201,11 +201,7 @@ describe("the fragments' parity", () => {
     ["another section in Arabic", frag(A.name, A.en, "### أُضيف\n\n- أ\n"), /both languages/],
     ["an unknown section", frag(A.name, "### Fixes\n\n- a\n", A.ar), /not only sections/],
     ["English sections in Arabic", frag(A.name, A.en, "### Fixed\n\n- أ\n"), /not only sections/],
-    [
-      "a section with no entry",
-      frag(A.name, "### Fixed\n\n", "### أُصلح\n\n"),
-      /not only sections/,
-    ],
+    ["a section with no entry", frag(A.name, "### Fixed\n\n", "### أُصلح\n\n"), /not only sections/],
     ["text outside a section", frag(A.name, "hello\n" + A.en, A.ar), /not only sections/],
     ["an empty file", frag(A.name, "", ""), /not only sections/],
     ["an untranslated entry", frag(A.name, A.en, "### أُصلح\n\n- left in English\n"), /Latin/],
