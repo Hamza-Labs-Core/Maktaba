@@ -265,7 +265,8 @@ func plain(s string) string {
 }
 
 // fullLines is the text without its empty lines, which would end the cue: a line may have held
-// nothing but a tag.
+// nothing but a tag. Its > is written &gt;: a tag taken from inside "--<b>>" would leave "-->",
+// which starts another cue.
 func fullLines(s string) string {
 	nl := "\n"
 	if i := strings.IndexByte(s, '\r'); i >= 0 && (i == 0 || s[i-1] != '\n') {
@@ -273,5 +274,6 @@ func fullLines(s string) string {
 			nl = "\r\n"
 		}
 	}
+	s = strings.ReplaceAll(s, ">", "&gt;")
 	return strings.Join(strings.FieldsFunc(s, func(r rune) bool { return r == '\r' || r == '\n' }), nl)
 }

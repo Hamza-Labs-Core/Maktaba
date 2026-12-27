@@ -70,6 +70,9 @@ func TestVTT(t *testing.T) {
 		"a line of nothing but tags leaves no empty line": {
 			[]string{"قال\n<i></i>\nالحمد لله رب العالمين\n<b></b>"}, []string{q("قال\nالحمد لله رب العالمين")},
 		},
+		"a tag inside an arrow leaves no arrow": {
+			[]string{"--<b>> الحمد لله رب العالمين"}, []string{q("--&gt; الحمد لله رب العالمين")},
+		},
 		"line feed then carriage return is one line end": {
 			[]string{"قال\n\rالحمد لله رب العالمين"}, []string{q("قال\nالحمد لله رب العالمين")},
 		},
@@ -177,8 +180,9 @@ func FuzzVTT(f *testing.F) {
 			t.Fatalf("%d cues of 3 in %q", len(cues), out)
 		}
 		text := string(out[cues[1].from:cues[1].to])
-		body, ok := strings.CutPrefix(text[voice(text):], Open)
-		if body, ok = strings.CutSuffix(body, Close); !ok || strings.ContainsRune(body, '<') || !strings.Contains(body, verse) {
+		body, opened := strings.CutPrefix(text[voice(text):], Open)
+		body, closed := strings.CutSuffix(body, Close)
+		if !opened || !closed || strings.ContainsRune(body, '<') || !strings.Contains(body, verse) {
 			t.Fatalf("%q became %q", in[c.from:c.to], text)
 		}
 	})
