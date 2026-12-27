@@ -27,7 +27,11 @@ export function deviceLabel(id: string | undefined, t: (k: string) => string): s
   return id;
 }
 
-export function ContinueQueue({ now = () => Date.now() }: { now?: () => number }) {
+/** The same function at every draw: a new one each time ran the effect below again, and its
+ * answer drew the page again, so Home asked the server without end. */
+const clock = () => Date.now();
+
+export function ContinueQueue({ now = clock }: { now?: () => number }) {
   const { t } = useI18n();
   const navigate = useNavigate();
   const [q, setQ] = useState<ServerQueue | null>(null);
