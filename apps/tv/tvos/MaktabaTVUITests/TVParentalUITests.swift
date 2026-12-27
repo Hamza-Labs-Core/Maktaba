@@ -344,7 +344,8 @@ final class TVParentalUITests: XCTestCase {
         home.stub("POST", progress, status: 204)
         for i in 0...1 { home.release("GET", "/stream/ss-1/video-\(i).ts") }
         home.release("GET", "/stream/ss-1/manifest.m3u8")
-        sleep(6)
+        // opened by then: its seek takes 10 s at most (and the held heartbeat waits 20 s)
+        sleep(11)
         XCTAssertFalse(element("timeUp.title").exists, "the home has not answered yet")
         home.release("POST", progress)
         XCTAssertTrue(element("timeUp.title").waitForExistence(timeout: 8), "the time's-up screen")

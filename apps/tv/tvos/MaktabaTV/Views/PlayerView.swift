@@ -65,8 +65,6 @@ final class TVPlayback {
     private var opening = false
     /// A skip opens the stream again at its place, and is not there yet.
     private var skipOpens = false
-    /// Whether what is opening plays when it is ready (nil: nothing took the player's place yet).
-    private var playsWhenReady: Bool?
     /// When the stream was last opened again for a missed heartbeat.
     private var reopenedAt = Date.distantPast
     private var renewAt = Date.distantFuture
@@ -94,9 +92,8 @@ final class TVPlayback {
         old?.cancel()
         running = Task {
             await old?.value
-            guard !Task.isCancelled else { return }
-            parentalStop = nil
-            playsWhenReady = nil
+            // the home may have said no meanwhile (a heartbeat's answer that was on its way)
+            guard !Task.isCancelled, parentalStop == nil else { return }
             await run(from: start)
         }
     }
@@ -173,18 +170,17 @@ final class TVPlayback {
             let item = AVPlayerItem(url: local)
             item.externalMetadata = Self.metadata(video)
             let p = player ?? AVPlayer()
-            // as the person has it now: paused stays paused
-            let plays = playsWhenReady ?? (player == nil || p.rate > 0)
-            playsWhenReady = plays
             p.replaceCurrentItem(with: item)
             arrived = start <= 0
             if start > 0 { await seek(p, to: start) }
             try Task.checkCancellation()
+            // a player goes on with its new item as it was, playing or paused (also when the
+            // person changed that during the seek); a new one is started
+            let isNew = player == nil
             player = p
             failure = nil
             checkingTime = nil
-            playsWhenReady = nil
-            if plays { p.play() } else { p.pause() }
+            if isNew { p.play() }
         } catch is CancellationError {
             return
         } catch {
