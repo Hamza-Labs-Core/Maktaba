@@ -98,7 +98,7 @@ def rows(title: str, answer: dict, keys: list) -> None:
 
 def sale(client: Client, app: str) -> None:
     """Where the app is for sale, and Apple's own reasons where it is not."""
-    where = client.get(f"/v2/appAvailabilities/{app}/territoryAvailabilities", limit=200)
+    where = client.get(f"/v2/appAvailabilities/{app}/territoryAvailabilities", limit=200, include="territory")
     print("  for sale:")
     if "refused" in where:
         print(f"    refused: {where['refused']}")
@@ -106,6 +106,9 @@ def sale(client: Client, app: str) -> None:
     on = [t for t in where["data"] if t["attributes"].get("available")]
     reasons = collections.Counter(r for t in where["data"] for r in t["attributes"].get("contentStatuses") or [])
     print(f"    {len(on)} of {len(where['data'])} territories; statuses {dict(reasons)}")
+    off = [((t.get("relationships") or {}).get("territory") or {}).get("data", {}).get("id") for t in where["data"]
+           if not t["attributes"].get("available")]
+    print(f"    not in: {', '.join(map(str, off)) or 'none'}")
 
 
 def systems(client: Client, app: str) -> None:
