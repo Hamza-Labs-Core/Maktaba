@@ -59,6 +59,9 @@ func TestServe_OpenSession(t *testing.T) {
 	if out["session_id"] == "" || out["mode"] == "" {
 		t.Fatalf("bad response: %v", out)
 	}
+	if out["quran_marked"] != true {
+		t.Fatalf("the service does not say it marks the Quran in subtitles: %v", out)
+	}
 }
 
 func TestServe_OpenSession_BadVideoID(t *testing.T) {
