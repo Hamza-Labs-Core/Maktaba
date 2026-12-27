@@ -96,6 +96,33 @@ def rows(title: str, answer: dict, keys: list) -> None:
         print("    none")
 
 
+def sale(client: Client, app: str) -> None:
+    """Where the app is for sale, and Apple's own reasons where it is not."""
+    where = client.get(f"/v2/appAvailabilities/{app}/territoryAvailabilities", limit=200)
+    print("  for sale:")
+    if "refused" in where:
+        print(f"    refused: {where['refused']}")
+        return
+    on = [t for t in where["data"] if t["attributes"].get("available")]
+    reasons = collections.Counter(r for t in where["data"] for r in t["attributes"].get("contentStatuses") or [])
+    print(f"    {len(on)} of {len(where['data'])} territories; statuses {dict(reasons)}")
+
+
+def systems(client: Client, app: str) -> None:
+    """Each minimum system the builds had, and the last build that had it: a device older than
+    the newest minimum is refused the update."""
+    seen, answer = {}, client.get("/v1/builds", filter__app=app, sort="-uploadedDate", limit=200,
+                                  include="preReleaseVersion")
+    names = {i["id"]: i["attributes"]["version"] for i in answer.get("included", [])}
+    for build in answer["data"]:
+        a = build["attributes"]
+        ref = (build["relationships"].get("preReleaseVersion") or {}).get("data") or {}
+        seen.setdefault(a.get("minOsVersion"), (names.get(ref.get("id")), a["uploadedDate"], a["expired"]))
+    print("  minimum systems, newest build of each:")
+    for system, (version, date, expired) in seen.items():
+        print(f"    {system}: {version}, uploaded {date}, expired={expired}")
+
+
 def report(client: Client, bundle: str) -> None:
     found = client.get("/v1/apps", filter__bundleId=bundle)
     app = next((a for a in found["data"] if a["attributes"]["bundleId"] == bundle), None)
@@ -109,7 +136,7 @@ def report(client: Client, bundle: str) -> None:
          ["platform", "versionString", "appVersionState", "appStoreState", "createdDate"])
     rows("review submissions", client.get("/v1/reviewSubmissions", filter__app=app["id"], limit=5),
          ["platform", "state", "submittedDate"])
-    rows("for sale", client.get(f"{base}/appAvailabilityV2"), ["availableInNewTerritories"])
+    sale(client, app["id"])
     groups = client.get(f"{base}/betaGroups", limit=50)
     rows("TestFlight groups", groups,
          ["name", "isInternalGroup", "hasAccessToAllBuilds", "publicLinkEnabled", "createdDate"])
@@ -132,6 +159,7 @@ def report(client: Client, bundle: str) -> None:
               f"expired={a['expired']}, minOs={a.get('minOsVersion')}, audience={a.get('buildAudienceType')}, "
               f"encryption={a.get('usesNonExemptEncryption')}, internal={beta.get('internalBuildState')}, "
               f"external={beta.get('externalBuildState')}")
+    systems(client, app["id"])
     crashes = client.get(f"{base}/betaFeedbackCrashSubmissions", limit=10, sort="-createdDate")
     rows("crashes testers sent", crashes, ["createdDate", "deviceModel", "osVersion", "appUptimeInMilliseconds"])
 
