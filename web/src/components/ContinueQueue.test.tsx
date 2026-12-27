@@ -57,6 +57,19 @@ describe("ContinueQueue", () => {
     expect(get).toHaveBeenCalledWith("/api/me/play-queues/current");
   });
 
+  it("asks the server once, though each answer draws it again", async () => {
+    // no answer after the fifth: a loop fails here rather than never ending
+    get.mockImplementation(() =>
+      get.mock.calls.length > 5
+        ? new Promise(() => {})
+        : Promise.resolve(queue(new Date().toISOString()))
+    );
+    renderPage(<ContinueQueue />, { path: "/", user: memberUser });
+    await screen.findByRole("button", { name: /Lesson 3/ });
+    await new Promise((r) => setTimeout(r, 200));
+    expect(get.mock.calls.filter(([u]) => u === "/api/me/play-queues/current")).toHaveLength(1);
+  });
+
   it("names an untitled current video by its file name without the extension", async () => {
     const q = queue("2026-11-06T11:50:00Z");
     q.items[1] = { ...q.items[1], title: null, filename: "Night lecture.mkv" } as never;
