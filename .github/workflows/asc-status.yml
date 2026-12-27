@@ -1,0 +1,31 @@
+# What App Store Connect says about the Apple apps: review, sale, TestFlight groups and builds
+# (tools/apple/asc-status.py, docs/testflight.md). Reads only; by hand.
+name: App Store Connect status
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [fix/testflight-install]
+
+permissions:
+  contents: read
+
+jobs:
+  status:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: Ask App Store Connect
+        env:
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+        run: |
+          set -euo pipefail
+          umask 077
+          export APPLE_API_KEY_PATH="$RUNNER_TEMP/asc.p8"
+          trap 'rm -f "$APPLE_API_KEY_PATH"' EXIT
+          printf '%s\n' "$APPLE_API_KEY_P8" >"$APPLE_API_KEY_PATH"
+          unset APPLE_API_KEY_P8
+          python3 tools/apple/asc-status.py
