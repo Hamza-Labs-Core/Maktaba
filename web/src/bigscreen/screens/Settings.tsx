@@ -2,6 +2,8 @@
 // playback preferences (this browser's), and in the desktop apps "Start in big
 // screen" (saved by the shell on this machine).
 import { useEffect, useState, type ReactNode } from "react";
+import { launcherPlays } from "../input/launcherMedia";
+import { stylesCueClasses, useSubtitleFont } from "../../lib/subtitleFont";
 import { useI18n } from "../../lib/i18n";
 import { desktopBigScreenState, setDesktopStartInBigScreen } from "../../lib/bigScreen";
 import { SUBTITLE_SCALES, usePrefs } from "../prefs";
@@ -27,6 +29,7 @@ export function BigSettings({ onExit }: { onExit: (() => void) | null }) {
     };
   }, []);
 
+  const [subtitleFont, setSubtitleFont] = useSubtitleFont();
   const scaleIdx = (SUBTITLE_SCALES as readonly number[]).indexOf(prefs.subtitleScale);
   const nextScale = SUBTITLE_SCALES[(scaleIdx + 1) % SUBTITLE_SCALES.length]!;
 
@@ -74,6 +77,18 @@ export function BigSettings({ onExit }: { onExit: (() => void) | null }) {
             {n(Math.round(prefs.subtitleScale * 100))}%
           </button>
         </Setting>
+        {!launcherPlays() && stylesCueClasses() && (
+          <Setting label={t("player.subtitleFont")} hint={t("player.subtitleFont.hint")}>
+            <button
+              type="button"
+              className="bs-btn"
+              data-bs-focus="set:subfont"
+              onClick={() => setSubtitleFont(subtitleFont === "marks" ? "standard" : "marks")}
+            >
+              {t(`player.subtitleFont.${subtitleFont}`)}
+            </button>
+          </Setting>
+        )}
         {start !== null && (
           <Setting label={t("big.set.start")} hint={t("big.set.start.hint")}>
             <Toggle

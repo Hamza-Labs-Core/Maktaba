@@ -10,7 +10,7 @@ import (
 	"github.com/go-chi/chi/v5"
 )
 
-// The Quran's cues are marked only for a player that asks (quran=1), in both subtitle files.
+// The Quran's cues are marked for a player that asks (quran=1) and in an HLS rendition.
 func TestSubtitleHandler_QuranMarkedWhenAsked(t *testing.T) {
 	const verse = "الحمد لله رب العالمين"
 	h := &SubtitleHandler{
@@ -25,12 +25,12 @@ func TestSubtitleHandler_QuranMarkedWhenAsked(t *testing.T) {
 	})
 	r.Get("/sidecar/{lang}.vtt", h.ServeSidecar)
 	for path, want := range map[string]string{
-		"/auto.vtt":                      "\n" + verse + "\n",
-		"/auto.vtt?quran=1":              "\n<c.quran>" + verse + "</c>\n",
-		"/sidecar/ar.vtt":                "\n" + verse + "\n",
-		"/sidecar/ar.vtt?quran=0":        "\n" + verse + "\n",
-		"/sidecar/ar.vtt?quran=1":        "\n<c.quran>" + verse + "</c>\n",
-		"/sidecar/ar.vtt?quran=1&hls=ts": "\n<c.quran>" + verse + "</c>\n",
+		"/auto.vtt":               "\n" + verse + "\n",
+		"/auto.vtt?quran=1":       "\n<c.quran>" + verse + "</c>\n",
+		"/sidecar/ar.vtt":         "\n" + verse + "\n",
+		"/sidecar/ar.vtt?quran=0": "\n" + verse + "\n",
+		"/sidecar/ar.vtt?quran=1": "\n<c.quran>" + verse + "</c>\n",
+		"/sidecar/ar.vtt?hls=1":   "\n<c.quran>" + verse + "</c>\n",
 	} {
 		w := httptest.NewRecorder()
 		r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, path, nil))

@@ -116,6 +116,11 @@ type OpenSessionResponse struct {
 	// receiver) fetches them with ?sig=<stream_sig> (story 58.02). It expires
 	// with the session's URLs.
 	StreamSig string `json:"stream_sig,omitempty"`
+	// QuranMarked: this home puts the Quran's subtitle cues inside a <c.quran> span (always
+	// in the HLS renditions, in the subtitle files with ?quran=1). A player uses a font that
+	// adds vowel marks by itself only when this is true, and never on those cues: the font
+	// guesses the marks. A home older than this answers without it.
+	QuranMarked bool `json:"quran_marked,omitempty"`
 }
 
 // Rendition is a single ABR ladder rung.
@@ -560,6 +565,7 @@ func (h *Handler) OpenSession(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			resp.StreamSig = sigOf(signed)
+			resp.QuranMarked = true
 		}
 	}
 

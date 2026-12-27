@@ -17,13 +17,14 @@ import (
 )
 
 // quranQuery (quran=1) on a subtitle's address asks for the Quran's cues inside a
-// <c.quran> span. A player whose subtitle font adds the vowel marks by itself asks for it, and
+// <c.quran> span; an HLS rendition's segment (hls=) always has them. A player whose subtitle font adds the vowel marks by itself asks for it, and
 // draws those cues in its usual font: the font guesses, and the Quran gets no guessed marks.
 const quranQuery = "quran"
 
 // markQuran is body with the Quran marked when the request asks for it.
 func markQuran(r *http.Request, body []byte) []byte {
-	if r.URL.Query().Get(quranQuery) != "1" {
+	q := r.URL.Query()
+	if q.Get(quranQuery) != "1" && !q.Has(hlsTimestampQuery) {
 		return body
 	}
 	return quranmark.VTT(body)

@@ -26786,6 +26786,10 @@
           "stream_sig": {
             "type": "string",
             "description": "The signed-URL token for every path under the session's `/stream/{session_id}/` (its subtitle renditions, `subs/sidecar/{lang}.vtt`, `subs/auto.vtt`, `chapters.json`), in every mode, direct play too. A player that cannot send a header (a TV's media player, a Cast receiver) fetches them with `?sig=` and this token. It expires with the session's URLs."
+          },
+          "quran_marked": {
+            "type": "boolean",
+            "description": "True when this home puts the Quran's subtitle cues inside a `<c.quran>` span: always in the HLS renditions, and in `subs/sidecar/{lang}.vtt` and `subs/auto.vtt` with `?quran=1`. A subtitle font that adds vowel marks by itself is used only when this is true, and never on those cues. Absent on an older home."
           }
         }
       },

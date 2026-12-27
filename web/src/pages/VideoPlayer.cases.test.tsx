@@ -798,6 +798,41 @@ describe("VideoPlayer (test-cases/video-player.md)", () => {
     ).toBe("1.5");
   });
 
+  /** Whether the browser has ::cue(.class) (jsdom has no CSS.supports). */
+  const cueClasses = (has: boolean) => vi.stubGlobal("CSS", { supports: () => has });
+
+  it("VPL-25: the font with vowel marks is offered only by a home that marks the Quran", async () => {
+    cueClasses(true);
+    localStorage.setItem("mkt:subtitle-font", "marks");
+    servePost();
+    renderPlayer();
+    const el = await video();
+    expect(screen.queryByRole("combobox", { name: "Subtitle font" })).toBeNull();
+    expect(el).toHaveClass("mkt-player__video", { exact: true });
+  });
+
+  it("VPL-25: nor in a browser that cannot leave the Quran out (Firefox)", async () => {
+    cueClasses(false);
+    localStorage.setItem("mkt:subtitle-font", "marks");
+    servePost({ ...SESSION, quran_marked: true });
+    renderPlayer();
+    const el = await video();
+    expect(screen.queryByRole("combobox", { name: "Subtitle font" })).toBeNull();
+    expect(el).toHaveClass("mkt-player__video", { exact: true });
+  });
+
+  it("VPL-25: the picked subtitle font is applied and kept", async () => {
+    cueClasses(true);
+    servePost({ ...SESSION, quran_marked: true });
+    renderPlayer();
+    const el = await video();
+    expect(el).toHaveClass("mkt-player__video", { exact: true });
+    const font = screen.getByRole("combobox", { name: "Subtitle font" });
+    await userEvent.setup().selectOptions(font, "marks");
+    expect(el).toHaveClass("mkt-player__video--marks");
+    expect(localStorage.getItem("mkt:subtitle-font")).toBe("marks");
+  });
+
   it("VPL-26: an expired signed URL reopens the session at the same position", async () => {
     servePost({ ...SESSION, expires_at: "2000-01-01T00:00:00Z" });
     renderPlayer();
