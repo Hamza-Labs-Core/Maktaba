@@ -295,21 +295,25 @@ private extension NSColor {
 /// glows when focused (the system's bordered button takes the brass tint for both its fill
 /// and its label, so its words would vanish).
 struct GoldButtonStyle: ButtonStyle {
+    /// Smaller text and padding, for several actions in a narrow column (a video's page).
+    var compact = false
+
     func makeBody(configuration: Configuration) -> some View {
-        GoldButton(configuration: configuration)
+        GoldButton(configuration: configuration, compact: compact)
     }
 
     private struct GoldButton: View {
         let configuration: ButtonStyleConfiguration
+        let compact: Bool
         @Environment(\.isFocused) private var focused
         @Environment(\.isEnabled) private var enabled
 
         var body: some View {
             configuration.label
-                .font(Theme.body(30, weight: .semibold))
+                .font(Theme.body(compact ? 25 : 30, weight: .semibold))
                 .foregroundStyle(focused ? Theme.onGold : Theme.text)
-                .padding(.horizontal, 40)
-                .padding(.vertical, 18)
+                .padding(.horizontal, compact ? 28 : 40)
+                .padding(.vertical, compact ? 14 : 18)
                 .background(focused ? Theme.gold : Theme.raised, in: .capsule)
                 .overlay(Capsule().strokeBorder(Theme.border, lineWidth: focused ? 0 : 1))
                 .shadow(color: focused ? Theme.goldText.opacity(0.5) : .clear, radius: 18)
@@ -322,4 +326,5 @@ struct GoldButtonStyle: ButtonStyle {
 
 extension ButtonStyle where Self == GoldButtonStyle {
     static var gold: GoldButtonStyle { GoldButtonStyle() }
+    static var goldCompact: GoldButtonStyle { GoldButtonStyle(compact: true) }
 }

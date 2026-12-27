@@ -41,18 +41,13 @@ struct VideoPage: View {
                         if let d = video.durationSec, d > 0 {
                             Text(Self.clock(d)).font(Theme.body(29)).foregroundStyle(Theme.muted)
                         }
-                        HStack(spacing: 32) {
-                            if let at = Self.resumePoint(video) {
-                                Button("Resume from \(Self.clock(at))", systemImage: "play.fill") { play(video, from: at) }
-                                Button("Play from the start", systemImage: "arrow.counterclockwise") { play(video, from: 0) }
-                            } else {
-                                Button("Play", systemImage: "play.fill") { play(video, from: 0) }
-                            }
-                            if let seriesID {
-                                NavigationLink { SeriesView(id: seriesID).parentalFresh() } label: { Label("Go to series", systemImage: "list.bullet") }
-                            }
+                        // beside the picture there is room for a row of short labels only: three
+                        // of them, or Arabic's, go one under another rather than break words
+                        ViewThatFits(in: .horizontal) {
+                            HStack(spacing: 20) { actions(video) }
+                            VStack(alignment: .leading, spacing: 16) { actions(video) }
                         }
-                        .buttonStyle(.gold)
+                        .buttonStyle(.goldCompact)
                         if let d = video.description, !d.isEmpty {
                             Text(d)
                                 .font(Theme.body(28))
@@ -78,10 +73,27 @@ struct VideoPage: View {
         }
     }
 
+    /// Resume and Play from the start, or Play; and Go to series. Each label on one line.
+    @ViewBuilder private func actions(_ video: Video) -> some View {
+        Group {
+            if let at = Self.resumePoint(video) {
+                Button("Resume from \(Self.clock(at))", systemImage: "play.fill") { play(video, from: at) }
+                Button("Play from the start", systemImage: "arrow.counterclockwise") { play(video, from: 0) }
+            } else {
+                Button("Play", systemImage: "play.fill") { play(video, from: 0) }
+            }
+            if let seriesID {
+                NavigationLink { SeriesView(id: seriesID).parentalFresh() } label: { Label("Go to series", systemImage: "list.bullet") }
+            }
+        }
+        .lineLimit(1)
+        .fixedSize()
+    }
+
     private func play(_ v: Video, from at: Double) {
         // Epic 56: a video on its own plays in a queue, so an episode goes on through its series
         if let queue {
-            queue.play(QueueSource(kind: "video", id: v.id), shuffle: false)
+            queue.play(QueueSource(kind: "video", id: v.id), shuffle: false, from: at)
             return
         }
         guard let client else { return }

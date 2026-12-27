@@ -82,13 +82,14 @@ final class MockHome: @unchecked Sendable {
     /// `METHOD /path`s whose answers wait for `release` (`hold`).
     private var held: Set<String> = []
     /// The answers waiting for `release`, ready to send.
-    private var parked: [() -> Void] = []
+    private var parked: [(route: String, send: () -> Void)] = []
     private let routes: [Route]
     private let fixtures: Bundle
     private(set) var port: UInt16 = 0
     private var startFailure: Error?
     private var master = "master"
     private var seconds = 3120
+    private var goesOn = false
     private var fixedNow: Date?
     /// The demo's last play queue (`demoQueue`).
     private var demoQueueDoc: Data?
@@ -113,6 +114,15 @@ final class MockHome: @unchecked Sendable {
     var streamSeconds: Int {
         get { lock.withLock { seconds } }
         set { lock.withLock { seconds = newValue } }
+    }
+
+    /// The test stream's timestamps go on from segment to segment, as the home's do: every
+    /// segment has its own name (`video-<n>.ts`) and nothing starts again. Off, two segments
+    /// take turns with a discontinuity every 4 s, and the player's clock can start again with
+    /// them after a seek. A test that skips inside the stream wants it on.
+    var streamGoesOn: Bool {
+        get { lock.withLock { goesOn } }
+        set { lock.withLock { goesOn = newValue } }
     }
 
     static let code = "TEST-2345"
@@ -273,7 +283,18 @@ final class MockHome: @unchecked Sendable {
             defer { parked = [] }
             return parked
         }
-        waiting.forEach { $0() }
+        waiting.forEach { $0.send() }
+    }
+
+    /// Sends `method path`'s held answers and stops holding it; the others stay held.
+    func release(_ method: String, _ path: String) {
+        let route = "\(method) \(path)"
+        let waiting = lock.withLock {
+            held.remove(route)
+            defer { parked.removeAll { $0.route == route } }
+            return parked.filter { $0.route == route }
+        }
+        waiting.forEach { $0.send() }
     }
 
     /// Forgets every stub and delay, and lets held answers go.
@@ -332,8 +353,9 @@ final class MockHome: @unchecked Sendable {
                     }
                     let send = { c.send(content: response, completion: .contentProcessed { _ in c.cancel() }) }
                     let parked = lock.withLock {
-                        guard held.contains("\(request.method) \(request.path)") else { return false }
-                        self.parked.append(send)
+                        let route = "\(request.method) \(request.path)"
+                        guard held.contains(route) else { return false }
+                        self.parked.append((route, send))
                         return true
                     }
                     if parked { return }
@@ -361,7 +383,7 @@ final class MockHome: @unchecked Sendable {
             c.send(content: part, completion: .contentProcessed { _ in if last { c.cancel() } })
             self?.streamOn(c, parts.dropFirst())
         }
-        lock.withLock { parked.append(more) }
+        lock.withLock { parked.append(("", more)) }
     }
 
     private func answer(_ r: Request) -> Answer {
@@ -476,6 +498,10 @@ final class MockHome: @unchecked Sendable {
                     .flatMap({ try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }) else { return nil }
                 var item: [String: Any] = ["pos": pos, "origin": "source", "id": vid]
                 for k in ["title", "filename", "library_id", "duration_sec"] { item[k] = v[k] }
+                // where this person stopped, as the home's queue says it
+                let mine = demoFile("get-me-videos-\(vid)", language)
+                    .flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }
+                for k in ["position_sec", "completed"] { item[k] = mine?[k] }
                 return item
             }
             let doc: [String: Any] = ["id": "q-demo", "source": ["kind": kind, "id": id], "shuffle": false, "current_pos": 0,
@@ -608,9 +634,10 @@ final class MockHome: @unchecked Sendable {
         if method == "DELETE", Self.matches("/api/stream/sessions/{id}", path) { return Answer(status: 204, body: Data()) }
         guard method == "GET" || method == "HEAD", Self.matches("/stream/{session}/{file}", path) else { return nil }
         let name = String(path.split(separator: "/").last ?? "")
-        let (master, seconds) = lock.withLock { (self.master, self.seconds) }
+        let (master, seconds, goesOn) = lock.withLock { (self.master, self.seconds, self.goesOn) }
         let playlist = "application/vnd.apple.mpegurl"
         let base = (name as NSString).deletingPathExtension
+        if goesOn, let a = goingOn(base, name, seconds: seconds) { return a }
         switch name {
         // the demo's cases first (a case with no guard above them would take their names)
         case "manifest.m3u8" where demo != nil:
@@ -633,6 +660,62 @@ final class MockHome: @unchecked Sendable {
             let type = ext == "ts" ? "video/mp2t" : ext == "vtt" ? "text/vtt" : "application/octet-stream"
             return resource(base, ext).map { Answer(status: 200, body: $0, contentType: type) }
         }
+    }
+
+    /// The stream whose timestamps go on (`streamGoesOn`): the picture's playlist, its
+    /// segments and the subtitles' playlist; nil for the rest, served as ever.
+    private func goingOn(_ base: String, _ name: String, seconds: Int) -> Answer? {
+        let playlist = "application/vnd.apple.mpegurl"
+        if name == "video.m3u8" || name.hasPrefix("subs-") && name.hasSuffix(".m3u8") {
+            let subs = name != "video.m3u8"
+            let count = subs ? 1 : max(1, seconds / 2), each = subs ? seconds : 2
+            var out = "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:\(each)\n#EXT-X-MEDIA-SEQUENCE:0\n#EXT-X-PLAYLIST-TYPE:VOD\n"
+            for i in 0 ..< count { out += "#EXTINF:\(each).000,\n" + (subs ? "\(base).vtt\n" : "video-\(i).ts\n") }
+            return Answer(status: 200, body: Data((out + "#EXT-X-ENDLIST\n").utf8), contentType: playlist)
+        }
+        guard name.hasPrefix("video-"), name.hasSuffix(".ts"), let n = Int(base.dropFirst("video-".count)),
+              let segment = resource("\(demo == nil ? "video" : "demo-picture")-\(n % 2)", "ts") else { return nil }
+        // a pair of segments is 4 s
+        return Answer(status: 200, body: Self.later(segment, by: n / 2 * 4), contentType: "video/mp2t")
+    }
+
+    /// An MPEG-TS segment with every time in it (PCR, PTS, DTS) `seconds` later.
+    static func later(_ ts: Data, by seconds: Int) -> Data {
+        var b = [UInt8](ts)
+        let shift = UInt64(seconds) * 90_000, wrap: UInt64 = 1 << 33
+        func stamp(at i: Int) {
+            let t = UInt64(b[i] >> 1 & 7) << 30 | UInt64(b[i + 1]) << 22 | UInt64(b[i + 2] >> 1) << 15
+                | UInt64(b[i + 3]) << 7 | UInt64(b[i + 4] >> 1)
+            let v = (t + shift) % wrap
+            b[i] = b[i] & 0xF1 | UInt8(v >> 30 & 7) << 1
+            b[i + 1] = UInt8(v >> 22 & 0xFF)
+            b[i + 2] = UInt8(v >> 15 & 0x7F) << 1 | 1
+            b[i + 3] = UInt8(v >> 7 & 0xFF)
+            b[i + 4] = UInt8(v & 0x7F) << 1 | 1
+        }
+        for p in stride(from: 0, through: b.count - 188, by: 188) where b[p] == 0x47 {
+            var payload = p + 4
+            if b[p + 3] & 0x20 != 0 {
+                let length = Int(b[p + 4])
+                if length >= 7, b[p + 5] & 0x10 != 0 {
+                    let i = p + 6
+                    let t = UInt64(b[i]) << 25 | UInt64(b[i + 1]) << 17 | UInt64(b[i + 2]) << 9 | UInt64(b[i + 3]) << 1 | UInt64(b[i + 4] >> 7)
+                    let v = (t + shift) % wrap
+                    b[i] = UInt8(v >> 25 & 0xFF)
+                    b[i + 1] = UInt8(v >> 17 & 0xFF)
+                    b[i + 2] = UInt8(v >> 9 & 0xFF)
+                    b[i + 3] = UInt8(v >> 1 & 0xFF)
+                    b[i + 4] = b[i + 4] & 0x7F | UInt8(v & 1) << 7
+                }
+                payload += 1 + length
+            }
+            // a PES packet starts here, with its times
+            guard b[p + 1] & 0x40 != 0, b[p + 3] & 0x10 != 0, payload + 19 <= p + 188,
+                  b[payload] == 0, b[payload + 1] == 0, b[payload + 2] == 1, b[payload + 3] >= 0xC0 else { continue }
+            if b[payload + 7] & 0x80 != 0 { stamp(at: payload + 9) }
+            if b[payload + 7] & 0x40 != 0 { stamp(at: payload + 14) }
+        }
+        return Data(b)
     }
 
     /// The demo's subtitle playlist of `seconds`: `<name>.vtt` (its cue lasting the film) for

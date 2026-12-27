@@ -64,6 +64,17 @@
         }
       }
     },
+    "Back 10 seconds" : {
+      "comment" : "The player's transport bar",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "رجوع 10 ثوانٍ"
+          }
+        }
+      }
+    },
     "Buffering…" : {
       "comment" : "Live TV: the picture waits for data while the channel plays",
       "localizations" : {
@@ -267,6 +278,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "لك"
+          }
+        }
+      }
+    },
+    "Forward 10 seconds" : {
+      "comment" : "The player's transport bar",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تقديم 10 ثوانٍ"
           }
         }
       }

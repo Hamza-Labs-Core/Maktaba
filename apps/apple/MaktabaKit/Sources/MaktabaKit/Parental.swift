@@ -1475,6 +1475,9 @@ public extension APIClient {
     func postProgress(session: String, positionSec: Int, completed: Bool = false) async throws {
         var body: [String: Any] = ["position_sec": positionSec]
         if completed { body["completed"] = true }
-        _ = try await sendRaw(request("POST", "/api/stream/sessions/\(Self.segment(session))/progress", body: body))
+        var r = request("POST", "/api/stream/sessions/\(Self.segment(session))/progress", body: body)
+        // the next one is 10 s away: one the home never answers holds nothing up for a minute
+        r.timeoutInterval = 20
+        _ = try await sendRaw(r)
     }
 }

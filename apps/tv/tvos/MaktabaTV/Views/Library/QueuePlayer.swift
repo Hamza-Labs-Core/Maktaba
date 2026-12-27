@@ -30,8 +30,9 @@ final class QueuePlayer {
         model = PlayQueueModel(transport: client, deviceID: "tv-appletv")
     }
 
-    /// Makes a queue from `source` and plays its first item.
-    func play(_ source: QueueSource, shuffle: Bool, start: String? = nil) {
+    /// Makes a queue from `source` and plays its first item, from where this person stopped
+    /// or from `at` seconds (0: Play from the start).
+    func play(_ source: QueueSource, shuffle: Bool, start: String? = nil, from at: Double? = nil) {
         guard !starting else { return }
         starting = true
         failure = nil
@@ -42,7 +43,7 @@ final class QueuePlayer {
                     failure = String(localized: "Nothing to play here.")
                     return
                 }
-                await show(first)
+                await show(first, from: at)
             } catch is EmptySource {
                 failure = String(localized: "Nothing to play here.")
             } catch {
@@ -67,8 +68,8 @@ final class QueuePlayer {
         }
     }
 
-    /// Plays `it` from where this person stopped (its card's position).
-    func show(_ it: QueueItem) async {
+    /// Plays `it` from where this person stopped (its card's position), or from `at`.
+    func show(_ it: QueueItem, from start: Double? = nil) async {
         let old = playback
         let video: Video
         do {
@@ -86,8 +87,9 @@ final class QueuePlayer {
         blocked = nil
         let p = TVPlayback(client: client, video: video)
         p.limited = limited
-        let at = it.completed == true ? 0 : (it.positionSec ?? 0)
-        p.start(at: at > 10 ? at : 0)
+        // a place that was asked for is kept as it is; a stop in the first 10 s starts over
+        let stopped = it.completed == true ? 0 : (it.positionSec ?? 0)
+        p.start(at: start.map { max(0, $0) } ?? (stopped > 10 ? stopped : 0))
         item = it
         playback = p
     }
@@ -109,8 +111,8 @@ extension EnvironmentValues {
 /// Seconds the Up next card counts down from once the video ends.
 let upNextSeconds = 10
 
-/// The queue's player full screen: the system's transport bar with Previous, Next and (when
-/// shuffled) Shuffle again in its menu, and the Up next card in the bottom trailing corner
+/// The queue's player full screen: the system's transport bar with Back and Forward 10 s,
+/// Previous, Next and (when shuffled) Shuffle again, and the Up next card in the bottom trailing corner
 /// (bottom left in Arabic) over the last 30 seconds.
 struct QueuePlayerScreen: View {
     let queue: QueuePlayer
@@ -133,7 +135,7 @@ struct QueuePlayerScreen: View {
                 // the home stopped the video: the time's-up screen or the blocked page
                 TVParentalStopView(playback: p, stop: stop, session: session) { queue.close() }
             } else if let p = queue.playback, let player = p.player {
-                SystemPlayer(player: player, menu: menu)
+                SystemPlayer(playback: p, player: player, menu: menu)
                     .id(p.video.id)
                     .accessibilityIdentifier("queue.player")
                 // the time left today, in its last 15 minutes (57.15)
