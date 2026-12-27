@@ -61,6 +61,12 @@ final class TVPlayback {
     /// Where the last skip goes, until the player is there; and how many there were.
     private var skipTarget: Double?
     private var skips = 0
+    /// A stream is being opened: the player still has the one before it, if any.
+    private var opening = false
+    /// A skip opens the stream again at its place, and is not there yet.
+    private var skipOpens = false
+    /// Whether what is opening plays when it is ready (nil: nothing took the player's place yet).
+    private var playsWhenReady: Bool?
     /// When the stream was last opened again for a missed heartbeat.
     private var reopenedAt = Date.distantPast
     private var renewAt = Date.distantFuture
@@ -84,8 +90,15 @@ final class TVPlayback {
         failure = nil
         parentalStop = nil
         checkingTime = nil
-        running?.cancel()
-        running = Task { await run(from: start) }
+        let old = running
+        old?.cancel()
+        running = Task {
+            await old?.value
+            guard !Task.isCancelled else { return }
+            parentalStop = nil
+            playsWhenReady = nil
+            await run(from: start)
+        }
     }
 
     /// Starts again after a failure, from where it last opened.
@@ -131,6 +144,8 @@ final class TVPlayback {
 
     private func open(from start: Double) async {
         lastStart = start
+        opening = true
+        defer { opening = false }
         do {
             let s = try await client.openStream(video: video.id, startSec: Int(start))
             guard let url = s.playbackURL(home: client.home) else {
@@ -158,6 +173,9 @@ final class TVPlayback {
             let item = AVPlayerItem(url: local)
             item.externalMetadata = Self.metadata(video)
             let p = player ?? AVPlayer()
+            // as the person has it now: paused stays paused
+            let plays = playsWhenReady ?? (player == nil || p.rate > 0)
+            playsWhenReady = plays
             p.replaceCurrentItem(with: item)
             arrived = start <= 0
             if start > 0 { await seek(p, to: start) }
@@ -165,7 +183,8 @@ final class TVPlayback {
             player = p
             failure = nil
             checkingTime = nil
-            p.play()
+            playsWhenReady = nil
+            if plays { p.play() } else { p.pause() }
         } catch is CancellationError {
             return
         } catch {
@@ -175,6 +194,9 @@ final class TVPlayback {
             case let .timeUp(up): stopped(.time(up, position: start))
             case .blocked: stopped(.blocked(midPlay: player != nil))
             case .other, .reopen:
+                // a skip or a stop cut this opening off (a request cut off fails as a lost
+                // connection does): what comes next says what shows
+                if Task.isCancelled { return }
                 let f = HomeFailure(error)
                 if let after = f.kind.timeUnknownRetrySeconds {
                     // what plays plays on (a renewal: the watch asks again); with nothing
@@ -229,9 +251,7 @@ final class TVPlayback {
                 return true
             }
             reopenedAt = .now
-            let wasPlaying = (player?.rate ?? 0) > 0
             await open(from: at)
-            if !wasPlaying { player?.pause() }
             return player == nil
         }
     }
@@ -268,20 +288,20 @@ final class TVPlayback {
 
     @MainActor private final class Ended { var yes = false }
 
-    /// Opens the stuck stream again at `at`, the heartbeats going on meanwhile (opening may
-    /// take a minute, and the home stops a restricted account's stream without them).
-    private func reopenStuck(at: Double) async {
-        // a new proxy too: the one that listened may be what stopped answering
-        proxy?.stop()
-        proxy = nil
+    /// Opens the stream again at `at`, the heartbeats going on meanwhile (opening may take a
+    /// minute, and the home stops a restricted account's stream without them).
+    private func reopen(at: Double) async {
         let opening = Task { await open(from: at) }
         var refusal: Error?
         let beats = Task {
             while true {
                 do { try await Task.sleep(for: Self.heartbeat) } catch { return }
                 guard let session else { return }
+                // on its own, so the end of the opening does not cut it off: its answer may be
+                // the home's no
+                let post = Task { try await client.postProgress(session: session, positionSec: Int(max(0, at))) }
                 do {
-                    try await client.postProgress(session: session, positionSec: Int(max(0, at)))
+                    try await post.value
                 } catch {
                     switch PlaybackVerdict.progress(error, limited: limited()) {
                     case .timeUp, .blocked:
@@ -297,13 +317,15 @@ final class TVPlayback {
         await withTaskCancellationHandler { await opening.value } onCancel: { opening.cancel() }
         beats.cancel()
         await beats.value
-        if let refusal, !Task.isCancelled { _ = await refused(refusal, at: at) }
+        // also when a skip or a stop took over: the no stands
+        if let refusal { _ = await refused(refusal, at: at) }
     }
 
     /// Back or Forward (the transport bar's), from where the last skip goes while the player is
     /// still on its way there, so three quick presses are 30 s. A place before the stream's
     /// first segment (a transcode opened further on) is one the player cannot go to: the stream
-    /// is opened again there.
+    /// is opened again there. So it is while a stream is being opened: a seek in the one that
+    /// is about to go would be lost with it.
     func skip(by seconds: Double) {
         guard let p = player, let item = p.currentItem else { return }
         let now = skipTarget ?? (arrived ? p.currentTime().seconds : lastStart)
@@ -313,16 +335,19 @@ final class TVPlayback {
         skipTarget = to
         skips += 1
         let mine = skips
-        if to < streamStart {
-            let wasPlaying = p.rate > 0
+        if to < streamStart || opening || skipOpens {
+            skipOpens = true
             let old = running
             old?.cancel()
             running = Task {
                 await old?.value
-                if !Task.isCancelled { await open(from: to) }
-                if skips == mine { skipTarget = nil }
-                guard !Task.isCancelled, let player else { return }
-                if !wasPlaying { player.pause() }
+                // the home may have said no meanwhile
+                if !Task.isCancelled, parentalStop == nil { await reopen(at: to) }
+                if skips == mine {
+                    skipTarget = nil
+                    skipOpens = false
+                }
+                guard !Task.isCancelled, player != nil else { return }
                 await watch()
             }
             return
@@ -360,7 +385,10 @@ final class TVPlayback {
             let at = p.currentTime().seconds
             if isStuck {
                 Log.ui.error("playback: stuck waiting at \(at, privacy: .public) s; opening it again")
-                await reopenStuck(at: arrived && at.isFinite ? max(0, at) : lastStart)
+                // a new proxy too: the one that listened may be what stopped answering
+                proxy?.stop()
+                proxy = nil
+                await reopen(at: arrived && at.isFinite ? max(0, at) : lastStart)
                 continue
             }
             // under a limit the post is the heartbeat too, so it goes from the very start
@@ -382,9 +410,7 @@ final class TVPlayback {
                 return
             }
             if failed || Date.now >= renewAt {
-                let wasPlaying = p.rate > 0
                 await open(from: at.isFinite ? at : 0)
-                if !wasPlaying { player?.pause() }
             }
         }
     }

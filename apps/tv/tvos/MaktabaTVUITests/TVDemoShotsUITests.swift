@@ -114,6 +114,7 @@ final class TVDemoShotsUITests: XCTestCase {
     func testSkipButtons() throws {
         try signIn("en")
         home?.streamSeconds = 600
+        home?.streamGoesOn = true
         XCTAssertTrue(element("video.card.v-llamigos.art").waitForExistence(timeout: 20), "Llamigos on Home")
         remote.press(.down)
         usleep(500_000)
@@ -159,6 +160,7 @@ final class TVDemoShotsUITests: XCTestCase {
     func testBackBeforeTheStreamsStartOpensItThere() throws {
         try signIn("en")
         home?.streamSeconds = 600
+        home?.streamGoesOn = true
         home?.stub("POST", "/api/stream/sessions", status: 201,
                    body: #"{"session_id":"ss-1","mode":"transcode","manifest_url":"/stream/ss-1/manifest.m3u8?sig=x","expires_at":"2099-01-01T00:00:00Z","start_sec":70,"duration_sec":600}"#)
         XCTAssertTrue(element("video.card.v-llamigos.art").waitForExistence(timeout: 20), "Llamigos on Home")
@@ -175,6 +177,41 @@ final class TVDemoShotsUITests: XCTestCase {
         try press("Back 10 seconds", times: 6)
         XCTAssertTrue(wait(timeout: 20) { self.opened.count > 1 }, "opened again; the home saw \(seen)")
         XCTAssertTrue(wait(timeout: 20) { (self.opened.last ?? 70) <= at - 25 }, "at the place asked for: \(opened)")
+        let from = try XCTUnwrap(opened.last), told = places.count
+        XCTAssertTrue(wait(timeout: 60) { self.places.dropFirst(told).contains { $0 > from && $0 < 70 } },
+                      "and it plays there: opened at \(opened), then at \(places.dropFirst(told))")
+    }
+
+    /// Back opens the stream again further back; Forward before that is ready goes to where
+    /// Forward goes, not back to where Back went. The heartbeats go on while it opens.
+    func testForwardWhileBackIsStillOpening() throws {
+        try signIn("en")
+        home?.streamSeconds = 600
+        home?.streamGoesOn = true
+        home?.stub("POST", "/api/stream/sessions", status: 201,
+                   body: #"{"session_id":"ss-1","mode":"transcode","manifest_url":"/stream/ss-1/manifest.m3u8?sig=x","expires_at":"2099-01-01T00:00:00Z","start_sec":70,"duration_sec":600}"#)
+        XCTAssertTrue(element("video.card.v-llamigos.art").waitForExistence(timeout: 20), "Llamigos on Home")
+        remote.press(.down)
+        usleep(500_000)
+        moveFocusInRow(to: "v-llamigos")
+        remote.press(.select)
+        XCTAssertTrue(app.buttons["Play from the start"].waitForExistence(timeout: 20), "its page")
+        remote.press(.select)
+        XCTAssertTrue(element("queue.player").waitForExistence(timeout: 20), "the player")
+        XCTAssertTrue(wait(timeout: 40) { !self.places.isEmpty }, "it plays; the home saw \(seen)")
+        remote.press(.playPause)
+        sleep(1)
+        let at = try XCTUnwrap(placeAfterHeartbeat())
+        home?.hold("GET", "/stream/ss-1/manifest.m3u8")
+        try press("Back 10 seconds", times: 6)
+        XCTAssertTrue(wait(timeout: 20) { (self.opened.last ?? at) <= at - 58 }, "opened again: \(opened)")
+        let told = places.count
+        XCTAssertTrue(wait(timeout: 30) { self.places.count > told }, "the home still hears from it")
+        try press("Forward 10 seconds", times: 6)
+        XCTAssertTrue(wait(timeout: 20) { abs((self.opened.last ?? 0) - at) <= 2 }, "opened where Forward goes: \(opened)")
+        home?.release()
+        XCTAssertEqual(try XCTUnwrap(placeAfterHeartbeat()), at, accuracy: 2, "there, and still paused: \(places)")
+        XCTAssertEqual(try XCTUnwrap(placeAfterHeartbeat()), at, accuracy: 2, "and it stays: \(places)")
     }
 
     /// Where each stream was opened (seconds), in order.
