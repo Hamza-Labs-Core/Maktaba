@@ -94,8 +94,9 @@ public struct AgeSignalReading: Equatable, Sendable, Codable {
 ///   answers from what the person already chose, without its sheet. "Not available" is not
 ///   an answer: it is asked for again at the next sync (the app coming to the front), since
 ///   the first sync of a launch can run before there is a window to ask from.
-/// - The rating limits are read at sign-in and each time the app comes to the front
-///   (watching them change needs Family Controls, which this app does not ask for).
+/// - No app reads Screen Time's rating limits (App Review wants the Family Controls
+///   entitlement for them): only the tests' double gives ceilings. With none, nothing is
+///   posted, so a device limit the home already keeps for a sign-in stays.
 /// - It posts only when what it would send differs from what it last sent for this sign-in,
 ///   then refreshes the access token (`refresh: true`), so the next token carries the limit.
 /// - A home from before this route (404) is not asked again. `409 no_sign_in` (an access

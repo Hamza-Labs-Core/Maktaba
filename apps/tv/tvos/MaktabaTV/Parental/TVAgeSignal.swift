@@ -1,16 +1,11 @@
 import Foundation
 import MaktabaKit
-#if canImport(ManagedSettings)
-import ManagedSettings
-#endif
 
-/// Where the Apple TV reads what the device says about its user's age (Epic 57 stories 57.04
-/// and 57.11): Screen Time's film and TV limits, which tvOS 26 lets an app read without asking
-/// for anything (`ManagedSettingsStore.effectiveMaximumMovieRating` and
-/// `effectiveMaximumTVShowRating`). tvOS has no Declared Age Range, so no age range is ever
-/// sent from a TV. Watching the limits change needs Family Controls, which this app does not
-/// ask for: they are read at sign-in and each time the app comes to the front. The home uses
-/// what is sent only to tighten.
+/// What the Apple TV says about its user's age (Epic 57 stories 57.04 and 57.11): nothing.
+/// tvOS has no Declared Age Range, and Screen Time's film and TV limits are not read: App
+/// Review rejects a build that links a Screen Time framework without the Family Controls
+/// entitlement (tools/ci/tests/test_apple_screen_time.py keeps them out). The account's own
+/// limit holds, and so does a device limit the home already keeps for this sign-in.
 @MainActor
 enum TVAgeSignal {
     /// The launch's source: a Debug build's `-maktaba-age-signal none::1000:400` (the UI
@@ -30,7 +25,7 @@ enum TVAgeSignal {
     }
 }
 
-/// The Apple TV's one signal: the Screen Time limits.
+/// The Apple TV's own answer: no age range and no rating limits.
 @MainActor
 final class AppleTVAgeSignal: AgeSignalSource {
     var region: String? { Locale.current.region?.identifier }
@@ -38,12 +33,5 @@ final class AppleTVAgeSignal: AgeSignalSource {
     /// tvOS has no Declared Age Range.
     func requestAgeRange() async -> AgeRangeAnswer { .notAvailable }
 
-    func ratingCeilings() -> (movie: Int?, tv: Int?) {
-        #if canImport(ManagedSettings)
-        let store = ManagedSettingsStore()
-        return (store.effectiveMaximumMovieRating, store.effectiveMaximumTVShowRating)
-        #else
-        return (nil, nil)
-        #endif
-    }
+    func ratingCeilings() -> (movie: Int?, tv: Int?) { (nil, nil) }
 }

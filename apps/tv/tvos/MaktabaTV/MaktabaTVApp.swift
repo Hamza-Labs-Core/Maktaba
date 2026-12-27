@@ -24,7 +24,7 @@ struct MaktabaTVApp: App {
         }
         #endif
         // Epic 57: the TV asks the home for the account's parental limit and watching time
-        // (`session.parental`) and tells it the Screen Time limits set on this Apple TV
+        // (`session.parental`); the device itself says nothing about age (TVAgeSignal)
         let session = AppSession(app: Bundle.main.bundleIdentifier ?? "com.hamzalabs.maktaba.tv", parental: true,
                                  compat: .current) // story 58.01
         session.ageSignal.use(TVAgeSignal.source())

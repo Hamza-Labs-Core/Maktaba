@@ -5,9 +5,6 @@ import UIKit
 #if canImport(DeclaredAgeRange)
 import DeclaredAgeRange
 #endif
-#if canImport(ManagedSettings)
-import ManagedSettings
-#endif
 #endif
 
 /// Where the Player reads what the device says about its user's age (Epic 57 story 57.04).
@@ -16,10 +13,9 @@ import ManagedSettings
 ///   It needs the capability `com.apple.developer.declared-age-range`, which this project
 ///   does not have yet: until the App IDs get it the system answers "not available" and
 ///   nothing is sent, and the app builds and runs the same.
-/// - **Screen Time's film and TV limits** (`ManagedSettingsStore.effectiveMaximumMovieRating`
-///   and `effectiveMaximumTVShowRating`): read without asking for anything. Watching them
-///   change needs Family Controls, which this app does not ask for, so they are read at
-///   sign-in and each time the app comes to the front.
+/// - **Screen Time's film and TV limits** are not read: App Review rejects a build that links
+///   a Screen Time framework without the Family Controls entitlement, even for the limits any
+///   app can read (0.3.196). tools/ci/tests/test_apple_screen_time.py keeps them out.
 ///
 /// The Mac Player reads nothing (story 57.04 is the iPhone's and the iPad's).
 @MainActor
@@ -41,19 +37,12 @@ enum DeviceAgeSignal {
     }
 }
 
-/// Apple's two signals.
+/// Apple's signal: the age range.
 @MainActor
 final class AppleAgeSignal: AgeSignalSource {
     var region: String? { Locale.current.region?.identifier }
 
-    func ratingCeilings() -> (movie: Int?, tv: Int?) {
-        #if os(iOS) && canImport(ManagedSettings)
-        let store = ManagedSettingsStore()
-        return (store.effectiveMaximumMovieRating, store.effectiveMaximumTVShowRating)
-        #else
-        return (nil, nil)
-        #endif
-    }
+    func ratingCeilings() -> (movie: Int?, tv: Int?) { (nil, nil) }
 
     func requestAgeRange() async -> AgeRangeAnswer {
         #if os(iOS) && canImport(DeclaredAgeRange)

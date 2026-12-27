@@ -129,13 +129,14 @@ Player** (the app that reads Apple's signals, on iPhone and iPad), by hand:
 - [ ] **Family Controls is not used** in this release. Story 57.16 (the home's time rules
       through Screen Time) needs `com.apple.developer.family-controls`, which Apple approves
       per app and per extension; the owner files that request.
-- [ ] **The device check of story 57.04** before the release tag: on a real iPad of a child in
-      a test Family Sharing group, set Content & Privacy Restrictions → TV Shows to TV-PG
-      (Ratings For: United States), open the Player's **Profile**, tap **About** five times and
-      read the line that appears (`movie`, `tv`, `region`, `limit`). Write the values in the
-      release's notes and append a dated line to
-      `specs/epics/57-parental-controls/research.md`. If the values stay 1000, the account's
-      limit and the age range are what limit Maktaba, as Help says.
+- **No Screen Time framework at all without that entitlement.** App Review's automated check
+      rejected Maktaba Player 0.3.196 (2026-12-27) for linking ManagedSettings, which the app
+      used only to read the film and TV limits. The reading was removed from the Player and
+      the Apple TV app; `tools/ci/tests/test_apple_screen_time.py` keeps it out.
+- **The Mac app's `com.apple.security.network.server`.** The same check rejected Player for
+      Mac 0.3.196, seeing no use for it. The app does need it: `StreamProxy` listens on
+      127.0.0.1 so the system player can reach the home's streams. The answer goes to App
+      Review and into the App Review Information notes.
 - [ ] **Screen Time check** on the same device (story 57.09 T04): set Downtime to start in a
       minute, watch a video, and see that the shield comes up, the position is saved and
       Resume works after downtime.

@@ -55,9 +55,9 @@ tvos/
   when the home refuses a stream or a heartbeat (`parental-time`) the video stops for the
   time's-up screen, which asks for more time or takes a PIN and never tries again on its own.
   Live TV asks `GET /api/channels/{id}/access` before each tune and shows the slate while the
-  programme is above the limit. The Screen Time film and TV limits set on the Apple TV are
-  read without any entitlement (`Parental/TVAgeSignal.swift`) and sent to the home, which
-  only tightens by them; tvOS has no age range. Family is on a parent's iPhone or iPad.
+  programme is above the limit. The app reads no Screen Time limits (App Review wants
+  the Family Controls entitlement for them) and tvOS has no age range, so the account's limit
+  is what holds. Family is on a parent's iPhone or iPad.
 - **10-foot UI.** The focus engine with a gold ring and lift on the focused card, big type,
   80 pt gutters for overscan, Amiri and IBM Plex Sans Arabic. Dark by default; Settings can
   follow the system or go light.
