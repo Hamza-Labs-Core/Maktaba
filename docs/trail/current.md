@@ -1,11 +1,11 @@
 ---
 schema: 1
-tag: v0.3.202
-up_to_commit: abfd7a0f5
-built_from: v0.3.201
+tag: v0.3.203
+up_to_commit: d1366bd93
+built_from: v0.3.202
 ---
 
-# Trail snapshot: v0.3.202
+# Trail snapshot: v0.3.203
 
 ## Keep doing
 
@@ -347,6 +347,7 @@ built_from: v0.3.201
 | #2053 | 2026-12-26 | chore(web): bump prettier from 3.4.2 to 3.10.3 and reformat |
 | #2055 | 2026-12-26 | chore(web): bump es-check from 8.0.2 to 9.9.2 |
 | #2058 | 2026-12-27 | fix(web): Home asks for the current queue once, not without end |
+| #2059 | 2026-12-27 | fix(apple): the iPhone and TV apps no longer read Screen Time's limits |
 
 ## Index
 
