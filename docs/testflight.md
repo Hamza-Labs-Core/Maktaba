@@ -248,7 +248,17 @@ refused from then on (401).
    export-compliance question.
 3. Tap **Install**. Each new tag's build arrives as an update in TestFlight.
 
-Nothing here submits the apps for App Store review or adds external testers.
+No release submits the apps for App Store review or adds external testers.
+
+## Sending a version to App Review
+
+The **App Store Connect** workflow (`asc-status.yml`), run by hand, prints each app's versions,
+review submissions, sale state and newest builds (`tools/apple/asc-status.py`; it reads only).
+Given a version it also says what it would send to App Review, and with **Really send it** it
+does (`tools/apple/asc-submit.py`): the rejected version, or the one still waiting (taken back
+from the queue first), gets that version's processed build and goes to App Review. An app Apple
+is reviewing at that moment is left alone. Messages to App Review are written in App Store
+Connect.
 
 ## When Install fails though the build is listed
 

@@ -1,0 +1,59 @@
+# What App Store Connect says about the Apple apps: review, sale, TestFlight groups and builds
+# (tools/apple/asc-status.py), and sending an app's build to App Review again
+# (tools/apple/asc-submit.py). By hand only (docs/testflight.md). Without a version it only
+# reads; without `submit` it only says what it would send.
+name: App Store Connect
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to send to App Review, such as 0.3.202 (empty: only the status)"
+        default: ""
+      apps:
+        description: "Bundle IDs, separated by spaces"
+        default: "com.hamzalabs.maktaba.player com.hamzalabs.maktaba.tv"
+      submit:
+        description: "Really send it"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: app-store-connect
+
+env:
+  # a checkout whose download goes silent for a minute is dropped, and the action tries again
+  GIT_HTTP_LOW_SPEED_LIMIT: "20"
+  GIT_HTTP_LOW_SPEED_TIME: "60"
+
+jobs:
+  app-store-connect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: Ask App Store Connect
+        env:
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          VERSION: ${{ inputs.version }}
+          APPS: ${{ inputs.apps }}
+          SUBMIT: ${{ inputs.submit }}
+        run: |
+          set -euo pipefail
+          umask 077
+          export APPLE_API_KEY_PATH="$RUNNER_TEMP/asc.p8"
+          trap 'rm -f "$APPLE_API_KEY_PATH"' EXIT
+          printf '%s\n' "$APPLE_API_KEY_P8" >"$APPLE_API_KEY_PATH"
+          unset APPLE_API_KEY_P8
+          if [ -n "$VERSION" ]; then
+            read -ra apps <<<"$APPS"
+            go=()
+            if [ "$SUBMIT" = true ]; then go=(--go); fi
+            python3 tools/apple/asc-submit.py "$VERSION" "${apps[@]}" "${go[@]}"
+          fi
+          python3 tools/apple/asc-status.py

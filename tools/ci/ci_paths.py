@@ -83,6 +83,7 @@ NOT_IN_CI: dict[str, str] = {
     ".github/workflows/tv-web-release.yml": "runs on a tag: the Samsung and LG launcher packages (stories 58.10, 58.11)",
     ".github/workflows/web-release.yml": "runs on a tag",
     ".github/workflows/testflight.yml": "runs on a tag",
+    ".github/workflows/asc-status.yml": "runs by hand",
     ".github/workflows/packages.yml": "runs after a release",
     ".github/workflows/update-feed.yml": "runs after a release (the release feed; its code's tests run in the Go unit job)",
     ".github/workflows/postgres-cdn.yml": "runs after a release (its script's test runs in node packaging)",
