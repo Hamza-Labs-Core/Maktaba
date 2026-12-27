@@ -13,7 +13,21 @@ import (
 	"time"
 
 	"github.com/Hamza-Labs-Core/Maktaba/streaming/internal/httpx"
+	"github.com/Hamza-Labs-Core/Maktaba/streaming/internal/quranmark"
 )
+
+// quranQuery (quran=1) on a subtitle's address asks for the Quran's cues inside a
+// <c.quran> span. A player whose subtitle font adds the vowel marks by itself asks for it, and
+// draws those cues in its usual font: the font guesses, and the Quran gets no guessed marks.
+const quranQuery = "quran"
+
+// markQuran is body with the Quran marked when the request asks for it.
+func markQuran(r *http.Request, body []byte) []byte {
+	if r.URL.Query().Get(quranQuery) != "1" {
+		return body
+	}
+	return quranmark.VTT(body)
+}
 
 // TranscriptSegment is the rows we render into VTT for the
 // auto-generated subtitle endpoint (Story 8.11 AC-1).
@@ -66,9 +80,10 @@ func (h *SubtitleHandler) ServeAuto(w http.ResponseWriter, r *http.Request) {
 	var bw bytes.Buffer
 	_, _ = bw.WriteString("WEBVTT\n\n")
 	h.autoCues(r.Context(), videoID, &bw)
-	httpx.SetLength(w, len(bw.Bytes()))
+	body := markQuran(r, bw.Bytes())
+	httpx.SetLength(w, len(body))
 	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write(bw.Bytes())
+	_, _ = w.Write(body)
 }
 
 // autoCues writes the video's transcript cues to bw, page by page. A read
@@ -113,6 +128,7 @@ func (h *SubtitleHandler) ServeSidecar(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "sidecar not found", http.StatusNotFound)
 		return
 	}
+	body = markQuran(r, body)
 	if r.URL.Query().Has(hlsTimestampQuery) {
 		// a subtitle rendition's segment (subtitle_playlist.go), on its session's
 		// segments' timestamps
