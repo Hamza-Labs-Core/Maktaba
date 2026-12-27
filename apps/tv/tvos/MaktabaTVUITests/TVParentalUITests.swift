@@ -411,22 +411,16 @@ final class TVParentalUITests: XCTestCase {
         shot("tv-parental-settings-en")
     }
 
-    /// The build has no Family Controls entitlement: reading the system's own limits must
-    /// leave the app running, and send the home only what could be read, never an age range.
-    func testTheSystemsOwnLimitsAreReadWithoutAnyEntitlement() throws {
+    /// The device's own source says nothing on a TV (no age range on tvOS, no Screen Time
+    /// limits read): the app runs and the home is told nothing about age.
+    func testTheTVItselfSaysNothingAboutAge() throws {
         home.parental(#"{"restricted":false}"#)
         home.stub("POST", "/api/me/age-signal", body: #"{"tier_limit":null,"pending_looser":false,"refresh":false}"#)
         signIn("en", extra: ["-maktaba-age-signal", "device"])
         XCTAssertTrue(element("home.row.continue").waitForExistence(timeout: 20), "Home")
         sleep(3)
         XCTAssertEqual(app.state, .runningForeground, "the app runs on after reading the device")
-        if let sent = body("POST", "/api/me/age-signal") {
-            XCTAssertNil(sent["age_range"], "no age range from a TV: \(sent)")
-            let a = XCTAttachment(string: String(describing: sent))
-            a.name = "age-signal-sent"
-            a.lifetime = .keepAlways
-            add(a)
-        }
+        XCTAssertEqual(count("POST", "/api/me/age-signal"), 0, "nothing is posted")
         openTab("Settings")
         XCTAssertTrue(app.staticTexts["Signed in as"].waitForExistence(timeout: 20) || app.cells.firstMatch.waitForExistence(timeout: 5), "Settings")
         XCTAssertFalse(element("settings.parental.managed").exists, "an account that is not restricted has no managed line")

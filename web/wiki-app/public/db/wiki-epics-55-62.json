@@ -1136,7 +1136,7 @@
       "title": "The device's signal: Declared Age Range and the Screen Time rating limit",
       "epic": "57-parental-controls",
       "phase": 5,
-      "content": "# Story 57.04 — The device's signal: Declared Age Range and the Screen Time rating limit\n\n> Epic 57 · Phase 2 (API), 3 (iOS) · Depends on: 57.01, 57.02, 57.03 · Needed by: 57.05, 57.11, 57.12\n> **Status:** built (checked against the code 2026-11-12): the API, and the Player's code on iPhone and iPad. Open: the\n> Declared Age Range capability is not on the App IDs, and the device check on a real child\n> device has not been run (steps in `docs/testflight.md`).\n\n## Why\n\nAn account cannot know which device it is on. If a parent signs into their own account on a\nchild's iPad, or an older sibling's ",
+      "content": "# Story 57.04 — The device's signal: Declared Age Range and the Screen Time rating limit\n\n> Epic 57 · Phase 2 (API), 3 (iOS) · Depends on: 57.01, 57.02, 57.03 · Needed by: 57.05, 57.11, 57.12\n> **Status:** built (checked against the code 2026-11-12): the API, and the Player's code on iPhone and iPad. Open: the\n> Declared Age Range capability is not on the App IDs, and the device check on a real child\n> device has not been run (steps in `docs/testflight.md`).\n\n> **Changed 2026-12-27:** the apps no longer read the Screen Time rating limits. App Review\n> rejects a build that links ManagedSettings",
       "tags": [
         "story",
         "57-parental-controls",

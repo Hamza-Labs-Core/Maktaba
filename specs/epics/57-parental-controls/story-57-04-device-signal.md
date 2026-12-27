@@ -5,6 +5,10 @@
 > Declared Age Range capability is not on the App IDs, and the device check on a real child
 > device has not been run (steps in `docs/testflight.md`).
 
+> **Changed 2026-12-27:** the apps no longer read the Screen Time rating limits. App Review
+> rejects a build that links ManagedSettings without the Family Controls entitlement. The home's
+> API still takes `movie_ceiling` and `tv_ceiling`; no Apple app sends them.
+
 ## Why
 
 An account cannot know which device it is on. If a parent signs into their own account on a

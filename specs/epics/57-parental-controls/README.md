@@ -169,7 +169,7 @@ Checked again at 4ab79c132 (2026-11-10). Nothing in this epic is built yet. Thes
 | A child's account | Family Sharing child account (Child Account from iOS 27) | a restricted Maktaba account, made by an admin or guardian (57.02) |
 | How long, and when | Screen Time: app limits, downtime, Always Allowed, communication limits (Apple devices only) | daily limits and time slots per account and per library, counted and enforced by the home on every client (57.14, 57.15); saves progress and stops cleanly when shielded (57.09); applies the home's rules through Screen Time where Apple allows it (57.16) |
 | Installing the app | App Store age gate against the app's age rating; Ask to Buy | keeps its age rating honest; answers the questionnaire's In-App Controls (57.09) |
-| Movie and TV limit | Content & Privacy Restrictions, Ratings For a region | reads it (`effectiveMaximumMovieRating`, `effectiveMaximumTVShowRating`) and sends it to the home (57.04) |
+| Movie and TV limit | Content & Privacy Restrictions, Ratings For a region | does not read it (App Review, 2026-12-27; 57.04) |
 | Age | Declared Age Range: the guardian decides whether to share | asks once, sends the band to the home (57.04) |
 | What content is suitable | nothing (Apple does not see the home's videos) | age tiers on the home's content (57.01), detected from transcripts where nothing else rates it (57.17), the server filter (57.03) |
 | Asking for more | Ask to Buy, Ask for More Time | Ask a parent for one item, approved in the guardian's Player or with a PIN (57.06) |
@@ -636,6 +636,6 @@ Open items:
 |---|---|---|
 | O1 | A restricted account's Home measured over the 60 ms p95 bound of 57.03 T12. The benchmark reports the figure and does not assert it | `api/internal/router/p57_filter_bench_test.go` |
 | O2 | The Declared Age Range capability is not on the App IDs, and the targets carry no entitlement for it. Until then the system answers "not available" and no age range is sent | `docs/testflight.md` |
-| O3 | The 57.04 device check on a real child device (do the Screen Time rating limits read as the parent set them) | `docs/testflight.md` |
+| O3 | The Apple apps read no Screen Time rating limits since 2026-12-27: App Review wants the Family Controls entitlement for it. With it (57.16), the reading can come back | story 57.04 |
 | O4 | The 57.09 Downtime check on a real child device | `docs/testflight.md` |
 | O5 | 57.16 is not built: it needs Apple to grant the Family Controls entitlement | story 57.16 |

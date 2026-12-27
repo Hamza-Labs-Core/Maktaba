@@ -436,13 +436,9 @@ final class PlayerParentalUITests: PlayerUITestCase {
         let posts = home.requests.filter { $0.method == "POST" && $0.path == "/api/me/age-signal" }
             .map { ((try? JSONSerialization.jsonObject(with: $0.body)) as? [String: Any]) ?? [:] }
         for sent in posts { XCTAssertNil(sent["age_range"], "no capability, no age range: \(sent)") }
-        // the home was told exactly when the device said something: a Screen Time limit read
-        // is posted (as a ceiling, never as an age), and with none read nothing is
-        let readALimit = !(text.contains("movie - ·") && text.contains("tv - ·"))
-        XCTAssertEqual(!posts.isEmpty, readALimit, "posted \(posts) for: \(text)")
-        for sent in posts {
-            XCTAssertTrue(sent["movie_ceiling"] != nil || sent["tv_ceiling"] != nil, "a post says a limit: \(sent)")
-        }
+        // no Screen Time limit is read either, so the home is told nothing
+        XCTAssertTrue(text.contains("movie - ·") && text.contains("tv - ·"), "no rating limit is read: \(text)")
+        XCTAssertTrue(posts.isEmpty, "nothing to say, nothing posted: \(posts)")
         XCTAssertFalse(element("profile.parental.ageRange").exists, "no Age range row where Apple offers none")
         let a = XCTAttachment(string: text)
         a.name = "age-signal-diagnostics"
