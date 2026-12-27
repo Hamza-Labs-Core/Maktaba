@@ -28,5 +28,4 @@ jobs:
           trap 'rm -f "$APPLE_API_KEY_PATH"' EXIT
           printf '%s\n' "$APPLE_API_KEY_P8" >"$APPLE_API_KEY_PATH"
           unset APPLE_API_KEY_P8
-          python3 tools/apple/asc-status.py
-          python3 tools/apple/asc-submit.py 0.3.201 com.hamzalabs.maktaba.player com.hamzalabs.maktaba.tv
+          python3 tools/apple/asc-note.py
