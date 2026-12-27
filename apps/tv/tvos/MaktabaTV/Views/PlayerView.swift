@@ -44,12 +44,18 @@ final class TVPlayback {
 
     /// A player still waiting this long is stuck: the stream is opened again where it is
     /// (AVPlayer can give up on a segment and wait for good; as the Player apps do,
-    /// `WatchLogic.stuckAfter`).
+    /// `WatchLogic.stuckAfter`). Twice as long after each reopen that did not play, up to
+    /// `stuckAtMost`: a home or a network that is only slow gets the time it needs.
     static let stuckAfter: TimeInterval = 15
+    static let stuckAtMost: TimeInterval = 120
 
     private var session: String?
     /// When the player was first seen waiting (nil: it was not at the last look).
     private var waitingSince: Date?
+    /// How long it may wait now (`stuckAfter`, longer after reopens that did not play).
+    private var patience = TVPlayback.stuckAfter
+    /// The player got to where the stream was opened: its time is then the video's place.
+    private var arrived = false
     /// When the stream was last opened again for a missed heartbeat.
     private var reopenedAt = Date.distantPast
     private var renewAt = Date.distantFuture
@@ -147,7 +153,8 @@ final class TVPlayback {
             item.externalMetadata = Self.metadata(video)
             let p = player ?? AVPlayer()
             p.replaceCurrentItem(with: item)
-            if start > 0 { await p.seek(to: CMTime(seconds: start, preferredTimescale: 600)) }
+            arrived = start <= 0
+            if start > 0 { await seek(p, to: start) }
             try Task.checkCancellation()
             player = p
             failure = nil
@@ -224,7 +231,7 @@ final class TVPlayback {
     }
 
     /// One look at the player: whether it is `waiting` at `now`. True once it has waited
-    /// `stuckAfter` since it was first seen waiting, and then it starts over.
+    /// `patience` since it was first seen waiting, and then it starts over, more patient.
     func stuck(waiting: Bool, at now: Date) -> Bool {
         guard waiting else {
             waitingSince = nil
@@ -232,9 +239,45 @@ final class TVPlayback {
         }
         let since = waitingSince ?? now
         waitingSince = since
-        guard now.timeIntervalSince(since) >= Self.stuckAfter else { return false }
+        guard now.timeIntervalSince(since) >= patience else { return false }
         waitingSince = nil
+        patience = min(patience * 2, Self.stuckAtMost)
         return true
+    }
+
+    /// Goes to `seconds`, waiting 10 s for it at most: a seek whose segments never come does
+    /// not end, and the watch that would open the stream again starts after it.
+    private func seek(_ p: AVPlayer, to seconds: Double) async {
+        let item = p.currentItem
+        let ended = Ended()
+        p.seek(to: CMTime(seconds: seconds, preferredTimescale: 600)) { [weak self] finished in
+            Task { @MainActor in
+                ended.yes = true
+                if finished, let self, p.currentItem === item { self.arrived = true }
+            }
+        }
+        let end = ContinuousClock.now + .seconds(10)
+        while !ended.yes, !Task.isCancelled, ContinuousClock.now < end { try? await Task.sleep(for: .milliseconds(50)) }
+    }
+
+    @MainActor private final class Ended { var yes = false }
+
+    /// Opens the stuck stream again at `at`, the heartbeats going on meanwhile (opening may
+    /// take a minute, and the home stops a restricted account's stream without them).
+    private func reopenStuck(at: Double) async {
+        let beats = Task { [weak self] in
+            while !Task.isCancelled {
+                do { try await Task.sleep(for: Self.heartbeat) } catch { return }
+                guard let self, let session = self.session else { return }
+                // a refusal is the watch's to act on, at its next heartbeat
+                try? await self.client.postProgress(session: session, positionSec: Int(max(0, at)))
+            }
+        }
+        defer { beats.cancel() }
+        // a new proxy too: the one that listened may be what stopped answering
+        proxy?.stop()
+        proxy = nil
+        await open(from: at)
     }
 
     /// Looks at the player every 2 s until the next heartbeat; true when it is stuck.
@@ -242,23 +285,23 @@ final class TVPlayback {
         let beat = ContinuousClock.now + Self.heartbeat
         while !Task.isCancelled, ContinuousClock.now < beat {
             try? await Task.sleep(for: .seconds(2))
-            if stuck(waiting: player?.timeControlStatus == .waitingToPlayAtSpecifiedRate, at: .now) { return true }
+            let status = player?.timeControlStatus
+            if status == .playing { patience = Self.stuckAfter }
+            if stuck(waiting: status == .waitingToPlayAtSpecifiedRate, at: .now) { return true }
         }
         return false
     }
 
     private func watch() async {
         waitingSince = nil
+        patience = Self.stuckAfter
         while !Task.isCancelled {
             let isStuck = await stuckBeforeHeartbeat()
             guard !Task.isCancelled, let p = player, let session else { return }
             let at = p.currentTime().seconds
             if isStuck {
                 Log.ui.error("playback: stuck waiting at \(at, privacy: .public) s; opening it again")
-                // a new proxy too: the one that listened may be what stopped answering
-                proxy?.stop()
-                proxy = nil
-                await open(from: at.isFinite && at > 0 ? at : lastStart)
+                await reopenStuck(at: arrived && at.isFinite ? max(0, at) : lastStart)
                 continue
             }
             // under a limit the post is the heartbeat too, so it goes from the very start

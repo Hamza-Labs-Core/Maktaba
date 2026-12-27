@@ -476,6 +476,10 @@ final class MockHome: @unchecked Sendable {
                     .flatMap({ try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }) else { return nil }
                 var item: [String: Any] = ["pos": pos, "origin": "source", "id": vid]
                 for k in ["title", "filename", "library_id", "duration_sec"] { item[k] = v[k] }
+                // where this person stopped, as the home's queue says it
+                let mine = demoFile("get-me-videos-\(vid)", language)
+                    .flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }
+                for k in ["position_sec", "completed"] { item[k] = mine?[k] }
                 return item
             }
             let doc: [String: Any] = ["id": "q-demo", "source": ["kind": kind, "id": id], "shuffle": false, "current_pos": 0,

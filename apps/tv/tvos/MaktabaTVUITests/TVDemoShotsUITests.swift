@@ -148,7 +148,7 @@ final class TVDemoShotsUITests: XCTestCase {
         remote.press(.select)
         XCTAssertTrue(wait(timeout: 20) { self.opened.count == 1 }, "a stream is opened; the home saw \(seen)")
         XCTAssertTrue(wait(timeout: 45) { self.opened.count == 2 }, "and again, stuck; the home saw \(seen)")
-        XCTAssertEqual(opened.last, opened.first, "at the same place")
+        XCTAssertEqual(opened, [70, 70], "at the same place, where Llamigos was stopped")
         home?.release()
         let from = try XCTUnwrap(opened.last)
         XCTAssertTrue(wait(timeout: 60) { (self.places.last ?? 0) > from + 3 }, "it plays: \(places)")
@@ -197,12 +197,12 @@ final class TVDemoShotsUITests: XCTestCase {
         add(a)
     }
 
-    /// Curiosity from Home's Continue row: Resume (focused first) plays it through a queue, then
-    /// its Arabic subtitles are chosen in the transport bar, which goes by itself.
+    /// Curiosity from Home's Continue row: Play from the start (Resume is focused first) plays it through a
+    /// queue, then its Arabic subtitles are chosen in the transport bar, which goes by itself.
     func testPlayer() throws {
         for language in ["en", "ar"] {
             try signIn(language)
-            // the whole film, as the home lists it: Resume goes to the demo's `position_sec` in it
+            // the whole film, as the home lists it
             if let home, let length = home.demoVideo("v-curiosity")?["duration_sec"] as? Int {
                 home.streamSeconds = length / 2 * 2
             }
@@ -215,6 +215,10 @@ final class TVDemoShotsUITests: XCTestCase {
             let resume = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", language == "ar" ? "استئناف" : "Resume")).firstMatch
             XCTAssertTrue(resume.waitForExistence(timeout: 20), "Curiosity's page offers Resume")
             XCTAssertTrue(wait(timeout: 10) { resume.hasFocus }, "Resume focused first")
+            // from the start: the demo's subtitle line is not sure to show after a jump into its
+            // stream, whose timestamps start again every 4 s (a home's do not)
+            moveFocus(to: app.buttons[language == "ar" ? "التشغيل من البداية" : "Play from the start"],
+                      with: language == "ar" ? .left : .right)
             remote.press(.select)
             XCTAssertTrue(element("queue.player").waitForExistence(timeout: 20), "the player; the home saw \(seen)")
             // the picture in: its segments asked for, and a few seconds played

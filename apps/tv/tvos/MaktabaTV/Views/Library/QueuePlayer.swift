@@ -87,8 +87,9 @@ final class QueuePlayer {
         blocked = nil
         let p = TVPlayback(client: client, video: video)
         p.limited = limited
-        let at = start ?? (it.completed == true ? 0 : (it.positionSec ?? 0))
-        p.start(at: at > 10 ? at : 0)
+        // a place that was asked for is kept as it is; a stop in the first 10 s starts over
+        let stopped = it.completed == true ? 0 : (it.positionSec ?? 0)
+        p.start(at: start.map { max(0, $0) } ?? (stopped > 10 ? stopped : 0))
         item = it
         playback = p
     }
