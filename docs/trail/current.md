@@ -1,11 +1,11 @@
 ---
 schema: 1
-tag: v0.3.201
-up_to_commit: 93749ff49
-built_from: v0.3.200
+tag: v0.3.202
+up_to_commit: abfd7a0f5
+built_from: v0.3.201
 ---
 
-# Trail snapshot: v0.3.201
+# Trail snapshot: v0.3.202
 
 ## Keep doing
 
@@ -345,6 +345,8 @@ built_from: v0.3.200
 | #2051 | 2026-12-26 | chore(web): bump hls.js from 1.5.20 to 1.7.5 |
 | #2052 | 2026-12-26 | chore(web): bump lightningcss from 1.29.3 to 1.33.0 |
 | #2053 | 2026-12-26 | chore(web): bump prettier from 3.4.2 to 3.10.3 and reformat |
+| #2055 | 2026-12-26 | chore(web): bump es-check from 8.0.2 to 9.9.2 |
+| #2058 | 2026-12-27 | fix(web): Home asks for the current queue once, not without end |
 
 ## Index
 
