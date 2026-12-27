@@ -56,6 +56,11 @@ final class TVPlayback {
     private var patience = TVPlayback.stuckAfter
     /// The player got to where the stream was opened: its time is then the video's place.
     private var arrived = false
+    /// Where in the video the open stream's first segment is (0 when it has the whole video).
+    private var streamStart: Double = 0
+    /// Where the last skip goes, until the player is there; and how many there were.
+    private var skipTarget: Double?
+    private var skips = 0
     /// When the stream was last opened again for a missed heartbeat.
     private var reopenedAt = Date.distantPast
     private var renewAt = Date.distantFuture
@@ -144,6 +149,7 @@ final class TVPlayback {
                 Task { [client] in await client.closeStream(old) }
             }
             session = s.sessionID
+            streamStart = s.startSec ?? 0
             // a transcode writes its first playlist a moment after the session opens
             try await client.waitUntilPlayable(url, headers: auth.headers, timeout: .seconds(60))
             try Task.checkCancellation()
@@ -265,19 +271,69 @@ final class TVPlayback {
     /// Opens the stuck stream again at `at`, the heartbeats going on meanwhile (opening may
     /// take a minute, and the home stops a restricted account's stream without them).
     private func reopenStuck(at: Double) async {
-        let beats = Task { [weak self] in
-            while !Task.isCancelled {
-                do { try await Task.sleep(for: Self.heartbeat) } catch { return }
-                guard let self, let session = self.session else { return }
-                // a refusal is the watch's to act on, at its next heartbeat
-                try? await self.client.postProgress(session: session, positionSec: Int(max(0, at)))
-            }
-        }
-        defer { beats.cancel() }
         // a new proxy too: the one that listened may be what stopped answering
         proxy?.stop()
         proxy = nil
-        await open(from: at)
+        let opening = Task { await open(from: at) }
+        var refusal: Error?
+        let beats = Task {
+            while true {
+                do { try await Task.sleep(for: Self.heartbeat) } catch { return }
+                guard let session else { return }
+                do {
+                    try await client.postProgress(session: session, positionSec: Int(max(0, at)))
+                } catch {
+                    switch PlaybackVerdict.progress(error, limited: limited()) {
+                    case .timeUp, .blocked:
+                        // the account's time is over, or the video is hidden: nothing opens
+                        refusal = error
+                        opening.cancel()
+                        return
+                    case .reopen, .other: continue
+                    }
+                }
+            }
+        }
+        await withTaskCancellationHandler { await opening.value } onCancel: { opening.cancel() }
+        beats.cancel()
+        await beats.value
+        if let refusal, !Task.isCancelled { _ = await refused(refusal, at: at) }
+    }
+
+    /// Back or Forward (the transport bar's), from where the last skip goes while the player is
+    /// still on its way there, so three quick presses are 30 s. A place before the stream's
+    /// first segment (a transcode opened further on) is one the player cannot go to: the stream
+    /// is opened again there.
+    func skip(by seconds: Double) {
+        guard let p = player, let item = p.currentItem else { return }
+        let now = skipTarget ?? (arrived ? p.currentTime().seconds : lastStart)
+        guard now.isFinite else { return }
+        var to = max(0, now + seconds)
+        if item.duration.seconds.isFinite { to = min(to, max(0, item.duration.seconds - 1)) }
+        skipTarget = to
+        skips += 1
+        let mine = skips
+        if to < streamStart {
+            let wasPlaying = p.rate > 0
+            let old = running
+            old?.cancel()
+            running = Task {
+                await old?.value
+                if !Task.isCancelled { await open(from: to) }
+                if skips == mine { skipTarget = nil }
+                guard !Task.isCancelled, let player else { return }
+                if !wasPlaying { player.pause() }
+                await watch()
+            }
+            return
+        }
+        p.seek(to: CMTime(seconds: to, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] finished in
+            Task { @MainActor in
+                guard let self else { return }
+                if finished, p.currentItem === item { self.arrived = true }
+                if self.skips == mine { self.skipTarget = nil }
+            }
+        }
     }
 
     /// Looks at the player every 2 s until the next heartbeat; true when it is stuck.
@@ -286,7 +342,10 @@ final class TVPlayback {
         while !Task.isCancelled, ContinuousClock.now < beat {
             try? await Task.sleep(for: .seconds(2))
             let status = player?.timeControlStatus
-            if status == .playing { patience = Self.stuckAfter }
+            if status == .playing {
+                patience = Self.stuckAfter
+                arrived = true
+            }
             if stuck(waiting: status == .waitingToPlayAtSpecifiedRate, at: .now) { return true }
         }
         return false
@@ -359,7 +418,7 @@ struct PlayerScreen: View {
                 // Epic 57: the time's-up screen or the blocked page, in place of the picture
                 TVParentalStopView(playback: playback, stop: stop, session: session) { dismiss() }
             } else if let player = playback.player {
-                SystemPlayer(player: player)
+                SystemPlayer(playback: playback, player: player)
                 // the time left today, in its last 15 minutes (57.15)
                 if let session {
                     TVTimeLeft(store: session.parental, overVideo: true, client: playback.client, library: playback.video.libraryID)
@@ -422,6 +481,7 @@ extension PlayerScreen {
 }
 
 struct SystemPlayer: UIViewControllerRepresentable {
+    let playback: TVPlayback
     let player: AVPlayer
     /// Epic 56: the queue's Previous, Next and Shuffle again, in the transport bar's menu.
     var menu: [UIAction] = []
@@ -429,51 +489,34 @@ struct SystemPlayer: UIViewControllerRepresentable {
     func makeUIViewController(context: Context) -> AVPlayerViewController {
         let c = AVPlayerViewController()
         c.player = player
-        c.transportBarCustomMenuItems = skips(c, context.coordinator) + menu
+        context.coordinator.playback = playback
+        c.transportBarCustomMenuItems = context.coordinator.skips + menu
         return c
     }
 
     func updateUIViewController(_ c: AVPlayerViewController, context: Context) {
         if c.player !== player { c.player = player }
-        let skips = skips(c, context.coordinator)
-        if c.transportBarCustomMenuItems.count != skips.count + menu.count { c.transportBarCustomMenuItems = skips + menu }
+        context.coordinator.playback = playback
+        let items = context.coordinator.skips + menu
+        if c.transportBarCustomMenuItems.count != items.count { c.transportBarCustomMenuItems = items }
     }
 
     func makeCoordinator() -> Skipper { Skipper() }
 
     /// Back and Forward 10 s in the transport bar: the remote's ring skips too, but nothing on
-    /// the screen says so.
-    private func skips(_ c: AVPlayerViewController, _ skipper: Skipper) -> [UIAction] {
-        [
-            UIAction(title: String(localized: "Back 10 seconds"), image: UIImage(systemName: "gobackward.10")) { [weak c] _ in
-                skipper.skip(c?.player, by: -10)
-            },
-            UIAction(title: String(localized: "Forward 10 seconds"), image: UIImage(systemName: "goforward.10")) { [weak c] _ in
-                skipper.skip(c?.player, by: 10)
-            },
-        ]
-    }
-
-    /// Skips from where the last skip goes while the player is still on its way there, so
-    /// three quick presses are 30 s.
+    /// the screen says so. They move whatever plays now.
     @MainActor final class Skipper {
-        private var target: Double?
-        private var last = 0
+        weak var playback: TVPlayback?
 
-        func skip(_ player: AVPlayer?, by seconds: Double) {
-            guard let player, let item = player.currentItem else { return }
-            let now = target ?? player.currentTime().seconds
-            guard now.isFinite else { return }
-            var to = max(0, now + seconds)
-            if item.duration.seconds.isFinite { to = min(to, max(0, item.duration.seconds - 1)) }
-            target = to
-            last += 1
-            let mine = last
-            player.seek(to: CMTime(seconds: to, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
-                Task { @MainActor in
-                    if let self, self.last == mine { self.target = nil }
-                }
-            }
+        var skips: [UIAction] {
+            [
+                UIAction(title: String(localized: "Back 10 seconds"), image: UIImage(systemName: "gobackward.10")) { [weak self] _ in
+                    self?.playback?.skip(by: -10)
+                },
+                UIAction(title: String(localized: "Forward 10 seconds"), image: UIImage(systemName: "goforward.10")) { [weak self] _ in
+                    self?.playback?.skip(by: 10)
+                },
+            ]
         }
     }
 }

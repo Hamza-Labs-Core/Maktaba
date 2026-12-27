@@ -135,7 +135,7 @@ struct QueuePlayerScreen: View {
                 // the home stopped the video: the time's-up screen or the blocked page
                 TVParentalStopView(playback: p, stop: stop, session: session) { queue.close() }
             } else if let p = queue.playback, let player = p.player {
-                SystemPlayer(player: player, menu: menu)
+                SystemPlayer(playback: p, player: player, menu: menu)
                     .id(p.video.id)
                     .accessibilityIdentifier("queue.player")
                 // the time left today, in its last 15 minutes (57.15)

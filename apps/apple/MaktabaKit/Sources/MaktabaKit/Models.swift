@@ -292,6 +292,9 @@ public struct StreamSession: Codable, Sendable {
     public let ladder: [Rendition]?
     /// The quality this session plays at, when the home says.
     public let currentRendition: Rendition?
+    /// Where in the video the stream's first segment is, in seconds (nil or 0: it has the whole
+    /// video). A player cannot go to a place before it: the stream is opened again there.
+    public let startSec: Double?
     /// The id of the call that opened the session (this app's `X-Request-Id`, not the
     /// home's answer; Epic 53 story 53.08): an HLS playlist's URL carries it as `rid`, so
     /// streaming's lines for the playback share the id of the API's.
@@ -304,6 +307,7 @@ public struct StreamSession: Codable, Sendable {
         case directURL = "direct_url"
         case expiresAt = "expires_at"
         case currentRendition = "current_rendition"
+        case startSec = "start_sec"
     }
 
     /// When the signed URL stops working (nil: the home did not say).

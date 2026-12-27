@@ -29,6 +29,13 @@ import Testing
         #expect(url?.absoluteString == "http://203.0.113.177:8088/stream/s1/manifest.m3u8?sig=abc")
     }
 
+    @Test func streamSessionSaysWhereItsStreamStarts() throws {
+        let at = #"{"session_id":"s1","mode":"transcode","manifest_url":"/stream/s1/manifest.m3u8","start_sec":70}"#
+        #expect(try JSONDecoder().decode(StreamSession.self, from: Data(at.utf8)).startSec == 70)
+        let whole = #"{"session_id":"s1","mode":"transcode","manifest_url":"/stream/s1/manifest.m3u8"}"#
+        #expect(try JSONDecoder().decode(StreamSession.self, from: Data(whole.utf8)).startSec == nil)
+    }
+
     @Test func directURLWins() throws {
         let json = #"{"session_id":"s1","mode":"direct","manifest_url":"/stream/s1/manifest.m3u8","direct_url":"/stream/direct/s1?sig=x"}"#
         let s = try JSONDecoder().decode(StreamSession.self, from: Data(json.utf8))

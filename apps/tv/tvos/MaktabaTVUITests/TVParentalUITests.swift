@@ -301,6 +301,29 @@ final class TVParentalUITests: XCTestCase {
         XCTAssertEqual(count("POST", "/api/stream/sessions"), opened + 1, "opened once more, when the home allowed it")
     }
 
+    /// The time runs out while a stuck video is being opened again: the refusal of the heartbeat
+    /// that goes on meanwhile stops it, and the stream that was opening does not play.
+    func testTimeUpWhileAStuckVideoOpensAgainStopsIt() throws {
+        home.parental(Self.child, time: #"{"allowed":true,"limited":true,"remaining_seconds":720,"slot_ends_at":null,"next_allowed_at":null,"now":"{{now}}"}"#)
+        signIn("en")
+        openFirstCard()
+        for i in 0...1 { home.hold("GET", "/stream/ss-1/video-\(i).ts") }
+        play()
+        XCTAssertTrue(wait(timeout: 40) { self.home.seen.contains { $0.hasPrefix("GET /stream/ss-1/video-") } },
+                      "the picture is asked for, and does not come; the home saw \(home.seen.suffix(8))")
+        // the next opening waits for its playlist
+        home.hold("GET", "/stream/ss-1/manifest.m3u8")
+        XCTAssertTrue(wait(timeout: 60) { self.count("POST", "/api/stream/sessions") == 2 }, "opened again, stuck")
+        home.stub("GET", "/api/me/parental/time", body: #"{"allowed":false,"limited":true,"reason":"limit_reached","remaining_seconds":0,"slot_ends_at":null,"next_allowed_at":"{{now+3600}}","now":"{{now}}"}"#)
+        home.stub("POST", "/api/stream/sessions/ss-1/progress", status: 403, body: timeOver("limit_reached"))
+        XCTAssertTrue(element("timeUp.title").waitForExistence(timeout: 30), "the time's-up screen")
+        home.release()
+        sleep(5)
+        XCTAssertTrue(element("timeUp.title").exists, "and it stays")
+        XCTAssertFalse(element("queue.player").exists, "nothing plays")
+        XCTAssertEqual(count("POST", "/api/stream/sessions"), 2, "nor is it tried again")
+    }
+
     /// Time's up on a live channel (the home refuses the channel's access): the time's-up
     /// screen covers the player, and Menu leaves it in at most two presses.
     func testMenuLeavesALiveChannelWhoseTimeIsUp() throws {

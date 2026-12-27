@@ -154,6 +154,29 @@ final class TVDemoShotsUITests: XCTestCase {
         XCTAssertTrue(wait(timeout: 60) { (self.places.last ?? 0) > from + 3 }, "it plays: \(places)")
     }
 
+    /// Back past where the stream starts (a transcode opened at the resume point has nothing
+    /// before it): the stream is opened again there, not left at a place that cannot play.
+    func testBackBeforeTheStreamsStartOpensItThere() throws {
+        try signIn("en")
+        home?.streamSeconds = 600
+        home?.stub("POST", "/api/stream/sessions", status: 201,
+                   body: #"{"session_id":"ss-1","mode":"transcode","manifest_url":"/stream/ss-1/manifest.m3u8?sig=x","expires_at":"2099-01-01T00:00:00Z","start_sec":70,"duration_sec":600}"#)
+        XCTAssertTrue(element("video.card.v-llamigos.art").waitForExistence(timeout: 20), "Llamigos on Home")
+        remote.press(.down)
+        usleep(500_000)
+        moveFocusInRow(to: "v-llamigos")
+        remote.press(.select)
+        XCTAssertTrue(app.buttons["Play from the start"].waitForExistence(timeout: 20), "its page")
+        remote.press(.select)
+        XCTAssertTrue(element("queue.player").waitForExistence(timeout: 20), "the player")
+        XCTAssertTrue(wait(timeout: 40) { !self.places.isEmpty }, "it plays; the home saw \(seen)")
+        XCTAssertEqual(opened, [70])
+        let at = try XCTUnwrap(places.last)
+        try press("Back 10 seconds", times: 6)
+        XCTAssertTrue(wait(timeout: 20) { self.opened.count > 1 }, "opened again; the home saw \(seen)")
+        XCTAssertTrue(wait(timeout: 20) { (self.opened.last ?? 70) <= at - 25 }, "at the place asked for: \(opened)")
+    }
+
     /// Where each stream was opened (seconds), in order.
     private var opened: [Int] {
         (home?.requests ?? []).filter { $0.method == "POST" && $0.path == "/api/stream/sessions" }
