@@ -46,7 +46,7 @@ type openClient struct {
 
 func (c openClient) OpenSession(_ context.Context, req grpcstreaming.OpenSessionRequest) (grpcstreaming.OpenSessionResponse, error) {
 	*c.got = req
-	return grpcstreaming.OpenSessionResponse{SessionID: "s1", Mode: "direct"}, nil
+	return grpcstreaming.OpenSessionResponse{SessionID: "s1", Mode: "direct", QuranMarked: true}, nil
 }
 
 // Story 58.02: the device's report reaches the streaming service as the API
@@ -55,9 +55,9 @@ func TestStreamingAdapterOpenPassesDeviceCaps(t *testing.T) {
 	var got grpcstreaming.OpenSessionRequest
 	a := streamingServiceAdapter{client: openClient{got: &got}}
 	caps := json.RawMessage(`{"containers":["mkv"],"hdr":["hdr10"]}`)
-	if _, err := a.Open(context.Background(), streaming.OpenSessionRequest{
+	if resp, err := a.Open(context.Background(), streaming.OpenSessionRequest{
 		VideoID: "v1", ClientProfile: "tizen", DeviceCaps: caps,
-	}); err != nil {
+	}); err != nil || !resp.QuranMarked {
 		t.Fatal(err)
 	}
 	if string(got.DeviceCaps) != string(caps) || got.ClientProfile != "tizen" || got.VideoID != "v1" {

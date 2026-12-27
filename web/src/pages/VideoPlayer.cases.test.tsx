@@ -821,11 +821,36 @@ describe("VideoPlayer (test-cases/video-player.md)", () => {
     expect(el).toHaveClass("mkt-player__video", { exact: true });
   });
 
-  it("VPL-25: the picked subtitle font is applied and kept", async () => {
+  it("VPL-25: nor for a file played directly, whose own subtitles nobody marked", async () => {
     cueClasses(true);
-    servePost({ ...SESSION, quran_marked: true });
+    localStorage.setItem("mkt:subtitle-font", "marks");
+    servePost({
+      ...SESSION,
+      mode: "direct",
+      manifest_url: "/stream/direct/v1",
+      direct_url: "/stream/direct/v1",
+      quran_marked: true,
+    });
     renderPlayer();
     const el = await video();
+    expect(screen.queryByRole("combobox", { name: "Subtitle font" })).toBeNull();
+    expect(el).toHaveClass("mkt-player__video", { exact: true });
+  });
+
+  it("VPL-25: the picked subtitle font is applied and kept", async () => {
+    cueClasses(true);
+    servePost({
+      ...SESSION,
+      quran_marked: true,
+      manifest_url: "/stream/sess-abc/manifest.m3u8?sig=tok",
+      subtitles: [{ lang: "ar", url: "/stream/sess-abc/subs/sidecar/ar.vtt" }],
+    });
+    renderPlayer();
+    const el = await video();
+    // the file is asked for with the Quran marked, before the font is ever picked
+    const src = new URL(el.querySelector("track")!.getAttribute("src")!, "http://home");
+    expect(src.pathname).toBe("/stream/sess-abc/subs/sidecar/ar.vtt");
+    expect(Object.fromEntries(src.searchParams)).toEqual({ quran: "1", sig: "tok" });
     expect(el).toHaveClass("mkt-player__video", { exact: true });
     const font = screen.getByRole("combobox", { name: "Subtitle font" });
     await userEvent.setup().selectOptions(font, "marks");

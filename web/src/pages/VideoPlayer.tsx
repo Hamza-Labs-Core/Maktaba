@@ -75,7 +75,8 @@ import {
 import { CastControl } from "../components/CastControl";
 import {
   SUBTITLE_FONTS,
-  stylesCueClasses,
+  markedTrack,
+  marksAllowed,
   subtitleClass,
   useSubtitleFont,
   type SubtitleFont,
@@ -178,6 +179,8 @@ export interface VideoPlayerProps {
   bare?: boolean;
   /** The subtitle font a caller with its own controls (bare) picked; this page's own otherwise. */
   subtitleFont?: SubtitleFont;
+  /** Told whether this session can use the font with vowel marks. */
+  onMarksAllowed?: (allowed: boolean) => void;
 }
 
 export function VideoPlayer({
@@ -187,6 +190,7 @@ export function VideoPlayer({
   autoPlay = false,
   bare = false,
   subtitleFont,
+  onMarksAllowed,
 }: VideoPlayerProps = {}) {
   const { videoId } = useParams();
   const [params] = useSearchParams();
@@ -210,6 +214,9 @@ export function VideoPlayer({
   const [speed, setSpeed] = useState(1);
   const [captionScale, setCaptionScale] = useState(1);
   const [ownFont, setOwnFont] = useSubtitleFont();
+  useEffect(() => {
+    onMarksAllowed?.(session !== null && marksAllowed(session));
+  }, [session, onMarksAllowed]);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   // the element as state too: Up next listens to it
   const [videoEl, setVideoElState] = useState<HTMLVideoElement | null>(null);
@@ -887,6 +894,7 @@ export function VideoPlayer({
     );
 
   const tracks = session.subtitles ?? [];
+  const canMark = marksAllowed(session);
   const sigSource = session.manifest_url || session.direct_url || "";
 
   return (
@@ -932,7 +940,7 @@ export function VideoPlayer({
                 ))}
               </select>
             </label>
-            {session.quran_marked && stylesCueClasses() && (
+            {canMark && (
               <label className="mkt-field">
                 <span className="mkt-field__label">{t("player.subtitleFont")}</span>
                 <select
@@ -966,7 +974,7 @@ export function VideoPlayer({
         <video
           ref={setVideoEl}
           data-testid="mkt-video"
-          className={subtitleClass(subtitleFont ?? ownFont, session.quran_marked)}
+          className={subtitleClass(subtitleFont ?? ownFont, canMark)}
           controls={!bare}
           playsInline
           autoPlay={autoplay}
@@ -980,7 +988,7 @@ export function VideoPlayer({
               kind="subtitles"
               srcLang={tr.lang}
               label={tr.label || tr.lang}
-              src={carrySig(tr.url, sigSource)}
+              src={carrySig(canMark ? markedTrack(tr.url) : tr.url, sigSource)}
             />
           ))}
         </video>

@@ -43,6 +43,8 @@ type OpenSessionResponse struct {
 	// StartSec is where in the video the stream starts (seconds): a
 	// transcode opened at a position starts there.
 	StartSec float64
+	// QuranMarked: the service marks the Quran's subtitle cues (false from an older one).
+	QuranMarked bool
 }
 
 // Capabilities is the AC-2 “GetCapabilities“ return.

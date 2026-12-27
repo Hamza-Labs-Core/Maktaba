@@ -81,6 +81,7 @@ func TestStreamingClient_OpenSession(t *testing.T) {
 				"expires_at":    exp.Format(time.RFC3339),
 				"state":         "active",
 				"start_sec":     1213,
+				"quran_marked":  true,
 			}
 		},
 	})
@@ -89,6 +90,9 @@ func TestStreamingClient_OpenSession(t *testing.T) {
 	})
 	if err != nil {
 		t.Fatalf("OpenSession: %v", err)
+	}
+	if !resp.QuranMarked {
+		t.Error("quran_marked is lost")
 	}
 	if resp.SessionID != "sess-1" || resp.Mode != "transcode" ||
 		resp.ManifestURL != "/stream/sess-1/manifest.m3u8" || !resp.ExpiresAt.Equal(exp) || resp.StartSec != 1213 {
@@ -107,6 +111,9 @@ func TestStreamingClient_OpenSession_DirectPlay(t *testing.T) {
 	resp, err := c.OpenSession(context.Background(), OpenSessionRequest{UserID: "usr", VideoID: "vid"})
 	if err != nil {
 		t.Fatalf("OpenSession: %v", err)
+	}
+	if resp.QuranMarked {
+		t.Error("quran_marked is said for an older service that does not say it")
 	}
 	if resp.DirectURL != "/stream/direct/vid" || resp.ManifestURL != "/stream/direct/vid" {
 		t.Fatalf("direct play: got manifest %q direct %q", resp.ManifestURL, resp.DirectURL)

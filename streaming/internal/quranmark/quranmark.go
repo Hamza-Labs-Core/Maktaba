@@ -13,6 +13,7 @@ package quranmark
 import (
 	"bytes"
 	_ "embed"
+	"html"
 	"strings"
 	"sync"
 	"unicode"
@@ -67,12 +68,12 @@ var quran = sync.OnceValue(func() *index {
 })
 
 // fold is the pipeline's text/arabic.py fold: the words of s with no vowel marks, one form for
-// each letter's variants.
+// each letter's variants. It drops three more invisible characters a subtitle file may carry.
 func fold(s string) []string {
 	var b strings.Builder
 	for _, r := range norm.NFKC.String(s) {
 		switch {
-		case r >= 0x064B && r <= 0x065F, r == 0x0670, r >= 0x06D6 && r <= 0x06ED, r == 0x0640,
+		case r >= 0x064B && r <= 0x065F, r == 0x0670, r == 0x00AD, r == 0x061C, r == 0xFEFF, r >= 0x06D6 && r <= 0x06ED, r == 0x0640,
 			r >= 0x200B && r <= 0x200F, r >= 0x202A && r <= 0x202E, r >= 0x2066 && r <= 0x2069:
 			continue
 		case r == 'أ', r == 'إ', r == 'آ', r == 'ٱ':
@@ -120,34 +121,35 @@ func runs(words []string) []bool {
 }
 
 // VTT returns the WebVTT file with the text of each Quran cue inside Open and Close, and
-// everything else as it was. A file with none comes back unchanged.
-func VTT(body []byte) []byte {
-	lines := bytes.SplitAfter(body, []byte("\n"))
-	type cue struct{ first, last int } // its text's lines
-	var cues []cue
-	var words []string
-	var from []int // the cue each word is in
-	for i := 0; i < len(lines); i++ {
-		if !bytes.Contains(lines[i], []byte("-->")) {
-			continue
-		}
-		c := cue{first: i + 1, last: i}
-		for i+1 < len(lines) && len(bytes.TrimSpace(lines[i+1])) > 0 {
-			i++
-			c.last = i
-			for _, w := range fold(plain(string(lines[i]))) {
-				words, from = append(words, w), append(from, len(cues))
-			}
-		}
-		if c.last >= c.first {
-			cues = append(cues, c)
-		}
-	}
+// everything else as it was. A marked cue loses its other tags but a voice (<v name>): one of
+// them, or a stray one, could end the span early. A file with no Quran comes back unchanged.
+func VTT(body []byte) []byte { return mark(body, maxBody) }
+
+// maxBody is the largest file looked through; every cue of a larger one is marked.
+const maxBody = 16 << 20
+
+type span struct{ from, to int }
+
+func mark(body []byte, limit int) []byte {
+	cues := cueTexts(body)
 	marked := make([]bool, len(cues))
 	found := false
-	for i, in := range runs(words) {
-		if in {
-			marked[from[i]], found = true, true
+	if len(body) > limit {
+		for i := range marked {
+			marked[i], found = true, true
+		}
+	} else {
+		var words []string
+		var in []int // the cue each word is in
+		for i, c := range cues {
+			for _, w := range fold(html.UnescapeString(plain(string(body[c.from:c.to])))) {
+				words, in = append(words, w), append(in, i)
+			}
+		}
+		for i, q := range runs(words) {
+			if q {
+				marked[in[i]], found = true, true
+			}
 		}
 	}
 	if !found {
@@ -164,41 +166,84 @@ func VTT(body []byte) []byte {
 		}
 		last = i
 	}
+	var out bytes.Buffer
+	out.Grow(len(body) + len(body)/4)
+	at := 0
 	for i, c := range cues {
 		if !marked[i] {
 			continue
 		}
-		at := voice(lines[c.first])
-		lines[c.first] = concat(lines[c.first][:at], []byte(Open), lines[c.first][at:])
-		end := len(bytes.TrimRight(lines[c.last], "\r\n"))
-		lines[c.last] = concat(lines[c.last][:end], []byte(Close), lines[c.last][end:])
+		text := string(body[c.from:c.to])
+		v := voice(text)
+		out.Write(body[at:c.from])
+		out.WriteString(text[:v] + Open + plain(text[v:]) + Close)
+		at = c.to
 	}
-	return bytes.Join(lines, nil)
+	out.Write(body[at:])
+	return out.Bytes()
+}
+
+// cueTexts is where each cue's text is: from the line after its times to the next empty line,
+// without its last line's end. A line of spaces is text, and a line ends with CR, LF or CRLF.
+func cueTexts(body []byte) []span {
+	var cues []span
+	for at := 0; at < len(body); {
+		line, next := lineAt(body, at)
+		at = next
+		if !bytes.Contains(body[line.from:line.to], []byte("-->")) {
+			continue
+		}
+		c := span{next, next}
+		for at < len(body) {
+			line, next = lineAt(body, at)
+			if line.from == line.to || bytes.Contains(body[line.from:line.to], []byte("-->")) {
+				break
+			}
+			c.to, at = line.to, next
+		}
+		if c.to > c.from {
+			cues = append(cues, c)
+		}
+	}
+	return cues
+}
+
+// lineAt is the line that starts at from, and where the next one does.
+func lineAt(body []byte, from int) (line span, next int) {
+	n := bytes.IndexAny(body[from:], "\r\n")
+	if n < 0 {
+		return span{from, len(body)}, len(body)
+	}
+	to := from + n
+	next = to + 1
+	if body[to] == '\r' && next < len(body) && body[next] == '\n' {
+		next++
+	}
+	return span{from, to}, next
 }
 
 // voice is where the text begins after a leading <v name>, whose span runs to the cue's end.
-func voice(line []byte) int {
-	if bytes.HasPrefix(line, []byte("<v")) {
-		return bytes.IndexByte(line, '>') + 1
+func voice(text string) int {
+	if strings.HasPrefix(text, "<v ") || strings.HasPrefix(text, "<v.") {
+		return strings.IndexByte(text, '>') + 1
 	}
 	return 0
 }
 
-// plain is a cue line without its <...> tags.
+// plain is a cue's text without its <...> tags (one never closed runs to the end, as players
+// read it).
 func plain(s string) string {
 	var b strings.Builder
 	in := false
 	for _, r := range s {
 		switch {
+		case in:
+			in = r != '>'
 		case r == '<':
 			in = true
-		case r == '>' && in:
-			in = false
-		case !in:
+		default:
 			b.WriteRune(r)
 		}
 	}
 	return b.String()
 }
-
-func concat(parts ...[]byte) []byte { return bytes.Join(parts, nil) }

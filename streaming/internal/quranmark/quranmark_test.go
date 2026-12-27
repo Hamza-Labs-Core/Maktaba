@@ -50,7 +50,22 @@ func TestVTT(t *testing.T) {
 		},
 		"a voice, tags and two lines": {
 			[]string{"<v الشيخ><i>الحمد لله</i>\nرب العالمين"},
-			[]string{"<v الشيخ>" + q("<i>الحمد لله</i>\nرب العالمين")},
+			[]string{"<v الشيخ>" + q("الحمد لله\nرب العالمين")},
+		},
+		"a voice closed part way": {
+			[]string{"<v الشيخ>الحمد لله</v> رب العالمين"}, []string{"<v الشيخ>" + q("الحمد لله رب العالمين")},
+		},
+		"a stray end tag cannot end the span": {
+			[]string{"</c>الحمد لله رب العالمين"}, []string{q("الحمد لله رب العالمين")},
+		},
+		"a tag that is never closed": {
+			[]string{"الحمد لله رب العالمين <b"}, []string{q("الحمد لله رب العالمين ")},
+		},
+		"character references": {
+			[]string{"الحمد&nbsp;لله رب&rlm; العالمين &amp;"}, []string{q("الحمد&nbsp;لله رب&rlm; العالمين &amp;")},
+		},
+		"a line of spaces is text": {
+			[]string{"قال\n \nالحمد لله رب العالمين"}, []string{q("قال\n \nالحمد لله رب العالمين")},
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -72,6 +87,22 @@ func TestVTTKeepsTheRest(t *testing.T) {
 		if got := string(VTT([]byte(s))); got != s {
 			t.Errorf("%q became %q", s, got)
 		}
+	}
+}
+
+func TestLineEndings(t *testing.T) {
+	in, want := vtt("الحمد لله رب العالمين", "شكرا"), vtt(q("الحمد لله رب العالمين"), "شكرا")
+	for _, nl := range []string{"\r", "\n", "\r\n"} {
+		if got := string(VTT([]byte(strings.ReplaceAll(in, "\n", nl)))); got != strings.ReplaceAll(want, "\n", nl) {
+			t.Errorf("with %q: %q", nl, got)
+		}
+	}
+}
+
+// A file too large to look through has every cue marked, never none.
+func TestATooLargeFileIsAllMarked(t *testing.T) {
+	if got := string(mark([]byte(vtt("شكرا", "نعم")), 10)); got != vtt(q("شكرا"), q("نعم")) {
+		t.Error(got)
 	}
 }
 

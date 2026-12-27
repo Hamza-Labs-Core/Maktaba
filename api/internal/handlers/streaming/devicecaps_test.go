@@ -121,8 +121,8 @@ func TestOpenSession_StreamSigOnEverySession(t *testing.T) {
 	if s.StreamSig != want {
 		t.Fatalf("stream_sig %q, want the session's own token %q", s.StreamSig, want)
 	}
-	if !s.QuranMarked {
-		t.Fatal("quran_marked is not said: a player would never use a font that adds vowel marks")
+	if s.QuranMarked {
+		t.Fatal("quran_marked is said for a streaming service that did not say it")
 	}
 }
 

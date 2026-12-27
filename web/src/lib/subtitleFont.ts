@@ -39,9 +39,26 @@ export function stylesCueClasses(): boolean {
   }
 }
 
-/** The <video>'s classes: with the font of the marks when it was picked and the Quran can be left out. */
-export function subtitleClass(font: SubtitleFont, quranMarked: boolean | undefined): string {
-  return font === "marks" && quranMarked === true && stylesCueClasses()
+/**
+ * Whether the Quran's cues can be left out in this session: its streaming service marks them,
+ * and this browser styles them apart. A file played directly may carry subtitles of its own,
+ * which nobody marked (Safari shows them).
+ */
+export function marksAllowed(session: { mode: string; quran_marked?: boolean }): boolean {
+  return session.quran_marked === true && session.mode !== "direct" && stylesCueClasses();
+}
+
+/** A subtitle file's address, asking for the Quran's cues to be marked. */
+export function markedTrack(url: string): string {
+  const [path, query] = url.split("?", 2) as [string, string?];
+  const params = new URLSearchParams(query);
+  params.set("quran", "1");
+  return `${path}?${params}`;
+}
+
+/** The <video>'s classes: with the font of the marks when it was picked and is allowed. */
+export function subtitleClass(font: SubtitleFont, allowed: boolean): string {
+  return font === "marks" && allowed
     ? "mkt-player__video mkt-player__video--marks"
     : "mkt-player__video";
 }

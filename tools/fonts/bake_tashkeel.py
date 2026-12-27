@@ -37,6 +37,8 @@ SOURCE_SHA256 = "fcaffa6131604704b3828f4beb553121625a54864387d8df40cc942cdb040c5
 FAMILY = "Maktaba Tashkeel"
 POSTSCRIPT = "MaktabaTashkeel-Regular"
 ENDINGS = "ss01"
+#: the web app serves it beside the font, and the font carries it
+LICENSE = Path(__file__).parents[2] / "web/public/licenses/OFL-MaktabaTashkeel.txt"
 
 
 def bake(src: Path) -> TTFont:
@@ -60,12 +62,19 @@ def bake(src: Path) -> TTFont:
             del font[table]
     names = font["name"]
     version = names.getDebugName(5)
+    notice = LICENSE.read_text(encoding="utf-8")
     for record in list(names.names):
         new = {
+            0: notice[
+                notice.index("Copyright") : notice.index(
+                    "\n\n", notice.index("Copyright")
+                )
+            ],
             1: FAMILY,
             3: f"{version};MKTB;{POSTSCRIPT}",
             4: f"{FAMILY} Regular",
             6: POSTSCRIPT,
+            13: notice,
             16: FAMILY,
         }.get(record.nameID)
         if new:
