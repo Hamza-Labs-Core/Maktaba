@@ -55,7 +55,12 @@ final class TVDemoShotsUITests: XCTestCase {
             remote.press(.select)
             let toSeries = app.buttons[language == "ar" ? "الانتقال إلى السلسلة" : "Go to series"]
             XCTAssertTrue(toSeries.waitForExistence(timeout: 20), "Llamigos's page goes to its series")
-            moveFocus(to: toSeries, with: language == "ar" ? .left : .right)
+            assertOneLineActions()
+            shot("video")
+            // one under another when a row has no room beside the picture
+            let resume = videoActions.element(boundBy: 0)
+            let stacked = toSeries.frame.minY > resume.frame.maxY - 10
+            moveFocus(to: toSeries, with: stacked ? .down : language == "ar" ? .left : .right)
             remote.press(.select)
             XCTAssertTrue(element("series.page").waitForExistence(timeout: 20), "the series")
             XCTAssertTrue(element("season.1").waitForExistence(timeout: 20), "its seasons")
@@ -66,6 +71,43 @@ final class TVDemoShotsUITests: XCTestCase {
             waitForQuiet()
             shot("series")
         }
+    }
+
+    /// A video's page: Resume, Play from the start and Go to series.
+    private var videoActions: XCUIElementQuery {
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Resume' OR label BEGINSWITH 'Play from' OR label == 'Go to series' "
+                + "OR label BEGINSWITH 'استئناف' OR label BEGINSWITH 'التشغيل من' OR label == 'الانتقال إلى السلسلة'"))
+    }
+
+    /// Each action's label is on one line (their Arabic once broke inside words, one syllable
+    /// to a line) and none runs off the screen.
+    private func assertOneLineActions() {
+        XCTAssertEqual(videoActions.count, 3, "Resume, Play from the start, Go to series")
+        for b in videoActions.allElementsBoundByIndex {
+            XCTAssertLessThan(b.frame.height, 100, "\(b.label) is on one line: \(b.frame)")
+            XCTAssertTrue(app.frame.contains(b.frame), "\(b.label) is on the screen: \(b.frame)")
+        }
+    }
+
+    /// Play from the start opens the stream at 0, though the person stopped further on.
+    func testPlayFromTheStart() throws {
+        try signIn("en")
+        XCTAssertTrue(element("video.card.v-llamigos.art").waitForExistence(timeout: 20), "Llamigos on Home")
+        remote.press(.down)
+        usleep(500_000)
+        moveFocusInRow(to: "v-llamigos")
+        remote.press(.select)
+        let start = app.buttons["Play from the start"], resume = videoActions.element(boundBy: 0)
+        XCTAssertTrue(start.waitForExistence(timeout: 20), "Play from the start")
+        moveFocus(to: start, with: start.frame.minY > resume.frame.maxY - 10 ? .down : .right)
+        remote.press(.select)
+        XCTAssertTrue(wait(timeout: 20) { self.streamBody != nil }, "a stream is opened; the home saw \(seen)")
+        XCTAssertEqual((streamBody?["start_sec"] as? NSNumber)?.doubleValue ?? 0, 0, "at the start: \(streamBody ?? [:])")
+    }
+
+    private var streamBody: [String: Any]? {
+        home?.requests.last { $0.method == "POST" && $0.path == "/api/stream/sessions" }
+            .flatMap { try? JSONSerialization.jsonObject(with: $0.body) as? [String: Any] }
     }
 
     /// Curiosity from Home's Continue row: Resume (focused first) plays it through a queue, then

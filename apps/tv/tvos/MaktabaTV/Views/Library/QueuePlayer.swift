@@ -30,8 +30,9 @@ final class QueuePlayer {
         model = PlayQueueModel(transport: client, deviceID: "tv-appletv")
     }
 
-    /// Makes a queue from `source` and plays its first item.
-    func play(_ source: QueueSource, shuffle: Bool, start: String? = nil) {
+    /// Makes a queue from `source` and plays its first item, from where this person stopped
+    /// or from `at` seconds (0: Play from the start).
+    func play(_ source: QueueSource, shuffle: Bool, start: String? = nil, from at: Double? = nil) {
         guard !starting else { return }
         starting = true
         failure = nil
@@ -42,7 +43,7 @@ final class QueuePlayer {
                     failure = String(localized: "Nothing to play here.")
                     return
                 }
-                await show(first)
+                await show(first, from: at)
             } catch is EmptySource {
                 failure = String(localized: "Nothing to play here.")
             } catch {
@@ -67,8 +68,8 @@ final class QueuePlayer {
         }
     }
 
-    /// Plays `it` from where this person stopped (its card's position).
-    func show(_ it: QueueItem) async {
+    /// Plays `it` from where this person stopped (its card's position), or from `at`.
+    func show(_ it: QueueItem, from start: Double? = nil) async {
         let old = playback
         let video: Video
         do {
@@ -86,7 +87,7 @@ final class QueuePlayer {
         blocked = nil
         let p = TVPlayback(client: client, video: video)
         p.limited = limited
-        let at = it.completed == true ? 0 : (it.positionSec ?? 0)
+        let at = start ?? (it.completed == true ? 0 : (it.positionSec ?? 0))
         p.start(at: at > 10 ? at : 0)
         item = it
         playback = p
