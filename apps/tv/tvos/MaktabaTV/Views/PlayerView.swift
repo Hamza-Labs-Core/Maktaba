@@ -42,7 +42,14 @@ final class TVPlayback {
     /// every 60 s from a restricted account).
     static let heartbeat: Duration = .seconds(10)
 
+    /// A player still waiting this long is stuck: the stream is opened again where it is
+    /// (AVPlayer can give up on a segment and wait for good; as the Player apps do,
+    /// `WatchLogic.stuckAfter`).
+    static let stuckAfter: TimeInterval = 15
+
     private var session: String?
+    /// When the player was first seen waiting (nil: it was not at the last look).
+    private var waitingSince: Date?
     /// When the stream was last opened again for a missed heartbeat.
     private var reopenedAt = Date.distantPast
     private var renewAt = Date.distantFuture
@@ -216,11 +223,44 @@ final class TVPlayback {
         }
     }
 
+    /// One look at the player: whether it is `waiting` at `now`. True once it has waited
+    /// `stuckAfter` since it was first seen waiting, and then it starts over.
+    func stuck(waiting: Bool, at now: Date) -> Bool {
+        guard waiting else {
+            waitingSince = nil
+            return false
+        }
+        let since = waitingSince ?? now
+        waitingSince = since
+        guard now.timeIntervalSince(since) >= Self.stuckAfter else { return false }
+        waitingSince = nil
+        return true
+    }
+
+    /// Looks at the player every 2 s until the next heartbeat; true when it is stuck.
+    private func stuckBeforeHeartbeat() async -> Bool {
+        let beat = ContinuousClock.now + Self.heartbeat
+        while !Task.isCancelled, ContinuousClock.now < beat {
+            try? await Task.sleep(for: .seconds(2))
+            if stuck(waiting: player?.timeControlStatus == .waitingToPlayAtSpecifiedRate, at: .now) { return true }
+        }
+        return false
+    }
+
     private func watch() async {
+        waitingSince = nil
         while !Task.isCancelled {
-            try? await Task.sleep(for: Self.heartbeat)
+            let isStuck = await stuckBeforeHeartbeat()
             guard !Task.isCancelled, let p = player, let session else { return }
             let at = p.currentTime().seconds
+            if isStuck {
+                Log.ui.error("playback: stuck waiting at \(at, privacy: .public) s; opening it again")
+                // a new proxy too: the one that listened may be what stopped answering
+                proxy?.stop()
+                proxy = nil
+                await open(from: at.isFinite && at > 0 ? at : lastStart)
+                continue
+            }
             // under a limit the post is the heartbeat too, so it goes from the very start
             if at.isFinite, at > 0 || limited() {
                 do {
@@ -346,12 +386,51 @@ struct SystemPlayer: UIViewControllerRepresentable {
     func makeUIViewController(context: Context) -> AVPlayerViewController {
         let c = AVPlayerViewController()
         c.player = player
-        c.transportBarCustomMenuItems = menu
+        c.transportBarCustomMenuItems = skips(c, context.coordinator) + menu
         return c
     }
 
     func updateUIViewController(_ c: AVPlayerViewController, context: Context) {
         if c.player !== player { c.player = player }
-        if c.transportBarCustomMenuItems.count != menu.count { c.transportBarCustomMenuItems = menu }
+        let skips = skips(c, context.coordinator)
+        if c.transportBarCustomMenuItems.count != skips.count + menu.count { c.transportBarCustomMenuItems = skips + menu }
+    }
+
+    func makeCoordinator() -> Skipper { Skipper() }
+
+    /// Back and Forward 10 s in the transport bar: the remote's ring skips too, but nothing on
+    /// the screen says so.
+    private func skips(_ c: AVPlayerViewController, _ skipper: Skipper) -> [UIAction] {
+        [
+            UIAction(title: String(localized: "Back 10 seconds"), image: UIImage(systemName: "gobackward.10")) { [weak c] _ in
+                skipper.skip(c?.player, by: -10)
+            },
+            UIAction(title: String(localized: "Forward 10 seconds"), image: UIImage(systemName: "goforward.10")) { [weak c] _ in
+                skipper.skip(c?.player, by: 10)
+            },
+        ]
+    }
+
+    /// Skips from where the last skip goes while the player is still on its way there, so
+    /// three quick presses are 30 s.
+    @MainActor final class Skipper {
+        private var target: Double?
+        private var last = 0
+
+        func skip(_ player: AVPlayer?, by seconds: Double) {
+            guard let player, let item = player.currentItem else { return }
+            let now = target ?? player.currentTime().seconds
+            guard now.isFinite else { return }
+            var to = max(0, now + seconds)
+            if item.duration.seconds.isFinite { to = min(to, max(0, item.duration.seconds - 1)) }
+            target = to
+            last += 1
+            let mine = last
+            player.seek(to: CMTime(seconds: to, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
+                Task { @MainActor in
+                    if let self, self.last == mine { self.target = nil }
+                }
+            }
+        }
     }
 }

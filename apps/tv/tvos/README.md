@@ -44,7 +44,7 @@ tvos/
   MaktabaKit's `StreamProxy` (the home's web port wants `Authorization: Bearer` on every
   `/stream/` request and AVPlayer cannot renew a token), the position reported every 10 s,
   a transcode awaited until its playlist exists (`waitUntilPlayable`). The system player
-  gives the transport bar, scrubbing, audio and subtitle choices.
+  gives the transport bar, scrubbing, Back and Forward 10 s, audio and subtitle choices.
 - **Resume.** A video's page offers "Resume from 12:34" (its `playback_state`), focused first.
 - **Parental controls (Epic 57).** The home enforces every rule; the TV shows what it answers,
   with MaktabaKit's models and words (`session.parental`, `BlockedPage`, `PinEntry`,

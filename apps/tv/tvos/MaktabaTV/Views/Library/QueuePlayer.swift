@@ -110,8 +110,8 @@ extension EnvironmentValues {
 /// Seconds the Up next card counts down from once the video ends.
 let upNextSeconds = 10
 
-/// The queue's player full screen: the system's transport bar with Previous, Next and (when
-/// shuffled) Shuffle again in its menu, and the Up next card in the bottom trailing corner
+/// The queue's player full screen: the system's transport bar with Back and Forward 10 s,
+/// Previous, Next and (when shuffled) Shuffle again, and the Up next card in the bottom trailing corner
 /// (bottom left in Arabic) over the last 30 seconds.
 struct QueuePlayerScreen: View {
     let queue: QueuePlayer

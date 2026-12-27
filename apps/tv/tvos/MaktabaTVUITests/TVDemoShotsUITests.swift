@@ -110,16 +110,101 @@ final class TVDemoShotsUITests: XCTestCase {
             .flatMap { try? JSONSerialization.jsonObject(with: $0.body) as? [String: Any] }
     }
 
+    /// The player's own Forward and Back 10 s: three quick presses are 30 s, told to the home.
+    func testSkipButtons() throws {
+        try signIn("en")
+        home?.streamSeconds = 600
+        XCTAssertTrue(element("video.card.v-llamigos.art").waitForExistence(timeout: 20), "Llamigos on Home")
+        remote.press(.down)
+        usleep(500_000)
+        moveFocusInRow(to: "v-llamigos")
+        remote.press(.select)
+        XCTAssertTrue(app.buttons["Play from the start"].waitForExistence(timeout: 20), "its page")
+        remote.press(.select)
+        XCTAssertTrue(element("queue.player").waitForExistence(timeout: 20), "the player")
+        XCTAssertTrue(wait(timeout: 40) { !self.places.isEmpty }, "it plays; the home saw \(seen)")
+        // paused, so only the presses move it
+        remote.press(.playPause)
+        sleep(1)
+        let start = try XCTUnwrap(placeAfterHeartbeat())
+        try press("Forward 10 seconds", times: 3)
+        XCTAssertEqual(try XCTUnwrap(placeAfterHeartbeat()), start + 30, accuracy: 2, "three on: \(places)")
+        try press("Back 10 seconds", times: 2)
+        XCTAssertEqual(try XCTUnwrap(placeAfterHeartbeat()), start + 10, accuracy: 2, "two back: \(places)")
+    }
+
+    /// The picture never comes: the stream is opened again by itself at the same place, and
+    /// plays (it waited for good, until the person went back and pressed Resume).
+    func testAStuckVideoOpensAgain() throws {
+        try signIn("en")
+        home?.streamSeconds = 600
+        XCTAssertTrue(element("video.card.v-llamigos.art").waitForExistence(timeout: 20), "Llamigos on Home")
+        remote.press(.down)
+        usleep(500_000)
+        moveFocusInRow(to: "v-llamigos")
+        remote.press(.select)
+        XCTAssertTrue(app.buttons["Play from the start"].waitForExistence(timeout: 20), "its page")
+        for i in 0...1 { home?.hold("GET", "/stream/ss-1/video-\(i).ts") }
+        remote.press(.select)
+        XCTAssertTrue(wait(timeout: 20) { self.opened.count == 1 }, "a stream is opened; the home saw \(seen)")
+        XCTAssertTrue(wait(timeout: 45) { self.opened.count == 2 }, "and again, stuck; the home saw \(seen)")
+        XCTAssertEqual(opened.last, opened.first, "at the same place")
+        home?.release()
+        let from = try XCTUnwrap(opened.last)
+        XCTAssertTrue(wait(timeout: 60) { (self.places.last ?? 0) > from + 3 }, "it plays: \(places)")
+    }
+
+    /// Where each stream was opened (seconds), in order.
+    private var opened: [Int] {
+        (home?.requests ?? []).filter { $0.method == "POST" && $0.path == "/api/stream/sessions" }
+            .map { (try? JSONSerialization.jsonObject(with: $0.body) as? [String: Any])?["start_sec"] as? Int ?? 0 }
+    }
+
+    /// Up to the transport bar's buttons, along them to `label`, and Select `times` over.
+    private func press(_ label: String, times: Int) throws {
+        let button = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", label)).firstMatch
+        for _ in 0..<3 where !button.exists {
+            remote.press(.up)
+            sleep(1)
+        }
+        XCTAssertTrue(button.waitForExistence(timeout: 5), "\(label) in the controls: \(app.debugDescription)")
+        let row: [XCUIRemote.Button] = [.up] + Array(repeating: .left, count: 6) + Array(repeating: .right, count: 8)
+        for way in row where !button.hasFocus {
+            remote.press(way)
+            usleep(400_000)
+        }
+        XCTAssertTrue(button.hasFocus, "the focus on \(label)")
+        attach("skip \(label)")
+        for _ in 0..<times { remote.press(.select) }
+    }
+
+    /// The place in the second heartbeat from now (the first may have been on its way).
+    private func placeAfterHeartbeat() -> Int? {
+        let n = places.count
+        return wait(timeout: 30) { self.places.count >= n + 2 } ? places.last : nil
+    }
+
+    /// The places (seconds) the player told the home, in order.
+    private var places: [Int] {
+        (home?.requests ?? []).filter { $0.method == "POST" && $0.path.hasSuffix("/progress") }
+            .compactMap { (try? JSONSerialization.jsonObject(with: $0.body) as? [String: Any])?["position_sec"] as? Int }
+    }
+
+    private func attach(_ name: String) {
+        let a = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        a.name = name
+        a.lifetime = .keepAlways
+        add(a)
+    }
+
     /// Curiosity from Home's Continue row: Resume (focused first) plays it through a queue, then
     /// its Arabic subtitles are chosen in the transport bar, which goes by itself.
     func testPlayer() throws {
         for language in ["en", "ar"] {
             try signIn(language)
-            // the TV counts a session's stream from where it opened (Resume: the demo's
-            // `position_sec`), so the stream is the rest of the film
-            if let home, let length = home.demoVideo("v-curiosity")?["duration_sec"] as? Int,
-               let at = home.demoDocument("get-me-videos-v-curiosity")?["position_sec"] as? Int {
-                home.streamSeconds = (length - at) / 2 * 2
+            // the whole film, as the home lists it: Resume goes to the demo's `position_sec` in it
+            if let home, let length = home.demoVideo("v-curiosity")?["duration_sec"] as? Int {
+                home.streamSeconds = length / 2 * 2
             }
             let card = element("video.card.v-curiosity.art")
             XCTAssertTrue(card.waitForExistence(timeout: 20), "Curiosity on Home; the home saw \(seen)")
