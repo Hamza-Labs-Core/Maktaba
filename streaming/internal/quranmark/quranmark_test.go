@@ -64,6 +64,19 @@ func TestVTT(t *testing.T) {
 		"character references": {
 			[]string{"الحمد&nbsp;لله رب&rlm; العالمين &amp;"}, []string{q("الحمد&nbsp;لله رب&rlm; العالمين &amp;")},
 		},
+		"a line break as a tag": {
+			[]string{"الحمد لله<br>رب<BR />العالمين"}, []string{q("الحمد لله\nرب\nالعالمين")},
+		},
+		"a line of nothing but tags leaves no empty line": {
+			[]string{"قال\n<i></i>\nالحمد لله رب العالمين\n<b></b>"}, []string{q("قال\nالحمد لله رب العالمين")},
+		},
+		"line feed then carriage return is one line end": {
+			[]string{"قال\n\rالحمد لله رب العالمين"}, []string{q("قال\nالحمد لله رب العالمين")},
+		},
+		"zero-width characters between words and inside them": {
+			[]string{"الحمد\u200bلله رب العالمين", "ملك\ufeff الناس إل\u200bه الناس"},
+			[]string{q("الحمد\u200bلله رب العالمين"), q("ملك\ufeff الناس إل\u200bه الناس")},
+		},
 		"a line of spaces is text": {
 			[]string{"قال\n \nالحمد لله رب العالمين"}, []string{q("قال\n \nالحمد لله رب العالمين")},
 		},
@@ -137,4 +150,36 @@ func TestTheTextIsThePipelines(t *testing.T) {
 			t.Errorf("%s is not the pipeline's copy", f)
 		}
 	}
+}
+
+// Whatever a cue holds, marking keeps every cue, and a verse in it is inside one whole span.
+func FuzzVTT(f *testing.F) {
+	for _, s := range []string{"قال", "<i>قال</i>\n", "</c>", "<v a>قال</v>\n<b>", "<br>\r\n<", "&lt;c&gt;\n\r", "\r\n \r"} {
+		f.Add(s, s)
+	}
+	const verse = "الحمد لله رب العالمين"
+	f.Fuzz(func(t *testing.T, before, after string) {
+		// a line with the arrow is a cue of its own, and an open tag swallows what follows it
+		if strings.Contains(before+after, "-->") || strings.LastIndex(before, "<") > strings.LastIndex(before, ">") {
+			t.Skip()
+		}
+		in := []byte(vtt("one", before+"\n"+verse+" "+after, "two"))
+		if n := len(cueTexts(in)); n != 3 {
+			t.Skip() // an empty line in the cue ended it
+		}
+		c := cueTexts(in)[1]
+		if !strings.Contains(string(in[c.from:c.to]), verse) {
+			t.Skip()
+		}
+		out := VTT(in)
+		cues := cueTexts(out)
+		if len(cues) != 3 {
+			t.Fatalf("%d cues of 3 in %q", len(cues), out)
+		}
+		text := string(out[cues[1].from:cues[1].to])
+		body, ok := strings.CutPrefix(text[voice(text):], Open)
+		if body, ok = strings.CutSuffix(body, Close); !ok || strings.ContainsRune(body, '<') || !strings.Contains(body, verse) {
+			t.Fatalf("%q became %q", in[c.from:c.to], text)
+		}
+	})
 }

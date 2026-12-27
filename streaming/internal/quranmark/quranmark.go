@@ -43,7 +43,7 @@ type index struct {
 
 var quran = sync.OnceValue(func() *index {
 	ix := &index{byTwo: map[[2]string][]int32{}}
-	basmala := fold("بسم الله الرحمن الرحيم")
+	basmala := fold("بسم الله الرحمن الرحيم", false)
 	for line := range strings.Lines(text) {
 		line = strings.TrimSpace(line)
 		if line == "" || line[0] == '#' {
@@ -53,7 +53,7 @@ var quran = sync.OnceValue(func() *index {
 		if len(p) != 3 {
 			continue
 		}
-		w := fold(p[2])
+		w := fold(p[2], false)
 		// the text puts the basmala before each surah's first verse
 		if p[1] == "1" && p[0] != "1" && len(w) > 4 && strings.Join(w[:4], " ") == strings.Join(basmala, " ") {
 			w = w[4:]
@@ -68,13 +68,19 @@ var quran = sync.OnceValue(func() *index {
 })
 
 // fold is the pipeline's text/arabic.py fold: the words of s with no vowel marks, one form for
-// each letter's variants. It drops three more invisible characters a subtitle file may carry.
-func fold(s string) []string {
+// each letter's variants. Four invisible characters may stand between
+// words or inside one: they part words when parts is true, and are dropped otherwise.
+func fold(s string, parts bool) []string {
 	var b strings.Builder
 	for _, r := range norm.NFKC.String(s) {
 		switch {
-		case r >= 0x064B && r <= 0x065F, r == 0x0670, r == 0x00AD, r == 0x061C, r == 0xFEFF, r >= 0x06D6 && r <= 0x06ED, r == 0x0640,
-			r >= 0x200B && r <= 0x200F, r >= 0x202A && r <= 0x202E, r >= 0x2066 && r <= 0x2069:
+		case r == 0x200B, r == 0x00AD, r == 0x061C, r == 0xFEFF:
+			if !parts {
+				continue
+			}
+			r = ' '
+		case r >= 0x064B && r <= 0x065F, r == 0x0670, r >= 0x06D6 && r <= 0x06ED, r == 0x0640,
+			r >= 0x200C && r <= 0x200F, r >= 0x202A && r <= 0x202E, r >= 0x2066 && r <= 0x2069:
 			continue
 		case r == 'أ', r == 'إ', r == 'آ', r == 'ٱ':
 			r = 'ا'
@@ -139,16 +145,18 @@ func mark(body []byte, limit int) []byte {
 			marked[i], found = true, true
 		}
 	} else {
-		var words []string
-		var in []int // the cue each word is in
-		for i, c := range cues {
-			for _, w := range fold(html.UnescapeString(plain(string(body[c.from:c.to])))) {
-				words, in = append(words, w), append(in, i)
+		for _, parts := range []bool{false, true} {
+			var words []string
+			var in []int // the cue each word is in
+			for i, c := range cues {
+				for _, w := range fold(html.UnescapeString(plain(string(body[c.from:c.to]))), parts) {
+					words, in = append(words, w), append(in, i)
+				}
 			}
-		}
-		for i, q := range runs(words) {
-			if q {
-				marked[in[i]], found = true, true
+			for i, q := range runs(words) {
+				if q {
+					marked[in[i]], found = true, true
+				}
 			}
 		}
 	}
@@ -176,7 +184,7 @@ func mark(body []byte, limit int) []byte {
 		text := string(body[c.from:c.to])
 		v := voice(text)
 		out.Write(body[at:c.from])
-		out.WriteString(text[:v] + Open + plain(text[v:]) + Close)
+		out.WriteString(text[:v] + Open + fullLines(plain(text[v:])) + Close)
 		at = c.to
 	}
 	out.Write(body[at:])
@@ -184,7 +192,8 @@ func mark(body []byte, limit int) []byte {
 }
 
 // cueTexts is where each cue's text is: from the line after its times to the next empty line,
-// without its last line's end. A line of spaces is text, and a line ends with CR, LF or CRLF.
+// without its last line's end. A line of spaces is text. A line ends with CR, LF or CRLF, and
+// with LF CR too: hls.js reads that as one end, where a browser's own parser reads an empty line.
 func cueTexts(body []byte) []span {
 	var cues []span
 	for at := 0; at < len(body); {
@@ -218,6 +227,9 @@ func lineAt(body []byte, from int) (line span, next int) {
 	next = to + 1
 	if body[to] == '\r' && next < len(body) && body[next] == '\n' {
 		next++
+	} else if body[to] == '\n' && next < len(body) && body[next] == '\r' &&
+		(next+1 == len(body) || body[next+1] != '\n') {
+		next++
 	}
 	return span{from, to}, next
 }
@@ -231,19 +243,35 @@ func voice(text string) int {
 }
 
 // plain is a cue's text without its <...> tags (one never closed runs to the end, as players
-// read it).
+// read it). A <br> is the end of a line, as hls.js draws it.
 func plain(s string) string {
 	var b strings.Builder
-	in := false
-	for _, r := range s {
-		switch {
-		case in:
-			in = r != '>'
-		case r == '<':
-			in = true
-		default:
-			b.WriteRune(r)
+	for {
+		i := strings.IndexByte(s, '<')
+		if i < 0 {
+			b.WriteString(s)
+			return b.String()
+		}
+		b.WriteString(s[:i])
+		n := strings.IndexByte(s[i:], '>')
+		if n < 0 {
+			return b.String()
+		}
+		if name := strings.ToLower(strings.Trim(s[i+1:i+n], " /\t\r\n")); name == "br" {
+			b.WriteByte('\n')
+		}
+		s = s[i+n+1:]
+	}
+}
+
+// fullLines is the text without its empty lines, which would end the cue: a line may have held
+// nothing but a tag.
+func fullLines(s string) string {
+	nl := "\n"
+	if i := strings.IndexByte(s, '\r'); i >= 0 && (i == 0 || s[i-1] != '\n') {
+		if nl = "\r"; i+1 < len(s) && s[i+1] == '\n' {
+			nl = "\r\n"
 		}
 	}
-	return b.String()
+	return strings.Join(strings.FieldsFunc(s, func(r rune) bool { return r == '\r' || r == '\n' }), nl)
 }

@@ -50,10 +50,11 @@ export function marksAllowed(session: { mode: string; quran_marked?: boolean }):
 
 /** A subtitle file's address, asking for the Quran's cues to be marked. */
 export function markedTrack(url: string): string {
-  const [path, query] = url.split("?", 2) as [string, string?];
+  const [rest, fragment] = url.split(/#(.*)/s) as [string, string?];
+  const [path, query] = rest.split(/\?(.*)/s) as [string, string?];
   const params = new URLSearchParams(query);
   params.set("quran", "1");
-  return `${path}?${params}`;
+  return `${path}?${params}${fragment === undefined ? "" : `#${fragment}`}`;
 }
 
 /** The <video>'s classes: with the font of the marks when it was picked and is allowed. */
