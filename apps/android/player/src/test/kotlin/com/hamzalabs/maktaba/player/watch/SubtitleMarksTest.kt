@@ -74,10 +74,16 @@ class SubtitleMarksTest {
     /** Each text the view was given, with whether the font of the marks draws it. */
     private fun drawn(s: StreamSession, font: Typeface?, given: List<Cue>): Map<String, Boolean> {
         val view = PlayerView(context)
-        val seen = mutableMapOf<String, Boolean>()
+        // as PlayerView's own listener does, before this one
+        view.subtitleView!!.setCues(given)
         val marks = SubtitleMarks(view)
         marks.font = font
         marks.attach(FakePlayer(item(s), given).player)
+        return shown(view)
+    }
+
+    private fun shown(view: PlayerView): Map<String, Boolean> {
+        val seen = mutableMapOf<String, Boolean>()
         val shown = androidx.media3.ui.SubtitleView::class.java.getDeclaredField("cues").apply { isAccessible = true }.get(view.subtitleView)
         @Suppress("UNCHECKED_CAST")
         (shown as List<Cue>).forEach { c -> seen[c.text.toString()] = (c.text as? Spanned)?.getSpans(0, c.text!!.length, FontSpan::class.java)?.isNotEmpty() == true }
@@ -116,9 +122,26 @@ class SubtitleMarksTest {
         assertTrue("a verse does not", picture("<c.quran>$verse</c>", false).sameAs(picture("<c.quran>$verse</c>", true)))
     }
 
+    /** A subtitle file names its own voices, and may name one as speech is named here. */
+    @Test
+    fun aVoiceInTheFileCannotPassAVerseForSpeech() {
+        val cues = cues("<v maktaba.speech><c.quran>$verse</c>", "<v maktaba.speech>$speech <c.quran>الله الصمد</c>")
+        assertEquals(mapOf(verse to false, "$speech الله الصمد" to false), drawn(marked, Typeface.SERIF, cues))
+    }
+
     @Test
     fun withoutTheChoiceNothingChanges() {
-        assertFalse(drawn(marked, null, cues(speech)).values.any { it })
+        val given = cues(speech, "<c.quran>$verse</c>")
+        assertEquals(mapOf(speech to false, verse to false), drawn(marked, null, given))
+        // chosen, then turned off, while it plays
+        val view = PlayerView(context)
+        view.subtitleView!!.setCues(given)
+        val marks = SubtitleMarks(view)
+        marks.attach(FakePlayer(item(marked), given).player)
+        marks.font = Typeface.SERIF
+        assertEquals(mapOf(speech to true, verse to false), shown(view))
+        marks.font = null
+        assertEquals(mapOf(speech to false, verse to false), shown(view))
     }
 
     @Test

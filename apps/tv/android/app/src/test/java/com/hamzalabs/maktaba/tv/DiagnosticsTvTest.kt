@@ -2,9 +2,13 @@ package com.hamzalabs.maktaba.tv
 
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -90,6 +94,22 @@ class DiagnosticsTvTest {
         compose.onNodeWithTag("account-subtitle-font").performSemanticsAction(SemanticsActions.OnClick)
         compose.waitUntil(5_000) { compose.waitForIdle(); shows("Subtitle font: With vowel marks (automatic)") }
         assertEquals(true, com.hamzalabs.maktaba.tv.ui.screens.library.PlaybackPrefs.subtitleMarks(app))
+    }
+
+    /** The page is longer than a TV's screen: what the remote moves to is on it. */
+    @Test
+    fun everyButtonOfAccountIsOnTheScreenOnceFocused() {
+        val app = ApplicationProvider.getApplicationContext<MaktabaTVApp>()
+        CrashConsent(app).set(false, home)
+        compose.setContent { MaktabaTvTheme { DiagnosticsHost(client, home, tv = true) { AccountScreen(app, User(id = "u1", username = "viewer")) } } }
+        compose.waitUntil(5_000) { compose.waitForIdle(); shows("Report a problem") }
+        compose.onNodeWithTag("account-report").assertIsNotDisplayed()
+        for (tag in listOf("account-subtitle-font", "account-report")) {
+            compose.onNodeWithTag(tag).performSemanticsAction(SemanticsActions.RequestFocus)
+            compose.waitForIdle()
+            compose.onNodeWithTag(tag).assertIsFocused().assertIsDisplayed()
+        }
+        compose.onNodeWithText("The fonts are Amiri", substring = true).assertIsDisplayed()
     }
 
     @Test

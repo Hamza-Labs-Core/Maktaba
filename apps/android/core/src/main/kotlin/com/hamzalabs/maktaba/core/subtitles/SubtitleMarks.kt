@@ -50,6 +50,9 @@ fun MediaItem.Builder.quranApart(session: StreamSession): MediaItem.Builder =
 /** The voice every cue but the Quran's is given by [SubtitleMarksParser]. */
 internal const val SPEECH = "maktaba.speech"
 
+/** The voice the Quran's text is given: with it, no other voice makes a cue speech. */
+private const val QURAN = "maktaba.quran"
+
 /** Media3's own subtitle parsers, with [SubtitleMarksParser] over the WebVTT one. */
 class SubtitleMarksParserFactory(private val base: SubtitleParser.Factory = DefaultSubtitleParserFactory()) : SubtitleParser.Factory {
     override fun supportsFormat(format: Format) = base.supportsFormat(format)
@@ -85,7 +88,6 @@ internal class SubtitleMarksParser(private val base: SubtitleParser) : SubtitleP
 
     private companion object {
         const val QURAN_CLASS = "<c.quran>"
-        const val QURAN = "maktaba.quran"
     }
 }
 
@@ -95,7 +97,9 @@ private fun CharSequence.voices(): List<VoiceSpan> =
 /** The cues with [font] on those that are speech; the others as they are. */
 internal fun List<Cue>.inMarks(font: Typeface): List<Cue> = map { cue ->
     val text = cue.text
-    if (text == null || text.voices().none { it.name == SPEECH }) return@map cue
+    val voices = text?.voices().orEmpty()
+    // a subtitle file names its own voices: one called as SPEECH is does not outweigh the Quran's
+    if (text == null || voices.none { it.name == SPEECH } || voices.any { it.name == QURAN }) return@map cue
     val drawn = SpannableString(text)
     drawn.setSpan(FontSpan(font), 0, drawn.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
     cue.buildUpon().setText(drawn).build()

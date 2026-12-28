@@ -98,7 +98,7 @@
     <string name="switch_home">Switch home</string>
     <string name="sign_out">Sign out</string>
     <string name="language">Language</string>
-    <string name="licences">The fonts are Amiri and IBM Plex Sans Arabic, under the SIL Open Font License.</string>
+    <string name="licences">The fonts are Amiri, IBM Plex Sans Arabic and Maktaba Tashkeel (made from Tashkeel Kitab), under the SIL Open Font License.</string>
 
     <!-- Live TV (Epic 48 story 48.35): the web's guide.* and live.* words -->
     <string name="tab_live">Live TV</string>

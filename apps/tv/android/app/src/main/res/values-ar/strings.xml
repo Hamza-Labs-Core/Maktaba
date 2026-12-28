@@ -88,7 +88,7 @@
     <string name="switch_home">تبديل الجهاز الرئيسي</string>
     <string name="sign_out">تسجيل الخروج</string>
     <string name="language">اللغة</string>
-    <string name="licences">الخطّان هما أميري وIBM Plex Sans Arabic، بترخيص SIL Open Font License.</string>
+    <string name="licences">الخطوط هي أميري وIBM Plex Sans Arabic وMaktaba Tashkeel (مأخوذ من «تشكيل كتاب»)، بترخيص SIL Open Font License.</string>
 
     <!-- البث المباشر (الملحمة 48، القصة 48.35) -->
     <string name="tab_live">البث المباشر</string>
