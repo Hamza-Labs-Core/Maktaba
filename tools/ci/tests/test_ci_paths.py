@@ -168,8 +168,9 @@ CASES: dict[str, tuple[list[str], set[str], dict[str, set[str]]]] = {
     ),
     "the catalog runs its check, the Go and the pipeline parts": (
         ["shared/components/catalog.toml"],
-        # the components' defaults decide what runs on an idle Core home: the mac app too
-        GO_SERVER | {"images", "components-packs", "components", "mac-app"},
+        # the components' defaults decide what runs on an idle Core home: the mac app too;
+        # the store tags a listing with its component's kind (54.54)
+        GO_SERVER | {"images", "components-packs", "components", "mac-app", "store"},
         {
             "lint": {"go", "pipeline", "catalog"},
             "unit": {"go", "pipeline"},
