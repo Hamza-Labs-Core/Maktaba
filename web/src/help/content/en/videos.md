@@ -38,7 +38,7 @@ The button shows only in Chrome, and only when you reach the home at its secure 
 
 ### Turn on subtitles {#subtitles}
 
-When a video has subtitles, turn them on from the player's own menu (the captions or three-dots button), or press `C`. Make them bigger with **Subtitle size**.
+When a video has subtitles, turn them on from the player's own menu (the captions or three-dots button), or press `C`. Make them bigger with **Subtitle size**. **Subtitle font → With vowel marks (automatic)** adds vowel marks to Arabic subtitles: they are guessed, so some are wrong, and word endings get none. Quran verses your home recognises are left without added marks. Firefox does not have this choice, since it cannot leave the verses out.
 
 ### Player keys {#player-keys}
 

@@ -18,6 +18,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams, useSearchParams } from "react-router-dom";
 import { api } from "../../lib/api";
 import { videoTitle } from "../../lib/videoTitle";
+import { launcherPlays } from "../input/launcherMedia";
+import { useSubtitleFont } from "../../lib/subtitleFont";
 import { useI18n } from "../../lib/i18n";
 import { VideoPlayer } from "../../pages/VideoPlayer";
 import { useFocusApi, useLayer } from "../focus/FocusProvider";
@@ -86,6 +88,8 @@ export function BigWatch() {
   const [, setTracksSeen] = useState(0);
 
   const [captionScale, setCaptionScale] = useState(() => readPrefs().subtitleScale);
+  const [subtitleFont, setSubtitleFont] = useSubtitleFont();
+  const [canMark, setCanMark] = useState(false);
   const idleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const playBtn = useRef<HTMLButtonElement | null>(null);
 
@@ -296,7 +300,13 @@ export function BigWatch() {
       onPointerMove={wake}
       data-testid="big-watch"
     >
-      <VideoPlayer bare autoPlay onVideoElement={setEl} />
+      <VideoPlayer
+        bare
+        autoPlay
+        onVideoElement={setEl}
+        subtitleFont={subtitleFont}
+        onMarksAllowed={setCanMark}
+      />
       {el && (
         <div
           className="bs-watch__overlay"
@@ -476,6 +486,16 @@ export function BigWatch() {
           >
             {t("player.subtitleSize")}: {Math.round(captionScale * 100)}%
           </button>
+          {!launcherPlays() && canMark && (
+            <button
+              type="button"
+              className="bs-option"
+              data-bs-focus="ps:font"
+              onClick={() => setSubtitleFont(subtitleFont === "marks" ? "standard" : "marks")}
+            >
+              {t("player.subtitleFont")}: {t(`player.subtitleFont.${subtitleFont}`)}
+            </button>
+          )}
         </Panel>
       )}
 

@@ -126,6 +126,7 @@ func (a streamingServiceAdapter) Open(ctx context.Context, req streaming.OpenSes
 		DirectURL:   resp.DirectURL,
 		ExpiresAt:   resp.ExpiresAt,
 		StartSec:    resp.StartSec,
+		QuranMarked: resp.QuranMarked,
 	}, nil
 }
 

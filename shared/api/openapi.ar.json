@@ -6237,6 +6237,10 @@
       "en": "Whether a hardware decoder takes this codec: `false` is decoded in software, and `max_height` is then the tallest picture it decodes smoothly (the desktop Player on libmpv measures it). Left out: not said. No decision reads it; a transcode's reason names it.",
       "ar": "هل يتولّى مفكّك عتادي هذا المرمِّز: `false` يعني أنه يُفكّ برمجيًا، ويكون `max_height` عندئذٍ أطول صورة يفكّها بسلاسة (يقيسها مشغّل سطح المكتب على libmpv). وإن غاب: لم يُذكر. لا يعتمد عليه أي قرار؛ ويذكره سبب تحويل الترميز."
     },
+    "/components/schemas/Session/properties/quran_marked/description": {
+      "en": "True when this home puts the Quran's subtitle cues inside a `<c.quran>` span: always in the HLS renditions, and in `subs/sidecar/{lang}.vtt` and `subs/auto.vtt` with `?quran=1`. A subtitle font that adds vowel marks by itself is used only when this is true, and never on those cues. Absent on an older home.",
+      "ar": "تكون true حين يضع هذا الجهاز الرئيسي أسطر القرآن في الترجمة داخل `<c.quran>`: دائمًا في نسخ HLS، وفي `subs/sidecar/{lang}.vtt` و`subs/auto.vtt` مع `?quran=1`. ولا يُستخدم خط ترجمة يضيف التشكيل من تلقاء نفسه إلا حين تكون true، ولا يُستخدم أبدًا على تلك الأسطر. ولا يرسلها جهاز رئيسي أقدم."
+    },
     "/components/schemas/Session/properties/stream_sig/description": {
       "en": "The signed-URL token for every path under the session's `/stream/{session_id}/` (its subtitle renditions, `subs/sidecar/{lang}.vtt`, `subs/auto.vtt`, `chapters.json`), in every mode, direct play too. A player that cannot send a header (a TV's media player, a Cast receiver) fetches them with `?sig=` and this token. It expires with the session's URLs.",
       "ar": "رمز الرابط الموقَّع لكل مسار تحت `/stream/{session_id}/` الخاص بالجلسة (نسخ الترجمة فيها و`subs/sidecar/{lang}.vtt` و`subs/auto.vtt` و`chapters.json`)، في كل نمط، والتشغيل المباشر أيضًا. والمشغّل الذي لا يستطيع إرسال ترويسة (مشغّل وسائط التلفاز، أو مستقبِل Cast) يجلبها بـ`?sig=` وهذا الرمز. وتنتهي صلاحيته مع روابط الجلسة."

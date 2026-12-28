@@ -153,6 +153,7 @@ func (c *realClient) OpenSession(ctx context.Context, req OpenSessionRequest) (O
 		Mode:        asString(resp["mode"]),
 		ManifestURL: asString(resp["manifest_path"]),
 		StartSec:    float64(asInt(resp["start_sec"])),
+		QuranMarked: resp["quran_marked"] == true,
 	}
 	// A direct play answers with the file's own URL, not a playlist: direct_url
 	// says so (the web player plays it on the element, not through an HLS

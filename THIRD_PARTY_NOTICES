@@ -67,3 +67,13 @@ packages, beside libmpv-2.dll; BUILD-INFO.txt lists each DLL with its package an
 The Player also carries the JetBrains Runtime 25 (GPL-2.0 with the Classpath Exception,
 https://github.com/JetBrains/JetBrainsRuntime) and, for one more release, OpenJFX
 (GPL-2.0 with the Classpath Exception).
+
+The web app carries "Maktaba Tashkeel" (web/src/assets/fonts), a subtitle font made from
+Tashkeel Kitab 2.200 (https://github.com/ieasybooks/tashkeel-kitab) by
+tools/fonts/bake_tashkeel.py. Copyright (c) 1994-2015 SIL International, (c) 2018-2019 Khaled
+Hosny, (c) 2026 iEasyBooks. Licence: SIL Open Font License 1.1, in
+web/public/licenses/OFL-MaktabaTashkeel.txt, which the app serves, and inside the font.
+
+The streaming service carries the Tanzil Quran Text (Simple Clean 1.1, https://tanzil.net),
+Copyright (C) 2007-2026 Tanzil Project, verbatim, to find the Quran in subtitles. Licence:
+Creative Commons Attribution 3.0, in streaming/internal/quranmark/LICENSE-TANZIL.txt.

@@ -73,6 +73,14 @@ import {
   launcherSessionFields,
 } from "../bigscreen/input/launcherMedia";
 import { CastControl } from "../components/CastControl";
+import {
+  SUBTITLE_FONTS,
+  markedTrack,
+  marksAllowed,
+  subtitleClass,
+  useSubtitleFont,
+  type SubtitleFont,
+} from "../lib/subtitleFont";
 
 interface OpenSessionResponse {
   session_id: string;
@@ -94,6 +102,8 @@ interface OpenSessionResponse {
   start_sec?: number;
   /** Sidecar subtitle tracks, when the server lists them. */
   subtitles?: SubtitleTrack[];
+  /** This home puts the Quran's subtitle cues in a <c.quran> span (absent: an older home). */
+  quran_marked?: boolean;
 }
 interface SubtitleTrack {
   lang: string;
@@ -167,6 +177,10 @@ export interface VideoPlayerProps {
    * (--mkt-caption-scale) on an ancestor.
    */
   bare?: boolean;
+  /** The subtitle font a caller with its own controls (bare) picked; this page's own otherwise. */
+  subtitleFont?: SubtitleFont;
+  /** Told whether this session can use the font with vowel marks. */
+  onMarksAllowed?: (allowed: boolean) => void;
 }
 
 export function VideoPlayer({
@@ -175,6 +189,8 @@ export function VideoPlayer({
   hideBack = false,
   autoPlay = false,
   bare = false,
+  subtitleFont,
+  onMarksAllowed,
 }: VideoPlayerProps = {}) {
   const { videoId } = useParams();
   const [params] = useSearchParams();
@@ -197,6 +213,10 @@ export function VideoPlayer({
   const [duration, setDuration] = useState(0);
   const [speed, setSpeed] = useState(1);
   const [captionScale, setCaptionScale] = useState(1);
+  const [ownFont, setOwnFont] = useSubtitleFont();
+  useEffect(() => {
+    onMarksAllowed?.(session !== null && marksAllowed(session));
+  }, [session, onMarksAllowed]);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   // the element as state too: Up next listens to it
   const [videoEl, setVideoElState] = useState<HTMLVideoElement | null>(null);
@@ -874,6 +894,7 @@ export function VideoPlayer({
     );
 
   const tracks = session.subtitles ?? [];
+  const canMark = marksAllowed(session);
   const sigSource = session.manifest_url || session.direct_url || "";
 
   return (
@@ -919,6 +940,23 @@ export function VideoPlayer({
                 ))}
               </select>
             </label>
+            {canMark && (
+              <label className="mkt-field">
+                <span className="mkt-field__label">{t("player.subtitleFont")}</span>
+                <select
+                  value={ownFont}
+                  aria-label={t("player.subtitleFont")}
+                  title={t("player.subtitleFont.hint")}
+                  onChange={(e) => setOwnFont(e.target.value as SubtitleFont)}
+                >
+                  {SUBTITLE_FONTS.map((f) => (
+                    <option key={f} value={f}>
+                      {t(`player.subtitleFont.${f}`)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
             <Button variant="secondary" onClick={togglePip}>
               {t("player.pip")}
             </Button>
@@ -936,7 +974,7 @@ export function VideoPlayer({
         <video
           ref={setVideoEl}
           data-testid="mkt-video"
-          className="mkt-player__video"
+          className={subtitleClass(subtitleFont ?? ownFont, canMark)}
           controls={!bare}
           playsInline
           autoPlay={autoplay}
@@ -950,7 +988,7 @@ export function VideoPlayer({
               kind="subtitles"
               srcLang={tr.lang}
               label={tr.label || tr.lang}
-              src={carrySig(tr.url, sigSource)}
+              src={carrySig(canMark ? markedTrack(tr.url) : tr.url, sigSource)}
             />
           ))}
         </video>

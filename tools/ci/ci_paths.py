@@ -153,6 +153,7 @@ NOT_IN_CI: dict[str, str] = {
     "tools/rehearsal-cloud/**": "cloud-rehearsal.yml (its broadcast/ folder: broadcast-rehearsal.yml)",
     "tools/dev/**": "the dev stack's helpers",
     "tools/icons/**": "makes the icons by hand",
+    "tools/fonts/**": "makes the subtitle font by hand (the web app's checks take the font itself)",
     "tools/tv/**": "a spike's notes",
     "tools/check-prereqs.sh": "make prereqs, run by hand",
     "tools/sbom.sh": "release.yml's sbom job (story 23.7); its tests (tools/ci/tests) run on every pull request",

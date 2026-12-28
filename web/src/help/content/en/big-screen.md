@@ -73,6 +73,7 @@ At the end of a lesson that you opened from its series, **Up next** shows the ne
 - **Play the next lesson automatically**: on or off.
 - **Subtitles on by default**: shows a video's first subtitles when it starts.
 - **Subtitle size**.
+- **Subtitle font**: the standard one, or one that adds vowel marks to Arabic by itself. See [Turn on subtitles](/help/videos#subtitles).
 - **Start in big screen** (the apps only).
 - **Leave big screen**.
 

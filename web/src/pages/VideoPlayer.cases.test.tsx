@@ -798,6 +798,66 @@ describe("VideoPlayer (test-cases/video-player.md)", () => {
     ).toBe("1.5");
   });
 
+  /** Whether the browser has ::cue(.class) (jsdom has no CSS.supports). */
+  const cueClasses = (has: boolean) => vi.stubGlobal("CSS", { supports: () => has });
+
+  it("VPL-25: the font with vowel marks is offered only by a home that marks the Quran", async () => {
+    cueClasses(true);
+    localStorage.setItem("mkt:subtitle-font", "marks");
+    servePost();
+    renderPlayer();
+    const el = await video();
+    expect(screen.queryByRole("combobox", { name: "Subtitle font" })).toBeNull();
+    expect(el).toHaveClass("mkt-player__video", { exact: true });
+  });
+
+  it("VPL-25: nor in a browser that cannot leave the Quran out (Firefox)", async () => {
+    cueClasses(false);
+    localStorage.setItem("mkt:subtitle-font", "marks");
+    servePost({ ...SESSION, quran_marked: true });
+    renderPlayer();
+    const el = await video();
+    expect(screen.queryByRole("combobox", { name: "Subtitle font" })).toBeNull();
+    expect(el).toHaveClass("mkt-player__video", { exact: true });
+  });
+
+  it("VPL-25: nor for a file played directly, whose own subtitles nobody marked", async () => {
+    cueClasses(true);
+    localStorage.setItem("mkt:subtitle-font", "marks");
+    servePost({
+      ...SESSION,
+      mode: "direct",
+      manifest_url: "/stream/direct/v1",
+      direct_url: "/stream/direct/v1",
+      quran_marked: true,
+    });
+    renderPlayer();
+    const el = await video();
+    expect(screen.queryByRole("combobox", { name: "Subtitle font" })).toBeNull();
+    expect(el).toHaveClass("mkt-player__video", { exact: true });
+  });
+
+  it("VPL-25: the picked subtitle font is applied and kept", async () => {
+    cueClasses(true);
+    servePost({
+      ...SESSION,
+      quran_marked: true,
+      manifest_url: "/stream/sess-abc/manifest.m3u8?sig=tok",
+      subtitles: [{ lang: "ar", url: "/stream/sess-abc/subs/sidecar/ar.vtt" }],
+    });
+    renderPlayer();
+    const el = await video();
+    // the file is asked for with the Quran marked, before the font is ever picked
+    const src = new URL(el.querySelector("track")!.getAttribute("src")!, "http://home");
+    expect(src.pathname).toBe("/stream/sess-abc/subs/sidecar/ar.vtt");
+    expect(Object.fromEntries(src.searchParams)).toEqual({ quran: "1", sig: "tok" });
+    expect(el).toHaveClass("mkt-player__video", { exact: true });
+    const font = screen.getByRole("combobox", { name: "Subtitle font" });
+    await userEvent.setup().selectOptions(font, "marks");
+    expect(el).toHaveClass("mkt-player__video--marks");
+    expect(localStorage.getItem("mkt:subtitle-font")).toBe("marks");
+  });
+
   it("VPL-26: an expired signed URL reopens the session at the same position", async () => {
     servePost({ ...SESSION, expires_at: "2000-01-01T00:00:00Z" });
     renderPlayer();
