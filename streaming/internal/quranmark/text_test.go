@@ -27,7 +27,8 @@ func TestText(t *testing.T) {
 		"a few words of a verse may be speech": stays("وهو على كل شيء قدير في علمه"),
 		"a supplication with a verse's words":  stays("اللهم رب السماوات السبع ورب العرش العظيم، ربنا ورب كل شيء"),
 		"a short verse alone": {
-			[]string{speech, "«الله الصمد»", speech}, []string{speech, "«اللَّهُ الصَّمَدُ»", speech},
+			[]string{speech, "«الله الصمد»", speech + ".", "الله الصمد", speech},
+			[]string{speech, "«اللَّهُ الصَّمَدُ»", speech + ".", "اللَّهُ الصَّمَدُ", speech},
 		},
 		"a short verse in a sentence": stays("ثم قال الله الصمد أي السيد", "يا مالك يوم الدين إياك أسأل"),
 		"eight words of a verse": {
@@ -54,6 +55,8 @@ func TestText(t *testing.T) {
 		},
 		"a verse's words that go on as another verse": stays("خلق الإنسان", "من عجل", speech, "وبدأ", "خلق الإنسان", "من طين",
 			speech, "لا إله إلا هو", "الرحمن الرحيم"),
+		"a sentence that ends in the next cue":      stays("الله هو", "مالك يوم الدين", "هو", "رب موسى وهارون", speech, "الله الصمد"),
+		"a small alif that the verse has not":       stays("مَٰلِكِ الناس"),
 		"a sentence that goes on into the next cue": stays("إن", "الحمد لله رب العالمين", speech, "الحمد لله رب العالمين دائما"),
 		"a verse after the end of a sentence": {
 			[]string{"انتهى الدرس.", "الحمد لله رب العالمين دائما"},
@@ -122,7 +125,7 @@ func TestTextWithNoHeader(t *testing.T) {
 // What is shown as the Quran's is always marked too, whatever is said round it.
 func TestWhatIsShownIsMarked(t *testing.T) {
 	for _, s := range []string{"الله الصمد", "مالك يوم الدين", "قال تعالى قل هو الله أحد"} {
-		out := string(VTT(Text([]byte(vtt("شكرا", s, "شكرا")))))
+		out := string(VTT(Text([]byte(vtt("شكرا.", s, "شكرا")))))
 		if !strings.Contains(out, notice) || strings.Count(out, Open) != 1 {
 			t.Errorf("%q became %q", s, out)
 		}

@@ -35,19 +35,11 @@ var quoting = map[string]bool{
 	"قرا": true, "يقرا": true, "وقرا": true, "الايه": true, "الرجيم": true, "الرحيم": true,
 }
 
-// governs is the words, folded, whose sentence runs on into the next cue: a verse that is all of
-// that cue may still take its vowels from them.
-var governs = map[string]bool{
-	"ان": true, "وان": true, "فان": true, "بان": true, "لان": true, "كان": true, "لكن": true, "ولكن": true,
-	"لعل": true, "ليت": true, "يا": true, "ايها": true, "اللهم": true, "رب": true, "من": true, "في": true,
-	"علي": true, "عن": true, "الي": true, "حتي": true, "مع": true, "بين": true, "غير": true, "كل": true,
-	"بعد": true, "قبل": true, "عند": true, "لا": true,
-}
-
 // Text returns the WebVTT file with the Quran's own words, vowel marks included, where a subtitle
-// follows it word for word: eight words or more, or a whole verse. A verse of four to seven words
-// counts only where a quotation may begin, or when its cues say nothing else, and one of two or
-// three only then. It adds marks and settles spelling, and never puts another word: a word whose
+// follows it word for word: eight words or more, or a whole verse. A verse of fewer counts only
+// where a quotation may begin (the file's start, after punctuation or a word that quotes): after
+// another word it may be part of the sentence, "هو | مالك يوم الدين". One of two or three words must
+// be all its cue says too. It adds marks and settles spelling, and never puts another word: a word whose
 // letters differ, or whose own marks or hamza say otherwise, is not the verse's. Where the same
 // letters are vowelled differently in different verses, they stay as they were. All else in the
 // file does too, but for the text's notice, added when a word was changed; a file with no header
@@ -221,7 +213,7 @@ func verses(words []token) []string {
 	// what a word says of its hamzas and vowels, for those that say any
 	marked := make([][]letter, len(words))
 	for i, w := range words {
-		if s := spelled(w.said); slices.ContainsFunc(s, func(l letter) bool { return l.vowel != 0 || l.doubled || hamza(l.r) }) {
+		if s := spelled(w.said); slices.ContainsFunc(s, func(l letter) bool { return l.vowel != 0 || l.doubled || l.long || hamza(l.r) }) {
 			marked[i] = s
 		}
 	}
@@ -342,26 +334,24 @@ func sure(r run, words []token) bool {
 		return false
 	}
 	first, last := words[r.word], words[r.word+r.n-1]
-	opens, closes := true, r.word+r.n == len(words) || words[r.word+r.n].cue != last.cue
-	before := ""
-	if r.word > 0 {
-		before = words[r.word-1].word
-		opens = words[r.word-1].cue != first.cue
+	if r.word > 0 && !first.after && !quoting[words[r.word-1].word] {
+		return false
 	}
-	if r.n >= sureVerse && (first.after || quoting[before]) {
+	if r.n >= sureVerse {
 		return true
 	}
-	return opens && closes && (first.after || !governs[before]) && (r.n >= sureVerse || first.cue == last.cue)
+	return first.cue == last.cue && (r.word == 0 || words[r.word-1].cue != first.cue) &&
+		(r.word+r.n == len(words) || words[r.word+r.n].cue != last.cue)
 }
 
 // maySay says whether a word written as a may be the Quran's own, b, whose folded letters are the
-// same: a hamza, a vowel or a doubling written there must be the one the Quran has.
+// same: a hamza, a vowel, a small alif or a doubling written there must be the one the Quran has.
 func maySay(a, b []letter) bool {
 	if len(a) != len(b) {
 		return false
 	}
 	for i := range a {
-		if hamza(a[i].r) && a[i].r != b[i].r || a[i].doubled && !b[i].doubled ||
+		if hamza(a[i].r) && a[i].r != b[i].r || a[i].doubled && !b[i].doubled || a[i].long && !b[i].long ||
 			a[i].vowel != 0 && b[i].vowel != 0 && a[i].vowel != b[i].vowel {
 			return false
 		}
@@ -379,6 +369,7 @@ func hamza(r rune) bool { return strings.ContainsRune("أإآؤئ", r) }
 type letter struct {
 	r, vowel rune
 	doubled  bool
+	long     bool // a small alif over it: "مَٰلِكِ" is not "مَلِكِ"
 }
 
 func spelled(s string) []letter {
@@ -387,6 +378,8 @@ func spelled(s string) []letter {
 		switch {
 		case r == 0x0651 && len(out) > 0:
 			out[len(out)-1].doubled = true
+		case r == 0x0670 && len(out) > 0:
+			out[len(out)-1].long = true
 		case r >= 0x064B && r <= 0x0652 && len(out) > 0:
 			out[len(out)-1].vowel = r
 		case unicode.IsLetter(r) && r != 0x0640:
