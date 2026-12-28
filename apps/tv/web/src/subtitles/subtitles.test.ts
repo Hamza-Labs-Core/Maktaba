@@ -1,7 +1,7 @@
 // Epic 58 (58.10 T02, 58.11 T01) — the shared subtitle layer: the WebVTT reader, the cue
 // picker, the direction (Arabic right to left, from the language or the text) and the sizes.
 import { cueText, cuesAt, loadVtt, parseTime, parseVtt } from "./index";
-import { placedAtTop } from "./vtt";
+import { hasQuran, placedAtTop } from "./vtt";
 import { BASE_FONT_PX, SUBTITLE_SCALES, SubtitleLayer, textDir, validScale } from "./layer";
 
 const VTT = `\uFEFFWEBVTT - Maktaba
@@ -199,6 +199,19 @@ describe("SubtitleLayer", () => {
     layer.setScale(7);
     expect(layer.currentScale()).toBe(1);
     expect(validScale("2")).toBe(1);
+  });
+
+  it("takes a cue with a tag never closed for one that may hold the Quran", () => {
+    const raw = [
+      "<c.quran",
+      "<c.quran\nالله الصمد",
+      "قال <c",
+      "<c.quran<i>الله الصمد</i>",
+      "<i>قال</i> الشيخ",
+      "٣ &lt; ٥",
+      "<c.quranic>قال</c>",
+    ];
+    expect(raw.map(hasQuran)).toEqual([true, true, true, true, false, false, false]);
   });
 
   it("draws speech in the font of the marks while told to, and never the Quran", () => {

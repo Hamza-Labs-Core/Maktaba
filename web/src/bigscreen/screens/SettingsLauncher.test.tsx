@@ -51,6 +51,25 @@ describe("Settings in the launcher", () => {
     expect(screen.getByTestId("switch-home")).toHaveTextContent(A["tv.account.switchHome"]!);
   });
 
+  it("offers the font of the marks only when the launcher that draws the subtitles has it", () => {
+    localStorage.setItem("mkt:locale", "en");
+    Object.defineProperty(window, "parent", {
+      value: { postMessage: vi.fn() },
+      configurable: true,
+    });
+    setLauncherHelloForTest({ messages: ["play"] } as unknown as LauncherHello);
+    const older = renderSettings(mode(false));
+    expect(screen.queryByText(E["player.subtitleFont"]!)).toBeNull();
+    older.unmount();
+
+    setLauncherHelloForTest({ messages: ["play", "subtitleFont"] } as unknown as LauncherHello);
+    renderSettings(mode(false));
+    expect(screen.getByText(E["player.subtitleFont"]!)).toBeInTheDocument();
+    fireEvent.click(screen.getByText(E["player.subtitleFont.standard"]!));
+    expect(screen.getByText(E["player.subtitleFont.marks"]!)).toBeInTheDocument();
+    expect(localStorage.getItem("mkt:subtitle-font")).toBe("marks");
+  });
+
   it("not in the launcher: no Switch home", () => {
     renderSettings(null);
     expect(screen.queryByTestId("switch-home")).toBeNull();

@@ -58,9 +58,12 @@ export function cueText(raw: string): string {
     .trim();
 }
 
-/** Whether a cue's text has a class span that is the Quran's, alone or among other classes. */
+/**
+ * Whether a cue's text has a class span that is the Quran's, alone or among other classes, or
+ * may have one: a tag that is never closed says nothing of what it marks.
+ */
 export function hasQuran(raw: string): boolean {
-  return /<c(?:\.[^\s.>]+)*\.quran[\s.>]/.test(raw);
+  return /<c(?:\.[^\s.>]+)*\.quran[\s.>]/.test(raw) || raw.replace(/<[^<>]*>/g, "").includes("<");
 }
 
 /** The cues of a WebVTT file, in file order ([] when it is not WebVTT). */
