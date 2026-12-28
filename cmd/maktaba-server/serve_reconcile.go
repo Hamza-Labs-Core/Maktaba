@@ -66,11 +66,15 @@ func bootConfig(cfg config.Config, log io.Writer) config.Config {
 }
 
 // measureProcesses gives the reconciler its samplers: the rows' rss_mb (story 51.14), its
-// processes' memory, and their processor use, cpu_pct (story 54.52), read together every few
-// minutes.
+// processes' memory, their processor use, cpu_pct (story 54.52), and their graphics use,
+// gpu_pct and gpu_mb (story 54.53), each with the processes they started, read together every
+// few minutes.
 func measureProcesses(rec *supervisor.Reconciler) {
-	rec.RSS = hostinfo.ProcessRSS
+	rec.RSS = hostinfo.ProcessMemory
 	rec.CPU = hostinfo.ProcessCPU
+	rec.Parents = hostinfo.ProcessParents
+	rec.GPU = hostinfo.ProcessGPU
+	rec.GroupRSS = hostinfo.GroupMemory
 }
 
 // freeMB is this machine's memory a new process can have, in MB (0: not known).

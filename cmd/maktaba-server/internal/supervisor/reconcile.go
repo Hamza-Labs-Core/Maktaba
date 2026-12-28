@@ -14,6 +14,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/Hamza-Labs-Core/Maktaba/cmd/maktaba-server/internal/hostinfo"
 	"github.com/Hamza-Labs-Core/Maktaba/shared/components"
 	"github.com/Hamza-Labs-Core/Maktaba/shared/components/store"
 	sharedplugins "github.com/Hamza-Labs-Core/Maktaba/shared/plugins"
@@ -162,6 +163,12 @@ type Reconciler struct {
 	// (hostinfo.ProcessCPU; nil: not measured): sampled with RSS for the rows' cpu_pct, the
 	// share of one core used since the last sample (story 54.52).
 	CPU func(pids []int) map[int]time.Duration
+	// Story 54.53. Parents lists the machine's processes by parent (nil: a process is
+	// measured without those it started); GPU reads their graphics use (nil: not measured);
+	// GroupRSS is the memory processes that share most of theirs hold together.
+	Parents  func() map[int]int
+	GPU      func(pids []int) hostinfo.GPUUse
+	GroupRSS func(pids []int) uint64
 	// PluginGate, when set, is a plugin entry's gate beyond its desired row (Epic 54,
 	// story 54.37 §3: incompatible, grants_needed, unreviewed_disallowed …): "" when it
 	// passes. An on-demand component (plugins.host) runs its process only while one of
@@ -192,9 +199,13 @@ type Reconciler struct {
 	rssAt    time.Time                   // the last RSS sample
 	rss      map[string]int64            // by component, MB, as last written (hysteresis: rssMoved)
 	rssParts map[string]map[string]int64 // by component and process, MB (story 54.44: a shared runner group's own number)
-	cpuPrev  map[int]cpuSample           // story 54.52: each running pid's processor time at the last sample
-	cpu      map[string]int64            // by component, cpu_pct, as last written (hysteresis: cpuMoved)
-	cpuParts map[string]map[string]int64 // by component and process, cpu_pct
+	cpu      useShares                   // cpu_pct (story 54.52)
+	cpuTree  treeTime                    // processor time with each process's children (story 54.53)
+	gpu      useShares                   // gpu_pct
+	gpuTree  treeTime                    // graphics time, the same way
+	gpuMem   map[string]map[string]int64 // the cards' memory by component and process, MB
+	gpuOK    bool                        // the driver answers per process
+	shared   sharedRead                  // Postgres's memory, read rarely
 	phases   map[string]ComponentPhase   // the last pass's phase of each component (Phases)
 }
 
@@ -1129,6 +1140,7 @@ func (r *Reconciler) rows(decs map[string]decision) []store.Status {
 				detail["cpu_parts"] = parts
 			}
 		}
+		r.gpuDetail(comp.ID, own, detail)
 		if dec.idle && phase == components.PhaseRunning {
 			detail["idle"] = true
 		}
