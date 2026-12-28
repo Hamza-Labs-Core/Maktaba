@@ -1,11 +1,11 @@
 ---
 schema: 1
-tag: v0.3.206
-up_to_commit: 5896eca00
-built_from: v0.3.205
+tag: v0.3.207
+up_to_commit: 25524fd8e
+built_from: v0.3.206
 ---
 
-# Trail snapshot: v0.3.206
+# Trail snapshot: v0.3.207
 
 ## Keep doing
 
@@ -52,6 +52,7 @@ built_from: v0.3.205
 - Performance gates measure process CPU time as a median of rounds, comparing base and change on one runner (runner spread is 15% or more); read the gate's spread on main before changing a threshold. (#690, #1059, #1144)
 - Build perf and relevance fixtures with production shape, document length included; `EXPLAIN ANALYZE` before tuning. (d20261122-bm25-score-from-scan)
 - Profile a slow test before trimming it, and meet budgets at the cause, never by raising caps. (#996, #1467)
+- The unit tier's hard cap is 1.2 s a test: an exhaustive scan starts behind the `integration` build tag. (#2072)
 - `ScratchDB` tests skip without `MAKTABA_TEST_PG_URL`, so a local pass without it proves nothing. Run pipeline suites on a fresh `initdb -E UTF8` cluster. (#858, #847)
 - Re-check main's (and open PRs') newest migration slot right before push and merge; run `make compat-prev`. A stage version bump ships its goldens, seed migration and floors together. (#998, #750, #1497)
 - NAS cells: read each cell's `report.json` before trusting a green, set `[schedule] quiet_hours = ""` in harnesses, and include a large library. (#1091, #1104, #1138)
@@ -174,6 +175,7 @@ built_from: v0.3.205
 - Subtitle fonts: Firefox has no `::cue(.class)`; AVPlayer's text style rules accept a registered WOFF2; Media3 drops an unknown WebVTT class but keeps voices; libmpv drops the class; Android reads no WOFF2 and unpacks an asset named `.gz`; Roku draws one glyph per letter. (#2064, #2067, #2068, #2070, #2071)
 - Mark the cues that may have the vowel-marking font, not the ones that may not, and carry a text and its permission as one value. A WebVTT reader of our own fails closed: it stops at `-->`, and an unclosed tag counts as the Quran. (#2068, #2070)
 - Subtitle ids repeat across videos: number each request and drop an old one's answer. (#2071)
+- Quran text in subtitles: match letters exactly and never guess. A word two verses vowel differently stays as it was said, and so does a short verse with no quotation around it. A cue's end cuts a verse anywhere, so its edge words need the cue before or after. Scan the whole text rather than review by example. (#2072)
 - On tvOS 27 a `Picker` in a Form opens an empty page; give the choice its own page. The player's controls hide by their own clock while a UI test asks for the focus. (#2067, #2073)
 - AVPlayer keeps its rate across `replaceCurrentItem`: a reopen must not call `play()`. A cancelled request reaches the caller as a transport error, so check `Task.isCancelled` before showing one. A looping demo stream needs timestamps that go on. (#2057)
 - An effect that depends on a prop whose default is a function in the parameter list runs at every draw, and can ask the server without end. Keep the default outside the component, and test with it: tests that pass their own value miss it. (#2058)
@@ -247,7 +249,7 @@ built_from: v0.3.205
 - Epic 50 pools and the Broadcaster tier are built but not deployed; owner actions are in each story's README. (#1260)
 - TV stores (Epic 58), NAS (Epic 59) and maktaba.tv (Epic 60) wait on owner actions and real-device checklists. (#1347, #1548, #1219)
 - Unverified on real hardware: Apple TV playback and live freeze, Cast, the desktop Player. (#1319, #667)
-- The subtitle font has not been looked at on a real phone or TV. (#2067, #2068, #2070, #2071)
+- The subtitle font and the Quran's own text have not been looked at on a real phone or TV. (#2067, #2068, #2070, #2071, #2072)
 - Xcode 27 UI failures remain: lost Search presses, clipped-text audits, `WalkthroughModel` timing. (#1550, #1710)
 - Search: relevance tuning (49.9) is partial, title match is `ILIKE` so harakat miss, and the apps do not restore a recent search's filters. (#1505, d20261122-4915-arabic-titles, #1517)
 - No test classifies every non-GET route as open or refused. (#1454)
@@ -355,7 +357,7 @@ built_from: v0.3.205
 | #2052 | 2026-12-26 | chore(web): bump lightningcss from 1.29.3 to 1.33.0 |
 | #2053 | 2026-12-26 | chore(web): bump prettier from 3.4.2 to 3.10.3 and reformat |
 | #2055 | 2026-12-26 | chore(web): bump es-check from 8.0.2 to 9.9.2 |
-| #2072 | 2026-12-28 | feat(streaming): Quran verses in subtitles are shown in the Quran's own text |
+| #2084 | 2026-12-28 | feat(plugins): what every plugin uses, and unloading what is idle (54.53) |
 
 ## Index
 
@@ -1330,4 +1332,5 @@ built_from: v0.3.205
 | 2070-desktop-subtitle-font | 2026-12-27 | pr | The Windows and Linux Player got the subtitle font with vowel marks |
 | 2071-smarttv-subtitle-font | 2026-12-27 | pr | The Samsung and LG apps got the subtitle font with vowel marks |
 | 2073-tv-ui-press-in-time | 2026-12-27 | pr | A TV UI test presses the player's buttons before the controls hide |
+| 2072-quran-real-text | 2026-12-28 | pr | Quran verses in subtitles are shown in the Quran's own text |
 
