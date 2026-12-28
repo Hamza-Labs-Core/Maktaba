@@ -20,7 +20,10 @@
 # try's stdout goes to stderr, with its stderr.
 #
 # Env: GH_RETRY_DELAYS, the waits in seconds before each further try (default "1 2 4 8":
-# five tries, about 15 s of waiting).
+# five tries, about 15 s of waiting). GH_RETRY_TRY_SECONDS: the longest one try may take; past
+# it the call is ended and tried again as a transient failure (v0.3.208: one 66 MB upload hung
+# for 33 minutes and the job ran out of time). Unset, or where there is no timeout(1) (a Mac):
+# no limit.
 set -uo pipefail
 
 [ $# -gt 0 ] || { echo "gh-retry.sh: no command" >&2; exit 2; }
@@ -38,13 +41,22 @@ transient() {
     grep -Eiq 'HTTP 5[0-9][0-9]|stream error|CANCEL|INTERNAL_ERROR|connection reset|connection refused|broken pipe|unexpected EOF|i/o timeout|timed out|timeout|couldn.t respond to your request in time|TLS handshake|no such host|server closed|GOAWAY' "$1"
 }
 
+limit=()
+if [ -n "${GH_RETRY_TRY_SECONDS:-}" ] && command -v timeout >/dev/null 2>&1; then
+    limit=(timeout -k 10 "${GH_RETRY_TRY_SECONDS}")
+fi
+
 err="$(mktemp)"
 out="$(mktemp)"
 trap 'rm -f "${err}" "${out}"' EXIT
 try=1
 while :; do
     rc=0
-    "$@" >"${out}" 2>"${err}" || rc=$?
+    ${limit[@]+"${limit[@]}"} "$@" >"${out}" 2>"${err}" || rc=$?
+    # 124: ended at the limit; 137: it had to be killed
+    if [ "${#limit[@]}" -gt 0 ] && { [ "${rc}" -eq 124 ] || [ "${rc}" -eq 137 ]; }; then
+        echo "gh-retry.sh: ${what} timed out after ${GH_RETRY_TRY_SECONDS} s" >>"${err}"
+    fi
     if [ "${rc}" -eq 0 ]; then
         cat "${err}" >&2
         cat "${out}"
