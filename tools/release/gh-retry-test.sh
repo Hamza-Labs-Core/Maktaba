@@ -48,6 +48,7 @@ case "$1 $2" in
         outcome="$(sed -n "${n}p" "${OUTCOMES}")"
         case "${outcome}" in
             "" | ok) echo "uploaded"; exit 0 ;;
+            hang) exec sleep 30 ;;
             *) echo "${outcome}" >&2; exit 1 ;;
         esac
         ;;
@@ -456,6 +457,26 @@ if [ "${rc}" = 0 ] && [ "$(kcalls edit)" = 0 ] && grep -q "stays a draft until i
     ok "publish: a starter asset is not counted, the draft waits"
 else
     fail "publish starter (rc ${rc}, edit $(kcalls edit)): $(cat "${work}/log")"
+fi
+
+# v0.3.208: an upload that hangs is ended and tried again (timeout(1) needed: CI has it)
+if command -v timeout >/dev/null 2>&1; then
+    outcomes hang ok
+    GH_RETRY_TRY_SECONDS=1 retry
+    if [ "${rc}" -eq 0 ] && [ "$(calls)" = 2 ] && grep -q "timed out after 1 s" "${work}/log"; then
+        ok "a hung upload is ended at its limit and tried again"
+    else
+        fail "hung upload (rc ${rc}, $(calls) calls): $(cat "${work}/log")"
+    fi
+    outcomes hang ok ok
+    UPLOAD_TRY_SECONDS=1 upload true ""
+    if [ "${rc}" -eq 0 ] && [ "$(calls)" = 3 ]; then
+        ok "a draft's hung upload does not hold the others"
+    else
+        fail "draft hung upload (rc ${rc}, $(calls) calls): $(cat "${work}/log")"
+    fi
+else
+    echo "skip: no timeout(1) here"
 fi
 
 # the guard: every gh call in release-assets.sh goes through gh-retry.sh (gh_); a bare one is

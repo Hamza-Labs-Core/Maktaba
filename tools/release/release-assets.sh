@@ -199,7 +199,10 @@ upload_file() {
     err="$(mktemp)"
     while :; do
         rc=0
-        gh_ release upload "${tag}" "${f}" --clobber 2>"${err}" || rc=$?
+        # a try lasts two minutes and the file's time at 2 MB/s, so that one upload that hangs is
+        # tried again instead of using up the job (v0.3.208)
+        GH_RETRY_TRY_SECONDS="${UPLOAD_TRY_SECONDS:-$((120 + want / 2000000))}" \
+            gh_ release upload "${tag}" "${f}" --clobber 2>"${err}" || rc=$?
         cat "${err}" >&2
         [ "${rc}" -eq 0 ] && break
         if ! grep -q 'HTTP 422' "${err}" || ! grep -Eiq 'already.exists' "${err}" || [ "${redone}" -ge 3 ]; then
