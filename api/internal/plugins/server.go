@@ -154,6 +154,8 @@ func databaseWork(iface, fn string) bool {
 	switch iface {
 	case "data", "library", "transcript", "exports", "suggest", "queue", "notify":
 		return true
+	case "job":
+		return fn == "settings"
 	case "write":
 		return fn != "set-artwork" && fn != "add-subtitle"
 	}

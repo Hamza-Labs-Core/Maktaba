@@ -108,10 +108,11 @@ func usageOf(views []View, d *pageData, db statements.DBUse) *Usage {
 		}
 		on := v.Want == components.WantEnabled && v.HeldBy == ""
 		for _, u := range v.Resources.Processes {
-			if !slices.Contains(p.Processes, u.Process) {
-				p.Processes = append(p.Processes, u.Process)
+			for _, name := range out.runsIn(&v, u, on) {
+				if !slices.Contains(p.Processes, name) {
+					p.Processes = append(p.Processes, name)
+				}
 			}
-			out.runsIn(&v, u, on)
 		}
 		if on && asksLLM(&v) {
 			for i := range out.Processes {
@@ -131,16 +132,16 @@ func usageOf(views []View, d *pageData, db statements.DBUse) *Usage {
 }
 
 // runsIn puts plugin v on the lines of the process pattern u: every process of it that runs
-// on that machine (ml-0, ml-1 …), or one line saying that none does.
-func (o *Usage) runsIn(v *View, u ProcessUse, on bool) {
-	found := false
+// on that machine (ml-0, ml-1 …), or one line saying that none does. It answers their keys.
+func (o *Usage) runsIn(v *View, u ProcessUse, on bool) []string {
+	var found []string
 	for i := range o.Processes {
 		q := &o.Processes[i]
 		if q.Machine != u.Machine || q.Component != u.Component ||
 			(q.Scope != "component" && q.Process != u.Process && !strings.HasPrefix(q.Process, u.Process+"-")) {
 			continue
 		}
-		found = true
+		found = append(found, q.Process)
 		q.Core = q.Core || u.SharedCore
 		if q.Group == ownGroup {
 			q.Group = u.Group
@@ -152,8 +153,8 @@ func (o *Usage) runsIn(v *View, u ProcessUse, on bool) {
 			}
 		}
 	}
-	if found {
-		return
+	if len(found) > 0 {
+		return found
 	}
 	q := UsageProcess{ProcessUse: ProcessUse{Process: u.Process, Group: u.Group, Component: u.Component, Machine: u.Machine,
 		Phase: u.Phase, Stages: []string{}, SharedWith: []string{}}, Response: components.ResponseBackground,
@@ -166,6 +167,7 @@ func (o *Usage) runsIn(v *View, u ProcessUse, on bool) {
 			last.Response = components.ResponseInteractive
 		}
 	}
+	return []string{u.Process}
 }
 
 // share is part's percentage of whole, with one decimal.
@@ -217,18 +219,25 @@ func (d *pageData) programs() []UsageProcess {
 					Phase: r.Phase, Scope: scope, Stages: []string{}, SharedWith: []string{}}, Response: c.Response, Running: true, Plugins: []string{}})
 				return &out[len(out)-1]
 			}
+			// memory is read of what runs now; the processor's parts can still name a process
+			// that has just gone, so they only stand in where memory was not read
 			names := map[string]bool{}
-			for _, key := range []string{"rss_parts", "cpu_parts", "gpu_parts"} {
+			for _, key := range []string{"rss_parts", "cpu_parts", "gpu_parts", "gpu_mb_parts"} {
 				parts, _ := r.Detail[key].(map[string]any)
 				for name := range parts {
 					names[name] = true
+				}
+				if len(names) > 0 {
+					break
 				}
 			}
 			if len(names) == 0 || single {
 				_, mem := num(r.Detail["rss_mb"])
 				_, cpu := num(r.Detail["cpu_pct"])
-				if !mem && !cpu {
-					continue // nothing of it runs here
+				idle, _ := r.Detail["idle"].(bool)
+				up := single && !idle && (r.Phase == components.PhaseRunning || r.Phase == components.PhaseDegraded)
+				if !mem && !cpu && !up {
+					continue // nothing of it runs here (one that runs unmeasured is listed)
 				}
 				scope := "component"
 				if single {

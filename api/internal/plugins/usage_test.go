@@ -26,7 +26,9 @@ func TestUsageOfEveryPluginAndProcess(t *testing.T) {
 			"rss_mb": 400.0, "rss_parts": map[string]any{"pipeline/index": 400.0},
 			"models": map[string]any{"pipeline/index": []any{map[string]any{"name": "e5", "response": "interactive", "loaded": true}}}}}},
 		"core.plugin_runners": {{ID: "core.plugin_runners", Machine: "home", Phase: "running", Detail: map[string]any{
-			"rss_mb": 90.0, "rss_parts": map[string]any{"plugin-runner/light": 90.0}}}},
+			"rss_mb": 90.0, "rss_parts": map[string]any{"plugin-runner/light": 90.0},
+			// a runner that has just gone keeps its last processor sample for a while
+			"cpu_pct": 5.0, "cpu_parts": map[string]any{"plugin-runner/net": 5.0}}}},
 		"core.postgres": {{ID: "core.postgres", Machine: "home", Phase: "running", Detail: map[string]any{"rss_mb": 11000.0, "cpu_pct": 40.0}}},
 		"llm": {{ID: "llm", Machine: "home", Phase: "running", Detail: map[string]any{"rss_mb": 12000.0, "gpu_pct": 93.0}},
 			{ID: "llm", Machine: "other", Phase: "off"}},
@@ -65,6 +67,10 @@ func TestUsageOfEveryPluginAndProcess(t *testing.T) {
 	if u.Database == nil || u.Database.MaktabaPct != 80 || u.Database.WindowS != 900 {
 		t.Fatalf("database %+v", u.Database)
 	}
+	// a plugin's processes are the keys of the lines above
+	if got := u.Plugins[2].Processes; !slices.Equal(got, []string{"plugin-runner/ml-0", "plugin-runner/ml-1"}) {
+		t.Fatalf("processes %v", got)
+	}
 	by := map[string]UsageProcess{}
 	for _, p := range u.Processes {
 		by[p.Process] = p
@@ -102,6 +108,13 @@ func TestUsageOfEveryPluginAndProcess(t *testing.T) {
 		t.Fatalf("the model server: %+v", ol)
 	}
 
+	// just started, not measured yet: it is listed, with no number
+	d.status["core.postgres"][0].Detail = nil
+	started := usageOf(views, d, statements.DBUse{}).Processes
+	if i := slices.IndexFunc(started, func(p UsageProcess) bool { return p.Process == "postgres/" }); i < 0 || started[i].RSSMB != nil {
+		t.Fatalf("an unmeasured database: %+v", started)
+	}
+
 	// a database that does not say: no part is made up
 	if u = usageOf(views, d, statements.DBUse{}); u.Database != nil || u.Plugins[0].DBPct != nil {
 		t.Fatalf("%+v", u)
@@ -111,7 +124,7 @@ func TestUsageOfEveryPluginAndProcess(t *testing.T) {
 // Story 54.53: only the calls whose time is the database's count.
 func TestDatabaseWork(t *testing.T) {
 	for call, want := range map[string]bool{"data/get": true, "write/add-tags": true, "write/set-artwork": false,
-		"write/add-subtitle": false, "job/grants": false, "media/frames": false, "compute/llm": false} {
+		"write/add-subtitle": false, "job/grants": false, "job/settings": true, "media/frames": false, "compute/llm": false} {
 		iface, fn, _ := strings.Cut(call, "/")
 		if databaseWork(iface, fn) != want {
 			t.Errorf("%s: want %v", call, want)
