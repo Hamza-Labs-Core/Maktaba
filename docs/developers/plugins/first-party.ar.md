@@ -622,8 +622,9 @@ exec        = ["ffmpeg"]
   يُفرغ النموذجين من الذاكرة ويسجّل `stt.model_unloaded`، وتحمّلهما المهمة التالية من جديد. ونماذج
   CTranslate2 وtorch تفعل ذلك أيضًا.
 - **التحميل والتفريغ.** كل إضافة تُبقي شيئًا كبيرًا محمّلًا تتبع قاعدة واحدة
-  (`maktaba_pipeline/idle.py`). ويقول `response` لمكوّنها في `shared/components/catalog.toml` هل ينتظرها
-  شخص. فـ`background`: يُفرَّغ ما حمّلته بعد `MAKTABA_IDLE_BACKGROUND_S` ثانية بلا عمل (120
+  (`maktaba_pipeline/idle.py`). ويقول `starts` و`gives` لمكوّنها في `shared/components/catalog.toml` ما
+  يبدأ عملها وإلى أين تذهب نتيجته، ومنهما تستنتج مكتبة هل ينتظرها شخص: `interactive` إذا بدأها شخص أو
+  غذّت البث المباشر، وإلا `background`، وهذه قد يجعلها المسؤول تعمل حين لا يشاهد أحد فقط. فـ`background`: يُفرَّغ ما حمّلته بعد `MAKTABA_IDLE_BACKGROUND_S` ثانية بلا عمل (120
   افتراضيًا). و`interactive`: يبقى جاهزًا (`MAKTABA_IDLE_INTERACTIVE_S`، وافتراضيه 0 أي يبقى). حمّلوا عند
   أول مهمة لا عند الاستيراد، وضعوا النموذج تحت القاعدة بـ`idle.keep(name, response, loaded=, unload=)`،
   وأحيطوا كل استخدام بـ`use()`. وعندئذ يظهر ما هو محمّل في **استهلاك الموارد**.

@@ -87,6 +87,12 @@ const usage: PluginsUsage = {
   database: { window_s: 900, busy_ms: 1000, maktaba_pct: 87.7 },
 };
 
+/** The page asks for the use, and for when background work runs (RunWhen.test.tsx). */
+const answer = (u: PluginsUsage) =>
+  get.mockImplementation((url: string) =>
+    Promise.resolve(url === "/api/plugins/usage" ? u : { all: "any", watching: false, parts: [] })
+  );
+
 const at = { path: "/settings/plugins/usage", route: "/settings/plugins/usage" };
 
 describe("Resource use", () => {
@@ -94,7 +100,7 @@ describe("Resource use", () => {
   afterEach(() => localStorage.removeItem("mkt:locale"));
 
   it("shows every program, the biggest first, with what it has loaded", async () => {
-    get.mockResolvedValue(usage);
+    answer(usage);
     renderPage(<PluginUsage />, at);
     const rows = within(await screen.findByTestId("usage-programs")).getAllByRole("row");
     expect(get).toHaveBeenCalledWith("/api/plugins/usage");
@@ -111,7 +117,7 @@ describe("Resource use", () => {
   });
 
   it("shows each plugin's kind, work and part of the database's work", async () => {
-    get.mockResolvedValue(usage);
+    answer(usage);
     renderPage(<PluginUsage />, at);
     const rows = within(await screen.findByTestId("usage-plugins")).getAllByRole("row");
     expect(rows[1]).toHaveTextContent(EN["plugins.usage.response.background"]!);
@@ -123,7 +129,7 @@ describe("Resource use", () => {
 
   it("says so when the database's work is not measured, in Arabic too", async () => {
     localStorage.setItem("mkt:locale", "ar");
-    get.mockResolvedValue({
+    answer({
       ...usage,
       database: undefined,
       plugins: usage.plugins.map((p) => ({ ...p, db_pct: undefined })),

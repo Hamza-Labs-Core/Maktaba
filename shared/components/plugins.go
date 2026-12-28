@@ -135,6 +135,7 @@ func PluginEntry(p PluginSpec) *Component {
 	if grace <= 0 || grace > pluginDrainCapS {
 		grace = pluginDrainCapS
 	}
+	starts, gives := PluginWork(p.Required, p.Optional)
 	return &Component{
 		ID: PluginPrefix + p.ID, Kind: KindPlugin, Switchable: true, Group: PluginsGroup,
 		TitleKey: "plugin." + p.ID + ".name", DescKey: "plugin." + p.ID + ".summary",
@@ -142,10 +143,22 @@ func PluginEntry(p PluginSpec) *Component {
 		Requires: requires, Wants: wants, Conflicts: []string{}, Settings: []string{"plugins." + p.ID},
 		Platforms: platforms, Placement: catalogPlacement(p.RunsOn), Licence: "", Features: []string{}, Bundles: []string{},
 		Since: p.Since, Sources: map[string]string{}, Files: []File{},
-		Drain: Drain{GraceS: grace, Checkpoint: true},
-		// its stages are jobs in the queue; its panels answer from what they stored
-		Response: ResponseBackground,
+		Drain:  Drain{GraceS: grace, Checkpoint: true},
+		Starts: starts, Gives: gives, Response: ResponseOf(starts, gives),
 	}
+}
+
+// PluginWork is what an installed plugin's work starts from and gives, read from the
+// capabilities of its signed manifest (story 54.54): its stages are jobs in the queue (its
+// panels answer from what they stored), and subtitles and artwork are files.
+func PluginWork(required, optional []string) (starts, gives []string) {
+	gives = []string{GivesMetadata}
+	for _, c := range slices.Concat(required, optional) {
+		if c == "subtitles.write" || c == "artwork.write" {
+			return []string{StartsWork}, append(gives, GivesFiles)
+		}
+	}
+	return []string{StartsWork}, gives
 }
 
 // catalogPlacement is a plugin entry's Epic 51 placement: home for a home plugin, any for

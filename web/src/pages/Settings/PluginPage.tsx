@@ -43,6 +43,7 @@ import { localizeSections } from "./RulesSection";
 import { phaseTone, phaseWord, reasonText } from "./componentWords";
 import { PluginFlowChart } from "./PluginFlowChart";
 import { ResourcesSection } from "./PluginResources";
+import { workWords } from "./RunWhen";
 import { PluginSwitch } from "./PluginSwitch";
 import {
   byMaktaba,
@@ -217,6 +218,15 @@ export function PluginPage() {
           </dd>
           <dt>{t("plugins.fact.source")}</dt>
           <dd data-testid="plugin-source">{sourceWords(t, d)}</dd>
+          {d.response && (
+            <>
+              <dt>{t("plugins.usage.waits")}</dt>
+              <dd data-testid="plugin-kind">
+                {t(`plugins.usage.response.${d.response}`)}
+                {d.starts && d.gives && `. ${workWords(t, locale, d)}`}
+              </dd>
+            </>
+          )}
           {fromStore && (
             <>
               <dt>{t("plugins.fact.installed")}</dt>

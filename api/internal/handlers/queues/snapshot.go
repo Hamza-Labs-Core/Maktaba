@@ -10,6 +10,7 @@ import (
 
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/auth/principal"
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/handlers/common"
+	"github.com/Hamza-Labs-Core/Maktaba/api/internal/runwhen"
 	"github.com/Hamza-Labs-Core/Maktaba/shared/components"
 )
 
@@ -37,6 +38,8 @@ type doneCounts struct{ Done, Skipped, Recent int }
 // stageInputs is everything summarizeStage needs; it is pure so the
 // precedence rules are table-testable without a database.
 type stageInputs struct {
+	// Held: its component waits until nobody is watching, and somebody is
+	Held         bool
 	Info         StageInfo
 	PausedAll    bool
 	Live         liveCounts
@@ -147,6 +150,8 @@ func waitingReason(in stageInputs) *WaitingReason {
 		return pick(WaitAwaitingReview)
 	case noWorker(in):
 		return pick(WaitNoWorker)
+	case in.Live.Ready > 0 && in.Held:
+		return pick(WaitWatching)
 	case in.Live.Ready > 0 && in.PoolBusy >= in.PoolSize:
 		return pick(WaitPoolFull)
 	case in.Live.Quiet > 0 && in.Live.Ready == 0:
@@ -412,6 +417,11 @@ func (h *Handler) buildSnapshot(ctx context.Context) (Snapshot, error) {
 		return Snapshot{}, err
 	}
 
+	held, err := runwhen.Held(ctx, h.DB, components.Live(), now)
+	if err != nil {
+		return Snapshot{}, err
+	}
+
 	poolBy := map[string]Pool{}
 	for _, p := range pools {
 		poolBy[p.Pool] = p
@@ -429,7 +439,7 @@ func (h *Handler) buildSnapshot(ctx context.Context) (Snapshot, error) {
 			Info: st, PausedAll: pausedAll, Live: live[st.Stage], Done: done[st.Stage],
 			WaveDone: wave[st.Stage], FailedOpen: failed[st.Stage], Awaiting: awaiting[st.Stage],
 			PoolBusy: p.Busy, PoolSize: p.EffectiveSize, UpstreamLive: upstream,
-			Running: running[st.Stage], Served: served[st.Stage], Now: now,
+			Running: running[st.Stage], Served: served[st.Stage], Now: now, Held: held[st.Stage],
 		}))
 	}
 

@@ -10,6 +10,9 @@
       },
       "features": [],
       "gated": false,
+      "gives": [
+        "metadata"
+      ],
       "group": "plugins",
       "id": "plugin.dev.example.silence-chapters",
       "in_payload": false,
@@ -47,6 +50,9 @@
         "p_e8dd3c9e_find_silences",
         "p_e8dd3c9e_x"
       ],
+      "starts": [
+        "work"
+      ],
       "stop_grace_s": 0,
       "switchable": true,
       "title_key": "plugin.dev.example.silence-chapters.name",
@@ -64,6 +70,9 @@
       },
       "features": [],
       "gated": false,
+      "gives": [
+        "metadata"
+      ],
       "group": "plugins",
       "id": "plugin.dev.example.llm-tags",
       "in_payload": false,
@@ -100,6 +109,9 @@
       "sources": {},
       "stages": [
         "p_64aed00b_tag"
+      ],
+      "starts": [
+        "work"
       ],
       "stop_grace_s": 0,
       "switchable": true,

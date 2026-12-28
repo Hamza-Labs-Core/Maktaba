@@ -56,6 +56,9 @@ const tagger: PluginDetail = {
   data_rows: 12,
   data_bytes: 0,
   data_mb: 50,
+  response: "background",
+  starts: ["work"],
+  gives: ["metadata", "files"],
 } as PluginDetail;
 
 function deletion(over: Partial<Deletion>): Deletion {
@@ -125,6 +128,14 @@ beforeEach(() => {
 afterEach(() => localStorage.removeItem("mkt:locale"));
 
 describe("a plugin's page (story 62.06)", () => {
+  it("says whether someone waits on it, what starts it and what it gives (54.54)", async () => {
+    routes();
+    open();
+    const kind = await screen.findByTestId("plugin-kind");
+    for (const k of ["usage.response.background", "starts.work", "gives.metadata", "gives.files"])
+      expect(kind).toHaveTextContent(EN[`plugins.${k}`]!);
+  });
+
   it("has no purge: removing says what stays and links to its Data page", async () => {
     routes();
     del.mockResolvedValue({

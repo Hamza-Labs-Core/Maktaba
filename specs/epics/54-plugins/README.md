@@ -1060,12 +1060,12 @@ and **Core** (the `core` bundle: the admin adds plugins from the store or from f
   switch, the parity proof, the repo layout, then nine waves that move every stage (§15.9).
   It starts after Phase 1 and runs alongside Phases 2 and 3; wave 4 needs 54.21.
 
-- **Phase 5: Maktaba's plugins as store plugins** (54.44–54.53). One Plugins page that shows
+- **Phase 5: Maktaba's plugins as store plugins** (54.44–54.54). One Plugins page that shows
   and switches every plugin the same way (54.44, built); then, specified and not built:
   Maktaba's plugins as signed store packages with their own install, removal and updates
   (54.45–54.49), every server release in two variants, Full and Core (54.50, 54.51), CPU
   measured per process (54.52), and what every plugin uses with one rule for unloading what is
-  idle (54.53, built).
+  idle (54.53, built), and when background work runs (54.54, built).
 
 Each phase ships on its own. Phase 1 is dark until an admin installs a plugin. Each Phase 4
 wave is one release with its stages flipped at update and a per-stage switch back.
@@ -1198,6 +1198,7 @@ wave is one release with its stages flipped at update and a per-stage switch bac
 | 54.51 | [Updates within a variant, moving between variants, and what CI pays](story-54-51-variant-updates.md) | 5 | 54.50, 54.47, Epic 24, Epic 51 (51.17) |
 | 54.52 | [CPU of each process](story-54-52-process-cpu.md) | 5 | 54.44, Epic 51 (51.14) |
 | 54.53 | [What every plugin uses, and unloading what is idle](story-54-53-resource-use-and-unloading.md) | 5 | 54.44, 54.52, Epic 51 (51.14) |
+| 54.54 | [When background work runs](story-54-54-background-pace.md) | 5 | 54.53, Epic 59 (59.02) |
 
 54.37 and 54.38 cover what Epic 51 does not provide: its catalog is fixed per release with no
 run-time entries, and its packs code installs only first-party `asset` packs verified against

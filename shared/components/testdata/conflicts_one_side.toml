@@ -6,7 +6,8 @@ features = ["live_tv"]
 [[component]]
 id        = "a"
 kind      = "loop"
-response  = "background"
+starts    = ["work"]
+gives     = ["metadata"]
 group     = "system"
 title_key = "components.a.title"
 desc_key  = "components.a.desc"
@@ -18,7 +19,8 @@ conflicts = ["b"]
 [[component]]
 id        = "b"
 kind      = "loop"
-response  = "background"
+starts    = ["work"]
+gives     = ["metadata"]
 group     = "system"
 title_key = "components.b.title"
 desc_key  = "components.b.desc"

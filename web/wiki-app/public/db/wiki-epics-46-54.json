@@ -6555,6 +6555,35 @@
       "metadata": {
         "slug": "resource-use-and-unloading"
       }
+    },
+    {
+      "id": "story-54.54",
+      "type": "story",
+      "title": "When background work runs",
+      "epic": "54-plugins",
+      "phase": 5,
+      "content": "# Story 54.54 — When background work runs\n\n> Epic 54 · Phase 5 · Depends on: 54.53, Epic 59 (59.02) · Built\n\n## Why\n\nThe content check reads every transcript with the language model, for days on a large library, and it kept 2.5 processor cores busy meanwhile. Most of that was the model's threads spinning while they waited for the graphics processor, and it asked about 26 videos at once of a model that answers one question at a time. An admin could only stop it, not let it work while the home is quiet.\n\n## Description\n\n- **What a plugin is follows from what it does.** Every component of the cat",
+      "tags": [
+        "story",
+        "54-plugins",
+        "phase-5"
+      ],
+      "related": [
+        "epic-54-plugins",
+        "ep-get-plugins"
+      ],
+      "files": {
+        "story": "specs/epics/54-plugins/story-54-54-background-pace.md",
+        "plan": null,
+        "mockups": []
+      },
+      "api_endpoints": [
+        "GET /plugins"
+      ],
+      "db_tables": [],
+      "metadata": {
+        "slug": "background-pace"
+      }
     }
   ]
 }

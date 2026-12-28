@@ -232,6 +232,7 @@ outcome}` (`ok` و`failed`)، و`maktaba_plugin_job_seconds{plugin, quantile}` (
 | `GET /api/plugins/{id}/writes` (`?state=revertible\|changed\|undone`)، `POST …/writes/revert` (`{"ids": […]}` أو `{"all": true}`) | ما كتبته |
 | `GET /api/plugins/{id}/data`، `GET /api/plugins/data-kept` | صفحة بياناتها؛ والإضافات المُزالة التي تركت بيانات |
 | `GET`، `PUT /api/plugins/{id}/settings` | إعداداتها |
+| `GET` و`PUT /api/plugins/run-when` | متى يعمل ما في الخلفية: `{"part": "<id>", "choice": "any"\|"quiet"\|"all"}`، وبلا `part` للكل (`422 plugin_run_when_invalid` لما ينتظره شخص) |
 | `GET`، `PUT /api/plugins/policy` | السماح بالإضافات غير المراجَعة |
 | `GET`، `PUT /api/plugins/isolation` | مستوى عزل كل جهاز؛ و`{"allow": true, "password": "…"}` يسمح بالإضافات ذات العزل على مستوى الحاوية فقط (`401 reauth_required` دون كلمة المرور) |
 
@@ -250,7 +251,8 @@ outcome}` (`ok` و`failed`)، و`maktaba_plugin_job_seconds{plugin, quantile}` (
 | `stage_names`، `queues` | مراحلها، وأسماؤها في قائمة الانتظار (يقبل `GET /api/queues/failures?stage=` عدة مراحل تفصل بينها فواصل) |
 | `switch_locked` | سبب تعذّر تشغيلها من مفتاحها (`licence_missing`، `held`، `revoked`، …)؛ ويغيب حين يمكن. وإيقاف الإضافة لا يُقفل أبدًا |
 | `activity` | `pending`، `running`، `done_24h`، `failed_24h`، `problems`، `avg_ms`، `p95_ms` |
-| `response` | `interactive` حين ينتظرها شخص (يبقى ما تحمّله جاهزًا)، و`background` حين تعمل عبر قائمة الانتظار (يُفرَّغ ما تحمّله عند الخمول). وإضافة الطرف الثالث `background` |
+| `response` | `interactive` حين ينتظرها شخص (يبقى ما تحمّله جاهزًا)، و`background` حين تعمل عبر قائمة الانتظار (يُفرَّغ ما تحمّله عند الخمول). ويُستنتج من الحقلين التاليين؛ ولإضافة الطرف الثالث يأتيان من أذوناتها |
+| `starts`، `gives` | ما يبدأ منه عملها (`person`، `media`، `work`، `schedule`) وإلى أين تذهب نتيجته (`answer`، `air`، `metadata`، `files`، `service`، `system`). وتكون `interactive` إذا كان `person` في `starts` أو `air` في `gives` |
 | `resources` | `processes` (كل واحدة `{process, group, component, machine, rss_mb, scope, cpu_pct, cpu_scope, gpu_pct, gpu_scope, gpu_mb, models, stages, shared_with, shared_core}`)، و`shared`، ولإضافة الطرف الثالث `data_rows` و`data_bytes` و`data_mb` و`memory_mb` و`peak_memory_mb` |
 
 كثيرًا ما تشغّل العملية الواحدة عدة إضافات (مجموعة مشغّل، أو عامل خط المعالجة، أو مضيف الإضافات):

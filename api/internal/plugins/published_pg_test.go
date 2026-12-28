@@ -69,6 +69,11 @@ func TestListAllIsOneListAndCoreIsNoPlugin(t *testing.T) {
 	if err != nil || d.Machines == nil || d.Resources.Processes == nil || len(d.Stages) != 1 || d.Stages[0].RunsIn != "host" {
 		t.Fatalf("the installed plugin's detail: %+v %v", d, err)
 	}
+	// story 54.54: what kind of plugin it is follows from what starts it and what it gives
+	if d.Response != components.ResponseBackground || !slices.Equal(d.Starts, []string{components.StartsWork}) ||
+		!slices.Contains(d.Gives, components.GivesMetadata) {
+		t.Fatalf("the installed plugin's kind: %q %v %v", d.Response, d.Starts, d.Gives)
+	}
 	if p := asProblem(func() error { _, err := f.l.Show(context.Background(), "tv.maktaba.core-media"); return err }()); p == nil || p.Code != CodeNotInstalled {
 		t.Fatalf("core has a plugin page: %+v", p)
 	}

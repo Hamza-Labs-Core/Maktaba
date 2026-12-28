@@ -19,6 +19,8 @@ import (
 var adminRoutes = []string{
 	"GET /api/plugins",
 	"GET /api/plugins/usage",
+	"GET /api/plugins/run-when",
+	"PUT /api/plugins/run-when",
 	"GET /api/plugins/policy",
 	"GET /api/plugins/graph",
 	"PUT /api/plugins/policy",

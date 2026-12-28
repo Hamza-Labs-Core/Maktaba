@@ -245,6 +245,10 @@ Plex (or another service a queue uses) did not answer, so jobs of this queue wai
 
 On this machine heavy work runs only in its quiet hours (01:00 to 06:00 by default on a small machine or a NAS), so the NAS stays quick for the household and its disks can rest: a library's first scan, a transcription backlog, convert and duplicates, thumbnail sprites in bulk. Playback and a single new file never wait. **Run now** on the queue's page or the library page starts it at once. The window is in **Settings → This machine**.
 
+### Waiting until nobody is watching {#waiting-watching}
+
+This is background work set to run only when nobody is watching, and someone is, or was in the last 10 minutes. It starts again by itself. **Run now** on one job starts that job at once. To change the choice, open **Settings → Plugins → Resource use**.
+
 ### Waiting for earlier steps {#waiting-upstream}
 
 Nothing is queued here yet, but steps before this one are still running and will pass work on. Nothing to do.

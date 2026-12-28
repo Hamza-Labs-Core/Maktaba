@@ -249,6 +249,10 @@ POOLS: tuple[PoolDef, ...] = (
     PoolDef("network_yt", "YouTube", "global", 1, 1),
     # the language model (Ollama) and the encyclopedia answer one question at a time
     PoolDef("lookup", "Model and encyclopedia", "global", 1, 1),
+    # a whole video's transcript through the language model, minutes a video: apart from
+    # "lookup", so that a short question never waits for one. The model answers one question
+    # at a time: with more videos at once each only waits longer (story 54.54)
+    PoolDef("screen", "Content check", "global", 2, 2),
     # review pages only: they never take a cpu or network slot from the stages that write
     PoolDef("reports", "Review pages", "global", 1, 1),
     # a repair downloads for hours: it never takes the slot that lists YouTube
@@ -514,7 +518,7 @@ GRAPH: tuple[StageDef, ...] = (
         name="content_screen",
         label="Content screen",
         subject_kinds=("video", "library"),
-        pool="cpu",
+        pool="screen",
         lane="speech",
         lane_order=10,
         version=CONTENT_SCREEN_VERSION,

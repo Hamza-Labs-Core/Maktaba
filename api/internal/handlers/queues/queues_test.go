@@ -269,6 +269,10 @@ func TestWaitingReason_Precedence(t *testing.T) {
 		}, WaitDebouncing, false},
 		{"no worker serves a stage with pending work", func(i *stageInputs) { i.Live.Pending, i.Live.Ready, i.Served = 2, 2, Coverage{} }, WaitNoWorker, false},
 		{"pool full", func(i *stageInputs) { i.Live.Pending, i.Live.Ready, i.PoolBusy = 4, 4, 2 }, WaitPoolFull, false},
+		{"held while somebody watches beats pool full", func(i *stageInputs) {
+			i.Held, i.Live.Pending, i.Live.Ready, i.PoolBusy = true, 4, 4, 2
+		}, WaitWatching, false},
+		{"held with nothing to do is idle", func(i *stageInputs) { i.Held = true }, WaitIdle, false},
 		{"debouncing", func(i *stageInputs) { i.Live.Pending = 2 }, WaitDebouncing, false},
 		{"backoff", func(i *stageInputs) { i.Live.Pending, i.Live.Backoff = 2, 1 }, WaitBackoff, false},
 		{"backoff on an unreachable service", func(i *stageInputs) {

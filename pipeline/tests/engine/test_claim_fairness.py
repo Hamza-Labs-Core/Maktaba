@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import asyncio
 from collections import Counter
+from typing import Any
 from uuid import UUID
 
 import pytest
@@ -187,3 +188,31 @@ async def test_concurrent_claimers_of_a_per_worker_pool_get_distinct_jobs(db: Da
     assert len(got) == len(set(got)) and got
     claimed = await db.fetchval("SELECT count(*) FROM processing_jobs WHERE state = 'claimed'")
     assert claimed == len(got)
+
+
+@pytest.mark.asyncio
+async def test_a_held_stage_offers_only_what_a_person_asked_for(db: Database) -> None:
+    lib = await make_library(db)
+    for _ in range(2):
+        v = await make_video(db, lib)
+        await enqueue_job(db, subject_kind="video", subject_id=v, stage=LOW, priority=100)
+
+    async def claim(held: list[str]) -> Any:
+        return await claim_for_pool(db, worker_id="w", pool=POOL, stages=[LOW], held=held)
+
+    assert await claim([LOW]) is None
+    asked = await make_video(db, lib)
+    await enqueue_job(
+        db,
+        subject_kind="video",
+        subject_id=asked,
+        stage=LOW,
+        priority=URGENT_PRIORITY,
+    )
+    job = await claim([LOW])
+    assert job is not None and job.priority == URGENT_PRIORITY
+    assert await claim([LOW]) is None
+    # another stage's hold does not stop it, and nothing was given back or retried
+    job = await claim([BUSY[0]])
+    assert job is not None and job.priority == 100
+    assert await claim([]) is None  # two at once

@@ -93,6 +93,8 @@ func (h *Admin) Mount(r chi.Router) {
 		r.Use(adminOnly)
 		r.Get("/api/plugins", h.list)
 		r.Get("/api/plugins/usage", h.usage)
+		r.Get("/api/plugins/run-when", h.getRunWhen)
+		r.Put("/api/plugins/run-when", h.putRunWhen)
 		r.Get("/api/plugins/policy", h.getPolicy)
 		r.Get("/api/plugins/graph", h.graph)
 		r.Put("/api/plugins/policy", h.putPolicy)
@@ -250,6 +252,32 @@ func (h *Admin) usage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	common.WriteJSON(w, r, http.StatusOK, u)
+}
+
+func (h *Admin) getRunWhen(w http.ResponseWriter, r *http.Request) {
+	out, err := h.L.RunWhen(r.Context())
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	common.WriteJSON(w, r, http.StatusOK, out)
+}
+
+// PUT /api/plugins/run-when {"part": component id, "" for all, "choice": any | quiet | all}.
+func (h *Admin) putRunWhen(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Part   string `json:"part"`
+		Choice string `json:"choice"`
+	}
+	if e := common.ReadJSON(r, &body, 4<<10); e != nil {
+		httperror.Write(w, r, e)
+		return
+	}
+	if err := h.L.SetRunWhen(r.Context(), body.Part, body.Choice, h.actor(r)); err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	h.getRunWhen(w, r)
 }
 
 // notWithRelease refuses the routes a plugin that comes with the Maktaba release has no

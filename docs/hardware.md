@@ -33,6 +33,7 @@ count across the whole cluster; "per worker" pools count on each worker process.
 | `network_plex` | global | 2 | 2 |
 | `network_yt` (YouTube) | global | 1 | 1 |
 | `lookup` (LLM and encyclopedia) | global | 1 | 1 |
+| `screen` (content check, whole transcripts through the LLM) | global | 2 | 2 |
 | `reports`, `repairs`, `convert` | global | 1 each | 1 each |
 
 The `gpu` pool's size is the **batch**: the jobs of one transcription worker share one batched

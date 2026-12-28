@@ -518,7 +518,9 @@ func (l *Lifecycle) publishedView(fp *firstparty.FirstParty, d *pageData) View {
 		ReviewLevel: "reviewed", Publisher: Publisher{ID: PublisherMaktaba, Verified: true}, Source: SourceRelease,
 		Grants: GrantSet{Capabilities: []string{}, Libraries: []string{}}, Required: []string{}, Optional: []string{},
 		Health: Health{Recent: json.RawMessage("[]")}, Want: components.WantEnabled, StageNames: nonNil(fp.Stages), Queues: nonNil(fp.Stages),
-		Settings: []string{}, Response: responseOf(fp.Trusted.Component)}
+		Settings: []string{}}
+	comp, _ := components.Default().Get(fp.Trusted.Component)
+	v.setWork(comp)
 	if c, ok := d.comps[v.Component]; ok {
 		v.Want, v.Generation, v.Phase, v.Reason, v.ReasonParams = c.Want, c.Generation, c.Phase, c.Reason, c.ReasonParams
 		v.Settings = nonNil(c.Settings)
@@ -714,7 +716,7 @@ func (l *Lifecycle) listAll(ctx context.Context, release bool) ([]View, *pageDat
 		v := installed[i]
 		v.Activity = d.activityOf(queues[v.ID])
 		v.Resources = l.thirdPartyResources(&v, d, enabled)
-		v.Response = components.ResponseBackground // as its entry (components.PluginEntry)
+		v.setWork(components.PluginEntry(components.PluginSpec{ID: v.ID, Required: v.Required, Optional: v.Optional}))
 		out = append(out, v)
 	}
 	if release {

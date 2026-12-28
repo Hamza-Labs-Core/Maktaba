@@ -10,6 +10,7 @@ import { bidiIsolate, useI18n } from "../../lib/i18n";
 import { pluginsApi, type PluginsUsage, type UsageProcess } from "../../lib/pluginsApi";
 import { joinNames } from "./componentWords";
 import { refusalWords, type T } from "./pluginWords";
+import { RunWhenSection } from "./RunWhen";
 import "./plugins.css";
 
 /** How often the page asks again: the machine measures every five minutes, the queues move. */
@@ -212,6 +213,7 @@ export function PluginUsage() {
                 : t("plugins.usage.db_none")}
             </p>
           </section>
+          <RunWhenSection />
           <section aria-labelledby="pu-rule">
             <h3 id="pu-rule">{t("plugins.usage.rule")}</h3>
             <p>{t("plugins.usage.rule_interactive")}</p>
