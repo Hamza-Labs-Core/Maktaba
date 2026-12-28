@@ -28,6 +28,19 @@ interface CatalogFlow {
   subscriptions: string[];
 }
 
+/** The kind the store worked out for the version this home would install (story 54.54). */
+function KindTag({ entry }: { entry: CatalogEntry }) {
+  const { t } = useI18n();
+  const kinds = entry.extra?.kinds as Record<string, string> | undefined;
+  const kind = entry.newest ? kinds?.[entry.newest.version] : undefined;
+  if (kind !== "interactive" && kind !== "background") return null;
+  return (
+    <Badge tone={kind === "interactive" ? "accent" : "neutral"}>
+      {t(`plugins.usage.response.${kind}`)}
+    </Badge>
+  );
+}
+
 function flowOf(p: CatalogEntry): CatalogFlow | null {
   const f = (p.extra as { flow?: CatalogFlow } | undefined)?.flow;
   return f && Array.isArray(f.graph?.nodes) && f.graph.nodes.length > 0 ? f : null;
@@ -173,6 +186,7 @@ export function Browse({
                   : t("plugins.browse.few_ratings")}
               </p>
               {p.maktaba && <Badge tone="success">{t("plugins.publisher.maktaba_verified")}</Badge>}
+              <KindTag entry={p} />
               {!p.newest && (
                 <Badge tone="warn">
                   {t(p.maktaba ? "plugins.browse.not_for_version" : "plugins.browse.needs_newer")}
@@ -259,6 +273,7 @@ function StorePlugin({
             )}
           </Badge>
         )}{" "}
+        <KindTag entry={p} />{" "}
         {p.rating_count >= 5
           ? t("plugins.browse.rating", {
               avg: n(p.rating_avg_x100 / 100),

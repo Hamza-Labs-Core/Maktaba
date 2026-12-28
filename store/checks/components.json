@@ -1,0 +1,365 @@
+{
+  "_comment": "Made by store/scripts/gen-data.ts from shared/components/catalog.toml. Do not edit.",
+  "components": {
+    "core.postgres": {
+      "starts": [
+        "person",
+        "work"
+      ],
+      "gives": [
+        "answer",
+        "metadata"
+      ]
+    },
+    "core.api": {
+      "starts": [
+        "person"
+      ],
+      "gives": [
+        "answer"
+      ]
+    },
+    "core.streaming": {
+      "starts": [
+        "person"
+      ],
+      "gives": [
+        "answer",
+        "air"
+      ]
+    },
+    "core.pipeline": {
+      "starts": [
+        "media",
+        "schedule"
+      ],
+      "gives": [
+        "metadata"
+      ]
+    },
+    "core.plugin_runners": {
+      "starts": [
+        "work"
+      ],
+      "gives": [
+        "metadata",
+        "files"
+      ]
+    },
+    "core.node": {
+      "starts": [
+        "schedule"
+      ],
+      "gives": [
+        "system"
+      ]
+    },
+    "core.updates": {
+      "starts": [
+        "schedule"
+      ],
+      "gives": [
+        "system"
+      ]
+    },
+    "core.switchover": {
+      "starts": [
+        "schedule"
+      ],
+      "gives": [
+        "system"
+      ]
+    },
+    "media.thumbnails": {
+      "starts": [
+        "media"
+      ],
+      "gives": [
+        "files"
+      ]
+    },
+    "library.convert": {
+      "starts": [
+        "media"
+      ],
+      "gives": [
+        "files"
+      ]
+    },
+    "library.dedup": {
+      "starts": [
+        "media",
+        "schedule"
+      ],
+      "gives": [
+        "files"
+      ]
+    },
+    "library.repair": {
+      "starts": [
+        "media"
+      ],
+      "gives": [
+        "files"
+      ]
+    },
+    "transcription": {
+      "starts": [
+        "media"
+      ],
+      "gives": [
+        "metadata"
+      ]
+    },
+    "subtitles": {
+      "starts": [
+        "work"
+      ],
+      "gives": [
+        "files"
+      ]
+    },
+    "review.words": {
+      "starts": [
+        "person",
+        "work"
+      ],
+      "gives": [
+        "answer",
+        "metadata"
+      ]
+    },
+    "core.search": {
+      "starts": [
+        "work"
+      ],
+      "gives": [
+        "metadata"
+      ]
+    },
+    "parental.detect": {
+      "starts": [
+        "work"
+      ],
+      "gives": [
+        "metadata"
+      ]
+    },
+    "search.semantic": {
+      "starts": [
+        "person",
+        "work"
+      ],
+      "gives": [
+        "answer",
+        "metadata"
+      ]
+    },
+    "classify": {
+      "starts": [
+        "work"
+      ],
+      "gives": [
+        "metadata"
+      ]
+    },
+    "collections.youtube": {
+      "starts": [
+        "work"
+      ],
+      "gives": [
+        "metadata"
+      ]
+    },
+    "enrich": {
+      "starts": [
+        "work"
+      ],
+      "gives": [
+        "metadata"
+      ]
+    },
+    "llm": {
+      "starts": [
+        "person",
+        "work"
+      ],
+      "gives": [
+        "answer"
+      ]
+    },
+    "plugins.host": {
+      "starts": [
+        "work"
+      ],
+      "gives": [
+        "metadata"
+      ]
+    },
+    "youtube": {
+      "starts": [
+        "schedule"
+      ],
+      "gives": [
+        "files",
+        "metadata"
+      ]
+    },
+    "ext.plex": {
+      "starts": [
+        "person",
+        "work",
+        "schedule"
+      ],
+      "gives": [
+        "service"
+      ]
+    },
+    "ext.cloudflare_stream": {
+      "starts": [
+        "work"
+      ],
+      "gives": [
+        "air"
+      ]
+    },
+    "livetv": {
+      "starts": [
+        "person",
+        "schedule"
+      ],
+      "gives": [
+        "air"
+      ]
+    },
+    "livetv.slots": {
+      "starts": [
+        "work"
+      ],
+      "gives": [
+        "air"
+      ]
+    },
+    "livetv.inprocess": {
+      "starts": [
+        "person"
+      ],
+      "gives": [
+        "air"
+      ]
+    },
+    "livetv.hdhomerun": {
+      "starts": [
+        "person"
+      ],
+      "gives": [
+        "air"
+      ]
+    },
+    "livetv.broadcast": {
+      "starts": [
+        "person"
+      ],
+      "gives": [
+        "air"
+      ]
+    },
+    "logs.index": {
+      "starts": [
+        "work"
+      ],
+      "gives": [
+        "system"
+      ]
+    },
+    "cloud.link": {
+      "starts": [
+        "person"
+      ],
+      "gives": [
+        "answer"
+      ]
+    },
+    "cloud.relay": {
+      "starts": [
+        "person"
+      ],
+      "gives": [
+        "answer"
+      ]
+    },
+    "cloud.direct": {
+      "starts": [
+        "person"
+      ],
+      "gives": [
+        "answer"
+      ]
+    },
+    "cluster": {
+      "starts": [
+        "work",
+        "schedule"
+      ],
+      "gives": [
+        "system"
+      ]
+    },
+    "discovery.mdns": {
+      "starts": [
+        "person"
+      ],
+      "gives": [
+        "answer"
+      ]
+    },
+    "queue_health": {
+      "starts": [
+        "schedule"
+      ],
+      "gives": [
+        "system"
+      ]
+    },
+    "analytics": {
+      "starts": [
+        "work"
+      ],
+      "gives": [
+        "system"
+      ]
+    },
+    "telemetry": {
+      "starts": [
+        "schedule"
+      ],
+      "gives": [
+        "service"
+      ]
+    },
+    "reports.share": {
+      "starts": [
+        "work"
+      ],
+      "gives": [
+        "service"
+      ]
+    },
+    "backups": {
+      "starts": [
+        "schedule"
+      ],
+      "gives": [
+        "system"
+      ]
+    },
+    "updates.auto": {
+      "starts": [
+        "schedule"
+      ],
+      "gives": [
+        "system"
+      ]
+    }
+  }
+}

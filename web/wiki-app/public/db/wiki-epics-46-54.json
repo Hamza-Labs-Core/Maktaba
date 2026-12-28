@@ -6570,6 +6570,7 @@
       ],
       "related": [
         "epic-54-plugins",
+        "ep-get-components",
         "ep-get-plugins"
       ],
       "files": {
@@ -6578,6 +6579,7 @@
         "mockups": []
       },
       "api_endpoints": [
+        "GET /components",
         "GET /plugins"
       ],
       "db_tables": [],

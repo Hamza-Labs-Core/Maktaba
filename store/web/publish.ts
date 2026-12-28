@@ -11,6 +11,7 @@ import { parseJSON } from "../signing/canonical";
 import committedRoot from "../../shared/plugins/plugins-root.json";
 import { type Env, iso, now } from "./env";
 import { inspect, repack } from "./wasm";
+import { kindOfStored } from "../checks/work";
 
 export const LIST_CACHE = "public, max-age=60";
 export const PACKAGE_CACHE = "public, max-age=31536000, immutable";
@@ -371,6 +372,7 @@ interface VersionRow {
   size: number;
   files_sha256: string;
   capabilities: string;
+  manifest: string;
   maktaba: string;
   plugin_api: string;
   platforms: string;
@@ -458,6 +460,15 @@ export async function buildCatalog(env: Env, apiMajor: number, version: number, 
         files_sha256: v.files_sha256,
       }));
     if (vs.length === 0) continue;
+    // each version's kind (54.54), since a home may only run an older one: in extra, as the
+    // flow is
+    const listed = new Set(vs.map((v) => v.version));
+    const kinds = Object.fromEntries(
+      versions.results
+        .filter((v) => v.plugin === p.id && listed.has(v.version))
+        .map((v) => [v.version, kindOfStored(v.manifest)] as const)
+        .filter(([, kind]) => kind),
+    );
     out.push({
       id: p.id,
       developer: p.developer_name,
@@ -475,6 +486,7 @@ export async function buildCatalog(env: Env, apiMajor: number, version: number, 
       versions: vs,
       extra: {
         descriptions: JSON.parse(p.descriptions),
+        kinds,
         ...(sale.has(p.id) ? { prices: sale.get(p.id)!.prices } : {}),
         ...(flowOf.has(p.id)
           ? {

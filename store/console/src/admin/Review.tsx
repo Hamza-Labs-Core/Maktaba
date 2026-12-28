@@ -656,6 +656,8 @@ export interface Detail {
   report: {
     checks: Check[];
     capabilities: { required: string[]; optional: string[] };
+    /** what its work starts from and gives, and the kind that follows (checks/work.ts) */
+    work?: { starts: string[]; gives: string[]; response: "interactive" | "background" };
     diff?: { new_capabilities?: string[]; new_panels?: string[]; new_stages?: string[]; size_ratio?: number; trusted_changed?: boolean };
     flow?: { id: string; version: string; members: string[]; events: string[]; subscriptions: string[] };
   } | null;
@@ -905,6 +907,16 @@ export function SubmissionView({ id }: { id: string }) {
             <h3>{t("review.cap_optional")}</h3>
             <Chips list={d.report?.capabilities.optional ?? []} />
           </section>
+
+          {d.report?.work && (
+            <section aria-labelledby="h-kind">
+              <h2 id="h-kind">{t("review.kind")}</h2>
+              <p>{t(`review.kind_${d.report.work.response}`)}</p>
+              <p className="muted">
+                {t("review.kind_why", { starts: d.report.work.starts.map((x) => t(`review.starts.${x}`)).join(t("list.sep")), gives: d.report.work.gives.map((x) => t(`review.gives.${x}`)).join(t("list.sep")) })}
+              </p>
+            </section>
+          )}
 
           {diff && (
             <section aria-labelledby="h-diff">

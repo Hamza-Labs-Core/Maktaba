@@ -280,6 +280,26 @@ describe("Browse", () => {
     expect(document.documentElement.dir).toBe("rtl");
   });
 
+  it("says the kind the store worked out, in the list and on the page; nothing when it has none (54.54)", async () => {
+    // the version this home installs decides, not a newer one it cannot run
+    const kinds = (kind: string) => ({ kinds: { "1.2.0": kind, "9.0.0": "interactive" } });
+    get.mockResolvedValue(
+      view({
+        plugins: [
+          entry({ extra: kinds("background") }),
+          entry({ id: "dev.example.fast", names: { en: "Fast" }, extra: kinds("interactive") }),
+          entry({ id: "dev.example.older", names: { en: "Older" }, extra: kinds("something_new") }),
+        ],
+      })
+    );
+    show();
+    expect(await screen.findAllByText(EN["plugins.usage.response.background"])).toHaveLength(1);
+    expect(screen.getAllByText(EN["plugins.usage.response.interactive"])).toHaveLength(1);
+    const open = screen.getAllByRole("button", { name: EN["plugins.action.open"] });
+    await act(async () => fireEvent.click(open[0]!));
+    expect(screen.getByText(/^(Background|Fast response)$/)).toBeInTheDocument();
+  });
+
   // N13's 300 ms is a browser's figure; here jsdom draws 300 cards from the kept catalog,
   // with no store fetch, within a loose bound so a slow runner does not fail it
   // Stories 54.45, 54.46: a plugin Maktaba publishes, in the store's catalog

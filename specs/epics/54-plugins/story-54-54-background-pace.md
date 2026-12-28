@@ -23,6 +23,7 @@ The content check reads every transcript with the language model, for days on a 
 - A held stage offers only what a person asked for, on SQLite and Postgres, and its jobs stay pending.
 - Only an admin chooses, a part that never waits is refused, and each change is audited.
 - The page shows and saves the choices in English and Arabic.
+- The store gives every case of the shared list the kind the home gives it, tags each listing with it in the signed catalog, and its page and Browse show it in English and Arabic.
 
 ## As built
 
@@ -32,4 +33,4 @@ The content check reads every transcript with the language model, for days on a 
 - **Watching** is read from the watch progress, the live TV sessions and the channels' own viewer counts, which cover people whose viewing is not recorded, while they watch: nothing is kept of them to count ten minutes from. Marking a video as watched counts too.
 - **Plex** counts as something a person waits on: an admin presses Register or Refresh and the page waits. A plugin's own data migration is never held.
 - **The model's threads** are `LLAMA_ARG_THREADS`, set by the server unless it is set already. Measured on an M3 Ultra with qwen2.5:7b: 332% of a core and 79.5 tokens a second with the default, 5% and 83.2 with one thread.
-- **Not here:** the store does not yet show the kind of a plugin before it is installed.
+- **The store** works the kind out of the signed manifest at verification, by the same rule (`store/checks/work.ts`; `shared/plugins/testdata/work.json` holds the home and the store to the same answers), and a Maktaba plugin's from its component (`store/checks/components.json`, made from the catalog). The reviewer sees it with its reasons. The signed catalog carries each version's in `extra.kinds`, and the plugin's page and the home's Browse show it: **Fast response** or **Background**. An older home ignores it.

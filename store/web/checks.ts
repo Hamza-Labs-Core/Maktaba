@@ -19,6 +19,7 @@ import { supersede } from "./supersede";
 import { countersign } from "./publish";
 import { PackageRefused, extract, inspect, type Inspected } from "./wasm";
 import { type C12, checkFlowAtVerification } from "./flowcheck";
+import { type Work, workOf } from "../checks/work";
 import { graphJson, type Graph } from "../../tools/plugin-sdk/js/src/flow";
 
 export type Result = "pass" | "warn" | "block" | "skip" | "pending";
@@ -61,6 +62,8 @@ export interface Report {
   route_reasons: string[];
   rating: number;
   capabilities: { required: string[]; optional: string[] };
+  /** What its work starts from, what it gives and its kind (54.54), the listing's tag. */
+  work?: Work;
   diff?: { new_capabilities: string[]; new_panels: string[]; new_stages: string[]; size_ratio: number; trusted_changed?: boolean };
   /** One of Maktaba's own native packages (54.45 §2): the home holds it to its own server. */
   native?: boolean;
@@ -262,6 +265,7 @@ export async function runChecks(env: Env, submissionId: string): Promise<Report>
   report.checks.push({ id: "C1", result: "pass" });
   const m = JSON.parse(i.manifest) as Manifest;
   report.capabilities = m.capabilities;
+  report.work = workOf(m as unknown as Record<string, unknown>);
   report.imports = i.imports;
   if (i.native) report.native = true;
 
