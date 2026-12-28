@@ -1113,6 +1113,9 @@ apple_apps:
   - '.github/workflows/_apple-apps.yml'
   # the demo library the product screenshots' UI tests bundle and serve (story 60.09)
   - 'tests/fixtures/demo-library/**'
+  # the subtitle font and its licence the Player and the TV app carry
+  - 'web/src/assets/fonts/MaktabaTashkeel.woff2'
+  - 'web/public/licenses/OFL-MaktabaTashkeel.txt'
 
 # The Player's UI tests (a build per device, six shards each, the Mac): what the Player's
 # targets build (project.yml: Player/, Shared/Assets.xcassets, MaktabaKit's package) and their
@@ -1124,6 +1127,9 @@ apple_player_ui:
   - *ci
   - 'apps/apple/Player/**'
   - 'apps/apple/Shared/**'
+  # the subtitle font and its licence the Player and the TV app carry
+  - 'web/src/assets/fonts/MaktabaTashkeel.woff2'
+  - 'web/public/licenses/OFL-MaktabaTashkeel.txt'
   # the Player's Cast build settings (58.06: the receiver id, its Bonjour services)
   - 'apps/apple/Config/**'
   - 'apps/apple/MaktabaKit/Package.swift'

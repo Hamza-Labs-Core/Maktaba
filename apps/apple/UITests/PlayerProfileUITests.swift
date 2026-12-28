@@ -190,6 +190,9 @@ final class PlayerProfileUITests: PlayerUITestCase {
         // the page has just taken the list's place: tapped once it is still, read until it
         // shows the change, tapped once more if a loaded runner's tap left it as it was (`flip`)
         flip(autoplay, to: "0", "next episode: off once tapped")
+        let font = element("playback.subtitleFont")
+        scrollTo(font)
+        XCTAssertTrue(font.label.contains("Subtitle font"), font.label)
 
         // kept on this device: a relaunch without the reset reads it back
         app.terminate()

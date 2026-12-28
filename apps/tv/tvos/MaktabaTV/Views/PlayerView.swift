@@ -169,6 +169,7 @@ final class TVPlayback {
             renewAt = (s.expires ?? .distantFuture).addingTimeInterval(-60)
             let item = AVPlayerItem(url: local)
             item.externalMetadata = Self.metadata(video)
+            SubtitleStyle.apply(to: item, font: .stored(), quranMarked: s.setsQuranApart)
             let p = player ?? AVPlayer()
             p.replaceCurrentItem(with: item)
             arrived = start <= 0

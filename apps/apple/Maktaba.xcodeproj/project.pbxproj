@@ -184,6 +184,7 @@
 		3388A5239DDCEF29F1336CF3 /* videos-page2.json in Resources */ = {isa = PBXBuildFile; fileRef = 099A5FD71E3C9479CBB5EE0C /* videos-page2.json */; };
 		3388CD3C65A8560DCBCFF6FA /* me-history.json in Resources */ = {isa = PBXBuildFile; fileRef = BCCBC8D96DFA281D25BD1CA8 /* me-history.json */; };
 		33DDDCF5D900F624B251EE8A /* routes.json in Resources */ = {isa = PBXBuildFile; fileRef = A66B35B9C56E3162884CE164 /* routes.json */; };
+		33FA8A56822B9084C56F9D48 /* MaktabaTashkeel.woff2 in Resources */ = {isa = PBXBuildFile; fileRef = DFCCAA8577AB8DFFD612292F /* MaktabaTashkeel.woff2 */; };
 		34CB64C8D74FD9C075B5A050 /* channels-guide.json in Resources */ = {isa = PBXBuildFile; fileRef = CD5FB1070CB4B8044FE2E02E /* channels-guide.json */; };
 		351675CD7DD91EADA75C54FC /* WatchLogic.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0B255CF92445B9A4965F4D26 /* WatchLogic.swift */; };
 		35172B42869CF38212760F07 /* HomeStatusView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C9394DEDD0E1D5ECA6E4E32 /* HomeStatusView.swift */; };
@@ -332,6 +333,7 @@
 		69E90340F2DA4313C4D3B2FE /* MachinesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 31F751DD280EC1E10E13F594 /* MachinesView.swift */; };
 		6A727E03589D0C92DB27EC3A /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3B2C483BC88DC3A0AB619751 /* ContentView.swift */; };
 		6A84653C8E13B055BA7D2CEA /* series-seerah.json in Resources */ = {isa = PBXBuildFile; fileRef = 6A2EF4528458BE561D5D5E3D /* series-seerah.json */; };
+		6A8F1B0570ECC388F9B3474B /* OFL-MaktabaTashkeel.txt in Resources */ = {isa = PBXBuildFile; fileRef = 3A276AB7B72C56CEAB250142 /* OFL-MaktabaTashkeel.txt */; };
 		6AF171E049EE46143A3489BD /* library-categories.json in Resources */ = {isa = PBXBuildFile; fileRef = D1892A153EF5A11DCEEC0C52 /* library-categories.json */; };
 		6BBAE33E9FEDAAC4354A7844 /* TVParentalViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = E639DEAFCBEC51D05486F11C /* TVParentalViews.swift */; };
 		6C02094743E55857E2777986 /* PageLocale.swift in Sources */ = {isa = PBXBuildFile; fileRef = 917249213BD75F8579C07540 /* PageLocale.swift */; };
@@ -348,6 +350,7 @@
 		6EBF9E39446239AA74ED9732 /* me-video-v1.json in Resources */ = {isa = PBXBuildFile; fileRef = B59999EF22178CFC7B64E17D /* me-video-v1.json */; };
 		6EDEE9EB38CCC7C3B4A844A2 /* demo-picture-1.ts in Resources */ = {isa = PBXBuildFile; fileRef = 18F6EE54A66EE892FE4E3C6B /* demo-picture-1.ts */; };
 		6F2F2D672C215B51D40D053C /* library-dark.jpg in Resources */ = {isa = PBXBuildFile; fileRef = 8BBA9051D7E6532CD41D442B /* library-dark.jpg */; };
+		6FA3C0DABBE32A179F39D128 /* MaktabaTashkeel.woff2 in Resources */ = {isa = PBXBuildFile; fileRef = DFCCAA8577AB8DFFD612292F /* MaktabaTashkeel.woff2 */; };
 		6FB134339F06DA18594F7610 /* video-v4.json in Resources */ = {isa = PBXBuildFile; fileRef = E58ACCB8DFCBF5B43687757E /* video-v4.json */; };
 		6FB9725EECF4F8E21F4E4326 /* live-segment.ts in Resources */ = {isa = PBXBuildFile; fileRef = B95F80C00932C42124C51265 /* live-segment.ts */; };
 		6FD94E2B3D9ED0A117F89C79 /* CastTXTGuard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E1042EAA395118A0B364674 /* CastTXTGuard.swift */; };
@@ -359,6 +362,7 @@
 		7241FA5075237044DA07D1CA /* me-video-v2.json in Resources */ = {isa = PBXBuildFile; fileRef = 2E57DFFB5A7EE1113A046038 /* me-video-v2.json */; };
 		724378FEA51FA5E2B3C0B624 /* GoogleCastContext.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC18F9337B11E96AEEEF589A /* GoogleCastContext.swift */; };
 		72E8AF559FECF1EC9928EDFC /* GoogleCastDynamic in Frameworks */ = {isa = PBXBuildFile; productRef = C3605D03579443D41B427D6D /* GoogleCastDynamic */; };
+		738673999F6DBD0B1CF588B8 /* MaktabaTashkeel.woff2 in Resources */ = {isa = PBXBuildFile; fileRef = DFCCAA8577AB8DFFD612292F /* MaktabaTashkeel.woff2 */; };
 		73FB1723B381AEACEBDF5176 /* Components.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 53837B9670C68C97101F9F9E /* Components.xcstrings */; };
 		74618BA3B8EE2CB0FC5C9411 /* channel-guide-ch-2.json in Resources */ = {isa = PBXBuildFile; fileRef = 1B5467B8A778208B086021E3 /* channel-guide-ch-2.json */; };
 		7533E6770D66DDB8F64BFB62 /* me-video-v10.json in Resources */ = {isa = PBXBuildFile; fileRef = 0B1505FA1D7C0A36BE82F492 /* me-video-v10.json */; };
@@ -401,6 +405,7 @@
 		7C2574B9C974C533F19533B3 /* LibrariesModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = F443C3CD0C085EB27F629687 /* LibrariesModels.swift */; };
 		7C3A416063EBE5C696414ABF /* chapters.json in Resources */ = {isa = PBXBuildFile; fileRef = 5E3A970B4B2F9D35CFD60293 /* chapters.json */; };
 		7D457960D3F22B389D9FB169 /* LivePlayback.swift in Sources */ = {isa = PBXBuildFile; fileRef = EFC8CA7A13A9418D0100F0C0 /* LivePlayback.swift */; };
+		7DCE93FC4555D4925D872C9C /* OFL-MaktabaTashkeel.txt in Resources */ = {isa = PBXBuildFile; fileRef = 3A276AB7B72C56CEAB250142 /* OFL-MaktabaTashkeel.txt */; };
 		7DF368ED5EB5EB08480726D7 /* video-v1.json in Resources */ = {isa = PBXBuildFile; fileRef = 2F88FD71288707C5F1A65C14 /* video-v1.json */; };
 		7DFA2B5C4FAFA9F7ED3A279A /* KeychainTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A77E2E5208591C8EF02AE1D /* KeychainTests.swift */; };
 		7FFF8127756AE55F334023FF /* ProfileScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5FC6915C143C89F716FAE6FF /* ProfileScreen.swift */; };
@@ -662,6 +667,7 @@
 		D9C12313BF6AA2F9D35667BB /* PlayerRoute.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6087ECDFB23E3D4828BDED83 /* PlayerRoute.swift */; };
 		D9FB8803C650303C7217E85A /* video-v8.json in Resources */ = {isa = PBXBuildFile; fileRef = DD1C9BEDE6B31452CD3D668D /* video-v8.json */; };
 		DA70F8CCD0140FFCE32849A5 /* VideoDetail.swift in Sources */ = {isa = PBXBuildFile; fileRef = B98AED34220C815DD101BEDF /* VideoDetail.swift */; };
+		DA95EF6EB03D30C6EC971DEB /* OFL-MaktabaTashkeel.txt in Resources */ = {isa = PBXBuildFile; fileRef = 3A276AB7B72C56CEAB250142 /* OFL-MaktabaTashkeel.txt */; };
 		DC0065B0E8D93BA77984BC7C /* MacSidebar.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA9CC12DF6E24AB99C6A5203 /* MacSidebar.swift */; };
 		DC2704FA0A8C47B2718F1826 /* segments.json in Resources */ = {isa = PBXBuildFile; fileRef = 04FE44A4268352AF7F418DE5 /* segments.json */; };
 		DC52077B395BBA08077D43F0 /* PlayerShellTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 73C4DBC658F8C407859F34C6 /* PlayerShellTests.swift */; };
@@ -688,6 +694,7 @@
 		E0C98A6BEFDE46442E37E1C1 /* me-sessions.json in Resources */ = {isa = PBXBuildFile; fileRef = 1C9AFB96C1B7B76E48217886 /* me-sessions.json */; };
 		E13FBF1F84094C06620636EB /* series-episodes-seerah.json in Resources */ = {isa = PBXBuildFile; fileRef = 7E06311531E13E074B9CCD7E /* series-episodes-seerah.json */; };
 		E1C6A866F2879A26AA71B0F4 /* me-video-v1.json in Resources */ = {isa = PBXBuildFile; fileRef = B59999EF22178CFC7B64E17D /* me-video-v1.json */; };
+		E2D7F26625BFB7D22709FF96 /* SubtitleSettingsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8887F61C725350EFEBBD9CA9 /* SubtitleSettingsTests.swift */; };
 		E32CB15A4D12AC377C6AB647 /* channels.json in Resources */ = {isa = PBXBuildFile; fileRef = 4F287B902E89FD65EC047515 /* channels.json */; };
 		E3452BF653D5D7737FE8A332 /* channel-guide-ch-1.json in Resources */ = {isa = PBXBuildFile; fileRef = D5DCAFCE2DF6240A07CA0D34 /* channel-guide-ch-1.json */; };
 		E417BAC96476EAC5DFD77C83 /* video-0.ts in Resources */ = {isa = PBXBuildFile; fileRef = 7155A0ABC39039D117575927 /* video-0.ts */; };
@@ -875,6 +882,7 @@
 		3778308DD4F7209391FA5071 /* UpdatesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdatesView.swift; sourceTree = "<group>"; };
 		37E5377E1A68AD45AE2A777E /* me-playlists.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "me-playlists.json"; sourceTree = "<group>"; };
 		3829504997E4728687756463 /* stream-session.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "stream-session.json"; sourceTree = "<group>"; };
+		3A276AB7B72C56CEAB250142 /* OFL-MaktabaTashkeel.txt */ = {isa = PBXFileReference; lastKnownFileType = text; name = "OFL-MaktabaTashkeel.txt"; path = "../../web/public/licenses/OFL-MaktabaTashkeel.txt"; sourceTree = "<group>"; };
 		3A4E2BEB9B89B5E558AC70DF /* PlayerGuestUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayerGuestUITests.swift; sourceTree = "<group>"; };
 		3A7044588B28669A5A259C36 /* MacFullScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacFullScreen.swift; sourceTree = "<group>"; };
 		3A719B348189FE001918FAC6 /* LiveTVScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveTVScreen.swift; sourceTree = "<group>"; };
@@ -974,6 +982,7 @@
 		877861B9418EB491E17A4D08 /* StartViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StartViews.swift; sourceTree = "<group>"; };
 		878701AFF796EAD5CDB5397E /* TVDemoShotsUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TVDemoShotsUITests.swift; sourceTree = "<group>"; };
 		87F4B5ABCCB67B2EADC26918 /* MaktabaTVUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MaktabaTVUITests.swift; sourceTree = "<group>"; };
+		8887F61C725350EFEBBD9CA9 /* SubtitleSettingsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SubtitleSettingsTests.swift; sourceTree = "<group>"; };
 		889424E4EAD6D051DD5BFBFC /* video-1.ts */ = {isa = PBXFileReference; path = "video-1.ts"; sourceTree = "<group>"; };
 		88AF2AD5588B11860DE76B07 /* Maktaba Remote UITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = "Maktaba Remote UITests.xctest"; sourceTree = BUILT_PRODUCTS_DIR; };
 		89A0D10E805B91C6DF487118 /* AttentionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AttentionView.swift; sourceTree = "<group>"; };
@@ -1082,6 +1091,7 @@
 		DE03B499C6326913603D6C57 /* libraries-summary.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "libraries-summary.json"; sourceTree = "<group>"; };
 		DE5070ECDAE67A10C38C6B42 /* LiveModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveModel.swift; sourceTree = "<group>"; };
 		DF2647B7C7EC6ADAD1E11DFD /* PlayerMenuTarget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayerMenuTarget.swift; sourceTree = "<group>"; };
+		DFCCAA8577AB8DFFD612292F /* MaktabaTashkeel.woff2 */ = {isa = PBXFileReference; name = MaktabaTashkeel.woff2; path = ../../web/src/assets/fonts/MaktabaTashkeel.woff2; sourceTree = "<group>"; };
 		E3184D41DED31BB738DA554B /* SearchScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchScreen.swift; sourceTree = "<group>"; };
 		E3FBB727A4EE8A2516B22A50 /* picture-0.ts */ = {isa = PBXFileReference; path = "picture-0.ts"; sourceTree = "<group>"; };
 		E404A49B465B5A3D21E0D021 /* demo-subs-en.vtt */ = {isa = PBXFileReference; path = "demo-subs-en.vtt"; sourceTree = "<group>"; };
@@ -1157,6 +1167,15 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		01407D99290E1A533EE967E6 /* SubtitleFont */ = {
+			isa = PBXGroup;
+			children = (
+				DFCCAA8577AB8DFFD612292F /* MaktabaTashkeel.woff2 */,
+				3A276AB7B72C56CEAB250142 /* OFL-MaktabaTashkeel.txt */,
+			);
+			name = SubtitleFont;
+			sourceTree = "<group>";
+		};
 		155580AAB36074A87709BE50 /* Products */ = {
 			isa = PBXGroup;
 			children = (
@@ -1330,6 +1349,7 @@
 				3F1D2429B04588D305540F0F /* PlayerMacTests */,
 				6442257796A0911226385A5D /* Remote */,
 				CF709E30D55338DE1F526821 /* Shared */,
+				01407D99290E1A533EE967E6 /* SubtitleFont */,
 				75D11543C0E70A51E384CBF8 /* UITests */,
 				155580AAB36074A87709BE50 /* Products */,
 			);
@@ -1352,6 +1372,7 @@
 				4AF1FA3E69301297B4120484 /* SearchScreenTests.swift */,
 				E5B89CCAA25D5A0DC51F022F /* SeriesScreenTests.swift */,
 				43D9D006130D011CA3B5E0E0 /* Snapshots */,
+				8887F61C725350EFEBBD9CA9 /* SubtitleSettingsTests.swift */,
 			);
 			path = PlayerMacTests;
 			sourceTree = "<group>";
@@ -2135,6 +2156,8 @@
 				C47B962A714356877EEF57A3 /* IBMPlexSansArabic-SemiBold.ttf in Resources */,
 				6860BDFF440F18E58E1D3D78 /* InfoPlist.xcstrings in Resources */,
 				B658824871C77B9B62484E30 /* Localizable.xcstrings in Resources */,
+				6FA3C0DABBE32A179F39D128 /* MaktabaTashkeel.woff2 in Resources */,
+				6A8F1B0570ECC388F9B3474B /* OFL-MaktabaTashkeel.txt in Resources */,
 				402931C5E74BDFFA8363F8C0 /* PrivacyInfo.xcprivacy in Resources */,
 				6F2F2D672C215B51D40D053C /* library-dark.jpg in Resources */,
 				44827E379059FD372B614979 /* library-light.jpg in Resources */,
@@ -2365,6 +2388,8 @@
 				A3DEE7A29E1441AF48394771 /* Live.xcstrings in Resources */,
 				F75F68CB30D6E09CCA6F0252 /* Localizable.xcstrings in Resources */,
 				BBD8B06D0AA06CEBB3C913F2 /* Mac.xcstrings in Resources */,
+				738673999F6DBD0B1CF588B8 /* MaktabaTashkeel.woff2 in Resources */,
+				DA95EF6EB03D30C6EC971DEB /* OFL-MaktabaTashkeel.txt in Resources */,
 				608725DBC40D21C449011C4D /* PrivacyInfo.xcprivacy in Resources */,
 				115BE8CF537A51FE7B63B04B /* Profile.xcstrings in Resources */,
 				961B18860FA9D9C7FE6BB144 /* Search.xcstrings in Resources */,
@@ -2586,6 +2611,8 @@
 				ACB7F3704CDA333C4A800281 /* Live.xcstrings in Resources */,
 				94894AC408D03D4B99A6C0A4 /* Localizable.xcstrings in Resources */,
 				C5C2741F2E3C9737F97CC54F /* Mac.xcstrings in Resources */,
+				33FA8A56822B9084C56F9D48 /* MaktabaTashkeel.woff2 in Resources */,
+				7DCE93FC4555D4925D872C9C /* OFL-MaktabaTashkeel.txt in Resources */,
 				069ADEAB5151104B83FEF25D /* PrivacyInfo.xcprivacy in Resources */,
 				C1DD069325623532B42FB3F9 /* Profile.xcstrings in Resources */,
 				E08AAF79DC3BCD5BF710E073 /* Search.xcstrings in Resources */,
@@ -2757,6 +2784,7 @@
 				FB1FE4D62972E3F2358248E3 /* PlayerSurfaceTests.swift in Sources */,
 				2444C88928064BBE92D02E57 /* SearchScreenTests.swift in Sources */,
 				9B5900FC07BE0A0F96A2B6B6 /* SeriesScreenTests.swift in Sources */,
+				E2D7F26625BFB7D22709FF96 /* SubtitleSettingsTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
