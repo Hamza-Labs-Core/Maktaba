@@ -9,8 +9,9 @@ tmp="$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/packs-test.XXXXXX")"
 trap 'rm -rf "$tmp"' EXIT
 fail() { echo "FAIL: $*" >&2; exit 1; }
 
-# the real catalog's head (phases, reasons, features) and one pack component
-awk '/^\[\[component\]\]/ { exit } { print }' "$REPO_ROOT/shared/components/catalog.toml" >"$tmp/catalog.toml"
+# the real catalog's head (phases, reasons, features) and one pack component; feature_any
+# names components this catalog does not have
+awk '/^\[\[component\]\]/ { exit } /^feature_any = / { next } { print }' "$REPO_ROOT/shared/components/catalog.toml" >"$tmp/catalog.toml"
 cat >>"$tmp/catalog.toml" <<'TOML'
 [[component]]
 id         = "tool.fake"
@@ -49,6 +50,13 @@ pack=tool.fake-0.4.2-linux-amd64.tar.zst
 cmp "$tmp/a/$pack" "$tmp/b/$pack" || fail "two builds of one commit differ"
 grep -q "$pack: tool.fake 0.4.2 linux-amd64" "$tmp/a.log" || { cat "$tmp/a.log"; fail "the pack was not verified"; }
 echo "ok: the same bytes twice, and it unpacks against its files.sha256"
+
+# a catalog the index tool refuses fails the build: it is not a platform with no packs
+{ cat "$tmp/catalog.toml"; echo 'nonsense = ['; } >"$tmp/bad.toml"
+if bash "$here/build.sh" --version 0.4.2 --platform linux-amd64 --catalog "$tmp/bad.toml" \
+    --recipes "$tmp/recipes" --out "$tmp/g" >"$tmp/g.log" 2>&1; then fail "a refused catalog built no packs and passed"; fi
+grep -q "the catalog does not give" "$tmp/g.log" || { cat "$tmp/g.log"; fail "not refused for the catalog"; }
+echo "ok: a refused catalog fails the build"
 
 # split: parts, joined the same as the whole
 build "$tmp/c" --part-size 100000 >"$tmp/c.log" 2>&1 || { cat "$tmp/c.log"; fail "split build"; }
@@ -138,3 +146,25 @@ langsrc "0000000000000000000000000000000000000000000000000000000000000000"
 if lrecipe b >"$lg/b.log" 2>&1; then fail "lang.hunspell.fr took a file that is not the pinned one"; fi
 grep -q "pinned 0000" "$lg/b.log" || { cat "$lg/b.log"; fail "lang.hunspell.fr's sha256 refusal"; }
 echo "ok: a language pack's recipe gathers the pinned files, and refuses another"
+
+# a GitHub raw file GitHub does not give comes from jsDelivr, the digest checked there too; a
+# file from anywhere else has no second source
+mkdir -p "$tmp/fake-bin"
+cat >"$tmp/fake-bin/curl" <<'SH'
+#!/usr/bin/env bash
+# answers only jsDelivr's URL of the file
+out="" url="${!#}"
+while [ $# -gt 0 ]; do [ "$1" = -o ] && out="$2"; shift; done
+[ "$url" = "https://cdn.jsdelivr.net/gh/Own/repo@abc123/dir/a b.txt" ] || exit 22
+printf 'words' >"$out"
+SH
+chmod 0755 "$tmp/fake-bin/curl"
+words="$(printf words | { sha256sum 2>/dev/null || shasum -a 256; } | awk '{print $1}')"
+# shellcheck source-path=SCRIPTDIR source=fetch.sh
+get() { (export PATH="$tmp/fake-bin:$PATH" WORK="$tmp/fetch-$1"; . "$here/fetch.sh"; fetch "$2" "$3" f) 2>"$tmp/fetch.log"; }
+raw="https://raw.githubusercontent.com/Own/repo/abc123/dir/a b.txt"
+got="$(get a "$raw" "$words")" || { cat "$tmp/fetch.log"; fail "no second source"; }
+[ "$(cat "$got")" = words ] || fail "the second source's file"
+if get b "$raw" "${words/[0-9a-f]/z}"; then fail "a second source's file that is not the pinned one"; fi
+if get c "https://example.com/Own/repo/abc123/dir/a b.txt" "$words"; then fail "a second source for another host"; fi
+echo "ok: a file GitHub turns away comes from jsDelivr, and only the pinned one"

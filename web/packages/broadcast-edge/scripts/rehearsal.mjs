@@ -159,7 +159,9 @@ process.on("exit", stop);
 let up = false;
 for (let i = 0; i < 120 && !up; i++) {
   try {
-    up = (await fetch(`${BASE}/`)).status === 404;
+    // any answer: it serves
+    await fetch(`${BASE}/`);
+    up = true;
   } catch {
     await sleep(500);
   }

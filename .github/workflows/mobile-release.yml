@@ -108,6 +108,7 @@ jobs:
         id: version
         env:
           TAG: ${{ github.ref_name }}
+        shell: bash # with pipefail: tee must not hide a failure
         run: bash tools/release/play-version.sh "$TAG" | tee -a "$GITHUB_OUTPUT"
 
       - name: Set up pnpm

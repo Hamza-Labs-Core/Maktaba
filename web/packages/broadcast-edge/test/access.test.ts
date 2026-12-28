@@ -584,7 +584,10 @@ describe("a guest pass ends no later than its invite", () => {
     // an invite ending in 40 days: the pass is renewed only up to the invite's expiry
     const iexp = t + 40 * DAY;
     const long = await guest(s, { exp: iexp });
-    expect((await readPass(long, env.VIEWER_TOKEN_KEY, now()))!.exp).toBe(t + PASS_TTL_S);
+    // it lasts the full time from when it was made, a moment (maybe a second) after t
+    const made = (await readPass(long, env.VIEWER_TOKEN_KEY, now()))!.exp - PASS_TTL_S;
+    expect(made).toBeGreaterThanOrEqual(t);
+    expect(made).toBeLessThanOrEqual(Math.floor(now() / 1000));
     advanceClock(16 * DAY * 1000);
     const a = await playWith(s, s.ch, short);
     expect(a.r.status).toBe(200);

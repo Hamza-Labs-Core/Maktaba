@@ -56,7 +56,9 @@ jobs:
         run: shellcheck -x tools/release/packs/*.sh tools/release/packs/recipes/*.sh
 
       - name: build.sh (T09)
-        run: bash tools/release/packs/test_build.sh 2>&1 | tee packs-logs-test-build.log
+        run: |
+          set -euo pipefail
+          bash tools/release/packs/test_build.sh 2>&1 | tee packs-logs-test-build.log
 
       - name: Build this commit's linux-amd64 packs
         run: |
