@@ -73,6 +73,28 @@ class VttTest {
     }
 
     @Test
+    fun whatTheHomeDoesNotReadIsNotShown() {
+        val cues = Vtt.parse(
+            """
+            WEBVTT
+
+            00:01.000 --> 00:02.000
+            قال
+            --> الله الصمد
+
+            00:02.000 --> 00:03.000
+            <b
+            الله الصمد
+            >ثم قال
+            00:03.000 --> 00:04.000
+            شكرا
+            """.trimIndent(),
+        )
+        assertEquals(listOf("قال", "ثم قال", "شكرا"), cues.map { it.text })
+        assertEquals(listOf(1_000L, 2_000L, 3_000L), cues.map { it.startMs })
+    }
+
+    @Test
     fun segmentedFilesLineUpByTheirTimestampMaps() {
         // MPEGTS 900000 is 10 s; the second segment's local times restart at 0, 60 s later
         val a = "WEBVTT\nX-TIMESTAMP-MAP=MPEGTS:900000,LOCAL:00:00:00.000\n\n00:00:01.000 --> 00:00:02.000\none\n"

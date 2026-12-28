@@ -46,17 +46,13 @@ object Vtt {
             if ("-->" in line) {
                 val start = millis(line.substringBefore("-->"))
                 val end = millis(line.substringAfter("-->").trim().substringBefore(' '))
-                val body = StringBuilder()
                 val raw = StringBuilder()
                 i++
-                while (i < lines.size && lines[i].isNotBlank()) {
-                    if (body.isNotEmpty()) body.append('\n')
-                    raw.append(lines[i]).append('\n')
-                    body.append(clean(lines[i]))
-                    i++
-                }
+                // a line with the arrow is the next cue's, as the home reads it
+                while (i < lines.size && lines[i].isNotBlank() && "-->" !in lines[i]) raw.append(lines[i++]).append('\n')
+                val body = clean(raw.toString()).trim('\n')
                 if (start != null && end != null && end > start && body.isNotBlank()) {
-                    out += Cue(start + shiftMs, end + shiftMs, body.toString(), mayBeQuran(raw.toString()))
+                    out += Cue(start + shiftMs, end + shiftMs, body, mayBeQuran(raw.toString()))
                 }
             } else {
                 i++
@@ -77,6 +73,7 @@ object Vtt {
 
     private fun mayBeQuran(raw: String) = quranClass.containsMatchIn(raw) || '<' in tag.replace(raw, "")
 
+    /** The text without its tags, one of which may run over a line's end: all of a cue's lines at once. */
     private fun clean(s: String): String = tag.replace(s, "")
         .replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">").replace("&nbsp;", " ").replace("&lrm;", "").replace("&rlm;", "")
 }
