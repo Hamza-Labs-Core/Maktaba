@@ -184,8 +184,8 @@ func TestProcessorUseOnlyWhileRunning(t *testing.T) {
 	now = now.Add(5 * time.Minute)
 	passWith(r, d)
 	row := mustRow(t, st, "a")
-	if row.Detail["cpu_pct"] != int64(60) || row.Detail["cpu_parts"] != nil {
-		t.Fatalf("one process: %v", row.Detail)
+	if row.Detail["cpu_pct"] != int64(60) || len(row.Detail["cpu_parts"].(map[string]any)) != 1 {
+		t.Fatalf("one process of a component that can have several is named: %v", row.Detail)
 	}
 	tab.procs[0].Running = false
 	now = now.Add(5 * time.Minute)

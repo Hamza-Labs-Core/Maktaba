@@ -66,11 +66,18 @@ func bootConfig(cfg config.Config, log io.Writer) config.Config {
 }
 
 // measureProcesses gives the reconciler its samplers: the rows' rss_mb (story 51.14), its
-// processes' memory, and their processor use, cpu_pct (story 54.52), read together every few
-// minutes.
-func measureProcesses(rec *supervisor.Reconciler) {
-	rec.RSS = hostinfo.ProcessRSS
+// processes' memory, their processor use, cpu_pct (story 54.52), and their graphics use,
+// gpu_pct and gpu_mb (story 54.53), each with the processes they started, read together every
+// few minutes; and the models each says it has loaded, in runners (supervisor.RunnerDir).
+func measureProcesses(rec *supervisor.Reconciler, runners string) {
+	rec.RSS = hostinfo.ProcessMemory
 	rec.CPU = hostinfo.ProcessCPU
+	rec.Parents = hostinfo.ProcessParents
+	rec.GPU = hostinfo.ProcessGPU
+	rec.GroupRSS = hostinfo.GroupMemory
+	rec.Models = func(since func(int) (time.Time, bool)) map[int][]supervisor.LoadedModel {
+		return supervisor.ReadModels(runners, since)
+	}
 }
 
 // freeMB is this machine's memory a new process can have, in MB (0: not known).
@@ -104,7 +111,7 @@ func startComponents(ctx context.Context, cfg config.Config, sup *supervisor.Sup
 	rec.Log = log
 	// a dormant process is checked for memory before its first start (not_enough_memory)
 	rec.FreeMB = freeMB
-	measureProcesses(rec)
+	measureProcesses(rec, supervisor.RunnerDir(cfg))
 	// the asset half: what a crash left is tidied before anything reads it
 	m := newPacksManager(cfg, releaseDir, log)
 	for _, did := range m.Layout.Recover(m.Version) {

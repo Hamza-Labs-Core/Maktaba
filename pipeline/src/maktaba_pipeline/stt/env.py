@@ -16,6 +16,7 @@ from ..engine.context import StageFailure
 from ..ml.model_import import ModelImportError
 from . import engine
 from .cohere import DEFAULT_MODEL as REFINE_MODEL
+from .mlx_memory import unload_idle_s
 from .settings import SAMPLE_RATE, WhisperSettings
 
 if TYPE_CHECKING:
@@ -65,7 +66,7 @@ def settings_from_env(
         max_batch=batch,
         gpu_limit_gb=float(env.get("MAKTABA_STT_GPU_GB", "24")),
         gpu_cache_gb=float(env.get("MAKTABA_STT_GPU_CACHE_GB", "2")),
-        unload_idle_s=float(env.get("MAKTABA_STT_UNLOAD_IDLE_S", "600") or 0),
+        unload_idle_s=unload_idle_s(None, env),
     )
 
 

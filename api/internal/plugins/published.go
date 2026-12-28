@@ -136,10 +136,25 @@ type ProcessUse struct {
 	// last number until the next sample.
 	CPUPct   *int64 `json:"cpu_pct,omitempty"`
 	CPUScope string `json:"cpu_scope,omitempty"`
+	// Story 54.53. GPUPct is the share of the graphics processor (100 is all of one), GPUMB
+	// the graphics memory it holds where the card has its own; absent where the driver does
+	// not say. Models are what it may keep loaded, and whether it holds each now.
+	GPUPct   *int64  `json:"gpu_pct,omitempty"`
+	GPUScope string  `json:"gpu_scope,omitempty"`
+	GPUMB    *int64  `json:"gpu_mb,omitempty"`
+	Models   []Model `json:"models,omitempty"`
 	// Stages are this plugin's stages that run in it.
 	Stages     []string `json:"stages"`
 	SharedWith []string `json:"shared_with"`
 	SharedCore bool     `json:"shared_core"`
+}
+
+// Model is one model a process may keep loaded. Response says whether a person waits on it
+// (interactive: it stays) or not (background: it is let go when idle).
+type Model struct {
+	Name     string `json:"name"`
+	Response string `json:"response"`
+	Loaded   bool   `json:"loaded"`
 }
 
 // Resources is what a plugin uses: the processes that run it (memory and processor), and
@@ -406,8 +421,38 @@ func (d *pageData) processesOf(component, role, instance, group string) []Proces
 		// processor use is reported as memory is (cpu_pct beside rss_mb, cpu_parts beside
 		// rss_parts), with its own scope; a row from before story 54.52 has none
 		u.CPUPct, u.CPUScope = measure(r.Detail, "cpu_pct", "cpu_parts", u.Process, single)
+		u.GPUPct, u.GPUScope = measure(r.Detail, "gpu_pct", "gpu_parts", u.Process, single)
+		u.GPUMB, _ = measure(r.Detail, "gpu_mb", "gpu_mb_parts", u.Process, single)
+		u.Models = modelsIn(r.Detail, u.Process)
 		out = append(out, u)
 	}
+	return out
+}
+
+// modelsIn is what a process (and its numbered ones: ml-0, ml-1 …) reports loaded, one line
+// a model.
+func modelsIn(detail map[string]any, process string) []Model {
+	all, _ := detail["models"].(map[string]any)
+	by := map[string]Model{}
+	for name, v := range all {
+		if name != process && !strings.HasPrefix(name, process+"-") {
+			continue
+		}
+		b, _ := json.Marshal(v)
+		var ms []Model
+		if json.Unmarshal(b, &ms) != nil {
+			continue
+		}
+		for _, m := range ms {
+			m.Loaded = m.Loaded || by[m.Name].Loaded
+			by[m.Name] = m
+		}
+	}
+	out := make([]Model, 0, len(by))
+	for _, m := range by {
+		out = append(out, m)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out
 }
 
@@ -473,7 +518,7 @@ func (l *Lifecycle) publishedView(fp *firstparty.FirstParty, d *pageData) View {
 		ReviewLevel: "reviewed", Publisher: Publisher{ID: PublisherMaktaba, Verified: true}, Source: SourceRelease,
 		Grants: GrantSet{Capabilities: []string{}, Libraries: []string{}}, Required: []string{}, Optional: []string{},
 		Health: Health{Recent: json.RawMessage("[]")}, Want: components.WantEnabled, StageNames: nonNil(fp.Stages), Queues: nonNil(fp.Stages),
-		Settings: []string{}}
+		Settings: []string{}, Response: responseOf(fp.Trusted.Component)}
 	if c, ok := d.comps[v.Component]; ok {
 		v.Want, v.Generation, v.Phase, v.Reason, v.ReasonParams = c.Want, c.Generation, c.Phase, c.Reason, c.ReasonParams
 		v.Settings = nonNil(c.Settings)
@@ -633,6 +678,14 @@ func (l *Lifecycle) thirdPartyResources(v *View, d *pageData, enabled []string) 
 // client that reads it as "installed plugins" relies on (the parental rule pickers of the
 // web and the shipped apps: a rule's plugin subject is looked up in plugin_installs).
 func (l *Lifecycle) ListAll(ctx context.Context, release bool) ([]View, []CoreView, error) {
+	out, _, err := l.listAll(ctx, release)
+	if err != nil {
+		return nil, nil, err
+	}
+	return out, Core(), nil
+}
+
+func (l *Lifecycle) listAll(ctx context.Context, release bool) ([]View, *pageData, error) {
 	installed, err := l.List(ctx)
 	if err != nil {
 		return nil, nil, err
@@ -661,6 +714,7 @@ func (l *Lifecycle) ListAll(ctx context.Context, release bool) ([]View, []CoreVi
 		v := installed[i]
 		v.Activity = d.activityOf(queues[v.ID])
 		v.Resources = l.thirdPartyResources(&v, d, enabled)
+		v.Response = components.ResponseBackground // as its entry (components.PluginEntry)
 		out = append(out, v)
 	}
 	if release {
@@ -669,7 +723,7 @@ func (l *Lifecycle) ListAll(ctx context.Context, release bool) ([]View, []CoreVi
 		}
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].ID < out[j].ID })
-	return out, Core(), nil
+	return out, d, nil
 }
 
 // Exists reports whether id is a plugin of this home: one Maktaba publishes, or an

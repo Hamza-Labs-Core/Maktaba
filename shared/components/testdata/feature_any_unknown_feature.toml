@@ -7,6 +7,7 @@ feature_any = { nope = [["a", "b"]] }
 [[component]]
 id        = "a"
 kind      = "loop"
+response  = "background"
 group     = "system"
 title_key = "components.a.title"
 desc_key  = "components.a.desc"
@@ -18,6 +19,7 @@ features  = ["live_tv"]
 [[component]]
 id        = "b"
 kind      = "loop"
+response  = "background"
 group     = "system"
 title_key = "components.b.title"
 desc_key  = "components.b.desc"
@@ -29,6 +31,7 @@ features  = ["live_tv"]
 [[component]]
 id        = "c"
 kind      = "loop"
+response  = "background"
 group     = "system"
 title_key = "components.c.title"
 desc_key  = "components.c.desc"

@@ -46,6 +46,7 @@ from typing import Any
 
 import numpy as np
 
+from .. import idle
 from ..gpu import NvmlMemory, nvml
 from ..log import get_logger
 from . import engine
@@ -761,23 +762,37 @@ class CT2Transcriber(BatchedTranscriber):
         """Move the model's weights to the host's memory and give the GPU's memory back
         (the second listen's turn, :mod:`.gpu_turns`). Called only while no file is in
         flight. False when there was nothing on the GPU."""
-        if not self.on_gpu():
+        ld = self._loaded  # its own thread may let it go when idle meanwhile
+        if ld is None or not self.on_gpu():
             return False
-        assert self._loaded is not None
-        model = self._loaded.model
-        model.unload_model(to_cpu=True)
+        ld.model.unload_model(to_cpu=True)
         _clear_cuda_cache()
-        self.off_gpu = True
+        with self._lock:  # let go meanwhile, the next load is on the GPU again
+            self.off_gpu = self._loaded is ld
         return True
 
     def restore_gpu(self) -> bool:
         """Put the weights :meth:`release_gpu` moved back on the GPU. False when they were
         not moved."""
-        if self._loaded is None or not self.off_gpu:
+        ld = self._loaded
+        if ld is None or not self.off_gpu:
             return False
-        self._loaded.model.load_model()
-        self.off_gpu = False
+        ld.model.load_model()
+        with self._lock:
+            if self._loaded is ld:
+                self.off_gpu = False
         return True
+
+    def _holds_model(self) -> bool:
+        return self._loaded is not None
+
+    def _drop_model(self) -> None:
+        self._loaded = None
+        self.off_gpu = False
+
+    def _after_drop(self) -> None:
+        if str(self.device or "").startswith("cuda"):
+            _clear_cuda_cache()
 
     def _load(self) -> None:
         if self._decode is not None and self._mel_of is not None:
@@ -831,6 +846,7 @@ def get_transcriber(settings: WhisperSettings) -> CT2Transcriber:
     t = _SHARED.get(settings)
     if t is None:
         t = _SHARED[settings] = CT2Transcriber(settings)
+        idle.keep(settings.model, idle.BACKGROUND, loaded=t._holds_model)
     return t
 
 

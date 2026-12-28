@@ -570,6 +570,7 @@ describe("Settings → Plugins: one page for every plugin (Epic 54, story 54.44)
     phase: "running",
     rss_mb: 310,
     cpu_pct: 25,
+    gpu_pct: 61,
     scope: "process" as const,
     cpu_scope: "process" as const,
     stages: ["subtitle_gen"],
@@ -1477,6 +1478,8 @@ describe("Settings → Plugins: one page for every plugin (Epic 54, story 54.44)
     // story 54.52: the group's processor use beside its memory, and no sentence saying it
     // is not measured
     expect(table).toHaveTextContent("25% of one core");
+    // story 54.53: and its graphics use
+    expect(table).toHaveTextContent("61%");
     expect(screen.queryByText(/Processor use is not measured/)).toBeNull();
     // its jobs: running, waiting and the usual time
     const section = screen.getByRole("region", { name: EN["plugins.section.resources"] });

@@ -34,6 +34,13 @@ func TestDefaultLoads(t *testing.T) {
 		t.Fatalf("%d switchable components, want about 30", switchable)
 	}
 	order := c.Order()
+	// Story 54.53: everything that runs says whether a person waits on it
+	for id, want := range map[string]string{"search.semantic": ResponseInteractive, "llm": ResponseInteractive,
+		"transcription": ResponseBackground, "model.whisper-turbo": ""} {
+		if comp, _ := c.Get(id); comp.Response != want {
+			t.Errorf("%s: response %q, want %q", id, comp.Response, want)
+		}
+	}
 	if len(order) != len(c.IDs()) {
 		t.Fatalf("order has %d ids, catalog %d", len(order), len(c.IDs()))
 	}
@@ -172,6 +179,9 @@ func TestFieldRules(t *testing.T) {
 		"unknown requirement":  {`since     = "0.3.66"`, "since = \"0.3.66\"\nrequires = [\"zz\"]", `requires unknown component "zz"`},
 		"bad since":            {`since     = "0.3.66"`, `since     = "soon"`, `since must be`},
 		"only core unswitched": {`since     = "0.3.66"`, "since = \"0.3.66\"\nswitchable = false", `only core.*`},
+		"no response":          {"response  = \"background\"\n", "", `response must be interactive or background`},
+		"bad response":         {`response  = "background"`, `response  = "fast"`, `not "fast"`},
+		"an asset's":           {"kind      = \"loop\"\nresponse  = \"background\"", "kind      = \"asset\"\nresponse  = \"background\"", `response is not for an asset`},
 		"bad loop host":        {`loops     = ["api:a"]`, `loops     = ["web:a"]`, `bad loops entry`},
 		"asset with loops":     {`kind      = "loop"`, `kind      = "asset"`, `an asset has no loops`},
 		"source on non-asset":  {`since     = "0.3.66"`, "since = \"0.3.66\"\nsource = \"hf:x\"", `for assets only`},

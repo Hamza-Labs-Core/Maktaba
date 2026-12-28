@@ -112,7 +112,7 @@ var topKeys = []string{"schema", "phases", "reasons", "features", "feature_any",
 var componentKeys = []string{"id", "kind", "switchable", "group", "title_key", "desc_key",
 	"stages", "processes", "loops", "requires", "wants", "conflicts", "settings", "platforms",
 	"placement", "resources", "drain", "stop_grace_s", "licence", "features", "bundles", "since",
-	"source", "sources", "files", "in_payload", "gated", "on_demand", "plugin"}
+	"source", "sources", "files", "in_payload", "gated", "on_demand", "plugin", "response"}
 
 // Drain is how a component with stages stops (README §4.5).
 type Drain struct {
@@ -185,7 +185,16 @@ type Component struct {
 	// story 54.27 §3: tv.maktaba.<name>); its kind, processes and loops stay the
 	// component's. "": the stages are the core's own.
 	Plugin string
+	// Response says whether a person waits on the component (story 54.53): interactive keeps
+	// what it loaded ready, background lets it go when idle. "": an asset, which runs nothing.
+	Response string
 }
+
+// The two values of a component's response.
+const (
+	ResponseInteractive = "interactive"
+	ResponseBackground  = "background"
+)
 
 // HasPart reports whether the kind includes part (stages, process or loop).
 func (c *Component) HasPart(part string) bool {
@@ -271,6 +280,7 @@ type rawComponent struct {
 	Gated      bool              `toml:"gated"`
 	OnDemand   bool              `toml:"on_demand"`
 	Plugin     string            `toml:"plugin"`
+	Response   string            `toml:"response"`
 }
 
 type rawCatalog struct {
@@ -452,7 +462,7 @@ func build(r rawComponent) *Component {
 		Wants: nonNil(r.Wants), Conflicts: nonNil(r.Conflicts), Settings: nonNil(r.Settings),
 		Platforms: nonNil(r.Platforms), Placement: r.Placement, Licence: r.Licence,
 		Features: nonNil(r.Features), Bundles: nonNil(r.Bundles), Since: r.Since, Source: r.Source,
-		Sources: r.Sources, Files: r.Files, Gated: r.Gated, OnDemand: r.OnDemand, Plugin: r.Plugin, Drain: Drain{GraceS: DefaultDrainGraceS}}
+		Sources: r.Sources, Files: r.Files, Gated: r.Gated, OnDemand: r.OnDemand, Plugin: r.Plugin, Response: r.Response, Drain: Drain{GraceS: DefaultDrainGraceS}}
 	if r.Switchable != nil {
 		comp.Switchable = *r.Switchable
 	}
@@ -487,6 +497,14 @@ func validate(c *Component, where string, features []string, bad func(string, ..
 	// ships one by mistake
 	if c.Kind == KindPlugin || strings.HasPrefix(c.ID, PluginPrefix) {
 		bad("%s: kind plugin and ids starting %q are run-time plugin entries, never in the catalog", where, PluginPrefix)
+	}
+	switch {
+	case c.Kind == KindAsset:
+		if c.Response != "" {
+			bad("%s: response is not for an asset", where)
+		}
+	case c.Response != ResponseInteractive && c.Response != ResponseBackground:
+		bad("%s: response must be interactive or background, not %q", where, c.Response)
 	}
 	if c.OnDemand && !c.HasPart(KindProcess) {
 		bad("%s: on_demand is for a component with a process", where)
@@ -908,7 +926,7 @@ func (c *Catalog) Dump() ([]byte, error) {
 			"drain":     map[string]any{"grace_s": comp.Drain.GraceS, "checkpoint": comp.Drain.Checkpoint},
 			"resources": map[string]any{"ram_mb": comp.Resources.RAMMB, "disk_mb": comp.Resources.DiskMB, "gpu": comp.Resources.GPU},
 			"source":    comp.Source, "sources": comp.Sources, "in_payload": comp.InPayload, "gated": comp.Gated,
-			"on_demand": comp.OnDemand, "plugin": comp.Plugin,
+			"on_demand": comp.OnDemand, "plugin": comp.Plugin, "response": comp.Response,
 		})
 	}
 	doc := map[string]any{"schema": c.Schema, "phases": c.Phases, "reasons": c.Reasons,

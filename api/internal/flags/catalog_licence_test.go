@@ -51,6 +51,7 @@ features = ` + quote(def.Features) + `
 [[component]]
 id = "beta"
 kind = "process"
+response = "background"
 group = "system"
 title_key = "components.beta.title"
 desc_key = "components.beta.desc"

@@ -38,6 +38,7 @@
         "gpu": "",
         "ram_mb": 0
       },
+      "response": "interactive",
       "settings": [],
       "since": "0.3.66",
       "source": "",
@@ -105,6 +106,7 @@
         "gpu": "",
         "ram_mb": 0
       },
+      "response": "interactive",
       "settings": [
         "rules.storage",
         "rules.system_health",
@@ -164,6 +166,7 @@
         "gpu": "",
         "ram_mb": 0
       },
+      "response": "interactive",
       "settings": [],
       "since": "0.3.66",
       "source": "",
@@ -221,6 +224,7 @@
         "gpu": "",
         "ram_mb": 0
       },
+      "response": "background",
       "settings": [],
       "since": "0.3.66",
       "source": "",
@@ -286,6 +290,7 @@
         "gpu": "",
         "ram_mb": 0
       },
+      "response": "background",
       "settings": [],
       "since": "0.3.88",
       "source": "",
@@ -348,6 +353,7 @@
         "gpu": "",
         "ram_mb": 0
       },
+      "response": "background",
       "settings": [],
       "since": "0.3.66",
       "source": "",
@@ -397,6 +403,7 @@
         "gpu": "",
         "ram_mb": 0
       },
+      "response": "background",
       "settings": [],
       "since": "0.3.66",
       "source": "",
@@ -450,6 +457,7 @@
         "gpu": "",
         "ram_mb": 0
       },
+      "response": "background",
       "settings": [],
       "since": "0.3.66",
       "source": "",
@@ -496,6 +504,7 @@
         "gpu": "",
         "ram_mb": 0
       },
+      "response": "background",
       "settings": [],
       "since": "0.3.66",
       "source": "",
@@ -546,6 +555,7 @@
         "gpu": "",
         "ram_mb": 0
       },
+      "response": "background",
       "settings": [],
       "since": "0.3.66",
       "source": "",
@@ -593,6 +603,7 @@
         "gpu": "",
         "ram_mb": 0
       },
+      "response": "background",
       "settings": [],
       "since": "0.3.66",
       "source": "",
@@ -642,6 +653,7 @@
         "gpu": "",
         "ram_mb": 0
       },
+      "response": "background",
       "settings": [
         "rules.repair"
       ],
@@ -711,6 +723,7 @@
         "gpu": "preferred",
         "ram_mb": 6000
       },
+      "response": "background",
       "settings": [
         "rules.transcription",
         "toml:transcription.workers"
@@ -771,6 +784,7 @@
         "gpu": "",
         "ram_mb": 0
       },
+      "response": "background",
       "settings": [],
       "since": "0.3.66",
       "source": "",
@@ -822,6 +836,7 @@
         "gpu": "",
         "ram_mb": 0
       },
+      "response": "interactive",
       "settings": [
         "rules.word_review"
       ],
@@ -877,6 +892,7 @@
         "gpu": "",
         "ram_mb": 0
       },
+      "response": "background",
       "settings": [],
       "since": "0.3.152",
       "source": "",
@@ -923,6 +939,7 @@
         "gpu": "",
         "ram_mb": 0
       },
+      "response": "background",
       "settings": [],
       "since": "0.3.130",
       "source": "",
@@ -986,6 +1003,7 @@
         "gpu": "",
         "ram_mb": 0
       },
+      "response": "interactive",
       "settings": [
         "toml:pipeline.index_worker"
       ],
@@ -1038,6 +1056,7 @@
         "gpu": "",
         "ram_mb": 0
       },
+      "response": "background",
       "settings": [
         "rules.detect",
         "rules.tag",
@@ -1110,6 +1129,7 @@
         "gpu": "",
         "ram_mb": 0
       },
+      "response": "background",
       "settings": [],
       "since": "0.3.86",
       "source": "",
@@ -1158,6 +1178,7 @@
         "gpu": "",
         "ram_mb": 0
       },
+      "response": "background",
       "settings": [
         "rules.enrich"
       ],
@@ -1215,6 +1236,7 @@
         "gpu": "preferred",
         "ram_mb": 6000
       },
+      "response": "interactive",
       "settings": [
         "toml:llm.enabled",
         "toml:llm.models"
@@ -1266,6 +1288,7 @@
         "gpu": "",
         "ram_mb": 0
       },
+      "response": "background",
       "settings": [
         "rules.plugin_compute"
       ],
@@ -1319,6 +1342,7 @@
         "gpu": "",
         "ram_mb": 0
       },
+      "response": "background",
       "settings": [
         "rules.exactdates"
       ],
@@ -1371,6 +1395,7 @@
         "gpu": "",
         "ram_mb": 0
       },
+      "response": "background",
       "settings": [
         "rules.plexlive"
       ],
@@ -1421,6 +1446,7 @@
         "gpu": "",
         "ram_mb": 0
       },
+      "response": "interactive",
       "settings": [],
       "since": "0.3.66",
       "source": "",
@@ -1478,6 +1504,7 @@
         "gpu": "",
         "ram_mb": 0
       },
+      "response": "interactive",
       "settings": [
         "rules.planner",
         "rules.tv",
@@ -1546,6 +1573,7 @@
         "gpu": "",
         "ram_mb": 0
       },
+      "response": "interactive",
       "settings": [
         "rules.tv_staging",
         "toml:tv.slots"
@@ -1607,6 +1635,7 @@
         "gpu": "",
         "ram_mb": 0
       },
+      "response": "interactive",
       "settings": [],
       "since": "0.3.66",
       "source": "",
@@ -1657,6 +1686,7 @@
         "gpu": "",
         "ram_mb": 0
       },
+      "response": "interactive",
       "settings": [],
       "since": "0.3.66",
       "source": "",
@@ -1710,6 +1740,7 @@
         "gpu": "",
         "ram_mb": 0
       },
+      "response": "interactive",
       "settings": [
         "rules.broadcast"
       ],
@@ -1761,6 +1792,7 @@
         "gpu": "none",
         "ram_mb": 120
       },
+      "response": "background",
       "settings": [],
       "since": "0.3.86",
       "source": "",
@@ -1807,6 +1839,7 @@
         "gpu": "",
         "ram_mb": 0
       },
+      "response": "interactive",
       "settings": [
         "toml:cloud.enabled"
       ],
@@ -1859,6 +1892,7 @@
         "gpu": "",
         "ram_mb": 0
       },
+      "response": "interactive",
       "settings": [
         "rules.relay"
       ],
@@ -1915,6 +1949,7 @@
         "gpu": "",
         "ram_mb": 0
       },
+      "response": "interactive",
       "settings": [
         "rules.direct",
         "toml:direct.listen"
@@ -1972,6 +2007,7 @@
         "gpu": "",
         "ram_mb": 0
       },
+      "response": "background",
       "settings": [
         "rules.cluster"
       ],
@@ -2022,6 +2058,7 @@
         "gpu": "",
         "ram_mb": 0
       },
+      "response": "interactive",
       "settings": [],
       "since": "0.3.66",
       "source": "",
@@ -2069,6 +2106,7 @@
         "gpu": "",
         "ram_mb": 0
       },
+      "response": "background",
       "settings": [
         "rules.queue_health"
       ],
@@ -2119,6 +2157,7 @@
         "gpu": "",
         "ram_mb": 0
       },
+      "response": "background",
       "settings": [],
       "since": "0.3.66",
       "source": "",
@@ -2163,6 +2202,7 @@
         "gpu": "",
         "ram_mb": 0
       },
+      "response": "background",
       "settings": [],
       "since": "0.3.66",
       "source": "",
@@ -2211,6 +2251,7 @@
         "gpu": "",
         "ram_mb": 0
       },
+      "response": "background",
       "settings": [],
       "since": "0.3.94",
       "source": "",
@@ -2258,6 +2299,7 @@
         "gpu": "",
         "ram_mb": 0
       },
+      "response": "background",
       "settings": [
         "toml:backups.nightly"
       ],
@@ -2311,6 +2353,7 @@
         "gpu": "",
         "ram_mb": 0
       },
+      "response": "background",
       "settings": [
         "rules.updates"
       ],
@@ -2358,6 +2401,7 @@
         "gpu": "",
         "ram_mb": 0
       },
+      "response": "",
       "settings": [],
       "since": "0.3.66",
       "source": "pack:runtime.ml",
@@ -2403,6 +2447,7 @@
         "gpu": "",
         "ram_mb": 0
       },
+      "response": "",
       "settings": [],
       "since": "0.3.86",
       "source": "pack:runtime.lang",
@@ -2447,6 +2492,7 @@
         "gpu": "",
         "ram_mb": 0
       },
+      "response": "",
       "settings": [],
       "since": "0.3.66",
       "source": "pack:runtime.ollama",
@@ -2496,6 +2542,7 @@
         "gpu": "",
         "ram_mb": 0
       },
+      "response": "",
       "settings": [],
       "since": "0.3.66",
       "source": "hf:dropbox-dash/faster-whisper-large-v3-turbo@0a363e9161cbc7ed1431c9597a8ceaf0c4f78fcf",
@@ -2544,6 +2591,7 @@
         "gpu": "",
         "ram_mb": 0
       },
+      "response": "",
       "settings": [],
       "since": "0.3.66",
       "source": "hf:Systran/faster-whisper-large-v3@edaa852ec7e145841d8ffdb056a99866b5f0a478",
@@ -2592,6 +2640,7 @@
         "gpu": "",
         "ram_mb": 0
       },
+      "response": "",
       "settings": [],
       "since": "0.3.66",
       "source": "hf:Systran/faster-whisper-medium@08e178d48790749d25932bbc082711ddcfdfbc4f",
@@ -2639,6 +2688,7 @@
         "gpu": "",
         "ram_mb": 0
       },
+      "response": "",
       "settings": [],
       "since": "0.3.121",
       "source": "hf:Systran/faster-whisper-small@536b0662742c02347bc0e980a01041f333bce120",
@@ -2684,6 +2734,7 @@
         "gpu": "",
         "ram_mb": 0
       },
+      "response": "",
       "settings": [],
       "since": "0.3.121",
       "source": "hf:Systran/faster-whisper-base@ebe41f70d5b6dfa9166e2c581c45c9c0cfc57b66",
@@ -2729,6 +2780,7 @@
         "gpu": "",
         "ram_mb": 0
       },
+      "response": "",
       "settings": [],
       "since": "0.3.121",
       "source": "hf:Systran/faster-whisper-tiny@d90ca5fe260221311c53c58e660288d3deb8d356",
@@ -2778,6 +2830,7 @@
         "gpu": "",
         "ram_mb": 0
       },
+      "response": "",
       "settings": [],
       "since": "0.3.66",
       "source": "hf:CohereLabs/cohere-transcribe-arabic-07-2026@c3e911b42149bf7a1e53d5cef9878aee87515a23",
@@ -2827,6 +2880,7 @@
         "gpu": "",
         "ram_mb": 0
       },
+      "response": "",
       "settings": [],
       "since": "0.3.66",
       "source": "pack:model.refine",
@@ -2876,6 +2930,7 @@
         "gpu": "",
         "ram_mb": 0
       },
+      "response": "",
       "settings": [],
       "since": "0.3.66",
       "source": "hf:intfloat/multilingual-e5-small@614241f622f53c4eeff9890bdc4f31cfecc418b3",
@@ -2924,6 +2979,7 @@
         "gpu": "",
         "ram_mb": 0
       },
+      "response": "",
       "settings": [],
       "since": "0.3.66",
       "source": "ollama:qwen2.5:7b@sha256:845dbda0ea48ed749caafd9e6037047aa19acfcfd82e704d7ca97d631a0b697e",
@@ -2969,6 +3025,7 @@
         "gpu": "",
         "ram_mb": 0
       },
+      "response": "",
       "settings": [],
       "since": "0.3.66",
       "source": "pack:tool.yt-dlp",
@@ -3009,6 +3066,7 @@
         "gpu": "",
         "ram_mb": 0
       },
+      "response": "",
       "settings": [],
       "since": "0.3.66",
       "source": "pack:tool.ffmpeg",
@@ -3058,6 +3116,7 @@
         "gpu": "",
         "ram_mb": 0
       },
+      "response": "",
       "settings": [],
       "since": "0.3.86",
       "source": "pack:lang.ar",
@@ -3107,6 +3166,7 @@
         "gpu": "",
         "ram_mb": 0
       },
+      "response": "",
       "settings": [],
       "since": "0.3.86",
       "source": "pack:lang.en",
@@ -3153,6 +3213,7 @@
         "gpu": "",
         "ram_mb": 0
       },
+      "response": "",
       "settings": [],
       "since": "0.3.86",
       "source": "pack:lang.hunspell.fr",
@@ -3199,6 +3260,7 @@
         "gpu": "",
         "ram_mb": 0
       },
+      "response": "",
       "settings": [],
       "since": "0.3.86",
       "source": "pack:lang.hunspell.de",
@@ -3245,6 +3307,7 @@
         "gpu": "",
         "ram_mb": 0
       },
+      "response": "",
       "settings": [],
       "since": "0.3.86",
       "source": "pack:lang.hunspell.es",
@@ -3291,6 +3354,7 @@
         "gpu": "",
         "ram_mb": 0
       },
+      "response": "",
       "settings": [],
       "since": "0.3.86",
       "source": "pack:lang.hunspell.it",
@@ -3337,6 +3401,7 @@
         "gpu": "",
         "ram_mb": 0
       },
+      "response": "",
       "settings": [],
       "since": "0.3.86",
       "source": "pack:lang.hunspell.pt",
@@ -3383,6 +3448,7 @@
         "gpu": "",
         "ram_mb": 0
       },
+      "response": "",
       "settings": [],
       "since": "0.3.86",
       "source": "pack:lang.hunspell.nl",
@@ -3429,6 +3495,7 @@
         "gpu": "",
         "ram_mb": 0
       },
+      "response": "",
       "settings": [],
       "since": "0.3.86",
       "source": "pack:lang.hunspell.tr",
@@ -3475,6 +3542,7 @@
         "gpu": "",
         "ram_mb": 0
       },
+      "response": "",
       "settings": [],
       "since": "0.3.86",
       "source": "pack:lang.hunspell.ru",
@@ -3521,6 +3589,7 @@
         "gpu": "",
         "ram_mb": 0
       },
+      "response": "",
       "settings": [],
       "since": "0.3.86",
       "source": "pack:lang.hunspell.id",
@@ -3567,6 +3636,7 @@
         "gpu": "",
         "ram_mb": 0
       },
+      "response": "",
       "settings": [],
       "since": "0.3.86",
       "source": "pack:lang.hunspell.sv",
@@ -3613,6 +3683,7 @@
         "gpu": "",
         "ram_mb": 0
       },
+      "response": "",
       "settings": [],
       "since": "0.3.86",
       "source": "pack:lang.hunspell.pl",

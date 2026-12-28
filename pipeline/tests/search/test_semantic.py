@@ -92,3 +92,26 @@ def test_e5_embedder_prefixes_batches_and_loads_once() -> None:
     assert model.calls[1] == (["query: الرحمن"], 16)
     assert len(vecs) == 2 and len(q) == len(vecs[0])
     assert emb.embed_passages([]) == []
+
+
+def test_the_index_s_model_goes_when_idle_and_a_search_s_stays(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Story 54.53: filling the index is background work, answering a search is not."""
+    monkeypatch.delenv("MAKTABA_IDLE_BACKGROUND_S", raising=False)
+    monkeypatch.delenv("MAKTABA_IDLE_INTERACTIVE_S", raising=False)
+    loads: list[str] = []
+
+    def loader(name: str, device: str) -> FakeModel:
+        loads.append(name)
+        return FakeModel()
+
+    index = E5Embedder("m", device="cpu", loader=loader)
+    search = E5Embedder("m", device="cpu", loader=loader, response="interactive")
+    for emb in (index, search):
+        emb.embed_query("a")
+        emb.kept.last_used -= 121
+    assert index.kept.unload_if_idle() and not index.kept.loaded()
+    assert not search.kept.unload_if_idle() and search.kept.loaded()
+    index.embed_query("a")
+    assert index.kept.loaded() and len(loads) == 3

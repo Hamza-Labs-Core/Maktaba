@@ -18,6 +18,7 @@ import (
 // adminRoutes are every route of Admin.Mount (method and path, a parameter filled).
 var adminRoutes = []string{
 	"GET /api/plugins",
+	"GET /api/plugins/usage",
 	"GET /api/plugins/policy",
 	"GET /api/plugins/graph",
 	"PUT /api/plugins/policy",

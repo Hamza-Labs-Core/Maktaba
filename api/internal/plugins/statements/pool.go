@@ -151,10 +151,15 @@ func (e *Executor) loop() {
 	defer close(e.reaped)
 	t := time.NewTicker(e.cfg.ReapEvery)
 	defer t.Stop()
+	use := time.NewTimer(useFirst)
+	defer use.Stop()
 	for {
 		select {
 		case <-e.stop:
 			return
+		case <-use.C:
+			e.sampleUse()
+			use.Reset(useEvery)
 		case <-t.C:
 			e.reap()
 			e.expireIdle()

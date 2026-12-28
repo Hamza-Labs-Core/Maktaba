@@ -6,6 +6,7 @@ features = ["live_tv"]
 [[component]]
 id         = "classify"
 kind       = "stages"
+response   = "background"
 group      = "media"
 title_key  = "components.classify.title"
 desc_key   = "components.classify.desc"
@@ -17,6 +18,7 @@ plugin     = "tv.maktaba.classify"
 [[component]]
 id         = "livetv.inprocess"
 kind       = "loop"
+response   = "background"
 group      = "media"
 title_key  = "components.livetv.title"
 desc_key   = "components.livetv.desc"

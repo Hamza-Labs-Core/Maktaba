@@ -278,7 +278,8 @@ has:
 | `stage_names`, `queues` | its stages, and their names in the queue (`GET /api/queues/failures?stage=` takes several, joined by commas) |
 | `switch_locked` | why it cannot be turned on from its switch (`licence_missing`, `held`, `revoked`, …); absent when it can. Turning a plugin off is never locked |
 | `activity` | `pending`, `running`, `done_24h`, `failed_24h`, `problems`, `avg_ms`, `p95_ms` |
-| `resources` | `processes` (each `{process, group, component, machine, rss_mb, scope, cpu_pct, cpu_scope, stages, shared_with, shared_core}`), `shared`, and a third-party plugin's `data_rows`, `data_bytes`, `data_mb`, `memory_mb`, `peak_memory_mb` |
+| `response` | `interactive` when a person waits on it (what it loads stays ready), `background` when it works through the queue (what it loads goes when idle). A third-party plugin is `background` |
+| `resources` | `processes` (each `{process, group, component, machine, rss_mb, scope, cpu_pct, cpu_scope, gpu_pct, gpu_scope, gpu_mb, models, stages, shared_with, shared_core}`), `shared`, and a third-party plugin's `data_rows`, `data_bytes`, `data_mb`, `memory_mb`, `peak_memory_mb` |
 
 A process often runs several plugins (a runner group, the pipeline worker, the plugin host):
 `rss_mb` is the whole process's memory, `cpu_pct` the share of one processor core the whole
@@ -287,6 +288,16 @@ pass it), and `shared_with` names the other plugins. Nothing splits either numbe
 `scope` and `cpu_scope` say what each number covers: `process` (this process alone) or
 `component` (every process of its component together). They can differ for one sample, just
 after another process of the component starts. A process with no number yet has no `cpu_pct`.
+Every number counts the processes it started that run when it is measured. `gpu_pct` is the share of the graphics processor
+and `gpu_mb` the card's memory, on Macs (`gpu_pct` only) and NVIDIA cards; `models` is what the
+process may keep loaded, each `{name, response, loaded}`.
+
+`GET /api/plugins/usage` answers what everything uses: `processes` (every process once, with
+the `plugins` that run in it, the database and the language model server included), `plugins`
+(each with its `response`, its `work`: `off`, `working`, `waiting`, `idle` or `none` for one with
+no queue, its jobs, and `db_pct`, its part of the time the database spent working) and
+`database` (`window_s`, `busy_ms`, and `maktaba_pct`, the part no plugin's statements account
+for).
 
 `core` lists the parts of Maktaba itself that must always run. They are not plugins: they are
 not in `plugins`, and `GET /api/plugins/{id}` answers `404 plugin_not_installed` for them.

@@ -667,9 +667,16 @@ shared ones:
 - **Memory.** On Apple Silicon an `ml` runner holds Whisper (about 1.6 GB) and the second
   listen's Cohere model (about 3.8 GB) in MLX, plus the files it is decoding and MLX's cache
   of freed buffers, capped at `MAKTABA_STT_GPU_CACHE_GB` whichever model loads first. After
-  `MAKTABA_STT_UNLOAD_IDLE_S` seconds without transcription work (default 600; 0 keeps them)
-  it lets both models go and logs `stt.model_unloaded`; the next job loads them again. A plugin
-  that keeps a large model in a runner should let it go when idle the same way.
+  `MAKTABA_STT_UNLOAD_IDLE_S` seconds without transcription work (default: the
+  background idle time below; 0 keeps them) it lets both models go and logs
+  `stt.model_unloaded`; the next job loads them again. The CTranslate2 and torch models do the same.
+- **Loading and unloading.** Every plugin that keeps something large loaded follows one rule
+  (`maktaba_pipeline/idle.py`). Its component's `response` in `shared/components/catalog.toml`
+  says whether a person waits on it. `background`: what it loaded is let go after
+  `MAKTABA_IDLE_BACKGROUND_S` seconds with nothing to do (default 120). `interactive`: it stays
+  ready (`MAKTABA_IDLE_INTERACTIVE_S`, default 0, which keeps it). Load on the first job, never
+  at import; put the model under the rule with `idle.keep(name, response, loaded=, unload=)`,
+  and wrap each use in `use()`. What is loaded then shows on **Resource use**.
 - **`index`**, beside `pipeline/index`, which keeps answering search. The vectors are in
   Postgres (`segment_embeddings`, pgvector), and the runner writes them like any table.
 - **No network.** A runner reads the model caches (`files.read = ["models"]`) with the

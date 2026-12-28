@@ -22,7 +22,8 @@ TESTDATA = Path(__file__).resolve().parents[3] / "shared" / "components" / "test
 def test_static_plugin_entries_are_refused() -> None:
     base = catalog.raw().decode()
     extra = (
-        '\n[[component]]\nid = "plugin.dev.example.x"\nkind = "stages"\ngroup = "plugins"\n'
+        '\n[[component]]\nid = "plugin.dev.example.x"\nkind = "stages"\n'
+        'response = "background"\ngroup = "plugins"\n'
         'title_key = "a"\ndesc_key = "b"\nstages = ["p_x"]\n'
         'platforms = ["darwin-arm64"]\nsince = "1"\n'
     )

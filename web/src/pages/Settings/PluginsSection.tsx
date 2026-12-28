@@ -41,6 +41,7 @@ import { PluginData } from "./PluginData";
 import { PluginPage, PublisherBadges } from "./PluginPage";
 import { ResourcesGlance } from "./PluginResources";
 import { PluginSwitch } from "./PluginSwitch";
+import { PluginUsage } from "./PluginUsage";
 import { RunnersWarning } from "./RunnersWarning";
 import {
   byMaktaba,
@@ -67,11 +68,12 @@ export function PluginsSection() {
       />
     );
   }
-  // the list at /settings/plugins, a plugin's page at /settings/plugins/<id>, its data at
+  // the list at /settings/plugins, what they use at /settings/plugins/usage, a plugin's page at /settings/plugins/<id>, its data at
   // /settings/plugins/<id>/data
   return (
     <Routes>
       <Route index element={<PluginsInner />} />
+      <Route path="usage" element={<PluginUsage />} />
       <Route path=":id" element={<PluginPage />} />
       {/* story 62.05: its data, for a plugin on, off or removed */}
       <Route path=":id/data" element={<PluginData />} />
@@ -152,6 +154,9 @@ function PluginsInner() {
       <div className="mkt-plugins__head">
         <h2>{t("plugins.page.title")}</h2>
         <div>
+          <Button variant="ghost" onClick={() => navigate("/settings/plugins/usage")}>
+            {t("plugins.usage.title")}
+          </Button>
           <Button variant="ghost" onClick={() => setBrowsing(true)}>
             {t("plugins.browse.button")}
           </Button>

@@ -143,6 +143,8 @@ func PluginEntry(p PluginSpec) *Component {
 		Platforms: platforms, Placement: catalogPlacement(p.RunsOn), Licence: "", Features: []string{}, Bundles: []string{},
 		Since: p.Since, Sources: map[string]string{}, Files: []File{},
 		Drain: Drain{GraceS: grace, Checkpoint: true},
+		// its stages are jobs in the queue; its panels answer from what they stored
+		Response: ResponseBackground,
 	}
 }
 

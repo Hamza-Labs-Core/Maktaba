@@ -2,6 +2,7 @@ package supervisor
 
 import (
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/Hamza-Labs-Core/Maktaba/shared/components"
@@ -163,10 +164,11 @@ const (
 	rssStep  = 64
 )
 
-// sampleRSS reads the memory of every running process, every rssEvery, into r.rss by
-// component (a component with none running has no entry).
+// sampleRSS reads the memory of every running process, with the processes it started
+// (story 54.53), every rssEvery, into r.rss by component (a component with none running has
+// no entry), and their processor and graphics use beside it.
 func (r *Reconciler) sampleRSS(views []procView) {
-	if r.RSS == nil && r.CPU == nil {
+	if r.RSS == nil && r.CPU == nil && r.GPU == nil {
 		return
 	}
 	now := time.Now()
@@ -182,19 +184,21 @@ func (r *Reconciler) sampleRSS(views []procView) {
 	if !due {
 		return
 	}
-	var pids []int
-	for _, p := range views {
-		if p.Running && p.PID > 0 {
-			pids = append(pids, p.PID)
-		}
-	}
+	tr := r.treesOf(views)
 	if r.CPU != nil {
-		r.sampleCPU(views, r.CPU(pids), now)
+		r.sampleCPU(views, r.cpuTree.sum(tr, r.CPU(tr.pids), false), now)
+	}
+	if r.GPU != nil {
+		r.readGPU(views, tr, now)
+	}
+	if r.Models != nil {
+		r.sampleModels(views, tr)
 	}
 	if r.RSS == nil {
 		return
 	}
-	got := r.RSS(pids)
+	got := tr.memory(r.RSS(tr.pids))
+	r.sharedMemory(views, tr, got, now)
 	sum := map[string]int64{}
 	parts := map[string]map[string]int64{}
 	for _, p := range views {
@@ -247,7 +251,7 @@ func (r *Reconciler) rssPartsOf(id string) (map[string]any, bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	procs := r.rssParts[id]
-	if len(procs) < 2 {
+	if len(procs) == 0 || (len(procs) < 2 && !r.several(id)) {
 		return nil, false
 	}
 	out := make(map[string]any, len(procs))
@@ -255,6 +259,17 @@ func (r *Reconciler) rssPartsOf(id string) (map[string]any, bool) {
 		out[name] = mb
 	}
 	return out, true
+}
+
+// several reports whether component id can run more than one process: its row then names even
+// a lone one, so that its number is not taken for another's (story 54.53).
+func (r *Reconciler) several(id string) bool {
+	cat := r.cat()
+	if cat == nil {
+		return false
+	}
+	c, ok := cat.Get(id)
+	return ok && (len(c.Processes) > 1 || (len(c.Processes) == 1 && strings.Contains(c.Processes[0], "*")))
 }
 
 // rssMoved: from prev to mb is a change worth a write (rssStep MB, or a tenth).
@@ -350,78 +365,100 @@ func cpuWho(p procView) string {
 	return fmt.Sprintf("%s|%s/%s|%d|%d", p.Component, p.Role, p.Instance, p.Restarts, p.StartedAt.UnixNano())
 }
 
+// useShares turns running processes' used time (the processor's, or the graphics
+// processor's) into the share of one they used since the last sample, by component and by
+// process.
+type useShares struct {
+	prev  map[int]cpuSample
+	total map[string]int64
+	parts map[string]map[string]int64
+}
+
 // sampleCPU turns each running process's processor time into the share of one core it used
 // since the last sample (cpu_pct, 100 is one whole core), by component and by process
-// ("<role>/<instance>"), into r.cpu and r.cpuParts. A process first seen, another process on
-// the same pid, or a time that went back has no number until the next sample, and while any
-// running process of a component has none the component keeps the numbers it last had (or
-// none): a sum of only some of its processes would read as the whole component's.
+// ("<role>/<instance>"). A process first seen, another process on the same pid, or a time
+// that went back has no number until the next sample, and while any running process of a
+// component has none the component keeps the numbers it last had (or none): a sum of only
+// some of its processes would read as the whole component's.
 func (r *Reconciler) sampleCPU(views []procView, used map[int]time.Duration, now time.Time) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	prev := r.cpuPrev
-	r.cpuPrev = map[int]cpuSample{}
-	sum := map[string]int64{}
+	r.cpu.sample(views, used, now)
+}
+
+func (c *useShares) sample(views []procView, used map[int]time.Duration, now time.Time) {
+	prev := c.prev
+	c.prev = map[int]cpuSample{}
 	parts := map[string]map[string]int64{}
 	incomplete := map[string]bool{}
-	running := map[string]bool{}
 	for _, p := range views {
 		if !p.Running || p.PID <= 0 {
 			continue
 		}
-		running[p.Component] = true
 		u, ok := used[p.PID]
 		if !ok {
 			incomplete[p.Component] = true
 			continue
 		}
 		who := cpuWho(p)
-		r.cpuPrev[p.PID] = cpuSample{used: u, at: now, who: who}
+		c.prev[p.PID] = cpuSample{used: u, at: now, who: who}
 		was, ok := prev[p.PID]
 		wall := now.Sub(was.at)
 		if !ok || was.who != who || u < was.used || wall <= 0 {
 			incomplete[p.Component] = true
 			continue
 		}
-		pct := int64((u - was.used) * 100 / wall)
-		sum[p.Component] += pct
 		if parts[p.Component] == nil {
 			parts[p.Component] = map[string]int64{}
 		}
-		parts[p.Component][string(p.Role)+"/"+p.Instance] += pct
+		parts[p.Component][string(p.Role)+"/"+p.Instance] += int64((u - was.used) * 100 / wall)
 	}
-	if r.cpu == nil {
-		r.cpu = map[string]int64{}
-	}
-	out := map[string]map[string]int64{}
-	for id := range running {
+	c.keep(views, parts, incomplete)
+}
+
+// keep writes the shares of this sample: each process's number moves only by cpuMoved, and
+// a component's is the sum of its processes' as written, so the two always agree. One that is
+// incomplete keeps what it last had, whole; one with nothing running has none.
+func (c *useShares) keep(views []procView, parts map[string]map[string]int64, incomplete map[string]bool) {
+	total, out := map[string]int64{}, map[string]map[string]int64{}
+	for _, p := range views {
+		id := p.Component
+		if !p.Running || p.PID <= 0 || out[id] != nil {
+			continue
+		}
 		if incomplete[id] {
-			// keep what it last had, whole
-			if was, ok := r.cpuParts[id]; ok {
-				out[id] = was
+			if was, ok := c.parts[id]; ok {
+				out[id], total[id] = was, c.total[id]
 			}
 			continue
 		}
-		// each process's number moves only by cpuMoved; the component's is the sum of its
-		// processes' as written, so the two always agree
 		out[id] = map[string]int64{}
-		var total int64
 		for name, pct := range parts[id] {
-			if was, ok := r.cpuParts[id][name]; ok && !cpuMoved(was, pct) {
+			if was, ok := c.parts[id][name]; ok && !cpuMoved(was, pct) {
 				pct = was
 			}
 			out[id][name] = pct
-			total += pct
-		}
-		r.cpu[id] = total
-	}
-	r.cpuParts = out
-	// a component with nothing running has no number
-	for id := range r.cpu {
-		if !running[id] {
-			delete(r.cpu, id)
+			total[id] += pct
 		}
 	}
+	c.total, c.parts = total, out
+}
+
+// of is component id's share, and each process's when more than one runs.
+// With several, a lone process is named too.
+func (c *useShares) of(id string, several bool) (int64, map[string]any, bool) {
+	pct, ok := c.total[id]
+	if !ok {
+		return 0, nil, false
+	}
+	if len(c.parts[id]) == 0 || (len(c.parts[id]) < 2 && !several) {
+		return pct, nil, true
+	}
+	out := make(map[string]any, len(c.parts[id]))
+	for name, v := range c.parts[id] {
+		out[name] = v
+	}
+	return pct, out, true
 }
 
 // cpuMoved: from prev to pct is a change worth a write: cpuStep points and a tenth, or a
@@ -444,19 +481,10 @@ func (r *Reconciler) cpuOf(id string, own []procView) (int64, map[string]any, bo
 	for _, p := range own {
 		running = running || p.Running
 	}
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	pct, ok := r.cpu[id]
-	if !ok || !running {
+	if !running {
 		return 0, nil, false
 	}
-	procs := r.cpuParts[id]
-	if len(procs) < 2 {
-		return pct, nil, true
-	}
-	out := make(map[string]any, len(procs))
-	for name, v := range procs {
-		out[name] = v
-	}
-	return pct, out, true
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.cpu.of(id, r.several(id))
 }

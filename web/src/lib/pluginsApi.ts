@@ -109,9 +109,43 @@ export interface ProcessUse {
   scope?: "process" | "component";
   /** what cpu_pct measures, the same way (for one sample it can differ from scope) */
   cpu_scope?: "process" | "component";
+  /** the share of the graphics processor (100 is all of one), and the card's memory it
+   * holds; absent where the driver does not say (story 54.53) */
+  gpu_pct?: number;
+  gpu_scope?: "process" | "component";
+  gpu_mb?: number;
+  /** the models it may keep loaded */
+  models?: { name: string; response: string; loaded: boolean }[];
   stages: string[] | null;
   shared_with: string[] | null;
   shared_core: boolean;
+}
+
+/** One program on one machine, with every plugin that runs in it (story 54.53). */
+export interface UsageProcess extends ProcessUse {
+  /** interactive: a person waits on something it runs; background: nobody does */
+  response: string;
+  running: boolean;
+  plugins: string[];
+  core: boolean;
+}
+
+export interface PluginsUsage {
+  processes: UsageProcess[];
+  plugins: {
+    id: string;
+    names: { name?: Record<string, string> };
+    response: string;
+    work: "off" | "working" | "waiting" | "idle" | "none";
+    running: number;
+    pending: number;
+    processes: string[];
+    /** its part of the database's work over the window (100 is all of it) */
+    db_pct?: number;
+    db_ms?: number;
+  }[];
+  /** absent until measured, and where the database cannot say */
+  database?: { window_s: number; busy_ms: number; maktaba_pct: number };
 }
 
 export interface PluginResources {
@@ -446,6 +480,7 @@ export const pluginsApi = {
       /** parts of Maktaba itself: always on, not plugins */
       core?: { component: string; title_key: string }[];
     }>(release ? "/api/plugins?release=true" : "/api/plugins"),
+  usage: () => api.get<PluginsUsage>("/api/plugins/usage"),
   graph: () => api.get<{ graph: FlowGraph; findings: FlowFinding[] | null }>("/api/plugins/graph"),
   flow: (id: string) => api.get<PluginFlow>(`/api/plugins/${enc(id)}/flow`),
   downstream: (id: string) => api.get<SwitchEffect>(`/api/plugins/${enc(id)}/downstream`),
