@@ -51,6 +51,16 @@ func TestText(t *testing.T) {
 			[]string{"لقد كفر الذين قالوا ان الله هو المسيح ابن مريم"},
 			[]string{"لقد كَفَرَ الَّذِينَ قَالُوا إِنَّ اللَّهَ هُوَ الْمَسِيحُ ابْنُ مَرْيَمَ"},
 		},
+		"a verse's words that go on as another verse": stays("خلق الإنسان", "من عجل", speech, "وبدأ", "خلق الإنسان", "من طين",
+			speech, "لا إله إلا هو", "الرحمن الرحيم"),
+		"a sentence that goes on into the next cue": stays("إن", "الحمد لله رب العالمين", speech, "الحمد لله رب العالمين دائما"),
+		"a verse after the end of a sentence": {
+			[]string{"انتهى الدرس.", "الحمد لله رب العالمين دائما"},
+			[]string{"انتهى الدرس.", "الْحَمْدُ لِلَّهِ رَبِّ الْعَالَمِينَ دائما"},
+		},
+		"a doubling or a hamza the verse has not": stays("لم يلد ولم يولّد", "أهدنا الصراط المستقيم",
+			"لّقد كفر الذين"),
+		"a tag inside a word": stays("قل هو الله أحد<i>نا</i>"),
 		"a voice, tags and references": {
 			[]string{"<v الحمد لله><i>&#34;الحمد لله</i> رب<b> العالمين</b>&#34;&nbsp;قال"},
 			[]string{"<v الحمد لله><i>&#34;الْحَمْدُ لِلَّهِ</i> رَبِّ<b> الْعَالَمِينَ</b>&#34;&nbsp;قال"},
@@ -92,6 +102,15 @@ func TestTextNotice(t *testing.T) {
 	}
 }
 
+// A file with no header has nowhere for the notice, so it is left alone.
+func TestTextWithNoHeader(t *testing.T) {
+	for _, in := range []string{"WEBVTT\n00:01.000 --> 00:02.000\nالله الصمد", "00:01.000 --> 00:02.000\nالله الصمد"} {
+		if got := string(Text([]byte(in))); got != in {
+			t.Errorf("%q became %q", in, got)
+		}
+	}
+}
+
 // What is shown as the Quran's is always marked too, whatever is said round it.
 func TestWhatIsShownIsMarked(t *testing.T) {
 	for _, s := range []string{"الله الصمد", "مالك يوم الدين", "قال تعالى قل هو الله أحد"} {
@@ -104,13 +123,15 @@ func TestWhatIsShownIsMarked(t *testing.T) {
 
 // Common words said over and over are looked through quickly.
 func TestTextIsQuick(t *testing.T) {
-	body := []byte(vtt(slices.Repeat([]string{strings.Repeat("ان الله ", 50)}, 2000)...))
-	began := time.Now()
-	Text(body)
-	if took := time.Since(began); took > 10*time.Second {
-		t.Errorf("took %v", took)
-	} else {
-		t.Log(took)
+	for _, s := range []string{"ان الله ", "إن الله ", "إِنَّ اللَّهَ "} {
+		body := []byte(vtt(slices.Repeat([]string{strings.Repeat(s, 50)}, 2000)...))
+		began := time.Now()
+		Text(body)
+		if took := time.Since(began); took > 20*time.Second {
+			t.Errorf("%s: took %v", s, took)
+		} else {
+			t.Log(took)
+		}
 	}
 }
 

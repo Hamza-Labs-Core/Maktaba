@@ -35,27 +35,42 @@ var quoting = map[string]bool{
 	"قرا": true, "يقرا": true, "وقرا": true, "الايه": true, "الرجيم": true, "الرحيم": true,
 }
 
+// governs is the words, folded, whose sentence runs on into the next cue: a verse that is all of
+// that cue may still take its vowels from them.
+var governs = map[string]bool{
+	"ان": true, "وان": true, "فان": true, "بان": true, "لان": true, "كان": true, "لكن": true, "ولكن": true,
+	"لعل": true, "ليت": true, "يا": true, "ايها": true, "اللهم": true, "رب": true, "من": true, "في": true,
+	"علي": true, "عن": true, "الي": true, "حتي": true, "مع": true, "بين": true, "غير": true, "كل": true,
+	"بعد": true, "قبل": true, "عند": true, "لا": true,
+}
+
 // Text returns the WebVTT file with the Quran's own words, vowel marks included, where a subtitle
-// follows it word for word: a whole verse (one of two or three words only when the cue says
-// nothing else, one of up to seven only where a quotation may begin), or eight words or more. It
-// adds marks and settles spelling, and never puts another word: a word whose letters differ, or
-// whose own marks or hamza say otherwise, is not the verse's. Where the same letters are vowelled
-// differently in different verses, they stay as they were. All else in the file does too, but for
-// the text's notice, added when a word was changed.
+// follows it word for word: eight words or more, or a whole verse. A verse of four to seven words
+// counts only where a quotation may begin, or when its cues say nothing else, and one of two or
+// three only then. It adds marks and settles spelling, and never puts another word: a word whose
+// letters differ, or whose own marks or hamza say otherwise, is not the verse's. Where the same
+// letters are vowelled differently in different verses, they stay as they were. All else in the
+// file does too, but for the text's notice, added when a word was changed; a file with no header
+// to put it after is left alone.
 func Text(body []byte) []byte {
 	if len(body) > maxBody {
 		return body
 	}
 	var words []token
+	apart := false
 	for i, c := range cueTexts(body) {
-		words = append(words, tokens(body, c, i)...)
+		var said []token
+		said, apart = tokens(body, c, i, apart)
+		words = append(words, said...)
 	}
 	var out bytes.Buffer
 	at := 0
 	for i, own := range verses(words) {
 		if w := words[i]; own != "" && norm.NFC.String(own) != norm.NFC.String(w.said) {
 			if at == 0 {
-				at = noted(&out, body[:w.from])
+				if at = noted(&out, body[:w.from]); at == 0 {
+					return body
+				}
 			}
 			out.Write(body[at:w.from])
 			out.WriteString(own)
@@ -69,13 +84,14 @@ func Text(body []byte) []byte {
 	return out.Bytes()
 }
 
-// noted writes the file's header and the text's notice after it, and is where the header ended.
+// noted writes the file's header and the text's notice after it, and is where the header ended (0
+// when it has none).
 func noted(out *bytes.Buffer, body []byte) int {
 	end := 0
 	for end < len(body) {
 		line, next := lineAt(body, end)
 		if bytes.Contains(body[line.from:line.to], []byte("-->")) {
-			return 0 // no header: not a file to add a note to
+			return 0
 		}
 		end = next
 		if line.from == line.to {
@@ -102,9 +118,9 @@ type token struct {
 }
 
 // tokens is the words of the cue at c, outside its tags. A tag never closed runs to the end.
-func tokens(body []byte, c span, cue int) []token {
+// apart says that punctuation ended the cue before, and then that it ends this one.
+func tokens(body []byte, c span, cue int, apart bool) ([]token, bool) {
 	var out []token
-	apart := false
 	for at := c.from; at < c.to; {
 		if body[at] == '<' {
 			n := bytes.IndexByte(body[at:c.to], '>')
@@ -131,7 +147,13 @@ func tokens(body []byte, c span, cue int) []token {
 			at += n
 		}
 	}
-	return out
+	// a tag inside a word parts it here, and not on the screen
+	for i := 1; i < len(out); i++ {
+		if a, b := &out[i-1], &out[i]; a.to < b.from && plain(string(body[a.to:b.from])) == "" {
+			a.word, b.word = "", ""
+		}
+	}
+	return out, apart
 }
 
 // oneWord finds the word in s, without the punctuation round it. It is false when s has none.
@@ -179,13 +201,50 @@ func verses(words []token) []string {
 	// what a word says of its hamzas and vowels, for those that say any
 	marked := make([][]letter, len(words))
 	for i, w := range words {
-		if s := spelled(w.said); slices.ContainsFunc(s, func(l letter) bool { return l.vowel != 0 || hamza(l.r) }) {
+		if s := spelled(w.said); slices.ContainsFunc(s, func(l letter) bool { return l.vowel != 0 || l.doubled || hamza(l.r) }) {
 			marked[i] = s
 		}
 	}
+	type pair struct{ said, own string }
+	may := map[pair]bool{}
 	is := func(i, at int) bool {
-		return i >= 0 && at >= 0 && i < len(words) && at < len(ix.words) &&
-			words[i].word == ix.words[at] && (len(marked[i]) == 0 || maySay(marked[i], spelled(ix.real[at])))
+		if i < 0 || at < 0 || i >= len(words) || at >= len(ix.words) || words[i].word != ix.words[at] {
+			return false
+		}
+		if len(marked[i]) == 0 {
+			return true
+		}
+		p := pair{words[i].said, ix.real[at]}
+		ok, known := may[p]
+		if !known {
+			ok = maySay(marked[i], spelled(p.own))
+			may[p] = ok
+		}
+		return ok
+	}
+	// disputed says whether a run as long, that is not part of this one, reads its words otherwise:
+	// "خلق الإنسان من" is not the verse "خلق الإنسان".
+	disputed := func(r run) bool {
+		for i := max(r.word-1, 0); i < r.word+r.n && i+1 < len(words); i++ {
+			for _, p := range ix.byTwo[[2]string{words[i].word, words[i+1].word}] {
+				from, to, off := i, i, int(p)-i
+				for is(from-1, from-1+off) {
+					from--
+				}
+				for is(to, to+off) {
+					to++
+				}
+				if to-from < r.n || from >= r.word && to <= r.word+r.n {
+					continue
+				}
+				for k := max(from, r.word); k < min(to, r.word+r.n); k++ {
+					if ix.real[k+off] != ix.real[r.start+k-r.word] {
+						return true
+					}
+				}
+			}
+		}
+		return false
 	}
 	for i := 0; i+1 < len(words); i++ {
 		if words[i].word == "" || words[i+1].word == "" {
@@ -203,7 +262,7 @@ func verses(words []token) []string {
 			if r.n < 2 || r.n < sureRun && ix.begun[at] == ix.begun[at+r.n] {
 				continue // its marks or a hamza say otherwise, or it is a few words of one verse
 			}
-			if r = trimmed(r); sure(r, words) {
+			if r = trimmed(r); sure(r, words) && (r.n >= sureRun || !disputed(r)) {
 				found = append(found, r)
 			}
 		}
@@ -263,33 +322,38 @@ func sure(r run, words []token) bool {
 		return false
 	}
 	first, last := words[r.word], words[r.word+r.n-1]
-	opens := r.word == 0 || words[r.word-1].cue != first.cue
-	if r.n >= sureVerse {
-		return opens || first.after || quoting[words[r.word-1].word]
+	opens, closes := true, r.word+r.n == len(words) || words[r.word+r.n].cue != last.cue
+	before := ""
+	if r.word > 0 {
+		before = words[r.word-1].word
+		opens = words[r.word-1].cue != first.cue
 	}
-	closes := r.word+r.n == len(words) || words[r.word+r.n].cue != last.cue
-	return opens && closes && first.cue == last.cue
-}
-
-// maySay says whether a word as it was written may be the Quran's own, whose folded letters are the
-// same: a hamza or a vowel written there must be the one the Quran has.
-func maySay(a, b []letter) bool {
-	if len(a) != len(b) {
+	if r.n >= sureVerse && (first.after || quoting[before]) {
 		return true
 	}
+	return opens && closes && (first.after || !governs[before]) && (r.n >= sureVerse || first.cue == last.cue)
+}
+
+// maySay says whether a word written as a may be the Quran's own, b, whose folded letters are the
+// same: a hamza, a vowel or a doubling written there must be the one the Quran has.
+func maySay(a, b []letter) bool {
+	if len(a) != len(b) {
+		return false
+	}
 	for i := range a {
-		if hamza(a[i].r) && hamza(b[i].r) && a[i].r != b[i].r || a[i].vowel != 0 && b[i].vowel != 0 && a[i].vowel != b[i].vowel {
+		if hamza(a[i].r) && a[i].r != b[i].r || a[i].doubled && !b[i].doubled ||
+			a[i].vowel != 0 && b[i].vowel != 0 && a[i].vowel != b[i].vowel {
 			return false
 		}
 		// the doubled first letter that the word before gives: "مَّا", "مَا"
-		if i == 0 && a[i].vowel != 0 && a[i].doubled != b[i].doubled {
+		if i == 0 && a[i].vowel != 0 && b[i].doubled && !a[i].doubled {
 			return false
 		}
 	}
 	return true
 }
 
-func hamza(r rune) bool { return r == 'أ' || r == 'إ' || r == 'آ' }
+func hamza(r rune) bool { return strings.ContainsRune("أإآؤئ", r) }
 
 // letter is one letter with its marks.
 type letter struct {
