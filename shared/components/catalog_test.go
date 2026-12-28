@@ -181,6 +181,7 @@ func TestFieldRules(t *testing.T) {
 		"only core unswitched": {`since     = "0.3.66"`, "since = \"0.3.66\"\nswitchable = false", `only core.*`},
 		"no response":          {"response  = \"background\"\n", "", `response must be interactive or background`},
 		"bad response":         {`response  = "background"`, `response  = "fast"`, `not "fast"`},
+		"an asset's":           {"kind      = \"loop\"\nresponse  = \"background\"", "kind      = \"asset\"\nresponse  = \"background\"", `response is not for an asset`},
 		"bad loop host":        {`loops     = ["api:a"]`, `loops     = ["web:a"]`, `bad loops entry`},
 		"asset with loops":     {`kind      = "loop"`, `kind      = "asset"`, `an asset has no loops`},
 		"source on non-asset":  {`since     = "0.3.66"`, "since = \"0.3.66\"\nsource = \"hf:x\"", `for assets only`},

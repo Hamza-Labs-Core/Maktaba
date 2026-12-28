@@ -80,6 +80,21 @@ Several plugins often run inside one program. The page says so: it shows the who
 
 A plugin from the store or a file also shows how much of its own storage it used, with a bar, and the memory its jobs used lately against what one job may use.
 
+### See what all of them use {#usage}
+
+Press **Resource use** at the top of the Plugins page.
+
+**Programs** lists every program Maktaba runs, the biggest in memory first, with its processor, graphics and memory use. The database and the language model are there too. **Loaded now** says which models a program holds in memory, and which it unloaded.
+
+**Plugins** lists every plugin with its kind, what its queue is doing and its share of the database's work in the last few minutes.
+
+There are two kinds:
+
+- **Fast response**: someone is waiting for the answer, such as a search or live TV. What it needs stays ready.
+- **Background**: it works through a queue, such as transcription. When it has had nothing to do for two minutes, its models are unloaded. The next job loads them again, which takes a few seconds.
+
+Graphics use is measured on Macs and on NVIDIA cards.
+
 ### Find a plugin's problems {#errors}
 
 The problems count on a card opens the failures list showing only that plugin's steps. On the plugin's page, **Problems** has the same link, **Its errors in the logs** (the Logs page showing only this plugin's errors) and **Its logs**.

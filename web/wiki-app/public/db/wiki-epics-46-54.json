@@ -6524,6 +6524,37 @@
       "metadata": {
         "slug": "process-cpu"
       }
+    },
+    {
+      "id": "story-54.53",
+      "type": "story",
+      "title": "What every plugin uses, and unloading what is idle",
+      "epic": "54-plugins",
+      "phase": 5,
+      "content": "# Story 54.53 — What every plugin uses, and unloading what is idle\n\n> Epic 54 · Phase 5 · Depends on: 54.44, 54.52, Epic 51 (51.14) · Built\n\n## Why\n\nAn admin sees a machine short of memory or busy and cannot tell which plugin is behind it. The numbers miss the processes a program starts (the language model's own process, ffmpeg), graphics use is not measured, and the database's work is nobody's. Models stay in memory while their queue is empty, each by a rule of its own.\n\n## Description\n\n- Every component of the catalog that runs something says whether a person waits on it: `response = \"intera",
+      "tags": [
+        "story",
+        "54-plugins",
+        "phase-5"
+      ],
+      "related": [
+        "epic-54-plugins",
+        "ep-get-components",
+        "ep-get-plugins"
+      ],
+      "files": {
+        "story": "specs/epics/54-plugins/story-54-53-resource-use-and-unloading.md",
+        "plan": null,
+        "mockups": []
+      },
+      "api_endpoints": [
+        "GET /components",
+        "GET /plugins"
+      ],
+      "db_tables": [],
+      "metadata": {
+        "slug": "resource-use-and-unloading"
+      }
     }
   ]
 }

@@ -96,6 +96,7 @@ export function ResourcesSection({
               <th>{t("plugins.resources.machine")}</th>
               <th>{t("plugins.resources.memory")}</th>
               <th>{t("plugins.resources.cpu")}</th>
+              <th>{t("plugins.usage.gpu")}</th>
               <th>{t("plugins.resources.shared_with")}</th>
             </tr>
           </thead>
@@ -121,6 +122,11 @@ export function ResourcesSection({
                       : (u.cpu_scope ?? u.scope) === "component"
                         ? t("plugins.resources.cpu_pct_component", { pct: n(u.cpu_pct) })
                         : t("plugins.resources.cpu_pct", { pct: n(u.cpu_pct) })}
+                  </td>
+                  <td>
+                    {u.gpu_pct === undefined
+                      ? t("plugins.resources.not_measured")
+                      : t("plugins.usage.pct", { pct: n(u.gpu_pct) })}
                   </td>
                   <td>{others || t("plugins.resources.not_shared")}</td>
                 </tr>

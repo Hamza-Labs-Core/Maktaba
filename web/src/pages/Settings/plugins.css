@@ -114,6 +114,17 @@
   padding-inline-end: var(--space-3);
   text-align: start;
 }
+.mkt-plugins__stages th[scope="row"] {
+  font-weight: inherit;
+}
+.mkt-plugins__scroll {
+  overflow-x: auto;
+}
+.mkt-plugins__models {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
 .mkt-plugins__file,
 .mkt-plugins__update label {
   display: flex;

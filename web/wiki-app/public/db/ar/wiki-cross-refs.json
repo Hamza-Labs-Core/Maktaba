@@ -3,7 +3,7 @@
   "generated_for": "Maktaba",
   "totals": {
     "epics": 62,
-    "stories": 775,
+    "stories": 776,
     "plans": 373,
     "diagrams": 14,
     "mockups": 63
@@ -7168,6 +7168,15 @@
       "slug": "process-cpu",
       "title": "استخدام المعالج لكل عملية",
       "story_file": "specs/epics/54-plugins/story-54-52-process-cpu.md",
+      "plan_files": []
+    },
+    {
+      "id": "54.53",
+      "epic": 54,
+      "num": "53",
+      "slug": "resource-use-and-unloading",
+      "title": "ما تستهلكه كل إضافة، وتفريغ ما هو خامل",
+      "story_file": "specs/epics/54-plugins/story-54-53-resource-use-and-unloading.md",
       "plan_files": []
     },
     {
