@@ -70,6 +70,7 @@ jobs:
           npx wrangler deploy --dry-run --env production --outdir "$RUNNER_TEMP/edge-production"
 
       - name: Rehearsal (wrangler dev, 1 home, 1,000 viewers)
+        shell: bash # with pipefail: tee must not hide a failure
         run: node scripts/rehearsal.mjs --viewers 1000 --segments 12 2>&1 | tee "$RUNNER_TEMP/rehearsal.log"
 
       - name: Keep the rehearsal's report and log

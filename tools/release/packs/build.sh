@@ -53,7 +53,9 @@ trap 'rm -rf "$WORK"' EXIT
 list=(--list --platform "$PLATFORM")
 [ -z "$CATALOG" ] || list+=(--catalog "$CATALOG")
 ids=()
-while IFS= read -r id; do [ -z "$id" ] || ids+=("$id"); done < <("$WORK/bin/gen-components-index" "${list[@]}")
+# into a file first: a catalog it refuses must fail the build, not read as "no packs"
+"$WORK/bin/gen-components-index" "${list[@]}" >"$WORK/ids" || die "the catalog does not give $PLATFORM's packs"
+while IFS= read -r id; do [ -z "$id" ] || ids+=("$id"); done <"$WORK/ids"
 if [ -n "$ONLY" ]; then
     found=""
     for id in ${ids[@]+"${ids[@]}"}; do [ "$id" != "$ONLY" ] || found="$id"; done
