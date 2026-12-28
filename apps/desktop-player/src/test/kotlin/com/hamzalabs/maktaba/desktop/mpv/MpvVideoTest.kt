@@ -307,6 +307,24 @@ class MpvVideoTest {
         assertTrue(marks, "\\fnMaktaba Tashkeel\\fs71" in marks)
     }
 
+    /** An ASS track of the file's may name any font: the one that guesses marks is out of its reach. */
+    @Test
+    fun theFilesOwnSubtitlesNeverSeeTheFontOfTheMarks() {
+        val players = MpvPlayers(fake.lib, java.io.File("usual"))
+        for ((font, more) in listOf(com.hamzalabs.maktaba.core.playback.SubtitleFont.Standard to false, com.hamzalabs.maktaba.core.playback.SubtitleFont.Marks to true)) {
+            fake.options.clear()
+            fake.calls.clear()
+            val v = kotlinx.coroutines.runBlocking { players.open("http://127.0.0.1:1/x/stream/direct/v1", 0, true, events(SubtitleStyle(font = font))) }
+            try {
+                until("set up") { fake.calls.any { it.startsWith("loadfile") } }
+                assertEquals(java.io.File("usual").absolutePath, fake.options["sub-fonts-dir"])
+                assertEquals(more, "fonts-marks-" in fake.options["osd-fonts-dir"]!!)
+            } finally {
+                v.dispose()
+            }
+        }
+    }
+
     @Test
     fun aHomesFileMpvCannotAddIsReportedAndTheTrackBeforeItStays() {
         fake.addResult = -13

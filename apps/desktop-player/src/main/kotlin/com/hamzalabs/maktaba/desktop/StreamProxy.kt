@@ -81,9 +81,6 @@ class StreamProxy(
     /** Where that master playlist is on the home: its renditions' URIs are relative to it. */
     @Volatile private var masterUrl: HttpUrl? = null
 
-    /** The session whose master playlist was read last (null before one). */
-    val masterSession: String? get() = masterUrl?.encodedPath?.removePrefix(client.basePath)?.removePrefix("/stream/")?.substringBefore('/')
-
     /** The audio rendition (its NAME) JavaFX is given as the only one; null: as the home wrote it. */
     @Volatile var audio: String? = null
 
@@ -222,18 +219,23 @@ class StreamProxy(
      * The cues of [rendition] (a subtitle rendition of [master]): its playlist and each WebVTT
      * file, fetched from the home with the token (only this home's `/stream/` is asked).
      */
-    suspend fun cues(rendition: Rendition): List<Cue> = withContext(Dispatchers.IO) {
-        val base = masterUrl ?: return@withContext emptyList()
-        val uri = rendition.uri ?: return@withContext emptyList()
-        val list = base.resolve(uri)?.takeIf(client::isStream) ?: return@withContext emptyList()
+    suspend fun cues(rendition: Rendition): RenditionCues = withContext(Dispatchers.IO) {
+        val base = masterUrl ?: return@withContext RenditionCues(null, emptyList())
+        val session = base.encodedPath.removePrefix(client.basePath).removePrefix("/stream/").substringBefore('/')
+        val none = RenditionCues(session, emptyList())
+        val uri = rendition.uri ?: return@withContext none
+        val list = base.resolve(uri)?.takeIf(client::isStream) ?: return@withContext none
         val first = fetch(list)
         val files = if (first.trimStart().startsWith("WEBVTT")) {
             listOf(first)
         } else {
             segmentUris(first).mapNotNull { list.resolve(it)?.takeIf(client::isStream) }.map(::fetch)
         }
-        Vtt.join(files)
+        RenditionCues(session, Vtt.join(files))
     }
+
+    /** A rendition's [cues], and the [session] whose playlist they were read from. */
+    class RenditionCues(val session: String?, val cues: List<Cue>)
 
     /** The cues of one WebVTT file of this home's (a sidecar subtitle, its `?quran=1` asked for). */
     suspend fun cues(file: HttpUrl): List<Cue> = withContext(Dispatchers.IO) {

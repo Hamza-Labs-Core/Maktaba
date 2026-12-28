@@ -568,7 +568,7 @@ class Playback(
         choice = wasChoice
         beforeChoice = null
         // on screen again too, at its address now: captions went when the other was chosen
-        putOn(was?.let { w -> subtitleOptions.firstOrNull { it.sameAs(w) } ?: w })
+        putOn(was?.let { w -> subtitleOptions.firstOrNull { it.sameAs(w) } })
     }
 
     /**
@@ -593,7 +593,11 @@ class Playback(
     /** [showSubtitle], and its cues read when they are drawn here. */
     private fun putOn(o: SubtitleOption?) {
         showSubtitle(o)
-        if (o != null && (o.kind == SubtitleOption.Kind.Stream || drawnHere)) video?.launch { loadCues(o) }
+        if (o != null && (o.kind == SubtitleOption.Kind.Stream || drawnHere)) {
+            // this choice's turn, not the one on when the read begins
+            val turn = subtitleTurn
+            video?.launch { loadCues(o, turn) }
+        }
     }
 
     /** The same subtitle, at another session's address or not ([rehome]). */
@@ -691,8 +695,7 @@ class Playback(
             // across both sources, the home's first when two share a language
             val at = pickTrack(subtitleOptions.map { it.language }, plan.textLanguage) ?: return
             val o = subtitleOptions[at]
-            showSubtitle(o)
-            if (o.kind == SubtitleOption.Kind.Stream || drawnHere) loadCues(o)
+            putOn(o)
         }
     }
 
@@ -703,6 +706,7 @@ class Playback(
      */
     private fun refollowSubtitles() {
         subtitlesFollow?.cancel()
+        beforeChoice = null
         subtitleOptions = emptyList()
         subtitle = null
         drawnHere = false
@@ -784,15 +788,12 @@ class Playback(
         subtitle = subtitle?.let(::at)
     }
 
-    private suspend fun loadCues(o: SubtitleOption) {
-        if (o.kind == SubtitleOption.Kind.Home) return loadHomeCues(o)
+    /** Reads the cues of [o], put on at [turn] ([subtitleTurn]); nothing changes once another choice is on. */
+    private suspend fun loadCues(o: SubtitleOption, turn: Int) {
+        if (o.kind == SubtitleOption.Kind.Home) return loadHomeCues(o, turn)
         val r = o.rendition ?: return
-        val turn = subtitleTurn
-        // marked only when the playlist read is of the session that says so, before and after
-        val at = subtitlesAt
-        fun known() = at?.quranMarked == true && subtitlesAt === at && proxy.masterSession == at.session
-        val before = known()
-        val c = try {
+        val before = subtitlesAt
+        val read = try {
             proxy.cues(r)
         } catch (e: CancellationException) {
             throw e
@@ -800,12 +801,13 @@ class Playback(
             note = e.message ?: e.toString()
             return
         }
-        if (turn == subtitleTurn) drawCues(c, quranKnown = before && known() && arabic(o))
+        // marked on the word of the very session they were read from
+        val marked = listOfNotNull(before, subtitlesAt).any { it.session == read.session && it.quranMarked }
+        if (turn == subtitleTurn) drawCues(read.cues, quranKnown = marked && arabic(o))
     }
 
     /** The marked cues of the home's file [o]; one that cannot be read is the player's to draw, in the usual font. */
-    private suspend fun loadHomeCues(o: SubtitleOption) {
-        val turn = subtitleTurn
+    private suspend fun loadHomeCues(o: SubtitleOption, turn: Int) {
         while (true) {
             val at = subtitlesAt
             try {

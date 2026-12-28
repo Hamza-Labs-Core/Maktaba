@@ -52,6 +52,8 @@ class MpvVideo internal constructor(
     private val autoplay: Boolean,
     private val events: VideoEvents,
     private val fontsDir: File?,
+    /** The captions' fonts, when they have one more: the file's own subtitles, which could name it, never see it. */
+    private val captionFontsDir: File? = fontsDir,
     /** A channel's stream (story 13.22). */
     private val live: Boolean = false,
     /** More of mpv's options, after the Player's (a test's log file). */
@@ -182,10 +184,8 @@ class MpvVideo internal constructor(
             opt("pause", if (autoplay) "no" else "yes")
             if (fromMs > 0 && !live) opt("start", "+" + (fromMs / 1000.0).toString())
             // captions in Maktaba's face (IBM Plex Sans Arabic), joined and right to left by libass
-            if (fontsDir != null) {
-                opt("osd-fonts-dir", fontsDir.absolutePath)
-                opt("sub-fonts-dir", fontsDir.absolutePath)
-            }
+            captionFontsDir?.let { opt("osd-fonts-dir", it.absolutePath) }
+            fontsDir?.let { opt("sub-fonts-dir", it.absolutePath) }
             opt("osd-font", CAPTION_FONT)
             opt("sub-font", CAPTION_FONT)
             for ((k, v) in extra) opt(k, v)
@@ -697,7 +697,7 @@ class MpvPlayers(
         counted()
         // the font that adds vowel marks is put with the others only for who chose it (11 MB, which libass reads whole)
         val fonts = if (events.subtitleStyle.font == SubtitleFont.Marks) withContext(Dispatchers.IO) { MarksFont.beside(fontsDir) } else fontsDir
-        return MpvVideo(lib, url, fromMs, autoplay, events, fonts, extra = extra(), onDisposed = ::disposed)
+        return MpvVideo(lib, url, fromMs, autoplay, events, fontsDir, captionFontsDir = fonts, extra = extra(), onDisposed = ::disposed)
     }
 
     override suspend fun openLive(url: String, events: VideoEvents): Video {

@@ -763,4 +763,20 @@ class PlaybackMpvTest {
         assertFalse(at(made[1], 1_000).second)
         assertTrue(home.asked("GET /stream/s2/subs/sidecar/ar.vtt").none { it.url.queryParameter("quran") == "1" })
     }
+
+    @Test
+    fun offChosenRightAfterASubtitleStaysOff() {
+        home.answer("GET /stream/s1/subs/sidecar/ar.vtt") { vtt(markedFile) }
+        val p = playHomes(marked = true)
+        until("the cues") { playback.caption != null }
+        val arabic = onMain { playback.subtitle!! }
+        // all before the read begins
+        onMain {
+            playback.chooseSubtitle(null)
+            playback.chooseSubtitle(arabic)
+            playback.chooseSubtitle(null)
+        }
+        Thread.sleep(300)
+        assertEquals(null to false, at(p, 1_000))
+    }
 }

@@ -564,7 +564,7 @@ class MpvRealTest {
         val path = File("src/test/resources/subs/forced.mkv").absolutePath
         fun pieces(fonts: File?, marks: Boolean): Int {
             val told = Told()
-            val v = MpvVideo(lib, path, 0, autoplay = false, told, fonts)
+            val v = MpvVideo(lib, path, 0, autoplay = false, told, usual, captionFontsDir = fonts)
             try {
                 v.resize(1280, 720)
                 until(v, told, "its picture") { v.frame != null }
