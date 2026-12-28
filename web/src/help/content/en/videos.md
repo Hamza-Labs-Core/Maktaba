@@ -40,6 +40,8 @@ The button shows only in Chrome, and only when you reach the home at its secure 
 
 When a video has subtitles, turn them on from the player's own menu (the captions or three-dots button), or press `C`. Make them bigger with **Subtitle size**. **Subtitle font → With vowel marks (automatic)** adds vowel marks to Arabic subtitles: they are guessed, so some are wrong, and word endings get none. Quran verses your home recognises are left without added marks. Firefox does not have this choice, since it cannot leave the verses out.
 
+When an Arabic subtitle follows a Quran verse word for word, your home shows the verse in the Quran's own text, with its vowel marks, in every app. It does so for a whole verse, or eight words or more of one; a shorter quote, a misheard word, or a verse it is not sure of stays as it was transcribed. The transcript itself does not change. Quran text: [Tanzil Project](https://tanzil.net).
+
 ### Player keys {#player-keys}
 
 Click the player first, then:

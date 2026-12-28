@@ -1,0 +1,193 @@
+package quranmark
+
+import (
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"golang.org/x/text/unicode/norm"
+)
+
+func TestText(t *testing.T) {
+	const speech = "ثم ننتقل إلى الدرس التالي في هذا الباب"
+	stays := func(s ...string) struct{ in, want []string } { return struct{ in, want []string }{s, s} }
+	for name, c := range map[string]struct{ in, want []string }{
+		"speech": stays(speech),
+		"a verse quoted in a sentence": {
+			[]string{"قال تعالى: «الحمد لله رب العالمين»، وهذا يدل", "قال تعالى قل هو الله احد وهذا يدل"},
+			[]string{"قال تعالى: «الْحَمْدُ لِلَّهِ رَبِّ الْعَالَمِينَ»، وهذا يدل", "قال تعالى قُلْ هُوَ اللَّهُ أَحَدٌ وهذا يدل"},
+		},
+		"a verse's words that a sentence governs": stays("إن الحمد لله رب العالمين دائما"),
+		"one split over cues, its lines kept": {
+			[]string{speech + "\nقل هو", "الله أحد الله", "الصمد\nلم يلد ولم يولد"},
+			[]string{speech + "\nقُلْ هُوَ", "اللَّهُ أَحَدٌ اللَّهُ", "الصَّمَدُ\nلَمْ يَلِدْ وَلَمْ يُولَدْ"},
+		},
+		"a few words of a verse may be speech": stays("وهو على كل شيء قدير في علمه"),
+		"a supplication with a verse's words":  stays("اللهم رب السماوات السبع ورب العرش العظيم، ربنا ورب كل شيء"),
+		"a short verse alone": {
+			[]string{speech, "«الله الصمد»", speech}, []string{speech, "«اللَّهُ الصَّمَدُ»", speech},
+		},
+		"a short verse in a sentence": stays("ثم قال الله الصمد أي السيد", "يا مالك يوم الدين إياك أسأل"),
+		"eight words of a verse": {
+			[]string{"كما في إن الله يأمركم أن تؤدوا الأمانات إلى أهلها فتأمل"},
+			[]string{"كما في إِنَّ اللَّهَ يَأْمُرُكُمْ أَن تُؤَدُّوا الْأَمَانَاتِ إِلَىٰ أَهْلِهَا فتأمل"},
+		},
+		"another word is never put right": stays("إن الله يأمركم أن تؤدوا الأمانة إلى أهلها"),
+		"nor made another verse's": {
+			[]string{"عليه آباءنا أولو كان آباؤهم لا يعقلون شيئا ولا يهتدون. يا إخوة"},
+			[]string{"عَلَيْهِ آبَاءَنَا أَوَلَوْ كَانَ آبَاؤُهُمْ لَا يَعْقِلُونَ شَيْئًا وَلَا يَهْتَدُونَ. يا إخوة"},
+		},
+		"the verse, not one that begins with the word before": {
+			[]string{"قال: «رب السماوات والأرض وما بينهما الرحمن لا يملكون منه خطابا»"},
+			[]string{"قال: «رَّبِّ السَّمَاوَاتِ وَالْأَرْضِ وَمَا بَيْنَهُمَا الرَّحْمَٰنِ لَا يَمْلِكُونَ مِنْهُ خِطَابًا»"},
+		},
+		"marks that say otherwise":    stays("الحمدَ لله رب العالمين", "لَقَدْ كَفَرَ الَّذِينَ قَالُوا إِنَّ اللَّهَ هُوَ الْمَسِيحُ ابْنُ مَرْيَمَ"),
+		"a hamza that says otherwise": stays("أنا أعطيناك الكوثر"),
+		"some of a verse's marks": {
+			[]string{"الحمدُ لله رب العالمين"}, []string{"الْحَمْدُ لِلَّهِ رَبِّ الْعَالَمِينَ"},
+		},
+		"a word that verses with the same letters vowel in two ways": {
+			[]string{"لقد كفر الذين قالوا ان الله هو المسيح ابن مريم"},
+			[]string{"لقد كَفَرَ الَّذِينَ قَالُوا إِنَّ اللَّهَ هُوَ الْمَسِيحُ ابْنُ مَرْيَمَ"},
+		},
+		"a voice, tags and references": {
+			[]string{"<v الحمد لله><i>&#34;الحمد لله</i> رب<b> العالمين</b>&#34;&nbsp;قال"},
+			[]string{"<v الحمد لله><i>&#34;الْحَمْدُ لِلَّهِ</i> رَبِّ<b> الْعَالَمِينَ</b>&#34;&nbsp;قال"},
+		},
+		"nothing after a tag never closed": stays("قال <b الحمد لله رب العالمين"),
+		"a number between": {
+			[]string{"الله الصمد 2 لم يلد ولم يولد"}, []string{"الله الصمد 2 لَمْ يَلِدْ وَلَمْ يُولَدْ"},
+		},
+		"other scripts": {
+			[]string{"Praise be to God: الحمد لله رب العالمين amen"},
+			[]string{"Praise be to God: الْحَمْدُ لِلَّهِ رَبِّ الْعَالَمِينَ amen"},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			want := vtt(c.want...)
+			if !slices.Equal(c.in, c.want) {
+				want = withNotice(want)
+			}
+			// a letter's marks may be typed in either order
+			if got := string(Text([]byte(vtt(c.in...)))); norm.NFC.String(got) != norm.NFC.String(want) {
+				t.Errorf("got\n%s\nwant\n%s", got, want)
+			}
+		})
+	}
+}
+
+// withNotice is the file with the text's notice after its header.
+func withNotice(vtt string) string {
+	return strings.Replace(vtt, "WEBVTT\n\n", "WEBVTT\n\n"+notice+"\n\n", 1)
+}
+
+func TestTextNotice(t *testing.T) {
+	const said, cue = "الحمد لله رب العالمين", "00:01.000 --> 00:02.000"
+	verse := strings.Join(quran().real[4:8], " ")
+	in := "WEBVTT\r\nX-TIMESTAMP-MAP=MPEGTS:0,LOCAL:00:00:00.000\r\n\r\n" + cue + "\r\n" + said
+	want := "WEBVTT\r\nX-TIMESTAMP-MAP=MPEGTS:0,LOCAL:00:00:00.000\r\n\r\n" + notice + "\r\n\r\n" + cue + "\r\n" + verse
+	if got := string(Text([]byte(in))); got != want {
+		t.Errorf("got %q\nwant %q", got, want)
+	}
+}
+
+// What is shown as the Quran's is always marked too, whatever is said round it.
+func TestWhatIsShownIsMarked(t *testing.T) {
+	for _, s := range []string{"الله الصمد", "مالك يوم الدين", "قال تعالى قل هو الله أحد"} {
+		out := string(VTT(Text([]byte(vtt("شكرا", s, "شكرا")))))
+		if !strings.Contains(out, notice) || strings.Count(out, Open) != 1 {
+			t.Errorf("%q became %q", s, out)
+		}
+	}
+}
+
+// Common words said over and over are looked through quickly.
+func TestTextIsQuick(t *testing.T) {
+	body := []byte(vtt(slices.Repeat([]string{strings.Repeat("ان الله ", 50)}, 2000)...))
+	began := time.Now()
+	Text(body)
+	if took := time.Since(began); took > 10*time.Second {
+		t.Errorf("took %v", took)
+	} else {
+		t.Log(took)
+	}
+}
+
+// Every surah said without a vowel mark, eight words to a cue, is shown in the text's own words,
+// quickly enough for a player that waits for it.
+func TestEverySurahIsShownInItsOwnWords(t *testing.T) {
+	ix := quran()
+	var said, own []string
+	for i := 0; i < len(ix.real); i += 8 {
+		w := ix.real[i:min(i+8, len(ix.real))]
+		own = append(own, strings.Join(w, " "))
+		said = append(said, letters(strings.Join(w, " ")))
+	}
+	began := time.Now()
+	got := string(Text([]byte(vtt(said...))))
+	if took := time.Since(began); took > 20*time.Second {
+		t.Errorf("took %v", took)
+	}
+	if got != withNotice(vtt(own...)) {
+		t.Error("not the text's own words")
+	}
+}
+
+// Each word of a verse said alone is shown as that verse has it, or left as it was said: never as
+// another verse has it.
+func TestAVerseAloneIsItselfOrLeft(t *testing.T) {
+	ix := quran()
+	left := 0
+	for i, from := range ix.firsts {
+		to := int32(len(ix.words))
+		if i+1 < len(ix.firsts) {
+			to = ix.firsts[i+1]
+		}
+		own := ix.real[from:to]
+		body := Text([]byte(vtt(letters(strings.Join(own, " ")))))
+		c := cueTexts(body)[0]
+		got := strings.Fields(string(body[c.from:c.to]))
+		if len(got) != len(own) {
+			t.Fatalf("%q became %q", own, got)
+		}
+		for k, w := range got {
+			switch {
+			case w == own[k]:
+			case w == letters(own[k]):
+				left++
+			default:
+				t.Errorf("%q in %q became %q", own[k], own, w)
+			}
+		}
+	}
+	t.Logf("%d words left as they were said", left)
+	// those of one-word verses, and those that verses with the same letters vowel in two ways
+	if left > 60 {
+		t.Errorf("%d words left as they were said", left)
+	}
+}
+
+// Whatever a cue holds, only its words change: the same words, folded, in the same cues.
+func FuzzText(f *testing.F) {
+	for _, s := range []string{"قال", "<i>قال</i>\n", "</c>", "<v a>قال</v>\n<b>", "<br>\r\n<", "&lt;c&gt;\n\r", "\r\n \r", "ـ", "َ", "\xff", "\u00a0الله\u200b"} {
+		f.Add(s, s)
+	}
+	f.Fuzz(func(t *testing.T, before, after string) {
+		in := []byte(vtt("one", before+"الحمد لله رب العالمين"+after, "two"))
+		out := Text(in)
+		a, b := cueTexts(in), cueTexts(out)
+		if len(a) != len(b) {
+			t.Fatalf("%d cues became %d", len(a), len(b))
+		}
+		for i := range a {
+			x, y := string(in[a[i].from:a[i].to]), string(out[b[i].from:b[i].to])
+			if !slices.Equal(fold(x, false), fold(y, false)) || (x != y && !strings.Contains(string(out), notice)) {
+				t.Fatalf("%q became %q", x, y)
+			}
+		}
+		if again := Text(out); string(again) != string(out) {
+			t.Fatalf("%q became %q the second time", out, again)
+		}
+	})
+}

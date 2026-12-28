@@ -21,8 +21,10 @@ import (
 // draws those cues in its usual font: the font guesses, and the Quran gets no guessed marks.
 const quranQuery = "quran"
 
-// markQuran is body with the Quran marked when the request asks for it.
-func markQuran(r *http.Request, body []byte) []byte {
+// showQuran is body with the Quran's own words where a subtitle follows a verse, whoever asks,
+// and with the Quran marked when the request asks for that.
+func showQuran(r *http.Request, body []byte) []byte {
+	body = quranmark.Text(body)
 	q := r.URL.Query()
 	if q.Get(quranQuery) != "1" && !q.Has(hlsTimestampQuery) {
 		return body
@@ -81,7 +83,7 @@ func (h *SubtitleHandler) ServeAuto(w http.ResponseWriter, r *http.Request) {
 	var bw bytes.Buffer
 	_, _ = bw.WriteString("WEBVTT\n\n")
 	h.autoCues(r.Context(), videoID, &bw)
-	body := markQuran(r, bw.Bytes())
+	body := showQuran(r, bw.Bytes())
 	httpx.SetLength(w, len(body))
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(body)
@@ -129,7 +131,7 @@ func (h *SubtitleHandler) ServeSidecar(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "sidecar not found", http.StatusNotFound)
 		return
 	}
-	body = markQuran(r, body)
+	body = showQuran(r, body)
 	if r.URL.Query().Has(hlsTimestampQuery) {
 		// a subtitle rendition's segment (subtitle_playlist.go), on its session's
 		// segments' timestamps

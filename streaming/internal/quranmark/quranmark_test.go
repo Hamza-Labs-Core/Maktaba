@@ -2,6 +2,7 @@ package quranmark
 
 import (
 	"os"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -175,20 +176,38 @@ func TestEveryVerseAloneIsMarked(t *testing.T) {
 	}
 }
 
-// The text is the pipeline's, byte for byte (Tanzil's terms: verbatim copies only).
+// The text is word for word the pipeline's, which has no vowel marks, and has a word for each
+// of its own.
 func TestTheTextIsThePipelines(t *testing.T) {
-	for _, f := range []string{"quran-simple-clean.txt", "LICENSE-TANZIL.txt"} {
-		theirs, err := os.ReadFile("../../../pipeline/src/maktaba_pipeline/data/quran/" + f)
-		if err != nil {
-			t.Fatal(err)
+	clean, err := os.ReadFile("../../../pipeline/src/maktaba_pipeline/data/quran/quran-simple-clean.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	signs := strings.NewReplacer("\u06de", "", "\u06e9", "")
+	verses := func(text string) (out []string) {
+		for line := range strings.Lines(text) {
+			if p := strings.SplitN(strings.TrimSpace(line), "|", 3); len(p) == 3 && line[0] != '#' {
+				// the clean one has the pause marks, as words of their own
+				out = append(out, p[0]+"|"+p[1]+"|"+strings.Join(strings.Fields(signs.Replace(letters(p[2]))), " "))
+			}
 		}
-		ours, err := os.ReadFile(f)
-		if err != nil {
-			t.Fatal(err)
+		return out
+	}
+	ours, theirs := verses(text), verses(string(clean))
+	if len(ours) != 6236 || !slices.Equal(ours, theirs) {
+		t.Errorf("%d verses, not the pipeline's %d", len(ours), len(theirs))
+	}
+	ix := quran()
+	if len(ix.words) != len(ix.real) {
+		t.Fatalf("%d words, %d in the text", len(ix.words), len(ix.real))
+	}
+	for i, real := range ix.real {
+		if w := fold(real, false); len(w) != 1 || w[0] != ix.words[i] {
+			t.Fatalf("word %d is %q, folded %q", i, real, ix.words[i])
 		}
-		if string(ours) != string(theirs) {
-			t.Errorf("%s is not the pipeline's copy", f)
-		}
+	}
+	if !strings.Contains(text, "PLEASE DO NOT REMOVE OR CHANGE THIS COPYRIGHT BLOCK") {
+		t.Error("the text lost its notice")
 	}
 }
 
