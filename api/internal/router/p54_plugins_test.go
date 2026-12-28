@@ -96,6 +96,10 @@ func TestP54MountsTheAdminRoutesWithTheComponentsService(t *testing.T) {
 	if !ok || l.Problems == nil {
 		t.Fatalf("the plugins' lifecycle has no problems count: %T", svc.Plugins)
 	}
+	// story 54.53: the plugins' part of the database's work, not known before it is measured
+	if l.DBUse == nil || l.DBUse().OK {
+		t.Fatal("the usage answer has no database meter")
+	}
 	if got, err := l.Problems(ctx, nil); err != nil || len(got) != 0 {
 		t.Fatalf("no stages: %v %v", got, err)
 	}

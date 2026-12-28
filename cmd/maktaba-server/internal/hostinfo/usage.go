@@ -18,23 +18,6 @@ type GPUUse struct {
 	Memory map[int]uint64
 }
 
-// parsePairs reads lines of two numbers.
-func parsePairs(s string) map[int]int {
-	out := map[int]int{}
-	for _, line := range strings.Split(s, "\n") {
-		f := strings.Fields(line)
-		if len(f) != 2 {
-			continue
-		}
-		a, err1 := strconv.Atoi(f[0])
-		b, err2 := strconv.Atoi(f[1])
-		if err1 == nil && err2 == nil {
-			out[a] = b
-		}
-	}
-	return out
-}
-
 func pidSet(pids []int) map[int]bool {
 	out := make(map[int]bool, len(pids))
 	for _, p := range pids {

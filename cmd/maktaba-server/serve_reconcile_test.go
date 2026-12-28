@@ -83,7 +83,8 @@ func TestStartComponentsWithoutReconciler(t *testing.T) {
 // 51.14, 54.52): both samplers are the machine's own and read this test's process.
 func TestTheReconcilerMeasuresMemoryAndProcessor(t *testing.T) {
 	rec := &supervisor.Reconciler{}
-	measureProcesses(rec)
+	dir := t.TempDir()
+	measureProcesses(rec, dir)
 	if rec.RSS == nil || rec.CPU == nil {
 		t.Fatal("a sampler is missing")
 	}
@@ -93,6 +94,17 @@ func TestTheReconcilerMeasuresMemoryAndProcessor(t *testing.T) {
 	}
 	if _, ok := rec.CPU([]int{pid})[pid]; !ok {
 		t.Fatal("no processor time read for this process")
+	}
+	// story 54.53: whose child it is, and what the processes say they have loaded
+	if rec.Parents()[pid] != os.Getppid() || rec.GPU == nil || rec.GroupRSS == nil {
+		t.Fatal("this process has no parent, or a sampler is missing")
+	}
+	if err := os.WriteFile(filepath.Join(dir, "models-7.json"),
+		[]byte(`{"models":[{"name":"m","response":"background","loaded":true}]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := rec.Models(func(int) bool { return true })[7]; len(got) != 1 || !got[0].Loaded {
+		t.Fatalf("models %v", got)
 	}
 }
 

@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"regexp"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
 	"unsafe"
@@ -121,4 +122,21 @@ func ProcessGPU(pids []int) GPUUse {
 		return GPUUse{}
 	}
 	return parseIORegGPU(string(b), pids)
+}
+
+// parsePairs reads lines of two numbers.
+func parsePairs(s string) map[int]int {
+	out := map[int]int{}
+	for _, line := range strings.Split(s, "\n") {
+		f := strings.Fields(line)
+		if len(f) != 2 {
+			continue
+		}
+		a, err1 := strconv.Atoi(f[0])
+		b, err2 := strconv.Atoi(f[1])
+		if err1 == nil && err2 == nil {
+			out[a] = b
+		}
+	}
+	return out
 }
