@@ -14,10 +14,10 @@ importers:
     devDependencies:
       '@cloudflare/vitest-pool-workers':
         specifier: 0.23.0
-        version: 0.23.0(@cloudflare/workers-types@5.20261217.1)(@types/node@22.20.8)(@vitest/runner@4.1.12)(@vitest/snapshot@4.1.12)(vitest@4.1.12(@types/node@22.20.8)(vite@8.3.8(@types/node@22.20.8)(esbuild@0.28.2)))
+        version: 0.23.0(@cloudflare/workers-types@5.20261223.1)(@types/node@22.20.8)(@vitest/runner@4.1.12)(@vitest/snapshot@4.1.12)(vitest@4.1.12(@types/node@22.20.8)(vite@8.3.8(@types/node@22.20.8)(esbuild@0.28.2)))
       '@cloudflare/workers-types':
-        specifier: 5.20261217.1
-        version: 5.20261217.1
+        specifier: 5.20261223.1
+        version: 5.20261223.1
       '@types/node':
         specifier: 22.20.8
         version: 22.20.8
@@ -132,6 +132,9 @@ packages:
 
   '@cloudflare/workers-types@5.20261217.1':
     resolution: {integrity: sha512-0Mav2trcrOoKasQhMZ23WjvmwMMRGfM2obbKsn24dWEq6i/75pZHy/4qNLkqrPQZjNG1N02o3zZokwbw74Zdqg==}
+
+  '@cloudflare/workers-types@5.20261223.1':
+    resolution: {integrity: sha512-PEjuRkN/BvRDV2Wi56s2LQLjmQplNfApEa9eA27NLV+Nk5NGjSpoharpasnc16Dxs7TesTsu+fsN3FOqXdGiHA==}
 
   '@cloudflare/workers-utils@0.67.1':
     resolution: {integrity: sha512-VOobtXfJ3bn1+SxNNywwKzP/I0hxteHygZI8hPjoxqXSBgsIARDrhCuLE3pkhiMCjSep/I9BBhaKjHKqW85otA==}
@@ -1239,7 +1242,7 @@ snapshots:
     optionalDependencies:
       workerd: 1.20261217.1
 
-  '@cloudflare/vitest-pool-workers@0.23.0(@cloudflare/workers-types@5.20261217.1)(@types/node@22.20.8)(@vitest/runner@4.1.12)(@vitest/snapshot@4.1.12)(vitest@4.1.12(@types/node@22.20.8)(vite@8.3.8(@types/node@22.20.8)(esbuild@0.28.2)))':
+  '@cloudflare/vitest-pool-workers@0.23.0(@cloudflare/workers-types@5.20261223.1)(@types/node@22.20.8)(@vitest/runner@4.1.12)(@vitest/snapshot@4.1.12)(vitest@4.1.12(@types/node@22.20.8)(vite@8.3.8(@types/node@22.20.8)(esbuild@0.28.2)))':
     dependencies:
       '@vitest/runner': 4.1.12
       '@vitest/snapshot': 4.1.12
@@ -1247,7 +1250,7 @@ snapshots:
       esbuild: 0.28.1
       miniflare: 5.20260815.0-alpha(@types/node@22.20.8)
       vitest: 4.1.12(@types/node@22.20.8)(vite@8.3.8(@types/node@22.20.8)(esbuild@0.28.2))
-      wrangler: 4.124.0(@cloudflare/workers-types@5.20261217.1)(@types/node@22.20.8)
+      wrangler: 4.124.0(@cloudflare/workers-types@5.20261223.1)(@types/node@22.20.8)
       zod: 4.4.3
     transitivePeerDependencies:
       - '@cloudflare/workers-types'
@@ -1286,6 +1289,8 @@ snapshots:
     optional: true
 
   '@cloudflare/workers-types@5.20261217.1': {}
+
+  '@cloudflare/workers-types@5.20261223.1': {}
 
   '@cloudflare/workers-utils@0.67.1(vitest@4.1.12(@types/node@22.20.8)(vite@8.3.8(@types/node@22.20.8)(esbuild@0.28.2)))':
     dependencies:
@@ -2094,7 +2099,7 @@ snapshots:
       '@cloudflare/workerd-linux-arm64': 1.20261217.1
       '@cloudflare/workerd-windows-64': 1.20261217.1
 
-  wrangler@4.124.0(@cloudflare/workers-types@5.20261217.1)(@types/node@22.20.8):
+  wrangler@4.124.0(@cloudflare/workers-types@5.20261223.1)(@types/node@22.20.8):
     dependencies:
       '@cloudflare/kv-asset-handler': 0.5.0
       '@cloudflare/unenv-preset': 2.16.1(unenv@2.0.0-rc.24)(workerd@1.20260815.1)
@@ -2105,7 +2110,7 @@ snapshots:
       unenv: 2.0.0-rc.24
       workerd: 1.20260815.1
     optionalDependencies:
-      '@cloudflare/workers-types': 5.20261217.1
+      '@cloudflare/workers-types': 5.20261223.1
       fsevents: 2.3.3
     transitivePeerDependencies:
       - '@types/node'
