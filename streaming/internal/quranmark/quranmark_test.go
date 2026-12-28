@@ -49,6 +49,10 @@ func TestVTT(t *testing.T) {
 		"a few words of a verse alone": {
 			[]string{speech, "إنا لله", speech}, []string{speech, q("إنا لله"), speech},
 		},
+		"a verse that begins with the last word of a short one": {
+			[]string{speech, "مالك يوم الدين", "عند الله الإسلام وهذا مثال", speech},
+			[]string{speech, q("مالك يوم الدين"), q("عند الله الإسلام وهذا مثال"), speech},
+		},
 		"a verse of one word alone": {
 			[]string{speech, "مدهامتان", speech}, []string{speech, q("مدهامتان"), speech},
 		},

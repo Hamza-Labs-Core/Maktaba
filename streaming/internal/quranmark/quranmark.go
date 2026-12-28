@@ -113,33 +113,29 @@ func fold(s string, parts bool) []string {
 }
 
 // runs says which of the folded words are in a run of at least minRun that follows the Quran
-// word for word (verse_runs, classify/quran.py), or in a whole verse of two or three words.
+// word for word (verse_runs, classify/quran.py), or in a whole verse of two or three words. Each
+// word is tried as a start, also inside a match: another verse may begin with its last words.
 func runs(words []string) []bool {
 	ix := quran()
 	out := make([]bool, len(words))
-	for i := 0; i+1 < len(words); {
-		best, whole := 0, 0
+	for i := 0; i+1 < len(words); i++ {
+		best := 0
 		for _, at := range ix.byTwo[[2]string{words[i], words[i+1]}] {
 			n, start := 2, int(at)
-			for i+n < len(words) && start+n < len(ix.words) && ix.words[start+n] == words[i+n] {
+			for n < minRun && i+n < len(words) && start+n < len(ix.words) && ix.words[start+n] == words[i+n] {
 				n++
 			}
-			best = max(best, n)
-			if v := ix.verse[at]; v > 1 && v <= n {
-				whole = max(whole, v)
+			if n == minRun {
+				best = n
+				break // a longer run is found from its next words
 			}
-		}
-		if best < minRun {
-			best = whole
-		}
-		if best == 0 {
-			i++
-			continue
+			if v := ix.verse[at]; v > 1 && v <= n {
+				best = max(best, v)
+			}
 		}
 		for k := i; k < i+best; k++ {
 			out[k] = true
 		}
-		i += best
 	}
 	return out
 }

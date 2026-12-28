@@ -959,6 +959,11 @@ final class Playback {
         guard let host = LANAddress.current(),
               let p = try? StreamProxy(client: client, reach: .lan(host: host), onlyUnder: scope) else { return nil }
         do { try await p.start() } catch { return nil }
+        // stopped, or another stream, while it started: nothing would stop it later
+        guard !Task.isCancelled, signedURL == url else {
+            p.stop()
+            return nil
+        }
         lanProxy = p
         return p.local(url)
     }
