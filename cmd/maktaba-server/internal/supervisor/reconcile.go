@@ -169,6 +169,8 @@ type Reconciler struct {
 	Parents  func() map[int]int
 	GPU      func(pids []int) hostinfo.GPUUse
 	GroupRSS func(pids []int) uint64
+	// Models is what the machine's Python processes report loaded, by pid (ReadModels).
+	Models func(running func(pid int) bool) map[int][]LoadedModel
 	// PluginGate, when set, is a plugin entry's gate beyond its desired row (Epic 54,
 	// story 54.37 §3: incompatible, grants_needed, unreviewed_disallowed …): "" when it
 	// passes. An on-demand component (plugins.host) runs its process only while one of
@@ -206,6 +208,7 @@ type Reconciler struct {
 	gpuMem   map[string]map[string]int64 // the cards' memory by component and process, MB
 	gpuOK    bool                        // the driver answers per process
 	shared   sharedRead                  // Postgres's memory, read rarely
+	models   map[string]map[string]any   // what each component's processes have loaded
 	phases   map[string]ComponentPhase   // the last pass's phase of each component (Phases)
 }
 
@@ -1141,6 +1144,9 @@ func (r *Reconciler) rows(decs map[string]decision) []store.Status {
 			}
 		}
 		r.gpuDetail(comp.ID, own, detail)
+		if ms := r.modelsOf(comp.ID, own); ms != nil {
+			detail["models"] = ms
+		}
 		if dec.idle && phase == components.PhaseRunning {
 			detail["idle"] = true
 		}

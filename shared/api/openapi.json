@@ -8612,6 +8612,213 @@
         "operationId": "startComponentOnMachine"
       }
     },
+    "/plugins/usage": {
+      "get": {
+        "tags": [
+          "Plugins"
+        ],
+        "summary": "What every plugin uses",
+        "description": "Each process with its processor, graphics and memory use as its machine's supervisor last measured it (every five minutes, the processes it started included), the models it keeps loaded and the plugins that run in it; the database and the language model server beside them; and each plugin with its jobs, whether a person waits on it, and its part of the database's work over the last quarter of an hour. A number that could not be measured is absent.",
+        "x-maktaba-role": "admin",
+        "responses": {
+          "200": {
+            "description": "The use.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "processes",
+                    "plugins"
+                  ],
+                  "properties": {
+                    "processes": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": true,
+                        "required": [
+                          "process",
+                          "component",
+                          "machine",
+                          "response",
+                          "running",
+                          "plugins",
+                          "core"
+                        ],
+                        "properties": {
+                          "process": {
+                            "type": "string"
+                          },
+                          "group": {
+                            "type": "string"
+                          },
+                          "component": {
+                            "type": "string"
+                          },
+                          "machine": {
+                            "type": "string"
+                          },
+                          "phase": {
+                            "type": "string"
+                          },
+                          "response": {
+                            "type": "string",
+                            "enum": [
+                              "interactive",
+                              "background"
+                            ],
+                            "description": "interactive: a person waits on it, so what it loads stays ready; background: it works through the queue, so what it loads goes when idle."
+                          },
+                          "running": {
+                            "type": "boolean"
+                          },
+                          "rss_mb": {
+                            "type": "integer"
+                          },
+                          "cpu_pct": {
+                            "type": "integer",
+                            "description": "Percent of one processor core."
+                          },
+                          "gpu_pct": {
+                            "type": "integer",
+                            "description": "Percent of one graphics processor."
+                          },
+                          "gpu_mb": {
+                            "type": "integer"
+                          },
+                          "models": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "name": {
+                                  "type": "string"
+                                },
+                                "response": {
+                                  "type": "string"
+                                },
+                                "loaded": {
+                                  "type": "boolean"
+                                }
+                              }
+                            }
+                          },
+                          "plugins": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "core": {
+                            "type": "boolean",
+                            "description": "Maktaba itself runs in it too."
+                          }
+                        }
+                      }
+                    },
+                    "plugins": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "names",
+                          "response",
+                          "work",
+                          "running",
+                          "pending",
+                          "processes"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "names": {
+                            "type": "object",
+                            "additionalProperties": true
+                          },
+                          "response": {
+                            "type": "string",
+                            "enum": [
+                              "interactive",
+                              "background"
+                            ],
+                            "description": "interactive: a person waits on it, so what it loads stays ready; background: it works through the queue, so what it loads goes when idle."
+                          },
+                          "work": {
+                            "type": "string",
+                            "enum": [
+                              "off",
+                              "working",
+                              "waiting",
+                              "idle",
+                              "none"
+                            ]
+                          },
+                          "running": {
+                            "type": "integer"
+                          },
+                          "pending": {
+                            "type": "integer"
+                          },
+                          "processes": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "db_pct": {
+                            "type": "number"
+                          },
+                          "db_ms": {
+                            "type": "integer"
+                          }
+                        }
+                      }
+                    },
+                    "database": {
+                      "type": "object",
+                      "properties": {
+                        "window_s": {
+                          "type": "integer"
+                        },
+                        "busy_ms": {
+                          "type": "integer"
+                        },
+                        "maktaba_pct": {
+                          "type": "number"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Admin only.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        },
+        "operationId": "getPluginsUsage"
+      }
+    },
     "/collections/{id}/items": {
       "parameters": [
         {

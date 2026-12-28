@@ -187,6 +187,8 @@ type Executor struct {
 	idle map[string][]parked
 	// owner is the plugin each role connection holds a slot for
 	owner map[*sql.Conn]string
+	// use is the plugins' part of the database's work (usage.go)
+	use useMeter
 }
 
 type querier interface {
@@ -324,13 +326,13 @@ func (e *Executor) Stmt(ctx context.Context, sc Scope, req Request) (*Response, 
 		// bounded: a call that never returns would hold the transaction from the reaper
 		sctx, cancel := context.WithTimeout(ctx, e.cfg.TxStmtTimeout)
 		defer cancel()
-		return run(sctx, ot.tx, st, req, decoded)
+		return e.timed(sctx, ot.tx, sc, st, req, decoded)
 	}
 	conn, err := e.acquire(ctx, sc)
 	if err != nil {
 		return nil, dbError(err)
 	}
-	out, ref := run(ctx, conn, st, req, decoded)
+	out, ref := e.timed(ctx, conn, sc, st, req, decoded)
 	if ref != nil && ref.badConn && req.Op != "executemany" {
 		// a kept connection the database closed meanwhile (it restarted): the statement
 		// was not run, so it runs once more on a new connection, as database/sql does for
@@ -341,11 +343,19 @@ func (e *Executor) Stmt(ctx context.Context, sc Scope, req Request) (*Response, 
 		if conn, err = e.acquire(ctx, sc); err != nil {
 			return nil, dbError(err)
 		}
-		out, ref = run(ctx, conn, st, req, decoded)
+		out, ref = e.timed(ctx, conn, sc, st, req, decoded)
 	}
 	// a statement's own failure leaves the connection as it was; a lost one is not reused
 	e.release(sc, conn, ref != nil && ref.Status == 503)
 	return out, ref
+}
+
+// timed is run, its time counted as the plugin's part of the database's work: not the wait
+// for a connection or for the transaction.
+func (e *Executor) timed(ctx context.Context, tx querier, sc Scope, st *Statement, req Request, sets [][]any) (*Response, *Error) {
+	start := time.Now()
+	defer func() { e.Spent(sc.PluginID, time.Since(start)) }()
+	return run(ctx, tx, st, req, sets)
 }
 
 func run(ctx context.Context, tx querier, st *Statement, req Request, sets [][]any) (*Response, *Error) {

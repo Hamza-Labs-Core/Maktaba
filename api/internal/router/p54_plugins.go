@@ -228,6 +228,10 @@ func MountP54(r chi.Router, d P54Deps) *plugins.Server {
 	}
 	ex := s.Statements
 	ex.Publish()
+	s.Spent = ex.Spent
+	if lc != nil {
+		lc.DBUse = ex.Use
+	}
 	system.SetPluginRelay(func() any { return ex.Stats() })
 	if d.DataDir != "" {
 		s.ArtifactsDir = filepath.Join(d.DataDir, "plugins", "artifacts")

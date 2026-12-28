@@ -18,6 +18,7 @@ import (
 
 	svc "github.com/Hamza-Labs-Core/Maktaba/api/internal/components"
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/plugins/inventory"
+	"github.com/Hamza-Labs-Core/Maktaba/api/internal/plugins/statements"
 	"github.com/Hamza-Labs-Core/Maktaba/shared/components"
 	"github.com/Hamza-Labs-Core/Maktaba/shared/components/store"
 )
@@ -113,6 +114,8 @@ type Lifecycle struct {
 	// ignored): the queues handler's own rule (queues.OpenCounts), so a plugin's problems
 	// count equals the list its link opens. nil: no count (0).
 	Problems func(ctx context.Context, stages []string) (map[string]int, error)
+	// DBUse is the plugins' part of the database's work (story 54.53; nil: not measured).
+	DBUse func() statements.DBUse
 }
 
 func (l *Lifecycle) logger() *slog.Logger {

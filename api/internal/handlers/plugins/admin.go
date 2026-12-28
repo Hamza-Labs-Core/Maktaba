@@ -92,6 +92,7 @@ func (h *Admin) Mount(r chi.Router) {
 	r.Group(func(r chi.Router) {
 		r.Use(adminOnly)
 		r.Get("/api/plugins", h.list)
+		r.Get("/api/plugins/usage", h.usage)
 		r.Get("/api/plugins/policy", h.getPolicy)
 		r.Get("/api/plugins/graph", h.graph)
 		r.Put("/api/plugins/policy", h.putPolicy)
@@ -238,6 +239,17 @@ func (h *Admin) list(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	common.WriteJSON(w, r, http.StatusOK, map[string]any{"plugins": v, "policy": pol, "core": core})
+}
+
+// usage is what every plugin and process uses now, and the plugins' part of the database's
+// work (story 54.53).
+func (h *Admin) usage(w http.ResponseWriter, r *http.Request) {
+	u, err := h.L.Usage(r.Context())
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	common.WriteJSON(w, r, http.StatusOK, u)
 }
 
 // notWithRelease refuses the routes a plugin that comes with the Maktaba release has no

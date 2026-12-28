@@ -126,6 +126,9 @@ type View struct {
 	Activity     Activity  `json:"activity"`
 	Resources    Resources `json:"resources"`
 	Settings     []string  `json:"settings"`
+	// Response (story 54.53): interactive when a person waits on it, so what it loads stays
+	// ready; background when it works through the queue, so what it loads goes when idle.
+	Response string `json:"response"`
 }
 
 // Detail is GET /api/plugins/{id}: the view, its manifest's summary, its stages and their
@@ -325,6 +328,7 @@ func (l *Lifecycle) Show(ctx context.Context, id string) (*Detail, error) {
 	}
 	d.Activity = page.activityOf(queues)
 	d.Resources = l.thirdPartyResources(&d.View, page, enabled)
+	d.Response = components.ResponseBackground
 	d.Resources.DataRows, d.Resources.DataBytes = d.DataRows, d.DataBytes
 	if c, ok := page.comps[d.Component]; ok {
 		d.Machines = machinesOf(c)

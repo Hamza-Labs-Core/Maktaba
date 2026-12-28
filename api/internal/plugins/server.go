@@ -57,8 +57,11 @@ type Server struct {
 	Service ServiceDoor
 	// HostOps are the host operations trusted/hostop runs (story 62.09; nil: the release's
 	// registry); SQLite reports a SQLite home (nil: store.IsSQLite(DB)).
-	HostOps  hostops.Registry
-	SQLite   func() bool
+	HostOps hostops.Registry
+	SQLite  func() bool
+	// Spent counts the time a third-party plugin's calls kept the database busy (story
+	// 54.53; nil: not counted). Maktaba's own plugins' statements count themselves.
+	Spent    func(plugin string, d time.Duration)
 	routes   map[string]route
 	once     sync.Once
 	stmtOnce sync.Once
@@ -261,7 +264,12 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write(out)
 		return
 	}
+	start := time.Now()
 	out, ref := rt(&call{ctx: r.Context(), inv: inv, body: body, s: s})
+	// these read files and ask the model server: hardly any of their time is the database's
+	if s.Spent != nil && iface != "media" && iface != "compute" && iface != "log" {
+		s.Spent(inv.PluginID, time.Since(start))
+	}
 	if ref != nil {
 		s.refused(w, inv, iface+"/"+fn, ref)
 		return

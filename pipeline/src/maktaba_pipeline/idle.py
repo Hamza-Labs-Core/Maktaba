@@ -121,7 +121,10 @@ def keep(
     unload: Callable[[], object] | None = None,
     clock: Callable[[], float] = time.monotonic,
 ) -> Kept:
-    """Put a model under the rule. Called once for each, before it is first loaded."""
+    """Put a model under the rule. Called once for each, before it is first loaded. A model
+    that is a folder of this machine is named by the folder alone."""
+    if os.path.isabs(name):
+        name = os.path.basename(name.rstrip("/\\")) or name
     k = Kept(name, response, loaded, unload, clock)
     with _LOCK:
         _KEPT.append(k)

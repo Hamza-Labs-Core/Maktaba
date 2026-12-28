@@ -190,6 +190,9 @@ func (r *Reconciler) sampleRSS(views []procView) {
 	if r.GPU != nil {
 		r.sampleGPU(views, tr, r.GPU(tr.pids), now)
 	}
+	if r.Models != nil {
+		r.sampleModels(views, tr)
+	}
 	if r.RSS == nil {
 		return
 	}

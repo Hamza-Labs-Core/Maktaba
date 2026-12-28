@@ -109,6 +109,9 @@ func startComponents(ctx context.Context, cfg config.Config, sup *supervisor.Sup
 	// a dormant process is checked for memory before its first start (not_enough_memory)
 	rec.FreeMB = freeMB
 	measureProcesses(rec)
+	rec.Models = func(running func(int) bool) map[int][]supervisor.LoadedModel {
+		return supervisor.ReadModels(supervisor.RunnerDir(cfg), running)
+	}
 	// the asset half: what a crash left is tidied before anything reads it
 	m := newPacksManager(cfg, releaseDir, log)
 	for _, did := range m.Layout.Recover(m.Version) {
