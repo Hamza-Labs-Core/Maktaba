@@ -7,8 +7,11 @@
 // marked ones is marked too (a misheard word breaks a run). Fewer words than a run count when
 // they are a whole verse, or when a cue says nothing else ("الله الصمد").
 //
-// The text is Tanzil's "Simple Clean", verbatim with its notice (LICENSE-TANZIL.txt), the
-// same file as the pipeline's data/quran. It is only compared with here, never shown.
+// It also puts the Quran's own words, with their vowel marks, where a subtitle follows a verse
+// (Text, text.go).
+//
+// The text is Tanzil's "Simple", verbatim with its notice (LICENSE-TANZIL.txt): word for word
+// the pipeline's data/quran, with the vowel marks.
 package quranmark
 
 import (
@@ -23,7 +26,7 @@ import (
 	"golang.org/x/text/unicode/norm"
 )
 
-//go:embed quran-simple-clean.txt
+//go:embed quran-simple.txt
 var text string
 
 const (
@@ -41,6 +44,11 @@ const (
 type index struct {
 	words []string
 	byTwo map[[2]string][]int32
+	// real is each word as the text has it, firsts where the verses start, and begun how many
+	// start before each word.
+	real   []string
+	firsts []int32
+	begun  []int32
 	// verse is the length of each verse shorter than minRun, by where it starts; alone has the
 	// verses of one word.
 	verse map[int32]int
@@ -59,10 +67,10 @@ var quran = sync.OnceValue(func() *index {
 		if len(p) != 3 {
 			continue
 		}
-		w := fold(p[2], false)
+		w, own := fold(p[2], false), strings.Fields(p[2])
 		// the text puts the basmala before each surah's first verse
 		if p[1] == "1" && p[0] != "1" && len(w) > 4 && strings.Join(w[:4], " ") == strings.Join(basmala, " ") {
-			w = w[4:]
+			w, own = w[4:], own[4:]
 		}
 		if len(w) < minRun {
 			ix.verse[int32(len(ix.words))] = len(w)
@@ -70,8 +78,17 @@ var quran = sync.OnceValue(func() *index {
 		if len(w) == 1 {
 			ix.alone[w[0]] = true
 		}
-		ix.words = append(ix.words, w...)
+		for k := range w {
+			n := int32(len(ix.firsts))
+			if k > 0 {
+				n++
+			}
+			ix.begun = append(ix.begun, n)
+		}
+		ix.firsts = append(ix.firsts, int32(len(ix.words)))
+		ix.words, ix.real = append(ix.words, w...), append(ix.real, own...)
 	}
+	ix.begun = append(ix.begun, int32(len(ix.firsts)))
 	for i := 0; i+1 < len(ix.words); i++ {
 		k := [2]string{ix.words[i], ix.words[i+1]}
 		ix.byTwo[k] = append(ix.byTwo[k], int32(i))
