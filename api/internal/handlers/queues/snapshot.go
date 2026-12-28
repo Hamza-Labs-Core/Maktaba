@@ -28,8 +28,10 @@ type liveCounts struct {
 	// QuietAt ("01:00"; Epic 59 story 59.02).
 	Quiet   int
 	QuietAt *string
-	// Urgent are the ready jobs a person asked for: they never wait for a quiet home.
-	Urgent int
+	// Claimable are the jobs a worker could take now, those given back for later whose time
+	// has come included; Urgent those of them a person asked for, which never wait for a
+	// quiet home.
+	Claimable, Urgent int
 }
 
 func (c *liveCounts) live() int { return c.Pending + c.Running + c.Paused }
@@ -152,7 +154,7 @@ func waitingReason(in stageInputs) *WaitingReason {
 		return pick(WaitAwaitingReview)
 	case noWorker(in):
 		return pick(WaitNoWorker)
-	case in.Held && in.Live.Ready > 0 && in.Live.Urgent == 0:
+	case in.Held && in.Live.Claimable > 0 && in.Live.Urgent == 0:
 		return pick(WaitWatching)
 	case in.Live.Ready > 0 && in.PoolBusy >= in.PoolSize:
 		return pick(WaitPoolFull)
@@ -199,8 +201,11 @@ SELECT stage,
        -- Epic 59 story 59.02: heavy jobs given back until the quiet hours (quiet_hours:<HH:MM>)
        count(*) FILTER (WHERE state = 'paused' AND not_before > $1 AND paused_reason LIKE 'quiet_hours:%'),
        max(paused_reason) FILTER (WHERE state = 'paused' AND not_before > $1 AND paused_reason LIKE 'quiet_hours:%'),
-       -- 50: the pipeline's URGENT_PRIORITY (engine/claim.py)
-       count(*) FILTER (WHERE state = 'pending' AND (not_before IS NULL OR not_before <= $1) AND priority <= 50)
+       -- what a claim offers (the pipeline's engine/claim.py; 50 is its URGENT_PRIORITY)
+       count(*) FILTER (WHERE state IN ('pending','paused') AND NOT pause_requested AND NOT cancel_requested
+                          AND (not_before IS NULL OR not_before <= $1)),
+       count(*) FILTER (WHERE state IN ('pending','paused') AND NOT pause_requested AND NOT cancel_requested
+                          AND (not_before IS NULL OR not_before <= $1) AND priority <= 50)
   FROM processing_jobs
  WHERE state IN ('pending','claimed','running','resuming','paused')
  GROUP BY stage`
@@ -256,7 +261,7 @@ func (h *Handler) loadLiveCounts(ctx context.Context, now time.Time) (map[string
 		var since, oldest sql.NullTime
 		var cause, quiet sql.NullString
 		if err := rows.Scan(&stage, &c.Pending, &c.Ready, &c.Backoff, &c.Running, &c.Paused, &since, &oldest, &cause,
-			&c.Quiet, &quiet, &c.Urgent); err != nil {
+			&c.Quiet, &quiet, &c.Claimable, &c.Urgent); err != nil {
 			return nil, err
 		}
 		if at, ok := strings.CutPrefix(quiet.String, "quiet_hours:"); quiet.Valid && ok && at != "" {

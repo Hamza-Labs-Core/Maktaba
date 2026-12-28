@@ -61,7 +61,11 @@ async def test_an_installed_plugins_stage_waits_too(db: Database, watching: None
     # but never the job that brings its data up to date: it can do nothing before that
     await db.execute("UPDATE job_stages SET stage = 'p_1__migrate' WHERE stage = 'enrich'")
     assert await pace.held_stages(db, ["p_1__migrate"]) == []
-    await db.execute("UPDATE job_stages SET stage = 'enrich' WHERE stage = 'p_1__migrate'")
+    # a stage of the manifest whose name only ends the same waits
+    own = "p_1_data__migrate"
+    await db.execute("UPDATE job_stages SET stage = $1 WHERE stage = 'p_1__migrate'", own)
+    assert await pace.held_stages(db, [own]) == [own]
+    await db.execute("UPDATE job_stages SET stage = 'enrich' WHERE stage = $1", own)
     await db.execute("DELETE FROM app_settings WHERE key = $1", pace.KEY)
     value = dumps({"all": "quiet", "parts": {"plugin.dev.x": "any"}})
     cast = "$2::jsonb" if is_pg(db) else "$2"

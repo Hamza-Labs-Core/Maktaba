@@ -19,6 +19,7 @@ The jobs stay pending: the claim passes them over, so nothing is given back or r
 
 from __future__ import annotations
 
+import re
 import time
 from collections.abc import Mapping, Sequence
 from datetime import timedelta
@@ -38,6 +39,10 @@ QUIET = "quiet"
 QUIET_AFTER_S = 600.0
 #: how long one answer is used: the claim loop asks at every pass
 FRESH_S = 15.0
+
+#: a plugin's own migrate queue (plugins/loader.py MIGRATE), not a stage of its manifest
+#: whose name only ends the same
+_MIGRATE = re.compile(r"p_[^_]+__migrate")
 
 _WATCHING_PG = """
 SELECT EXISTS (SELECT 1 FROM playback_state WHERE updated_at > $1)
@@ -64,7 +69,7 @@ def _component(stage: str, plugins: Mapping[str, str]) -> str:
     """The component whose choice counts for ``stage`` ("": it never waits)."""
     from ..components import catalog  # noqa: PLC0415  (the catalog imports the engine)
 
-    if stage.endswith("__migrate"):  # plugins.loader.MIGRATE: a plugin cannot work before it
+    if _MIGRATE.fullmatch(stage):  # a plugin cannot work before it
         return ""
     if stage in plugins:
         return catalog.PLUGIN_PREFIX + plugins[stage]

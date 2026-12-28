@@ -182,6 +182,30 @@ async def test_trigger_during_run_creates_exactly_one_follow_up(db: Database) ->
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(("by", "priority"), [("user:u1", 50), ("system", 100)])
+async def test_what_a_person_asks_for_mid_run_goes_ahead(
+    db: Database, by: str, priority: int
+) -> None:
+    """Story 54.54: so that it is not held until nobody is watching."""
+    rec = Recorder()
+    rt = await setup(db, rec)
+    v = await make_video(db, await make_library(db))
+
+    async def during(db_: DBConn, job: Job, ctx: StageContext) -> StageResult:
+        await enqueue_job(
+            db_, subject_kind="video", subject_id=v, stage="t_a", force=True, reason={"by": by}
+        )
+        return StageResult(output_hash="out-1")
+
+    rec.hooks["t_a"] = during
+    await enqueue_job(db, subject_kind="video", subject_id=v, stage="t_a")
+    job = await claim_for_pool(db, worker_id="w", pool="cpu", stages=["t_a"], scope="per_worker")
+    assert job is not None
+    await dispatch_job(db, job, runtime=rt, legacy_handlers={})
+    assert (await rows(db, "t_a"))[1]["priority"] == priority
+
+
+@pytest.mark.asyncio
 async def test_undeclared_request_fails_with_graph_violation(db: Database) -> None:
     rec = Recorder()
     rt = await setup(db, rec)

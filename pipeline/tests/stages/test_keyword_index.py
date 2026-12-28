@@ -304,7 +304,7 @@ async def test_a_plan_runs_ahead_of_the_language_model_backlog(db: Database) -> 
     claimed, with 21,524 older content_screen jobs at 900 in the same pool ahead of them
     (one priority is claimed by id). A plan is claimed before the older backlog, a plan
     left waiting at 900 moves to its own priority at the next round, and the videos it
-    plans take turns with the backlog instead of waiting behind all of it."""
+    plans do not wait behind the backlog."""
     from maktaba_pipeline.engine.claim import claim_for_pool
     from maktaba_pipeline.engine.stages import content_screen
 
@@ -327,18 +327,18 @@ async def test_a_plan_runs_ahead_of_the_language_model_backlog(db: Database) -> 
     assert first is not None and first.stage == "keyword_index"
     assert first.subject_kind == "library"
 
-    # the plan's videos are a class of their own: claimed beside the backlog
+    # the plan's videos do not wait behind the backlog, which has its own pool (54.54)
     await db.execute("UPDATE processing_jobs SET state = 'done' WHERE id = $1", first.id)
     for i in range(2):
         v = await make_video(db, lib, title=f"k{i}")
         await _transcript(db, v, [f"كلمة {i}"])
     assert (await stage.plan_library(db, lib)).summary["planned"] == 2
     order = []
-    for _ in range(4):
-        job = await claim_for_pool(db, worker_id="w", pool="cpu", stages=stages)
+    for pool in ("cpu", "cpu", "screen", "screen"):
+        job = await claim_for_pool(db, worker_id="w", pool=pool, stages=stages)
         assert job is not None
         order.append(job.stage)
-    assert order.count("keyword_index") >= 1 and order[:3] != ["content_screen"] * 3
+    assert order == ["keyword_index"] * 2 + ["content_screen"] * 2
     assert content_screen.BACKFILL_PRIORITY > stage.BACKFILL_PRIORITY > 100
 
 

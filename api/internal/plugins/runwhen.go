@@ -89,10 +89,9 @@ func (l *Lifecycle) SetRunWhen(ctx context.Context, part, choice string, actor s
 	}
 	before := s.All
 	target := runwhen.Key
-	switch {
-	case part == "":
+	if part == "" {
 		s.All = choice
-	default:
+	} else {
 		target = part
 		before = followAll
 		if own, ok := s.Parts[part]; ok {
