@@ -26,8 +26,9 @@ describe("a plugin's kind", () => {
   });
 
   it("a stored manifest it cannot read has none, and stops nothing", () => {
-    for (const bad of ["null", "not json", "", '{"capabilities":{"required":{}}}', '{"trusted":{"component":"constructor"}}', '{"trusted":{"component":7}}'])
+    for (const bad of ["null", "not json", "", '{"capabilities":{"required":{}}}', '{"trusted":{"component":"constructor"}}', '{"trusted":{"component":7}}', "{}", '{"capabilities":{"required":"bad","optional":[]}}', '{"capabilities":{"required":[],"optional":[]},"trusted":{"component":["livetv"]}}'])
       expect(kindOfStored(bad), bad).toBeUndefined();
     expect(kindOfStored('{"capabilities":{"required":["tags.write"],"optional":[]}}')).toBe("background");
+    expect(kindOfStored('{"capabilities":{"required":[],"optional":[]},"trusted":{"component":"livetv"}}')).toBe("interactive");
   });
 });

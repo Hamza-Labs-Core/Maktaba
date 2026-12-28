@@ -41,7 +41,13 @@ export function workOf(manifest: Record<string, unknown>): Work | undefined {
  */
 export function kindOfStored(manifest: string): Work["response"] | undefined {
   try {
-    return workOf(JSON.parse(manifest) as Record<string, unknown>)?.response;
+    const m = JSON.parse(manifest) as { capabilities?: Record<string, unknown>; trusted?: { component?: unknown } | null };
+    // the validator writes both lists and a component that is text: anything else is no
+    // manifest of its making, and gets no guess
+    const list = (v: unknown) => Array.isArray(v) && v.every((c) => typeof c === "string");
+    if (!list(m.capabilities?.required) || !list(m.capabilities?.optional)) return undefined;
+    if (m.trusted && typeof m.trusted.component !== "string") return undefined;
+    return workOf(m)?.response;
   } catch {
     return undefined;
   }
