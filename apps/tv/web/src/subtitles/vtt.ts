@@ -78,22 +78,31 @@ export function parseVtt(text: string): Cue[] {
     const head = lines[0]!;
     if (/^(NOTE|STYLE|REGION)(?:[ \t]|$)/.test(head)) continue;
     // an optional cue id, then the timing line
-    const at = head.includes("-->") ? 0 : lines[1]?.includes("-->") ? 1 : -1;
-    if (at < 0) continue;
-    const timing = lines[at]!.split("-->");
-    const start = parseTime(timing[0]!);
-    const [until = "", ...settings] = (timing[1] ?? "").trim().split(/[ \t]+/);
-    const end = parseTime(until);
-    if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) continue;
-    const raw = lines.slice(at + 1).join("\n");
-    const body = cueText(raw);
-    if (!body) continue;
-    const cue: Cue = { start, end, text: body };
-    if (placedAtTop(settings.join(" "))) cue.top = true;
-    if (hasQuran(raw)) cue.quran = true;
-    cues.push(cue);
+    const first = head.includes("-->") ? 0 : lines[1]?.includes("-->") ? 1 : -1;
+    if (first < 0) continue;
+    // a line with the arrow ends the cue before it, as the home reads it
+    const arrows = lines.map((_, i) => i).filter((i) => i >= first && lines[i]!.includes("-->"));
+    arrows.forEach((at, n) => {
+      const cue = readCue(lines[at]!, lines.slice(at + 1, arrows[n + 1]).join("\n"));
+      if (cue) cues.push(cue);
+    });
   }
   return cues;
+}
+
+/** The cue of one timing line and the raw text under it, or null when it is none. */
+function readCue(line: string, raw: string): Cue | null {
+  const timing = line.split("-->");
+  const start = parseTime(timing[0]!);
+  const [until = "", ...settings] = (timing[1] ?? "").trim().split(/[ \t]+/);
+  const end = parseTime(until);
+  if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) return null;
+  const body = cueText(raw);
+  if (!body) return null;
+  const cue: Cue = { start, end, text: body };
+  if (placedAtTop(settings.join(" "))) cue.top = true;
+  if (hasQuran(raw)) cue.quran = true;
+  return cue;
 }
 
 /** The cues showing at time t (start ≤ t < end), in file order. */

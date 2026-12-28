@@ -214,6 +214,17 @@ describe("SubtitleLayer", () => {
     expect(raw.map(hasQuran)).toEqual([true, true, true, true, false, false, false]);
   });
 
+  it("does not show what the home does not read after a line with the arrow", () => {
+    const cues = parseVtt(
+      "WEBVTT\n\n00:01.000 --> 00:02.000\nقال\n--> الله الصمد\n\n00:02.000 --> 00:03.000\nثم قال\n00:03.000 --> 00:04.000\nشكرا\n"
+    );
+    expect(cues.map((c) => [c.start, c.text])).toEqual([
+      [1, "قال"],
+      [2, "ثم قال"],
+      [3, "شكرا"],
+    ]);
+  });
+
   it("draws speech in the font of the marks while told to, and never the Quran", () => {
     const file =
       "WEBVTT\n\n00:01.000 --> 00:03.000\nقال الشيخ\n\n00:02.000 --> 00:04.000\n<c.quran>الله الصمد</c>\n";
