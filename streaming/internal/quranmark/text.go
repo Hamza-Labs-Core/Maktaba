@@ -223,7 +223,9 @@ type run struct{ word, start, n int }
 // verses is, for each word, the Quran's own where it is said for certain, else "".
 func verses(words []token) []string {
 	ix := quran()
-	var found []run
+	// rivals is the long runs as they were, before the words at their ends were dropped: another
+	// reading of those words still makes them unsure
+	var found, rivals []run
 	// what a word says of its hamzas and vowels, for those that say any
 	marked := make([][]letter, len(words))
 	for i, w := range words {
@@ -291,6 +293,9 @@ func verses(words []token) []string {
 			if r.n < 2 || r.n < sureRun && ix.begun[at] == ix.begun[at+r.n] {
 				continue // its marks or a hamza say otherwise, or it is a few words of one verse
 			}
+			if r.n >= sureRun {
+				rivals = append(rivals, r)
+			}
 			if r = quoted(trimmed(whole(r, words)), words, is); sure(r, words) && (r.n >= sureRun || !disputed(r)) {
 				found = append(found, r)
 			}
@@ -309,6 +314,15 @@ func verses(words []token) []string {
 			case o.n > r.n && o.word <= r.word && r.word+r.n <= o.word+o.n:
 				// part of a longer passage, which says which verse it is
 			case out[i] != own:
+				unsure[i] = true
+			}
+		}
+	}
+	for _, r := range rivals {
+		for k := range r.n {
+			i := r.word + k
+			o := owner[i]
+			if o.n > 0 && out[i] != ix.real[r.start+k] && (o.n <= r.n || o.word > r.word || o.word+o.n < r.word+r.n) {
 				unsure[i] = true
 			}
 		}

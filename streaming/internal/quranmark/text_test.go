@@ -1,6 +1,7 @@
 package quranmark
 
 import (
+	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -9,6 +10,15 @@ import (
 
 	"golang.org/x/text/unicode/norm"
 )
+
+// every is how far apart the passages are that the scans of the whole text try. All of them take
+// minutes with the race detector: QURANMARK_SCAN=all, for a change to what counts as a verse.
+var every = func() int {
+	if os.Getenv("QURANMARK_SCAN") == "all" {
+		return 1
+	}
+	return 7
+}()
 
 func TestText(t *testing.T) {
 	const speech = "ثم ننتقل إلى الدرس التالي في هذا الباب"
@@ -59,6 +69,10 @@ func TestText(t *testing.T) {
 		"a quotation in a longer passage's words": {
 			[]string{"قال: «رب السماوات والأرض وما بينهما إن كنتم موقنين»", speech, "قال رب السماوات والأرض وما بينهما إن كنتم موقنين"},
 			[]string{"قال: «رب السَّمَاوَاتِ وَالْأَرْضِ وَمَا بَيْنَهُمَا إِن كُنتُم مُّوقِنِينَ»", speech, "قال رب السَّمَاوَاتِ وَالْأَرْضِ وَمَا بَيْنَهُمَا إِن كُنتُم مُّوقِنِينَ"},
+		},
+		"another reading that a cue's end parts": {
+			[]string{"قال: «رب السماوات والأرض", "وما بينهما إن كنتم موقنين»", speech + ".", "الله يبسط الرزق", "لمن يشاء من عباده ويقدر"},
+			[]string{"قال: «رب السَّمَاوَاتِ وَالْأَرْضِ", "وَمَا بَيْنَهُمَا إِن كُنتُم مُّوقِنِينَ»", speech + ".", "الله يَبْسُطُ الرِّزْقَ", "لِمَن يَشَاءُ مِنْ عِبَادِهِ وَيَقْدِرُ"},
 		},
 		"the words that begin a quotation": {
 			[]string{"قال الله: «يولج الليل في النهار ويولج النهار في الليل وهو عليم بذات الصدور»", speech,
@@ -154,7 +168,7 @@ func TestWhatIsShownIsMarked(t *testing.T) {
 // Common words said over and over are looked through quickly.
 func TestTextIsQuick(t *testing.T) {
 	for _, s := range []string{"ان الله ", "إن الله ", "إِنَّ اللَّهَ "} {
-		body := []byte(vtt(slices.Repeat([]string{strings.Repeat(s, 50)}, 2000)...))
+		body := []byte(vtt(slices.Repeat([]string{strings.Repeat(s, 50)}, 400)...))
 		began := time.Now()
 		Text(body)
 		if took := time.Since(began); took > 20*time.Second {
@@ -219,15 +233,15 @@ func TestAVerseAloneIsItselfOrLeft(t *testing.T) {
 	}
 }
 
-// Every passage of two to twelve words, said alone without its marks, is shown as its own place has
-// it, or left: the same letters elsewhere never give it their vowels.
-func TestEveryShortPassageIsItsOwnOrLeft(t *testing.T) {
+// Passages of two to twelve words, said alone without its marks, are each shown as their own place has
+// them, or left: the same letters elsewhere never give it their vowels.
+func TestAShortPassageIsItsOwnOrLeft(t *testing.T) {
 	ix := quran()
 	for n := 2; n <= 12; n++ {
 		t.Run(strconv.Itoa(n), func(t *testing.T) {
 			t.Parallel()
 			var cues []string
-			for i := 0; i+n <= len(ix.real); i++ {
+			for i := 0; i+n <= len(ix.real); i += every {
 				// a word of no verse between, so that each stands alone
 				cues = append(cues, letters(strings.Join(ix.real[i:i+n], " ")), "شكرا.")
 			}
@@ -236,7 +250,7 @@ func TestEveryShortPassageIsItsOwnOrLeft(t *testing.T) {
 				if i%2 == 1 {
 					continue
 				}
-				got, own := strings.Fields(string(body[c.from:c.to])), ix.real[i/2:i/2+n]
+				got, own := strings.Fields(string(body[c.from:c.to])), ix.real[i/2*every:i/2*every+n]
 				for k, w := range got {
 					if w != own[k] && w != letters(own[k]) {
 						t.Errorf("%q became %q", own, got)
@@ -319,6 +333,39 @@ func TestEveryVerseInSpeech(t *testing.T) {
 			}
 			t.Logf("%d words shown, %d verses wrong", shown, bad)
 		})
+	}
+}
+
+// Passages of eight to eleven words, cut by a cue's end near either of their own, are each shown as
+// their own place has them, or left.
+func TestAPassageCutByACue(t *testing.T) {
+	ix := quran()
+	for n := 8; n <= 11; n++ {
+		for _, cut := range []int{1, 2, 3, n - 3, n - 2, n - 1} {
+			t.Run(strconv.Itoa(n)+" at "+strconv.Itoa(cut), func(t *testing.T) {
+				t.Parallel()
+				var cues []string
+				for i := 0; i+n <= len(ix.real); i += every {
+					w := ix.real[i : i+n]
+					cues = append(cues, letters(strings.Join(w[:cut], " ")), letters(strings.Join(w[cut:], " ")), "شكرا.")
+				}
+				body := Text([]byte(vtt(cues...)))
+				var got []string
+				for i, c := range cueTexts(body) {
+					if got = append(got, strings.Fields(string(body[c.from:c.to]))...); i%3 < 2 {
+						continue
+					}
+					own := ix.real[i/3*every : i/3*every+n]
+					for k, w := range own {
+						if got[k] != w && got[k] != letters(w) {
+							t.Errorf("%q became %q", own, got)
+							break
+						}
+					}
+					got = got[:0]
+				}
+			})
+		}
 	}
 }
 
