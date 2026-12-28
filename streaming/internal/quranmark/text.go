@@ -87,6 +87,9 @@ func Text(body []byte) []byte {
 // noted writes the file's header and the text's notice after it, and is where the header ended (0
 // when it has none).
 func noted(out *bytes.Buffer, body []byte) int {
+	if !bytes.HasPrefix(bytes.TrimPrefix(body, []byte("\ufeff")), []byte("WEBVTT")) {
+		return 0
+	}
 	end := 0
 	for end < len(body) {
 		line, next := lineAt(body, end)
@@ -136,10 +139,15 @@ func tokens(body []byte, c span, cue int, apart bool) ([]token, bool) {
 		}
 		if t, ok := oneWord(string(body[at:end])); ok {
 			t.from, t.to, t.cue = t.from+at, t.to+at, cue
-			t.after = apart || t.from > at
-			apart = t.to < end
+			t.after = apart || punctuated(string(body[at:t.from]))
+			apart = punctuated(string(body[t.to:end]))
+			if t.word == "" {
+				// "God:"
+				_, n := utf8.DecodeLastRune(body[at:end])
+				apart = punctuated(string(body[end-n : end]))
+			}
 			out = append(out, t)
-		} else if end > at {
+		} else if punctuated(string(body[at:end])) {
 			apart = true
 		}
 		if at = end; at < c.to && body[at] != '<' {
@@ -149,34 +157,46 @@ func tokens(body []byte, c span, cue int, apart bool) ([]token, bool) {
 	}
 	// a tag inside a word parts it here, and not on the screen
 	for i := 1; i < len(out); i++ {
-		if a, b := &out[i-1], &out[i]; a.to < b.from && plain(string(body[a.to:b.from])) == "" {
+		if a, b := &out[i-1], &out[i]; a.to < b.from && !parted(string(body[a.to:b.from])) {
 			a.word, b.word = "", ""
 		}
 	}
 	return out, apart
 }
 
-// oneWord finds the word in s, without the punctuation round it. It is false when s has none.
+// punctuated says whether s, between two words, has punctuation, and not only spaces or marks that
+// are not seen.
+func punctuated(s string) bool {
+	return strings.ContainsFunc(html.UnescapeString(plain(s)), func(r rune) bool { return unicode.IsPunct(r) || unicode.IsSymbol(r) })
+}
+
+// parted says whether s, between two words, parts them on the screen.
+func parted(s string) bool {
+	return punctuated(s) || strings.ContainsFunc(html.UnescapeString(plain(s)), unicode.IsSpace)
+}
+
+// oneWord finds the word in s, without the punctuation round it. It is false when s has none. What
+// has letters or marks that are not one Arabic word is a token with no folded form.
 func oneWord(s string) (token, bool) {
 	arabic := func(r rune) bool {
 		return unicode.Is(unicode.Arabic, r) && unicode.IsLetter(r) || unicode.Is(unicode.Mn, r) || r == 0x0640
 	}
-	spoken := func(s string) bool {
-		return strings.ContainsFunc(html.UnescapeString(s), func(r rune) bool { return unicode.IsLetter(r) || unicode.IsNumber(r) })
+	said := func(s string) bool {
+		return strings.ContainsFunc(html.UnescapeString(s), func(r rune) bool {
+			return unicode.IsLetter(r) || unicode.IsNumber(r) || unicode.IsMark(r)
+		})
 	}
+	other := token{span: span{0, len(s)}}
 	from := strings.IndexFunc(s, arabic)
 	if from < 0 {
-		return token{}, spoken(s)
+		return other, said(s)
 	}
 	to := from + strings.LastIndexFunc(s[from:], arabic)
 	_, n := utf8.DecodeRuneInString(s[to:])
 	to += n
-	if spoken(s[:from]) || spoken(s[to:]) || strings.ContainsFunc(s[from:to], func(r rune) bool { return !arabic(r) }) {
-		return token{}, true
-	}
 	w := fold(s[from:to], false)
-	if len(w) != 1 {
-		return token{}, len(w) > 1
+	if len(w) != 1 || said(s[:from]) || said(s[to:]) || strings.ContainsFunc(s[from:to], func(r rune) bool { return !arabic(r) }) {
+		return other, true
 	}
 	return token{span: span{from, to}, word: w[0], said: s[from:to]}, true
 }
@@ -222,8 +242,8 @@ func verses(words []token) []string {
 		}
 		return ok
 	}
-	// disputed says whether a run as long, that is not part of this one, reads its words otherwise:
-	// "خلق الإنسان من" is not the verse "خلق الإنسان".
+	// disputed says whether a run as long reads its words otherwise: "خلق الإنسان" is a verse, and
+	// other words with other vowels in two more.
 	disputed := func(r run) bool {
 		for i := max(r.word-1, 0); i < r.word+r.n && i+1 < len(words); i++ {
 			for _, p := range ix.byTwo[[2]string{words[i].word, words[i+1].word}] {
@@ -234,7 +254,7 @@ func verses(words []token) []string {
 				for is(to, to+off) {
 					to++
 				}
-				if to-from < r.n || from >= r.word && to <= r.word+r.n {
+				if to-from < r.n {
 					continue
 				}
 				for k := max(from, r.word); k < min(to, r.word+r.n); k++ {

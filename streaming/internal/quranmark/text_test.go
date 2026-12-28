@@ -2,6 +2,7 @@ package quranmark
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -59,15 +60,21 @@ func TestText(t *testing.T) {
 			[]string{"انتهى الدرس.", "الْحَمْدُ لِلَّهِ رَبِّ الْعَالَمِينَ دائما"},
 		},
 		"a doubling or a hamza the verse has not": stays("لم يلد ولم يولّد", "أهدنا الصراط المستقيم",
-			"لّقد كفر الذين"),
-		"a tag inside a word": stays("قل هو الله أحد<i>نا</i>"),
+			"لّقد خلقنا الإنسان في أحسن تقويم"),
+		"the same verse without them": {
+			[]string{"لقد خلقنا الإنسان في أحسن تقويم"}, []string{"لَقَدْ خَلَقْنَا الْإِنسَانَ فِي أَحْسَنِ تَقْوِيمٍ"},
+		},
+		"a verse whose letters are other words elsewhere": stays("خلق الإنسان", speech, "الرحمن الرحيم"),
+		"a tag inside a word":                             stays("قال تعالى قل هو الله أحد<i>نا</i>", "قال تعالى قل هو الله أحد<i>\u200fنا</i>"),
+		"a mark apart from its letter":                    stays("قل هو الله أحد<i>\u064e</i>", "قل هو الله أحد&#1614;"),
+		"unseen characters are no punctuation":            stays("إن", "&nbsp;الحمد لله رب العالمين دائما", "إن", "\u200fالحمد لله رب العالمين دائما"),
 		"a voice, tags and references": {
 			[]string{"<v الحمد لله><i>&#34;الحمد لله</i> رب<b> العالمين</b>&#34;&nbsp;قال"},
 			[]string{"<v الحمد لله><i>&#34;الْحَمْدُ لِلَّهِ</i> رَبِّ<b> الْعَالَمِينَ</b>&#34;&nbsp;قال"},
 		},
 		"nothing after a tag never closed": stays("قال <b الحمد لله رب العالمين"),
 		"a number between": {
-			[]string{"الله الصمد 2 لم يلد ولم يولد"}, []string{"الله الصمد 2 لَمْ يَلِدْ وَلَمْ يُولَدْ"},
+			[]string{"الله الصمد (2) لم يلد ولم يولد"}, []string{"الله الصمد (2) لَمْ يَلِدْ وَلَمْ يُولَدْ"},
 		},
 		"other scripts": {
 			[]string{"Praise be to God: الحمد لله رب العالمين amen"},
@@ -104,7 +111,8 @@ func TestTextNotice(t *testing.T) {
 
 // A file with no header has nowhere for the notice, so it is left alone.
 func TestTextWithNoHeader(t *testing.T) {
-	for _, in := range []string{"WEBVTT\n00:01.000 --> 00:02.000\nالله الصمد", "00:01.000 --> 00:02.000\nالله الصمد"} {
+	for _, in := range []string{"WEBVTT\n00:01.000 --> 00:02.000\nالله الصمد", "00:01.000 --> 00:02.000\nالله الصمد",
+		"\n00:01.000 --> 00:02.000\nالله الصمد"} {
 		if got := string(Text([]byte(in))); got != in {
 			t.Errorf("%q became %q", in, got)
 		}
@@ -186,6 +194,35 @@ func TestAVerseAloneIsItselfOrLeft(t *testing.T) {
 	// those of one-word verses, and those that verses with the same letters vowel in two ways
 	if left > 60 {
 		t.Errorf("%d words left as they were said", left)
+	}
+}
+
+// Every passage of two to twelve words, said alone without its marks, is shown as its own place has
+// it, or left: the same letters elsewhere never give it their vowels.
+func TestEveryShortPassageIsItsOwnOrLeft(t *testing.T) {
+	ix := quran()
+	for n := 2; n <= 12; n++ {
+		t.Run(strconv.Itoa(n), func(t *testing.T) {
+			t.Parallel()
+			var cues []string
+			for i := 0; i+n <= len(ix.real); i++ {
+				// a word of no verse between, so that each stands alone
+				cues = append(cues, letters(strings.Join(ix.real[i:i+n], " ")), "شكرا.")
+			}
+			body := Text([]byte(vtt(cues...)))
+			for i, c := range cueTexts(body) {
+				if i%2 == 1 {
+					continue
+				}
+				got, own := strings.Fields(string(body[c.from:c.to])), ix.real[i/2:i/2+n]
+				for k, w := range got {
+					if w != own[k] && w != letters(own[k]) {
+						t.Errorf("%q became %q", own, got)
+						break
+					}
+				}
+			}
+		})
 	}
 }
 
