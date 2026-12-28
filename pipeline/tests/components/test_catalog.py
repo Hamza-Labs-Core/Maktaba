@@ -317,7 +317,11 @@ def test_bad_catalogs_are_refused(name: str, want: str) -> None:
         ('loops     = ["api:a"]', 'loops     = ["web:a"]', "bad loops entry"),
         ('kind      = "loop"', 'kind      = "asset"', "an asset has no loops"),
         ('response  = "background"\n', "", "response must be interactive or background"),
-        ('response  = "background"', 'response  = "fast"', "response must be interactive or background"),
+        (
+            'response  = "background"',
+            'response  = "fast"',
+            "response must be interactive or background",
+        ),
         ('kind      = "loop"', 'kind      = "asset"', "response is not for an asset"),
         ('since     = "0.3.66"', 'since = "0.3.66"\nfeatures = ["nope"]', "bad features"),
         ('"failed"]', '"failed", "zz"]', "phases must be exactly"),

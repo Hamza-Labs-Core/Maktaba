@@ -34,7 +34,7 @@ func TestTheRowSaysWhatEachProcessHasLoaded(t *testing.T) {
 	r, _ := newTestReconciler(testCatalog(t, procComp("a", "fake/a*", "", "")), tab, st)
 	r.Now = func() time.Time { return time.Date(2026, 12, 28, 9, 0, 0, 0, time.UTC) }
 	r.Parents = func() map[int]int { return map[int]int{101: 1, 102: 1, 201: 101} }
-	r.RSS = func(pids []int) map[int]uint64 { return nil }
+	r.RSS = func([]int) map[int]uint64 { return nil }
 	r.Models = func(running func(int) bool) map[int][]LoadedModel { return ReadModels(dir, running) }
 	passWith(r, map[string]store.Desired{"a": want("a", "enabled", 1)})
 	row, _ := st.row("a")
