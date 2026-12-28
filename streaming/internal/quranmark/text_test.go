@@ -55,7 +55,26 @@ func TestText(t *testing.T) {
 		},
 		"a verse's words that go on as another verse": stays("خلق الإنسان", "من عجل", speech, "وبدأ", "خلق الإنسان", "من طين",
 			speech, "لا إله إلا هو", "الرحمن الرحيم"),
-		"a sentence that ends in the next cue":      stays("الله هو", "مالك يوم الدين", "هو", "رب موسى وهارون", speech, "الله الصمد"),
+		"a sentence that ends in the next cue": stays("الله هو", "مالك يوم الدين", "هو", "رب موسى وهارون", speech, "الله الصمد"),
+		"a quotation in a longer passage's words": {
+			[]string{"قال: «رب السماوات والأرض وما بينهما إن كنتم موقنين»", speech, "قال رب السماوات والأرض وما بينهما إن كنتم موقنين"},
+			[]string{"قال: «رب السَّمَاوَاتِ وَالْأَرْضِ وَمَا بَيْنَهُمَا إِن كُنتُم مُّوقِنِينَ»", speech, "قال رب السَّمَاوَاتِ وَالْأَرْضِ وَمَا بَيْنَهُمَا إِن كُنتُم مُّوقِنِينَ"},
+		},
+		"the words that begin a quotation": {
+			[]string{"قال الله: «يولج الليل في النهار ويولج النهار في الليل وهو عليم بذات الصدور»", speech,
+				"يقول الله", "ذلك هدى الله يهدي به من يشاء من عباده", speech, "يقول الله ذلك هدى الله يهدي به من يشاء من عباده"},
+			[]string{"قال الله: «يُولِجُ اللَّيْلَ فِي النَّهَارِ وَيُولِجُ النَّهَارَ فِي اللَّيْلِ وَهُوَ عَلِيمٌ بِذَاتِ الصُّدُورِ»", speech,
+				"يقول الله", "ذَٰلِكَ هُدَى اللَّهِ يَهْدِي بِهِ مَن يَشَاءُ مِنْ عِبَادِهِ", speech, "يقول الله ذَٰلِكَ هُدَى اللَّهِ يَهْدِي بِهِ مَن يَشَاءُ مِنْ عِبَادِهِ"},
+		},
+		"the words after one": {
+			[]string{"قل يا قوم اعملوا على مكانتكم إني عامل فسوف تعلمون.", "من هنا نفهم", "قل يا قوم اعملوا على مكانتكم إني عامل فسوف تعلمون من هنا نفهم"},
+			[]string{"قُلْ يَا قَوْمِ اعْمَلُوا عَلَىٰ مَكَانَتِكُمْ إِنِّي عَامِلٌ فَسَوْفَ تَعْلَمُونَ.", "من هنا نفهم",
+				"قُلْ يَا قَوْمِ اعْمَلُوا عَلَىٰ مَكَانَتِكُمْ إِنِّي عَامِلٌ فَسَوْفَ تَعْلَمُونَ من هنا نفهم"},
+		},
+		"a pause in a verse": {
+			[]string{"إياك نعبد، وإياك نستعين، اهدنا الصراط المستقيم"},
+			[]string{"إِيَّاكَ نَعْبُدُ، وَإِيَّاكَ نَسْتَعِينُ، اهْدِنَا الصِّرَاطَ الْمُسْتَقِيمَ"},
+		},
 		"a small alif that the verse has not":       stays("مَٰلِكِ الناس"),
 		"a sentence that goes on into the next cue": stays("إن", "الحمد لله رب العالمين", speech, "الحمد لله رب العالمين دائما"),
 		"a verse after the end of a sentence": {
@@ -227,6 +246,88 @@ func TestEveryShortPassageIsItsOwnOrLeft(t *testing.T) {
 			}
 		})
 	}
+}
+
+// Every verse in a lecturer's words: his own stay as he said them, and the verse is shown as that
+// verse has it, or left.
+func TestEveryVerseInSpeech(t *testing.T) {
+	ix := quran()
+	for name, c := range map[string]struct{ before, after string }{
+		"a colon":            {"وقال الله تعالى: ", ". من هنا نفهم"},
+		"the next cue":       {"يقول الله|", "|من هذا نفهم"},
+		"nothing between":    {"قال الله ", " وهذا يدل على"},
+		"a word that quotes": {"قال تعالى ", " يا إخوة"},
+		"a stop, then a cue": {"انتهى الدرس.|", ".|ثم إن الله"},
+		"quotation marks":    {"وفي قوله «", "» أن الله"},
+		"a pause":            {"نعم، ", "، والله أعلم"},
+		"the Quran's words":  {"الذين ", " إن الله"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			var file strings.Builder
+			file.WriteString("WEBVTT\n\n")
+			for i := range ix.firsts {
+				said := c.before + letters(strings.Join(ix.verseWords(i), " ")) + c.after
+				for _, cue := range strings.Split(said, "|") {
+					file.WriteString("00:01.000 --> 00:02.000\n" + cue + "\n\n")
+				}
+				file.WriteString("00:01.000 --> 00:02.000\nشكرا.\n\n")
+			}
+			in := []byte(file.String())
+			body := Text(in)
+			var got, said []string
+			for _, c := range cueTexts(body) {
+				got = append(got, strings.Fields(string(body[c.from:c.to]))...)
+			}
+			for _, c := range cueTexts(in) {
+				said = append(said, strings.Fields(string(in[c.from:c.to]))...)
+			}
+			if len(got) != len(said) {
+				t.Fatalf("%d words became %d", len(said), len(got))
+			}
+			before, after := len(strings.Fields(strings.ReplaceAll(c.before, "|", " "))), len(strings.Fields(strings.ReplaceAll(c.after, "|", " ")))
+			if strings.HasSuffix(c.before, "«") {
+				before--
+			}
+			if !strings.HasPrefix(c.after, " ") && !strings.HasPrefix(c.after, "|") {
+				after--
+			}
+			at, bad, shown := 0, 0, 0
+			for i := range ix.firsts {
+				own := ix.verseWords(i)
+				n := before + len(own) + after
+				for k := range n {
+					w, plain := got[at+k], said[at+k]
+					if w == plain {
+						continue
+					}
+					shown++
+					// said after "الله", 25:59 is word for word how 32:4 begins
+					if k == before-1 && slices.ContainsFunc(ix.firsts, func(f int32) bool {
+						return int(f)+sureRun < len(ix.real) && slices.Equal(ix.real[f:f+sureRun], got[at+k:min(at+k+sureRun, len(got))])
+					}) {
+						continue
+					}
+					if k < before || k >= before+len(own) || !strings.Contains(w, own[k-before]) {
+						if bad++; bad <= 12 {
+							t.Errorf("%s became %s", strings.Join(said[at:at+n], " "), strings.Join(got[at:at+n], " "))
+						}
+						break
+					}
+				}
+				at += n + 1
+			}
+			t.Logf("%d words shown, %d verses wrong", shown, bad)
+		})
+	}
+}
+
+// verseWords is the words of a verse, as the text has them.
+func (ix *index) verseWords(i int) []string {
+	if i+1 < len(ix.firsts) {
+		return ix.real[ix.firsts[i]:ix.firsts[i+1]]
+	}
+	return ix.real[ix.firsts[i]:]
 }
 
 // Whatever a cue holds, only its words change: the same words, folded, in the same cues.

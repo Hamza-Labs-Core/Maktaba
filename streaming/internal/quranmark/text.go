@@ -22,6 +22,9 @@ const (
 	// edge is the fewest words of a verse only begun, or only ended, that count at a run's ends:
 	// speech may go on with the word that the next verse begins with.
 	edge = 4
+	// pauses is the punctuation that a reciter's pause may get; any other ends what was quoted, or
+	// begins it.
+	pauses = "،,؛;…-–—'’"
 
 	notice = "NOTE Quran text: Tanzil Quran Text (Simple 1.1), Copyright (C) 2007-2026 Tanzil Project, " +
 		"CC BY 3.0, https://tanzil.net"
@@ -49,7 +52,7 @@ func Text(body []byte) []byte {
 		return body
 	}
 	var words []token
-	apart := false
+	apart := ""
 	for i, c := range cueTexts(body) {
 		var said []token
 		said, apart = tokens(body, c, i, apart)
@@ -104,17 +107,19 @@ func noted(out *bytes.Buffer, body []byte) int {
 
 // token is one word of a cue: where its letters and vowel marks are in the file, and its folded
 // form ("" for what is not one Arabic word: it matches nothing). said is the word as it is
-// written there, and after says that punctuation parts it from the word before.
+// written there, after says that punctuation parts it from the word before, and broken that it is more than
+// a pause.
 type token struct {
 	span
 	word, said string
 	cue        int
 	after      bool
+	broken     bool
 }
 
 // tokens is the words of the cue at c, outside its tags. A tag never closed runs to the end.
-// apart says that punctuation ended the cue before, and then that it ends this one.
-func tokens(body []byte, c span, cue int, apart bool) ([]token, bool) {
+// apart is the punctuation that ended the cue before, and then what ends this one.
+func tokens(body []byte, c span, cue int, apart string) ([]token, string) {
 	var out []token
 	for at := c.from; at < c.to; {
 		if body[at] == '<' {
@@ -131,16 +136,17 @@ func tokens(body []byte, c span, cue int, apart bool) ([]token, bool) {
 		}
 		if t, ok := oneWord(string(body[at:end])); ok {
 			t.from, t.to, t.cue = t.from+at, t.to+at, cue
-			t.after = apart || punctuated(string(body[at:t.from]))
-			apart = punctuated(string(body[t.to:end]))
+			apart += punctuation(string(body[at:t.from]))
+			t.after, t.broken = apart != "", strings.Trim(apart, pauses) != ""
+			apart = punctuation(string(body[t.to:end]))
 			if t.word == "" {
 				// "God:"
 				_, n := utf8.DecodeLastRune(body[at:end])
-				apart = punctuated(string(body[end-n : end]))
+				apart = punctuation(string(body[end-n : end]))
 			}
 			out = append(out, t)
-		} else if punctuated(string(body[at:end])) {
-			apart = true
+		} else {
+			apart += punctuation(string(body[at:end]))
 		}
 		if at = end; at < c.to && body[at] != '<' {
 			_, n := utf8.DecodeRune(body[at:c.to])
@@ -156,22 +162,29 @@ func tokens(body []byte, c span, cue int, apart bool) ([]token, bool) {
 	return out, apart
 }
 
-// punctuated says whether s, between two words, has punctuation, and not only spaces or marks that
-// are not seen.
-func punctuated(s string) bool {
-	return strings.ContainsFunc(html.UnescapeString(plain(s)), func(r rune) bool { return unicode.IsPunct(r) || unicode.IsSymbol(r) })
+// punctuation is what s, between two words, has of it, without spaces or marks that are not seen.
+func punctuation(s string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsPunct(r) || unicode.IsSymbol(r) {
+			return r
+		}
+		return -1
+	}, html.UnescapeString(plain(s)))
 }
 
 // parted says whether s, between two words, parts them on the screen.
 func parted(s string) bool {
-	return punctuated(s) || strings.ContainsFunc(html.UnescapeString(plain(s)), unicode.IsSpace)
+	return punctuation(s) != "" || strings.ContainsFunc(html.UnescapeString(plain(s)), unicode.IsSpace)
 }
 
 // oneWord finds the word in s, without the punctuation round it. It is false when s has none. What
 // has letters or marks that are not one Arabic word is a token with no folded form.
 func oneWord(s string) (token, bool) {
+	mark := func(r rune) bool {
+		return r >= 0x064B && r <= 0x065F || r == 0x0670 || r >= 0x0610 && r <= 0x061A || r >= 0x06D6 && r <= 0x06ED && unicode.Is(unicode.Mn, r)
+	}
 	arabic := func(r rune) bool {
-		return unicode.Is(unicode.Arabic, r) && unicode.IsLetter(r) || unicode.Is(unicode.Mn, r) || r == 0x0640
+		return unicode.Is(unicode.Arabic, r) && unicode.IsLetter(r) || mark(r) || r == 0x0640
 	}
 	said := func(s string) bool {
 		return strings.ContainsFunc(html.UnescapeString(s), func(r rune) bool {
@@ -187,7 +200,8 @@ func oneWord(s string) (token, bool) {
 	_, n := utf8.DecodeRuneInString(s[to:])
 	to += n
 	w := fold(s[from:to], false)
-	if len(w) != 1 || said(s[:from]) || said(s[to:]) || strings.ContainsFunc(s[from:to], func(r rune) bool { return !arabic(r) }) {
+	// a mark that comes first is on what is before the word
+	if first, _ := utf8.DecodeRuneInString(s[from:]); len(w) != 1 || mark(first) || said(s[:from]) || said(s[to:]) || strings.ContainsFunc(s[from:to], func(r rune) bool { return !arabic(r) }) {
 		return other, true
 	}
 	return token{span: span{from, to}, word: w[0], said: s[from:to]}, true
@@ -240,10 +254,10 @@ func verses(words []token) []string {
 		for i := max(r.word-1, 0); i < r.word+r.n && i+1 < len(words); i++ {
 			for _, p := range ix.byTwo[[2]string{words[i].word, words[i+1].word}] {
 				from, to, off := i, i, int(p)-i
-				for is(from-1, from-1+off) {
+				for from > r.word-r.n && is(from-1, from-1+off) {
 					from--
 				}
-				for is(to, to+off) {
+				for to < r.word+2*r.n && is(to, to+off) {
 					to++
 				}
 				if to-from < r.n {
@@ -258,23 +272,26 @@ func verses(words []token) []string {
 		}
 		return false
 	}
+	// goesOn says whether a passage may go on with the word i at a place: the end of a sentence or a
+	// quotation in the middle of a verse is the end of the passage.
+	goesOn := func(i, at int) bool { return !words[i].broken || ix.starts(at) }
 	for i := 0; i+1 < len(words); i++ {
 		if words[i].word == "" || words[i+1].word == "" {
 			continue
 		}
 		for _, p := range ix.byTwo[[2]string{words[i].word, words[i+1].word}] {
 			at := int(p)
-			if is(i-1, at-1) {
+			if goesOn(i, at) && is(i-1, at-1) {
 				continue // it began before
 			}
 			r := run{word: i, start: at}
-			for is(i+r.n, at+r.n) {
+			for is(i+r.n, at+r.n) && (r.n == 0 || goesOn(i+r.n, at+r.n)) {
 				r.n++
 			}
 			if r.n < 2 || r.n < sureRun && ix.begun[at] == ix.begun[at+r.n] {
 				continue // its marks or a hamza say otherwise, or it is a few words of one verse
 			}
-			if r = trimmed(r); sure(r, words) && (r.n >= sureRun || !disputed(r)) {
+			if r = quoted(trimmed(whole(r, words)), words, is); sure(r, words) && (r.n >= sureRun || !disputed(r)) {
 				found = append(found, r)
 			}
 		}
@@ -302,6 +319,82 @@ func verses(words []token) []string {
 		}
 	}
 	return out
+}
+
+// whole is the run without the few words that a cue's end or a pause parts from the rest, unless
+// they begin or end a verse: "يقول الله | ذلك هدى الله" is not one passage.
+func whole(r run, words []token) run {
+	ix := quran()
+	part := func(k int) bool {
+		w := words[r.word+k]
+		return (w.after || w.cue != words[r.word+k-1].cue) && !ix.starts(r.start+k)
+	}
+	if !ix.starts(r.start) {
+		for k := min(edge, r.n) - 1; k > 0; k-- {
+			if part(k) {
+				r = run{r.word + k, r.start + k, r.n - k}
+				break
+			}
+		}
+	}
+	if !ix.starts(r.start + r.n) {
+		for k := min(edge, r.n) - 1; k > 0; k-- {
+			if part(r.n - k) {
+				r.n -= k
+				break
+			}
+		}
+	}
+	return r
+}
+
+// quoted is the run without the few words at its ends that are the speaker's, though the place in
+// the Quran has them too: a verse begins after them, or ends before them, elsewhere.
+func quoted(r run, words []token, is func(i, at int) bool) run {
+	ix := quran()
+	for k := 1; k < min(edge, r.n-1); k++ {
+		if ix.starts(r.start) && !quoting[words[r.word+k-1].word] {
+			continue
+		}
+		if i := r.word + k; ix.elsewhere(words[i].word, words[i+1].word, func(at int) bool {
+			n := 0
+			for n < sureRun && is(i+n, at+n) {
+				n++
+			}
+			return ix.starts(at) && (n >= sureRun || n >= sureVerse && ix.begun[at+n] > ix.begun[at+1])
+		}) {
+			r = run{r.word + k, r.start + k, r.n - k}
+			break
+		}
+	}
+	if ix.starts(r.start + r.n) {
+		return r
+	}
+	for k := 1; k < min(edge, r.n-1); k++ {
+		last := r.word + r.n - k - 1
+		if ix.elsewhere(words[last-1].word, words[last].word, func(at int) bool {
+			at++ // where the last word is
+			n := 0
+			for n < sureRun && is(last-n, at-n) {
+				n++
+			}
+			return ix.starts(at+1) && (n >= sureRun || n >= sureVerse && ix.begun[at+1] > ix.begun[at+1-n])
+		}) {
+			r.n -= k
+			break
+		}
+	}
+	return r
+}
+
+// starts says whether a verse starts at a place, or the text ends there.
+func (ix *index) starts(at int) bool {
+	return at == len(ix.words) || at >= 0 && at < len(ix.words) && ix.begun[at+1] > ix.begun[at]
+}
+
+// elsewhere says whether one of the places with two words in a row is as asked.
+func (ix *index) elsewhere(a, b string, is func(at int) bool) bool {
+	return slices.ContainsFunc(ix.byTwo[[2]string{a, b}], func(p int32) bool { return is(int(p)) })
 }
 
 // trimmed is the run without the few words of a verse only ended at its start, or only begun at
