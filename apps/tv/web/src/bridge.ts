@@ -9,7 +9,7 @@
 //
 //   UI → launcher   ready · hello · exit (after the UI's confirm) · setLanguage{lang} ·
 //                   openHomePicker · play{url,…} · pause · resume · seek{sec} · stop ·
-//                   audioTrack{i} · subtitle{id|null} · logs
+//                   audioTrack{i} · subtitle{id|null} · subtitleFont{marks} · logs
 //   launcher → UI   hello{bridge_level,platform,model,year,engine,version,device_caps,keys,
 //                   messages[,sign_in]} · signIn{grant} · action{action} · state{…} every
 //                   500 ms while playing · visibility{hidden} · logs{lines} ·
@@ -62,6 +62,7 @@ export const UI_MESSAGES = [
   "stop",
   "audioTrack",
   "subtitle",
+  "subtitleFont",
   "logs",
 ] as const;
 export type UiMessage = (typeof UI_MESSAGES)[number];
@@ -258,6 +259,10 @@ export class LauncherBridge {
         const scale = positive(m.subtitle_scale);
         if (scale && p.subtitleScale) p.subtitleScale(scale);
         p.subtitle(m.id);
+        return;
+      case "subtitleFont":
+        if (typeof m.marks !== "boolean") return this.error(name, "bad_message");
+        p.subtitleMarks?.(m.marks);
         return;
       case "logs":
         this.send({

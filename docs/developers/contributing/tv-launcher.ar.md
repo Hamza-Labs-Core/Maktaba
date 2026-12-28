@@ -85,7 +85,7 @@
 | المشغّل | `maktaba:signIn {grant}` | تصريح رمز السحابة، مرة واحدة، بعد ذلك الجواب مباشرة |
 | المشغّل | `maktaba:action {action}` | زر لم يستطع `/tv/` استقباله (زر وسائط أو لون)، كإجراء من إجراءات الشاشة الكبيرة |
 | المشغّل | `maktaba:visibility {hidden}` | مبدّل التطبيقات في التلفاز |
-| `/tv/` | `maktaba:play {url, start_sec, subtitles, audio, mode}` و`pause` و`resume` و`seek {sec}` و`stop` و`audioTrack {i}` و`subtitle {id}` | مشغّل الفيديو في المشغّل (مشغّل التلفاز نفسه في 58.10 و58.11) |
+| `/tv/` | `maktaba:play {url, start_sec, subtitles, audio, mode}` و`pause` و`resume` و`seek {sec}` و`stop` و`audioTrack {i}` و`subtitle {id}` و`subtitleFont {marks}` | مشغّل الفيديو في المشغّل (مشغّل التلفاز نفسه في 58.10 و58.11) |
 | المشغّل | `maktaba:state {position, duration, buffering, ended, error}` | حال المشغّل، كل 500 جزء من الثانية أثناء التشغيل |
 | `/tv/` | `maktaba:exit` | بعد تأكيد **مغادرة مكتبة؟** |
 | `/tv/` | `maktaba:setLanguage {lang}` و`maktaba:openHomePicker` و`maktaba:logs {id}` | اللغة، وتبديل المنزل، وسجل المشغّل |
@@ -229,6 +229,10 @@ ares-install --device <tv> dist/maktaba-webos-1.4.2.ipk  # تلفاز في وض�
   العربية: يُجلب ملف WebVTT المرافق من `subtitles` في `play` ويُوقَّت بزمن تشغيل AVPlay؛ ويصل
   المسار المضمَّن (`subtitle {id: "embedded:<n>"}`، مسار النص رقم n في AVPlay) نصًا من AVPlay.
   والحجم هو الحقل الاختياري `subtitle_scale` في `play` و`subtitle`.
+  و`subtitleFont {marks: true}` ترسم عربية تلك الملفات بالخط الذي يضيف التشكيل من نفسه، وهو داخل
+  الحزمة. ولا ترسلها `/tv/` إلا إن كان الجهاز الرئيسي يميّز آيات القرآن (`quran_marked`) وطُلبت
+  الملفات مع `quran=1`. أما السطر المميَّز والمسار المضمَّن فيبقيان دائمًا بالخط العادي، ويبدأ كل
+  `play` من دونها.
 - **الأخطاء:** يصبح خطأ AVPlay قيمة `state.error` (`"avplay <السبب>"`)؛ وتعيد `/tv/` المحاولة
   مرة واحدة مع `force_transcode`، ويقول المشغّل فوق الفيديو في الأثناء **تعذّر على التلفاز تشغيل
   هذا. جارٍ تجربة نسخة محوّلة…**.

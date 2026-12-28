@@ -17,6 +17,8 @@ export interface Cue {
   text: string;
   /** Its `line` setting puts it in the picture's upper half (over a sign or a name below). */
   top?: true;
+  /** The home marked Quran in it (<c.quran>): the font that guesses vowel marks never draws it. */
+  quran?: true;
 }
 
 /** Whether a cue's settings place it in the upper half: `line:10%`, or `line:1` (lines from the top). */
@@ -56,6 +58,14 @@ export function cueText(raw: string): string {
     .trim();
 }
 
+/**
+ * Whether a cue's text has a class span that is the Quran's, alone or among other classes, or
+ * may have one: a tag that is never closed says nothing of what it marks.
+ */
+export function hasQuran(raw: string): boolean {
+  return /<c(?:\.[^\s.>]+)*\.quran[\s.>]/.test(raw) || /<[^<>]*(?:<|$)/.test(raw);
+}
+
 /** The cues of a WebVTT file, in file order ([] when it is not WebVTT). */
 export function parseVtt(text: string): Cue[] {
   const src = text.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
@@ -68,20 +78,31 @@ export function parseVtt(text: string): Cue[] {
     const head = lines[0]!;
     if (/^(NOTE|STYLE|REGION)(?:[ \t]|$)/.test(head)) continue;
     // an optional cue id, then the timing line
-    const at = head.includes("-->") ? 0 : lines[1]?.includes("-->") ? 1 : -1;
-    if (at < 0) continue;
-    const timing = lines[at]!.split("-->");
-    const start = parseTime(timing[0]!);
-    const [until = "", ...settings] = (timing[1] ?? "").trim().split(/[ \t]+/);
-    const end = parseTime(until);
-    if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) continue;
-    const body = cueText(lines.slice(at + 1).join("\n"));
-    if (!body) continue;
-    const cue: Cue = { start, end, text: body };
-    if (placedAtTop(settings.join(" "))) cue.top = true;
-    cues.push(cue);
+    const first = head.includes("-->") ? 0 : lines[1]?.includes("-->") ? 1 : -1;
+    if (first < 0) continue;
+    // a line with the arrow ends the cue before it, as the home reads it
+    const arrows = lines.map((_, i) => i).filter((i) => i >= first && lines[i]!.includes("-->"));
+    arrows.forEach((at, n) => {
+      const cue = readCue(lines[at]!, lines.slice(at + 1, arrows[n + 1]).join("\n"));
+      if (cue) cues.push(cue);
+    });
   }
   return cues;
+}
+
+/** The cue of one timing line and the raw text under it, or null when it is none. */
+function readCue(line: string, raw: string): Cue | null {
+  const timing = line.split("-->");
+  const start = parseTime(timing[0]!);
+  const [until = "", ...settings] = (timing[1] ?? "").trim().split(/[ \t]+/);
+  const end = parseTime(until);
+  if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) return null;
+  const body = cueText(raw);
+  if (!body) return null;
+  const cue: Cue = { start, end, text: body };
+  if (placedAtTop(settings.join(" "))) cue.top = true;
+  if (hasQuran(raw)) cue.quran = true;
+  return cue;
 }
 
 /** The cues showing at time t (start ≤ t < end), in file order. */

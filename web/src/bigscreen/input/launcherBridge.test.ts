@@ -187,6 +187,7 @@ describe("the bridge in the launcher", () => {
     postToLauncher({ type: "maktaba:seek", sec: 90 });
     postToLauncher({ type: "maktaba:audioTrack", i: 0 });
     postToLauncher({ type: "maktaba:subtitle", id: null });
+    postToLauncher({ type: "maktaba:subtitleFont", marks: true });
     postToLauncher({ type: "maktaba:logs", id: 9 });
     for (const m of sent) expect(checkMessage("uiToLauncher", m), m.type).toEqual([]);
     expect(new Set(sent.map((m) => m.type))).toEqual(new Set(messageTypes("uiToLauncher")));

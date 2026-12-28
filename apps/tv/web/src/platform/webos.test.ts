@@ -334,6 +334,30 @@ describe("WebOSPlayer", () => {
     expect(p.active()).toBe(false);
   });
 
+  it("never draws the last video's subtitles, still loading, in the next one", async () => {
+    const f = fakeVideo();
+    const answers: ((r: Response) => void)[] = [];
+    const p = new WebOSPlayer(f.v, () => new Promise((done) => answers.push(done)));
+    const video = (name: string) => ({
+      url: `https://h/${name}.mkv`,
+      subtitles: [{ id: "sub-0", url: `https://h/stream/${name}/ar.vtt`, lang: "ar" }],
+    });
+    await p.play(video("a"));
+    p.subtitle("sub-0");
+    await p.play(video("b"));
+    p.subtitleMarks(true);
+    p.subtitle("sub-0");
+    expect(answers).toHaveLength(2);
+    answers[0]!(new Response("WEBVTT\n\n00:01.000 --> 00:03.000\nالأول\n"));
+    await new Promise((r) => setTimeout(r));
+    f.at(2);
+    expect(p.layer.text()).toBe("");
+    answers[1]!(new Response("WEBVTT\n\n00:01.000 --> 00:03.000\nالثاني\n"));
+    await new Promise((r) => setTimeout(r));
+    f.at(2);
+    expect(p.layer.text()).toBe("الثاني");
+  });
+
   it("draws a sidecar file's Arabic cues right to left, at the person's size", async () => {
     const f = fakeVideo();
     const fetched: string[] = [];
@@ -355,6 +379,19 @@ describe("WebOSPlayer", () => {
     expect(p.layer.element.style.fontSize).toBe("72px");
     p.subtitleScale(2);
     expect(p.layer.element.style.fontSize).toBe("96px");
+    // the font of the marks, at once; the next video starts without it
+    const marked = () => f.stage.querySelectorAll(".ml-cue--marks").length;
+    p.subtitleMarks(true);
+    expect(marked()).toBe(1);
+    await p.play({
+      url: "https://h/b.m3u8",
+      subtitles: [{ id: "s-ar", url: "https://h/stream/t/ar.vtt", lang: "ar" }],
+    });
+    p.subtitle("s-ar");
+    await new Promise((r) => setTimeout(r));
+    f.at(2);
+    expect(p.layer.text()).not.toBe("");
+    expect(marked()).toBe(0);
     f.at(5);
     expect(p.layer.text()).toBe("");
     p.subtitle(null);

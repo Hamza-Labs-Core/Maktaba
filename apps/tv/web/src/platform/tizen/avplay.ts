@@ -79,6 +79,7 @@ export interface SubtitleSink {
   showText(text: string | null, lang?: string): void;
   clear(): void;
   setScale(scale: number): void;
+  setMarks(on: boolean): void;
 }
 
 export interface AvplayDeps {
@@ -137,6 +138,7 @@ export class AvplayPlayer implements PlayerAdapter {
     this.duration = 0;
     this.subs = (req.subtitles ?? []).filter((s) => playableUrl(s.url));
     if (req.subtitle_scale) this.d.subtitles.setScale(req.subtitle_scale);
+    this.d.subtitles.setMarks(false);
     this.d.plane.hidden = false;
     this.d.doc.body.classList.add("ml-avplay");
     log("player", `avplay open ${req.mode ?? "vod"} ${req.url}`);
@@ -228,6 +230,11 @@ export class AvplayPlayer implements PlayerAdapter {
 
   subtitleScale(scale: number): void {
     this.d.subtitles.setScale(scale);
+  }
+
+  subtitleMarks(on: boolean): void {
+    this.d.subtitles.setMarks(on);
+    if (this.loaded && this.sidecar()) this.d.subtitles.render(this.position);
   }
 
   active(): boolean {

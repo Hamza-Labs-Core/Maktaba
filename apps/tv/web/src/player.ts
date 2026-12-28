@@ -60,6 +60,11 @@ export interface PlayerAdapter {
   subtitle(id: string | null): void;
   /** The person's subtitle size, when the adapter draws subtitles itself. */
   subtitleScale?(scale: number): void;
+  /**
+   * The font that adds vowel marks, for this video's subtitle files (their Quran is marked);
+   * a new `play` turns it off. When the adapter draws subtitles itself.
+   */
+  subtitleMarks?(on: boolean): void;
   /** Whether something is loaded (state is sent every 500 ms while it is). */
   active(): boolean;
   state(): PlayerState;

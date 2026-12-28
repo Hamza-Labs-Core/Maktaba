@@ -9,6 +9,7 @@
 //   el.audioTracks[i].enabled = true   maktaba:audioTrack {i}  (the state lists the tracks)
 //   a text track's mode "showing"      maktaba:subtitle {id, subtitle_scale}  (the launcher
 //                                      draws Maktaba's own subtitles over the video)
+//   its class of the font of the marks maktaba:subtitleFont {marks}
 //   detach                             maktaba:stop
 //
 // and fires the element's own events (loadedmetadata, durationchange, timeupdate, play,
@@ -30,6 +31,7 @@ import {
   tellLauncher,
   type LauncherPlayerState,
 } from "./bridge";
+import { MARKS_CLASS } from "../../lib/subtitleFont";
 
 export const LAUNCHER_VIDEO_CLASS = "tv-launcher-video";
 
@@ -107,6 +109,15 @@ export function attachLauncher(
   let audio: NonNullable<LauncherPlayerState["audio_tracks"]> = [];
   let subtitleId: string | null = null;
   let scale = captionScale(el);
+  // the player gives el this class while the font of the marks is picked and allowed
+  const wantsMarks = () => launcherTakes("subtitleFont") && el.classList.contains(MARKS_CLASS);
+  let marks = false;
+  const sendMarks = () => {
+    const now = wantsMarks();
+    if (now === marks) return;
+    marks = now;
+    postToLauncher({ type: "maktaba:subtitleFont", marks });
+  };
   const subs = src.subtitles.map((s, i) => ({
     id: `sub-${i}`,
     url: absolute(s.url),
@@ -127,6 +138,7 @@ export function attachLauncher(
       mode: src.mode ?? "vod",
       subtitle_scale: scale,
     });
+    sendMarks(); // each play starts without it
     if (subtitleId) sendSubtitle();
   };
 
@@ -241,6 +253,7 @@ export function attachLauncher(
       scale = now;
       if (started && subtitleId) sendSubtitle();
     }
+    if (started) sendMarks();
   });
   const stopVisibility = onLauncherVisibility((hidden) => {
     if (hidden && !paused) {

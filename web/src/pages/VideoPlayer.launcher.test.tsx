@@ -33,6 +33,11 @@ vi.mock("../lib/playbackReport", async () => {
 
 import { VideoPlayer } from "./VideoPlayer";
 import { I18nProvider } from "../lib/i18n";
+import {
+  resetBridgeForTest,
+  setLauncherHelloForTest,
+  type LauncherHello,
+} from "../bigscreen/input/bridge";
 
 type OnError = (error: string) => void;
 
@@ -80,6 +85,8 @@ beforeEach(() => {
   vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
 });
 afterEach(() => {
+  resetBridgeForTest();
+  Object.defineProperty(window, "parent", { value: window, configurable: true });
   vi.restoreAllMocks();
 });
 
@@ -103,6 +110,29 @@ describe("VideoPlayer in a TV launcher (58.10, 58.11)", () => {
     expect(media.subtitles[0].url).toContain("sig=s1");
     // the page's own element never gets the stream
     expect(screen.getByTestId("mkt-video").getAttribute("src")).toBeNull();
+  });
+
+  it.each([
+    ["the home marks it and the launcher has the font", true, ["play", "subtitleFont"], "1"],
+    ["the home does not mark it", undefined, ["play", "subtitleFont"], null],
+    ["the launcher is an older one", true, ["play"], null],
+  ])("asks for subtitles with the Quran marked: %s", async (_, quran_marked, messages, asked) => {
+    Object.defineProperty(window, "parent", {
+      value: { postMessage: vi.fn() },
+      configurable: true,
+    });
+    setLauncherHelloForTest({ messages } as unknown as LauncherHello);
+    post.mockImplementation((url: string) =>
+      Promise.resolve(
+        url === "/api/stream/sessions" ? { ...session("s1"), quran_marked } : undefined
+      )
+    );
+    renderPlayer();
+    await waitFor(() => expect(attach).toHaveBeenCalledTimes(1));
+    const url = new URL(attach.mock.calls[0][1].subtitles[0].url, "http://home.test");
+    expect(url.pathname).toBe("/stream/s1/ar.vtt");
+    expect(url.searchParams.get("quran")).toBe(asked);
+    expect(url.searchParams.get("sig")).toBe("s1");
   });
 
   it("a TV player error reopens once as a transcode from there; a second one is the error screen", async () => {

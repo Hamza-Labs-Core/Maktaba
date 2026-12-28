@@ -220,6 +220,17 @@ describe("the launcher's bridge (T02)", () => {
     ).toEqual([]);
   });
 
+  it("passes the font of the marks on, as a boolean only", () => {
+    const s = setup();
+    const marks: boolean[] = [];
+    s.player.p.subtitleMarks = (on) => marks.push(on);
+    s.fromHome({ type: "maktaba:subtitleFont", marks: true });
+    s.fromHome({ type: "maktaba:subtitleFont", marks: "yes" });
+    s.fromHome({ type: "maktaba:subtitleFont", marks: false });
+    expect(marks).toEqual([true, false]);
+    expect(checkMessage("uiToLauncher", { type: "maktaba:subtitleFont", marks: true })).toEqual([]);
+  });
+
   it("refuses a play of anything but http(s) media", () => {
     const s = setup();
     s.fromHome({ type: "maktaba:play", url: "javascript:alert(1)" });

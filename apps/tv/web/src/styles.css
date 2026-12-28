@@ -310,6 +310,18 @@ bdi {
   unicode-bidi: plaintext;
 }
 
+/* the font that adds vowel marks by itself (tools/fonts/bake_tashkeel.py); a TV fetches it from
+   the package when a cue first asks for it */
+@font-face {
+  font-family: "Maktaba Tashkeel";
+  font-display: swap;
+  src: url("../../../../web/src/assets/fonts/MaktabaTashkeel.woff2") format("woff2");
+}
+
+.ml-cue--marks {
+  font-family: "Maktaba Tashkeel", var(--ml-sans);
+}
+
 .ml-cue > span {
   display: inline-block;
   white-space: pre-line;

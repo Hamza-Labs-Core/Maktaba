@@ -36,7 +36,7 @@ export class WebOSPlayer implements PlayerAdapter {
   private buffering = false;
   private error: string | null = null;
   private req: PlayRequest | null = null;
-  private subtitleId: string | null = null;
+  private subtitleTurn = 0;
   private cueTrack: TextTrack | null = null;
   private readonly sidecars = new Map<string, Promise<Cue[]>>();
   private pendingStart = 0;
@@ -76,6 +76,7 @@ export class WebOSPlayer implements PlayerAdapter {
     this.pendingStart = req.start_sec && req.start_sec > 0 ? req.start_sec : 0;
     this.pendingAudio = typeof req.audio === "number" ? req.audio : null;
     if (typeof req.subtitle_scale === "number") this.layer.setScale(req.subtitle_scale);
+    this.layer.setMarks(false);
     const v = this.video;
     while (v.firstChild) v.removeChild(v.firstChild);
     v.src = req.url;
@@ -124,7 +125,7 @@ export class WebOSPlayer implements PlayerAdapter {
 
   stop(): void {
     this.detachCueTrack();
-    this.subtitleId = null;
+    this.subtitleTurn++;
     this.layer.clear();
     if (!this.loaded) return;
     const v = this.video;
@@ -150,7 +151,7 @@ export class WebOSPlayer implements PlayerAdapter {
   }
 
   subtitle(id: string | null): void {
-    this.subtitleId = id;
+    const turn = ++this.subtitleTurn;
     this.detachCueTrack();
     this.layer.clear();
     if (id === null) return;
@@ -164,7 +165,8 @@ export class WebOSPlayer implements PlayerAdapter {
         this.sidecars.set(id, cues);
       }
       void cues.then((c) => {
-        if (this.subtitleId !== id) return; // another choice since
+        // another choice since, or another video, whose subtitles may have the same id
+        if (turn !== this.subtitleTurn) return;
         this.layer.setCues(c, side.lang ?? null);
         this.layer.render(this.video.currentTime);
       });
@@ -184,6 +186,11 @@ export class WebOSPlayer implements PlayerAdapter {
 
   subtitleScale(n: number): void {
     this.layer.setScale(n);
+  }
+
+  subtitleMarks(on: boolean): void {
+    this.layer.setMarks(on);
+    if (this.loaded) this.layer.render(this.video.currentTime);
   }
 
   active(): boolean {
