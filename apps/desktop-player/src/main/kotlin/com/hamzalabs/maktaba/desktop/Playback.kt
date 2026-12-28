@@ -30,16 +30,17 @@ import com.hamzalabs.maktaba.core.playback.sameLanguage
 import com.hamzalabs.maktaba.core.api.VideoSubtitle
 import com.hamzalabs.maktaba.core.api.videoSubtitles
 import com.hamzalabs.maktaba.core.playback.SubtitleColour
+import com.hamzalabs.maktaba.core.playback.SubtitleFont
 import com.hamzalabs.maktaba.desktop.watch.Cue
 import com.hamzalabs.maktaba.desktop.watch.FileSubtitle
 import com.hamzalabs.maktaba.desktop.watch.SubtitleOption
 import com.hamzalabs.maktaba.desktop.watch.SubtitleStyle
 import com.hamzalabs.maktaba.desktop.watch.directSubtitles
+import com.hamzalabs.maktaba.desktop.watch.showing
 import com.hamzalabs.maktaba.desktop.watch.ParentalTime
 import com.hamzalabs.maktaba.desktop.watch.TimeUp
 import com.hamzalabs.maktaba.desktop.watch.Rendition
 import com.hamzalabs.maktaba.desktop.watch.UpNextState
-import com.hamzalabs.maktaba.desktop.watch.at
 import javafx.application.Platform
 import javafx.scene.media.AudioTrack
 import javafx.scene.media.Media
@@ -108,8 +109,8 @@ interface Video {
     /** A direct file's audio track [index] played in place; false: this player cannot (the stream is reopened). */
     fun selectAudio(index: Int): Boolean = false
 
-    /** The caption to draw over the picture, for a player that draws it itself (libmpv's), at [scale] in [colour]. */
-    fun caption(text: String?, rtl: Boolean, scale: Float, colour: SubtitleColour = SubtitleColour.White) {}
+    /** The caption to draw over the picture, for a player that draws it itself (libmpv's), at [scale] in [colour]; [marks]: in the font that adds vowel marks. */
+    fun caption(text: String?, rtl: Boolean, scale: Float, colour: SubtitleColour = SubtitleColour.White, marks: Boolean = false) {}
 
     /**
      * Subtitles drawn by the player itself (story 13.20): a file's own track or a home's file
@@ -380,6 +381,29 @@ class Playback(
     private var openedAt = 0L
     @Volatile private var failed: String? = null
     @Volatile private var cues: List<Cue> = emptyList()
+
+    /**
+     * [cues] are Arabic and came from a stream that marks the Quran: the font that guesses vowel
+     * marks may draw those that are not. Kept with the cues, not the session: a reopen keeps them.
+     */
+    @Volatile private var quranKnown = false
+
+    /** Whether the font that guesses vowel marks draws [caption]: chosen, and nothing in it is the Quran. */
+    var captionMarks by mutableStateOf(false)
+        private set
+
+    /** The session's streaming service marks the Quran's cues (`quran_marked`). */
+    @Volatile private var quranMarked = false
+
+    /** The home's subtitle shown is drawn here, from its marked cues, and not by the player. */
+    @Volatile private var drawnHere = false
+
+    /** The caption at [ms]. */
+    private fun captionAt(ms: Long) {
+        val now = cues.showing(ms)
+        captionMarks = quranKnown && subtitleStyle.font == SubtitleFont.Marks && now.none { it.quran }
+        caption = now.takeIf { it.isNotEmpty() }?.joinToString("\n") { it.text }
+    }
     private var running: Job? = null
     /** One open at a time: the watch's reopen, a quality or audio change and a lapse's reopen never overlap. Each video has its own ([stop] starts anew), so the next one never waits for an open of the one before. */
     private var opening = Mutex()
@@ -444,8 +468,9 @@ class Playback(
         subtitlesAt = null
         subtitlesFollow = null
         beforeChoice = null
-        caption = null
-        cues = emptyList()
+        drawnHere = false
+        quranMarked = false
+        clearCues()
         chapters = emptyList()
         ladder = emptyList()
         audioTrack = null
@@ -509,7 +534,7 @@ class Playback(
         if (o != subtitle) beforeChoice = subtitle to choice
         choice = if (o == null) choice.copy(textOff = true, textLanguage = null) else choice.copy(textOff = false, textLanguage = o.language)
         showSubtitle(o)
-        if (o?.kind == SubtitleOption.Kind.Stream) video?.launch { loadCues(o) }
+        if (o?.kind == SubtitleOption.Kind.Stream || drawnHere) video?.launch { loadCues(o!!) }
     }
 
     /** The subtitles shown, and the choice, before the last [chooseSubtitle]: back to them when the player cannot add a home's file. */
@@ -524,7 +549,11 @@ class Playback(
             val at = subtitleOptions.indexOf(o)
             val next = subtitleOptions.drop(at + 1).takeIf { at >= 0 }
                 ?.firstOrNull { n -> n.language?.let { l -> o.language?.let { sameLanguage(l, it) } } == true }
-            if (next != null) return showSubtitle(next)
+            if (next != null) {
+                showSubtitle(next)
+                if (drawnHere) video?.launch { loadCues(next) }
+                return
+            }
         }
         val (was, wasChoice) = beforeChoice ?: (null to choice)
         subtitle = was
@@ -535,13 +564,27 @@ class Playback(
     /**
      * Shows [o] (null: none): an HLS rendition's cues are drawn as captions (their read is the
      * caller's); a home's file or a file's track is drawn by the player itself (story 13.20).
+     * But a home's Arabic file with the font of the marks: libmpv drops what says which cues are
+     * the Quran, so those are captions too.
      */
     private fun showSubtitle(o: SubtitleOption?) {
         subtitle = o
-        cues = emptyList()
-        caption = null
-        player?.selectSubtitle(o)
+        clearCues()
+        drawnHere = o?.kind == SubtitleOption.Kind.Home && subtitleStyle.font == SubtitleFont.Marks && quranMarked && arabic(o)
+        player?.selectSubtitle(if (drawnHere) o?.asCaptions() else o)
     }
+
+    private fun clearCues() {
+        cues = emptyList()
+        quranKnown = false
+        captionMarks = false
+        caption = null
+    }
+
+    private fun arabic(o: SubtitleOption) = o.language?.let { sameLanguage(it, "ar") } == true
+
+    /** What the player is told of a subtitle drawn as captions: nothing of its own shows. */
+    private fun SubtitleOption.asCaptions() = copy(kind = SubtitleOption.Kind.Stream)
 
     /** Plays [o]'s audio from the same moment; kept for the next video. */
     fun chooseAudio(o: AudioOption) {
@@ -564,7 +607,7 @@ class Playback(
     /** The video's work: its side reads are children of its job, so another video or Close stops them. */
     private suspend fun run(r: PlayRequest) = coroutineScope {
         video = this
-        settings().let { subtitleStyle = SubtitleStyle(it.subtitleSize, it.subtitleColour) }
+        settings().let { subtitleStyle = SubtitleStyle(it.subtitleSize, it.subtitleColour, it.subtitleFont) }
         val start = r.startSec ?: resumeAt(r)
         quality = chosenQuality ?: settings().qualityWifi.let { s -> if (s.maxBitrateKbps == null) QualityOption.Auto else QualityOption(s.height, s.maxBitrateKbps) }
         libraryId = r.libraryId
@@ -631,7 +674,7 @@ class Playback(
             val at = pickTrack(subtitleOptions.map { it.language }, plan.textLanguage) ?: return
             val o = subtitleOptions[at]
             showSubtitle(o)
-            if (o.kind == SubtitleOption.Kind.Stream) loadCues(o)
+            if (o.kind == SubtitleOption.Kind.Stream || drawnHere) loadCues(o)
         }
     }
 
@@ -644,8 +687,8 @@ class Playback(
         subtitlesFollow?.cancel()
         subtitleOptions = emptyList()
         subtitle = null
-        cues = emptyList()
-        caption = null
+        drawnHere = false
+        clearCues()
         subtitlesFollow = video?.launch { followSubtitles() }
     }
 
@@ -689,15 +732,18 @@ class Playback(
      * Where session [s] serves the home's subtitle [sub], through the proxy: a file beside the
      * video and Maktaba's transcription both at `subs/sidecar/{language}.vtt`; null for another.
      */
-    private fun homeSubtitleUrl(s: String, sig: String?, sub: VideoSubtitle): String? {
+    private fun homeSubtitleUrl(s: String, sig: String?, sub: VideoSubtitle): String? = homeSubtitle(s, sig, sub)?.let(proxy::local)
+
+    /** The same on the home itself; [marked]: with the Quran's cues marked. */
+    private fun homeSubtitle(s: String, sig: String?, sub: VideoSubtitle, marked: Boolean = false): okhttp3.HttpUrl? {
         if (sub.source !in com.hamzalabs.maktaba.desktop.watch.HOME_SUBTITLE_SOURCES || sub.language.isBlank()) return null
         val path = "subs/sidecar/" + java.net.URLEncoder.encode(sub.language, Charsets.UTF_8).replace("+", "%20") + ".vtt"
-        val url = client.home.newBuilder()
+        return client.home.newBuilder()
             .encodedPath("${client.basePath}/stream/${java.net.URLEncoder.encode(s, Charsets.UTF_8)}/$path")
             .query(null)
             .apply { if (!sig.isNullOrEmpty()) addQueryParameter("sig", sig) }
+            .apply { if (marked) addQueryParameter("quran", "1") }
             .build()
-        return proxy.local(url)
     }
 
     /** The home's subtitles offered (and the one shown) at session [s]'s path (the session being opened, or back to the one playing). */
@@ -714,7 +760,10 @@ class Playback(
     }
 
     private suspend fun loadCues(o: SubtitleOption) {
+        if (o.kind == SubtitleOption.Kind.Home) return loadHomeCues(o)
         val r = o.rendition ?: return
+        // asked of the session before the read: cues of one that marks nothing are not known
+        val marked = quranMarked && arabic(o)
         val c = try {
             proxy.cues(r)
         } catch (e: CancellationException) {
@@ -725,7 +774,33 @@ class Playback(
         }
         if (subtitle == o) {
             cues = c
-            caption = c.at(positionMs)
+            quranKnown = marked
+            captionAt(positionMs)
+        }
+    }
+
+    /** The marked cues of the home's file [o]; one that cannot be read is the player's to draw, in the usual font. */
+    private suspend fun loadHomeCues(o: SubtitleOption) {
+        /** Still the one shown (a reopen gives it another address, [rehome]). */
+        fun shown() = drawnHere && subtitle?.copy(url = null) == o.copy(url = null)
+        val c = try {
+            val (s, sig) = subtitlesAt ?: throw IllegalStateException("no session")
+            val url = homeSubtitle(s, sig, VideoSubtitle(language = o.language.orEmpty(), source = o.source.orEmpty()), marked = true)
+            proxy.cues(url ?: throw IllegalStateException("no address"))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            log("subtitles: ${o.language ?: "?"} from the home could not be read with its marks: ${e::class.simpleName}")
+            if (shown()) {
+                drawnHere = false
+                player?.selectSubtitle(subtitle)
+            }
+            return
+        }
+        if (shown()) {
+            cues = c
+            quranKnown = true
+            captionAt(positionMs)
         }
     }
 
@@ -864,6 +939,7 @@ class Playback(
             val changed = modeChanged(old, s)
             session = s.sessionId
             streamSig = s.streamSig
+            quranMarked = s.quranMarked
             hls = s.isHls
             if (changed) refollowSubtitles()
             direct = s.mode == "direct"
@@ -919,7 +995,8 @@ class Playback(
         override val audioIndex: Int get() = if (hls || audioTrack != null) 0 else audio?.index ?: 0
 
         // story 13.20: the subtitles the player draws itself, and their style, kept by its next player
-        override val subtitleChoice: SubtitleOption? get() = subtitle?.takeIf { it.kind != SubtitleOption.Kind.Stream }
+        override val subtitleChoice: SubtitleOption? get() = subtitle?.let { if (drawnHere) it.asCaptions() else it }
+            ?.takeIf { drawnHere || it.kind != SubtitleOption.Kind.Stream }
         override val subtitleStyle: SubtitleStyle get() = this@Playback.subtitleStyle
         override val subtitlesOn: Boolean get() = features().isOn(Feature.SUBTITLES)
 
@@ -935,7 +1012,7 @@ class Playback(
 
         override fun position(ms: Long) {
             positionMs = ms
-            if (subtitle != null) caption = cues.at(ms)
+            if (subtitle != null) captionAt(ms)
         }
 
         override fun playing(on: Boolean) {

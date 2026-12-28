@@ -155,6 +155,7 @@ fun Watch(
                 else -> VideoSurface(
                     player, Modifier.fillMaxSize(), caption = playback.caption,
                     captionScale = playback.subtitleStyle.scale, captionColour = playback.subtitleStyle.colour,
+                    captionMarks = playback.captionMarks,
                 )
             }
         }

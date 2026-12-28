@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import com.hamzalabs.maktaba.core.playback.PlaybackSettings
 import com.hamzalabs.maktaba.core.playback.StreamQuality
 import com.hamzalabs.maktaba.core.playback.SubtitleColour
+import com.hamzalabs.maktaba.core.playback.SubtitleFont
 import com.hamzalabs.maktaba.core.playback.SubtitleLanguage
 import com.hamzalabs.maktaba.core.playback.SubtitleSize
 import com.hamzalabs.maktaba.desktop.LocalTexts
@@ -53,6 +54,12 @@ fun Texts.colourChoice(c: SubtitleColour): String = when (c) {
     SubtitleColour.Yellow -> this["profile.colourYellow"]
 }
 
+/** A subtitle font's words. */
+fun Texts.fontChoice(f: SubtitleFont): String = when (f) {
+    SubtitleFont.Standard -> this["profile.fontStandard"]
+    SubtitleFont.Marks -> this["profile.fontMarks"]
+}
+
 /** An engine choice's words (story 13.21). */
 fun Texts.engineChoice(c: EngineChoice): String = when (c) {
     EngineChoice.Auto -> this["profile.engineAuto"]
@@ -67,8 +74,8 @@ fun Texts.engineChoice(c: EngineChoice): String = when (c) {
 class EngineRow(val state: Engines.Row, val choose: (EngineChoice) -> Unit, val learnMore: () -> Unit)
 
 /**
- * Profile's Playback (story 55.09): subtitles on by default, the subtitle language, size and
- * colour (13.20), the audio language, and the quality a video starts at. Kept in the Player's
+ * Profile's Playback (story 55.09): subtitles on by default, the subtitle language, size,
+ * colour (13.20) and font, the audio language, and the quality a video starts at. Kept in the Player's
  * settings file; watching (55.08) reads them. Then the video engine (13.21), when [engine] is given.
  */
 @Composable
@@ -86,6 +93,10 @@ fun PlaybackSettingsPage(settings: PlaybackSettings, engine: EngineRow? = null) 
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Choices(t["profile.subtitleColour"], SubtitleColour.entries, v.subtitleColour, t::colourChoice, "subtitle-colour") { c -> settings.update { it.copy(subtitleColour = c) } }
             Text(t["profile.subtitlePictures"], style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("subtitle-pictures"))
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Choices(t["profile.subtitleFont"], SubtitleFont.entries, v.subtitleFont, t::fontChoice, "subtitle-font") { f -> settings.update { it.copy(subtitleFont = f) } }
+            Text(t["profile.subtitleFontAbout"], style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Choices(t["profile.audioLanguage"], SubtitleLanguage.entries, v.audioLanguage, t::languageChoice, "audio-language") { l -> settings.update { it.copy(audioLanguage = l) } }
         Choices(t["profile.quality"], StreamQuality.entries, v.qualityWifi, t::qualityChoice, "quality") { q -> settings.update { it.copy(qualityWifi = q) } }

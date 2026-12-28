@@ -258,6 +258,6 @@ private fun captionFonts(): File? = runCatching {
 }.getOrNull()
 
 /** This user's own cache folder (a shared temporary one could be another user's, files planted). */
-private fun cacheBase(): File = System.getenv("LOCALAPPDATA")?.let(::File)
+internal fun cacheBase(): File = System.getenv("LOCALAPPDATA")?.let(::File)
     ?: System.getenv("XDG_CACHE_HOME")?.let(::File)
     ?: File(System.getProperty("user.home"), ".cache")

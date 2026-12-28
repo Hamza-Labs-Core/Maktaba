@@ -10,6 +10,8 @@ import com.hamzalabs.maktaba.desktop.Players
 import com.hamzalabs.maktaba.desktop.Video
 import com.hamzalabs.maktaba.desktop.VideoEvents
 import com.hamzalabs.maktaba.core.playback.SubtitleColour
+import com.hamzalabs.maktaba.core.playback.SubtitleFont
+import com.hamzalabs.maktaba.desktop.MarksFont
 import com.hamzalabs.maktaba.desktop.watch.FileSubtitle
 import com.hamzalabs.maktaba.desktop.watch.PICTURE_SUBTITLE_CODECS
 import com.hamzalabs.maktaba.desktop.watch.SubtitleOption
@@ -24,6 +26,8 @@ import java.io.File
 import java.util.concurrent.Executors
 import java.util.concurrent.Semaphore
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * A video played by libmpv (story 13.18). mpv decodes (in hardware where the machine can, its
@@ -64,7 +68,8 @@ class MpvVideo internal constructor(
     private val wake = Semaphore(0)
     private val ops = Executors.newSingleThreadExecutor { r -> Thread(r, "mpv-commands").apply { isDaemon = true } }
     @Volatile private var audioIds: List<String> = emptyList()
-    @Volatile private var lastCaption: Triple<String?, Boolean, Pair<Float, SubtitleColour>>? = null
+    private data class Caption(val text: String?, val rtl: Boolean, val scale: Float, val colour: SubtitleColour, val marks: Boolean)
+    @Volatile private var lastCaption: Caption? = null
     /** The home's subtitles added (`sub-add`), by their URL: mpv's track id. */
     private val added = java.util.concurrent.ConcurrentHashMap<String, String>()
     /** The `sub-add`s mpv has not answered yet, by their reply number. */
@@ -216,7 +221,7 @@ class MpvVideo internal constructor(
                 start()
             }
             loadfile(c, url, n = 0)
-            lastCaption?.let { (s, rtl, look) -> overlay(c, s, rtl, look.first, look.second) }
+            lastCaption?.let { overlay(c, it) }
         }
     }
 
@@ -551,19 +556,19 @@ class MpvVideo internal constructor(
         return true
     }
 
-    override fun caption(text: String?, rtl: Boolean, scale: Float, colour: SubtitleColour) {
-        val want = Triple(text, rtl, scale to colour)
+    override fun caption(text: String?, rtl: Boolean, scale: Float, colour: SubtitleColour, marks: Boolean) {
+        val want = Caption(text, rtl, scale, colour, marks)
         if (want == lastCaption) return
         lastCaption = want
-        onMpv { overlay(it, text, rtl, scale, colour) }
+        onMpv { overlay(it, want) }
     }
 
-    private fun overlay(c: Pointer, text: String?, rtl: Boolean, scale: Float, colour: SubtitleColour) {
-        if (text.isNullOrBlank()) {
+    private fun overlay(c: Pointer, o: Caption) {
+        if (o.text.isNullOrBlank()) {
             lib.mpv_command(c, arrayOf("osd-overlay", "1", "none", "", "0", "720", "0", "no", null))
             return
         }
-        lib.mpv_command(c, arrayOf("osd-overlay", "1", "ass-events", captionAss(text, rtl, scale, colour), "0", "720", "0", "no", null))
+        lib.mpv_command(c, arrayOf("osd-overlay", "1", "ass-events", captionAss(o.text, o.rtl, o.scale, o.colour, o.marks), "0", "720", "0", "no", null))
     }
 
     /**
@@ -613,6 +618,9 @@ class MpvVideo internal constructor(
          */
         const val CAPTION_SIZE = 720f / 22f * 1.729f
 
+        /** What libass sizes [MarksFont]'s face by, against [CAPTION_FONT]'s: the two then have the same em. */
+        const val MARKS_LINE = 2.1943f / 1.729f
+
         /** mpv_render_param[]: each (type, data), then the end. */
         private fun params(vararg p: Pair<Int, Pointer>): Memory {
             val m = Memory(16L * (p.size + 1))
@@ -628,10 +636,13 @@ class MpvVideo internal constructor(
         /**
          * A caption as one ASS event for mpv's OSD: bottom centre, in [colour] (white or
          * yellow) with a black outline, sized as JavaFX's was (a 22nd of the picture's height)
-         * times [scale]. ASS's own characters in the text are escaped; a line break is ASS's.
+         * times [scale]. ASS's own characters in the text are escaped; a line break is ASS's. [marks]: in the font that
+         * adds vowel marks by itself (libass draws it in the usual one where it is missing).
          */
-        fun captionAss(text: String, rtl: Boolean, scale: Float, colour: SubtitleColour = SubtitleColour.White): String {
-            val size = (CAPTION_SIZE * scale).toInt().coerceIn(24, 166)
+        fun captionAss(text: String, rtl: Boolean, scale: Float, colour: SubtitleColour = SubtitleColour.White, marks: Boolean = false): String {
+            val usual = (CAPTION_SIZE * scale).toInt().coerceIn(24, 166)
+            val size = if (marks) (usual * MARKS_LINE).toInt() else usual
+            val face = if (marks) "\\fn${MarksFont.FAMILY}" else ""
             val escaped = text
                 .replace("\\", "\\⁠")
                 .replace("{", "\\{")
@@ -640,7 +651,7 @@ class MpvVideo internal constructor(
             // a right-to-left caption starts with RLE so a line beginning with a digit or a
             // Latin word still reads from the right
             val body = if (rtl) "‫" + escaped else escaped
-            return "{\\an2\\fs$size\\bord2\\shad1\\1c&H${assColour(colour.rgb)}&\\3c&H000000&}$body"
+            return "{\\an2$face\\fs$size\\bord2\\shad1\\1c&H${assColour(colour.rgb)}&\\3c&H000000&}$body"
         }
 
         /** `#RRGGBB` as ASS writes a colour: `BBGGRR`. */
@@ -684,7 +695,9 @@ class MpvPlayers(
 
     override suspend fun open(url: String, fromMs: Long, autoplay: Boolean, events: VideoEvents): Video {
         counted()
-        return MpvVideo(lib, url, fromMs, autoplay, events, fontsDir, extra = extra(), onDisposed = ::disposed)
+        // the font that adds vowel marks is put with the others only for who chose it (11 MB, which libass reads whole)
+        val fonts = if (events.subtitleStyle.font == SubtitleFont.Marks) withContext(Dispatchers.IO) { MarksFont.beside(fontsDir) } else fontsDir
+        return MpvVideo(lib, url, fromMs, autoplay, events, fonts, extra = extra(), onDisposed = ::disposed)
     }
 
     override suspend fun openLive(url: String, events: VideoEvents): Video {

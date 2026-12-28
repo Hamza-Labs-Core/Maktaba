@@ -43,6 +43,27 @@ class VttTest {
     }
 
     @Test
+    fun aCueWithTheQuranInItIsToldApart() {
+        val cues = Vtt.parse(
+            """
+            WEBVTT
+
+            00:01.000 --> 00:02.000
+            <c.quran>قل هو الله أحد</c>
+
+            00:02.000 --> 00:03.000
+            قال الشيخ
+            ثم قرأ <c.yellow.quran>الله الصمد</c>
+
+            00:03.000 --> 00:04.000
+            <c.quranic>كلام</c> quran
+            """.trimIndent(),
+        )
+        assertEquals(listOf(true, true, false), cues.map { it.quran })
+        assertEquals("قال الشيخ\nثم قرأ الله الصمد", cues[1].text)
+    }
+
+    @Test
     fun segmentedFilesLineUpByTheirTimestampMaps() {
         // MPEGTS 900000 is 10 s; the second segment's local times restart at 0, 60 s later
         val a = "WEBVTT\nX-TIMESTAMP-MAP=MPEGTS:900000,LOCAL:00:00:00.000\n\n00:00:01.000 --> 00:00:02.000\none\n"

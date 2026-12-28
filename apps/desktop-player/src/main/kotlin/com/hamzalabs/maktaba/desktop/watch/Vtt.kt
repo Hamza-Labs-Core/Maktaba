@@ -1,7 +1,10 @@
 package com.hamzalabs.maktaba.desktop.watch
 
-/** One subtitle cue: its text from [startMs] up to [endMs]. */
-data class Cue(val startMs: Long, val endMs: Long, val text: String)
+/**
+ * One subtitle cue: its text from [startMs] up to [endMs]. [quran]: the home marked Quran in it
+ * (`<c.quran>`), so the font that guesses vowel marks never draws it.
+ */
+data class Cue(val startMs: Long, val endMs: Long, val text: String, val quran: Boolean = false)
 
 /**
  * A WebVTT reader for the subtitles the desktop Player draws itself (story 55.08): cue times,
@@ -11,6 +14,8 @@ data class Cue(val startMs: Long, val endMs: Long, val text: String)
 object Vtt {
     private val time = Regex("""(?:(\d+):)?(\d{1,2}):(\d{2})[.,](\d{3})""")
     private val tag = Regex("<[^>]+>")
+    /** A `<c>` span with the class `quran`, alone or among others. */
+    private val quranClass = Regex("""<c(?:\.[^\s.>]+)*\.quran[\s.>]""")
 
     /** "01:02:03.456" or "02:03.456" in milliseconds, or null. */
     fun millis(s: String): Long? {
@@ -41,14 +46,16 @@ object Vtt {
                 val start = millis(line.substringBefore("-->"))
                 val end = millis(line.substringAfter("-->").trim().substringBefore(' '))
                 val body = StringBuilder()
+                var quran = false
                 i++
                 while (i < lines.size && lines[i].isNotBlank()) {
                     if (body.isNotEmpty()) body.append('\n')
+                    if (quranClass.containsMatchIn(lines[i])) quran = true
                     body.append(clean(lines[i]))
                     i++
                 }
                 if (start != null && end != null && end > start && body.isNotBlank()) {
-                    out += Cue(start + shiftMs, end + shiftMs, body.toString())
+                    out += Cue(start + shiftMs, end + shiftMs, body.toString(), quran)
                 }
             } else {
                 i++
@@ -72,4 +79,7 @@ object Vtt {
 }
 
 /** The text on screen at [ms]: every cue showing then, top to bottom (overlapping cues both show). */
-fun List<Cue>.at(ms: Long): String? = filter { ms >= it.startMs && ms < it.endMs }.takeIf { it.isNotEmpty() }?.joinToString("\n") { it.text }
+fun List<Cue>.at(ms: Long): String? = showing(ms).takeIf { it.isNotEmpty() }?.joinToString("\n") { it.text }
+
+/** The cues on screen at [ms]. */
+fun List<Cue>.showing(ms: Long): List<Cue> = filter { ms >= it.startMs && ms < it.endMs }

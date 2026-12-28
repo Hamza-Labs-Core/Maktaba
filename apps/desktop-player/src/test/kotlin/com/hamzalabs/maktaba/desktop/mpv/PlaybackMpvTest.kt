@@ -4,6 +4,7 @@ import com.hamzalabs.maktaba.core.api.Capabilities
 import com.hamzalabs.maktaba.core.api.Feature
 import com.hamzalabs.maktaba.core.playback.PlaybackValues
 import com.hamzalabs.maktaba.core.playback.SubtitleColour
+import com.hamzalabs.maktaba.core.playback.SubtitleFont
 import com.hamzalabs.maktaba.core.playback.SubtitleLanguage
 import com.hamzalabs.maktaba.core.playback.SubtitleSize
 import com.hamzalabs.maktaba.desktop.watch.FileSubtitle
@@ -590,5 +591,104 @@ class PlaybackMpvTest {
         until("Arabic again") { playback.subtitle?.kind == SubtitleOption.Kind.Stream }
         assertEquals(null, made.last().events.subtitleChoice)
         assertTrue(p.subtitles.isNotEmpty())
+    }
+
+    // the subtitle font that guesses vowel marks: never on the Quran, nor on what nobody marked
+
+    private val spoken = "قال الشيخ في درسه"
+    private val verse = "قل هو الله أحد"
+    private val markedFile = "WEBVTT\n\n00:00.000 --> 00:02.000\n$spoken\n\n00:02.000 --> 00:04.000\n<c.quran>$verse</c>\n\n" +
+        "00:05.000 --> 00:07.000\n$spoken\n\n00:06.000 --> 00:08.000\n<c.quran>$verse</c>\n"
+
+    private fun vtt(body: String) = mockwebserver3.MockResponse.Builder().code(200).setHeader("Content-Type", "text/vtt").body(body).build()
+
+    /** Plays v1 directly with the home's subtitle in [language] on screen; the home marks the Quran when [marked]. */
+    private fun playHomes(marked: Boolean, language: String = "ar", font: SubtitleFont = SubtitleFont.Marks): FakeMpv {
+        settings = PlaybackValues(subtitlesOn = true, subtitleFont = font)
+        home.answer("GET /api/videos/v1/subtitles", """{"items":[{"id":7,"language":"$language","format":"vtt","source":"generated"}]}""")
+        home.answer("POST /api/stream/sessions") {
+            val n = opened.incrementAndGet()
+            TestHome.json("""{"session_id":"s$n","mode":"direct","direct_url":"/stream/s$n.mkv","stream_sig":"SIG$n","quran_marked":$marked}""")
+        }
+        return playDirect(emptyList()).also { until("the home's") { playback.subtitle?.kind == SubtitleOption.Kind.Home } }
+    }
+
+    private fun at(p: FakeMpv, ms: Long): Pair<String?, Boolean> = onMain {
+        p.events.position(ms)
+        playback.caption to playback.captionMarks
+    }
+
+    @Test
+    fun theFontOfTheMarksDrawsTheHomesSpeechAndNotTheVerse() {
+        home.answer("GET /stream/s1/subs/sidecar/ar.vtt") { vtt(markedFile) }
+        val p = playHomes(marked = true)
+        until("the cues") { playback.caption != null }
+        val asked = home.asked("GET /stream/s1/subs/sidecar/ar.vtt").single().url
+        assertEquals("1", asked.queryParameter("quran"))
+        assertEquals("SIG1", asked.queryParameter("sig"))
+        assertEquals(spoken to true, at(p, 1_000))
+        assertEquals(verse to false, at(p, 3_000))
+        assertEquals("both on screen: neither", "$spoken\n$verse" to false, at(p, 6_500))
+        assertEquals(spoken to true, at(p, 5_500))
+        // mpv draws nothing of its own meanwhile, and its next player neither
+        assertTrue(p.subtitles.toString(), p.subtitles.none { it?.kind == SubtitleOption.Kind.Home })
+        assertEquals(SubtitleOption.Kind.Stream, onMain { p.events.subtitleChoice }?.kind)
+        // a reopen: the same cues go on
+        onMain { playback.chooseQuality(com.hamzalabs.maktaba.core.playback.QualityOption(720, 3000)) }
+        until("reopened") { made.size == 2 && playback.player === made[1] }
+        assertEquals(verse to false, at(made[1], 3_000))
+        assertEquals(spoken to true, at(made[1], 1_000))
+        // off: nothing left
+        onMain { playback.chooseSubtitle(null) }
+        assertEquals(null to false, at(made[1], 1_000))
+        assertEquals(null, onMain { made[1].events.subtitleChoice })
+    }
+
+    @Test
+    fun mpvDrawsTheHomesFileInTheUsualFontOtherwise() {
+        // a home that marks nothing; another language; the usual font
+        for ((marked, language, font) in listOf(Triple(false, "ar", SubtitleFont.Marks), Triple(true, "en", SubtitleFont.Marks), Triple(true, "ar", SubtitleFont.Standard))) {
+            made.clear()
+            opened.set(0)
+            val p = playHomes(marked, language, font)
+            until("mpv draws it") { p.subtitles.lastOrNull()?.kind == SubtitleOption.Kind.Home }
+            assertEquals(null to false, at(p, 1_000))
+            assertTrue(home.asked("GET /stream/s1/subs/sidecar/$language.vtt").isEmpty())
+            onMain { playback.stop() }
+        }
+    }
+
+    @Test
+    fun aMarkedFileThatCannotBeReadIsMpvsToDraw() {
+        home.answer("GET /stream/s1/subs/sidecar/ar.vtt", "{}", 500)
+        val p = playHomes(marked = true)
+        until("mpv draws it") { p.subtitles.lastOrNull()?.kind == SubtitleOption.Kind.Home }
+        assertEquals(SubtitleOption.Kind.Home, onMain { p.events.subtitleChoice }?.kind)
+        assertEquals(null to false, at(p, 1_000))
+    }
+
+    @Test
+    fun anHlsRenditionTakesTheFontOnlyFromAHomeThatMarksTheQuran() {
+        for (marked in listOf(true, false)) {
+            made.clear()
+            opened.set(0)
+            settings = PlaybackValues(subtitlesOn = true, subtitleFont = SubtitleFont.Marks)
+            home.answer("POST /api/stream/sessions") {
+                val n = opened.incrementAndGet()
+                TestHome.json("""{"session_id":"s$n","mode":"transcode","manifest_url":"/stream/s$n/master.m3u8","stream_sig":"SIG$n","quran_marked":$marked}""")
+            }
+            fun playlist(body: String) = mockwebserver3.MockResponse.Builder().code(200).setHeader("Content-Type", "application/vnd.apple.mpegurl").body(body).build()
+            home.answer("GET /stream/s1/master.m3u8") {
+                playlist("#EXTM3U\n#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID=\"subs\",NAME=\"Arabic\",LANGUAGE=\"ar\",URI=\"subs/ar.vtt\"\n#EXT-X-STREAM-INF:BANDWIDTH=3000000,SUBTITLES=\"subs\"\n720p.m3u8\n")
+            }
+            home.answer("GET /stream/s1/720p.m3u8") { playlist("#EXTM3U\n#EXTINF:6,\nseg0.ts\n") }
+            home.answer("GET /stream/s1/subs/ar.vtt") { vtt(markedFile) }
+            home.answer("GET /api/stream/capabilities", """{"client_profiles":["desktop-mpv"]}""")
+            onMain { playback.play(PlayRequest("v1", "v1", startSec = 0)) }
+            until("the cues") { playback.caption != null }
+            assertEquals(spoken to marked, at(made.single(), 1_000))
+            assertEquals(verse to false, at(made.single(), 3_000))
+            onMain { playback.stop() }
+        }
     }
 }

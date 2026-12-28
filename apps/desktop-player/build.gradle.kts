@@ -124,6 +124,8 @@ sourceSets.main {
     kotlin.srcDir(writeBuildInfo)
     // the apps' fonts (IBM Plex Sans Arabic, Amiri), from the Android core rather than a copy
     resources.srcDir("../android/core/src/main/res/font")
+    // the subtitle font that adds vowel marks, and its licence: the Android apps' copy
+    resources.srcDir("../android/subtitle-font")
     // story 13.15: the app's icon, in the title bar
     resources.srcDir("icons")
 }

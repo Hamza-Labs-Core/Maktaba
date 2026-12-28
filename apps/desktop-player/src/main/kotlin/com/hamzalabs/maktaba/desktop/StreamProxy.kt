@@ -232,6 +232,12 @@ class StreamProxy(
         Vtt.join(files)
     }
 
+    /** The cues of one WebVTT file of this home's (a sidecar subtitle, its `?quran=1` asked for). */
+    suspend fun cues(file: HttpUrl): List<Cue> = withContext(Dispatchers.IO) {
+        if (!client.isStream(file)) throw IOException("not this home's stream")
+        Vtt.join(listOf(fetch(file)))
+    }
+
     private fun fetch(url: HttpUrl): String = http.newCall(Request.Builder().url(url).build()).execute().use {
         if (!it.isSuccessful) throw IOException("HTTP ${it.code}")
         it.body.string()

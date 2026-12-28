@@ -548,4 +548,45 @@ class MpvRealTest {
             w.dispose()
         }
     }
+
+    /** The real font through the real libass: marks above the letters of a spoken line, and none on the same line without it. */
+    @Test
+    fun theFontOfTheMarksDrawsMarksAboveACaption() {
+        val lib = lib()
+        val usual = java.nio.file.Files.createTempDirectory("fonts").toFile()
+        val face = "ibm_plex_sans_arabic_regular.ttf"
+        File(usual, face).writeBytes(javaClass.classLoader.getResourceAsStream(face)!!.use { it.readBytes() })
+        val told = Told()
+        val path = File("src/test/resources/subs/forced.mkv").absolutePath
+        val fonts = com.hamzalabs.maktaba.desktop.MarksFont.beside(usual, File(usual, "marks"))
+        val v = MpvVideo(lib, path, 0, autoplay = false, told, fonts)
+        try {
+            v.resize(1280, 720)
+            until(v, told, "its picture") { v.frame != null }
+            // letters with no dots: whatever is above their line is a mark
+            val text = "سلام محمد"
+            fun ink(marks: Boolean): IntRange {
+                v.caption(null, rtl = false, scale = 1.3f)
+                until(v, told, "no caption") { v.frame!!.toAwtImage().rows().isEmpty() }
+                v.caption(text, rtl = true, scale = 1.3f, marks = marks)
+                until(v, told, "the caption") { !v.frame!!.toAwtImage().rows().isEmpty() }
+                Thread.sleep(300)
+                return v.frame!!.toAwtImage().rows()
+            }
+            val plain = ink(false)
+            val marked = ink(true)
+            println("the font of the marks: rows $plain without, $marked with")
+            val tall = { r: IntRange -> r.last - r.first }
+            assertTrue("$marked is not taller than $plain", tall(marked) > tall(plain) * 1.1)
+        } finally {
+            v.dispose()
+            usual.deleteRecursively()
+        }
+    }
+
+    /** The rows with white in them, over the black picture. */
+    private fun java.awt.image.BufferedImage.rows(): IntRange {
+        val lit = (0 until height).filter { y -> (0 until width).any { x -> (getRGB(x, y) and 255) > 200 } }
+        return if (lit.isEmpty()) IntRange.EMPTY else lit.first()..lit.last()
+    }
 }

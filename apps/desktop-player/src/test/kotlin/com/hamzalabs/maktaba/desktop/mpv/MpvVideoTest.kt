@@ -299,6 +299,15 @@ class MpvVideoTest {
     }
 
     @Test
+    fun theFontOfTheMarksIsNamedOnlyForACaptionItMayDraw() {
+        val usual = MpvVideo.captionAss("قال", rtl = true, scale = 1f)
+        val marks = MpvVideo.captionAss("قال", rtl = true, scale = 1f, marks = true)
+        assertTrue(usual, "\\fn" !in usual && "\\fs56" in usual)
+        // libass sizes a face by its line: this one's is taller, for letters of the same size
+        assertTrue(marks, "\\fnMaktaba Tashkeel\\fs71" in marks)
+    }
+
+    @Test
     fun aHomesFileMpvCannotAddIsReportedAndTheTrackBeforeItStays() {
         fake.addResult = -13
         val v = open(events())

@@ -68,8 +68,8 @@ The Player also carries the JetBrains Runtime 25 (GPL-2.0 with the Classpath Exc
 https://github.com/JetBrains/JetBrainsRuntime) and, for one more release, OpenJFX
 (GPL-2.0 with the Classpath Exception).
 
-The web app, Maktaba Player for iPhone, iPad, the Mac and Android and the TV apps for Apple TV
-and Android TV carry
+The web app, Maktaba Player for iPhone, iPad, the Mac, Android, Windows and Linux and the TV
+apps for Apple TV and Android TV carry
 "Maktaba Tashkeel" (web/src/assets/fonts), a subtitle font made from
 Tashkeel Kitab 2.200 (https://github.com/ieasybooks/tashkeel-kitab) by
 tools/fonts/bake_tashkeel.py. Copyright (c) 1994-2015 SIL International, (c) 2018-2019 Khaled
