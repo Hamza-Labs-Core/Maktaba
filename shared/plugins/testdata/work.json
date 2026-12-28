@@ -1,0 +1,15 @@
+{
+  "_comment": "Story 54.54: what a plugin's work starts from and gives, and the kind that follows. The home (shared/components) and the store (store/checks/work.ts) both read these cases.",
+  "plugins": [
+    { "name": "tags", "required": ["library.read", "tags.write"], "optional": [], "starts": ["work"], "gives": ["metadata"], "response": "background" },
+    { "name": "no permissions", "required": [], "optional": [], "starts": ["work"], "gives": ["metadata"], "response": "background" },
+    { "name": "subtitles", "required": ["subtitles.write"], "optional": [], "starts": ["work"], "gives": ["metadata", "files"], "response": "background" },
+    { "name": "artwork, when allowed", "required": ["library.read"], "optional": ["artwork.write"], "starts": ["work"], "gives": ["metadata", "files"], "response": "background" }
+  ],
+  "rule": [
+    { "starts": ["person"], "gives": ["metadata"], "response": "interactive" },
+    { "starts": ["work", "person"], "gives": ["files"], "response": "interactive" },
+    { "starts": ["schedule"], "gives": ["air"], "response": "interactive" },
+    { "starts": ["media", "work", "schedule"], "gives": ["metadata", "files", "service", "system"], "response": "background" }
+  ]
+}

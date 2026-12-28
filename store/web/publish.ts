@@ -11,6 +11,7 @@ import { parseJSON } from "../signing/canonical";
 import committedRoot from "../../shared/plugins/plugins-root.json";
 import { type Env, iso, now } from "./env";
 import { inspect, repack } from "./wasm";
+import { workOf } from "../checks/work";
 
 export const LIST_CACHE = "public, max-age=60";
 export const PACKAGE_CACHE = "public, max-age=31536000, immutable";
@@ -371,6 +372,7 @@ interface VersionRow {
   size: number;
   files_sha256: string;
   capabilities: string;
+  manifest: string;
   maktaba: string;
   plugin_api: string;
   platforms: string;
@@ -458,6 +460,8 @@ export async function buildCatalog(env: Env, apiMajor: number, version: number, 
         files_sha256: v.files_sha256,
       }));
     if (vs.length === 0) continue;
+    // the kind its newest version's checks worked out (54.54): in extra, as the flow is
+    const work = workOf(JSON.parse(versions.results.find((v) => v.plugin === p.id && v.version === vs[0]!.version)!.manifest));
     out.push({
       id: p.id,
       developer: p.developer_name,
@@ -475,6 +479,7 @@ export async function buildCatalog(env: Env, apiMajor: number, version: number, 
       versions: vs,
       extra: {
         descriptions: JSON.parse(p.descriptions),
+        ...(work ? { work } : {}),
         ...(sale.has(p.id) ? { prices: sale.get(p.id)!.prices } : {}),
         ...(flowOf.has(p.id)
           ? {

@@ -2,7 +2,7 @@
 // shared/plugins/capabilities.toml (name, risk, interface) and the rating table's cases
 // (shared/plugins/testdata/ratings.json is read by the tests directly).
 //
-//   pnpm data          write checks/capabilities.json
+//   pnpm data          write checks/capabilities.json and checks/components.json
 //   pnpm data:check    fail when it differs (CI)
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
@@ -30,10 +30,28 @@ const out =
     null,
     2,
   ) + "\n";
-const path = resolve(HERE, "../checks/capabilities.json");
-if (process.argv.includes("--check")) {
-  if (readFileSync(path, "utf8") !== out) {
+// what each of Maktaba's own components starts from and gives (story 54.54), for the kind the
+// store tags a Maktaba plugin with (checks/work.ts)
+const cat = parse(readFileSync(resolve(HERE, "../../shared/components/catalog.toml"), "utf8")) as unknown as {
+  component: { id: string; starts?: string[]; gives?: string[] }[];
+};
+const components =
+  JSON.stringify(
+    {
+      _comment: "Made by store/scripts/gen-data.ts from shared/components/catalog.toml. Do not edit.",
+      components: Object.fromEntries(cat.component.filter((c) => c.starts && c.gives).map((c) => [c.id, { starts: c.starts, gives: c.gives }])),
+    },
+    null,
+    2,
+  ) + "\n";
+for (const [name, text] of [
+  ["capabilities.json", out],
+  ["components.json", components],
+] as const) {
+  const path = resolve(HERE, "../checks", name);
+  if (!process.argv.includes("--check")) writeFileSync(path, text);
+  else if (readFileSync(path, "utf8") !== text) {
     console.error(`${path} is stale: run npm run data in store/`);
-    process.exit(1);
+    process.exitCode = 1;
   }
-} else writeFileSync(path, out);
+}

@@ -27,6 +27,8 @@ describe.skipIf(Object.keys(PACKAGES).length === 0)("the release's own packages"
       await released(dev, "POST", `/v1/releases/submissions/${s.body.id}/uploaded`);
       const r = await runChecks(E, s.body.id as string);
       got[m.id] = { reasons: r.route_reasons, faults: r.checks.filter((c) => c.result === "block" || c.result === "warn").map((c) => `${c.id} ${c.code}: ${c.detail}`) };
+      // its kind is its component's (54.54)
+      expect(r.work?.response, file).toMatch(/^(interactive|background)$/);
       // the reviewer reads the credit itself, in both languages (the review guide's evidence)
       if (m.id === "tv.maktaba.review")
         expect(r.checks.find((c) => c.code === "strings_link")?.strings).toEqual([

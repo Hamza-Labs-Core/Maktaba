@@ -5,6 +5,7 @@
 // once and remembered on this device only: no cloud hop) and "Download file" for an offline
 // install. Every text is escaped: a plugin's words or a review are text, never markup.
 import CAPS from "../checks/capabilities.json";
+import type { Work } from "../checks/work";
 import type { Env } from "./env";
 import { flowSVG } from "./flowchart";
 import { OPEN_SCRIPT, openScriptHash } from "./open-script";
@@ -38,6 +39,10 @@ const W = {
     rating: "{avg} out of 5, {n} ratings",
     few: "Not enough ratings",
     capabilities: "What it can do",
+    kind: {
+      interactive: ["Fast response", "Someone waits for its answer, so your Maktaba keeps it ready."],
+      background: ["Background", "It works through a queue, and nobody waits for it."],
+    },
     versions: "Versions",
     by: "By {dev}",
     machine: "Arabic machine translated",
@@ -80,6 +85,10 @@ const W = {
     rating: "{avg} من 5، {n} تقييمات",
     few: "التقييمات غير كافية",
     capabilities: "ما يمكنها فعله",
+    kind: {
+      interactive: ["استجابة سريعة", "هناك من ينتظر جوابها، فتبقيها مكتبة جاهزة."],
+      background: ["في الخلفية", "تعمل على ما في قائمة الانتظار، ولا ينتظرها أحد."],
+    },
     versions: "الإصدارات",
     by: "من {dev}",
     machine: "ترجمة آلية",
@@ -126,7 +135,7 @@ interface CatPlugin {
   versions: CatVersion[];
   /** the product a paid plugin sells ("one_time" or "yearly"), or "free" (54.19 §4) */
   price?: string;
-  extra?: { descriptions?: Record<string, string> };
+  extra?: { descriptions?: Record<string, string>; work?: Work };
 }
 
 async function catalog(env: Env): Promise<CatPlugin[]> {
@@ -252,6 +261,7 @@ export async function pluginPage(env: Env, lang: Lang, id: string): Promise<Resp
   const machine = lang === "ar" && p.machine_translated.includes("ar") ? ` <span class="badge">${esc(w.machine)}</span>` : "";
   const level = v?.review_level === "reviewed" ? w.reviewed : w.automated;
   const desc = word(p.extra?.descriptions, lang);
+  const kind = p.extra?.work && w.kind[p.extra.work.response];
   const at = lang === "ar" ? "/ar" : "";
   const name = word(p.names, lang);
   const summary = word(p.summaries, lang);
@@ -265,12 +275,13 @@ ${v ? `<a class="button quiet" href="${esc(v.url)}" download>${esc(w.download)} 
 <p class="kicker"><a href="${at || "/"}">${esc(w.all)}</a></p>
 <h1>${esc(name)}</h1>
 <p class="lead">${esc(summary)}${machine}</p>
-<p class="meta">${esc(fill(w.by, { dev: p.developer }))} · <span class="badge mark">${esc(level)}</span> · ${esc(ratingLine(p, lang))}</p>
+<p class="meta">${esc(fill(w.by, { dev: p.developer }))} · <span class="badge mark">${esc(level)}</span>${kind ? ` <span class="badge">${esc(kind[0])}</span>` : ""} · ${esc(ratingLine(p, lang))}</p>
 </div></section>
 <section class="band"><div class="frame plugin-page">
 <div>
 ${desc ? `<p style="white-space:pre-line">${esc(desc)}</p>` : ""}
 <h2>${esc(w.capabilities)}</h2><ul>${caps}</ul>
+${kind ? `<p class="muted small">${esc(kind[0])}: ${esc(kind[1])}</p>` : ""}
 ${flowHTML}
 <h2>${esc(w.versions)}</h2><ul>${p.versions.map((x) => `<li dir="ltr">${esc(x.version)} · ${esc(x.maktaba)}</li>`).join("")}</ul>
 <h2>${esc(w.reviews)}</h2><ul class="reviews">${reviews
