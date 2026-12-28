@@ -1,11 +1,11 @@
 ---
 schema: 1
-tag: v0.3.204
-up_to_commit: 5ff9121f4
-built_from: v0.3.203
+tag: v0.3.205
+up_to_commit: 214457bbb
+built_from: v0.3.204
 ---
 
-# Trail snapshot: v0.3.204
+# Trail snapshot: v0.3.205
 
 ## Keep doing
 
@@ -171,6 +171,10 @@ built_from: v0.3.203
 - Take a store shot through the app that draws it (the TV launcher, not `/tv/` in a browser), with a condition on pixels. GitHub's macOS runner is 1×: `tools/apple/hidpi-display.m` makes a 2× display. tvOS shows no subtitle until one is chosen; brs-engine draws no video. (#1593)
 - The Cast receiver says `MEDIA_FINISHED` of a stopped or replaced item too: read `endedReason`. (#1994)
 - The web app's `setLocale` saves the choice; a link's `?lang=` must pass `{ keep: false }`. (#1639)
+- AVPlayer keeps its rate across `replaceCurrentItem`: a reopen must not call `play()`. A cancelled request reaches the caller as a transport error, so check `Task.isCancelled` before showing one. A looping demo stream needs timestamps that go on. (#2057)
+- An effect that depends on a prop whose default is a function in the parameter list runs at every draw, and can ask the server without end. Keep the default outside the component, and test with it: tests that pass their own value miss it. (#2058)
+- App Review refuses a build that links a Screen Time framework without the Family Controls entitlement, though it works at run time; the entitlement is for apps whose main purpose is supervising children. (#2059)
+- The App Store Connect API cannot read or answer App Review's messages: a rejection's reason and the reply are only on the website. `asc-status.yml` reads versions and builds and sends a version to review; its logs are public, so it prints no tester or reviewer sign-in. (#2060)
 - A subtitle URL belongs to its session (`/stream/{session}/subs/…`, signed with `stream_sig`): build it when used, and again at each reopen. (#1644)
 - XCUITest: read one `snapshot()` when an element can vanish between queries. Let go of focus before replacing the form holding it. (#1550, #1419)
 - Log state at each step of a UI failure instead of guessing. Export the `.xcresult` recording and diagnostics to see focus and timing. (d20261122-xcode27-ui-failures, #1515, #1309)
@@ -251,7 +255,7 @@ built_from: v0.3.203
 - A release between a kept schema and its owner can still refuse the record as `db_ahead`. (#1732)
 - Security: an unread library answers 403, not 404; cast grants on a cluster node are untested. (#1342, #1354)
 - ml runners in a backlog hold two copies of the same models (9-10 GB each). (#1191)
-- Parental controls: 57.16 waits for the Family Controls entitlement; no real child-device checks yet. (#979, #1204)
+- Parental controls: no Apple app sends Screen Time's rating limits any more (App Review refused it); no real child-device checks yet. (#2059, #1204)
 - NAS browser, direct and TV slot ports are still fixed. (#1224)
 - No CI job runs actionlint. (#1233)
 - Dependabot does not cover Dockerfile base images, the Xcode project's Swift packages or workflow service images; bump them by hand. (#1864)
@@ -259,7 +263,7 @@ built_from: v0.3.203
 - Move the release-session note in AGENTS.md outside the agent-trail markers. (#1869)
 - Epic 61: story 61.09 (live embedder activation) is not built; Find Similar's GIN fallback has no inner limit and its dedupe preload is unbounded. Confirm the Cohere and Gemini terms before training on their outputs. (#1878)
 - OpenAPI omits 374 older routes. (#1142)
-- Flaky on CI: `TestReplaceSelf`, the StreamProxy cut-body test, `Channels.cases.test.tsx` CHN-13, and `TestRealMajorUpgrade` on Windows. (#1278, #1407, #1588, #1630)
+- Flaky on CI: `TestReplaceSelf`, the StreamProxy cut-body test, `Channels.cases.test.tsx` CHN-13, and `TestRealMajorUpgrade` on Windows, and `PlayerSearchUITests.testFacetsNarrowCombineAndAreTakenOff` on iPhone. (#1278, #1407, #1588, #1630, #2057)
 - Epic 62: the Playwright screens walk does not run in CI, and a statement action's audit write is outside its transaction. (#1889)
 - Play's public review needs `review.maktaba.tv` deployed and a reviewer admin account for the Remote. (#1912)
 - HTTPS homes: Cast, AirPlay receivers and TV launchers cannot confirm a home's code (Samsung, LG and Roku need the home's secure name); a reverse proxy that omits `X-Forwarded-Proto: https` gets 426. (#1917, #1925)
@@ -346,9 +350,7 @@ built_from: v0.3.203
 | #2052 | 2026-12-26 | chore(web): bump lightningcss from 1.29.3 to 1.33.0 |
 | #2053 | 2026-12-26 | chore(web): bump prettier from 3.4.2 to 3.10.3 and reformat |
 | #2055 | 2026-12-26 | chore(web): bump es-check from 8.0.2 to 9.9.2 |
-| #2058 | 2026-12-27 | fix(web): Home asks for the current queue once, not without end |
-| #2059 | 2026-12-27 | fix(apple): the iPhone and TV apps no longer read Screen Time's limits |
-| #2060 | 2026-12-27 | ci(apple): send a version to App Review again from a workflow |
+| #2064 | 2026-12-27 | feat(web): a subtitle font that adds vowel marks, never to the Quran's lines |
 
 ## Index
 
@@ -1313,4 +1315,8 @@ built_from: v0.3.203
 | 1915-realistic-app-icon | 2026-12-21 | pr | Maktaba’s realistic brass arch and book across app icons |
 | 1978-apple-signin-and-release-tests | 2026-12-24 | pr | Apple apps: signing in confirms the home's code, arrows between fields, Release tests in CI |
 | 1994-december-backlog | 2026-12-25 | pr | The December backlog: damaged files, scans by themselves, pausing a transcription, sites search engines can read |
+| 2057-tv-player-back-forward | 2026-12-27 | pr | The TV player got Back and Forward 10 seconds, and a video left for another page starts again |
+| 2058-web-current-queue-loop | 2026-12-27 | pr | Home asked for the current queue without end, because a default prop was a new function at every draw |
+| 2059-apple-no-screen-time-api | 2026-12-27 | pr | App Review rejected the Player for linking ManagedSettings without the Family Controls entitlement, so the apps no longer read Screen Time's limits |
+| 2060-app-review-from-a-workflow | 2026-12-27 | pr | A workflow run by hand says what App Store Connect has, and sends a version to App Review again |
 
