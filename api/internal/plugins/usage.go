@@ -2,14 +2,13 @@ package plugins
 
 import (
 	"context"
+	"maps"
 	"math"
 	"slices"
-	"sort"
 	"strings"
 
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/plugins/statements"
 	"github.com/Hamza-Labs-Core/Maktaba/shared/components"
-	"github.com/Hamza-Labs-Core/Maktaba/shared/components/store"
 )
 
 // Story 54.53: what every plugin costs the machine, in one answer: each process with its
@@ -93,10 +92,8 @@ func (l *Lifecycle) Usage(ctx context.Context) (*Usage, error) {
 }
 
 func usageOf(views []View, d *pageData, db statements.DBUse) *Usage {
-	out := &Usage{Processes: []UsageProcess{}, Plugins: []UsagePlugin{}}
-	at := map[string]int{} // machine and process -> its place
-	covered := map[string]bool{}
-	var askLLM []string
+	out := &Usage{Processes: d.programs(), Plugins: []UsagePlugin{}}
+	var shown int64 // the database's work of the plugins listed
 	for _, v := range views {
 		if v.Want == components.WantAbsent {
 			continue
@@ -107,57 +104,68 @@ func usageOf(views []View, d *pageData, db statements.DBUse) *Usage {
 			ms := db.ByPlugin[v.ID]
 			pct := share(ms, db.BusyMS)
 			p.DBMS, p.DBPct = &ms, &pct
+			shown += ms
 		}
 		on := v.Want == components.WantEnabled && v.HeldBy == ""
-		if on && asksLLM(&v) {
-			askLLM = append(askLLM, v.ID)
-		}
 		for _, u := range v.Resources.Processes {
-			covered[u.Component] = true
 			if !slices.Contains(p.Processes, u.Process) {
 				p.Processes = append(p.Processes, u.Process)
 			}
-			key := u.Machine + "|" + u.Process
-			i, ok := at[key]
-			if !ok {
-				i = len(out.Processes)
-				at[key] = i
-				q := UsageProcess{ProcessUse: u, Response: components.ResponseBackground, Running: u.RSSMB != nil && u.Scope == "process",
-					Plugins: []string{}, Core: u.SharedCore}
-				q.Stages, q.SharedWith = []string{}, []string{}
-				out.Processes = append(out.Processes, q)
+			out.runsIn(&v, u, on)
+		}
+		if on && asksLLM(&v) {
+			for i := range out.Processes {
+				if out.Processes[i].Component == "llm" {
+					out.Processes[i].Plugins = append(out.Processes[i].Plugins, v.ID)
+				}
 			}
-			if !on {
-				continue // it runs nothing there now
-			}
-			q := &out.Processes[i]
+		}
+		out.Plugins = append(out.Plugins, p)
+	}
+	if db.OK && db.BusyMS > 0 {
+		// the rest is Maktaba's: its own statements, those of what is not listed (the plugins
+		// that must always run, a plugin just removed), and what no executor counted
+		out.Database = &UsageDatabase{WindowS: int64(db.Window.Seconds()), BusyMS: db.BusyMS, MaktabaPct: share(db.BusyMS-shown, db.BusyMS)}
+	}
+	return out
+}
+
+// runsIn puts plugin v on the lines of the process pattern u: every process of it that runs
+// on that machine (ml-0, ml-1 …), or one line saying that none does.
+func (o *Usage) runsIn(v *View, u ProcessUse, on bool) {
+	found := false
+	for i := range o.Processes {
+		q := &o.Processes[i]
+		if q.Machine != u.Machine || q.Component != u.Component ||
+			(q.Scope != "component" && q.Process != u.Process && !strings.HasPrefix(q.Process, u.Process+"-")) {
+			continue
+		}
+		found = true
+		q.Core = q.Core || u.SharedCore
+		if q.Group == ownGroup {
+			q.Group = u.Group
+		}
+		if on && !slices.Contains(q.Plugins, v.ID) {
 			q.Plugins = append(q.Plugins, v.ID)
 			if v.Response == components.ResponseInteractive {
 				q.Response = components.ResponseInteractive
 			}
 		}
-		out.Plugins = append(out.Plugins, p)
 	}
-	// what no plugin runs in: the database, the model server, Maktaba's own processes
-	for _, c := range components.Default().Components() {
-		if covered[c.ID] || !c.HasPart(components.KindProcess) {
-			continue
-		}
-		for _, q := range d.ownProcesses(c) {
-			if c.ID == "llm" {
-				q.Plugins = append(q.Plugins, askLLM...)
-			}
-			out.Processes = append(out.Processes, q)
+	if found {
+		return
+	}
+	q := UsageProcess{ProcessUse: ProcessUse{Process: u.Process, Group: u.Group, Component: u.Component, Machine: u.Machine,
+		Phase: u.Phase, Stages: []string{}, SharedWith: []string{}}, Response: components.ResponseBackground,
+		Plugins: []string{}, Core: u.SharedCore}
+	o.Processes = append(o.Processes, q)
+	if on {
+		last := &o.Processes[len(o.Processes)-1]
+		last.Plugins = append(last.Plugins, v.ID)
+		if v.Response == components.ResponseInteractive {
+			last.Response = components.ResponseInteractive
 		}
 	}
-	if db.OK && db.BusyMS > 0 {
-		var plugins int64
-		for _, ms := range db.ByPlugin {
-			plugins += ms
-		}
-		out.Database = &UsageDatabase{WindowS: int64(db.Window.Seconds()), BusyMS: db.BusyMS, MaktabaPct: share(db.BusyMS-plugins, db.BusyMS)}
-	}
-	return out
 }
 
 // share is part's percentage of whole, with one decimal.
@@ -191,30 +199,76 @@ func asksLLM(v *View) bool {
 	return slices.Contains(v.Required, "compute.llm") || slices.Contains(v.Optional, "compute.llm")
 }
 
-// ownProcesses are a component's measured processes, on every machine that reports them.
-func (d *pageData) ownProcesses(c *components.Component) []UsageProcess {
-	var out []UsageProcess
-	for _, r := range d.status[c.ID] {
-		names := []string{}
-		if parts, _ := r.Detail["rss_parts"].(map[string]any); len(parts) > 0 {
-			for name := range parts {
-				names = append(names, name)
-			}
-			sort.Strings(names)
-		} else if len(c.Processes) > 0 {
-			names = append(names, strings.TrimSuffix(c.Processes[0], "*"))
+// ownGroup is the group of a process no plugin has named yet.
+const ownGroup = "own"
+
+// programs is every measured process, on every machine that reports it, one line each. A
+// machine whose supervisor does not name each process yet has one line for the component.
+func (d *pageData) programs() []UsageProcess {
+	out := []UsageProcess{}
+	for _, c := range components.Default().Components() {
+		if !c.HasPart(components.KindProcess) && len(c.Processes) == 0 {
+			continue
 		}
-		one := *d
-		one.status = map[string][]store.Status{c.ID: {r}}
-		for _, name := range names {
-			role, instance, _ := strings.Cut(name, "/")
-			for _, u := range one.processesOf(c.ID, role, instance, "own") {
-				if u.RSSMB == nil && u.CPUPct == nil {
-					continue // it does not run here
+		single := len(c.Processes) == 1 && !strings.Contains(c.Processes[0], "*")
+		for _, r := range d.status[c.ID] {
+			line := func(name, scope string) *UsageProcess {
+				out = append(out, UsageProcess{ProcessUse: ProcessUse{Process: name, Group: ownGroup, Component: c.ID, Machine: r.Machine,
+					Phase: r.Phase, Scope: scope, Stages: []string{}, SharedWith: []string{}}, Response: c.Response, Running: true, Plugins: []string{}})
+				return &out[len(out)-1]
+			}
+			names := map[string]bool{}
+			for _, key := range []string{"rss_parts", "cpu_parts", "gpu_parts"} {
+				parts, _ := r.Detail[key].(map[string]any)
+				for name := range parts {
+					names[name] = true
 				}
-				out = append(out, UsageProcess{ProcessUse: u, Response: c.Response, Running: true, Plugins: []string{}, Core: true})
+			}
+			if len(names) == 0 || single {
+				_, mem := num(r.Detail["rss_mb"])
+				_, cpu := num(r.Detail["cpu_pct"])
+				if !mem && !cpu {
+					continue // nothing of it runs here
+				}
+				scope := "component"
+				if single {
+					scope = "process"
+				}
+				u := line(strings.TrimSuffix(c.Processes[0], "*"), scope)
+				u.RSSMB, u.CPUPct = whole(r.Detail, "rss_mb"), whole(r.Detail, "cpu_pct")
+				u.GPUPct, u.GPUMB = whole(r.Detail, "gpu_pct"), whole(r.Detail, "gpu_mb")
+				u.Models = modelsIn(r.Detail, u.Process)
+				u.Core = ownWork(u.Process)
+				continue
+			}
+			sorted := slices.Sorted(maps.Keys(names))
+			for _, name := range sorted {
+				u := line(name, "process")
+				part := func(key string) *int64 {
+					parts, _ := r.Detail[key].(map[string]any)
+					return whole(parts, name)
+				}
+				u.RSSMB, u.CPUPct, u.GPUPct, u.GPUMB = part("rss_parts"), part("cpu_parts"), part("gpu_parts"), part("gpu_mb_parts")
+				if ms, ok := r.Detail["models"].(map[string]any); ok && ms[name] != nil {
+					u.Models = modelsIn(map[string]any{"models": map[string]any{name: ms[name]}}, name)
+				}
+				u.Core = ownWork(u.Process)
 			}
 		}
 	}
 	return out
+}
+
+// ownWork: Maktaba itself runs in the process, whatever plugins do: all but the runners and
+// the plugin host.
+func ownWork(process string) bool {
+	return !strings.HasPrefix(process, "plugin-runner/") && process != "plugins/"
+}
+
+// whole is a number of detail, nil when it has none.
+func whole(detail map[string]any, key string) *int64 {
+	if n, ok := num(detail[key]); ok {
+		return &n
+	}
+	return nil
 }

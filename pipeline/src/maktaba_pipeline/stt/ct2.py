@@ -767,7 +767,8 @@ class CT2Transcriber(BatchedTranscriber):
             return False
         ld.model.unload_model(to_cpu=True)
         _clear_cuda_cache()
-        self.off_gpu = True
+        with self._lock:  # let go meanwhile, the next load is on the GPU again
+            self.off_gpu = self._loaded is ld
         return True
 
     def restore_gpu(self) -> bool:
@@ -777,7 +778,9 @@ class CT2Transcriber(BatchedTranscriber):
         if ld is None or not self.off_gpu:
             return False
         ld.model.load_model()
-        self.off_gpu = False
+        with self._lock:
+            if self._loaded is ld:
+                self.off_gpu = False
         return True
 
     def _holds_model(self) -> bool:

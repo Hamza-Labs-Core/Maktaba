@@ -143,3 +143,14 @@ func pick[V any](from map[int]V, pids []int) map[int]V {
 	}
 	return out
 }
+
+// Story 54.53: a child whose time could not be read once is not counted a second time.
+func TestAChildMissedOnceIsNotCountedTwice(t *testing.T) {
+	c := &treeTime{}
+	tr := trees{pids: []int{1, 2}, owner: map[int]int{1: 1, 2: 1}}
+	c.sum(tr, map[int]time.Duration{1: time.Second, 2: time.Hour}, false)
+	was := c.sum(tr, map[int]time.Duration{1: time.Second}, false)[1]
+	if got := c.sum(tr, map[int]time.Duration{1: time.Second, 2: time.Hour + time.Second}, false)[1]; got != was+time.Second {
+		t.Fatalf("%v after %v", got, was)
+	}
+}

@@ -103,7 +103,7 @@ func TestTheReconcilerMeasuresMemoryAndProcessor(t *testing.T) {
 		[]byte(`{"models":[{"name":"m","response":"background","loaded":true}]}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if got := rec.Models(func(int) bool { return true })[7]; len(got) != 1 || !got[0].Loaded {
+	if got := rec.Models(func(int) (time.Time, bool) { return time.Time{}, true })[7]; len(got) != 1 || !got[0].Loaded {
 		t.Fatalf("models %v", got)
 	}
 }

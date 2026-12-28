@@ -75,8 +75,8 @@ func measureProcesses(rec *supervisor.Reconciler, runners string) {
 	rec.Parents = hostinfo.ProcessParents
 	rec.GPU = hostinfo.ProcessGPU
 	rec.GroupRSS = hostinfo.GroupMemory
-	rec.Models = func(running func(int) bool) map[int][]supervisor.LoadedModel {
-		return supervisor.ReadModels(runners, running)
+	rec.Models = func(since func(int) (time.Time, bool)) map[int][]supervisor.LoadedModel {
+		return supervisor.ReadModels(runners, since)
 	}
 }
 

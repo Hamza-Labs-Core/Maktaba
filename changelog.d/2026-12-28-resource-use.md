@@ -10,5 +10,5 @@
 - **Idle plugins give their memory back sooner.** A background plugin with nothing to do for two
   minutes unloads its models: speech models (ten minutes before, and never on NVIDIA cards) and the
   search index's. What someone waits on, such as search, stays ready.
-- **A program's memory and processor use now include the programs it started**, such as the language
-  model's own. The database's memory is no longer counted several times.
+- **A program's memory and processor use now include the programs it started** and that
+  run when it is measured, such as the language model's own. The database's memory is no longer counted several times.

@@ -43,14 +43,23 @@ func TestParseIORegGPU(t *testing.T) {
 
 func TestParseNVIDIAUse(t *testing.T) {
 	u := GPUUse{Pct: map[int]int64{}, Memory: map[int]uint64{}}
+	none := GPUUse{Pct: map[int]int64{}, Memory: map[int]uint64{}}
 	parsePmon("# gpu         pid   type     sm    mem    enc    dec    command\n# Idx           #    C/G      %      %      %      %    name\n"+
 		"    0       1234     C     71     20      -      -    python3\n    1       1234     C      9      1      -      -    python3\n"+
-		"    0       1300     C      -      -      -      -    python3\n    0       9999     G      5      1      -      -    Xorg\n    0          -     -      -      -      -      -    -\n",
+		"    0       9999     G      5      1      -      -    Xorg\n    0          -     -      -      -      -      -    -\n",
 		[]int{1234, 1300}, &u)
 	if u.Pct[1234] != 80 || len(u.Pct) != 1 {
 		t.Fatalf("shares %v", u.Pct)
 	}
-	parseComputeApps("1234, 3120\n1234, 100\n1300, [N/A]\n9999, 50\n", []int{1234, 1300}, &u)
+	parsePmon("    0       1234     C     71     20      -      -    python3\n    0       1300     C      -      -      -      -    python3\n", []int{1234, 1300}, &none)
+	if none.Pct != nil {
+		t.Fatalf("a share the driver does not give is not 0: %v", none.Pct)
+	}
+	parseComputeApps("1234, 3120\n1300, [N/A]\n", []int{1234, 1300}, &none)
+	if none.Memory != nil {
+		t.Fatalf("memory the driver does not give is not 0: %v", none.Memory)
+	}
+	parseComputeApps("1234, 3120\n1234, 100\n9999, 50\n", []int{1234, 1300}, &u)
 	if u.Memory[1234] != 3220<<20 || len(u.Memory) != 1 {
 		t.Fatalf("memory %v", u.Memory)
 	}

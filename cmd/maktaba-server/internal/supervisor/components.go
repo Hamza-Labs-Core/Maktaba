@@ -2,6 +2,7 @@ package supervisor
 
 import (
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/Hamza-Labs-Core/Maktaba/shared/components"
@@ -188,7 +189,7 @@ func (r *Reconciler) sampleRSS(views []procView) {
 		r.sampleCPU(views, r.cpuTree.sum(tr, r.CPU(tr.pids), false), now)
 	}
 	if r.GPU != nil {
-		r.sampleGPU(views, tr, r.GPU(tr.pids), now)
+		r.readGPU(views, tr, now)
 	}
 	if r.Models != nil {
 		r.sampleModels(views, tr)
@@ -250,7 +251,7 @@ func (r *Reconciler) rssPartsOf(id string) (map[string]any, bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	procs := r.rssParts[id]
-	if len(procs) < 2 {
+	if len(procs) == 0 || (len(procs) < 2 && !r.several(id)) {
 		return nil, false
 	}
 	out := make(map[string]any, len(procs))
@@ -258,6 +259,17 @@ func (r *Reconciler) rssPartsOf(id string) (map[string]any, bool) {
 		out[name] = mb
 	}
 	return out, true
+}
+
+// several reports whether component id can run more than one process: its row then names even
+// a lone one, so that its number is not taken for another's (story 54.53).
+func (r *Reconciler) several(id string) bool {
+	cat := r.cat()
+	if cat == nil {
+		return false
+	}
+	c, ok := cat.Get(id)
+	return ok && (len(c.Processes) > 1 || (len(c.Processes) == 1 && strings.Contains(c.Processes[0], "*")))
 }
 
 // rssMoved: from prev to mb is a change worth a write (rssStep MB, or a tenth).
@@ -433,12 +445,13 @@ func (c *useShares) keep(views []procView, parts map[string]map[string]int64, in
 }
 
 // of is component id's share, and each process's when more than one runs.
-func (c *useShares) of(id string) (int64, map[string]any, bool) {
+// With several, a lone process is named too.
+func (c *useShares) of(id string, several bool) (int64, map[string]any, bool) {
 	pct, ok := c.total[id]
 	if !ok {
 		return 0, nil, false
 	}
-	if len(c.parts[id]) < 2 {
+	if len(c.parts[id]) == 0 || (len(c.parts[id]) < 2 && !several) {
 		return pct, nil, true
 	}
 	out := make(map[string]any, len(c.parts[id]))
@@ -473,5 +486,5 @@ func (r *Reconciler) cpuOf(id string, own []procView) (int64, map[string]any, bo
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return r.cpu.of(id)
+	return r.cpu.of(id, r.several(id))
 }

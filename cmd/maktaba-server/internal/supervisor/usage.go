@@ -94,18 +94,51 @@ func (c *treeTime) sum(t trees, used map[int]time.Duration, missingIsZero bool) 
 		if _, ok := sums[root]; !ok || pid == root {
 			continue
 		}
-		u := used[pid]
-		if _, seen := c.last[root]; seen {
-			was := c.last[pid]
-			if c.of[pid] != root || u < was {
-				was = 0
+		u, ok := used[pid]
+		was, seenBefore := c.last[pid]
+		if c.of[pid] != root {
+			was, seenBefore = 0, false
+		}
+		if !ok && !missingIsZero {
+			// not read this time: what it had stands, so that it is not counted again
+			if seenBefore {
+				last[pid], of[pid] = was, root
 			}
+			continue
+		}
+		if u < was {
+			was = 0
+		}
+		if _, seen := c.last[root]; seen {
 			sums[root] += u - was
 		}
 		last[pid], of[pid] = u, root
 	}
 	c.last, c.of, c.sums = last, of, sums
 	return sums
+}
+
+// readGPU asks the graphics driver beside the reconciler, which a stalled one must not hold
+// up (it may take its whole timeout); the next pass writes the answer. One read at a time.
+func (r *Reconciler) readGPU(views []procView, t trees, now time.Time) {
+	r.mu.Lock()
+	busy := r.gpuReading
+	r.gpuReading = true
+	r.mu.Unlock()
+	if busy {
+		return
+	}
+	read := func() {
+		r.sampleGPU(views, t, r.GPU(t.pids), now)
+		r.mu.Lock()
+		r.gpuReading = false
+		r.mu.Unlock()
+	}
+	if r.inline {
+		read()
+		return
+	}
+	go read()
 }
 
 // sampleGPU writes each process's share of the graphics processor (gpu_pct, 100 is all of
@@ -124,12 +157,16 @@ func (r *Reconciler) sampleGPU(views []procView, t trees, u hostinfo.GPUUse, now
 		return
 	case times != nil:
 		r.gpu.sample(views, times, now)
-	default:
+	case u.Pct != nil:
 		parts := map[string]map[string]int64{}
 		each(views, t, u.Pct, parts)
 		r.gpu.keep(views, parts, nil)
+	default: // the driver gives no shares: no number, never a 0
+		r.gpu = useShares{}
 	}
-	if u.Memory != nil {
+	if u.Memory == nil {
+		r.gpuMem = nil
+	} else {
 		mb := map[int]int64{}
 		for pid, b := range u.Memory {
 			mb[pid] = int64(b >> 20)
@@ -170,7 +207,7 @@ func (r *Reconciler) gpuDetail(id string, own []procView, detail map[string]any)
 	if !running || !r.gpuOK {
 		return
 	}
-	if pct, parts, ok := r.gpu.of(id); ok {
+	if pct, parts, ok := r.gpu.of(id, r.several(id)); ok {
 		detail["gpu_pct"] = pct
 		if parts != nil {
 			detail["gpu_parts"] = parts
@@ -187,7 +224,7 @@ func (r *Reconciler) gpuDetail(id string, own []procView, detail map[string]any)
 		parts[name] = mb
 	}
 	detail["gpu_mb"] = total
-	if len(parts) > 1 {
+	if len(parts) > 1 || r.several(id) {
 		detail["gpu_mb_parts"] = parts
 	}
 }

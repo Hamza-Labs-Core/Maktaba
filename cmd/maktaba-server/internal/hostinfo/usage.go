@@ -59,7 +59,7 @@ func parseIORegGPU(s string, pids []int) GPUUse {
 }
 
 // parsePmon reads `nvidia-smi pmon -c 1 -s u`: gpu, pid, type, sm%, … ("-" for a number the
-// driver does not give). A process on two cards has the sum.
+// driver does not give: then none is known). A process on two cards has the sum.
 func parsePmon(s string, pids []int, u *GPUUse) {
 	want := pidSet(pids)
 	for _, line := range strings.Split(s, "\n") {
@@ -71,9 +71,12 @@ func parsePmon(s string, pids []int, u *GPUUse) {
 		if err != nil || !want[pid] {
 			continue
 		}
-		if pct, err := strconv.ParseInt(f[3], 10, 64); err == nil {
-			u.Pct[pid] += pct
+		pct, err := strconv.ParseInt(f[3], 10, 64)
+		if err != nil {
+			u.Pct = nil // the driver lists it and gives it no share: not known, not 0
+			return
 		}
+		u.Pct[pid] += pct
 	}
 }
 
@@ -88,9 +91,14 @@ func parseComputeApps(s string, pids []int, u *GPUUse) {
 		}
 		pid, err1 := strconv.Atoi(strings.TrimSpace(a))
 		mb, err2 := strconv.ParseUint(strings.TrimSpace(b), 10, 32)
-		if err1 == nil && err2 == nil && want[pid] {
-			u.Memory[pid] += mb << 20
+		if err1 != nil || !want[pid] {
+			continue
 		}
+		if err2 != nil {
+			u.Memory = nil // not known, not 0
+			return
+		}
+		u.Memory[pid] += mb << 20
 	}
 }
 

@@ -115,9 +115,12 @@ def test_what_is_loaded_is_written_when_it_changes(
     path = tmp_path / f"models-{os.getpid()}.json"
     row = {"name": "m-background", "response": "background", "loaded": True}
     assert json.loads(path.read_text()) == {"pid": os.getpid(), "models": [row]}
+    os.utime(path, (1, 1))
+    idle.sweep()
+    assert path.stat().st_mtime == 1  # the same: not written again
     path.unlink()
     idle.sweep()
-    assert not path.exists()  # the same: not written again
+    assert path.exists()  # the supervisor removed it: written again
     clock.now += 200
     idle.sweep()
     assert json.loads(path.read_text())["models"] == [{**row, "loaded": False}]

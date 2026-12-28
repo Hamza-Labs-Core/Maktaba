@@ -148,6 +148,18 @@ func (s *Server) init() {
 	})
 }
 
+// databaseWork: the call's time is the database's (story 54.53). The others read and write
+// files, decode media, ask the model server, or answer from memory.
+func databaseWork(iface, fn string) bool {
+	switch iface {
+	case "data", "library", "transcript", "exports", "suggest", "queue", "notify":
+		return true
+	case "write":
+		return fn != "set-artwork" && fn != "add-subtitle"
+	}
+	return false
+}
+
 // ServeHTTP is the plugin API's whole handler.
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	s.init()
@@ -266,8 +278,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	start := time.Now()
 	out, ref := rt(&call{ctx: r.Context(), inv: inv, body: body, s: s})
-	// these read files and ask the model server: hardly any of their time is the database's
-	if s.Spent != nil && iface != "media" && iface != "compute" && iface != "log" {
+	if s.Spent != nil && databaseWork(iface, fn) {
 		s.Spent(inv.PluginID, time.Since(start))
 	}
 	if ref != nil {

@@ -891,9 +891,12 @@ def test_idle_it_is_dropped_and_opened_again_for_the_next_job(
     rec._users = 1
     assert cohere.reap_idle(rec.last_used + 500, settings) == []
     rec._users = 0
-    emptied = gpu.emptied
-    assert cohere.reap_idle(rec.last_used + 120, settings) == ["m"]
+    late = rec.last_used + 120
+    # a job that holds it between two calls keeps it the process's: no second copy is loaded
+    assert cohere.reap_idle(late, settings) == [] and cohere.recogniser("m", None, settings) is rec
+    late, emptied = rec.last_used + 120, gpu.emptied
+    del rec
+    assert cohere.reap_idle(late, settings) == ["m"]
     assert not cohere._holds("m") and gpu.emptied == emptied + 1
-    assert rec(secs(2)) == ["2s"]  # a job that still had it is not broken
-    assert cohere.recogniser("m", None, settings) is not rec
+    assert cohere.recogniser("m", None, settings) is not None
     assert len(transformers["loads"]) == 2

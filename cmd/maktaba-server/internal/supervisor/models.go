@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // Story 54.53: what each Python process keeps loaded. The worker and the plugin runners write
@@ -21,6 +22,7 @@ const (
 	maxModels     = 8  // a process
 	maxRowModels  = 16 // a component
 	maxModelName  = 80
+	maxRowBytes   = 1400 // a component, as JSON (a name may escape to six times its length)
 )
 
 // LoadedModel is one model a process may hold, and whether it holds it now.
@@ -30,9 +32,16 @@ type LoadedModel struct {
 	Loaded   bool   `json:"loaded"`
 }
 
+// heldModels is what the process pid had loaded.
+type heldModels struct {
+	pid    int
+	models []LoadedModel
+}
+
 // ReadModels is the models each process reported in dir, by pid. A report whose process is
-// gone (running answers false) is removed.
-func ReadModels(dir string, running func(pid int) bool) map[int][]LoadedModel {
+// gone is removed, and so is one written before its process started: another process's, on the
+// same pid. (A process whose report is missing writes it again.)
+func ReadModels(dir string, since func(pid int) (time.Time, bool)) map[int][]LoadedModel {
 	out := map[int][]LoadedModel{}
 	files, _ := filepath.Glob(filepath.Join(dir, "models-*.json"))
 	for _, f := range files {
@@ -40,7 +49,8 @@ func ReadModels(dir string, running func(pid int) bool) map[int][]LoadedModel {
 		if err != nil || pid <= 0 {
 			continue
 		}
-		if !running(pid) {
+		started, running := since(pid)
+		if st, err := os.Lstat(f); !running || err != nil || st.ModTime().Before(started.Truncate(time.Second)) {
 			_ = os.Remove(f)
 			continue
 		}
@@ -83,15 +93,22 @@ func readModels(path string) []LoadedModel {
 
 // sampleModels keeps what each component's processes hold ("<role>/<instance>"), for its row.
 func (r *Reconciler) sampleModels(views []procView, t trees) {
-	got := r.Models(func(pid int) bool { _, ok := t.owner[pid]; return ok })
+	started := map[int]time.Time{}
+	for _, p := range views {
+		started[p.PID] = p.StartedAt
+	}
+	got := r.Models(func(pid int) (time.Time, bool) {
+		root, ok := t.owner[pid]
+		return started[root], ok
+	})
 	byRoot := map[int][]LoadedModel{}
 	for pid, ms := range got {
 		if root, ok := t.owner[pid]; ok {
 			byRoot[root] = append(byRoot[root], ms...)
 		}
 	}
-	models := map[string]map[string]any{}
-	left := map[string]int{}
+	models := map[string]map[string]heldModels{}
+	left, room := map[string]int{}, map[string]int{}
 	for _, p := range views {
 		ms := byRoot[p.PID]
 		if !p.Running || p.PID <= 0 || len(ms) == 0 {
@@ -99,11 +116,21 @@ func (r *Reconciler) sampleModels(views []procView, t trees) {
 		}
 		sort.Slice(ms, func(i, j int) bool { return ms[i].Name < ms[j].Name })
 		if models[p.Component] == nil {
-			models[p.Component], left[p.Component] = map[string]any{}, maxRowModels
+			models[p.Component], left[p.Component], room[p.Component] = map[string]heldModels{}, maxRowModels, maxRowBytes
 		}
-		ms = ms[:min(len(ms), left[p.Component])]
-		left[p.Component] -= len(ms)
-		models[p.Component][string(p.Role)+"/"+p.Instance] = ms
+		var fit []LoadedModel
+		for _, m := range ms {
+			b, _ := json.Marshal(m)
+			if left[p.Component] == 0 || len(b) > room[p.Component] {
+				break
+			}
+			left[p.Component]--
+			room[p.Component] -= len(b) + 1
+			fit = append(fit, m)
+		}
+		if len(fit) > 0 {
+			models[p.Component][string(p.Role)+"/"+p.Instance] = heldModels{pid: p.PID, models: fit}
+		}
 	}
 	r.mu.Lock()
 	r.models = models
@@ -117,8 +144,9 @@ func (r *Reconciler) modelsOf(id string, own []procView) map[string]any {
 	out := map[string]any{}
 	for _, p := range own {
 		name := string(p.Role) + "/" + p.Instance
-		if ms, ok := r.models[id][name]; ok && p.Running {
-			out[name] = ms
+		// another process under the same name since (a restart) has reported nothing yet
+		if h, ok := r.models[id][name]; ok && p.Running && h.pid == p.PID {
+			out[name] = h.models
 		}
 	}
 	if len(out) == 0 {

@@ -8362,7 +8362,7 @@
   "plugins.usage.title": "Resource use",
   "plugins.usage.lead": "What each program and plugin uses on this home. Processor, graphics and memory are measured every five minutes; work in the queues is live.",
   "plugins.usage.programs": "Programs",
-  "plugins.usage.programs_note": "Processor: 100% is one whole core, so a busy program can use more. Graphics: 100% is the whole graphics processor. Plugins that share a program share its numbers.",
+  "plugins.usage.programs_note": "Processor: 100% is one whole core, so a busy program can use more. Graphics: 100% is the whole graphics processor. Plugins that share a program share its numbers. A helper that starts and ends between two measurements is not counted.",
   "plugins.usage.gpu": "Graphics",
   "plugins.usage.state": "Loaded now",
   "plugins.usage.used_by": "Used by",

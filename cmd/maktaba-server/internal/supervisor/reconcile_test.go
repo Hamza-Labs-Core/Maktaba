@@ -184,7 +184,7 @@ func (s *fakeStore) row(id string) (store.Status, bool) {
 func newTestReconciler(cat *components.Catalog, tab gateTable, st *fakeStore) (*Reconciler, *syncWriter) {
 	log := &syncWriter{w: &bytes.Buffer{}}
 	r := &Reconciler{table: tab, Catalog: cat, Machine: store.Home, Bundle: "full", Log: log,
-		Platform: "darwin-arm64"}
+		Platform: "darwin-arm64", inline: true}
 	if st != nil {
 		r.Status = st
 	}

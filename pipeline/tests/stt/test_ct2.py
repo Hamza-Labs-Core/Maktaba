@@ -902,3 +902,20 @@ def test_an_idle_model_is_let_go_and_loaded_again_for_the_next_file() -> None:
     assert not t.release_gpu() and not t.restore_gpu()  # the turns find nothing to move
     t._load()
     assert t._holds_model() and len(loads) == 2
+
+
+def test_a_model_let_go_during_the_gpu_hand_off_loads_on_the_gpu_again() -> None:
+    """The idle thread drops the model while the second listen's turn is moving it off the
+    GPU: the next load is a fresh one, on the GPU, and the next hand-off moves it."""
+    model: Any = FakeWhisper()
+    t = ct2.CT2Transcriber(WhisperSettings(model="fake/whisper"), loader=lambda s: _loaded(model))
+    t._load()
+    t.device = "cuda"
+
+    def unload_model(to_cpu: bool = False) -> None:
+        assert t._unload_if_idle(1e9)
+
+    model.unload_model = unload_model
+    assert t.release_gpu()
+    t._load()
+    assert not t.off_gpu

@@ -288,7 +288,7 @@ pass it), and `shared_with` names the other plugins. Nothing splits either numbe
 `scope` and `cpu_scope` say what each number covers: `process` (this process alone) or
 `component` (every process of its component together). They can differ for one sample, just
 after another process of the component starts. A process with no number yet has no `cpu_pct`.
-Every number counts the processes it started. `gpu_pct` is the share of the graphics processor
+Every number counts the processes it started that run when it is measured. `gpu_pct` is the share of the graphics processor
 and `gpu_mb` the card's memory, on Macs (`gpu_pct` only) and NVIDIA cards; `models` is what the
 process may keep loaded, each `{name, response, loaded}`.
 

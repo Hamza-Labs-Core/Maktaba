@@ -18,6 +18,12 @@ const REFRESH_MS = 30_000;
 type N = (v: number) => string;
 
 function programName(t: T, u: UsageProcess): string {
+  // ml-0, ml-1: one group, a line each
+  const nth = /-(\d+)$/.exec(u.process)?.[1];
+  return programKind(t, u) + (nth === undefined ? "" : ` ${Number(nth) + 1}`);
+}
+
+function programKind(t: T, u: UsageProcess): string {
   for (const key of [`plugins.group.${u.group}`, `components.${u.component}.title`]) {
     const hit = t(key);
     if (hit !== key) return hit;

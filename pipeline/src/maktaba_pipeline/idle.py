@@ -2,7 +2,8 @@
 
 Every model a plugin (or the worker) loads is **kept** here, under one rule:
 
-- it is loaded by the first job that needs it, never before;
+- it is loaded by the first job that needs it (the search's embedder is warmed at start, so
+  that the first search does not wait);
 - it says whether a person waits on it: :data:`INTERACTIVE` (a search, an answer) or
   :data:`BACKGROUND` (work in the queue nobody watches), as its component's ``response`` in
   the catalog does;
@@ -166,9 +167,9 @@ def _write() -> None:
     if not folder:
         return
     doc = json.dumps({"pid": os.getpid(), "models": states()}, sort_keys=True)
-    if doc == _WRITTEN[0]:
-        return
     path = Path(folder) / f"models-{os.getpid()}.json"
+    if doc == _WRITTEN[0] and path.exists():
+        return
     with contextlib.suppress(OSError):  # only a report: never a job's failure
         tmp = path.with_suffix(".tmp")
         tmp.write_text(doc)

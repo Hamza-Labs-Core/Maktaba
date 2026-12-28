@@ -170,7 +170,8 @@ type Reconciler struct {
 	GPU      func(pids []int) hostinfo.GPUUse
 	GroupRSS func(pids []int) uint64
 	// Models is what the machine's Python processes report loaded, by pid (ReadModels).
-	Models func(running func(pid int) bool) map[int][]LoadedModel
+	// since answers when a pid's supervised process started, and whether it runs.
+	Models func(since func(pid int) (time.Time, bool)) map[int][]LoadedModel
 	// PluginGate, when set, is a plugin entry's gate beyond its desired row (Epic 54,
 	// story 54.37 §3: incompatible, grants_needed, unreviewed_disallowed …): "" when it
 	// passes. An on-demand component (plugins.host) runs its process only while one of
@@ -197,19 +198,22 @@ type Reconciler struct {
 	updates  chan desiredUpdate
 	passes   int
 	loopsCtx context.Context
-	health   map[string]*compHealth      // story 51.14: transitions and last errors, by component
-	rssAt    time.Time                   // the last RSS sample
-	rss      map[string]int64            // by component, MB, as last written (hysteresis: rssMoved)
-	rssParts map[string]map[string]int64 // by component and process, MB (story 54.44: a shared runner group's own number)
-	cpu      useShares                   // cpu_pct (story 54.52)
-	cpuTree  treeTime                    // processor time with each process's children (story 54.53)
-	gpu      useShares                   // gpu_pct
-	gpuTree  treeTime                    // graphics time, the same way
-	gpuMem   map[string]map[string]int64 // the cards' memory by component and process, MB
-	gpuOK    bool                        // the driver answers per process
-	shared   sharedRead                  // Postgres's memory, read rarely
-	models   map[string]map[string]any   // what each component's processes have loaded
-	phases   map[string]ComponentPhase   // the last pass's phase of each component (Phases)
+	health   map[string]*compHealth           // story 51.14: transitions and last errors, by component
+	rssAt    time.Time                        // the last RSS sample
+	rss      map[string]int64                 // by component, MB, as last written (hysteresis: rssMoved)
+	rssParts map[string]map[string]int64      // by component and process, MB (story 54.44: a shared runner group's own number)
+	cpu      useShares                        // cpu_pct (story 54.52)
+	cpuTree  treeTime                         // processor time with each process's children (story 54.53)
+	gpu      useShares                        // gpu_pct
+	gpuTree  treeTime                         // graphics time, the same way
+	gpuMem   map[string]map[string]int64      // the cards' memory by component and process, MB
+	gpuOK    bool                             // the driver answers per process
+	shared   sharedRead                       // Postgres's memory, read rarely
+	models   map[string]map[string]heldModels // what each component's processes have loaded
+
+	gpuReading bool                      // a graphics read runs (readGPU)
+	inline     bool                      // tests: read the graphics driver in the pass itself
+	phases     map[string]ComponentPhase // the last pass's phase of each component (Phases)
 }
 
 // Phases is each component's phase and reason as the last pass found them (Epic 53 story

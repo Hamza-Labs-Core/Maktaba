@@ -16,10 +16,12 @@ memory for it at that moment.
 
 from __future__ import annotations
 
+import gc
 import importlib.util
 import os
 import threading
 import time
+import weakref
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from functools import lru_cache
@@ -310,25 +312,31 @@ def _holds(model_id: str) -> bool:
 
 
 def _drop_idle_cuda(now: float, idle_s: float) -> list[str]:
-    """Forget each CUDA recogniser nobody has used for ``idle_s``: its memory goes with its
-    last reference (a job that still holds one keeps it until it is done)."""
+    """Forget each CUDA recogniser nobody has used for ``idle_s``: its memory goes with it.
+    One a job still holds (between its calls) stays the process's: forgotten, it would keep
+    its weights while the next job loaded them a second time."""
     from .mlx_memory import release
 
-    gone: dict[str, float] = {}
+    gone: list[str] = []
     with _REC_LOCK:
-        for model_id, rec in list(_REC.items()):
-            idle_for = getattr(rec, "idle_for", None)
-            if callable(idle_for) and (unused := idle_for(now)) >= idle_s:
-                gone[model_id] = unused
-                del _REC[model_id]
-            del rec, idle_for  # no reference of this loop's keeps the weights
-    for model_id, unused in gone.items():
-        release(None, model_id, unused, engine="torch")
+        for model_id in list(_REC):
+            idle_for = getattr(_REC[model_id], "idle_for", None)
+            if not callable(idle_for) or (unused := idle_for(now)) < idle_s:
+                continue
+            del idle_for  # bound to the recogniser: a reference to it
+            held = weakref.ref(_REC.pop(model_id))
+            gc.collect()
+            still = held()
+            if still is not None:
+                _REC[model_id] = still
+                continue
+            release(None, model_id, unused, engine="torch")
+            gone.append(model_id)
     if gone:
         from . import cohere_cuda
 
         cohere_cuda.empty_cache()
-    return list(gone)
+    return gone
 
 
 def reap_idle(now: float | None = None, settings: WhisperSettings | None = None) -> list[str]:

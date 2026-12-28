@@ -22,13 +22,13 @@ func nvidiaUse(pids []int) GPUUse {
 		b, err := cmd.Output()
 		return string(b), err == nil
 	}
-	u := GPUUse{Pct: map[int]int64{}, Memory: map[int]uint64{}}
+	u := GPUUse{}
 	if s, ok := ask("pmon", "-c", "1", "-s", "u"); ok {
-		u.OK = true
+		u.OK, u.Pct = true, map[int]int64{}
 		parsePmon(s, pids, &u)
 	}
 	if s, ok := ask("--query-compute-apps=pid,used_gpu_memory", "--format=csv,noheader,nounits"); ok {
-		u.OK = true
+		u.OK, u.Memory = true, map[int]uint64{}
 		parseComputeApps(s, pids, &u)
 	}
 	return u
