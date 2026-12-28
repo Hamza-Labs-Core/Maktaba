@@ -1,11 +1,11 @@
 ---
 schema: 1
-tag: v0.3.203
-up_to_commit: d1366bd93
-built_from: v0.3.202
+tag: v0.3.204
+up_to_commit: 5ff9121f4
+built_from: v0.3.203
 ---
 
-# Trail snapshot: v0.3.203
+# Trail snapshot: v0.3.204
 
 ## Keep doing
 
@@ -348,6 +348,7 @@ built_from: v0.3.202
 | #2055 | 2026-12-26 | chore(web): bump es-check from 8.0.2 to 9.9.2 |
 | #2058 | 2026-12-27 | fix(web): Home asks for the current queue once, not without end |
 | #2059 | 2026-12-27 | fix(apple): the iPhone and TV apps no longer read Screen Time's limits |
+| #2060 | 2026-12-27 | ci(apple): send a version to App Review again from a workflow |
 
 ## Index
 
