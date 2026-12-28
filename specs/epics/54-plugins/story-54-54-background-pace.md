@@ -26,6 +26,7 @@ The content check reads every transcript with the language model, for days on a 
 
 ## As built
 
+- **The pool** is slot 0249, and the worker's graph sync writes the same rows.
 - **The setting** is `app_settings` `plugins.run_when`: `{"all": "any", "parts": {"parental.detect": "quiet"}}`. `GET` and `PUT /api/plugins/run-when` read and write it; **Settings → Plugins → Resource use** shows it.
 - **The claim** (`engine/pace.py`, `engine/claim.py`) asks at most every 15 seconds and passes held stages over. Nothing is given back or retried. An error reading the setting holds nothing.
 - **Watching** is read from the watch progress, the live TV sessions and the channels' own viewer counts, which cover people whose viewing is not recorded, while they watch: nothing is kept of them to count ten minutes from. Marking a video as watched counts too.

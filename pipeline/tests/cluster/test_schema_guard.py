@@ -71,9 +71,9 @@ def test_schema_rev_is_the_highest_migration_this_code_ships() -> None:
 
 
 def test_schema_rev_is_the_same_in_every_service() -> None:
-    """The API's and the streaming node's SchemaRev are raised with this one (slot 0248:
-    review_fix_runs, Fix everywhere's runs)."""
-    assert SCHEMA_REV >= 248
+    """The API's and the streaming node's SchemaRev are raised with this one (slot 0249:
+    the content check's own pool)."""
+    assert SCHEMA_REV >= 249
     root = MIGRATIONS_DIR.parents[2]
     for go in ("api/internal/cluster/schemaguard/guard.go", "streaming/internal/cluster/schema.go"):
         m = re.search(r"const SchemaRev = (\d+)", (root / go).read_text(encoding="utf-8"))
