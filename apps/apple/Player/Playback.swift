@@ -571,8 +571,11 @@ final class Playback {
             renewAt = (s.expires ?? .distantFuture).addingTimeInterval(-60)
             signedURL = url
             proxiedURL = local
-            let lan = routes.route == .receiver ? await lanProxied(url) : nil
+            // with the URLs, before anything waits: a route change meanwhile reopens them, and
+            // must not draw them by the session before
             quranMarked = s.setsQuranApart
+            let lan = routes.route == .receiver ? await lanProxied(url) : nil
+            try Task.checkCancellation()
             let item = AVPlayerItem(url: RouteURL.video(signed: url, proxied: local, lanProxied: lan, route: routes.route))
             styleSubtitles(of: item)
             await load(item, at: start, playing: playing)

@@ -42,6 +42,57 @@ import MaktabaKit
         #expect(Bundle.main.url(forResource: "OFL-MaktabaTashkeel", withExtension: "txt") != nil)
     }
 
+    /// What AVPlayer itself makes of a stream with one line inside `<c.quran>` and the same line
+    /// outside it: the font of the marks on the second only.
+    @Test func thePlayerKeepsTheQuranOutOfTheMarksFont() async throws {
+        let home = try MockHome()
+        home.subtitles = """
+        WEBVTT
+        X-TIMESTAMP-MAP=MPEGTS:126000,LOCAL:00:00:00.000
+
+        00:00:00.000 --> 99:00:00.000 line:20%
+        ثم ننتقل إلى الدرس
+
+        00:00:00.000 --> 99:00:00.000 line:70%
+        <c.quran>الحمد لله رب العالمين</c>
+
+        """
+        try home.start()
+        defer { home.stop() }
+        let item = AVPlayerItem(url: try #require(URL(string: "\(home.url)/stream/s1/manifest.m3u8")))
+        SubtitleStyle.apply(to: item, font: .marks, quranMarked: true)
+        let heard = Heard()
+        let output = AVPlayerItemLegibleOutput(mediaSubtypesForNativeRepresentation: [])
+        output.textStylingResolution = .sourceAndRulesOnly
+        output.setDelegate(heard, queue: .main)
+        item.add(output)
+        let player = AVPlayer(playerItem: item)
+        player.isMuted = true
+        defer { player.pause() }
+        let group = try #require(try await item.asset.loadMediaSelectionGroup(for: .legible))
+        item.select(try #require(group.options.last), in: group)
+        player.play()
+        for _ in 0 ..< 200 where heard.families.count < 2 { try await Task.sleep(for: .milliseconds(100)) }
+        #expect(heard.families["ثم ننتقل إلى الدرس"] == ["Maktaba Tashkeel"], "\(heard.families)")
+        #expect(heard.families["الحمد لله رب العالمين"] == ["IBM Plex Sans Arabic"], "\(heard.families)")
+    }
+
+    /// The font families each line of the player's subtitles came with.
+    private final class Heard: NSObject, AVPlayerItemLegibleOutputPushDelegate {
+        var families: [String: Set<String>] = [:]
+
+        func legibleOutput(_ output: AVPlayerItemLegibleOutput, didOutputAttributedStrings strings: [NSAttributedString],
+                           nativeSampleBuffers: [Any], forItemTime itemTime: CMTime) {
+            for s in strings {
+                var found: Set<String> = []
+                s.enumerateAttribute(.init(kCMTextMarkupAttribute_FontFamilyName as String), in: NSRange(location: 0, length: s.length)) { v, _, _ in
+                    found.insert(v as? String ?? "none")
+                }
+                families[s.string] = found
+            }
+        }
+    }
+
     @Test func theChoiceIsKept() {
         let name = "maktaba.subtitles.mac.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: name)!

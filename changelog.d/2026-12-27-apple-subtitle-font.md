@@ -9,5 +9,7 @@
 ### Fixed
 
 - **Subtitle size on iPhone, iPad and the Mac now changes the subtitles.** The setting in
-  **Profile → Playback** was kept but never used.
+  **Profile → Playback** was kept but never used. A file that plays as it is may keep its own size.
+- **Short Quran verses in subtitles are recognised.** A verse of one to three words, or a few words
+  of one alone in a subtitle, no longer gets guessed vowel marks, on the web too.
 - **The theme can be chosen on Apple TV again.** Its list of choices in Settings opened empty.

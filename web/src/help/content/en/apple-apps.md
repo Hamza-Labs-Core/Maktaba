@@ -69,7 +69,7 @@ Under the answer, **Ask a follow-up** asks in the same conversation, and **New q
 
 **Profile → Playback** in Maktaba Player sets how subtitles start and look: on by default or not, their language, **Subtitle size**, and **Subtitle font**. **With vowel marks (automatic)** adds vowel marks to Arabic subtitles: they are guessed, so some are wrong, and word endings get none. Quran verses your home recognises are left without added marks. A change counts from the next video you open.
 
-The font needs a home new enough to set the verses apart. A file that plays as it is, with the subtitles inside it, keeps the standard font.
+The font needs a home new enough to set the verses apart. A file that plays as it is, with the subtitles inside it, keeps the standard font, and its subtitles may keep their own size too.
 
 ### Permissions {#permissions}
 
