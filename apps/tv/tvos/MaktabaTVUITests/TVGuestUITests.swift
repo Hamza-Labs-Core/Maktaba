@@ -150,6 +150,39 @@ final class TVGuestUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["privacy@maktaba.tv"].exists)
     }
 
+    /// Settings' choices can be chosen: the subtitle font, standard until another is picked,
+    /// and the theme. (Their list opened empty on tvOS 27.)
+    func testTheSubtitleFontAndTheThemeAreChosenInSettings() {
+        openSettings()
+        choose("With vowel marks", in: "Subtitle font", shots: "tv-settings-subtitle-font")
+        choose("Light", in: "Theme", shots: "tv-settings-theme")
+    }
+
+    /// Focuses the row `name`, opens it and picks `choice`; the row then says it.
+    private func choose(_ choice: String, in name: String, shots: String) {
+        func focused(_ words: String) -> XCUIElement {
+            app.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true AND label CONTAINS %@", words)).firstMatch
+        }
+        for _ in 0..<15 where !focused(name).exists {
+            remote.press(.down)
+            usleep(400_000)
+        }
+        XCTAssertTrue(focused(name).exists, "\(name) has the focus")
+        remote.press(.select)
+        sleep(1)
+        shot(shots)
+        for _ in 0..<4 where !focused(choice).exists {
+            remote.press(.down)
+            usleep(600_000)
+        }
+        XCTAssertTrue(focused(choice).exists, "\(choice) is offered: \(app.debugDescription)")
+        remote.press(.select)
+        let row = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label CONTAINS %@ AND (label CONTAINS %@ OR value CONTAINS %@)", name, choice, choice)).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 10), "\(name) says \(choice): \(app.debugDescription)")
+        shot(shots + "-chosen")
+    }
+
     /// Signed in to a home (no limit on the account): Settings opens Watch a broadcast too,
     /// apart from the home and its account.
     func testSettingsOpensTheGuestSpace() throws {

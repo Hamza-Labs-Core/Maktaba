@@ -65,6 +65,12 @@ In Maktaba Player, **Search** has two tabs: **Results** and **AI mode**. AI mode
 
 Under the answer, **Ask a follow-up** asks in the same conversation, and **New question** starts again. When the passages do not answer the question, the tab says so and keeps them shown. When the home has no language model, the tab says so; an admin sees where to set one up and a link to [AI mode's help](/help/search#ai-mode). Leaving the tab stops the answer; **Ask again** asks it again.
 
+### Subtitles {#subtitles}
+
+**Profile → Playback** in Maktaba Player sets how subtitles start and look: on by default or not, their language, **Subtitle size**, and **Subtitle font**. **With vowel marks (automatic)** adds vowel marks to Arabic subtitles: they are guessed, so some are wrong, and word endings get none. Quran verses your home recognises are left without added marks. A change counts from the next video you open.
+
+The font needs a home new enough to set the verses apart. A file that plays as it is, with the subtitles inside it, keeps the standard font, and its subtitles may keep their own size too.
+
 ### Permissions {#permissions}
 
 The apps ask for Local Network, and on iPhone and iPad the camera only when you scan a QR code. They ask for no microphone, location, photos, contacts or notifications.

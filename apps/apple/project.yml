@@ -111,6 +111,13 @@ targets:
         # and Arabic, are Player/InfoPlist.xcstrings
         excludes: ["Mac/InfoPlist.xcstrings"]
       - path: Shared/Assets.xcassets
+      # the subtitle font that adds the vowel marks (SubtitleStyle), the web app's own file
+      - path: ../../web/src/assets/fonts/MaktabaTashkeel.woff2
+        buildPhase: resources
+        group: SubtitleFont
+      - path: ../../web/public/licenses/OFL-MaktabaTashkeel.txt
+        buildPhase: resources
+        group: SubtitleFont
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.hamzalabs.maktaba.player
@@ -146,6 +153,13 @@ targets:
         # Dock and the menu bar, where the iPhone and iPad say "Maktaba" / «مكتبة»
         excludes: ["*.plist", "InfoPlist.xcstrings"]
       - path: Shared/Assets.xcassets
+      # the subtitle font that adds the vowel marks (SubtitleStyle), the web app's own file
+      - path: ../../web/src/assets/fonts/MaktabaTashkeel.woff2
+        buildPhase: resources
+        group: SubtitleFont
+      - path: ../../web/public/licenses/OFL-MaktabaTashkeel.txt
+        buildPhase: resources
+        group: SubtitleFont
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.hamzalabs.maktaba.player.mac
@@ -327,6 +341,13 @@ targets:
     sources:
       - path: ../tv/tvos/MaktabaTV
         excludes: ["Info.plist", "Resources/Fonts/*.txt"]
+      # the subtitle font that adds the vowel marks (SubtitleStyle), the web app's own file
+      - path: ../../web/src/assets/fonts/MaktabaTashkeel.woff2
+        buildPhase: resources
+        group: SubtitleFont
+      - path: ../../web/public/licenses/OFL-MaktabaTashkeel.txt
+        buildPhase: resources
+        group: SubtitleFont
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.hamzalabs.maktaba.tv

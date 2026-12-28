@@ -295,6 +295,9 @@ public struct StreamSession: Codable, Sendable {
     /// Where in the video the stream's first segment is, in seconds (nil or 0: it has the whole
     /// video). A player cannot go to a place before it: the stream is opened again there.
     public let startSec: Double?
+    /// Whether the home's streaming service sets the Quran's subtitles apart (nil: an older
+    /// one, which does not). Ask `setsQuranApart`.
+    public let quranMarked: Bool?
     /// The id of the call that opened the session (this app's `X-Request-Id`, not the
     /// home's answer; Epic 53 story 53.08): an HLS playlist's URL carries it as `rid`, so
     /// streaming's lines for the playback share the id of the API's.
@@ -308,7 +311,12 @@ public struct StreamSession: Codable, Sendable {
         case expiresAt = "expires_at"
         case currentRendition = "current_rendition"
         case startSec = "start_sec"
+        case quranMarked = "quran_marked"
     }
+
+    /// Whether the Quran's cues are marked in what this session plays. A file played directly
+    /// shows the subtitles inside it, which nobody marked.
+    public var setsQuranApart: Bool { quranMarked == true && mode != "direct" && directURL == nil }
 
     /// When the signed URL stops working (nil: the home did not say).
     public var expires: Date? {

@@ -15677,6 +15677,46 @@
           }
         }
       }
+    },
+    "Subtitle font" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "خط الترجمة"
+          }
+        }
+      }
+    },
+    "Standard" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "العادي"
+          }
+        }
+      }
+    },
+    "With vowel marks (automatic)" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "مع التشكيل (آلي)"
+          }
+        }
+      }
+    },
+    "Adds vowel marks to Arabic subtitles. They are guessed, so some are wrong. Quran verses the home recognises are left without them. Used from the next video you open." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يضيف التشكيل إلى الترجمة العربية. وهو تشكيل آلي قد يخطئ في بعض الكلمات. والآيات التي يتعرّف عليها الجهاز الرئيسي تبقى بلا تشكيل. ويُستخدم بدءًا من المقطع التالي الذي تفتحه."
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

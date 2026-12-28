@@ -37,8 +37,27 @@ func TestVTT(t *testing.T) {
 			[]string{"قال تعالى إن الله على كل شيء قدير وهذا يدل"},
 			[]string{q("قال تعالى إن الله على كل شيء قدير وهذا يدل")},
 		},
-		"three words are not enough": {
+		"three words among others are not enough": {
 			[]string{"الحمد لله رب البيت"}, []string{"الحمد لله رب البيت"},
+		},
+		"a short verse alone": {
+			[]string{speech, "الله الصمد", speech}, []string{speech, q("الله الصمد"), speech},
+		},
+		"a short whole verse in a sentence": {
+			[]string{"ثم قال الله الصمد أي السيد"}, []string{q("ثم قال الله الصمد أي السيد")},
+		},
+		"a few words of a verse alone": {
+			[]string{speech, "إنا لله", speech}, []string{speech, q("إنا لله"), speech},
+		},
+		"a verse that begins with the last word of a short one": {
+			[]string{speech, "مالك يوم الدين", "عند الله الإسلام وهذا مثال", speech},
+			[]string{speech, q("مالك يوم الدين"), q("عند الله الإسلام وهذا مثال"), speech},
+		},
+		"a verse of one word alone": {
+			[]string{speech, "مدهامتان", speech}, []string{speech, q("مدهامتان"), speech},
+		},
+		"a verse of one word in speech stays": {
+			[]string{"نبدأ بعد العصر الدرس"}, []string{"نبدأ بعد العصر الدرس"},
 		},
 		"a misheard cue between two verses": {
 			[]string{"مالك يوم الدين إياك نعبد", "وإياك نستهين", "اهدنا الصراط المستقيم صراط الذين"},
@@ -135,6 +154,24 @@ func TestEverySurahIsMarked(t *testing.T) {
 	got := string(VTT([]byte(vtt(cues...))))
 	if n := strings.Count(got, Open); n != len(cues) {
 		t.Errorf("%d of %d cues marked", n, len(cues))
+	}
+}
+
+// Every verse alone in a cue, whatever its length, is marked.
+func TestEveryVerseAloneIsMarked(t *testing.T) {
+	n := 0
+	for line := range strings.Lines(text) {
+		p := strings.SplitN(strings.TrimSpace(line), "|", 3)
+		if len(p) != 3 || strings.HasPrefix(line, "#") {
+			continue
+		}
+		n++
+		if got := string(VTT([]byte(vtt("شكرا", p[2], "شكرا")))); got != vtt("شكرا", q(p[2]), "شكرا") {
+			t.Errorf("%s:%s is not marked", p[0], p[1])
+		}
+	}
+	if n != 6236 {
+		t.Errorf("%d verses of 6236", n)
 	}
 }
 

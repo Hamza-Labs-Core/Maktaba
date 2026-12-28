@@ -94,6 +94,8 @@ final class MockHome: @unchecked Sendable {
     /// The demo's last play queue (`demoQueue`).
     private var demoQueueDoc: Data?
 
+    /// What every subtitle file of a stream says, in place of the fixtures'.
+    var subtitles: String?
     /// What `/stream/{session}/manifest.m3u8` serves: `master` (the home's shape: the sound
     /// in the video's segments, two subtitle renditions) or `master-two-audio` (English and
     /// Arabic audio renditions besides the subtitles).
@@ -640,6 +642,8 @@ final class MockHome: @unchecked Sendable {
         if goesOn, let a = goingOn(base, name, seconds: seconds) { return a }
         switch name {
         // the demo's cases first (a case with no guard above them would take their names)
+        case "subs-en.vtt" where subtitles != nil, "subs-ar.vtt" where subtitles != nil:
+            return Answer(status: 200, body: Data((subtitles ?? "").utf8), contentType: "text/vtt")
         case "manifest.m3u8" where demo != nil:
             return resource("demo-master", "m3u8").map { Answer(status: 200, body: $0, contentType: playlist) }
         case "video-0.ts" where demo != nil, "video-1.ts" where demo != nil:

@@ -4,7 +4,8 @@
 //
 // Finding too much only leaves a line without added marks; finding too little puts guessed
 // ones on a verse. So a whole cue is marked when a part of it is Quran, and a cue between two
-// marked ones is marked too (a misheard word breaks a run).
+// marked ones is marked too (a misheard word breaks a run). Fewer words than a run count when
+// they are a whole verse, or when a cue says nothing else ("الله الصمد").
 //
 // The text is Tanzil's "Simple Clean", verbatim with its notice (LICENSE-TANZIL.txt), the
 // same file as the pipeline's data/quran. It is only compared with here, never shown.
@@ -14,6 +15,7 @@ import (
 	"bytes"
 	_ "embed"
 	"html"
+	"slices"
 	"strings"
 	"sync"
 	"unicode"
@@ -39,10 +41,14 @@ const (
 type index struct {
 	words []string
 	byTwo map[[2]string][]int32
+	// verse is the length of each verse shorter than minRun, by where it starts; alone has the
+	// verses of one word.
+	verse map[int32]int
+	alone map[string]bool
 }
 
 var quran = sync.OnceValue(func() *index {
-	ix := &index{byTwo: map[[2]string][]int32{}}
+	ix := &index{byTwo: map[[2]string][]int32{}, verse: map[int32]int{}, alone: map[string]bool{}}
 	basmala := fold("بسم الله الرحمن الرحيم", false)
 	for line := range strings.Lines(text) {
 		line = strings.TrimSpace(line)
@@ -57,6 +63,12 @@ var quran = sync.OnceValue(func() *index {
 		// the text puts the basmala before each surah's first verse
 		if p[1] == "1" && p[0] != "1" && len(w) > 4 && strings.Join(w[:4], " ") == strings.Join(basmala, " ") {
 			w = w[4:]
+		}
+		if len(w) < minRun {
+			ix.verse[int32(len(ix.words))] = len(w)
+		}
+		if len(w) == 1 {
+			ix.alone[w[0]] = true
 		}
 		ix.words = append(ix.words, w...)
 	}
@@ -101,29 +113,50 @@ func fold(s string, parts bool) []string {
 }
 
 // runs says which of the folded words are in a run of at least minRun that follows the Quran
-// word for word (verse_runs, classify/quran.py).
+// word for word (verse_runs, classify/quran.py), or in a whole verse of two or three words. Each
+// word is tried as a start, also inside a match: another verse may begin with its last words.
 func runs(words []string) []bool {
 	ix := quran()
 	out := make([]bool, len(words))
-	for i := 0; i+1 < len(words); {
+	for i := 0; i+1 < len(words); i++ {
 		best := 0
 		for _, at := range ix.byTwo[[2]string{words[i], words[i+1]}] {
 			n, start := 2, int(at)
-			for i+n < len(words) && start+n < len(ix.words) && ix.words[start+n] == words[i+n] {
+			for n < minRun && i+n < len(words) && start+n < len(ix.words) && ix.words[start+n] == words[i+n] {
 				n++
 			}
-			best = max(best, n)
-		}
-		if best < minRun {
-			i++
-			continue
+			if n == minRun {
+				best = n
+				break // a longer run is found from its next words
+			}
+			if v := ix.verse[at]; v > 1 && v <= n {
+				best = max(best, v)
+			}
 		}
 		for k := i; k < i+best; k++ {
 			out[k] = true
 		}
-		i += best
 	}
 	return out
+}
+
+// onlyQuran says whether the few words that are all of a cue follow the Quran word for word: two
+// or three from anywhere in it, or a verse of one word. Longer ones are runs' to find.
+func onlyQuran(words []string) bool {
+	ix := quran()
+	switch len(words) {
+	case 0:
+		return false
+	case 1:
+		return ix.alone[words[0]]
+	}
+	for _, at := range ix.byTwo[[2]string{words[0], words[1]}] {
+		end := int(at) + len(words)
+		if end <= len(ix.words) && slices.Equal(ix.words[at:end], words) {
+			return true
+		}
+	}
+	return false
 }
 
 // VTT returns the WebVTT file with the text of each Quran cue inside Open and Close, and
@@ -149,7 +182,11 @@ func mark(body []byte, limit int) []byte {
 			var words []string
 			var in []int // the cue each word is in
 			for i, c := range cues {
-				for _, w := range fold(html.UnescapeString(plain(string(body[c.from:c.to]))), parts) {
+				said := fold(html.UnescapeString(plain(string(body[c.from:c.to]))), parts)
+				if onlyQuran(said) {
+					marked[i], found = true, true
+				}
+				for _, w := range said {
 					words, in = append(words, w), append(in, i)
 				}
 			}

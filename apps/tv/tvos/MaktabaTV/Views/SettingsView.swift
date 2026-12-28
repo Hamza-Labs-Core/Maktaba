@@ -7,6 +7,7 @@ struct SettingsView: View {
     let user: User
     @AppStorage(ThemeMode.storageKey) private var theme = ThemeMode.dark
     @AppStorage("autoplayNext") private var autoplay = true
+    @AppStorage(SubtitleFont.storageKey) private var subtitleFont = SubtitleFont.standard
     @Environment(\.reportProblem) private var reportProblem
     /// Story 50.27: Watch a broadcast, apart from the home and its account.
     @State private var watchingBroadcast = false
@@ -40,13 +41,22 @@ struct SettingsView: View {
                 Section("Playlists") {
                     NavigationLink("Playlists") { PlaylistsGrid(library: nil).padding(80) }
                 }
-                Section("Playback") {
+                Section {
                     Toggle("Play the next video automatically", isOn: $autoplay)
+                    ChoiceRow(title: SubtitleFont.title, choices: SubtitleFont.allCases, selection: $subtitleFont) {
+                        Text(verbatim: $0.label)
+                    }
+                    .accessibilityIdentifier("settings.subtitleFont")
+                } header: {
+                    Text("Playback")
+                } footer: {
+                    Text(verbatim: SubtitleFont.hint)
                 }
                 Section("Appearance") {
-                    Picker("Theme", selection: $theme) {
-                        ForEach(ThemeMode.allCases) { Text($0.label).tag($0) }
+                    ChoiceRow(title: String(localized: "Theme"), choices: ThemeMode.allCases, selection: $theme) {
+                        Text($0.label)
                     }
+                    .accessibilityIdentifier("settings.theme")
                 }
                 // Epic 53: crash reports to the home (off until turned on), Report a problem
                 Section("Privacy") {
@@ -124,5 +134,57 @@ struct SettingsView: View {
                 }
             }
         }
+    }
+}
+
+/// A setting with a few choices: its row says the one in use, and opens a page to pick
+/// another. A Form's Picker does this too, but its page is empty on tvOS 27: nothing could be
+/// picked.
+private struct ChoiceRow<Choice: Identifiable & Equatable, Name: View>: View {
+    let title: String
+    let choices: [Choice]
+    @Binding var selection: Choice
+    @ViewBuilder let name: (Choice) -> Name
+
+    var body: some View {
+        NavigationLink {
+            ChoicePage(title: title, choices: choices, selection: $selection, name: name)
+        } label: {
+            LabeledContent { name(selection) } label: { Text(verbatim: title) }
+        }
+    }
+}
+
+private struct ChoicePage<Choice: Identifiable & Equatable, Name: View>: View {
+    let title: String
+    let choices: [Choice]
+    @Binding var selection: Choice
+    let name: (Choice) -> Name
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        Form {
+            Section {
+                ForEach(choices) { choice in
+                    Button {
+                        selection = choice
+                        dismiss()
+                    } label: {
+                        HStack {
+                            name(choice)
+                            Spacer()
+                            if choice == selection { Image(systemName: "checkmark").accessibilityHidden(true) }
+                        }
+                        .foregroundStyle(.primary)
+                    }
+                    .accessibilityAddTraits(choice == selection ? .isSelected : [])
+                }
+            } header: {
+                Text(verbatim: title)
+            }
+        }
+        .frame(maxWidth: 1200)
+        .frame(maxWidth: .infinity)
+        .background(Theme.background.ignoresSafeArea())
     }
 }

@@ -450,6 +450,14 @@ struct PlaybackPage: View {
                     Text("Subtitle size", tableName: "Profile", comment: "A playback setting")
                 }
                 .accessibilityIdentifier("playback.subtitleSize")
+                Picker(selection: $settings.subtitleFont) {
+                    ForEach(SubtitleFont.allCases) { Text(verbatim: $0.label).tag($0) }
+                } label: {
+                    Text(verbatim: SubtitleFont.title)
+                }
+                .accessibilityIdentifier("playback.subtitleFont")
+            } footer: {
+                Text(verbatim: SubtitleFont.hint)
             }
             Section {
                 Picker(selection: $settings.qualityWifi) {

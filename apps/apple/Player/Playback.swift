@@ -102,6 +102,8 @@ final class Playback {
     /// The session's signed URL and the proxy's address for it: a receiver plays the first,
     /// the device the second.
     private var signedURL: URL?
+    /// Whether that session's subtitles have the Quran's cues set apart (`SubtitleStyle`).
+    private var quranMarked = false
     private var proxiedURL: URL?
     /// The stream on this device's LAN address, for an AirPlay receiver that can't check the
     /// home's own certificate (story 35.17); nil on this device or on a cloud path.
@@ -569,9 +571,14 @@ final class Playback {
             renewAt = (s.expires ?? .distantFuture).addingTimeInterval(-60)
             signedURL = url
             proxiedURL = local
+            // with the URLs, before anything waits: a route change meanwhile reopens them, and
+            // must not draw them by the session before
+            quranMarked = s.setsQuranApart
             let lan = routes.route == .receiver ? await lanProxied(url) : nil
-            await load(AVPlayerItem(url: RouteURL.video(signed: url, proxied: local, lanProxied: lan, route: routes.route)),
-                       at: start, playing: playing)
+            try Task.checkCancellation()
+            let item = AVPlayerItem(url: RouteURL.video(signed: url, proxied: local, lanProxied: lan, route: routes.route))
+            styleSubtitles(of: item)
+            await load(item, at: start, playing: playing)
         } catch is CancellationError {
             return
         } catch {
@@ -618,6 +625,12 @@ final class Playback {
     func reopening(_ p: AVPlayer, fallback: Double) -> (at: Double, playing: Bool) {
         let at = p.currentTime().seconds
         return (at.isFinite ? at : fallback, p.rate > 0)
+    }
+
+    /// Draws `item`'s subtitles in the size and font of the Profile's Playback page.
+    func styleSubtitles(of item: AVPlayerItem) {
+        let chosen = PlaybackPreferences.shared
+        SubtitleStyle.apply(to: item, font: chosen.subtitleFont, scale: chosen.subtitleSize.scale, quranMarked: quranMarked)
     }
 
     /// Puts `item` in the player at `start`, playing or not (`playing`): a paused reopen
@@ -946,6 +959,11 @@ final class Playback {
         guard let host = LANAddress.current(),
               let p = try? StreamProxy(client: client, reach: .lan(host: host), onlyUnder: scope) else { return nil }
         do { try await p.start() } catch { return nil }
+        // stopped, or another stream, while it started: nothing would stop it later
+        guard !Task.isCancelled, signedURL == url else {
+            p.stop()
+            return nil
+        }
         lanProxy = p
         return p.local(url)
     }
@@ -962,6 +980,7 @@ final class Playback {
         // another video, or the route moved again, while the LAN proxy started
         guard player === p, self.signedURL == signedURL, routes.route == route else { return }
         let item = AVPlayerItem(url: RouteURL.video(signed: signedURL, proxied: proxiedURL, lanProxied: lan, route: route))
+        styleSubtitles(of: item)
         observe(item, of: p)
         p.replaceCurrentItem(with: item)
         openedAt = .now

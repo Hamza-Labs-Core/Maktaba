@@ -676,6 +676,7 @@ jobs:
           if [ "$SHOTS_ONLY" != true ]; then
             run mac -only-testing "Maktaba Player Mac Tests/PlayerMenus" \
                     -only-testing "Maktaba Player Mac Tests/MacPlayerSurface" \
+                    -only-testing "Maktaba Player Mac Tests/SubtitleSettings" \
                     -only-testing "Maktaba Player Mac Tests/PlayerLaunchLog" \
                     -only-testing "Maktaba Player Mac Tests/PageLocale" \
                     -only-testing "Maktaba Player Mac Tests/SeriesScreenDetails" \

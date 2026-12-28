@@ -11,7 +11,7 @@ import Observation
 //     s.autoplayNext                       // Up next counts down (FR-33); off: stop at the end
 //     s.resumeWithoutAsking                // open at playback_state.position without asking
 //     s.subtitlesOn, s.subtitleLanguage.tag // pick a subtitle at start (nil tag: the app's language)
-//     s.subtitleSize.scale                 // the VTT's / the renditions' text scale
+//     s.subtitleSize.scale, s.subtitleFont // how the subtitles are drawn (`SubtitleStyle`)
 //     s.maxBitrateKbps(expensive: path.isExpensive) // `max_bitrate_kbps` (nil: no cap)
 //
 // The keys are Android's (`PlaybackSettings.kt`, story 48.31), so both apps name them alike.
@@ -102,11 +102,13 @@ final class PlaybackPreferences {
         static let subtitlesOn = "playback.subtitles_on"
         static let subtitleLanguage = "playback.subtitle_language"
         static let subtitleSize = "playback.subtitle_size"
+        static let subtitleFont = SubtitleFont.storageKey
         static let qualityWifi = "playback.quality_wifi"
         static let qualityMobile = "playback.quality_mobile"
         static let resumeWithoutAsking = "playback.resume_without_asking"
 
-        static let all = [autoplayNext, subtitlesOn, subtitleLanguage, subtitleSize, qualityWifi, qualityMobile, resumeWithoutAsking]
+        static let all = [autoplayNext, subtitlesOn, subtitleLanguage, subtitleSize, subtitleFont,
+                          qualityWifi, qualityMobile, resumeWithoutAsking]
     }
 
     /// Play the next episode automatically (Up next, FR-33). On by default.
@@ -121,6 +123,8 @@ final class PlaybackPreferences {
         }
     }
     var subtitleSize: SubtitleSize { didSet { defaults.set(subtitleSize.rawValue, forKey: Key.subtitleSize) } }
+    /// The standard font, or the one that adds vowel marks by itself. Standard by default.
+    var subtitleFont: SubtitleFont { didSet { defaults.set(subtitleFont.rawValue, forKey: Key.subtitleFont) } }
     /// On Wi-Fi or Ethernet. Original by default.
     var qualityWifi: StreamQuality { didSet { defaults.set(qualityWifi.rawValue, forKey: Key.qualityWifi) } }
     /// On mobile data (an expensive network path). 720p by default.
@@ -139,6 +143,7 @@ final class PlaybackPreferences {
         subtitlesOn = bool(Key.subtitlesOn, false)
         subtitleLanguage = value(Key.subtitleLanguage, SubtitleLanguage.appLanguage)
         subtitleSize = value(Key.subtitleSize, SubtitleSize.medium)
+        subtitleFont = value(Key.subtitleFont, SubtitleFont.standard)
         qualityWifi = value(Key.qualityWifi, StreamQuality.original)
         qualityMobile = value(Key.qualityMobile, StreamQuality.p720)
         resumeWithoutAsking = bool(Key.resumeWithoutAsking, true)
@@ -174,6 +179,7 @@ final class PlaybackPreferences {
         subtitlesOn = now.subtitlesOn
         subtitleLanguage = now.subtitleLanguage
         subtitleSize = now.subtitleSize
+        subtitleFont = now.subtitleFont
         qualityWifi = now.qualityWifi
         qualityMobile = now.qualityMobile
         resumeWithoutAsking = now.resumeWithoutAsking
