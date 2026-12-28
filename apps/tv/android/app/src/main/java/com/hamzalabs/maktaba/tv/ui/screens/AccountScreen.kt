@@ -10,6 +10,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.focus.onFocusChanged
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -42,7 +47,10 @@ fun AccountScreen(
 ) {
     val home by app.session.current.collectAsState()
     val context = LocalContext.current
-    Column(Modifier.fillMaxSize().padding(horizontal = Gutter, vertical = 32.dp)) {
+    // longer than a TV's screen: the page follows the focus, and shows its last lines with its last buttons
+    val scroll = rememberScrollState()
+    val scope = rememberCoroutineScope()
+    Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal = Gutter, vertical = 32.dp)) {
         ReadingPanel(Modifier.width(720.dp), contentPadding = 32.dp) {
             SectionTitle(stringResource(R.string.tab_account))
             Text(stringResource(R.string.signed_in_as, user.username), style = MaterialTheme.typography.titleMedium, color = MaktabaPalette.Text, modifier = Modifier.padding(top = 16.dp))
@@ -85,6 +93,14 @@ fun AccountScreen(
             ) {
                 Text(stringResource(R.string.settings_autoplay_next) + ": " + stringResource(if (autoplay) R.string.on else R.string.off))
             }
+            var marks by remember { mutableStateOf(PlaybackPrefs.subtitleMarks(context)) }
+            MaktabaButton(
+                onClick = { marks = !marks; PlaybackPrefs.setSubtitleMarks(context, marks) },
+                modifier = Modifier.padding(top = 12.dp).testTag("account-subtitle-font"),
+            ) {
+                Text(stringResource(R.string.settings_subtitle_font) + ": " + stringResource(if (marks) R.string.settings_subtitle_font_marks else R.string.settings_subtitle_font_standard))
+            }
+            Text(stringResource(R.string.settings_subtitle_font_hint), style = MaterialTheme.typography.bodyMedium, color = MaktabaPalette.Text, modifier = Modifier.padding(top = 8.dp))
             // Epic 53: crash reports to the home (off until turned on), Report a problem, My reports
             home?.let { h ->
                 val consent = remember { com.hamzalabs.maktaba.core.diagnostics.CrashConsent(context) }
@@ -97,7 +113,10 @@ fun AccountScreen(
             var mine by remember { mutableStateOf(false) }
             val client = (app.session.phase.collectAsState().value as? com.hamzalabs.maktaba.core.session.AppSession.Phase.SignedIn)?.client
             if (mine && client != null) com.hamzalabs.maktaba.core.ui.MyReportsDialog(client) { mine = false }
-            Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Row(
+                Modifier.padding(top = 12.dp).onFocusChanged { if (it.hasFocus) scope.launch { scroll.animateScrollTo(scroll.maxValue) } },
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
                 if (report != null) {
                     MaktabaButton(onClick = { report(null) }, modifier = Modifier.testTag("account-report")) {
                         Text(stringResource(com.hamzalabs.maktaba.core.R.string.report_title))

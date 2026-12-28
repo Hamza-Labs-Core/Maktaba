@@ -66,6 +66,10 @@
     <string name="profile_subtitle_small">S</string>
     <string name="profile_subtitle_medium">M</string>
     <string name="profile_subtitle_large">L</string>
+    <string name="profile_subtitle_font">Subtitle font</string>
+    <string name="profile_subtitle_font_standard">Standard</string>
+    <string name="profile_subtitle_font_marks">With vowel marks (automatic)</string>
+    <string name="profile_subtitle_font_hint">Adds vowel marks to Arabic subtitles. They are guessed, so some are wrong. Quran verses the home recognises are left without them.</string>
     <string name="profile_quality_wifi">Quality on Wi-Fi</string>
     <string name="profile_quality_mobile">Quality on mobile data</string>
     <string name="profile_quality_original">Original</string>

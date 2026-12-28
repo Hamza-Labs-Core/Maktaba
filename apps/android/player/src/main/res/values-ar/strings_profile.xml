@@ -69,6 +69,10 @@
     <string name="profile_subtitle_small">صغير</string>
     <string name="profile_subtitle_medium">متوسط</string>
     <string name="profile_subtitle_large">كبير</string>
+    <string name="profile_subtitle_font">خط الترجمة</string>
+    <string name="profile_subtitle_font_standard">العادي</string>
+    <string name="profile_subtitle_font_marks">مع التشكيل (آلي)</string>
+    <string name="profile_subtitle_font_hint">يضيف التشكيل إلى الترجمة العربية. وهو تشكيل آلي قد يخطئ في بعض الكلمات. والآيات التي يتعرّف عليها الجهاز الرئيسي تبقى بلا تشكيل.</string>
     <string name="profile_quality_wifi">الجودة على Wi-Fi</string>
     <string name="profile_quality_mobile">الجودة على بيانات الجوال</string>
     <string name="profile_quality_original">الأصلية</string>

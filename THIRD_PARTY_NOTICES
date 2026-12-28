@@ -68,13 +68,14 @@ The Player also carries the JetBrains Runtime 25 (GPL-2.0 with the Classpath Exc
 https://github.com/JetBrains/JetBrainsRuntime) and, for one more release, OpenJFX
 (GPL-2.0 with the Classpath Exception).
 
-The web app, Maktaba Player for iPhone, iPad and the Mac and the Apple TV app carry
+The web app, Maktaba Player for iPhone, iPad, the Mac and Android and the TV apps for Apple TV
+and Android TV carry
 "Maktaba Tashkeel" (web/src/assets/fonts), a subtitle font made from
 Tashkeel Kitab 2.200 (https://github.com/ieasybooks/tashkeel-kitab) by
 tools/fonts/bake_tashkeel.py. Copyright (c) 1994-2015 SIL International, (c) 2018-2019 Khaled
 Hosny, (c) 2026 iEasyBooks. Licence: SIL Open Font License 1.1, in
-web/public/licenses/OFL-MaktabaTashkeel.txt, which the web app serves and the Apple apps
-carry, and inside the font.
+web/public/licenses/OFL-MaktabaTashkeel.txt, which the web app serves and the other
+apps carry, and inside the font.
 
 The streaming service carries the Tanzil Quran Text (Simple Clean 1.1, https://tanzil.net),
 Copyright (C) 2007-2026 Tanzil Project, verbatim, to find the Quran in subtitles. Licence:

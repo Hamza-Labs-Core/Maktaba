@@ -10,6 +10,7 @@ import com.hamzalabs.maktaba.core.api.BUSY_RETRY_SEC
 import com.hamzalabs.maktaba.core.api.ErrorKind
 import com.hamzalabs.maktaba.core.api.busyRetryMs
 import com.hamzalabs.maktaba.core.session.TokenStore
+import com.hamzalabs.maktaba.core.subtitles.QuranApart
 import com.hamzalabs.maktaba.tv.playback.TvPlayback
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -54,6 +55,7 @@ class TvPlaybackBusyTest {
     /** How many opens more answer 503 `transcode_busy` before one opens. */
     private val busy = AtomicInteger()
     private var retryAfter: String? = "10"
+    private var stream = """"mode":"direct","direct_url":"/stream/s/v1.mp4?sig=x""""
     private var playback: TvPlayback? = null
     /** The opens' bodies, in order. */
     private val bodies: MutableList<String> = Collections.synchronizedList(mutableListOf())
@@ -88,10 +90,14 @@ class TvPlaybackBusyTest {
                                 .build()
                         } else {
                             MockResponse.Builder().code(201).setHeader("Content-Type", "application/json")
-                                .body("""{"session_id":"s$n","mode":"direct","direct_url":"/stream/s$n/v1.mp4?sig=x","expires_at":"2099-01-01T00:00:00Z"}""")
+                                .body("""{"session_id":"s$n",$stream,"expires_at":"2099-01-01T00:00:00Z"}""")
                                 .build()
                         }
                     }
+                    p.endsWith(".m3u8") -> MockResponse.Builder().code(200).setHeader("Content-Type", "application/vnd.apple.mpegurl")
+                        .body("#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:2\n#EXTINF:2.0,\nseg0.ts\n#EXT-X-ENDLIST\n").build()
+                    // the client opens the player only once the playlist's first piece answers 200
+                    p.endsWith(".ts") -> MockResponse.Builder().code(200).setHeader("Content-Type", "video/mp2t").body("").build()
                     else -> MockResponse.Builder().code(204).build()
                 }
             }
@@ -162,6 +168,21 @@ class TvPlaybackBusyTest {
         assertEquals("asked three times", 3, opens.get())
         assertNull("a stream opened: the sentence is gone", pb.waiting)
         assertNull(pb.problem)
+    }
+
+    /** The subtitle font that guesses vowel marks may draw only a stream that sets the Quran apart. */
+    @Test
+    fun onlyAStreamThatSetsTheQuranApartSaysSoToThePlayer() {
+        fun tag(answer: String): Any? {
+            stream = answer
+            val pb = playback()
+            pb.start()
+            runUntil { pb.player != null }
+            return pb.player!!.currentMediaItem!!.localConfiguration!!.tag.also { pb.stop() }
+        }
+        assertEquals(QuranApart, tag(""""mode":"transcode","manifest_url":"/stream/s/m.m3u8?sig=x","quran_marked":true"""))
+        assertNull("an older home", tag(""""mode":"transcode","manifest_url":"/stream/s/m.m3u8?sig=x""""))
+        assertNull("the file itself", tag(""""mode":"direct","direct_url":"/stream/s/v1.mp4?sig=x","quran_marked":true"""))
     }
 
     @Test

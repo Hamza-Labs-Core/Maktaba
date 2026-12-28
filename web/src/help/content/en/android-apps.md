@@ -59,6 +59,12 @@ Away from home, or for a home on another network, open it through Maktaba Cloud.
 
 The home decides what you can do: you are your own account there, and through the cloud only watching, unless you are an admin of the home who allowed managing for your own link. The app keeps both of the home's addresses and uses whichever answers. A sign-in belongs to the address it was made at, so at the other address the app signs in again, through the cloud when the cloud gave that address and you are signed in to it, otherwise with your password or a code. The cloud sign-in lasts until the app quits; **Sign out of Maktaba Cloud** ends it sooner. Signing out of the cloud does not sign you out of your homes.
 
+### Subtitles {#subtitles}
+
+**Profile → Playback** in Maktaba Player sets how subtitles start and look: on by default or not, their language, **Subtitle size**, and **Subtitle font**. **With vowel marks (automatic)** adds vowel marks to Arabic subtitles: they are guessed, so some are wrong, and word endings get none. Quran verses your home recognises are left without added marks.
+
+The font needs a home new enough to set the verses apart. A file that plays as it is, with the subtitles inside it, keeps the standard font.
+
 ### Permissions {#permissions}
 
 **Before you start** asks for one permission, and only on Android 17 and later. On Android 16 and earlier it never shows. The camera is asked for only when you tap **Scan a QR code** (see [Camera](#permission-camera)).

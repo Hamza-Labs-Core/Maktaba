@@ -65,6 +65,8 @@ class FakeStreams(
     var durationSec: Double? = null,
     /** With [direct], how many opens play the file; the ones after play the HLS stream (a transcode). */
     var directOpens: Int = Int.MAX_VALUE,
+    /** What every subtitle file says, in place of the fixture's; the session then says it marks the Quran. */
+    var subtitles: String? = null,
 ) {
     private val opened = AtomicInteger()
     /** How many opens more answer 503 `transcode_busy` (story 59.05) before one opens. */
@@ -87,7 +89,7 @@ class FakeStreams(
             val start = if (growing) (it.json().int("start_sec") ?: 0) else 0
             val from = if (start > 0) ",\"start_sec\":$start" else ""
             FakeHome.json(
-                """{"session_id":"s$n","mode":"${if (direct) "direct" else "transcode"}","$key":"$url","expires_at":"2099-01-01T00:00:00Z","ladder":$ladder$length$from}""",
+                """{"session_id":"s$n","mode":"${if (direct) "direct" else "transcode"}","$key":"$url","expires_at":"2099-01-01T00:00:00Z","ladder":$ladder$length$from${if (subtitles != null) ",\"quran_marked\":true" else ""}}""",
                 code = 201,
             )
         }
@@ -120,6 +122,9 @@ class FakeStreams(
     }
 
     private fun file(path: String): MockResponse {
+        subtitles?.takeIf { path.endsWith(".vtt") }?.let {
+            return MockResponse.Builder().code(200).setHeader("Content-Type", "text/vtt").body(it).build()
+        }
         val type = when {
             path.endsWith(".m3u8") -> "application/vnd.apple.mpegurl"
             path.endsWith(".ts") -> "video/mp2t"

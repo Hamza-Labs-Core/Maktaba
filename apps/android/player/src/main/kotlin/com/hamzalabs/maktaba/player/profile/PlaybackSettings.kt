@@ -8,6 +8,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalContext
 import com.hamzalabs.maktaba.core.playback.PlaybackSettings
 import com.hamzalabs.maktaba.core.playback.StreamQuality
+import com.hamzalabs.maktaba.core.playback.SubtitleFont
 import com.hamzalabs.maktaba.core.playback.SubtitleLanguage
 import com.hamzalabs.maktaba.core.playback.SubtitleSize
 import com.hamzalabs.maktaba.core.session.PreferencesStore
@@ -23,6 +24,14 @@ val SubtitleSize.label: Int
         SubtitleSize.Small -> R.string.profile_subtitle_small
         SubtitleSize.Medium -> R.string.profile_subtitle_medium
         SubtitleSize.Large -> R.string.profile_subtitle_large
+    }
+
+/** A subtitle font's words. */
+@get:StringRes
+val SubtitleFont.label: Int
+    get() = when (this) {
+        SubtitleFont.Standard -> R.string.profile_subtitle_font_standard
+        SubtitleFont.Marks -> R.string.profile_subtitle_font_marks
     }
 
 /** A streaming quality's words. */

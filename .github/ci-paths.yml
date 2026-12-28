@@ -971,6 +971,7 @@ android_apps:
 android_tv:
   - *ci
   - 'apps/tv/android/**'
+  - 'apps/android/subtitle-font/**'
   # the demo library the TV's DemoScreenshotTest reads (60.09), and the subtitle line its player
   # shot shows (60.14)
   - 'tests/fixtures/demo-library/**'

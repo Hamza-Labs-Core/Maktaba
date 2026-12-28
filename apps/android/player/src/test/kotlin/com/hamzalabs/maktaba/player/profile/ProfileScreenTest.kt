@@ -341,12 +341,16 @@ class ProfileScreenTest {
         compose.onNodeWithTag("subtitle-size-Medium").assertIsSelected()
         compose.onNodeWithTag("playback-autoplay").performClick()
         compose.onNodeWithTag("subtitle-size-Large").performClick()
+        compose.onNodeWithTag("subtitle-font-Standard").assertIsSelected()
+        compose.onNodeWithTag("playback-settings").performScrollToNode(hasTestTag("subtitle-font-Marks"))
+        compose.onNodeWithTag("subtitle-font-Marks").performClick()
         compose.onNodeWithTag("playback-settings").performScrollToNode(hasTestTag("quality-mobile-P480"))
         compose.onNodeWithTag("quality-mobile-P480").performClick()
         compose.waitForIdle()
         val p = playback.value.value
         assertEquals(false, p.autoplayNext)
         assertEquals(SubtitleSize.Large, p.subtitleSize)
+        assertEquals(com.hamzalabs.maktaba.core.playback.SubtitleFont.Marks, p.subtitleFont)
         assertEquals(1_500, p.qualityMobile.maxBitrateKbps)
     }
 

@@ -30,6 +30,10 @@ The app is in testing. Two ways to get it:
 
 When the TV opens a `maktaba://connect` link, it asks **Connect to** the home, with its addresses, before it contacts anything. **Cancel** has the focus; choose **Connect** only if you trust where the link came from. You sign in there yourself.
 
+### Subtitle font {#subtitles}
+
+**Subtitle font** on the account page changes between **Standard** and **With vowel marks (automatic)**, which adds vowel marks to Arabic subtitles: they are guessed, so some are wrong, and word endings get none. Quran verses your home recognises are left without added marks. It needs a home new enough to set the verses apart, and leaves a file that plays as it is, with the subtitles inside it, in the standard font.
+
 ### Permissions {#permissions}
 
 The TV app asks Android for one permission, and only on Android 17 and later. On Android 16 and earlier it needs none, and **Before you start** never shows.

@@ -27,6 +27,8 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.PlayerView
+import com.hamzalabs.maktaba.core.subtitles.SubtitleMarks
+import com.hamzalabs.maktaba.core.subtitles.marksFont
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.hamzalabs.maktaba.core.api.ApiClient
@@ -133,12 +135,14 @@ fun PlayerScreen(
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         val player = playback.player
         if (player != null) {
+            val marksFont = marksFont(remember { PlaybackPrefs.subtitleMarks(context) })
             AndroidView(
                 modifier = Modifier.fillMaxSize(),
                 factory = { ctx ->
                     // Media3 PlayerControlView initializes its time Formatter from Locale.getDefault()
                     com.hamzalabs.maktaba.core.i18n.applyWesternDigitsDefaultLocale()
                     PlayerView(ctx).apply {
+                        tag = SubtitleMarks(this)
                         useController = true
                         setShowSubtitleButton(true)
                         controllerShowTimeoutMs = 4_000
@@ -162,9 +166,11 @@ fun PlayerScreen(
                 },
                 update = { view ->
                     if (view.player !== player) view.player = player
+                    (view.tag as SubtitleMarks).run { attach(player); font = marksFont }
                     // the queue bar and the Up next card take focus while shown
                     if (!view.hasFocus() && !barOpen && upNext == null) view.requestFocus()
                 },
+                onRelease = { (it.tag as SubtitleMarks).attach(null) },
             )
         }
         val nextItem = next

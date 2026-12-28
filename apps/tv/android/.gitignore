@@ -1,3 +1,4 @@
+.kotlin/
 # Gradle / Android build artifacts
 .gradle/
 build/

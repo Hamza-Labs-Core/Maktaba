@@ -60,6 +60,17 @@ class PlaybackSettingsTest {
     }
 
     @Test
+    fun theSubtitleFontIsStandardUntilChosen() {
+        val store = MapStore()
+        assertEquals(SubtitleFont.Standard, PlaybackSettings(store).current.subtitleFont)
+        PlaybackSettings(store).update { it.copy(subtitleFont = SubtitleFont.Marks) }
+        assertEquals("marks", store.get("playback.subtitle_font"))
+        assertEquals(SubtitleFont.Marks, PlaybackSettings(store).current.subtitleFont)
+        store.put("playback.subtitle_font", "comic")
+        assertEquals(SubtitleFont.Standard, PlaybackSettings(store).current.subtitleFont)
+    }
+
+    @Test
     fun aVideoStartsAtWiFisOrMobileDatasQuality() {
         val settings = PlaybackSettings(MapStore())
         // defaults: the original on Wi-Fi, 720p on mobile data
