@@ -96,6 +96,8 @@ class TvPlaybackBusyTest {
                     }
                     p.endsWith(".m3u8") -> MockResponse.Builder().code(200).setHeader("Content-Type", "application/vnd.apple.mpegurl")
                         .body("#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:2\n#EXTINF:2.0,\nseg0.ts\n#EXT-X-ENDLIST\n").build()
+                    // the client opens the player only once the playlist's first piece answers 200
+                    p.endsWith(".ts") -> MockResponse.Builder().code(200).setHeader("Content-Type", "video/mp2t").body("").build()
                     else -> MockResponse.Builder().code(204).build()
                 }
             }
