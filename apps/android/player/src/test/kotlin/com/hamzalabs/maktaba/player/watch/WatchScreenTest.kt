@@ -2,7 +2,10 @@
 
 package com.hamzalabs.maktaba.player.watch
 
+import com.hamzalabs.maktaba.core.playback.SubtitleFont
+import com.hamzalabs.maktaba.core.playback.SubtitleLanguage
 import com.hamzalabs.maktaba.core.playback.SubtitleSize
+import com.hamzalabs.maktaba.core.subtitles.FontSpan
 import com.hamzalabs.maktaba.core.playback.StreamQuality
 import com.hamzalabs.maktaba.core.playback.PlaybackSettings
 import com.hamzalabs.maktaba.player.profile.LocalPlaybackSettings
@@ -245,6 +248,32 @@ class WatchScreenTest {
         open(Route.Watch("v1", startSec = 0))
         untilPlaying()
         assertEquals(1_500, streams.opens().single().int("max_bitrate_kbps"))
+    }
+
+    /** Profile's Subtitle font, over a stream that plays: the marks on what is said, never on the verse. */
+    @Test
+    fun theFontOfTheMarksDrawsWhatIsSaidAndNotTheVerse() {
+        val said = "ثم ننتقل إلى الدرس"
+        val verse = "الحمد لله رب العالمين"
+        streams.subtitles = "WEBVTT\nX-TIMESTAMP-MAP=MPEGTS:126000,LOCAL:00:00:00.000\n\n" +
+            "00:00:00.000 --> 01:00:00.000 line:20%\n$said\n\n00:00:00.000 --> 01:00:00.000 line:70%\n<c.quran>$verse</c>\n"
+        prefs.update { it.copy(subtitlesOn = true, subtitleLanguage = SubtitleLanguage.Arabic, subtitleFont = SubtitleFont.Marks) }
+        open(Route.Watch("v1", startSec = 0))
+        fun cues(): Map<String, Boolean> {
+            val view = find(compose.activity.window.decorView) ?: return emptyMap()
+            val shown = androidx.media3.ui.SubtitleView::class.java.getDeclaredField("cues").apply { isAccessible = true }.get(view.subtitleView) as List<*>
+            return shown.map { (it as androidx.media3.common.text.Cue).text!! }.associate { t ->
+                t.toString() to ((t as? android.text.Spanned)?.getSpans(0, t.length, FontSpan::class.java)?.isNotEmpty() == true)
+            }
+        }
+        until { cues()[said] == true }
+        assertEquals(mapOf(said to true, verse to false), cues())
+    }
+
+    private fun find(v: android.view.View): androidx.media3.ui.PlayerView? = when (v) {
+        is androidx.media3.ui.PlayerView -> v
+        is android.view.ViewGroup -> (0 until v.childCount).firstNotNullOfOrNull { find(v.getChildAt(it)) }
+        else -> null
     }
 
     @Test
