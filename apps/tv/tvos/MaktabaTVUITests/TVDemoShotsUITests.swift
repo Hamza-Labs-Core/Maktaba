@@ -229,7 +229,10 @@ final class TVDemoShotsUITests: XCTestCase {
         }
         XCTAssertTrue(button.waitForExistence(timeout: 5), "\(label) in the controls: \(app.debugDescription)")
         let row: [XCUIRemote.Button] = [.up] + Array(repeating: .left, count: 6) + Array(repeating: .right, count: 8)
-        for way in row where !button.hasFocus {
+        // no look at the focus once it is there: each takes a third of a second on a busy Mac, and
+        // the controls go by themselves after a few, before the presses
+        for way in row {
+            if button.hasFocus { break }
             remote.press(way)
             usleep(400_000)
         }
