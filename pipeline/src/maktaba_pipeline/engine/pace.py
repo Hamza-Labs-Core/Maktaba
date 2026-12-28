@@ -9,7 +9,8 @@ over the one for all.
   starts it, and where its result goes), and never one that must always run (``core.*``).
   What a person waits on, and what feeds live TV, always runs.
 - **Quiet** is nobody having watched a video or live TV for :data:`QUIET_AFTER_S`. A viewer
-  who paused for longer is not watching.
+  who paused for longer is not watching. One whose viewing is not recorded (a tuner, tracking
+  off) counts only while they watch: nothing is kept of them to count from.
 - While somebody watches, a waiting part starts nothing new. What runs is not cut, and a job
   a person asked for (``URGENT_PRIORITY`` or better: Process now, Run now) still goes.
 
@@ -53,7 +54,8 @@ SELECT EXISTS (SELECT 1 FROM playback_state WHERE datetime(updated_at) > datetim
 
 async def someone_watching(db: Any) -> bool:
     """Whether anybody watched a video or live TV in the last :data:`QUIET_AFTER_S`. The
-    channels' own viewer counts cover people whose viewing is not recorded."""
+    channels' own viewer counts cover people whose viewing is not recorded, while they watch.
+    Marking a video as watched counts too: somebody is there."""
     since = to_ts(db, now() - timedelta(seconds=QUIET_AFTER_S))
     return bool(await db.fetchval(_WATCHING_PG if is_pg(db) else _WATCHING_SQLITE, since))
 
@@ -62,6 +64,8 @@ def _component(stage: str, plugins: Mapping[str, str]) -> str:
     """The component whose choice counts for ``stage`` ("": it never waits)."""
     from ..components import catalog  # noqa: PLC0415  (the catalog imports the engine)
 
+    if stage.endswith("__migrate"):  # plugins.loader.MIGRATE: a plugin cannot work before it
+        return ""
     if stage in plugins:
         return catalog.PLUGIN_PREFIX + plugins[stage]
     comp = catalog.default().by_stage(stage)

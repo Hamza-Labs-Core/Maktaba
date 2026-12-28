@@ -272,6 +272,9 @@ func TestWaitingReason_Precedence(t *testing.T) {
 		{"held while somebody watches beats pool full", func(i *stageInputs) {
 			i.Held, i.Live.Pending, i.Live.Ready, i.PoolBusy = true, 4, 4, 2
 		}, WaitWatching, false},
+		{"held, but a person asked for one: the pool", func(i *stageInputs) {
+			i.Held, i.Live.Pending, i.Live.Ready, i.Live.Urgent, i.PoolBusy = true, 4, 4, 1, 2
+		}, WaitPoolFull, false},
 		{"held with nothing to do is idle", func(i *stageInputs) { i.Held = true }, WaitIdle, false},
 		{"debouncing", func(i *stageInputs) { i.Live.Pending = 2 }, WaitDebouncing, false},
 		{"backoff", func(i *stageInputs) { i.Live.Pending, i.Live.Backoff = 2, 1 }, WaitBackoff, false},
@@ -540,10 +543,10 @@ func snapshotRules() []*queuestest.Rule {
 			}},
 		{Match: "group by s.pool", Cols: []string{"pool", "n"}, Rows: [][]driver.Value{{"nas_read", int64(2)}}},
 		{Match: "from queue_control", Cols: []string{"paused"}, Rows: [][]driver.Value{{false}}},
-		{Match: "min(created_at) filter", Cols: []string{"stage", "pending", "ready", "backoff", "running", "paused", "since", "oldest", "backoff_cause", "quiet", "quiet_at"},
+		{Match: "min(created_at) filter", Cols: []string{"stage", "pending", "ready", "backoff", "running", "paused", "since", "oldest", "backoff_cause", "quiet", "quiet_at", "urgent"},
 			Rows: [][]driver.Value{
-				{"probe", int64(10), int64(8), int64(0), int64(2), int64(0), t0.Add(-time.Hour), t0.Add(-2 * time.Minute), nil, int64(0), nil},
-				{"transcribe", int64(3), int64(3), int64(0), int64(0), int64(0), t0.Add(-time.Hour), t0.Add(-time.Minute), nil, int64(0), nil},
+				{"probe", int64(10), int64(8), int64(0), int64(2), int64(0), t0.Add(-time.Hour), t0.Add(-2 * time.Minute), nil, int64(0), nil, int64(0)},
+				{"transcribe", int64(3), int64(3), int64(0), int64(0), int64(0), t0.Add(-time.Hour), t0.Add(-time.Minute), nil, int64(0), nil, int64(0)},
 			}},
 		{Match: "as recent from processing_jobs j", Cols: []string{"stage", "done", "skipped", "recent"},
 			Rows: [][]driver.Value{{"probe", int64(100), int64(20), int64(30)}}},

@@ -58,6 +58,10 @@ async def test_an_installed_plugins_stage_waits_too(db: Database, watching: None
     assert row is not None
     await db.execute("UPDATE job_stages SET extension = 'plugin:dev.x' WHERE stage = 'enrich'")
     assert await pace.held_stages(db, ["enrich"]) == ["enrich"]
+    # but never the job that brings its data up to date: it can do nothing before that
+    await db.execute("UPDATE job_stages SET stage = 'p_1__migrate' WHERE stage = 'enrich'")
+    assert await pace.held_stages(db, ["p_1__migrate"]) == []
+    await db.execute("UPDATE job_stages SET stage = 'enrich' WHERE stage = 'p_1__migrate'")
     await db.execute("DELETE FROM app_settings WHERE key = $1", pace.KEY)
     value = dumps({"all": "quiet", "parts": {"plugin.dev.x": "any"}})
     cast = "$2::jsonb" if is_pg(db) else "$2"
@@ -122,5 +126,3 @@ def test_the_catalog_says_what_the_manifests_do() -> None:
             assert "person" in c.starts, f"{p['id']} has a page that a person waits on"
         if {s["lane"] for s in m["stage"]} == {"channels"}:
             assert {"air", "service"} & set(c.gives), f"{p['id']} works for live TV"
-        if {"net", "service"} & set(m["trusted"]) and c.gives == ("service",):
-            assert c.response == "background"

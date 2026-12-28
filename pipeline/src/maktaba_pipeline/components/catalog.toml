@@ -552,7 +552,8 @@ since     = "0.3.66"
 id        = "ext.plex"
 plugin    = "tv.maktaba.plex"
 kind      = "extension"
-starts    = ["work", "schedule"]
+# person: an admin presses Register or Refresh and the page waits for it
+starts    = ["person", "work", "schedule"]
 gives     = ["service"]
 group     = "integrations"
 title_key = "components.ext.plex.title"

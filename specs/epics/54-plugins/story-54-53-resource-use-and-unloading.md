@@ -30,7 +30,7 @@ An admin sees a machine short of memory or busy and cannot tell which plugin is 
 
 ## As built
 
-- **Since 54.54** `response` is no longer written: it follows from `starts` and `gives`.
+- **Since 54.54** `response` is no longer written: it follows from `starts` and `gives`, and `ext.plex` is interactive.
 - **The flag.** `response` in `shared/components/catalog.toml`, required on everything but assets, read by `shared/components` and `maktaba_pipeline/components`. Each plugin of `GET /api/plugins` carries it too.
 - **The rule.** `maktaba_pipeline/idle.py`: `keep(name, response, loaded=, unload=)` puts a model under it, `use()` goes around each use, and a sweep every 15 seconds lets the idle ones go. The search embedder uses it: the one that fills the index is background, the one that answers a search is interactive. The speech models keep their own unloading, on their own threads, with the same idle time (it was ten minutes) and report to it; `MAKTABA_STT_UNLOAD_IDLE_S` still overrides it for them. New here: the CTranslate2 and torch models unload too. A torch one is forgotten whole, so the next job asks for the GPU's room again; one a job still holds stays. The language model server keeps its own five minutes.
 - **A runner's process** already ends after a minute with no job (54.23); this is about what a process that stays holds.

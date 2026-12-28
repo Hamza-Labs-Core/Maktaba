@@ -57,8 +57,8 @@ func TestSnapshot_RemovedMaktabaPluginShowsComponentOff(t *testing.T) {
 		&queuestest.Rule{Match: "from worker_pools", Cols: []string{"pool", "label", "scope", "size", "default_size", "updated_at", "updated_by"},
 			Rows: [][]driver.Value{{"cpu", "CPU", "per_worker", nil, nil, t0, nil}}},
 		&queuestest.Rule{Match: "from queue_control", Cols: []string{"paused"}, Rows: [][]driver.Value{{false}}},
-		&queuestest.Rule{Match: "min(created_at) filter", Cols: []string{"stage", "pending", "ready", "backoff", "running", "paused", "since", "oldest", "backoff_cause", "quiet", "quiet_at"},
-			Rows: [][]driver.Value{{"thumb_small", int64(2), int64(2), int64(0), int64(0), int64(0), t0.Add(-time.Hour), t0.Add(-time.Minute), nil, int64(0), nil}}},
+		&queuestest.Rule{Match: "min(created_at) filter", Cols: []string{"stage", "pending", "ready", "backoff", "running", "paused", "since", "oldest", "backoff_cause", "quiet", "quiet_at", "urgent"},
+			Rows: [][]driver.Value{{"thumb_small", int64(2), int64(2), int64(0), int64(0), int64(0), t0.Add(-time.Hour), t0.Add(-time.Minute), nil, int64(0), nil, int64(0)}}},
 	)
 	rec := f.do(http.MethodGet, "/api/queues", "", admin())
 	if rec.Code != http.StatusOK {

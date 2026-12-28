@@ -74,7 +74,7 @@ func CanWait(c *components.Component) bool {
 }
 
 // Watching: somebody watched a video or live TV in the last QuietAfter. The channels' own
-// viewer counts cover people whose viewing is not recorded.
+// viewer counts cover people whose viewing is not recorded, while they watch.
 func Watching(ctx context.Context, q querier, now time.Time) (bool, error) {
 	var on bool
 	err := q.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM playback_state WHERE updated_at > $1)
