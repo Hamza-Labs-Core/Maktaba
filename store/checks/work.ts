@@ -24,7 +24,8 @@ export function responseOf(starts: string[], gives: string[]): Work["response"] 
 export function workOf(manifest: Record<string, unknown>): Work | undefined {
   const component = (manifest.trusted as { component?: string } | null | undefined)?.component;
   if (component) {
-    const c = (DATA.components as Record<string, { starts: string[]; gives: string[] }>)[component];
+    const all = DATA.components as Record<string, { starts: string[]; gives: string[] }>;
+    const c = Object.hasOwn(all, component) ? all[component] : undefined;
     return c && { ...c, response: responseOf(c.starts, c.gives) };
   }
   const caps = manifest.capabilities as { required?: string[]; optional?: string[] } | undefined;
@@ -32,4 +33,16 @@ export function workOf(manifest: Record<string, unknown>): Work | undefined {
   const starts = ["work"];
   const gives = files ? ["metadata", "files"] : ["metadata"];
   return { starts, gives, response: responseOf(starts, gives) };
+}
+
+/**
+ * The kind of a stored manifest, for the catalog: undefined for one this code cannot read,
+ * so one bad row leaves its own listing without a tag and never stops the catalog.
+ */
+export function kindOfStored(manifest: string): Work["response"] | undefined {
+  try {
+    return workOf(JSON.parse(manifest) as Record<string, unknown>)?.response;
+  } catch {
+    return undefined;
+  }
 }

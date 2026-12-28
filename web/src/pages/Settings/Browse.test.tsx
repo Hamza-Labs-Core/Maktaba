@@ -281,15 +281,14 @@ describe("Browse", () => {
   });
 
   it("says the kind the store worked out, in the list and on the page; nothing when it has none (54.54)", async () => {
-    const work = (response: string) => ({
-      work: { starts: ["work"], gives: ["metadata"], response },
-    });
+    // the version this home installs decides, not a newer one it cannot run
+    const kinds = (kind: string) => ({ kinds: { "1.2.0": kind, "9.0.0": "interactive" } });
     get.mockResolvedValue(
       view({
         plugins: [
-          entry({ extra: work("background") }),
-          entry({ id: "dev.example.fast", names: { en: "Fast" }, extra: work("interactive") }),
-          entry({ id: "dev.example.older", names: { en: "Older" }, extra: work("something_new") }),
+          entry({ extra: kinds("background") }),
+          entry({ id: "dev.example.fast", names: { en: "Fast" }, extra: kinds("interactive") }),
+          entry({ id: "dev.example.older", names: { en: "Older" }, extra: kinds("something_new") }),
         ],
       })
     );

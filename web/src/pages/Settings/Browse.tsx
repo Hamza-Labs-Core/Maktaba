@@ -28,10 +28,11 @@ interface CatalogFlow {
   subscriptions: string[];
 }
 
-/** The kind the store's checks worked out (story 54.54): whether someone waits on it. */
+/** The kind the store worked out for the version this home would install (story 54.54). */
 function KindTag({ entry }: { entry: CatalogEntry }) {
   const { t } = useI18n();
-  const kind = (entry.extra?.work as { response?: string } | undefined)?.response;
+  const kinds = entry.extra?.kinds as Record<string, string> | undefined;
+  const kind = entry.newest ? kinds?.[entry.newest.version] : undefined;
   if (kind !== "interactive" && kind !== "background") return null;
   return (
     <Badge tone={kind === "interactive" ? "accent" : "neutral"}>

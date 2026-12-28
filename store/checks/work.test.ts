@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import DATA from "./components.json";
-import { responseOf, workOf } from "./work";
+import { kindOfStored, responseOf, workOf } from "./work";
 
 const cases = JSON.parse(readFileSync(resolve(__dirname, "../../shared/plugins/testdata/work.json"), "utf8")) as {
   plugins: { name: string; required: string[]; optional: string[]; starts: string[]; gives: string[]; response: string }[];
@@ -21,6 +21,13 @@ describe("a plugin's kind", () => {
     expect(workOf({ trusted: { component: "livetv" } })?.response).toBe("interactive");
     expect(workOf({ trusted: { component: "transcription" } })?.response).toBe("background");
     expect(workOf({ trusted: { component: "not.yet" } })).toBeUndefined();
+    expect(workOf({ trusted: { component: "constructor" } })).toBeUndefined();
     expect(Object.keys(DATA.components).length).toBeGreaterThan(10);
+  });
+
+  it("a stored manifest it cannot read has none, and stops nothing", () => {
+    for (const bad of ["null", "not json", "", '{"capabilities":{"required":{}}}', '{"trusted":{"component":"constructor"}}', '{"trusted":{"component":7}}'])
+      expect(kindOfStored(bad), bad).toBeUndefined();
+    expect(kindOfStored('{"capabilities":{"required":["tags.write"],"optional":[]}}')).toBe("background");
   });
 });

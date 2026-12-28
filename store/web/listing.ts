@@ -135,7 +135,7 @@ interface CatPlugin {
   versions: CatVersion[];
   /** the product a paid plugin sells ("one_time" or "yearly"), or "free" (54.19 §4) */
   price?: string;
-  extra?: { descriptions?: Record<string, string>; work?: Work };
+  extra?: { descriptions?: Record<string, string>; kinds?: Record<string, Work["response"]> };
 }
 
 async function catalog(env: Env): Promise<CatPlugin[]> {
@@ -261,7 +261,7 @@ export async function pluginPage(env: Env, lang: Lang, id: string): Promise<Resp
   const machine = lang === "ar" && p.machine_translated.includes("ar") ? ` <span class="badge">${esc(w.machine)}</span>` : "";
   const level = v?.review_level === "reviewed" ? w.reviewed : w.automated;
   const desc = word(p.extra?.descriptions, lang);
-  const kind = p.extra?.work && w.kind[p.extra.work.response];
+  const kind = v && p.extra?.kinds?.[v.version] ? w.kind[p.extra.kinds[v.version]!] : undefined;
   const at = lang === "ar" ? "/ar" : "";
   const name = word(p.names, lang);
   const summary = word(p.summaries, lang);

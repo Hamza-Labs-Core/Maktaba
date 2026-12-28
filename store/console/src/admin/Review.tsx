@@ -913,7 +913,7 @@ export function SubmissionView({ id }: { id: string }) {
               <h2 id="h-kind">{t("review.kind")}</h2>
               <p>{t(`review.kind_${d.report.work.response}`)}</p>
               <p className="muted">
-                {t("review.kind_why", { starts: d.report.work.starts.join(t("list.sep")), gives: d.report.work.gives.join(t("list.sep")) })}
+                {t("review.kind_why", { starts: d.report.work.starts.map((x) => t(`review.starts.${x}`)).join(t("list.sep")), gives: d.report.work.gives.map((x) => t(`review.gives.${x}`)).join(t("list.sep")) })}
               </p>
             </section>
           )}

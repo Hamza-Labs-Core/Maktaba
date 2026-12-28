@@ -548,7 +548,7 @@ describe("the admin pages", () => {
     expect((within(panel).getByRole("button", { name: W["review.ask"] }) as HTMLButtonElement).disabled).toBe(true);
     // the kind the checks worked out, and why
     expect(screen.getByText(W["review.kind_background"]!)).toBeTruthy();
-    expect(screen.getByText(/Starts from: work\. Gives: metadata\./)).toBeTruthy();
+    expect(screen.getByText(/Starts from: jobs in the queue\. Gives: information about your videos\./)).toBeTruthy();
     // the evidence: capabilities as chips, both notes, the diff, the source
     expect(screen.getAllByText("media.read").length).toBeGreaterThanOrEqual(2);
     expect(screen.getByText("Adds tags.").getAttribute("dir")).toBe("ltr");

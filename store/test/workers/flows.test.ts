@@ -132,14 +132,14 @@ describe("C12 at verification", () => {
     // the signed catalog carries each member's flow for the home's Browse (in extra, which
     // homes keep without checking)
     const cat = JSON.parse(await (await E.BUCKET.get("catalog-1.json"))!.text()) as {
-      signed: { plugins: { id: string; extra?: { work?: unknown; flow?: { id: string; graph: { nodes: unknown[] }; events: string[] } } }[] };
+      signed: { plugins: { id: string; extra?: { kinds?: Record<string, string>; flow?: { id: string; graph: { nodes: unknown[] }; events: string[] } } }[] };
     };
     for (const id of f.ids) {
       const flowInCatalog = cat.signed.plugins.find((x) => x.id === id)?.extra?.flow;
       expect(flowInCatalog?.id).toBe(f.flowId);
       expect(flowInCatalog?.graph.nodes.length).toBeGreaterThan(0);
       // and its kind, as the home would work it out (54.54)
-      expect(cat.signed.plugins.find((x) => x.id === id)?.extra?.work).toMatchObject({ starts: ["work"], response: "background" });
+      expect(cat.signed.plugins.find((x) => x.id === id)?.extra?.kinds).toEqual({ "1.0.0": "background" });
     }
     const { exports } = await import("cloudflare:workers");
     const page = (path: string) => (exports as unknown as { default: Fetcher }).default.fetch(`https://plugins.maktaba.tv${path}`).then((r) => r.text());
