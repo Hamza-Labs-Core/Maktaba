@@ -19,14 +19,19 @@ on whether the extra is installed).
 
 from __future__ import annotations
 
+import contextlib
+import gc
 import importlib
 import importlib.util
 import os
+import sys
 import threading
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Any, Protocol
 from uuid import UUID
+
+from .. import idle
 
 __all__ = [
     "DEFAULT_BATCH_SIZE",
@@ -143,6 +148,7 @@ class E5Embedder:
         device: str | None = None,
         batch: int | None = None,
         loader: Callable[[str, str], Any] | None = None,
+        response: idle.Response = idle.BACKGROUND,
     ) -> None:
         self.model_name = model_name or embed_model()
         self._device = device
@@ -154,6 +160,25 @@ class E5Embedder:
         # worker threads and queries in the gRPC server's, so encoding is one at a time
         # (a concurrent encode aborted the worker: MTLCommandBuffer status assertion)
         self._run_lock = threading.Lock()
+        #: let go when idle (story 54.53): the index's soon, a search's never by default
+        self.kept = idle.keep(
+            f"{self.model_name} ({'search' if response == idle.INTERACTIVE else 'index'})",
+            response,
+            loaded=lambda: self._model is not None,
+            unload=self._drop,
+        )
+
+    def _drop(self) -> None:
+        self._model = None
+        gc.collect()
+        torch = sys.modules.get("torch")
+        if torch is None:
+            return
+        with contextlib.suppress(Exception):  # the freed GPU buffers, back to the system
+            if self.device.startswith("cuda"):
+                torch.cuda.empty_cache()
+            elif self.device == "mps":
+                torch.mps.empty_cache()
 
     @property
     def device(self) -> str:
@@ -184,8 +209,8 @@ class E5Embedder:
         self.embed_query("warm up")
 
     def _encode(self, texts: list[str]) -> list[list[float]]:
-        model = self._load()
-        with self._run_lock:
+        with self.kept.use(), self._run_lock:
+            model = self._load()
             vecs = model.encode(
                 texts,
                 batch_size=self._batch,
@@ -231,7 +256,9 @@ def get_query_embedder(model: str | None = None) -> E5Embedder:
     with _EMBEDDERS_LOCK:
         emb = _QUERY_EMBEDDERS.get((name, device))
         if emb is None:
-            emb = _QUERY_EMBEDDERS[(name, device)] = E5Embedder(name, device=device)
+            emb = _QUERY_EMBEDDERS[(name, device)] = E5Embedder(
+                name, device=device, response=idle.INTERACTIVE
+            )
         return emb
 
 

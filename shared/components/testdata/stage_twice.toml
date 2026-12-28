@@ -6,6 +6,7 @@ features = ["live_tv"]
 [[component]]
 id        = "a"
 kind      = "stages"
+response  = "background"
 group     = "media"
 title_key = "components.a.title"
 desc_key  = "components.a.desc"
@@ -16,6 +17,7 @@ since     = "0.3.66"
 [[component]]
 id        = "b"
 kind      = "stages"
+response  = "background"
 group     = "media"
 title_key = "components.b.title"
 desc_key  = "components.b.desc"

@@ -143,8 +143,8 @@ def test_settings_read_the_engine_s_own_knobs(
     monkeypatch.setattr(engine, "current", lambda: engine.MLX)
     s = stage.settings_from_env()
     assert (s.device, s.compute_type, s.gpu_limit_gb) == ("auto", "auto", 3.0)
-    # an idle model is let go after ten minutes unless the machine says otherwise (0: kept)
-    assert s.unload_idle_s == 600.0
+    # an idle model is let go after two minutes unless the machine says otherwise (0: kept)
+    assert s.unload_idle_s == 120.0
     monkeypatch.setenv("MAKTABA_STT_UNLOAD_IDLE_S", "0")
     assert stage.settings_from_env().unload_idle_s == 0.0
 
@@ -880,3 +880,25 @@ def test_custom_slug_resolves_to_local_ct2_directory(
     resolved = engine.model_for(engine.CT2, "custom:whisper-test")
     assert resolved == str(model_dir)
     assert engine.fingerprint_model(resolved) == "custom:whisper-test"
+
+
+def test_an_idle_model_is_let_go_and_loaded_again_for_the_next_file() -> None:
+    """Story 54.53: the NVIDIA and CPU engine follows the rule MLX's does."""
+    loads: list[int] = []
+
+    def loader(s: WhisperSettings) -> ct2.Loaded:
+        loads.append(1)
+        return _loaded(FakeWhisper())
+
+    t = ct2.CT2Transcriber(
+        WhisperSettings(model="fake/whisper", unload_idle_s=120.0), loader=loader
+    )
+    assert not t._holds_model() and not t._unload_if_idle(1e9)  # nothing loaded yet
+    t._load()
+    assert t._holds_model() and not t._unload_if_idle(119.0)
+    t.off_gpu = True  # the second listen's turn: it goes from the host's memory all the same
+    assert t._unload_if_idle(120.0)
+    assert not t._holds_model() and not t.off_gpu and t.unloads == 1
+    assert not t.release_gpu() and not t.restore_gpu()  # the turns find nothing to move
+    t._load()
+    assert t._holds_model() and len(loads) == 2

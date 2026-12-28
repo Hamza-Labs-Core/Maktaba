@@ -26,6 +26,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
+from .. import idle
 from ..log import get_logger
 from . import engine, model_share
 from .settings import WhisperSettings
@@ -264,8 +265,9 @@ def recogniser(
         raise RuntimeError("mlx-audio is not installed (the stt extra)")
     with _REC_LOCK:
         rec = _REC.get(model_id)
-        if rec is not None and isinstance(rec, CohereRecogniser):
-            rec.touch()
+        touch = getattr(rec, "touch", None)
+        if callable(touch):
+            touch()
         if rec is None:
             failed = load_failure(model_id)
             if failed is not None:
@@ -291,15 +293,49 @@ def recogniser(
                 _failed(model_id, f"{type(exc).__name__}: {exc}", "cohere.load_failed")
                 raise
             _FAILED.pop(model_id, None)
-            if isinstance(rec, CohereRecogniser):
-                _start_reaper(settings)
+            if model_id not in _KEPT:
+                _KEPT.add(model_id)
+                idle.keep(model_id, idle.BACKGROUND, loaded=lambda: _holds(model_id))
+            _start_reaper(settings)
         return rec
 
 
+#: the models :mod:`maktaba_pipeline.idle` was told of (once each)
+_KEPT: set[str] = set()
+
+
+def _holds(model_id: str) -> bool:
+    """The model's weights are in this process now."""
+    return getattr(_REC.get(model_id), "_model", None) is not None
+
+
+def _drop_idle_cuda(now: float, idle_s: float) -> list[str]:
+    """Forget each CUDA recogniser nobody has used for ``idle_s``: its memory goes with its
+    last reference (a job that still holds one keeps it until it is done)."""
+    from .mlx_memory import release
+
+    gone: dict[str, float] = {}
+    with _REC_LOCK:
+        for model_id, rec in list(_REC.items()):
+            idle_for = getattr(rec, "idle_for", None)
+            if callable(idle_for) and (unused := idle_for(now)) >= idle_s:
+                gone[model_id] = unused
+                del _REC[model_id]
+            del rec, idle_for  # no reference of this loop's keeps the weights
+    for model_id, unused in gone.items():
+        release(None, model_id, unused, engine="torch")
+    if gone:
+        from . import cohere_cuda
+
+        cohere_cuda.empty_cache()
+    return list(gone)
+
+
 def reap_idle(now: float | None = None, settings: WhisperSettings | None = None) -> list[str]:
-    """Let each MLX recogniser nobody has used for ``unload_idle_s`` (:mod:`.mlx_memory`)
-    drop its model; it stays the process's recogniser and loads the model again for its
-    next call. The models let go."""
+    """Let each recogniser nobody has used for ``unload_idle_s`` (:mod:`.mlx_memory`) drop
+    its model. An MLX one stays the process's recogniser and loads the model again for its
+    next call; a CUDA one is forgotten, so that the next job asks for the GPU's room again.
+    The models let go."""
     from .mlx_memory import unload_idle_s
 
     idle_s = unload_idle_s(settings)
@@ -308,7 +344,8 @@ def reap_idle(now: float | None = None, settings: WhisperSettings | None = None)
     now = time.monotonic() if now is None else now
     with _REC_LOCK:
         recs = [r for r in _REC.values() if isinstance(r, CohereRecogniser)]
-    return [r.model_id for r in recs if r.unload_if_idle(now, idle_s)]
+    mlx = [r.model_id for r in recs if r.unload_if_idle(now, idle_s)]
+    return mlx + _drop_idle_cuda(now, idle_s)
 
 
 #: the running reaper, if any (changed only under ``_REC_LOCK``)
@@ -316,8 +353,8 @@ _REAPER: list[threading.Thread] = []
 
 
 def _start_reaper(settings: WhisperSettings | None) -> None:
-    """One thread per process that lets idle MLX recognisers' models go (a recogniser is
-    never dropped, so it runs for the life of the process). Called under ``_REC_LOCK``."""
+    """One thread per process that lets idle recognisers' models go, for the life of the
+    process. Called under ``_REC_LOCK``."""
     from .mlx_memory import unload_idle_s
 
     idle_s = unload_idle_s(settings)

@@ -48,6 +48,7 @@ func procComp(id, process, requires, extra string) string {
 [[component]]
 id = %q
 kind = "process"
+response = "background"
 group = "processing"
 title_key = "components.%s.title"
 desc_key = "components.%s.desc"

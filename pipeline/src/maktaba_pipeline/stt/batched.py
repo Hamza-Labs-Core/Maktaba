@@ -30,6 +30,7 @@ from typing import Any, Protocol
 
 import numpy as np
 
+from .. import idle
 from ..log import get_logger
 from .align import AlignItem, align_batch
 from .rules import TimestampRules
@@ -349,10 +350,8 @@ class BatchedTranscriber:
         self.audio_lost = 0.0
         self._jobs: list[_Job] = []  # the files in flight (the GPU thread's list)
         self._mx: Any = None
-        #: MLX-Whisper's model was loaded by :meth:`_load` (not hooks a test gave, nor
-        #: CTranslate2's, which takes turns with the second listen on the GPU,
-        #: :mod:`.gpu_turns`): it is let go when idle (:mod:`.mlx_memory`) and loaded again
-        #: for the next file
+        #: MLX-Whisper's model was loaded by :meth:`_load` (not hooks a test gave): it is let
+        #: go when idle (:mod:`.mlx_memory`) and loaded again for the next file
         self._mlx_loaded = False
         self.unloads = 0
 
@@ -622,7 +621,7 @@ class BatchedTranscriber:
         from .mlx_memory import release, unload_idle_s
 
         limit = unload_idle_s(self.settings)
-        if not self._mlx_loaded or limit <= 0 or idle_s < limit:
+        if not self._holds_model() or limit <= 0 or idle_s < limit:
             return False
         with self._lock:
             if not self._inbox.empty():
@@ -630,12 +629,24 @@ class BatchedTranscriber:
             self._decode = self._mel_of = self._window_of = self._encode = None
             self._detect = self._align_batch = self._align = None
             self._tokenizer = None
-            self._mlx_loaded = False
+            self._drop_model()
             self.unloads += 1
             self._thread = None
         self.in_flight = 0
         release(self._mx, self.settings.model, idle_s, engine=self.backend)
+        self._after_drop()
         return True
+
+    def _holds_model(self) -> bool:
+        """This transcriber loaded a model it can let go and load again."""
+        return self._mlx_loaded
+
+    def _drop_model(self) -> None:
+        """Under the lock: forget the engine's own references to the model."""
+        self._mlx_loaded = False
+
+    def _after_drop(self) -> None:
+        """The model's references are gone: give back what its engine still caches."""
 
     def _fail(self, jobs: list[_Job], exc: BaseException) -> None:
         for j in jobs:
@@ -820,4 +831,5 @@ def get_transcriber(settings: WhisperSettings) -> BatchedTranscriber:
     t = _SHARED.get(settings)
     if t is None:
         t = _SHARED[settings] = BatchedTranscriber(settings)
+        idle.keep(settings.model, idle.BACKGROUND, loaded=t._holds_model)
     return t

@@ -75,6 +75,7 @@ func tiny(t *testing.T) []byte {
 [[component]]
 id        = "` + id + `"
 kind      = "loop"
+response = "background"
 group     = "system"
 title_key = "components.` + id + `.title"
 desc_key  = "components.` + id + `.desc"

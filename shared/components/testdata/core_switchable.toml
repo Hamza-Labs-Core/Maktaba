@@ -6,6 +6,7 @@ features = ["live_tv"]
 [[component]]
 id         = "core.api"
 kind       = "loop"
+response   = "background"
 switchable = true
 group      = "core"
 title_key  = "components.core.api.title"

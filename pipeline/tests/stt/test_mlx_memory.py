@@ -62,11 +62,11 @@ def test_the_cache_is_emptied_only_past_its_cap() -> None:
 def test_the_idle_time_from_settings_or_the_knob(monkeypatch: pytest.MonkeyPatch) -> None:
     assert mlx_memory.unload_idle_s(WhisperSettings(unload_idle_s=30)) == 30
     assert mlx_memory.unload_idle_s(WhisperSettings(unload_idle_s=-5)) == 0
-    assert mlx_memory.unload_idle_s(None) == 600
+    assert mlx_memory.unload_idle_s(None) == 120
     monkeypatch.setenv("MAKTABA_STT_UNLOAD_IDLE_S", "0")
     assert mlx_memory.unload_idle_s(None) == 0
     monkeypatch.setenv("MAKTABA_STT_UNLOAD_IDLE_S", "soon")
-    assert mlx_memory.unload_idle_s(None) == 600
+    assert mlx_memory.unload_idle_s(None) == 120
 
 
 def test_releasing_gives_mlx_s_buffers_back(monkeypatch: pytest.MonkeyPatch) -> None:

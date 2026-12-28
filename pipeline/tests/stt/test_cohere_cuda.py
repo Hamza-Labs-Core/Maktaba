@@ -875,3 +875,25 @@ def test_the_driver_reports_the_gpu_whole() -> None:
     assert info.name and info.total_gb > 0 and 0 <= info.free_gb <= info.total_gb
     assert info.compute is None or info.compute >= (3, 0)
     assert info.driver is None or (info.driver_major or 0) > 300
+
+
+def test_idle_it_is_dropped_and_opened_again_for_the_next_job(
+    gpu: FakeCuda, transformers: dict[str, Any], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Story 54.53: after the background idle time its GPU memory is given back; a job on it
+    is never cut, and the next one opens it again (with the GPU's room asked for afresh)."""
+    monkeypatch.setattr(cohere, "_start_reaper", lambda _s: None)
+    monkeypatch.setattr(cohere, "_open", lambda *_a: cohere_cuda.CudaRecogniser("m", tmp_path))
+    settings = WhisperSettings(device="cuda:0", unload_idle_s=120.0)
+    rec: Any = cohere.recogniser("m", None, settings)
+    assert cohere._holds("m")
+    assert cohere.reap_idle(rec.last_used + 119, settings) == []
+    rec._users = 1
+    assert cohere.reap_idle(rec.last_used + 500, settings) == []
+    rec._users = 0
+    emptied = gpu.emptied
+    assert cohere.reap_idle(rec.last_used + 120, settings) == ["m"]
+    assert not cohere._holds("m") and gpu.emptied == emptied + 1
+    assert rec(secs(2)) == ["2s"]  # a job that still had it is not broken
+    assert cohere.recogniser("m", None, settings) is not rec
+    assert len(transformers["loads"]) == 2

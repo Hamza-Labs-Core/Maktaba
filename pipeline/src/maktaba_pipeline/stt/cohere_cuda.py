@@ -356,6 +356,13 @@ def model_dir(model: str) -> Path:
     return snap
 
 
+def empty_cache() -> None:
+    """Give back the GPU memory torch caches, if this process loaded torch at all."""
+    torch = sys.modules.get("torch")
+    if torch is not None:
+        torch.cuda.empty_cache()
+
+
 class CudaRecogniser:
     """Cohere Transcribe on one CUDA device; :meth:`__call__` hears stretches of 16 kHz
     mono float32 audio (NumPy). One call at a time uses the GPU (calls queue on a lock),
@@ -375,6 +382,12 @@ class CudaRecogniser:
         #: where the weights came from: ``hf`` (Hugging Face) or ``share`` (the home's copy)
         self.source = source
         self._lock = threading.Lock()
+        #: when it was last handed out or heard anything, and its calls now: an idle one is
+        #: dropped (:func:`.cohere.reap_idle`) and opened again by the next job, which asks
+        #: for the GPU's room afresh
+        self.last_used = time.monotonic()
+        self._users = 0
+        self._use = threading.Lock()
         #: the room its batches leave for Whisper's: none when the two take turns
         self._whisper_batch = settings.max_batch if beside_whisper else 0
         #: the weights are in the host's memory (:meth:`offload`), not on the GPU
@@ -480,11 +493,28 @@ class CudaRecogniser:
     def __call__(self, stretches: list[Any]) -> list[str]:
         """The text of each stretch (each at most 30 s; a longer one is heard in parts and
         joined), in order."""
-        with self._lock:
-            try:
-                return self._hear_all(stretches)
-            finally:
-                self._torch.cuda.empty_cache()
+        with self._use:
+            self._users += 1
+        try:
+            with self._lock:
+                try:
+                    return self._hear_all(stretches)
+                finally:
+                    self._torch.cuda.empty_cache()
+        finally:
+            with self._use:
+                self._users -= 1
+                self.last_used = time.monotonic()
+
+    def touch(self) -> None:
+        """Handed out again (:func:`.cohere.recogniser`): not idle."""
+        with self._use:
+            self.last_used = time.monotonic()
+
+    def idle_for(self, now: float) -> float:
+        """Seconds since it was last used; 0 while a call is on it."""
+        with self._use:
+            return 0.0 if self._users else max(0.0, now - self.last_used)
 
     def _hear_all(self, stretches: list[Any]) -> list[str]:
         out: list[str] = []

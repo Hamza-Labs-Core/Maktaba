@@ -7,17 +7,21 @@ the memory limit (about 1.5x the GPU's recommended working set: more than 100 GB
 Mac), so the limits are set by whichever model loads first, not only by Whisper's.
 
 An ml runner keeps its models between jobs. Once it has had no transcription work for
-:attr:`~.settings.WhisperSettings.unload_idle_s` (``MAKTABA_STT_UNLOAD_IDLE_S``, default 600;
-0 keeps them), each model is let go and its memory given back; the next job loads it again
-(a few seconds, from the disk cache).
+:attr:`~.settings.WhisperSettings.unload_idle_s` (``MAKTABA_STT_UNLOAD_IDLE_S``, by default
+the background idle time of :mod:`maktaba_pipeline.idle`, 120 s; 0 keeps them), each model,
+on every engine, is let go and its memory given back; the next job loads it again (a few
+seconds, from the disk cache).
 """
 
 from __future__ import annotations
 
+import contextlib
 import gc
 import os
+from collections.abc import Mapping
 from typing import Any
 
+from ..idle import BACKGROUND, idle_seconds
 from ..log import get_logger
 from .settings import WhisperSettings
 
@@ -26,14 +30,17 @@ __all__ = ["apply_limits", "release", "trim", "unload_idle_s"]
 _log = get_logger()
 
 
-def unload_idle_s(settings: WhisperSettings | None) -> float:
-    """Seconds without work after which a model is let go (0: never)."""
+def unload_idle_s(settings: WhisperSettings | None, env: Mapping[str, str] | None = None) -> float:
+    """Seconds without work after which a model is let go (0: never): the settings', else
+    this machine's knob for the speech models, else the background idle time every plugin
+    follows (:mod:`maktaba_pipeline.idle`)."""
     if settings is not None:
         return max(0.0, settings.unload_idle_s)
-    try:
-        return max(0.0, float(os.environ.get("MAKTABA_STT_UNLOAD_IDLE_S", "600") or 0))
-    except ValueError:
-        return 600.0
+    knob = (os.environ if env is None else env).get("MAKTABA_STT_UNLOAD_IDLE_S", "")
+    with contextlib.suppress(ValueError):
+        if knob:
+            return max(0.0, float(knob))
+    return idle_seconds(BACKGROUND)
 
 
 def _cache_bytes(settings: WhisperSettings | None) -> int:

@@ -6,6 +6,7 @@ features = ["live_tv"]
 [[component]]
 id        = "a"
 kind      = "loop"
+response  = "background"
 group     = "system"
 title_key = "components.a.title"
 desc_key  = "components.a.desc"
@@ -17,6 +18,7 @@ requires = ["b"]
 [[component]]
 id        = "b"
 kind      = "loop"
+response  = "background"
 group     = "system"
 title_key = "components.b.title"
 desc_key  = "components.b.desc"

@@ -36,6 +36,7 @@
         "gpu": "",
         "ram_mb": 0
       },
+      "response": "background",
       "settings": [
         "plugins.dev.example.silence-chapters"
       ],
@@ -90,6 +91,7 @@
         "gpu": "",
         "ram_mb": 0
       },
+      "response": "background",
       "settings": [
         "plugins.dev.example.llm-tags"
       ],

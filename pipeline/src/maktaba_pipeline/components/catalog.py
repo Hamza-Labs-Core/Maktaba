@@ -126,6 +126,7 @@ _COMPONENT_KEYS = (
     "gated",
     "on_demand",
     "plugin",
+    "response",
 )
 _PARTS = ("stages", "process", "loop")
 _PLURAL = {"stages": "stages", "process": "processes", "loop": "loops"}
@@ -182,6 +183,9 @@ class Component:
     on_demand: bool = False
     #: the first-party plugin that implements the stages (Epic 54, story 54.27 §3)
     plugin: str = ""
+    #: whether a person waits on it (story 54.53): "interactive" keeps what it loaded ready,
+    #: "background" lets it go when idle; "" for an asset
+    response: str = ""
 
     def has_part(self, part: str) -> bool:
         return part in self.kind.split("+")
@@ -383,6 +387,7 @@ class Catalog:
                 "gated": c.gated,
                 "on_demand": c.on_demand,
                 "plugin": c.plugin,
+                "response": c.response,
             }
             for c in self._components
         ]
@@ -465,6 +470,7 @@ def _component(m: dict[str, Any], where: str, bad: list[str]) -> Component:
         gated=b("gated", False),
         on_demand=b("on_demand", False),
         plugin=s("plugin"),
+        response=s("response"),
     )
 
 
@@ -508,6 +514,11 @@ def _validate(c: Component, where: str, features: tuple[str, ...], bad: list[str
         bad.append(
             f"{where}: kind plugin and ids starting {PLUGIN_PREFIX!r} are run-time plugin entries"
         )
+    if c.kind == "asset":
+        if c.response:
+            bad.append(f"{where}: response is not for an asset")
+    elif c.response not in ("interactive", "background"):
+        bad.append(f"{where}: response must be interactive or background, not {c.response!r}")
     if c.on_demand and not c.has_part("process"):
         bad.append(f"{where}: on_demand is for a component with a process")
     # an extension component with stages (ext.plex) keeps its kind and names its plugin
@@ -755,6 +766,7 @@ def plugin_entry(
     wants = tuple(_COMPUTE_NEEDS[c] for c in optional if c in _COMPUTE_NEEDS)
     return Component(
         id=PLUGIN_PREFIX + plugin_id, kind=KIND_PLUGIN, switchable=True, group="plugins",
+        response="background",
         title_key=f"plugin.{plugin_id}.name", desc_key=f"plugin.{plugin_id}.summary",
         stages=tuple(stages), processes=(), loops=(), requires=requires, wants=wants,
         conflicts=(), settings=(f"plugins.{plugin_id}",), platforms=plats, placement="home",

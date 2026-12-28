@@ -30,6 +30,7 @@ func gatedCatalog(t *testing.T) *components.Catalog {
 [[component]]
 id = %q
 kind = "process"
+response = "background"
 group = "system"
 title_key = "components.%s.title"
 desc_key = "components.%s.desc"
