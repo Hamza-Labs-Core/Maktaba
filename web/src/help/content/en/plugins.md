@@ -105,7 +105,7 @@ On **Resource use**, **When background work runs** has one choice for all backgr
 - **When nobody is watching**: it starts nothing new while someone watches a video or live TV, and for 10 minutes after. (If their watching is not recorded, only while they watch.) What is already running finishes.
 - **Same as all**: the part follows the choice for all.
 
-Search, live TV and everything else someone waits on is not in the list: it always runs. To have one video done at once, open the video, then its **Processing** tab, and press **Re-queue** on that step.
+Search, live TV and everything else someone waits on is not in the list: it always runs. To let a part work now, set it to **Any time**.
 
 ### Find a plugin's problems {#errors}
 

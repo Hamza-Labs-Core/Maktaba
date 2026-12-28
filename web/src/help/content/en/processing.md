@@ -247,7 +247,7 @@ On this machine heavy work runs only in its quiet hours (01:00 to 06:00 by defau
 
 ### Waiting until nobody is watching {#waiting-watching}
 
-This is background work set to run only when nobody is watching, and someone is, or was in the last 10 minutes. It starts again by itself. To have one video done at once, open the video, then its **Processing** tab, and press **Re-queue** on that step. To change the choice, open **Settings → Plugins → Resource use**.
+This is background work set to run only when nobody is watching, and someone is, or was in the last 10 minutes. It starts again by itself. To let it work now, set it to **Any time** in **Settings → Plugins → Resource use**.
 
 ### Waiting for earlier steps {#waiting-upstream}
 
