@@ -118,4 +118,10 @@ class SubtitlesTest {
         assertTrue(large, large.contains("}\u202Bنص"))
         assertEquals("4DE1FF", MpvVideo.assColour("#FFE14D"))
     }
+
+    @Test
+    fun theFontIsTheUsualOneUntilAnotherIsChosen() {
+        assertEquals(com.hamzalabs.maktaba.core.playback.SubtitleFont.Standard, SubtitleStyle().font)
+        assertTrue("\\fn" !in MpvVideo.captionAss("نص", rtl = true, scale = 1f))
+    }
 }
