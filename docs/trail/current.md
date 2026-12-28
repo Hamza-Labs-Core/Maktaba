@@ -1,11 +1,11 @@
 ---
 schema: 1
-tag: v0.3.207
-up_to_commit: 25524fd8e
-built_from: v0.3.206
+tag: v0.3.208
+up_to_commit: 2558e2c5d
+built_from: v0.3.207
 ---
 
-# Trail snapshot: v0.3.207
+# Trail snapshot: v0.3.208
 
 ## Keep doing
 
@@ -97,12 +97,14 @@ built_from: v0.3.206
 - A machine's directories are a home's in waiting: what a switchover may promote sits where the new home looks, and nothing stale does. (#1459)
 - Machines update only after the home commits; backups and TV changes never block an update. (#434, #397, #429)
 - Plugins on joined machines verify packages before writing, serve reads locally, and send every write, quota and compute call to the home. (#767)
+- Plugins share runner processes, so a process's use is a fact and a plugin's share is not; the usage page names the process a plugin runs in. (#2084)
 - A value old homes would refuse (a renamed tier) ships over two releases: alias first, then switch. (#832)
 - "Not found, so allow" is safe only when ids are compared in the form the database compares them. (#937)
 - A dependency optional "for tests" that soft-fails to success hides missing production wiring; answer 503 instead. (#1147)
 - Decide trust from the authentication method actually used, never headers a client can set; walk `X-Forwarded-For` only over trusted hops. (#918, #1119)
 - A gate in front of every route states per route what it needs; routes that must work with the database down read no policy. (#1204)
 - A new route touches six registries (placement, components, parental surfaces, three OpenAPI files, `everyMount`, fixtures); confirm a role finding from the route's mount. (#1261, #1271)
+- New API routes need `shared/api/openapi.json` and `openapi.ar.json`; a new `id=` on a portal page needs the website's `dist-manifest.json` rebuilt, which only CI notices. (#2084)
 - Widening a list an API returns breaks clients that treat entries alike: grep every client and widen behind a parameter. (#1243)
 - Claim with a database compare-and-set, then act; stamping after the side effect races. (#1383)
 
@@ -119,7 +121,8 @@ built_from: v0.3.206
 - A checkout can hang without a byte (Git's low-speed limit ends it), an Apple TV simulator can take 19 minutes to boot, and Lighthouse's `image-delivery-insight` can fail on an unchanged page: rerun it before changing the page. (#1994)
 - PR workflows do not start while a PR conflicts with main, and a re-run uses the old merge ref: merge main and push. (#166, #1109)
 - No `cancel-in-progress` on checks two events can start on one head. (#1207)
-- `gh run rerun --job` is refused while the run is still in progress, and auto-merge is not available on this repository. (#1905)
+- `gh run rerun --job` is refused while the run is still in progress (a single failed job can be re-run once its whole run has finished), and auto-merge is not available on this repository. (#1905, #2084)
+- `tools/release/packs/fetch.sh` retries for about 15 s, too short for a dictionary-host outage. (#2084)
 - A check that cannot see (empty `git status`, nil reference) must fail closed. (#1209, #1014)
 - Run `git ls-files` checks (`ci_paths.py guard` too) after `git add`: they pass an untracked file. (#932, #1593)
 - Production cloud config is the repo plus GitHub secrets, deployed by CI: read the template and target env to know what is live, without SSH. (#1922)
@@ -144,6 +147,7 @@ built_from: v0.3.206
 - Restores commit only after whole-COPY and row-count checks; `pg_restore` can succeed on a truncated table. (#1670, #1698)
 - Make limits and caps with `RETURNING` or a lock between check and insert, never a read then write. (#1587, #1239)
 - Sum every pool maximum against `max_connections`; idle cleanup needs a timer, not the next request. (#627, #1424)
+- Postgres's processes cannot be summed: 93 summed to about 80 GB where `/usr/bin/footprint` over all together (shared pages once) said 17.8 GB. `hostinfo.GroupMemory` does this (`Pss` on Linux); an idle ML runner holds about 30 MB, while the database cache and language model are nearly all the server's memory. (#2084)
 - Test search on production-shaped Arabic data in a `--locale=C` database (the bundled locale, which breaks pg_trgm on Arabic), and keyword search on PostgreSQL 18 with `pg_textsearch`. (#1801, d20261122-0098-arabic-title-trgm, #1813)
 - Read a column's CHECK constraint before matching on its values: spec, code and fixtures all agreed on a subtitle source (`auto`) the database never writes. (#1644)
 - A handler that skips rows on a scan error hides SQLite/Postgres type mismatches. (d20261122-search-state-kept)
@@ -280,6 +284,7 @@ built_from: v0.3.206
 - Store galleries: retake LG's code screen before an upload (it shows a version, which no package lint checks); Roku's focus ring and Arabic row start are in issue #1709. (#1593)
 - Direct-name domains are not bought; one domain on the Public Suffix List, plus a spare, is recommended. (#1922)
 - `cloud/installers/windows/build.ps1` is built by no workflow and lacks `installer.wxs`. (#1930)
+- Resource use: helpers that start and end between two samples are not counted; CUDA unloading was tested only with stand-ins, and the page has not been looked at in the real app. (#2084)
 
 ## Missing events
 
@@ -357,7 +362,7 @@ built_from: v0.3.206
 | #2052 | 2026-12-26 | chore(web): bump lightningcss from 1.29.3 to 1.33.0 |
 | #2053 | 2026-12-26 | chore(web): bump prettier from 3.4.2 to 3.10.3 and reformat |
 | #2055 | 2026-12-26 | chore(web): bump es-check from 8.0.2 to 9.9.2 |
-| #2084 | 2026-12-28 | feat(plugins): what every plugin uses, and unloading what is idle (54.53) |
+| #2086 | 2026-12-28 | feat(plugins): when background work runs, and what kind a plugin is (54.54) |
 
 ## Index
 
@@ -1333,4 +1338,5 @@ built_from: v0.3.206
 | 2071-smarttv-subtitle-font | 2026-12-27 | pr | The Samsung and LG apps got the subtitle font with vowel marks |
 | 2073-tv-ui-press-in-time | 2026-12-27 | pr | A TV UI test presses the player's buttons before the controls hide |
 | 2072-quran-real-text | 2026-12-28 | pr | Quran verses in subtitles are shown in the Quran's own text |
+| 2084-resource-use | 2026-12-28 | pr | What every plugin uses, and unloading what is idle (story 54.53) |
 
