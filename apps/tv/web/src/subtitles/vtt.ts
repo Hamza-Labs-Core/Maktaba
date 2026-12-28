@@ -63,7 +63,7 @@ export function cueText(raw: string): string {
  * may have one: a tag that is never closed says nothing of what it marks.
  */
 export function hasQuran(raw: string): boolean {
-  return /<c(?:\.[^\s.>]+)*\.quran[\s.>]/.test(raw) || raw.replace(/<[^<>]*>/g, "").includes("<");
+  return /<c(?:\.[^\s.>]+)*\.quran[\s.>]/.test(raw) || /<[^<>]*(?:<|$)/.test(raw);
 }
 
 /** The cues of a WebVTT file, in file order ([] when it is not WebVTT). */
