@@ -549,44 +549,67 @@ class MpvRealTest {
         }
     }
 
-    /** The real font through the real libass: marks above the letters of a spoken line, and none on the same line without it. */
+    /**
+     * The real font through the real libass. The words have no dots, so in a usual face they are
+     * three pieces; the marks are pieces of their own. The same caption where libass has no such
+     * font is the control: it falls back to the usual face, as large, and adds none.
+     */
     @Test
-    fun theFontOfTheMarksDrawsMarksAboveACaption() {
+    fun theFontOfTheMarksDrawsMarksOnACaption() {
         val lib = lib()
         val usual = java.nio.file.Files.createTempDirectory("fonts").toFile()
+        val cache = java.nio.file.Files.createTempDirectory("cache").toFile()
         val face = "ibm_plex_sans_arabic_regular.ttf"
         File(usual, face).writeBytes(javaClass.classLoader.getResourceAsStream(face)!!.use { it.readBytes() })
-        val told = Told()
         val path = File("src/test/resources/subs/forced.mkv").absolutePath
-        val fonts = com.hamzalabs.maktaba.desktop.MarksFont.beside(usual, File(usual, "marks"))
-        val v = MpvVideo(lib, path, 0, autoplay = false, told, fonts)
-        try {
-            v.resize(1280, 720)
-            until(v, told, "its picture") { v.frame != null }
-            // letters with no dots: whatever is above their line is a mark
-            val text = "سلام محمد"
-            fun ink(marks: Boolean): IntRange {
-                v.caption(null, rtl = false, scale = 1.3f)
-                until(v, told, "no caption") { v.frame!!.toAwtImage().rows().isEmpty() }
-                v.caption(text, rtl = true, scale = 1.3f, marks = marks)
-                until(v, told, "the caption") { !v.frame!!.toAwtImage().rows().isEmpty() }
+        fun pieces(fonts: File?, marks: Boolean): Int {
+            val told = Told()
+            val v = MpvVideo(lib, path, 0, autoplay = false, told, fonts)
+            try {
+                v.resize(1280, 720)
+                until(v, told, "its picture") { v.frame != null }
+                v.caption("سلام محمد", rtl = true, scale = 1.3f, marks = marks)
+                until(v, told, "the caption") { v.frame!!.toAwtImage().pieces() > 0 }
                 Thread.sleep(300)
-                return v.frame!!.toAwtImage().rows()
+                return v.frame!!.toAwtImage().pieces()
+            } finally {
+                v.dispose()
             }
-            val plain = ink(false)
-            val marked = ink(true)
-            println("the font of the marks: rows $plain without, $marked with")
-            val tall = { r: IntRange -> r.last - r.first }
-            assertTrue("$marked is not taller than $plain", tall(marked) > tall(plain) * 1.1)
+        }
+        try {
+            val plain = pieces(usual, marks = false)
+            val without = pieces(usual, marks = true)
+            val marked = pieces(com.hamzalabs.maktaba.desktop.MarksFont.beside(usual, cache), marks = true)
+            println("the font of the marks: $plain pieces in the usual font, $without with no such font, $marked in it")
+            assertEquals("the control: a missing font adds nothing", plain, without)
+            assertTrue("$marked pieces are not $plain and marks", marked >= plain + 3)
         } finally {
-            v.dispose()
             usual.deleteRecursively()
+            cache.deleteRecursively()
         }
     }
 
-    /** The rows with white in them, over the black picture. */
-    private fun java.awt.image.BufferedImage.rows(): IntRange {
-        val lit = (0 until height).filter { y -> (0 until width).any { x -> (getRGB(x, y) and 255) > 200 } }
-        return if (lit.isEmpty()) IntRange.EMPTY else lit.first()..lit.last()
+    /** How many separate white shapes are over the black picture (specks left out). */
+    private fun java.awt.image.BufferedImage.pieces(): Int {
+        val lit = Array(height) { y -> BooleanArray(width) { x -> (getRGB(x, y) and 255) > 160 } }
+        var count = 0
+        for (y in 0 until height) for (x in 0 until width) {
+            if (!lit[y][x]) continue
+            var size = 0
+            val next = ArrayDeque(listOf(x to y))
+            lit[y][x] = false
+            while (next.isNotEmpty()) {
+                val (cx, cy) = next.removeLast()
+                size++
+                for (ny in cy - 1..cy + 1) for (nx in cx - 1..cx + 1) {
+                    if (ny in 0 until height && nx in 0 until width && lit[ny][nx]) {
+                        lit[ny][nx] = false
+                        next += nx to ny
+                    }
+                }
+            }
+            if (size >= 6) count++
+        }
+        return count
     }
 }

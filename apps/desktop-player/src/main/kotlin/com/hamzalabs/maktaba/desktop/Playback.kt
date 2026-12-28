@@ -336,9 +336,17 @@ class Playback(
     /** The file's own subtitle tracks, once its player read them (null: not yet). */
     private val fileTracks = kotlinx.coroutines.flow.MutableStateFlow<List<FileSubtitle>?>(null)
 
-    /** The subtitle text at the current time, drawn over the picture. */
-    var caption by mutableStateOf<String?>(null)
+    /**
+     * The subtitle text at the current time, drawn over the picture. [marks]: in the font that
+     * guesses vowel marks. One value: text drawn with another text's font could be a verse.
+     */
+    data class Caption(val text: String, val marks: Boolean = false)
+
+    var shown by mutableStateOf<Caption?>(null)
         private set
+
+    val caption: String? get() = shown?.text
+    val captionMarks: Boolean get() = shown?.marks == true
 
     var ladder by mutableStateOf<List<QualityOption>>(emptyList())
         private set
@@ -380,29 +388,36 @@ class Playback(
     private var renewAt = Long.MAX_VALUE
     private var openedAt = 0L
     @Volatile private var failed: String? = null
-    @Volatile private var cues: List<Cue> = emptyList()
-
     /**
-     * [cues] are Arabic and came from a stream that marks the Quran: the font that guesses vowel
-     * marks may draw those that are not. Kept with the cues, not the session: a reopen keeps them.
+     * The cues drawn as captions. [quranKnown]: Arabic, from a session that marks the Quran, so
+     * the font that guesses vowel marks may draw those that are not. Kept with the cues, not the
+     * session: a reopen keeps them.
      */
-    @Volatile private var quranKnown = false
+    private class CueTrack(val cues: List<Cue>, val quranKnown: Boolean)
 
-    /** Whether the font that guesses vowel marks draws [caption]: chosen, and nothing in it is the Quran. */
-    var captionMarks by mutableStateOf(false)
-        private set
+    // the player's thread asks for captions while the UI's changes the track: both under [captionLock]
+    private val captionLock = Any()
+    private var cueTrack: CueTrack? = null
 
-    /** The session's streaming service marks the Quran's cues (`quran_marked`). */
-    @Volatile private var quranMarked = false
+    /** Which choice of subtitles is on: a read begun for another one is dropped. */
+    @Volatile private var subtitleTurn = 0
 
     /** The home's subtitle shown is drawn here, from its marked cues, and not by the player. */
     @Volatile private var drawnHere = false
 
     /** The caption at [ms]. */
-    private fun captionAt(ms: Long) {
-        val now = cues.showing(ms)
-        captionMarks = quranKnown && subtitleStyle.font == SubtitleFont.Marks && now.none { it.quran }
-        caption = now.takeIf { it.isNotEmpty() }?.joinToString("\n") { it.text }
+    private fun captionAt(ms: Long) = synchronized(captionLock) {
+        val track = cueTrack
+        val now = track?.cues.orEmpty().showing(ms)
+        shown = if (now.isEmpty()) null else Caption(
+            now.joinToString("\n") { it.text },
+            marks = track!!.quranKnown && subtitleStyle.font == SubtitleFont.Marks && now.none { it.quran },
+        )
+    }
+
+    private fun drawCues(cues: List<Cue>, quranKnown: Boolean) = synchronized(captionLock) {
+        cueTrack = CueTrack(cues, quranKnown)
+        captionAt(positionMs)
     }
     private var running: Job? = null
     /** One open at a time: the watch's reopen, a quality or audio change and a lapse's reopen never overlap. Each video has its own ([stop] starts anew), so the next one never waits for an open of the one before. */
@@ -469,7 +484,6 @@ class Playback(
         subtitlesFollow = null
         beforeChoice = null
         drawnHere = false
-        quranMarked = false
         clearCues()
         chapters = emptyList()
         ladder = emptyList()
@@ -533,8 +547,7 @@ class Playback(
         // chosen again before the player answered: what was before it still is
         if (o != subtitle) beforeChoice = subtitle to choice
         choice = if (o == null) choice.copy(textOff = true, textLanguage = null) else choice.copy(textOff = false, textLanguage = o.language)
-        showSubtitle(o)
-        if (o?.kind == SubtitleOption.Kind.Stream || drawnHere) video?.launch { loadCues(o!!) }
+        putOn(o)
     }
 
     /** The subtitles shown, and the choice, before the last [chooseSubtitle]: back to them when the player cannot add a home's file. */
@@ -549,16 +562,13 @@ class Playback(
             val at = subtitleOptions.indexOf(o)
             val next = subtitleOptions.drop(at + 1).takeIf { at >= 0 }
                 ?.firstOrNull { n -> n.language?.let { l -> o.language?.let { sameLanguage(l, it) } } == true }
-            if (next != null) {
-                showSubtitle(next)
-                if (drawnHere) video?.launch { loadCues(next) }
-                return
-            }
+            if (next != null) return putOn(next)
         }
         val (was, wasChoice) = beforeChoice ?: (null to choice)
-        subtitle = was
         choice = wasChoice
         beforeChoice = null
+        // on screen again too, at its address now: captions went when the other was chosen
+        putOn(was?.let { w -> subtitleOptions.firstOrNull { it.sameAs(w) } ?: w })
     }
 
     /**
@@ -570,16 +580,24 @@ class Playback(
     private fun showSubtitle(o: SubtitleOption?) {
         subtitle = o
         clearCues()
-        drawnHere = o?.kind == SubtitleOption.Kind.Home && subtitleStyle.font == SubtitleFont.Marks && quranMarked && arabic(o)
+        drawnHere = o?.kind == SubtitleOption.Kind.Home && subtitleStyle.font == SubtitleFont.Marks && subtitlesAt?.quranMarked == true && arabic(o)
         player?.selectSubtitle(if (drawnHere) o?.asCaptions() else o)
     }
 
-    private fun clearCues() {
-        cues = emptyList()
-        quranKnown = false
-        captionMarks = false
-        caption = null
+    private fun clearCues() = synchronized(captionLock) {
+        subtitleTurn++
+        cueTrack = null
+        shown = null
     }
+
+    /** [showSubtitle], and its cues read when they are drawn here. */
+    private fun putOn(o: SubtitleOption?) {
+        showSubtitle(o)
+        if (o != null && (o.kind == SubtitleOption.Kind.Stream || drawnHere)) video?.launch { loadCues(o) }
+    }
+
+    /** The same subtitle, at another session's address or not ([rehome]). */
+    private fun SubtitleOption.sameAs(o: SubtitleOption) = copy(url = null) == o.copy(url = null)
 
     private fun arabic(o: SubtitleOption) = o.language?.let { sameLanguage(it, "ar") } == true
 
@@ -692,8 +710,15 @@ class Playback(
         subtitlesFollow = video?.launch { followSubtitles() }
     }
 
-    /** The session (and its `stream_sig`) the home's subtitles are read from: the one being opened or playing ([rehome]). */
-    private var subtitlesAt: Pair<String, String?>? = null
+    /**
+     * A session the home's subtitles are read from: its `stream_sig`, and whether its streaming
+     * service marks the Quran's cues (`quran_marked`). One value, so that a file is never taken
+     * for marked on another session's word.
+     */
+    private class SubtitleHome(val session: String, val sig: String?, val quranMarked: Boolean)
+
+    /** The one being opened or playing ([rehome]). */
+    @Volatile private var subtitlesAt: SubtitleHome? = null
 
     /**
      * Direct play's two sources (story 13.20): the home's subtitles (`GET /api/videos/{id}/subtitles`,
@@ -724,8 +749,8 @@ class Playback(
         }
         val file = withTimeoutOrNull(15_000) { fileTracks.filterNotNull().first() }.orEmpty()
         val listed = home.await()
-        val (s, sig) = subtitlesAt ?: return@coroutineScope emptyList()
-        directSubtitles(listed, file) { homeSubtitleUrl(s, sig, it) }
+        val at = subtitlesAt ?: return@coroutineScope emptyList()
+        directSubtitles(listed, file) { homeSubtitleUrl(at.session, at.sig, it) }
     }
 
     /**
@@ -747,8 +772,8 @@ class Playback(
     }
 
     /** The home's subtitles offered (and the one shown) at session [s]'s path (the session being opened, or back to the one playing). */
-    private fun rehome(s: String, sig: String?) {
-        subtitlesAt = s to sig
+    private fun rehome(s: String, sig: String?, quranMarked: Boolean) {
+        subtitlesAt = SubtitleHome(s, sig, quranMarked)
         fun at(o: SubtitleOption): SubtitleOption {
             if (o.kind != SubtitleOption.Kind.Home) return o
             val url = homeSubtitleUrl(s, sig, VideoSubtitle(language = o.language.orEmpty(), source = o.source.orEmpty())) ?: return o
@@ -762,8 +787,11 @@ class Playback(
     private suspend fun loadCues(o: SubtitleOption) {
         if (o.kind == SubtitleOption.Kind.Home) return loadHomeCues(o)
         val r = o.rendition ?: return
-        // asked of the session before the read: cues of one that marks nothing are not known
-        val marked = quranMarked && arabic(o)
+        val turn = subtitleTurn
+        // marked only when the playlist read is of the session that says so, before and after
+        val at = subtitlesAt
+        fun known() = at?.quranMarked == true && subtitlesAt === at && proxy.masterSession == at.session
+        val before = known()
         val c = try {
             proxy.cues(r)
         } catch (e: CancellationException) {
@@ -772,35 +800,32 @@ class Playback(
             note = e.message ?: e.toString()
             return
         }
-        if (subtitle == o) {
-            cues = c
-            quranKnown = marked
-            captionAt(positionMs)
-        }
+        if (turn == subtitleTurn) drawCues(c, quranKnown = before && known() && arabic(o))
     }
 
     /** The marked cues of the home's file [o]; one that cannot be read is the player's to draw, in the usual font. */
     private suspend fun loadHomeCues(o: SubtitleOption) {
-        /** Still the one shown (a reopen gives it another address, [rehome]). */
-        fun shown() = drawnHere && subtitle?.copy(url = null) == o.copy(url = null)
-        val c = try {
-            val (s, sig) = subtitlesAt ?: throw IllegalStateException("no session")
-            val url = homeSubtitle(s, sig, VideoSubtitle(language = o.language.orEmpty(), source = o.source.orEmpty()), marked = true)
-            proxy.cues(url ?: throw IllegalStateException("no address"))
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            log("subtitles: ${o.language ?: "?"} from the home could not be read with its marks: ${e::class.simpleName}")
-            if (shown()) {
+        val turn = subtitleTurn
+        while (true) {
+            val at = subtitlesAt
+            try {
+                if (at?.quranMarked != true) throw IllegalStateException("the session marks nothing")
+                val url = homeSubtitle(at.session, at.sig, VideoSubtitle(language = o.language.orEmpty(), source = o.source.orEmpty()), marked = true)
+                val c = proxy.cues(url ?: throw IllegalStateException("no address"))
+                if (turn == subtitleTurn) drawCues(c, quranKnown = true)
+                return
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (turn != subtitleTurn) return
+                // the stream was reopened meanwhile: asked of its new session
+                if (subtitlesAt !== at) continue
+                log("subtitles: ${o.language ?: "?"} from the home could not be read with its marks: ${e::class.simpleName}")
                 drawnHere = false
+                clearCues()
                 player?.selectSubtitle(subtitle)
+                return
             }
-            return
-        }
-        if (shown()) {
-            cues = c
-            quranKnown = true
-            captionAt(positionMs)
         }
     }
 
@@ -896,6 +921,7 @@ class Playback(
         /** The video this open is for was closed or replaced (or its job is). */
         suspend fun stale() = g != generation || !currentCoroutineContext().isActive
         val old = session
+        val oldHome = subtitlesAt
         try {
             val profile = profileForHome()
             openedFromMs = fromMs
@@ -917,7 +943,7 @@ class Playback(
                 if (stale()) throw CancellationException("The video was closed or replaced.")
                 val local = proxy.local(url) ?: throw IllegalStateException("Not this home's stream.")
                 // the home's subtitles are under the session's path: the new player adds the new session's
-                rehome(s.sessionId, s.streamSig)
+                rehome(s.sessionId, s.streamSig, s.quranMarked)
                 if (modeChanged(old, s)) {
                     // a file becomes HLS or back: the new stream's tracks are read afresh
                     fileTracks.value = null
@@ -932,14 +958,13 @@ class Playback(
                 player = next
                 currentLocal = local
             } catch (e: Throwable) {
-                if (old != null && !stale()) rehome(old, streamSig)
+                if (old != null && !stale()) rehome(old, streamSig, oldHome?.quranMarked == true)
                 background.launch { client.closeStream(s.sessionId) }
                 throw e
             }
             val changed = modeChanged(old, s)
             session = s.sessionId
             streamSig = s.streamSig
-            quranMarked = s.quranMarked
             hls = s.isHls
             if (changed) refollowSubtitles()
             direct = s.mode == "direct"

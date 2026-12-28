@@ -92,9 +92,13 @@ class PlaybackMpvTest {
         override suspend fun open(url: String, fromMs: Long, autoplay: Boolean, events: VideoEvents): Video {
             // as mpv does: an HLS stream's master is read through the proxy
             if (".m3u8" in url) okhttp3.OkHttpClient().newCall(okhttp3.Request.Builder().url(url).build()).execute().close()
+            if (made.isNotEmpty()) holdOpen?.let { gate -> withContext(Dispatchers.IO) { gate.await(10, java.util.concurrent.TimeUnit.SECONDS) } }
             return FakeMpv(events).also { made += it }
         }
     }
+
+    /** When set, a reopen's player is made only once it opens. */
+    @Volatile private var holdOpen: java.util.concurrent.CountDownLatch? = null
 
     /** JavaFX's, as the older engine (story 13.21): the `desktop-player` profile. */
     private val fxMade: MutableList<FakeMpv> = CopyOnWriteArrayList()
@@ -690,5 +694,73 @@ class PlaybackMpvTest {
             assertEquals(verse to false, at(made.single(), 3_000))
             onMain { playback.stop() }
         }
+    }
+
+    @Test
+    fun aChoiceThatFailsPutsTheCaptionsBeforeItBackOn() {
+        home.answer("GET /stream/s1/subs/sidecar/ar.vtt") { vtt(markedFile) }
+        settings = PlaybackValues(subtitlesOn = true, subtitleLanguage = SubtitleLanguage.Arabic, subtitleFont = SubtitleFont.Marks)
+        home.answer("GET /api/videos/v1/subtitles", """{"items":[{"id":7,"language":"ar","format":"vtt","source":"generated"},{"id":8,"language":"en","format":"vtt","source":"external"}]}""")
+        home.answer("POST /api/stream/sessions") {
+            TestHome.json("""{"session_id":"s${opened.incrementAndGet()}","mode":"direct","direct_url":"/stream/s1.mkv","stream_sig":"SIG","quran_marked":true}""")
+        }
+        val p = playDirect(emptyList())
+        until("the cues") { playback.caption != null }
+        val english = onMain { playback.subtitleOptions }.single { it.language == "en" }
+        onMain { playback.chooseSubtitle(english) }
+        assertEquals(null, onMain { playback.caption })
+        p.events.subtitleFailed(english, "loading failed")
+        until("the Arabic captions again") { playback.subtitle?.language == "ar" && playback.caption != null }
+        assertEquals(verse to false, at(p, 3_000))
+        assertEquals(spoken to true, at(p, 1_000))
+    }
+
+    @Test
+    fun aReadBegunForAnEarlierChoiceChangesNothing() {
+        val first = java.util.concurrent.CountDownLatch(1)
+        val asked = AtomicInteger()
+        home.answer("GET /stream/s1/subs/sidecar/ar.vtt") {
+            if (asked.incrementAndGet() == 1) {
+                first.await(10, java.util.concurrent.TimeUnit.SECONDS)
+                TestHome.json("{}", 500)
+            } else vtt(markedFile)
+        }
+        val p = playHomes(marked = true)
+        until("asked") { asked.get() == 1 }
+        val arabic = onMain { playback.subtitle!! }
+        onMain { playback.chooseSubtitle(null) }
+        onMain { playback.chooseSubtitle(arabic) }
+        until("the second read's cues") { playback.caption != null }
+        // the first read fails only now: mpv is not asked to draw the file under the captions
+        first.countDown()
+        Thread.sleep(300)
+        assertTrue(p.subtitles.toString(), p.subtitles.none { it?.kind == SubtitleOption.Kind.Home })
+        assertEquals(spoken to true, at(p, 1_000))
+    }
+
+    @Test
+    fun aFileOfASessionThatMarksNothingIsNeverTakenForMarked() {
+        // reopened on a home whose streaming service does not mark: it answers quran=1 with the bare verse
+        val opening = java.util.concurrent.CountDownLatch(1)
+        home.answer("GET /stream/s1/subs/sidecar/ar.vtt") { vtt(markedFile) }
+        home.answer("GET /stream/s2/subs/sidecar/ar.vtt") { vtt("WEBVTT\n\n00:00.000 --> 00:09.000\n$verse\n") }
+        val p = playHomes(marked = true)
+        until("the cues") { playback.caption != null }
+        val arabic = onMain { playback.subtitle!! }
+        onMain { playback.chooseSubtitle(null) }
+        home.answer("POST /api/stream/sessions") {
+            TestHome.json("""{"session_id":"s${opened.incrementAndGet()}","mode":"direct","direct_url":"/stream/s2.mkv","stream_sig":"SIG2","quran_marked":false}""")
+        }
+        holdOpen = opening
+        onMain { playback.chooseQuality(com.hamzalabs.maktaba.core.playback.QualityOption(720, 3000)) }
+        until("the new session's addresses") { playback.subtitleOptions.single().url!!.contains("/s2/") }
+        // chosen while its player is still being made, the old one playing
+        onMain { playback.chooseSubtitle(arabic.copy(url = playback.subtitleOptions.single().url)) }
+        Thread.sleep(300)
+        assertFalse(at(p, 1_000).second)
+        opening.countDown()
+        until("reopened") { made.size == 2 && playback.player === made[1] }
+        assertFalse(at(made[1], 1_000).second)
+        assertTrue(home.asked("GET /stream/s2/subs/sidecar/ar.vtt").none { it.url.queryParameter("quran") == "1" })
     }
 }

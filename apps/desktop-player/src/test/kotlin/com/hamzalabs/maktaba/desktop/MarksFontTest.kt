@@ -15,25 +15,39 @@ class MarksFontTest {
     @Test
     fun theFontIsUnpackedOnceBesideTheUsualOnes() {
         val usual = tmp.newFolder("fonts").also { File(it, "plex.ttf").writeText("the usual face") }
-        val base = File(tmp.root, "marks").apply { mkdirs() }
-        File(base, "MaktabaTashkeel-0.ttf").writeText("an older app's")
-        val dir = MarksFont.beside(usual, base)
-        assertEquals(base, dir)
-        assertEquals("the usual face", File(base, "plex.ttf").readText())
-        val font = base.listFiles()!!.single { it.name.startsWith("MaktabaTashkeel") }
+        val base = tmp.newFolder("cache")
+        val older = File(base, "fonts-marks-0").apply { mkdirs() }.also { File(it, "MaktabaTashkeel.ttf").writeText("an older app's") }
+        val dir = MarksFont.beside(usual, base)!!
+        assertEquals("the usual face", File(dir, "plex.ttf").readText())
+        val font = File(dir, "MaktabaTashkeel.ttf")
         assertEquals(MarksFont.FAMILY, Font.createFont(Font.TRUETYPE_FONT, font).family)
-        assertEquals("nothing half written is left", 2, base.listFiles()!!.size)
+        assertEquals("only the fonts", setOf("plex.ttf", "MaktabaTashkeel.ttf"), dir.list()!!.toSet())
+        assertEquals("nothing half written, nothing older", listOf(dir.name), base.list()!!.toList())
+        assertTrue(!older.exists())
         // the licence comes with it
         assertTrue(MarksFont::class.java.classLoader.getResource("OFL-MaktabaTashkeel.txt") != null)
         font.setLastModified(1_000)
-        MarksFont.beside(usual, base)
+        assertEquals(dir, MarksFont.beside(usual, base))
         assertEquals("not unpacked again", 1_000, font.lastModified())
+    }
+
+    @Test
+    fun aFontThatIsNotWholeIsUnpackedAgain() {
+        val base = tmp.newFolder("cache")
+        val font = File(MarksFont.beside(null, base)!!, "MaktabaTashkeel.ttf")
+        val whole = font.readBytes()
+        // cut short, and the right length with other bytes
+        for (broken in listOf(whole.copyOf(1000), whole.copyOf().also { it[whole.size / 2] = (it[whole.size / 2] + 1).toByte() })) {
+            font.writeBytes(broken)
+            MarksFont.beside(null, base)
+            assertTrue(font.readBytes().contentEquals(whole))
+        }
     }
 
     @Test
     fun aFolderThatCannotBeMadeLeavesTheUsualFonts() {
         val usual = tmp.newFolder("fonts")
-        assertEquals(usual, MarksFont.beside(usual, File(tmp.newFile("a-file"), "marks")))
+        assertEquals(usual, MarksFont.beside(usual, tmp.newFile("a-file")))
     }
 
     @Test

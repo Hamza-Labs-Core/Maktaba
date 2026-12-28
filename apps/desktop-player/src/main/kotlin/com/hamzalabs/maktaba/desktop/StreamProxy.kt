@@ -81,6 +81,9 @@ class StreamProxy(
     /** Where that master playlist is on the home: its renditions' URIs are relative to it. */
     @Volatile private var masterUrl: HttpUrl? = null
 
+    /** The session whose master playlist was read last (null before one). */
+    val masterSession: String? get() = masterUrl?.encodedPath?.removePrefix(client.basePath)?.removePrefix("/stream/")?.substringBefore('/')
+
     /** The audio rendition (its NAME) JavaFX is given as the only one; null: as the home wrote it. */
     @Volatile var audio: String? = null
 
