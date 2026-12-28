@@ -23,6 +23,8 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import com.hamzalabs.maktaba.core.subtitles.SubtitleMarksParserFactory
+import com.hamzalabs.maktaba.core.subtitles.quranApart
 import com.hamzalabs.maktaba.core.api.ApiClient
 import com.hamzalabs.maktaba.core.api.ApiException
 import com.hamzalabs.maktaba.core.api.ErrorKind
@@ -481,6 +483,7 @@ class Playback(
                 val item = MediaItem.Builder()
                     .setUri(url.toString())
                     .apply { if (s.isHls) setMimeType(MimeTypes.APPLICATION_M3U8) }
+                    .quranApart(s)
                     // a transcode's playlist grows while it is written (an EVENT playlist): the
                     // player reads it as live, and would speed up or slow down to keep a live
                     // offset. It is a video: it plays at the speed it was made at
@@ -681,7 +684,7 @@ class Playback(
         // a segment cut short is a load error the player tries again, never a whole one (WholeBodyDataSource)
         val data = com.hamzalabs.maktaba.core.guest.WholeBodyDataSource.Factory(OkHttpDataSource.Factory(streamHttp))
         val p = ExoPlayer.Builder(context)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(context).setDataSourceFactory(data))
+            .setMediaSourceFactory(DefaultMediaSourceFactory(context).setDataSourceFactory(data).setSubtitleParserFactory(SubtitleMarksParserFactory()))
             .setAudioAttributes(
                 AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(),
                 true,

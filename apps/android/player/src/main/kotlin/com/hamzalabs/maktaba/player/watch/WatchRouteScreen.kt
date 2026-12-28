@@ -1,5 +1,6 @@
 package com.hamzalabs.maktaba.player.watch
 
+import com.hamzalabs.maktaba.core.playback.SubtitleFont
 import com.hamzalabs.maktaba.core.playback.nextVideo
 import androidx.activity.compose.BackHandler
 import com.hamzalabs.maktaba.core.queue.QueueItem
@@ -161,6 +162,7 @@ fun WatchRouteScreen(videoId: String, startSec: Int?, nav: PlayerNavigator) {
             playback.play(v)
         },
         subtitleScale = settings.subtitleSize.scale,
+        subtitleMarks = settings.subtitleFont == SubtitleFont.Marks,
         parental = home.parental,
     )
 }

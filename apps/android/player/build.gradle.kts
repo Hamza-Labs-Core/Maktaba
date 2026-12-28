@@ -113,6 +113,9 @@ roborazzi {
     outputDir.set(file("src/test/screenshots"))
 }
 
+// the subtitle font that adds the vowel marks, and its licence (core's SubtitleMarks.kt); the Remote has no player
+android.sourceSets.getByName("main").assets.srcDir("../subtitle-font")
+
 dependencies {
     implementation(project(":core"))
     implementation(libs.media3.exoplayer)

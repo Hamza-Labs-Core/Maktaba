@@ -2,6 +2,7 @@ package com.hamzalabs.maktaba.player.profile
 
 import com.hamzalabs.maktaba.core.playback.StreamQuality
 import com.hamzalabs.maktaba.core.playback.SubtitleLanguage
+import com.hamzalabs.maktaba.core.playback.SubtitleFont
 import com.hamzalabs.maktaba.core.playback.SubtitleSize
 import android.content.ActivityNotFoundException
 import android.content.Context
@@ -697,6 +698,14 @@ private fun PlaybackPage() {
             stringResource(R.string.profile_subtitle_size), SubtitleSize.entries.toList(), p.subtitleSize,
             label = { stringResource(it.label) }, tag = { "subtitle-size-${it.name}" },
         ) { v -> settings.update { it.copy(subtitleSize = v) } }
+        Choices(
+            stringResource(R.string.profile_subtitle_font), SubtitleFont.entries.toList(), p.subtitleFont,
+            label = { stringResource(it.label) }, tag = { "subtitle-font-${it.name}" },
+        ) { v -> settings.update { it.copy(subtitleFont = v) } }
+        Text(
+            stringResource(R.string.profile_subtitle_font_hint), Modifier.padding(horizontal = 16.dp),
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         Choices(
             stringResource(R.string.profile_quality_wifi), StreamQuality.entries.toList(), p.qualityWifi,
             label = { stringResource(it.label) }, tag = { "quality-wifi-${it.name}" },

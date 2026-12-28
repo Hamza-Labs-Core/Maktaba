@@ -67,6 +67,8 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.PlayerView
 import androidx.media3.ui.SubtitleView
+import com.hamzalabs.maktaba.core.subtitles.SubtitleMarks
+import com.hamzalabs.maktaba.core.subtitles.marksFont
 import com.hamzalabs.maktaba.core.api.ApiClient
 import com.hamzalabs.maktaba.core.api.Video
 import com.hamzalabs.maktaba.core.api.ErrorKind
@@ -115,6 +117,8 @@ fun WatchScreen(
     onPlayNext: (Video) -> Unit = { playback.play(it) },
     /** The subtitles' size, as a scale of the player's own (Settings, FR-31). */
     subtitleScale: Float = 1f,
+    /** Profile's Subtitle font: the one that adds the vowel marks. */
+    subtitleMarks: Boolean = false,
     /** The sign-in's limit and time (null: nothing of parental controls shows). */
     parental: ParentalState? = null,
 ) {
@@ -173,9 +177,11 @@ fun WatchScreen(
                 )
             }
             player != null -> {
+                val marksFont = marksFont(subtitleMarks)
                 AndroidView(
                     factory = { ctx ->
                         PlayerView(ctx).apply {
+                            tag = SubtitleMarks(this)
                             // the controls are the app's own (PlayerControls); the view draws the video and its subtitles
                             useController = false
                             setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
@@ -184,9 +190,10 @@ fun WatchScreen(
                     },
                     update = {
                         it.player = player
+                        (it.tag as SubtitleMarks).run { attach(player); font = marksFont }
                         it.subtitleView?.setFractionalTextSize(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * subtitleScale)
                     },
-                    onRelease = { it.player = null },
+                    onRelease = { (it.tag as SubtitleMarks).attach(null); it.player = null },
                     modifier = Modifier.fillMaxSize().onGloballyPositioned { coordinates ->
                         val r = coordinates.boundsInWindow()
                         val rect = android.graphics.Rect(r.left.toInt(), r.top.toInt(), r.right.toInt(), r.bottom.toInt())

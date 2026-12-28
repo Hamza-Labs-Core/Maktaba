@@ -18,13 +18,15 @@ its own.
 
     uv run tools/fonts/bake_tashkeel.py TashkeelKitab.ttf --out DIR
 
-writes MaktabaTashkeel.ttf and MaktabaTashkeel.woff2, after checking on sample text that the new
+writes MaktabaTashkeel.ttf, MaktabaTashkeel.ttfgz (the same gzipped: Android reads no WOFF2, and
+its build tools unpack an asset named .gz) and MaktabaTashkeel.woff2, after checking on sample text that the new
 font draws what the source draws with ss01 on.
 """
 
 from __future__ import annotations
 
 import argparse
+import gzip
 import hashlib
 import sys
 from pathlib import Path
@@ -127,6 +129,7 @@ def main() -> int:
         )
     if shaped(raw, text, {}) == want:
         raise SystemExit(f"{ENDINGS} changes nothing in the sample: it proves nothing")
+    (a.out / "MaktabaTashkeel.ttfgz").write_bytes(gzip.compress(new, 9, mtime=0))
     font.flavor = "woff2"
     font.save(a.out / "MaktabaTashkeel.woff2")
     print(

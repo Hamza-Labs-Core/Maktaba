@@ -99,6 +99,8 @@ data class StreamSession(
      * (story 58.02); null from a home older than it.
      */
     @SerialName("stream_sig") val streamSig: String? = null,
+    /** The home's streaming service sets the Quran's subtitles apart (false from an older one): ask [setsQuranApart]. */
+    @SerialName("quran_marked") val quranMarked: Boolean = false,
     /**
      * The id of the call that opened the session (this app's `X-Request-Id`, not the home's
      * answer; Epic 53 story 53.08): an HLS playlist's URL carries it as `rid`, so streaming's
@@ -125,6 +127,12 @@ data class StreamSession(
             url
         }
     }
+
+    /**
+     * The Quran's cues are marked in what this session plays. A file played directly shows the
+     * subtitles inside it, which nobody marked.
+     */
+    val setsQuranApart: Boolean get() = quranMarked && isHls && mode != "direct"
 
     val isHls: Boolean get() = directUrl == null && manifestUrl != null
 

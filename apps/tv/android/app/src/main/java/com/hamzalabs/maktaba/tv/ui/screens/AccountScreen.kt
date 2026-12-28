@@ -85,6 +85,14 @@ fun AccountScreen(
             ) {
                 Text(stringResource(R.string.settings_autoplay_next) + ": " + stringResource(if (autoplay) R.string.on else R.string.off))
             }
+            var marks by remember { mutableStateOf(PlaybackPrefs.subtitleMarks(context)) }
+            MaktabaButton(
+                onClick = { marks = !marks; PlaybackPrefs.setSubtitleMarks(context, marks) },
+                modifier = Modifier.padding(top = 12.dp).testTag("account-subtitle-font"),
+            ) {
+                Text(stringResource(R.string.settings_subtitle_font) + ": " + stringResource(if (marks) R.string.settings_subtitle_font_marks else R.string.settings_subtitle_font_standard))
+            }
+            Text(stringResource(R.string.settings_subtitle_font_hint), style = MaterialTheme.typography.bodyMedium, color = MaktabaPalette.Text, modifier = Modifier.padding(top = 8.dp))
             // Epic 53: crash reports to the home (off until turned on), Report a problem, My reports
             home?.let { h ->
                 val consent = remember { com.hamzalabs.maktaba.core.diagnostics.CrashConsent(context) }

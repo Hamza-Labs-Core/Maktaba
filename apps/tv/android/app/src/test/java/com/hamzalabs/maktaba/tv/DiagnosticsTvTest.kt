@@ -79,6 +79,19 @@ class DiagnosticsTvTest {
         assertEquals(false, CrashConsent(app).answer(home))
     }
 
+    /** Account's subtitle font: standard until another is chosen, and kept. */
+    @Test
+    fun theSubtitleFontIsChosenInAccountAndKept() {
+        val app = ApplicationProvider.getApplicationContext<MaktabaTVApp>()
+        CrashConsent(app).set(false, home)
+        assertFalse(com.hamzalabs.maktaba.tv.ui.screens.library.PlaybackPrefs.subtitleMarks(app))
+        compose.setContent { MaktabaTvTheme { DiagnosticsHost(client, home, tv = true) { AccountScreen(app, User(id = "u1", username = "viewer")) } } }
+        compose.waitUntil(5_000) { compose.waitForIdle(); shows("Subtitle font: Standard") }
+        compose.onNodeWithTag("account-subtitle-font").performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitUntil(5_000) { compose.waitForIdle(); shows("Subtitle font: With vowel marks (automatic)") }
+        assertEquals(true, com.hamzalabs.maktaba.tv.ui.screens.library.PlaybackPrefs.subtitleMarks(app))
+    }
+
     @Test
     fun reportAProblemFromAccountIsARemoteForm() {
         val app = ApplicationProvider.getApplicationContext<MaktabaTVApp>()

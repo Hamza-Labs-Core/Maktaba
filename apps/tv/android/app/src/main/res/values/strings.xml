@@ -207,6 +207,10 @@
     <string name="home_continue_queue_from">%1$s · from %2$s</string>
     <string name="settings_playback">Playback</string>
     <string name="settings_autoplay_next">Play the next video automatically</string>
+    <string name="settings_subtitle_font">Subtitle font</string>
+    <string name="settings_subtitle_font_standard">Standard</string>
+    <string name="settings_subtitle_font_marks">With vowel marks (automatic)</string>
+    <string name="settings_subtitle_font_hint">Adds vowel marks to Arabic subtitles. They are guessed, so some are wrong. Quran verses the home recognises are left without them.</string>
     <string name="queue_play_next">Play next</string>
     <string name="queue_add">Add to queue</string>
     <string name="queue_added">Added to the queue</string>

@@ -19,6 +19,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
+import com.hamzalabs.maktaba.core.playback.SubtitleFont
 import com.hamzalabs.maktaba.core.queue.QueueItem
 import com.hamzalabs.maktaba.tv.R
 import com.hamzalabs.maktaba.tv.ui.components.MaktabaButton
@@ -29,6 +30,9 @@ object PlaybackPrefs {
     private fun prefs(c: Context) = c.getSharedPreferences("playback", Context.MODE_PRIVATE)
     fun autoplay(c: Context): Boolean = prefs(c).getBoolean("autoplay_next", true)
     fun setAutoplay(c: Context, on: Boolean) = prefs(c).edit().putBoolean("autoplay_next", on).apply()
+    /** The subtitle font that adds the vowel marks to Arabic by itself (off until turned on). */
+    fun subtitleMarks(c: Context): Boolean = prefs(c).getString("subtitle_font", null) == SubtitleFont.Marks.wire
+    fun setSubtitleMarks(c: Context, on: Boolean) = prefs(c).edit().putString("subtitle_font", (if (on) SubtitleFont.Marks else SubtitleFont.Standard).wire).apply()
 }
 
 /** Seconds the Up next card counts down from after the video ends. */
