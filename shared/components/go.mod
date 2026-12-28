@@ -6,7 +6,7 @@ toolchain go1.26.12
 
 require (
 	github.com/BurntSushi/toml v1.6.0
-	github.com/jackc/pgx/v5 v5.13.0
+	github.com/jackc/pgx/v5 v5.14.0
 	github.com/lib/pq v1.12.3
 	modernc.org/sqlite v1.64.0
 )
