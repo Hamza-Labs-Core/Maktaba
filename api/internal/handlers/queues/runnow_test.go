@@ -28,6 +28,9 @@ func TestRunNow(t *testing.T) {
 		!strings.Contains(sql, "state in ('pending', 'paused')") || !strings.Contains(sql, "and id = $1") {
 		t.Errorf("run now SQL: %s", sql)
 	}
+	if !strings.Contains(sql, "priority = least(priority, 50)") {
+		t.Errorf("one job goes to the front: %s", sql)
+	}
 	if len(spy.got) != 1 || spy.got[0].payload["by"] != "user:u1" {
 		t.Errorf("events %+v", spy.got)
 	}

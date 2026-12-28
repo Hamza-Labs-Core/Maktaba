@@ -93,7 +93,19 @@ There are two kinds:
 - **Fast response**: someone is waiting for the answer, such as a search or live TV. What it needs stays ready.
 - **Background**: it works through a queue, such as transcription. When it has had nothing to do for two minutes, its models are unloaded. The next job loads them again, which takes a few seconds.
 
+Maktaba works the kind out from what a plugin does: what starts its work, and where the result goes.
+
 Graphics use is measured on Macs and on NVIDIA cards.
+
+### Choose when background work runs {#run-when}
+
+On **Resource use**, **When background work runs** has one choice for all background work and one for each part:
+
+- **Any time**: it runs whenever it has something to do.
+- **When nobody is watching**: it starts nothing new while someone watches a video or live TV, and for 10 minutes after. (If their watching is not recorded, only while they watch.) What is already running finishes.
+- **Same as all**: the part follows the choice for all.
+
+Search, live TV and everything else someone waits on is not in the list: it always runs. To let a part work now, set it to **Any time**.
 
 ### Find a plugin's problems {#errors}
 

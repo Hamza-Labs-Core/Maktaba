@@ -210,6 +210,7 @@ export const WAITING_REASONS = [
   "backoff",
   "service_retrying",
   "quiet_hours",
+  "watching",
   "upstream",
   "idle",
 ] as const;

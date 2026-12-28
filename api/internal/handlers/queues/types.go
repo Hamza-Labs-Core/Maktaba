@@ -143,8 +143,11 @@ const (
 	// WaitQuietHours: heavy jobs wait for this machine's quiet hours (Epic 59 story
 	// 59.02); QueueSummary.QuietAt is when the window opens.
 	WaitQuietHours WaitingReason = "quiet_hours"
-	WaitUpstream   WaitingReason = "upstream"
-	WaitIdle       WaitingReason = "idle"
+	// WaitWatching: background work an admin lets run only while nobody is watching
+	// (Epic 54 story 54.54), and somebody is.
+	WaitWatching WaitingReason = "watching"
+	WaitUpstream WaitingReason = "upstream"
+	WaitIdle     WaitingReason = "idle"
 )
 
 // Counts are the per-stage job counters.

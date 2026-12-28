@@ -17,6 +17,7 @@ from uuid import UUID
 
 from ..db import claim_owner
 from ..db.jobs import Job
+from .claim import URGENT_PRIORITY
 from .enqueue import EnqueueResult, enqueue_job
 from .events import job_ref, log_event, publish
 from .graph import (
@@ -325,6 +326,10 @@ def _trig(
     }
 
 
+def _by_person(reason: Any) -> bool:
+    return isinstance(reason, dict) and str(reason.get("by", "")).startswith("user:")
+
+
 async def enqueue_follow_up(db: Any, job: Job, row: Any) -> EnqueueResult | None:
     """Insert the single follow-up row for a trigger that arrived mid-run."""
     if not row["rerun_requested"]:
@@ -340,6 +345,9 @@ async def enqueue_follow_up(db: Any, job: Job, row: Any) -> EnqueueResult | None
         priority=(
             min(job.priority, EPIC47_PRIORITIES[job.stage])
             if job.stage in EPIC47_PRIORITIES
+            # somebody asked for it while it ran: it goes ahead, as it would have then
+            else URGENT_PRIORITY
+            if row["rerun_force"] and any(_by_person(r) for r in reasons)
             else None
         ),
         force=bool(row["rerun_force"]),

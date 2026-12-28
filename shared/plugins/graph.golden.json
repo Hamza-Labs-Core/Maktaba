@@ -65,6 +65,12 @@
    "label": "Review pages",
    "scope": "global",
    "size": 1
+  },
+  "screen": {
+   "default_size": 2,
+   "label": "Content check",
+   "scope": "global",
+   "size": 2
   }
  },
  "schema": 1,
@@ -448,7 +454,7 @@
    "model_rules": null,
    "name": "content_screen",
    "placement": "home",
-   "pool": "cpu",
+   "pool": "screen",
    "relay": null,
    "storage": null,
    "subject_kinds": [

@@ -70,14 +70,6 @@ type Usage struct {
 	Database *UsageDatabase `json:"database,omitempty"`
 }
 
-// responseOf is a component's response in the catalog.
-func responseOf(component string) string {
-	if c, ok := components.Default().Get(component); ok {
-		return c.Response
-	}
-	return components.ResponseBackground
-}
-
 // Usage answers what every plugin and every process uses now.
 func (l *Lifecycle) Usage(ctx context.Context) (*Usage, error) {
 	views, d, err := l.listAll(ctx, true)

@@ -258,6 +258,7 @@ All admin-only (no sign-in 401; a viewer or a cloud-linked play sign-in 403):
 | `GET /api/plugins/{id}/writes` (`?state=revertible\|changed\|undone`), `POST …/writes/revert` (`{"ids": […]}` or `{"all": true}`) | what it wrote |
 | `GET /api/plugins/{id}/data`, `GET /api/plugins/data-kept` | its data page; the removed plugins that left data |
 | `GET`, `PUT /api/plugins/{id}/settings` | its settings |
+| `GET`, `PUT /api/plugins/run-when` | when background work runs: `{"part": "<id>", "choice": "any"\|"quiet"\|"all"}`, no `part` for all of it (`422 plugin_run_when_invalid` for what a person waits on) |
 | `GET`, `PUT /api/plugins/policy` | allow unreviewed plugins |
 | `GET`, `PUT /api/plugins/isolation` | each machine's isolation level; `{"allow": true, "password": "…"}` allows plugins with container-only isolation (`401 reauth_required` without the password) |
 
@@ -278,7 +279,8 @@ has:
 | `stage_names`, `queues` | its stages, and their names in the queue (`GET /api/queues/failures?stage=` takes several, joined by commas) |
 | `switch_locked` | why it cannot be turned on from its switch (`licence_missing`, `held`, `revoked`, …); absent when it can. Turning a plugin off is never locked |
 | `activity` | `pending`, `running`, `done_24h`, `failed_24h`, `problems`, `avg_ms`, `p95_ms` |
-| `response` | `interactive` when a person waits on it (what it loads stays ready), `background` when it works through the queue (what it loads goes when idle). A third-party plugin is `background` |
+| `response` | `interactive` when a person waits on it (what it loads stays ready), `background` when it works through the queue (what it loads goes when idle). It follows from the next two; a third-party plugin's come from its permissions |
+| `starts`, `gives` | what its work starts from (`person`, `media`, `work`, `schedule`) and where its result goes (`answer`, `air`, `metadata`, `files`, `service`, `system`). `interactive` is `person` in `starts` or `air` in `gives` |
 | `resources` | `processes` (each `{process, group, component, machine, rss_mb, scope, cpu_pct, cpu_scope, gpu_pct, gpu_scope, gpu_mb, models, stages, shared_with, shared_core}`), `shared`, and a third-party plugin's `data_rows`, `data_bytes`, `data_mb`, `memory_mb`, `peak_memory_mb` |
 
 A process often runs several plugins (a runner group, the pipeline worker, the plugin host):

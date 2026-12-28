@@ -77,6 +77,11 @@ export interface Plugin {
   resources?: PluginResources;
   /** the settings its component owns (rules.<section>, toml:<key>): Maktaba's own pages */
   settings?: string[];
+  /** Story 54.54: whether someone waits on it, worked out from what starts its work and
+   * where the result goes. */
+  response?: string;
+  starts?: string[];
+  gives?: string[];
 }
 
 export type PluginSource = "release" | "store" | "file";
@@ -146,6 +151,23 @@ export interface PluginsUsage {
   }[];
   /** absent until measured, and where the database cannot say */
   database?: { window_s: number; busy_ms: number; maktaba_pct: number };
+}
+
+/** One background part of Maktaba, and when an admin lets it run (story 54.54). */
+export interface RunWhenPart {
+  id: string;
+  title_key: string;
+  names?: Record<string, string>;
+  /** any, quiet (while nobody is watching), or all: it follows the choice for all */
+  choice: string;
+  starts: string[];
+  gives: string[];
+}
+
+export interface RunWhen {
+  all: string;
+  watching: boolean;
+  parts: RunWhenPart[];
 }
 
 export interface PluginResources {
@@ -481,6 +503,10 @@ export const pluginsApi = {
       core?: { component: string; title_key: string }[];
     }>(release ? "/api/plugins?release=true" : "/api/plugins"),
   usage: () => api.get<PluginsUsage>("/api/plugins/usage"),
+  runWhen: () => api.get<RunWhen>("/api/plugins/run-when"),
+  /** part "" is the choice for all; "all" takes a part's own choice away */
+  setRunWhen: (part: string, choice: string) =>
+    api.put<RunWhen>("/api/plugins/run-when", { part, choice }),
   graph: () => api.get<{ graph: FlowGraph; findings: FlowFinding[] | null }>("/api/plugins/graph"),
   flow: (id: string) => api.get<PluginFlow>(`/api/plugins/${enc(id)}/flow`),
   downstream: (id: string) => api.get<SwitchEffect>(`/api/plugins/${enc(id)}/downstream`),

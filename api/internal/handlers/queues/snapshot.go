@@ -10,6 +10,7 @@ import (
 
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/auth/principal"
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/handlers/common"
+	"github.com/Hamza-Labs-Core/Maktaba/api/internal/runwhen"
 	"github.com/Hamza-Labs-Core/Maktaba/shared/components"
 )
 
@@ -27,6 +28,10 @@ type liveCounts struct {
 	// QuietAt ("01:00"; Epic 59 story 59.02).
 	Quiet   int
 	QuietAt *string
+	// Claimable are the jobs a worker could take now, those given back for later whose time
+	// has come included; Urgent those of them a person asked for, which never wait for a
+	// quiet home.
+	Claimable, Urgent int
 }
 
 func (c *liveCounts) live() int { return c.Pending + c.Running + c.Paused }
@@ -37,6 +42,8 @@ type doneCounts struct{ Done, Skipped, Recent int }
 // stageInputs is everything summarizeStage needs; it is pure so the
 // precedence rules are table-testable without a database.
 type stageInputs struct {
+	// Held: its component waits until nobody is watching, and somebody is
+	Held         bool
 	Info         StageInfo
 	PausedAll    bool
 	Live         liveCounts
@@ -147,6 +154,8 @@ func waitingReason(in stageInputs) *WaitingReason {
 		return pick(WaitAwaitingReview)
 	case noWorker(in):
 		return pick(WaitNoWorker)
+	case in.Held && in.Live.Claimable > 0 && in.Live.Urgent == 0:
+		return pick(WaitWatching)
 	case in.Live.Ready > 0 && in.PoolBusy >= in.PoolSize:
 		return pick(WaitPoolFull)
 	case in.Live.Quiet > 0 && in.Live.Ready == 0:
@@ -191,7 +200,12 @@ SELECT stage,
                                   AND error_cause LIKE '%unreachable'),
        -- Epic 59 story 59.02: heavy jobs given back until the quiet hours (quiet_hours:<HH:MM>)
        count(*) FILTER (WHERE state = 'paused' AND not_before > $1 AND paused_reason LIKE 'quiet_hours:%'),
-       max(paused_reason) FILTER (WHERE state = 'paused' AND not_before > $1 AND paused_reason LIKE 'quiet_hours:%')
+       max(paused_reason) FILTER (WHERE state = 'paused' AND not_before > $1 AND paused_reason LIKE 'quiet_hours:%'),
+       -- what a claim offers (the pipeline's engine/claim.py; 50 is its URGENT_PRIORITY)
+       count(*) FILTER (WHERE state IN ('pending','paused') AND NOT pause_requested AND NOT cancel_requested
+                          AND (not_before IS NULL OR not_before <= $1)),
+       count(*) FILTER (WHERE state IN ('pending','paused') AND NOT pause_requested AND NOT cancel_requested
+                          AND (not_before IS NULL OR not_before <= $1) AND priority <= 50)
   FROM processing_jobs
  WHERE state IN ('pending','claimed','running','resuming','paused')
  GROUP BY stage`
@@ -247,7 +261,7 @@ func (h *Handler) loadLiveCounts(ctx context.Context, now time.Time) (map[string
 		var since, oldest sql.NullTime
 		var cause, quiet sql.NullString
 		if err := rows.Scan(&stage, &c.Pending, &c.Ready, &c.Backoff, &c.Running, &c.Paused, &since, &oldest, &cause,
-			&c.Quiet, &quiet); err != nil {
+			&c.Quiet, &quiet, &c.Claimable, &c.Urgent); err != nil {
 			return nil, err
 		}
 		if at, ok := strings.CutPrefix(quiet.String, "quiet_hours:"); quiet.Valid && ok && at != "" {
@@ -412,6 +426,11 @@ func (h *Handler) buildSnapshot(ctx context.Context) (Snapshot, error) {
 		return Snapshot{}, err
 	}
 
+	held, err := runwhen.Held(ctx, h.DB, components.Live(), now)
+	if err != nil {
+		return Snapshot{}, err
+	}
+
 	poolBy := map[string]Pool{}
 	for _, p := range pools {
 		poolBy[p.Pool] = p
@@ -429,7 +448,7 @@ func (h *Handler) buildSnapshot(ctx context.Context) (Snapshot, error) {
 			Info: st, PausedAll: pausedAll, Live: live[st.Stage], Done: done[st.Stage],
 			WaveDone: wave[st.Stage], FailedOpen: failed[st.Stage], Awaiting: awaiting[st.Stage],
 			PoolBusy: p.Busy, PoolSize: p.EffectiveSize, UpstreamLive: upstream,
-			Running: running[st.Stage], Served: served[st.Stage], Now: now,
+			Running: running[st.Stage], Served: served[st.Stage], Now: now, Held: held[st.Stage],
 		}))
 	}
 

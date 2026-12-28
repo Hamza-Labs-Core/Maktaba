@@ -7,6 +7,7 @@ import asyncio
 import pytest
 
 from maktaba_pipeline.db.jobs import Job
+from maktaba_pipeline.engine import pace
 from maktaba_pipeline.engine.enqueue import enqueue_job
 from maktaba_pipeline.pipeline.runner import ClaimLoop, WorkerConfig, local_pool_size
 from maktaba_pipeline.runtime import Database
@@ -46,6 +47,44 @@ async def test_the_served_set_changes_between_polls(db: Database) -> None:
         assert await loop._drain(in_flight) == 2
         await asyncio.gather(*in_flight)
     assert len(claimed) == 2
+
+
+@pytest.mark.asyncio
+async def test_the_loop_passes_over_what_waits_until_nobody_is_watching(
+    db: Database, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Story 54.54: a held stage's jobs stay pending while another stage of the same pool
+    goes on; once it is let go they run."""
+    lib = await make_library(db)
+    for stage in ("probe", "thumbnail"):
+        v = await make_video(db, lib)
+        await enqueue_job(db, subject_kind="video", subject_id=v, stage=stage)
+    held = ["thumbnail"]
+
+    async def answer(_db: object, _stages: object) -> list[str]:
+        return list(held)
+
+    monkeypatch.setattr(pace, "held_stages", answer)
+    monkeypatch.setattr(pace, "FRESH_S", 0.0)
+    claimed: list[str] = []
+
+    async def dispatch(job: Job) -> None:
+        claimed.append(str(job.stage))
+
+    cfg = WorkerConfig(
+        supported_stages=(),
+        pool_mode=True,
+        stage_pools={"probe": "nas_read", "thumbnail": "nas_read"},
+        dynamic_stages=lambda: ("probe", "thumbnail"),
+    )
+    loop = ClaimLoop(db, cfg, dispatch)
+    in_flight: set[asyncio.Task[None]] = set()
+    async with asyncio.timeout(BOUND_SEC):
+        assert await loop._drain(in_flight) == 1
+        held.clear()
+        assert await loop._drain(in_flight) == 1
+        await asyncio.gather(*in_flight)
+    assert claimed == ["probe", "thumbnail"]
 
 
 @pytest.mark.asyncio

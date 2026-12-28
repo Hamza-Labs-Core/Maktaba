@@ -56,6 +56,7 @@ from ..db.jobs_claim import claim_one
 from ..db.jobs_state import StageError, mark_failed_or_retry
 from ..db.schema_compat import connection_lost
 from ..engine.claim import PoolConfig, claim_for_pool, load_pools
+from ..engine.pace import Pace
 from ..log import bind_component, bind_job_id, bind_video_id, get_logger
 from .signals import install_shutdown_handlers
 from .wakeup import PgListenWakeup, PubsubWakeup, WakeupSource
@@ -235,6 +236,8 @@ class ClaimLoop:
         #: soon as the database answers again instead of waiting for the claim lease to lapse
         self._pending_failures: dict[int, tuple[Job, StageError]] = {}
         self._drain_failed_logged = False
+        #: what waits until nobody is watching (story 54.54)
+        self._pace = Pace()
 
     def _default_wakeup(self) -> WakeupSource:
         dialect = getattr(self.db, "dialect", "sqlite")
@@ -411,6 +414,7 @@ class ClaimLoop:
         if not current:
             return 0
         await self.reload_pools()
+        held = await self._pace.held(self.db, [str(s) for s in current])
         count = 0
         for pool_name in self._pool_order(current):
             pool = self._pools.get(pool_name)
@@ -432,6 +436,7 @@ class ClaimLoop:
                     pool=pool_name,
                     stages=stages,
                     scope=pool.scope,
+                    held=held,
                 )
                 if job is None:
                     break

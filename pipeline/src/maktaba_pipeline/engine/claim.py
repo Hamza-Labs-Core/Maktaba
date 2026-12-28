@@ -110,7 +110,10 @@ WITH heads AS (
       CROSS JOIN LATERAL (
             SELECT j.id, j.priority
               FROM processing_jobs j
-             WHERE j.stage = s.stage"""
+             WHERE j.stage = s.stage
+               -- a stage held while somebody watches (engine/pace.py) offers only what a
+               -- person asked for
+               AND j.priority <= CASE WHEN s.stage = ANY($5::text[]) THEN $4 ELSE 2147483647 END"""
     + _HEAD_FILTER.format(false="false", not_before_due="j.not_before <= now()")
     + """
              ORDER BY j.priority, j.id
@@ -186,7 +189,8 @@ WITH cand AS (
     SELECT s.stage AS stage,
            (SELECT j.id
               FROM processing_jobs j
-             WHERE j.stage = s.stage"""
+             WHERE j.stage = s.stage
+               AND j.priority <= CASE WHEN s.stage IN ({held}) THEN {urgent} ELSE 2147483647 END"""
     + _HEAD_FILTER.format(false="0", not_before_due="datetime(j.not_before) <= datetime('now')")
     + """
              ORDER BY j.priority, j.id
@@ -254,6 +258,7 @@ async def claim_for_pool(
     pool: str,
     stages: Sequence[str],
     scope: str | None = None,
+    held: Sequence[str] = (),
 ) -> Job | None:
     """Atomically claim the best eligible job of ``pool`` among ``stages``.
 
@@ -262,7 +267,7 @@ async def claim_for_pool(
     fewer than ``size`` jobs of the pool already claimed or running anywhere.
     Order: a job at :data:`URGENT_PRIORITY` or better first (priority, then id); else
     the fair share among the pool's priority classes (see ``_CLAIM_PG``); within a
-    class, ``id``.
+    class, ``id``. A stage in ``held`` (engine/pace.py) offers only its urgent jobs.
     """
     if not stages:
         raise ValueError("claim_for_pool: stages must not be empty")
@@ -281,16 +286,23 @@ async def claim_for_pool(
                     names = await _under_plugin_caps(db, names)
                     if not names:
                         return None
-                claimed = await db.fetchrow(_CLAIM_PG, worker_id, pool, names, URGENT_PRIORITY)
+                claimed = await db.fetchrow(
+                    _CLAIM_PG, worker_id, pool, names, URGENT_PRIORITY, list(held)
+                )
                 if claimed is not None and pool in PLUGIN_SHARE_POOLS:
                     await db.execute(_PLUGIN_SHARE_COUNT, f"plugin_share:{pool}")
         else:
-            claimed = await db.fetchrow(_CLAIM_PG, worker_id, pool, names, URGENT_PRIORITY)
+            claimed = await db.fetchrow(
+                _CLAIM_PG, worker_id, pool, names, URGENT_PRIORITY, list(held)
+            )
         return row_to_job(claimed) if claimed is not None else None
 
     placeholders = ",".join(f"${i + 2}" for i in range(len(names)))
-    select_sql = _CLAIM_SQLITE_SELECT.replace("{stages}", placeholders).replace(
-        "{urgent}", str(int(URGENT_PRIORITY))
+    waiting = [f"${i + 2}" for i, n in enumerate(names) if n in held]
+    select_sql = (
+        _CLAIM_SQLITE_SELECT.replace("{stages}", placeholders)
+        .replace("{held}", ",".join(waiting) or "NULL")
+        .replace("{urgent}", str(int(URGENT_PRIORITY)))
     )
     async with db.transaction():
         cand = await db.fetchrow(select_sql, pool, *names)

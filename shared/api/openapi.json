@@ -8819,6 +8819,259 @@
         "operationId": "getPluginsUsage"
       }
     },
+    "/plugins/run-when": {
+      "get": {
+        "tags": [
+          "Plugins"
+        ],
+        "summary": "When background work runs",
+        "description": "The choice for all background work and each part's own. A part is in the background when no person starts its work and its result does not feed live TV; such a part may wait until nobody is watching.",
+        "x-maktaba-role": "admin",
+        "responses": {
+          "200": {
+            "description": "The choices.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "properties": {
+                    "all": {
+                      "type": "string",
+                      "enum": [
+                        "any",
+                        "quiet"
+                      ],
+                      "description": "The choice for all background work: `any` time, or `quiet`, only while nobody is watching."
+                    },
+                    "watching": {
+                      "type": "boolean",
+                      "description": "Somebody watched a video or live TV in the last 10 minutes, so what is set to `quiet` is waiting."
+                    },
+                    "parts": {
+                      "type": "array",
+                      "description": "The background parts. What a person waits on always runs and is not listed.",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": true,
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "title_key": {
+                            "type": "string"
+                          },
+                          "names": {
+                            "type": "object",
+                            "additionalProperties": {
+                              "type": "string"
+                            },
+                            "description": "An installed plugin's name in each language."
+                          },
+                          "choice": {
+                            "type": "string",
+                            "enum": [
+                              "any",
+                              "quiet",
+                              "all"
+                            ],
+                            "description": "Its own choice; `all`: it follows the one for all."
+                          },
+                          "starts": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            },
+                            "description": "What its work starts from: `person`, `media`, `work`, `schedule`."
+                          },
+                          "gives": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            },
+                            "description": "Where its result goes: `answer`, `air`, `metadata`, `files`, `service`, `system`."
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "Admin only.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "default": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        },
+        "operationId": "getPluginRunWhen"
+      },
+      "put": {
+        "tags": [
+          "Plugins"
+        ],
+        "summary": "Choose when background work runs",
+        "description": "Saves one choice: a part's, or the one for all. While somebody watches, work set to `quiet` starts nothing new; what runs is not cut, and a job a person started with Run now still goes. Audited.",
+        "x-maktaba-role": "admin",
+        "requestBody": {
+          "required": true,
+          "description": "The choice.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "choice"
+                ],
+                "properties": {
+                  "part": {
+                    "type": "string",
+                    "description": "The part's `id`; empty or absent: the choice for all."
+                  },
+                  "choice": {
+                    "type": "string",
+                    "enum": [
+                      "any",
+                      "quiet",
+                      "all"
+                    ],
+                    "description": "`all` takes a part's own choice away, and is only for a part."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The choices after the change.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "properties": {
+                    "all": {
+                      "type": "string",
+                      "enum": [
+                        "any",
+                        "quiet"
+                      ],
+                      "description": "The choice for all background work: `any` time, or `quiet`, only while nobody is watching."
+                    },
+                    "watching": {
+                      "type": "boolean",
+                      "description": "Somebody watched a video or live TV in the last 10 minutes, so what is set to `quiet` is waiting."
+                    },
+                    "parts": {
+                      "type": "array",
+                      "description": "The background parts. What a person waits on always runs and is not listed.",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": true,
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "title_key": {
+                            "type": "string"
+                          },
+                          "names": {
+                            "type": "object",
+                            "additionalProperties": {
+                              "type": "string"
+                            },
+                            "description": "An installed plugin's name in each language."
+                          },
+                          "choice": {
+                            "type": "string",
+                            "enum": [
+                              "any",
+                              "quiet",
+                              "all"
+                            ],
+                            "description": "Its own choice; `all`: it follows the one for all."
+                          },
+                          "starts": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            },
+                            "description": "What its work starts from: `person`, `media`, `work`, `schedule`."
+                          },
+                          "gives": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            },
+                            "description": "Where its result goes: `answer`, `air`, `metadata`, `files`, `service`, `system`."
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "Admin only.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "422": {
+            "description": "`plugin_run_when_invalid`: not a choice, or a part that never waits.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        },
+        "operationId": "putPluginRunWhen"
+      }
+    },
     "/collections/{id}/items": {
       "parameters": [
         {

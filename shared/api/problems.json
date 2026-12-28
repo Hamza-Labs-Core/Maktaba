@@ -2619,6 +2619,29 @@
       "install": null
     },
     {
+      "slug": "plugin-run-when-invalid",
+      "status": 422,
+      "area": "plugins",
+      "audience": "admin",
+      "codes": [
+        "plugin_run_when_invalid"
+      ],
+      "title": {
+        "en": "This cannot be set to wait",
+        "ar": "لا يمكن ضبط هذا على الانتظار"
+      },
+      "means": {
+        "en": "You chose when some work runs, but the choice is not one Maktaba knows, or the work is something people wait on, such as search or live TV, which always runs. Nothing changed.",
+        "ar": "اخترتم متى يعمل شيء ما، لكن الخيار ليس مما تعرفه مكتبة، أو أن العمل مما ينتظره الناس، كالبحث أو البث المباشر، وهو يعمل دائمًا. ولم يتغيّر شيء."
+      },
+      "do": {
+        "en": "Open Settings, Plugins, Resource use, and choose from the list there.",
+        "ar": "افتحوا الإعدادات، ثم الإضافات، ثم استهلاك الموارد، واختاروا من القائمة هناك."
+      },
+      "help": null,
+      "install": null
+    },
+    {
       "slug": "plugin-upload-invalid",
       "status": 422,
       "area": "plugins",

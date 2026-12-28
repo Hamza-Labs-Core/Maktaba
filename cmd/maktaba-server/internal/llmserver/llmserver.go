@@ -18,10 +18,12 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 
 	"github.com/Hamza-Labs-Core/Maktaba/cmd/maktaba-server/internal/config"
+	"github.com/Hamza-Labs-Core/Maktaba/cmd/maktaba-server/internal/hostinfo"
 	"github.com/Hamza-Labs-Core/Maktaba/shared/go/ports"
 )
 
@@ -185,11 +187,34 @@ func (s Server) URL() string { return "http://" + s.Addr() }
 // OLLAMA_NOPRUNE keeps a half-downloaded model across restarts (the next pull
 // resumes it; a start would otherwise prune the partial blobs).
 func (s Server) Env() []string {
-	return []string{
+	env := []string{
 		"OLLAMA_HOST=" + s.Addr(),
 		"OLLAMA_MODELS=" + s.Models,
 		"OLLAMA_NOPRUNE=1",
 	}
+	if n := modelThreads(runtime.GOOS, runtime.GOARCH, hostinfo.TotalMemory()); n > 0 && os.Getenv(envThreads) == "" {
+		env = append(env, envThreads+"="+strconv.Itoa(n))
+	}
+	return env
+}
+
+// envThreads is the model process's processor threads (llama-server's --threads).
+const envThreads = "LLAMA_ARG_THREADS"
+
+// modelThreads is how many processor threads a model gets (0: its own choice, one a core).
+//
+// On Apple Silicon the graphics processor does the work, and the threads spin while they
+// wait for it: 20 of them took 3.3 cores on an M3 Ultra, one took 0.05, at the same speed
+// (story 54.54). A Mac with less memory may leave part of a model to the processor, so it
+// keeps a few. Elsewhere the model may run on the processor alone, and needs them all.
+func modelThreads(goos, goarch string, memory uint64) int {
+	switch {
+	case goos != "darwin" || goarch != "arm64":
+		return 0
+	case memory >= 32<<30:
+		return 1
+	}
+	return 4
 }
 
 // Claim settles the port before serve hands the URL to the roles: an [llm]

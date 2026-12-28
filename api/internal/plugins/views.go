@@ -129,6 +129,9 @@ type View struct {
 	// Response (story 54.53): interactive when a person waits on it, so what it loads stays
 	// ready; background when it works through the queue, so what it loads goes when idle.
 	Response string `json:"response"`
+	// Starts and Gives are why (story 54.54): what its work starts from, where it goes.
+	Starts []string `json:"starts"`
+	Gives  []string `json:"gives"`
 }
 
 // Detail is GET /api/plugins/{id}: the view, its manifest's summary, its stages and their
@@ -153,6 +156,13 @@ type Detail struct {
 	// each machine.
 	Capabilities []TrustedCapability `json:"capabilities"`
 	Machines     []MachineState      `json:"machines"`
+}
+
+// setWork says what kind of work the plugin does, from its component.
+func (v *View) setWork(c *components.Component) {
+	if c != nil {
+		v.Response, v.Starts, v.Gives = c.Response, c.Starts, c.Gives
+	}
 }
 
 // List is every installed plugin, by id.
@@ -328,7 +338,7 @@ func (l *Lifecycle) Show(ctx context.Context, id string) (*Detail, error) {
 	}
 	d.Activity = page.activityOf(queues)
 	d.Resources = l.thirdPartyResources(&d.View, page, enabled)
-	d.Response = components.ResponseBackground
+	d.setWork(components.PluginEntry(components.PluginSpec{ID: id, Required: d.Required, Optional: d.Optional}))
 	d.Resources.DataRows, d.Resources.DataBytes = d.DataRows, d.DataBytes
 	if c, ok := page.comps[d.Component]; ok {
 		d.Machines = machinesOf(c)

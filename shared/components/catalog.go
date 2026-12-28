@@ -112,7 +112,7 @@ var topKeys = []string{"schema", "phases", "reasons", "features", "feature_any",
 var componentKeys = []string{"id", "kind", "switchable", "group", "title_key", "desc_key",
 	"stages", "processes", "loops", "requires", "wants", "conflicts", "settings", "platforms",
 	"placement", "resources", "drain", "stop_grace_s", "licence", "features", "bundles", "since",
-	"source", "sources", "files", "in_payload", "gated", "on_demand", "plugin", "response"}
+	"source", "sources", "files", "in_payload", "gated", "on_demand", "plugin", "starts", "gives"}
 
 // Drain is how a component with stages stops (README §4.5).
 type Drain struct {
@@ -185,9 +185,41 @@ type Component struct {
 	// story 54.27 §3: tv.maktaba.<name>); its kind, processes and loops stay the
 	// component's. "": the stages are the core's own.
 	Plugin string
-	// Response says whether a person waits on the component (story 54.53): interactive keeps
-	// what it loaded ready, background lets it go when idle. "": an asset, which runs nothing.
+	// Starts is what the component's work starts from and Gives where its result goes
+	// (story 54.54). Empty: an asset, which runs nothing.
+	Starts, Gives []string
+	// Response follows from them (ResponseOf): interactive keeps what it loaded ready,
+	// background lets it go when idle. "": an asset.
 	Response string
+}
+
+// What a component's work starts from, and where its result goes.
+const (
+	StartsPerson   = "person"
+	StartsMedia    = "media"
+	StartsWork     = "work"
+	StartsSchedule = "schedule"
+
+	GivesAnswer   = "answer"
+	GivesAir      = "air"
+	GivesMetadata = "metadata"
+	GivesFiles    = "files"
+	GivesService  = "service"
+	GivesSystem   = "system"
+)
+
+var (
+	startsAll = []string{StartsPerson, StartsMedia, StartsWork, StartsSchedule}
+	givesAll  = []string{GivesAnswer, GivesAir, GivesMetadata, GivesFiles, GivesService, GivesSystem}
+)
+
+// ResponseOf is the one rule (story 54.54): a person waits on what a person starts and on
+// what feeds live TV; the rest works in the background.
+func ResponseOf(starts, gives []string) string {
+	if slices.Contains(starts, StartsPerson) || slices.Contains(gives, GivesAir) {
+		return ResponseInteractive
+	}
+	return ResponseBackground
 }
 
 // The two values of a component's response.
@@ -280,7 +312,8 @@ type rawComponent struct {
 	Gated      bool              `toml:"gated"`
 	OnDemand   bool              `toml:"on_demand"`
 	Plugin     string            `toml:"plugin"`
-	Response   string            `toml:"response"`
+	Starts     []string          `toml:"starts"`
+	Gives      []string          `toml:"gives"`
 }
 
 type rawCatalog struct {
@@ -462,7 +495,11 @@ func build(r rawComponent) *Component {
 		Wants: nonNil(r.Wants), Conflicts: nonNil(r.Conflicts), Settings: nonNil(r.Settings),
 		Platforms: nonNil(r.Platforms), Placement: r.Placement, Licence: r.Licence,
 		Features: nonNil(r.Features), Bundles: nonNil(r.Bundles), Since: r.Since, Source: r.Source,
-		Sources: r.Sources, Files: r.Files, Gated: r.Gated, OnDemand: r.OnDemand, Plugin: r.Plugin, Response: r.Response, Drain: Drain{GraceS: DefaultDrainGraceS}}
+		Sources: r.Sources, Files: r.Files, Gated: r.Gated, OnDemand: r.OnDemand, Plugin: r.Plugin,
+		Starts: nonNil(r.Starts), Gives: nonNil(r.Gives), Drain: Drain{GraceS: DefaultDrainGraceS}}
+	if comp.Kind != KindAsset {
+		comp.Response = ResponseOf(comp.Starts, comp.Gives)
+	}
 	if r.Switchable != nil {
 		comp.Switchable = *r.Switchable
 	}
@@ -498,13 +535,18 @@ func validate(c *Component, where string, features []string, bad func(string, ..
 	if c.Kind == KindPlugin || strings.HasPrefix(c.ID, PluginPrefix) {
 		bad("%s: kind plugin and ids starting %q are run-time plugin entries, never in the catalog", where, PluginPrefix)
 	}
-	switch {
-	case c.Kind == KindAsset:
-		if c.Response != "" {
-			bad("%s: response is not for an asset", where)
+	for _, f := range []struct {
+		name     string
+		has, all []string
+	}{{"starts", c.Starts, startsAll}, {"gives", c.Gives, givesAll}} {
+		if (c.Kind == KindAsset) != (len(f.has) == 0) {
+			bad("%s: %s is required, and is not for an asset", where, f.name)
 		}
-	case c.Response != ResponseInteractive && c.Response != ResponseBackground:
-		bad("%s: response must be interactive or background, not %q", where, c.Response)
+		for _, v := range f.has {
+			if !slices.Contains(f.all, v) {
+				bad("%s: %s must be of %s, not %q", where, f.name, strings.Join(f.all, ", "), v)
+			}
+		}
 	}
 	if c.OnDemand && !c.HasPart(KindProcess) {
 		bad("%s: on_demand is for a component with a process", where)
@@ -927,6 +969,7 @@ func (c *Catalog) Dump() ([]byte, error) {
 			"resources": map[string]any{"ram_mb": comp.Resources.RAMMB, "disk_mb": comp.Resources.DiskMB, "gpu": comp.Resources.GPU},
 			"source":    comp.Source, "sources": comp.Sources, "in_payload": comp.InPayload, "gated": comp.Gated,
 			"on_demand": comp.OnDemand, "plugin": comp.Plugin, "response": comp.Response,
+			"starts": comp.Starts, "gives": comp.Gives,
 		})
 	}
 	doc := map[string]any{"schema": c.Schema, "phases": c.Phases, "reasons": c.Reasons,

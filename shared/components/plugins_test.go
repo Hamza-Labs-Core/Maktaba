@@ -10,8 +10,8 @@ import (
 func TestCatalogRefusesStaticPluginEntries(t *testing.T) {
 	base := string(Raw())
 	for _, entry := range []string{
-		"\n[[component]]\nid = \"plugin.dev.example.x\"\nkind = \"stages\"\nresponse = \"background\"\ngroup = \"plugins\"\ntitle_key = \"a\"\ndesc_key = \"b\"\nstages = [\"p_x\"]\nplatforms = [\"darwin-arm64\"]\nsince = \"1\"\n",
-		"\n[[component]]\nid = \"x.y\"\nkind = \"plugin\"\nresponse = \"background\"\ngroup = \"plugins\"\ntitle_key = \"a\"\ndesc_key = \"b\"\nplatforms = [\"darwin-arm64\"]\nsince = \"1\"\n",
+		"\n[[component]]\nid = \"plugin.dev.example.x\"\nkind = \"stages\"\nstarts = [\"work\"]\ngives = [\"metadata\"]\ngroup = \"plugins\"\ntitle_key = \"a\"\ndesc_key = \"b\"\nstages = [\"p_x\"]\nplatforms = [\"darwin-arm64\"]\nsince = \"1\"\n",
+		"\n[[component]]\nid = \"x.y\"\nkind = \"plugin\"\nstarts = [\"work\"]\ngives = [\"metadata\"]\ngroup = \"plugins\"\ntitle_key = \"a\"\ndesc_key = \"b\"\nplatforms = [\"darwin-arm64\"]\nsince = \"1\"\n",
 	} {
 		if _, err := Load([]byte(base + entry)); err == nil || !strings.Contains(err.Error(), "plugin") {
 			t.Fatalf("a static plugin entry was accepted: %v", err)

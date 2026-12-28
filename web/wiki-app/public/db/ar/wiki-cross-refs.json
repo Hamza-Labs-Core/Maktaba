@@ -3,7 +3,7 @@
   "generated_for": "Maktaba",
   "totals": {
     "epics": 62,
-    "stories": 776,
+    "stories": 777,
     "plans": 373,
     "diagrams": 14,
     "mockups": 63
@@ -7177,6 +7177,15 @@
       "slug": "resource-use-and-unloading",
       "title": "ما تستهلكه كل إضافة، وتفريغ ما هو خامل",
       "story_file": "specs/epics/54-plugins/story-54-53-resource-use-and-unloading.md",
+      "plan_files": []
+    },
+    {
+      "id": "54.54",
+      "epic": 54,
+      "num": "54",
+      "slug": "background-pace",
+      "title": "متى يعمل ما في الخلفية",
+      "story_file": "specs/epics/54-plugins/story-54-54-background-pace.md",
       "plan_files": []
     },
     {

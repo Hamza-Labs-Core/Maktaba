@@ -8,13 +8,15 @@ package queues
 //	POST /api/libraries/{id}/run-now     every live job of a library (its first scan too)
 //	POST /api/queues/{stage}/run-now     every job of a queue held for the quiet hours
 //
-// They mark the jobs run_now (the gate lets them through) and clear the wait of those
-// held for the quiet hours; a job waiting for another reason (a debounce, a retry) keeps
-// it. Admins only, as every route of this package.
+// One job also goes to the front of its queue, ahead of what waits until nobody is watching
+// (Epic 54 story 54.54). They mark the jobs run_now (the gate lets them through) and clear
+// the wait of those held for the quiet hours; a job waiting for another reason (a debounce,
+// a retry) keeps it. Admins only, as every route of this package.
 
 import (
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
@@ -30,7 +32,8 @@ const runNowSet = `UPDATE processing_jobs
        updated_at = $2
  WHERE state IN ('pending', 'paused')`
 
-const runNowJobSQL = runNowSet + ` AND id = $1`
+// runNowJobSQL: 50 is the pipeline's URGENT_PRIORITY (engine/claim.py).
+var runNowJobSQL = strings.Replace(runNowSet, "SET payload", "SET priority = LEAST(priority, 50), payload", 1) + ` AND id = $1`
 
 const runNowLibrarySQL = runNowSet + `
    AND (library_id = $1::uuid

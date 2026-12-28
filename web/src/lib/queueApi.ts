@@ -97,6 +97,7 @@ export type WaitingReason =
   | "backoff"
   | "service_retrying"
   | "quiet_hours"
+  | "watching"
   | "upstream"
   | "disabled"
   | "not_configured"

@@ -7924,6 +7924,114 @@
     "/paths/~1plugins~1usage/get/responses/403/description": {
       "en": "Admin only.",
       "ar": "للمشرف فقط."
+    },
+    "/paths/~1plugins~1run-when/get/summary": {
+      "en": "When background work runs",
+      "ar": "متى يعمل ما في الخلفية"
+    },
+    "/paths/~1plugins~1run-when/get/description": {
+      "en": "The choice for all background work and each part's own. A part is in the background when no person starts its work and its result does not feed live TV; such a part may wait until nobody is watching.",
+      "ar": "الخيار لكل العمل في الخلفية، وخيار كل جزء. والجزء في الخلفية هو ما لا يبدأ عمله شخص ولا تغذّي نتيجته البث المباشر، ويجوز له أن ينتظر حتى لا يشاهد أحد."
+    },
+    "/paths/~1plugins~1run-when/get/responses/200/description": {
+      "en": "The choices.",
+      "ar": "الخيارات."
+    },
+    "/paths/~1plugins~1run-when/get/responses/200/content/application~1json/schema/properties/all/description": {
+      "en": "The choice for all background work: `any` time, or `quiet`, only while nobody is watching.",
+      "ar": "الخيار لكل العمل في الخلفية: `any` في أي وقت، أو `quiet` حين لا يشاهد أحد فقط."
+    },
+    "/paths/~1plugins~1run-when/get/responses/200/content/application~1json/schema/properties/watching/description": {
+      "en": "Somebody watched a video or live TV in the last 10 minutes, so what is set to `quiet` is waiting.",
+      "ar": "شاهد أحد مقطعًا أو بثًا مباشرًا خلال آخر 10 دقائق، فالمضبوط على `quiet` ينتظر."
+    },
+    "/paths/~1plugins~1run-when/get/responses/200/content/application~1json/schema/properties/parts/description": {
+      "en": "The background parts. What a person waits on always runs and is not listed.",
+      "ar": "الأجزاء التي تعمل في الخلفية. وما ينتظره شخص يعمل دائمًا ولا يظهر هنا."
+    },
+    "/paths/~1plugins~1run-when/get/responses/200/content/application~1json/schema/properties/parts/items/properties/names/description": {
+      "en": "An installed plugin's name in each language.",
+      "ar": "اسم الإضافة المثبّتة بكل لغة."
+    },
+    "/paths/~1plugins~1run-when/get/responses/200/content/application~1json/schema/properties/parts/items/properties/choice/description": {
+      "en": "Its own choice; `all`: it follows the one for all.",
+      "ar": "خياره الخاص؛ و`all` أي يتبع خيار الكل."
+    },
+    "/paths/~1plugins~1run-when/get/responses/200/content/application~1json/schema/properties/parts/items/properties/starts/description": {
+      "en": "What its work starts from: `person`, `media`, `work`, `schedule`.",
+      "ar": "ما يبدأ منه عمله: `person` أو `media` أو `work` أو `schedule`."
+    },
+    "/paths/~1plugins~1run-when/get/responses/200/content/application~1json/schema/properties/parts/items/properties/gives/description": {
+      "en": "Where its result goes: `answer`, `air`, `metadata`, `files`, `service`, `system`.",
+      "ar": "إلى أين تذهب نتيجته: `answer` أو `air` أو `metadata` أو `files` أو `service` أو `system`."
+    },
+    "/paths/~1plugins~1run-when/get/responses/403/description": {
+      "en": "Admin only.",
+      "ar": "للمسؤولين فقط."
+    },
+    "/paths/~1plugins~1run-when/put/summary": {
+      "en": "Choose when background work runs",
+      "ar": "اختيار متى يعمل ما في الخلفية"
+    },
+    "/paths/~1plugins~1run-when/put/description": {
+      "en": "Saves one choice: a part's, or the one for all. While somebody watches, work set to `quiet` starts nothing new; what runs is not cut, and a job a person started with Run now still goes. Audited.",
+      "ar": "يحفظ خيارًا واحدًا: لجزء، أو للكل. وما دام أحد يشاهد فالعمل المضبوط على `quiet` لا يبدأ شيئًا جديدًا؛ ولا يُقطع ما يعمل، والمهمة التي بدأها شخص بـ«شغّل الآن» تمضي. ويُسجَّل في سجل التدقيق."
+    },
+    "/paths/~1plugins~1run-when/put/requestBody/description": {
+      "en": "The choice.",
+      "ar": "الخيار."
+    },
+    "/paths/~1plugins~1run-when/put/requestBody/content/application~1json/schema/properties/part/description": {
+      "en": "The part's `id`; empty or absent: the choice for all.",
+      "ar": "`id` الجزء؛ وإن فرغ أو غاب فهو خيار الكل."
+    },
+    "/paths/~1plugins~1run-when/put/requestBody/content/application~1json/schema/properties/choice/description": {
+      "en": "`all` takes a part's own choice away, and is only for a part.",
+      "ar": "يزيل `all` خيار الجزء الخاص، وهو للأجزاء فقط."
+    },
+    "/paths/~1plugins~1run-when/put/responses/200/description": {
+      "en": "The choices after the change.",
+      "ar": "الخيارات بعد التغيير."
+    },
+    "/paths/~1plugins~1run-when/put/responses/200/content/application~1json/schema/properties/all/description": {
+      "en": "The choice for all background work: `any` time, or `quiet`, only while nobody is watching.",
+      "ar": "الخيار لكل العمل في الخلفية: `any` في أي وقت، أو `quiet` حين لا يشاهد أحد فقط."
+    },
+    "/paths/~1plugins~1run-when/put/responses/200/content/application~1json/schema/properties/watching/description": {
+      "en": "Somebody watched a video or live TV in the last 10 minutes, so what is set to `quiet` is waiting.",
+      "ar": "شاهد أحد مقطعًا أو بثًا مباشرًا خلال آخر 10 دقائق، فالمضبوط على `quiet` ينتظر."
+    },
+    "/paths/~1plugins~1run-when/put/responses/200/content/application~1json/schema/properties/parts/description": {
+      "en": "The background parts. What a person waits on always runs and is not listed.",
+      "ar": "الأجزاء التي تعمل في الخلفية. وما ينتظره شخص يعمل دائمًا ولا يظهر هنا."
+    },
+    "/paths/~1plugins~1run-when/put/responses/200/content/application~1json/schema/properties/parts/items/properties/names/description": {
+      "en": "An installed plugin's name in each language.",
+      "ar": "اسم الإضافة المثبّتة بكل لغة."
+    },
+    "/paths/~1plugins~1run-when/put/responses/200/content/application~1json/schema/properties/parts/items/properties/choice/description": {
+      "en": "Its own choice; `all`: it follows the one for all.",
+      "ar": "خياره الخاص؛ و`all` أي يتبع خيار الكل."
+    },
+    "/paths/~1plugins~1run-when/put/responses/200/content/application~1json/schema/properties/parts/items/properties/starts/description": {
+      "en": "What its work starts from: `person`, `media`, `work`, `schedule`.",
+      "ar": "ما يبدأ منه عمله: `person` أو `media` أو `work` أو `schedule`."
+    },
+    "/paths/~1plugins~1run-when/put/responses/200/content/application~1json/schema/properties/parts/items/properties/gives/description": {
+      "en": "Where its result goes: `answer`, `air`, `metadata`, `files`, `service`, `system`.",
+      "ar": "إلى أين تذهب نتيجته: `answer` أو `air` أو `metadata` أو `files` أو `service` أو `system`."
+    },
+    "/paths/~1plugins~1run-when/put/responses/400/description": {
+      "en": "Invalid request.",
+      "ar": "طلب غير صالح."
+    },
+    "/paths/~1plugins~1run-when/put/responses/403/description": {
+      "en": "Admin only.",
+      "ar": "للمسؤولين فقط."
+    },
+    "/paths/~1plugins~1run-when/put/responses/422/description": {
+      "en": "`plugin_run_when_invalid`: not a choice, or a part that never waits.",
+      "ar": "`plugin_run_when_invalid`: ليس خيارًا، أو جزء لا ينتظر أبدًا."
     }
   }
 }

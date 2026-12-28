@@ -671,8 +671,10 @@ shared ones:
   background idle time below; 0 keeps them) it lets both models go and logs
   `stt.model_unloaded`; the next job loads them again. The CTranslate2 and torch models do the same.
 - **Loading and unloading.** Every plugin that keeps something large loaded follows one rule
-  (`maktaba_pipeline/idle.py`). Its component's `response` in `shared/components/catalog.toml`
-  says whether a person waits on it. `background`: what it loaded is let go after
+  (`maktaba_pipeline/idle.py`). Its component's `starts` and `gives` in `shared/components/catalog.toml`
+  say what starts its work and where the result goes, and Maktaba works out from them whether a
+  person waits on it: `interactive` when a person starts it or it feeds live TV, else
+  `background`, which an admin may also let run only while nobody is watching. `background`: what it loaded is let go after
   `MAKTABA_IDLE_BACKGROUND_S` seconds with nothing to do (default 120). `interactive`: it stays
   ready (`MAKTABA_IDLE_INTERACTIVE_S`, default 0, which keeps it). Load on the first job, never
   at import; put the model under the rule with `idle.keep(name, response, loaded=, unload=)`,

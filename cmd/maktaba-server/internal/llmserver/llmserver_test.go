@@ -465,3 +465,24 @@ func TestSetup(t *testing.T) {
 		t.Fatalf("no server: %v", err)
 	}
 }
+
+// Story 54.54: where the graphics processor does the work, the model's threads only spin.
+func TestModelThreads(t *testing.T) {
+	for _, c := range []struct {
+		os, arch string
+		gb       uint64
+		want     int
+	}{
+		{"darwin", "arm64", 96, 1}, {"darwin", "arm64", 32, 1}, {"darwin", "arm64", 16, 4},
+		{"darwin", "arm64", 0, 4}, {"darwin", "amd64", 64, 0}, {"linux", "arm64", 64, 0}, {"windows", "amd64", 64, 0},
+	} {
+		if got := modelThreads(c.os, c.arch, c.gb<<30); got != c.want {
+			t.Errorf("%s/%s with %d GB: %d threads, want %d", c.os, c.arch, c.gb, got, c.want)
+		}
+	}
+	// an operator's own number stays
+	t.Setenv(envThreads, "8")
+	if env := strings.Join(Server{}.Env(), "\n"); strings.Contains(env, envThreads) {
+		t.Errorf("env overrides the operator's: %s", env)
+	}
+}

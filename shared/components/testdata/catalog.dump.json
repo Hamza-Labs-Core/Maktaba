@@ -14,6 +14,10 @@
       },
       "features": [],
       "gated": false,
+      "gives": [
+        "answer",
+        "metadata"
+      ],
       "group": "core",
       "id": "core.postgres",
       "in_payload": false,
@@ -44,6 +48,10 @@
       "source": "",
       "sources": {},
       "stages": [],
+      "starts": [
+        "person",
+        "work"
+      ],
       "stop_grace_s": 0,
       "switchable": false,
       "title_key": "components.core.postgres.title",
@@ -63,6 +71,9 @@
       },
       "features": [],
       "gated": false,
+      "gives": [
+        "answer"
+      ],
       "group": "core",
       "id": "core.api",
       "in_payload": false,
@@ -117,6 +128,9 @@
       "source": "",
       "sources": {},
       "stages": [],
+      "starts": [
+        "person"
+      ],
       "stop_grace_s": 5,
       "switchable": false,
       "title_key": "components.core.api.title",
@@ -136,6 +150,10 @@
       },
       "features": [],
       "gated": false,
+      "gives": [
+        "answer",
+        "air"
+      ],
       "group": "core",
       "id": "core.streaming",
       "in_payload": false,
@@ -172,6 +190,9 @@
       "source": "",
       "sources": {},
       "stages": [],
+      "starts": [
+        "person"
+      ],
       "stop_grace_s": 5,
       "switchable": false,
       "title_key": "components.core.streaming.title",
@@ -191,6 +212,9 @@
       },
       "features": [],
       "gated": false,
+      "gives": [
+        "metadata"
+      ],
       "group": "core",
       "id": "core.pipeline",
       "in_payload": false,
@@ -244,6 +268,10 @@
         "component_catchup",
         "plugin_data_delete"
       ],
+      "starts": [
+        "media",
+        "schedule"
+      ],
       "stop_grace_s": 5,
       "switchable": false,
       "title_key": "components.core.pipeline.title",
@@ -263,6 +291,10 @@
       },
       "features": [],
       "gated": false,
+      "gives": [
+        "metadata",
+        "files"
+      ],
       "group": "core",
       "id": "core.plugin_runners",
       "in_payload": false,
@@ -296,6 +328,9 @@
       "source": "",
       "sources": {},
       "stages": [],
+      "starts": [
+        "work"
+      ],
       "stop_grace_s": 0,
       "switchable": false,
       "title_key": "components.core.plugin_runners.title",
@@ -315,6 +350,9 @@
       },
       "features": [],
       "gated": false,
+      "gives": [
+        "system"
+      ],
       "group": "core",
       "id": "core.node",
       "in_payload": false,
@@ -359,6 +397,9 @@
       "source": "",
       "sources": {},
       "stages": [],
+      "starts": [
+        "schedule"
+      ],
       "stop_grace_s": 5,
       "switchable": false,
       "title_key": "components.core.node.title",
@@ -378,6 +419,9 @@
       },
       "features": [],
       "gated": false,
+      "gives": [
+        "system"
+      ],
       "group": "core",
       "id": "core.updates",
       "in_payload": false,
@@ -409,6 +453,9 @@
       "source": "",
       "sources": {},
       "stages": [],
+      "starts": [
+        "schedule"
+      ],
       "stop_grace_s": 5,
       "switchable": false,
       "title_key": "components.core.updates.title",
@@ -428,6 +475,9 @@
       },
       "features": [],
       "gated": false,
+      "gives": [
+        "system"
+      ],
       "group": "core",
       "id": "core.switchover",
       "in_payload": false,
@@ -463,6 +513,9 @@
       "source": "",
       "sources": {},
       "stages": [],
+      "starts": [
+        "schedule"
+      ],
       "stop_grace_s": 5,
       "switchable": false,
       "title_key": "components.core.switchover.title",
@@ -482,6 +535,9 @@
       },
       "features": [],
       "gated": false,
+      "gives": [
+        "files"
+      ],
       "group": "media",
       "id": "media.thumbnails",
       "in_payload": false,
@@ -514,6 +570,9 @@
         "thumb_small",
         "chapter_thumbs"
       ],
+      "starts": [
+        "media"
+      ],
       "stop_grace_s": 0,
       "switchable": true,
       "title_key": "components.media.thumbnails.title",
@@ -533,6 +592,9 @@
       },
       "features": [],
       "gated": false,
+      "gives": [
+        "files"
+      ],
       "group": "library",
       "id": "library.convert",
       "in_payload": false,
@@ -563,6 +625,9 @@
       "stages": [
         "convert_mp4"
       ],
+      "starts": [
+        "media"
+      ],
       "stop_grace_s": 0,
       "switchable": true,
       "title_key": "components.library.convert.title",
@@ -581,6 +646,9 @@
       },
       "features": [],
       "gated": false,
+      "gives": [
+        "files"
+      ],
       "group": "library",
       "id": "library.dedup",
       "in_payload": false,
@@ -614,6 +682,10 @@
         "trash_purge",
         "file_restore"
       ],
+      "starts": [
+        "media",
+        "schedule"
+      ],
       "stop_grace_s": 0,
       "switchable": true,
       "title_key": "components.library.dedup.title",
@@ -631,6 +703,9 @@
       },
       "features": [],
       "gated": false,
+      "gives": [
+        "files"
+      ],
       "group": "library",
       "id": "library.repair",
       "in_payload": false,
@@ -663,6 +738,9 @@
       "stages": [
         "repair_broken"
       ],
+      "starts": [
+        "media"
+      ],
       "stop_grace_s": 0,
       "switchable": true,
       "title_key": "components.library.repair.title",
@@ -685,6 +763,9 @@
         "transcripts"
       ],
       "gated": false,
+      "gives": [
+        "metadata"
+      ],
       "group": "processing",
       "id": "transcription",
       "in_payload": false,
@@ -736,6 +817,9 @@
         "transcribe",
         "second_listen"
       ],
+      "starts": [
+        "media"
+      ],
       "stop_grace_s": 0,
       "switchable": true,
       "title_key": "components.transcription.title",
@@ -758,6 +842,9 @@
         "subtitles"
       ],
       "gated": false,
+      "gives": [
+        "files"
+      ],
       "group": "processing",
       "id": "subtitles",
       "in_payload": false,
@@ -792,6 +879,9 @@
       "stages": [
         "subtitle_gen"
       ],
+      "starts": [
+        "work"
+      ],
       "stop_grace_s": 0,
       "switchable": true,
       "title_key": "components.subtitles.title",
@@ -810,6 +900,10 @@
       },
       "features": [],
       "gated": false,
+      "gives": [
+        "answer",
+        "metadata"
+      ],
       "group": "processing",
       "id": "review.words",
       "in_payload": false,
@@ -847,6 +941,10 @@
         "word_check",
         "review_fix"
       ],
+      "starts": [
+        "person",
+        "work"
+      ],
       "stop_grace_s": 0,
       "switchable": true,
       "title_key": "components.review.words.title",
@@ -870,6 +968,9 @@
       },
       "features": [],
       "gated": false,
+      "gives": [
+        "metadata"
+      ],
       "group": "core",
       "id": "core.search",
       "in_payload": false,
@@ -900,6 +1001,9 @@
       "stages": [
         "keyword_index"
       ],
+      "starts": [
+        "work"
+      ],
       "stop_grace_s": 0,
       "switchable": false,
       "title_key": "components.core.search.title",
@@ -917,6 +1021,9 @@
       },
       "features": [],
       "gated": false,
+      "gives": [
+        "metadata"
+      ],
       "group": "processing",
       "id": "parental.detect",
       "in_payload": false,
@@ -947,6 +1054,9 @@
       "stages": [
         "content_screen"
       ],
+      "starts": [
+        "work"
+      ],
       "stop_grace_s": 0,
       "switchable": true,
       "title_key": "components.parental.detect.title",
@@ -971,6 +1081,10 @@
         "semantic_search"
       ],
       "gated": false,
+      "gives": [
+        "answer",
+        "metadata"
+      ],
       "group": "processing",
       "id": "search.semantic",
       "in_payload": false,
@@ -1016,6 +1130,10 @@
         "topic_assign",
         "topic_recluster"
       ],
+      "starts": [
+        "person",
+        "work"
+      ],
       "stop_grace_s": 0,
       "switchable": true,
       "title_key": "components.search.semantic.title",
@@ -1034,6 +1152,9 @@
       },
       "features": [],
       "gated": false,
+      "gives": [
+        "metadata"
+      ],
       "group": "processing",
       "id": "classify",
       "in_payload": false,
@@ -1081,6 +1202,9 @@
         "rate_style",
         "review_pages"
       ],
+      "starts": [
+        "work"
+      ],
       "stop_grace_s": 0,
       "switchable": true,
       "title_key": "components.classify.title",
@@ -1103,6 +1227,9 @@
         "youtube"
       ],
       "gated": false,
+      "gives": [
+        "metadata"
+      ],
       "group": "processing",
       "id": "collections.youtube",
       "in_payload": false,
@@ -1137,6 +1264,9 @@
       "stages": [
         "youtube_collections"
       ],
+      "starts": [
+        "work"
+      ],
       "stop_grace_s": 0,
       "switchable": true,
       "title_key": "components.collections.youtube.title",
@@ -1154,6 +1284,9 @@
       },
       "features": [],
       "gated": false,
+      "gives": [
+        "metadata"
+      ],
       "group": "processing",
       "id": "enrich",
       "in_payload": false,
@@ -1188,6 +1321,9 @@
       "stages": [
         "enrich"
       ],
+      "starts": [
+        "work"
+      ],
       "stop_grace_s": 5,
       "switchable": true,
       "title_key": "components.enrich.title",
@@ -1205,6 +1341,9 @@
       },
       "features": [],
       "gated": false,
+      "gives": [
+        "answer"
+      ],
       "group": "processing",
       "id": "llm",
       "in_payload": false,
@@ -1245,6 +1384,10 @@
       "source": "",
       "sources": {},
       "stages": [],
+      "starts": [
+        "person",
+        "work"
+      ],
       "stop_grace_s": 0,
       "switchable": true,
       "title_key": "components.llm.title",
@@ -1265,6 +1408,9 @@
         "plugin_panels"
       ],
       "gated": false,
+      "gives": [
+        "metadata"
+      ],
       "group": "plugins",
       "id": "plugins.host",
       "in_payload": false,
@@ -1296,6 +1442,9 @@
       "source": "",
       "sources": {},
       "stages": [],
+      "starts": [
+        "work"
+      ],
       "stop_grace_s": 0,
       "switchable": true,
       "title_key": "components.plugins.host.title",
@@ -1316,6 +1465,10 @@
         "youtube"
       ],
       "gated": false,
+      "gives": [
+        "files",
+        "metadata"
+      ],
       "group": "integrations",
       "id": "youtube",
       "in_payload": false,
@@ -1356,6 +1509,9 @@
         "youtube_tartube",
         "exact_dates"
       ],
+      "starts": [
+        "schedule"
+      ],
       "stop_grace_s": 0,
       "switchable": true,
       "title_key": "components.youtube.title",
@@ -1373,6 +1529,9 @@
         "plex"
       ],
       "gated": false,
+      "gives": [
+        "service"
+      ],
       "group": "integrations",
       "id": "ext.plex",
       "in_payload": false,
@@ -1395,7 +1554,7 @@
         "gpu": "",
         "ram_mb": 0
       },
-      "response": "background",
+      "response": "interactive",
       "settings": [
         "rules.plexlive"
       ],
@@ -1404,6 +1563,11 @@
       "sources": {},
       "stages": [
         "plex_livetv"
+      ],
+      "starts": [
+        "person",
+        "work",
+        "schedule"
       ],
       "stop_grace_s": 0,
       "switchable": true,
@@ -1420,6 +1584,9 @@
       },
       "features": [],
       "gated": false,
+      "gives": [
+        "air"
+      ],
       "group": "integrations",
       "id": "ext.cloudflare_stream",
       "in_payload": false,
@@ -1452,6 +1619,9 @@
       "source": "",
       "sources": {},
       "stages": [],
+      "starts": [
+        "work"
+      ],
       "stop_grace_s": 0,
       "switchable": true,
       "title_key": "components.ext.cloudflare_stream.title",
@@ -1471,6 +1641,9 @@
         "live_tv"
       ],
       "gated": false,
+      "gives": [
+        "air"
+      ],
       "group": "livetv",
       "id": "livetv",
       "in_payload": false,
@@ -1521,6 +1694,10 @@
         "plan_channels",
         "write_channels"
       ],
+      "starts": [
+        "person",
+        "schedule"
+      ],
       "stop_grace_s": 5,
       "switchable": true,
       "title_key": "components.livetv.title",
@@ -1542,6 +1719,9 @@
         "live_tv"
       ],
       "gated": false,
+      "gives": [
+        "air"
+      ],
       "group": "livetv",
       "id": "livetv.slots",
       "in_payload": false,
@@ -1587,6 +1767,9 @@
         "tv_gc",
         "tv_rollback"
       ],
+      "starts": [
+        "work"
+      ],
       "stop_grace_s": 5,
       "switchable": true,
       "title_key": "components.livetv.slots.title",
@@ -1606,6 +1789,9 @@
         "live_tv"
       ],
       "gated": false,
+      "gives": [
+        "air"
+      ],
       "group": "livetv",
       "id": "livetv.inprocess",
       "in_payload": false,
@@ -1641,6 +1827,9 @@
       "source": "",
       "sources": {},
       "stages": [],
+      "starts": [
+        "person"
+      ],
       "stop_grace_s": 5,
       "switchable": true,
       "title_key": "components.livetv.inprocess.title",
@@ -1658,6 +1847,9 @@
       },
       "features": [],
       "gated": false,
+      "gives": [
+        "air"
+      ],
       "group": "livetv",
       "id": "livetv.hdhomerun",
       "in_payload": false,
@@ -1692,6 +1884,9 @@
       "source": "",
       "sources": {},
       "stages": [],
+      "starts": [
+        "person"
+      ],
       "stop_grace_s": 5,
       "switchable": true,
       "title_key": "components.livetv.hdhomerun.title",
@@ -1707,6 +1902,9 @@
       },
       "features": [],
       "gated": false,
+      "gives": [
+        "air"
+      ],
       "group": "livetv",
       "id": "livetv.broadcast",
       "in_payload": false,
@@ -1748,6 +1946,9 @@
       "source": "",
       "sources": {},
       "stages": [],
+      "starts": [
+        "person"
+      ],
       "stop_grace_s": 5,
       "switchable": true,
       "title_key": "components.livetv.broadcast.title",
@@ -1766,6 +1967,9 @@
       },
       "features": [],
       "gated": false,
+      "gives": [
+        "system"
+      ],
       "group": "system",
       "id": "logs.index",
       "in_payload": false,
@@ -1798,6 +2002,9 @@
       "source": "",
       "sources": {},
       "stages": [],
+      "starts": [
+        "work"
+      ],
       "stop_grace_s": 5,
       "switchable": true,
       "title_key": "components.logs.index.title",
@@ -1815,6 +2022,9 @@
         "remote_access"
       ],
       "gated": false,
+      "gives": [
+        "answer"
+      ],
       "group": "system",
       "id": "cloud.link",
       "in_payload": false,
@@ -1847,6 +2057,9 @@
       "source": "",
       "sources": {},
       "stages": [],
+      "starts": [
+        "person"
+      ],
       "stop_grace_s": 0,
       "switchable": true,
       "title_key": "components.cloud.link.title",
@@ -1864,6 +2077,9 @@
         "remote_access"
       ],
       "gated": false,
+      "gives": [
+        "answer"
+      ],
       "group": "system",
       "id": "cloud.relay",
       "in_payload": false,
@@ -1900,6 +2116,9 @@
       "source": "",
       "sources": {},
       "stages": [],
+      "starts": [
+        "person"
+      ],
       "stop_grace_s": 5,
       "switchable": true,
       "title_key": "components.cloud.relay.title",
@@ -1919,6 +2138,9 @@
         "remote_access"
       ],
       "gated": false,
+      "gives": [
+        "answer"
+      ],
       "group": "system",
       "id": "cloud.direct",
       "in_payload": false,
@@ -1958,6 +2180,9 @@
       "source": "",
       "sources": {},
       "stages": [],
+      "starts": [
+        "person"
+      ],
       "stop_grace_s": 5,
       "switchable": true,
       "title_key": "components.cloud.direct.title",
@@ -1976,6 +2201,9 @@
       },
       "features": [],
       "gated": false,
+      "gives": [
+        "system"
+      ],
       "group": "cluster",
       "id": "cluster",
       "in_payload": false,
@@ -2015,6 +2243,10 @@
       "source": "",
       "sources": {},
       "stages": [],
+      "starts": [
+        "work",
+        "schedule"
+      ],
       "stop_grace_s": 5,
       "switchable": true,
       "title_key": "components.cluster.title",
@@ -2034,6 +2266,9 @@
       },
       "features": [],
       "gated": false,
+      "gives": [
+        "answer"
+      ],
       "group": "cluster",
       "id": "discovery.mdns",
       "in_payload": false,
@@ -2064,6 +2299,9 @@
       "source": "",
       "sources": {},
       "stages": [],
+      "starts": [
+        "person"
+      ],
       "stop_grace_s": 5,
       "switchable": true,
       "title_key": "components.discovery.mdns.title",
@@ -2082,6 +2320,9 @@
       },
       "features": [],
       "gated": false,
+      "gives": [
+        "system"
+      ],
       "group": "system",
       "id": "queue_health",
       "in_payload": false,
@@ -2114,6 +2355,9 @@
       "source": "",
       "sources": {},
       "stages": [],
+      "starts": [
+        "schedule"
+      ],
       "stop_grace_s": 5,
       "switchable": true,
       "title_key": "components.queue_health.title",
@@ -2132,6 +2376,9 @@
       },
       "features": [],
       "gated": false,
+      "gives": [
+        "system"
+      ],
       "group": "system",
       "id": "analytics",
       "in_payload": false,
@@ -2163,6 +2410,9 @@
       "source": "",
       "sources": {},
       "stages": [],
+      "starts": [
+        "work"
+      ],
       "stop_grace_s": 5,
       "switchable": true,
       "title_key": "components.analytics.title",
@@ -2178,6 +2428,9 @@
       },
       "features": [],
       "gated": false,
+      "gives": [
+        "service"
+      ],
       "group": "system",
       "id": "telemetry",
       "in_payload": false,
@@ -2208,6 +2461,9 @@
       "source": "",
       "sources": {},
       "stages": [],
+      "starts": [
+        "schedule"
+      ],
       "stop_grace_s": 5,
       "switchable": true,
       "title_key": "components.telemetry.title",
@@ -2223,6 +2479,9 @@
       },
       "features": [],
       "gated": false,
+      "gives": [
+        "service"
+      ],
       "group": "system",
       "id": "reports.share",
       "in_payload": false,
@@ -2257,6 +2516,9 @@
       "source": "",
       "sources": {},
       "stages": [],
+      "starts": [
+        "work"
+      ],
       "stop_grace_s": 5,
       "switchable": true,
       "title_key": "components.reports.share.title",
@@ -2275,6 +2537,9 @@
       },
       "features": [],
       "gated": false,
+      "gives": [
+        "system"
+      ],
       "group": "system",
       "id": "backups",
       "in_payload": false,
@@ -2307,6 +2572,9 @@
       "source": "",
       "sources": {},
       "stages": [],
+      "starts": [
+        "schedule"
+      ],
       "stop_grace_s": 5,
       "switchable": true,
       "title_key": "components.backups.title",
@@ -2326,6 +2594,9 @@
       },
       "features": [],
       "gated": false,
+      "gives": [
+        "system"
+      ],
       "group": "system",
       "id": "updates.auto",
       "in_payload": false,
@@ -2361,6 +2632,9 @@
       "source": "",
       "sources": {},
       "stages": [],
+      "starts": [
+        "schedule"
+      ],
       "stop_grace_s": 5,
       "switchable": true,
       "title_key": "components.updates.auto.title",
@@ -2379,6 +2653,7 @@
       },
       "features": [],
       "gated": false,
+      "gives": [],
       "group": "runtimes",
       "id": "runtime.ml",
       "in_payload": false,
@@ -2407,6 +2682,7 @@
       "source": "pack:runtime.ml",
       "sources": {},
       "stages": [],
+      "starts": [],
       "stop_grace_s": 0,
       "switchable": true,
       "title_key": "components.runtime.ml.title",
@@ -2425,6 +2701,7 @@
       },
       "features": [],
       "gated": false,
+      "gives": [],
       "group": "runtimes",
       "id": "runtime.lang",
       "in_payload": false,
@@ -2453,6 +2730,7 @@
       "source": "pack:runtime.lang",
       "sources": {},
       "stages": [],
+      "starts": [],
       "stop_grace_s": 0,
       "switchable": true,
       "title_key": "components.runtime.lang.title",
@@ -2470,6 +2748,7 @@
       },
       "features": [],
       "gated": false,
+      "gives": [],
       "group": "runtimes",
       "id": "runtime.ollama",
       "in_payload": false,
@@ -2498,6 +2777,7 @@
       "source": "pack:runtime.ollama",
       "sources": {},
       "stages": [],
+      "starts": [],
       "stop_grace_s": 0,
       "switchable": true,
       "title_key": "components.runtime.ollama.title",
@@ -2516,6 +2796,7 @@
       },
       "features": [],
       "gated": false,
+      "gives": [],
       "group": "models",
       "id": "model.whisper-turbo",
       "in_payload": false,
@@ -2550,6 +2831,7 @@
         "darwin-arm64": "hf:mlx-community/whisper-large-v3-turbo@a4aaeec0636e6fef84abdcbe3544cb2bf7e9f6fb"
       },
       "stages": [],
+      "starts": [],
       "stop_grace_s": 0,
       "switchable": true,
       "title_key": "components.model.whisper-turbo.title",
@@ -2565,6 +2847,7 @@
       },
       "features": [],
       "gated": false,
+      "gives": [],
       "group": "models",
       "id": "model.whisper-large-v3",
       "in_payload": false,
@@ -2599,6 +2882,7 @@
         "darwin-arm64": "hf:mlx-community/whisper-large-v3-mlx@49e6aa286ad60c14352c404340ded53710378a11"
       },
       "stages": [],
+      "starts": [],
       "stop_grace_s": 0,
       "switchable": true,
       "title_key": "components.model.whisper-large-v3.title",
@@ -2614,6 +2898,7 @@
       },
       "features": [],
       "gated": false,
+      "gives": [],
       "group": "models",
       "id": "model.whisper-medium",
       "in_payload": false,
@@ -2648,6 +2933,7 @@
         "darwin-arm64": "hf:mlx-community/whisper-medium-mlx@7fc08c4eac4c316526498f147dfdee6f6303f975"
       },
       "stages": [],
+      "starts": [],
       "stop_grace_s": 0,
       "switchable": true,
       "title_key": "components.model.whisper-medium.title",
@@ -2663,6 +2949,7 @@
       },
       "features": [],
       "gated": false,
+      "gives": [],
       "group": "models",
       "id": "model.whisper-small",
       "in_payload": false,
@@ -2694,6 +2981,7 @@
       "source": "hf:Systran/faster-whisper-small@536b0662742c02347bc0e980a01041f333bce120",
       "sources": {},
       "stages": [],
+      "starts": [],
       "stop_grace_s": 0,
       "switchable": true,
       "title_key": "components.model.whisper-small.title",
@@ -2709,6 +2997,7 @@
       },
       "features": [],
       "gated": false,
+      "gives": [],
       "group": "models",
       "id": "model.whisper-base",
       "in_payload": false,
@@ -2740,6 +3029,7 @@
       "source": "hf:Systran/faster-whisper-base@ebe41f70d5b6dfa9166e2c581c45c9c0cfc57b66",
       "sources": {},
       "stages": [],
+      "starts": [],
       "stop_grace_s": 0,
       "switchable": true,
       "title_key": "components.model.whisper-base.title",
@@ -2755,6 +3045,7 @@
       },
       "features": [],
       "gated": false,
+      "gives": [],
       "group": "models",
       "id": "model.whisper-tiny",
       "in_payload": false,
@@ -2786,6 +3077,7 @@
       "source": "hf:Systran/faster-whisper-tiny@d90ca5fe260221311c53c58e660288d3deb8d356",
       "sources": {},
       "stages": [],
+      "starts": [],
       "stop_grace_s": 0,
       "switchable": true,
       "title_key": "components.model.whisper-tiny.title",
@@ -2804,6 +3096,7 @@
       },
       "features": [],
       "gated": true,
+      "gives": [],
       "group": "models",
       "id": "model.cohere-arabic",
       "in_payload": false,
@@ -2836,6 +3129,7 @@
       "source": "hf:CohereLabs/cohere-transcribe-arabic-07-2026@c3e911b42149bf7a1e53d5cef9878aee87515a23",
       "sources": {},
       "stages": [],
+      "starts": [],
       "stop_grace_s": 0,
       "switchable": true,
       "title_key": "components.model.cohere-arabic.title",
@@ -2854,6 +3148,7 @@
       },
       "features": [],
       "gated": false,
+      "gives": [],
       "group": "models",
       "id": "model.refine",
       "in_payload": false,
@@ -2886,6 +3181,7 @@
       "source": "pack:model.refine",
       "sources": {},
       "stages": [],
+      "starts": [],
       "stop_grace_s": 0,
       "switchable": true,
       "title_key": "components.model.refine.title",
@@ -2904,6 +3200,7 @@
       },
       "features": [],
       "gated": false,
+      "gives": [],
       "group": "models",
       "id": "model.embedder",
       "in_payload": false,
@@ -2936,6 +3233,7 @@
       "source": "hf:intfloat/multilingual-e5-small@614241f622f53c4eeff9890bdc4f31cfecc418b3",
       "sources": {},
       "stages": [],
+      "starts": [],
       "stop_grace_s": 0,
       "switchable": true,
       "title_key": "components.model.embedder.title",
@@ -2953,6 +3251,7 @@
       },
       "features": [],
       "gated": false,
+      "gives": [],
       "group": "models",
       "id": "model.llm.qwen2_5-7b",
       "in_payload": false,
@@ -2985,6 +3284,7 @@
       "source": "ollama:qwen2.5:7b@sha256:845dbda0ea48ed749caafd9e6037047aa19acfcfd82e704d7ca97d631a0b697e",
       "sources": {},
       "stages": [],
+      "starts": [],
       "stop_grace_s": 0,
       "switchable": true,
       "title_key": "components.model.llm.qwen2_5-7b.title",
@@ -3003,6 +3303,7 @@
       },
       "features": [],
       "gated": false,
+      "gives": [],
       "group": "tools",
       "id": "tool.yt-dlp",
       "in_payload": false,
@@ -3031,6 +3332,7 @@
       "source": "pack:tool.yt-dlp",
       "sources": {},
       "stages": [],
+      "starts": [],
       "stop_grace_s": 0,
       "switchable": true,
       "title_key": "components.tool.yt-dlp.title",
@@ -3046,6 +3348,7 @@
       },
       "features": [],
       "gated": false,
+      "gives": [],
       "group": "tools",
       "id": "tool.ffmpeg",
       "in_payload": false,
@@ -3072,6 +3375,7 @@
       "source": "pack:tool.ffmpeg",
       "sources": {},
       "stages": [],
+      "starts": [],
       "stop_grace_s": 0,
       "switchable": true,
       "title_key": "components.tool.ffmpeg.title",
@@ -3090,6 +3394,7 @@
       },
       "features": [],
       "gated": false,
+      "gives": [],
       "group": "languages",
       "id": "lang.ar",
       "in_payload": false,
@@ -3122,6 +3427,7 @@
       "source": "pack:lang.ar",
       "sources": {},
       "stages": [],
+      "starts": [],
       "stop_grace_s": 0,
       "switchable": true,
       "title_key": "components.lang.ar.title",
@@ -3140,6 +3446,7 @@
       },
       "features": [],
       "gated": false,
+      "gives": [],
       "group": "languages",
       "id": "lang.en",
       "in_payload": false,
@@ -3172,6 +3479,7 @@
       "source": "pack:lang.en",
       "sources": {},
       "stages": [],
+      "starts": [],
       "stop_grace_s": 0,
       "switchable": true,
       "title_key": "components.lang.en.title",
@@ -3187,6 +3495,7 @@
       },
       "features": [],
       "gated": false,
+      "gives": [],
       "group": "languages",
       "id": "lang.hunspell.fr",
       "in_payload": false,
@@ -3219,6 +3528,7 @@
       "source": "pack:lang.hunspell.fr",
       "sources": {},
       "stages": [],
+      "starts": [],
       "stop_grace_s": 0,
       "switchable": true,
       "title_key": "components.lang.hunspell.fr.title",
@@ -3234,6 +3544,7 @@
       },
       "features": [],
       "gated": false,
+      "gives": [],
       "group": "languages",
       "id": "lang.hunspell.de",
       "in_payload": false,
@@ -3266,6 +3577,7 @@
       "source": "pack:lang.hunspell.de",
       "sources": {},
       "stages": [],
+      "starts": [],
       "stop_grace_s": 0,
       "switchable": true,
       "title_key": "components.lang.hunspell.de.title",
@@ -3281,6 +3593,7 @@
       },
       "features": [],
       "gated": false,
+      "gives": [],
       "group": "languages",
       "id": "lang.hunspell.es",
       "in_payload": false,
@@ -3313,6 +3626,7 @@
       "source": "pack:lang.hunspell.es",
       "sources": {},
       "stages": [],
+      "starts": [],
       "stop_grace_s": 0,
       "switchable": true,
       "title_key": "components.lang.hunspell.es.title",
@@ -3328,6 +3642,7 @@
       },
       "features": [],
       "gated": false,
+      "gives": [],
       "group": "languages",
       "id": "lang.hunspell.it",
       "in_payload": false,
@@ -3360,6 +3675,7 @@
       "source": "pack:lang.hunspell.it",
       "sources": {},
       "stages": [],
+      "starts": [],
       "stop_grace_s": 0,
       "switchable": true,
       "title_key": "components.lang.hunspell.it.title",
@@ -3375,6 +3691,7 @@
       },
       "features": [],
       "gated": false,
+      "gives": [],
       "group": "languages",
       "id": "lang.hunspell.pt",
       "in_payload": false,
@@ -3407,6 +3724,7 @@
       "source": "pack:lang.hunspell.pt",
       "sources": {},
       "stages": [],
+      "starts": [],
       "stop_grace_s": 0,
       "switchable": true,
       "title_key": "components.lang.hunspell.pt.title",
@@ -3422,6 +3740,7 @@
       },
       "features": [],
       "gated": false,
+      "gives": [],
       "group": "languages",
       "id": "lang.hunspell.nl",
       "in_payload": false,
@@ -3454,6 +3773,7 @@
       "source": "pack:lang.hunspell.nl",
       "sources": {},
       "stages": [],
+      "starts": [],
       "stop_grace_s": 0,
       "switchable": true,
       "title_key": "components.lang.hunspell.nl.title",
@@ -3469,6 +3789,7 @@
       },
       "features": [],
       "gated": false,
+      "gives": [],
       "group": "languages",
       "id": "lang.hunspell.tr",
       "in_payload": false,
@@ -3501,6 +3822,7 @@
       "source": "pack:lang.hunspell.tr",
       "sources": {},
       "stages": [],
+      "starts": [],
       "stop_grace_s": 0,
       "switchable": true,
       "title_key": "components.lang.hunspell.tr.title",
@@ -3516,6 +3838,7 @@
       },
       "features": [],
       "gated": false,
+      "gives": [],
       "group": "languages",
       "id": "lang.hunspell.ru",
       "in_payload": false,
@@ -3548,6 +3871,7 @@
       "source": "pack:lang.hunspell.ru",
       "sources": {},
       "stages": [],
+      "starts": [],
       "stop_grace_s": 0,
       "switchable": true,
       "title_key": "components.lang.hunspell.ru.title",
@@ -3563,6 +3887,7 @@
       },
       "features": [],
       "gated": false,
+      "gives": [],
       "group": "languages",
       "id": "lang.hunspell.id",
       "in_payload": false,
@@ -3595,6 +3920,7 @@
       "source": "pack:lang.hunspell.id",
       "sources": {},
       "stages": [],
+      "starts": [],
       "stop_grace_s": 0,
       "switchable": true,
       "title_key": "components.lang.hunspell.id.title",
@@ -3610,6 +3936,7 @@
       },
       "features": [],
       "gated": false,
+      "gives": [],
       "group": "languages",
       "id": "lang.hunspell.sv",
       "in_payload": false,
@@ -3642,6 +3969,7 @@
       "source": "pack:lang.hunspell.sv",
       "sources": {},
       "stages": [],
+      "starts": [],
       "stop_grace_s": 0,
       "switchable": true,
       "title_key": "components.lang.hunspell.sv.title",
@@ -3657,6 +3985,7 @@
       },
       "features": [],
       "gated": false,
+      "gives": [],
       "group": "languages",
       "id": "lang.hunspell.pl",
       "in_payload": false,
@@ -3689,6 +4018,7 @@
       "source": "pack:lang.hunspell.pl",
       "sources": {},
       "stages": [],
+      "starts": [],
       "stop_grace_s": 0,
       "switchable": true,
       "title_key": "components.lang.hunspell.pl.title",
