@@ -88,7 +88,9 @@ class StreamProxyTracksTest {
     @Test
     fun subtitlesAreFetchedFromTheHomeWithTheToken() = runBlocking {
         get(proxy.local(home.url("/stream/s1/master.m3u8"))!!)
-        val cues = proxy.cues(proxy.master.value!!.subtitles.single())
+        val read = proxy.cues(proxy.master.value!!.subtitles.single())
+        val cues = read.cues
+        assertEquals("the session they are of", "s1", read.session)
         assertEquals(listOf("بسم الله", "الحمد لله"), cues.map { it.text })
         val vtt = seen.first { it.url.encodedPath.endsWith("ar0.vtt") }
         assertEquals("Bearer $token", vtt.headers["Authorization"])

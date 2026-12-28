@@ -31,6 +31,10 @@ internal class VideoPanel : JFXPanel() {
     private var text: Text? = null
     // the subtitle size chosen (on JavaFX's thread, as the text is)
     private var scale = 1f
+    private var marks = false
+
+    /** The caption's font in a picture [height] high: the one that adds vowel marks while it is chosen and could be read. */
+    private fun font(height: Double): Font = fxCaptionFont(height, scale).let { size -> (if (marks) MarksFont.fx(size) else null) ?: Font.font(size) }
 
     init {
         Platform.runLater {
@@ -45,7 +49,7 @@ internal class VideoPanel : JFXPanel() {
             StackPane.setAlignment(t, Pos.BOTTOM_CENTER)
             v.fitWidthProperty().bind(root.widthProperty())
             v.fitHeightProperty().bind(root.heightProperty())
-            root.heightProperty().addListener { _, _, h -> t.font = Font.font(fxCaptionFont(h.toDouble(), scale)) }
+            root.heightProperty().addListener { _, _, h -> t.font = font(h.toDouble()) }
             t.wrappingWidthProperty().bind(root.widthProperty().multiply(FX_CAPTION_WIDTH))
             t.translateYProperty().bind(root.heightProperty().multiply(-0.06))
             scene = Scene(root, javafx.scene.paint.Color.BLACK)
@@ -56,12 +60,13 @@ internal class VideoPanel : JFXPanel() {
 
     fun show(player: MediaPlayer?) = Platform.runLater { view?.mediaPlayer = player }
 
-    /** The caption shown now (null: none), laid out right to left when [rtl], at [scale] in [colour] (story 13.20). */
-    fun caption(s: String?, rtl: Boolean, scale: Float, colour: SubtitleColour = SubtitleColour.White) = Platform.runLater {
+    /** The caption shown now (null: none), laid out right to left when [rtl], at [scale] in [colour] (story 13.20); [marks]: in the font that adds vowel marks. */
+    fun caption(s: String?, rtl: Boolean, scale: Float, colour: SubtitleColour = SubtitleColour.White, marks: Boolean = false) = Platform.runLater {
         val t = text ?: return@runLater
-        if (scale != this.scale) {
+        if (scale != this.scale || marks != this.marks) {
             this.scale = scale
-            t.font = Font.font(fxCaptionFont(scene.height, scale))
+            this.marks = marks
+            t.font = font(scene.height)
         }
         t.text = s.orEmpty()
         t.isVisible = !s.isNullOrBlank()
@@ -99,13 +104,14 @@ fun VideoSurface(
     caption: String? = null,
     captionScale: Float = 1f,
     captionColour: SubtitleColour = SubtitleColour.White,
+    captionMarks: Boolean = false,
 ) {
     SwingPanel(
         background = Color.Black,
         factory = { VideoPanel() },
         update = {
             it.show(player)
-            it.caption(caption, caption?.let(::isRtlText) == true, captionScale, captionColour)
+            it.caption(caption, caption?.let(::isRtlText) == true, captionScale, captionColour, captionMarks)
         },
         modifier = modifier,
     )
@@ -123,19 +129,20 @@ fun VideoSurface(
     caption: String? = null,
     captionScale: Float = 1f,
     captionColour: SubtitleColour = SubtitleColour.White,
+    captionMarks: Boolean = false,
 ) {
     val mpv = video as? com.hamzalabs.maktaba.desktop.mpv.MpvVideo
     if (mpv == null) {
         if (video == null || video is FxVideo) {
-            VideoSurface((video as? FxVideo)?.media, modifier, caption, captionScale, captionColour)
+            VideoSurface((video as? FxVideo)?.media, modifier, caption, captionScale, captionColour, captionMarks)
         } else {
             // a player that draws nowhere (the tests'): the black picture, nothing else
             androidx.compose.foundation.layout.Box(modifier.background(Color.Black).testTag("video-surface"))
         }
         return
     }
-    androidx.compose.runtime.LaunchedEffect(mpv, caption, captionScale, captionColour) {
-        mpv.caption(caption, caption?.let(::isRtlText) == true, captionScale, captionColour)
+    androidx.compose.runtime.LaunchedEffect(mpv, caption, captionScale, captionColour, captionMarks) {
+        mpv.caption(caption, caption?.let(::isRtlText) == true, captionScale, captionColour, captionMarks)
     }
     val frame = mpv.frame
     androidx.compose.foundation.Canvas(

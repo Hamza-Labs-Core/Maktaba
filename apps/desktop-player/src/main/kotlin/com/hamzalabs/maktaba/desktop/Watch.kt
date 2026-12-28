@@ -86,6 +86,8 @@ fun Watch(
     parental: com.hamzalabs.maktaba.core.parental.ParentalState? = null,
 ) {
     val t = LocalTexts.current
+    // read once: the text and the font it may be drawn in go together
+    val shown = playback.shown
     val mine = parental?.mine?.collectAsState()?.value
     val time = parental?.time?.collectAsState()?.value
     val restricted = mine?.restricted == true
@@ -153,8 +155,9 @@ fun Watch(
                 }
                 // story 13.20: the subtitle size and colour the video opened with
                 else -> VideoSurface(
-                    player, Modifier.fillMaxSize(), caption = playback.caption,
+                    player, Modifier.fillMaxSize(), caption = shown?.text,
                     captionScale = playback.subtitleStyle.scale, captionColour = playback.subtitleStyle.colour,
+                    captionMarks = shown?.marks == true,
                 )
             }
         }

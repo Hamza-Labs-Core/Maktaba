@@ -147,7 +147,7 @@ class EngineRowTest {
             waitUntil(timeoutMillis = STALL_MS) { onAllNodes(hasTestTag("engine-locked")).fetchSemanticsNodes().isNotEmpty() }
             onNodeWithTag("engine-Older").performScrollTo().assertIsSelected().assertIsNotEnabled()
             onNodeWithText("The new engine could not start: libmpv-2.dll is not in C:\\Maktaba Player\\app.").assertExists()
-            onNodeWithTag("engine-learn-more").performClick()
+            onNodeWithTag("engine-learn-more").performScrollTo().performClick()
         }
         assertEquals(listOf("${f.home().webUrl}/help/desktop-player?lang=en#video-engine"), f.opened)
         f.opened.clear()
@@ -156,7 +156,7 @@ class EngineRowTest {
             onNodeWithText("محرّك الفيديو").performScrollTo().assertExists()
             waitUntil(timeoutMillis = STALL_MS) { onAllNodes(hasTestTag("engine-locked")).fetchSemanticsNodes().isNotEmpty() }
             onNodeWithText("تعذّر تشغيل المحرّك الجديد: libmpv-2.dll is not in C:\\Maktaba Player\\app.").assertExists()
-            onNodeWithTag("engine-learn-more").performClick()
+            onNodeWithTag("engine-learn-more").performScrollTo().performClick()
         }
         // Learn more opens the help page in the Player's language
         assertEquals(listOf("${f.home().webUrl}/help/desktop-player?lang=ar#video-engine"), f.opened)

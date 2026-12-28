@@ -2,6 +2,7 @@ package com.hamzalabs.maktaba.desktop.watch
 
 import com.hamzalabs.maktaba.core.api.VideoSubtitle
 import com.hamzalabs.maktaba.core.playback.SubtitleColour
+import com.hamzalabs.maktaba.core.playback.SubtitleFont
 import com.hamzalabs.maktaba.core.playback.SubtitleSize
 
 /** mpv's codecs of picture subtitles (Blu-ray's PGS, DVD's and DVB's bitmaps): drawn as authored. */
@@ -46,8 +47,12 @@ data class SubtitleOption(
     }
 }
 
-/** The size and colour a video's subtitles are drawn in, taken from the settings when it opens. */
-data class SubtitleStyle(val size: SubtitleSize = SubtitleSize.Medium, val colour: SubtitleColour = SubtitleColour.White) {
+/** The size, colour and font a video's subtitles are drawn in, taken from the settings when it opens. */
+data class SubtitleStyle(
+    val size: SubtitleSize = SubtitleSize.Medium,
+    val colour: SubtitleColour = SubtitleColour.White,
+    val font: SubtitleFont = SubtitleFont.Standard,
+) {
     val scale: Float get() = size.scale
 }
 

@@ -1083,6 +1083,7 @@ desktop_player:
   - 'tests/fixtures/demo-library/**'
   - 'apps/android/client/**'
   - 'apps/android/core/src/main/res/font/**'
+  - 'apps/android/subtitle-font/**'
   - 'apps/android/gradle/libs.versions.toml'
   - '.github/workflows/_desktop-player.yml'
   # the wrapper's jar check and distribution fetch (tools/ci/gradle-wrapper.sh), through fetch-pinned.sh

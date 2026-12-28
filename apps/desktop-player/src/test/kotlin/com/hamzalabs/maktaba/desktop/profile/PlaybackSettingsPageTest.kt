@@ -13,6 +13,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.dp
 import com.hamzalabs.maktaba.core.playback.SubtitleColour
+import com.hamzalabs.maktaba.core.playback.SubtitleFont
 import com.hamzalabs.maktaba.core.playback.SubtitleSize
 import com.hamzalabs.maktaba.desktop.InPlayer
 import com.hamzalabs.maktaba.desktop.Lang
@@ -38,9 +39,13 @@ class PlaybackSettingsPageTest {
             onNodeWithTag("subtitle-colour-Yellow").performClick()
             onNodeWithTag("subtitle-size-Large").assertIsSelected()
             onNodeWithTag("subtitle-colour-White").assertIsNotSelected()
+            onNodeWithTag("subtitle-font-Standard").performScrollTo().assertIsSelected()
+            onNodeWithText("With vowel marks (automatic)").performClick()
+            onNodeWithTag("subtitle-font-Marks").assertIsSelected()
         }
         assertEquals(SubtitleSize.Large, home.prefs.playback.current.subtitleSize)
         assertEquals(SubtitleColour.Yellow, home.prefs.playback.current.subtitleColour)
+        assertEquals(SubtitleFont.Marks, home.prefs.playback.current.subtitleFont)
         assertEquals("yellow", f.prefs.store.get("playback.subtitle_colour"))
         assertEquals("l", f.prefs.store.get("playback.subtitle_size"))
     }
@@ -50,7 +55,7 @@ class PlaybackSettingsPageTest {
         val home = f.home()
         runComposeUiTest {
             setContent { InPlayer(home, Lang.Ar) { Box(Modifier.size(900.dp, 1200.dp)) { PlaybackSettingsPage(home.prefs.playback) } } }
-            for (s in listOf("حجم الترجمة", "صغير", "متوسط", "كبير", "لون الترجمة", "أبيض", "أصفر")) onNodeWithText(s).assertExists()
+            for (s in listOf("حجم الترجمة", "صغير", "متوسط", "كبير", "لون الترجمة", "أبيض", "أصفر", "خط الترجمة", "مع التشكيل (آلي)")) onNodeWithText(s).assertExists()
         }
     }
 }

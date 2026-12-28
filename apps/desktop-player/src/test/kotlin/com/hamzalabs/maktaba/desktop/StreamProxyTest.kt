@@ -23,6 +23,7 @@ class StreamProxyTest {
     private val seen: MutableList<RecordedRequest> = Collections.synchronizedList(mutableListOf())
     private val token = jwt(System.currentTimeMillis() / 1000 + 900, "now")
     private val http = OkHttpClient()
+    @Volatile private var subtitle = ""
 
     @Before
     fun start() {
@@ -32,6 +33,7 @@ class StreamProxyTest {
                 seen += request
                 val path = request.url.encodedPath
                 return when {
+                    path.endsWith(".vtt") -> MockResponse.Builder().setHeader("Content-Type", "text/vtt").body(subtitle).build()
                     path.endsWith(".m3u8") -> MockResponse.Builder().setHeader("Content-Type", "application/vnd.apple.mpegurl")
                         .body("#EXTM3U\n${home.url("/maktaba/stream/s1/720p.m3u8").toString().trimEnd('/')}\nseg0.ts\nhttps://elsewhere.example/seg1.ts\n").build()
                     request.headers["Range"] != null -> MockResponse.Builder().code(206).setHeader("Content-Range", "bytes 0-3/10").body("abcd").build()
@@ -69,6 +71,21 @@ class StreamProxyTest {
         assertEquals("Bearer $token", req.headers["Authorization"])
         // not this home's stream: no proxy address at all
         assertNull(proxy.local(home.url("/maktaba/api/me")))
+    }
+
+    @Test
+    fun aSubtitleFilesCuesAreReadFromThisHomeOnly() = kotlinx.coroutines.runBlocking {
+        subtitle = "WEBVTT\n\n00:01.000 --> 00:02.000\n<c.quran>الله الصمد</c>\n"
+        val cue = proxy.cues(home.url("/maktaba/stream/s1/subs/sidecar/ar.vtt?sig=abc&quran=1")).single()
+        assertEquals("الله الصمد", cue.text)
+        assertTrue(cue.quran)
+        assertEquals("sig=abc&quran=1", seen.single().url.encodedQuery)
+        assertEquals("Bearer $token", seen.single().headers["Authorization"])
+        // the token goes nowhere else
+        for (other in listOf(home.url("/maktaba/api/me"), home.url("/elsewhere/stream/s1/ar.vtt"))) {
+            assertTrue(runCatching { proxy.cues(other) }.exceptionOrNull() is java.io.IOException)
+        }
+        assertEquals(1, seen.size)
     }
 
     @Test
