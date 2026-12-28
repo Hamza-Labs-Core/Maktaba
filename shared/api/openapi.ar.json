@@ -7888,6 +7888,42 @@
     "/paths/~1cluster~1storage~1network-folders/delete/responses/409/description": {
       "en": "A library is in this folder (reason `in_use`).",
       "ar": "في هذا المجلد مكتبة (السبب `in_use`)."
+    },
+    "/paths/~1plugins~1usage/get/summary": {
+      "en": "What every plugin uses",
+      "ar": "ما تستهلكه كل إضافة"
+    },
+    "/paths/~1plugins~1usage/get/description": {
+      "en": "Each process with its processor, graphics and memory use as its machine's supervisor last measured it (every five minutes, the processes it started included), the models it keeps loaded and the plugins that run in it; the database and the language model server beside them; and each plugin with its jobs, whether a person waits on it, and its part of the database's work over the last quarter of an hour. A number that could not be measured is absent.",
+      "ar": "كل عملية مع استخدامها للمعالج والرسوميات والذاكرة كما قاسها مشرف جهازها آخر مرة (كل خمس دقائق، ومعها العمليات التي بدأتها)، والنماذج التي تُبقيها محمّلة والإضافات التي تعمل فيها؛ وبجانبها قاعدة البيانات وخادم النموذج اللغوي؛ وكل إضافة مع مهامها، وهل ينتظرها شخص، ونصيبها من عمل قاعدة البيانات في آخر ربع ساعة. والرقم الذي تعذّر قياسه يغيب."
+    },
+    "/paths/~1plugins~1usage/get/responses/200/description": {
+      "en": "The use.",
+      "ar": "الاستهلاك."
+    },
+    "/paths/~1plugins~1usage/get/responses/200/content/application~1json/schema/properties/processes/items/properties/response/description": {
+      "en": "interactive: a person waits on it, so what it loads stays ready; background: it works through the queue, so what it loads goes when idle.",
+      "ar": "interactive: ينتظرها شخص، فيبقى ما تحمّله جاهزًا؛ background: تعمل عبر قائمة الانتظار، فيُفرَّغ ما تحمّله عند الخمول."
+    },
+    "/paths/~1plugins~1usage/get/responses/200/content/application~1json/schema/properties/plugins/items/properties/response/description": {
+      "en": "interactive: a person waits on it, so what it loads stays ready; background: it works through the queue, so what it loads goes when idle.",
+      "ar": "interactive: ينتظرها شخص، فيبقى ما تحمّله جاهزًا؛ background: تعمل عبر قائمة الانتظار، فيُفرَّغ ما تحمّله عند الخمول."
+    },
+    "/paths/~1plugins~1usage/get/responses/200/content/application~1json/schema/properties/processes/items/properties/cpu_pct/description": {
+      "en": "Percent of one processor core.",
+      "ar": "نسبة مئوية من نواة معالج واحدة."
+    },
+    "/paths/~1plugins~1usage/get/responses/200/content/application~1json/schema/properties/processes/items/properties/gpu_pct/description": {
+      "en": "Percent of one graphics processor.",
+      "ar": "نسبة مئوية من معالج رسوميات واحد."
+    },
+    "/paths/~1plugins~1usage/get/responses/200/content/application~1json/schema/properties/processes/items/properties/core/description": {
+      "en": "Maktaba itself runs in it too.",
+      "ar": "تعمل فيها مكتبة نفسها أيضًا."
+    },
+    "/paths/~1plugins~1usage/get/responses/403/description": {
+      "en": "Admin only.",
+      "ar": "للمشرف فقط."
     }
   }
 }
