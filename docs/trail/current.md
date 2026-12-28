@@ -1,11 +1,11 @@
 ---
 schema: 1
-tag: v0.3.205
-up_to_commit: 214457bbb
-built_from: v0.3.204
+tag: v0.3.206
+up_to_commit: 5896eca00
+built_from: v0.3.205
 ---
 
-# Trail snapshot: v0.3.205
+# Trail snapshot: v0.3.206
 
 ## Keep doing
 
@@ -171,6 +171,10 @@ built_from: v0.3.204
 - Take a store shot through the app that draws it (the TV launcher, not `/tv/` in a browser), with a condition on pixels. GitHub's macOS runner is 1×: `tools/apple/hidpi-display.m` makes a 2× display. tvOS shows no subtitle until one is chosen; brs-engine draws no video. (#1593)
 - The Cast receiver says `MEDIA_FINISHED` of a stopped or replaced item too: read `endedReason`. (#1994)
 - The web app's `setLocale` saves the choice; a link's `?lang=` must pass `{ keep: false }`. (#1639)
+- Subtitle fonts: Firefox has no `::cue(.class)`; AVPlayer's text style rules accept a registered WOFF2; Media3 drops an unknown WebVTT class but keeps voices; libmpv drops the class; Android reads no WOFF2 and unpacks an asset named `.gz`; Roku draws one glyph per letter. (#2064, #2067, #2068, #2070, #2071)
+- Mark the cues that may have the vowel-marking font, not the ones that may not, and carry a text and its permission as one value. A WebVTT reader of our own fails closed: it stops at `-->`, and an unclosed tag counts as the Quran. (#2068, #2070)
+- Subtitle ids repeat across videos: number each request and drop an old one's answer. (#2071)
+- On tvOS 27 a `Picker` in a Form opens an empty page; give the choice its own page. The player's controls hide by their own clock while a UI test asks for the focus. (#2067, #2073)
 - AVPlayer keeps its rate across `replaceCurrentItem`: a reopen must not call `play()`. A cancelled request reaches the caller as a transport error, so check `Task.isCancelled` before showing one. A looping demo stream needs timestamps that go on. (#2057)
 - An effect that depends on a prop whose default is a function in the parameter list runs at every draw, and can ask the server without end. Keep the default outside the component, and test with it: tests that pass their own value miss it. (#2058)
 - App Review refuses a build that links a Screen Time framework without the Family Controls entitlement, though it works at run time; the entitlement is for apps whose main purpose is supervising children. (#2059)
@@ -243,6 +247,7 @@ built_from: v0.3.204
 - Epic 50 pools and the Broadcaster tier are built but not deployed; owner actions are in each story's README. (#1260)
 - TV stores (Epic 58), NAS (Epic 59) and maktaba.tv (Epic 60) wait on owner actions and real-device checklists. (#1347, #1548, #1219)
 - Unverified on real hardware: Apple TV playback and live freeze, Cast, the desktop Player. (#1319, #667)
+- The subtitle font has not been looked at on a real phone or TV. (#2067, #2068, #2070, #2071)
 - Xcode 27 UI failures remain: lost Search presses, clipped-text audits, `WalkthroughModel` timing. (#1550, #1710)
 - Search: relevance tuning (49.9) is partial, title match is `ILIKE` so harakat miss, and the apps do not restore a recent search's filters. (#1505, d20261122-4915-arabic-titles, #1517)
 - No test classifies every non-GET route as open or refused. (#1454)
@@ -350,7 +355,7 @@ built_from: v0.3.204
 | #2052 | 2026-12-26 | chore(web): bump lightningcss from 1.29.3 to 1.33.0 |
 | #2053 | 2026-12-26 | chore(web): bump prettier from 3.4.2 to 3.10.3 and reformat |
 | #2055 | 2026-12-26 | chore(web): bump es-check from 8.0.2 to 9.9.2 |
-| #2064 | 2026-12-27 | feat(web): a subtitle font that adds vowel marks, never to the Quran's lines |
+| #2072 | 2026-12-28 | feat(streaming): Quran verses in subtitles are shown in the Quran's own text |
 
 ## Index
 
@@ -1319,4 +1324,10 @@ built_from: v0.3.204
 | 2058-web-current-queue-loop | 2026-12-27 | pr | Home asked for the current queue without end, because a default prop was a new function at every draw |
 | 2059-apple-no-screen-time-api | 2026-12-27 | pr | App Review rejected the Player for linking ManagedSettings without the Family Controls entitlement, so the apps no longer read Screen Time's limits |
 | 2060-app-review-from-a-workflow | 2026-12-27 | pr | A workflow run by hand says what App Store Connect has, and sends a version to App Review again |
+| 2064-web-subtitle-font | 2026-12-27 | pr | The web player and the big screen got a subtitle font that adds vowel marks, never to the Quran's lines |
+| 2067-apple-subtitle-font | 2026-12-27 | pr | The Apple apps got the subtitle font with vowel marks, and a subtitle size that works |
+| 2068-android-subtitle-font | 2026-12-27 | pr | The Android Player and TV apps got the subtitle font with vowel marks |
+| 2070-desktop-subtitle-font | 2026-12-27 | pr | The Windows and Linux Player got the subtitle font with vowel marks |
+| 2071-smarttv-subtitle-font | 2026-12-27 | pr | The Samsung and LG apps got the subtitle font with vowel marks |
+| 2073-tv-ui-press-in-time | 2026-12-27 | pr | A TV UI test presses the player's buttons before the controls hide |
 
