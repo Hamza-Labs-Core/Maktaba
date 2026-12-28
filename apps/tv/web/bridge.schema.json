@@ -37,6 +37,7 @@
         "stop",
         "audioTrack",
         "subtitle",
+        "subtitleFont",
         "logs"
       ]
     },
@@ -184,6 +185,13 @@
         "id": { "type": ["string", "null"] },
         "subtitle_scale": { "type": "number" }
       }
+    },
+    "maktaba:subtitleFont": {
+      "type": "object",
+      "description": "The font that adds vowel marks to Arabic subtitles by itself, for the video playing (each play starts without it). The UI sends marks: true only for a session whose home marks the Quran's cues (quran_marked) with the subtitles asked for with quran=1; the launcher never draws a marked cue in it.",
+      "required": ["type", "marks"],
+      "additionalProperties": false,
+      "properties": { "type": { "const": "maktaba:subtitleFont" }, "marks": { "type": "boolean" } }
     },
     "maktaba:logs": {
       "type": "object",

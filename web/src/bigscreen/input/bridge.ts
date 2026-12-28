@@ -123,6 +123,7 @@ export type UiMessage =
   | { type: "maktaba:stop" }
   | { type: "maktaba:audioTrack"; i: number }
   | { type: "maktaba:subtitle"; id: string | null; subtitle_scale?: number }
+  | { type: "maktaba:subtitleFont"; marks: boolean }
   | { type: "maktaba:logs"; id: number };
 
 /** The action a bridge message carries, or null for anything else. */

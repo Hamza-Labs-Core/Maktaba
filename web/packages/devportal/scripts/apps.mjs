@@ -943,8 +943,8 @@ export const APPS = [
                 "**البحث على آبل تي في**: بحث الجهاز الرئيسي في العناوين والنصوص المفرَّغة، بجهاز التحكم. تبيّن الاقتراحات تحت لوحة المفاتيح نوع كلٍّ منها، وعنوان المقطع يفتحه؛ و**البحث عن** يشغّل ما كُتب. وفوق النتائج: **هل تقصد**، والترتيب (الأقرب صلة أو الأحدث أو الأكثر مطابقات)، و**التصفية** بأعداد المقاطع التي وُجدت حسب المكتبة واللغة والمتحدث والسنة والمدة، يُجمع بين أكثر من واحد منها؛ ويُزال كل مرشّح مستخدم وحده أو تُزال كلها معًا."
               ),
               t(
-                "**Subtitle font on Apple TV, Android TV, Google TV and Fire TV**: the app's settings can add guessed vowel marks to Arabic subtitles; Quran verses the home recognises are left without them.",
-                "**خط الترجمة على آبل تي في وأندرويد تي في وجوجل تي في وفاير تي في**: يمكن أن تضيف إعدادات التطبيق تشكيلًا آليًا إلى الترجمة العربية؛ والآيات التي يتعرّف عليها الجهاز الرئيسي تبقى بلا تشكيل مضاف."
+                "**Subtitle font on Apple TV, Android TV, Google TV, Fire TV, Samsung and LG**: the app's settings can add guessed vowel marks to Arabic subtitles; Quran verses the home recognises are left without them.",
+                "**خط الترجمة على آبل تي في وأندرويد تي في وجوجل تي في وفاير تي في وسامسونج وإل جي**: يمكن أن تضيف إعدادات التطبيق تشكيلًا آليًا إلى الترجمة العربية؛ والآيات التي يتعرّف عليها الجهاز الرئيسي تبقى بلا تشكيل مضاف."
               ),
               t(
                 "**AI mode on Apple TV**: Search's second tab, chosen with the remote. Type a question and choose **Ask**: the home's language model answers from the passages of your libraries, the sources first as a row of cards, then each sentence with its citations; a citation or a source plays the video from that moment. **Ask as a follow-up** asks what is typed next in the same conversation. While other questions are answered first, the place in line shows. A home without a language model, with AI mode turned off, or too old to have it, says so in the tab.",

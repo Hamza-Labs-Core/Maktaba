@@ -515,7 +515,10 @@ export function VideoPlayer({
           startAt: at,
           subtitles: (session.subtitles ?? []).map((s) => ({
             ...s,
-            url: carrySig(s.url, session.manifest_url || session.direct_url || ""),
+            url: carrySig(
+              marksAllowed(session) ? markedTrack(s.url) : s.url,
+              session.manifest_url || session.direct_url || ""
+            ),
           })),
         },
         (error) => {

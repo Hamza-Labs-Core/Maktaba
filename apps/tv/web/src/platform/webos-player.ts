@@ -76,6 +76,7 @@ export class WebOSPlayer implements PlayerAdapter {
     this.pendingStart = req.start_sec && req.start_sec > 0 ? req.start_sec : 0;
     this.pendingAudio = typeof req.audio === "number" ? req.audio : null;
     if (typeof req.subtitle_scale === "number") this.layer.setScale(req.subtitle_scale);
+    this.layer.setMarks(false);
     const v = this.video;
     while (v.firstChild) v.removeChild(v.firstChild);
     v.src = req.url;
@@ -184,6 +185,11 @@ export class WebOSPlayer implements PlayerAdapter {
 
   subtitleScale(n: number): void {
     this.layer.setScale(n);
+  }
+
+  subtitleMarks(on: boolean): void {
+    this.layer.setMarks(on);
+    if (this.loaded) this.layer.render(this.video.currentTime);
   }
 
   active(): boolean {

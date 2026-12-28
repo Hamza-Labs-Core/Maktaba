@@ -17,6 +17,8 @@ export interface Cue {
   text: string;
   /** Its `line` setting puts it in the picture's upper half (over a sign or a name below). */
   top?: true;
+  /** The home marked Quran in it (<c.quran>): the font that guesses vowel marks never draws it. */
+  quran?: true;
 }
 
 /** Whether a cue's settings place it in the upper half: `line:10%`, or `line:1` (lines from the top). */
@@ -56,6 +58,11 @@ export function cueText(raw: string): string {
     .trim();
 }
 
+/** Whether a cue's text has a class span that is the Quran's, alone or among other classes. */
+export function hasQuran(raw: string): boolean {
+  return /<c(?:\.[^\s.>]+)*\.quran[\s.>]/.test(raw);
+}
+
 /** The cues of a WebVTT file, in file order ([] when it is not WebVTT). */
 export function parseVtt(text: string): Cue[] {
   const src = text.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
@@ -75,10 +82,12 @@ export function parseVtt(text: string): Cue[] {
     const [until = "", ...settings] = (timing[1] ?? "").trim().split(/[ \t]+/);
     const end = parseTime(until);
     if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) continue;
-    const body = cueText(lines.slice(at + 1).join("\n"));
+    const raw = lines.slice(at + 1).join("\n");
+    const body = cueText(raw);
     if (!body) continue;
     const cue: Cue = { start, end, text: body };
     if (placedAtTop(settings.join(" "))) cue.top = true;
+    if (hasQuran(raw)) cue.quran = true;
     cues.push(cue);
   }
   return cues;

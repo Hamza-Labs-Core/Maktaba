@@ -1,6 +1,12 @@
 // Story 58.10 T01 — the AVPlay adapter against a fake webapis.avplay: the call sequence for
 // play, tracks, subtitles, seek, the app switcher and errors (as state.error).
-import { AvplayPlayer, audioInfo, type Avplay, type AvplayListener, type SubtitleSink } from "./avplay";
+import {
+  AvplayPlayer,
+  audioInfo,
+  type Avplay,
+  type AvplayListener,
+  type SubtitleSink,
+} from "./avplay";
 import type { Cue } from "../../subtitles";
 import { clearLog, logText } from "../../log";
 
@@ -79,6 +85,7 @@ function fakeSubs() {
     showText: (text) => calls.push(`showText ${text}`),
     clear: () => calls.push("clear"),
     setScale: (n) => calls.push(`setScale ${n}`),
+    setMarks: (on) => calls.push(`setMarks ${on}`),
   };
   return { sink, calls };
 }
@@ -217,6 +224,7 @@ describe("the AVPlay adapter (58.10 T01)", () => {
     t.f.prepared();
     await p;
     expect(t.s.calls).toContain("setScale 1.5");
+    expect(t.s.calls).toContain("setMarks false");
     t.player.subtitle("ar");
     await flush();
     expect(t.fetched).toEqual(["https://h/subs/ar.vtt?sig=2"]);
@@ -229,6 +237,9 @@ describe("the AVPlay adapter (58.10 T01)", () => {
     expect(t.s.calls).toEqual(["render 2"]);
     t.player.subtitleScale(2);
     expect(t.s.calls).toContain("setScale 2");
+    t.s.calls.length = 0;
+    t.player.subtitleMarks(true);
+    expect(t.s.calls).toEqual(["setMarks true", "render 2"]);
     // off: the layer is emptied and stops drawing
     t.player.subtitle(null);
     t.s.calls.length = 0;
@@ -382,15 +393,18 @@ describe("the AVPlay adapter (58.10 T01)", () => {
   });
 
   it("lists a track's language and codec, leaving out what AVPlay does not say", () => {
-    expect(audioInfo({ index: 1, type: "AUDIO", extra_info: '{"language":"und"}' }, false)).toEqual({
-      enabled: false,
-    });
+    expect(audioInfo({ index: 1, type: "AUDIO", extra_info: '{"language":"und"}' }, false)).toEqual(
+      {
+        enabled: false,
+      }
+    );
     expect(audioInfo({ index: 1, type: "AUDIO", extra_info: "not json" }, true)).toEqual({
       enabled: true,
     });
-    expect(
-      audioInfo({ index: 1, type: "AUDIO", extra_info: '{"fourCC":"AC3"}' }, true)
-    ).toEqual({ enabled: true, label: "AC3" });
+    expect(audioInfo({ index: 1, type: "AUDIO", extra_info: '{"fourCC":"AC3"}' }, true)).toEqual({
+      enabled: true,
+      label: "AC3",
+    });
   });
 
   it("refuses anything but http(s) media", async () => {

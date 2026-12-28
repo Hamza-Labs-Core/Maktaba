@@ -5,6 +5,8 @@
 //   - right to left for Arabic (and any RTL language), from the track's language or, when
 //     there is none (AVPlay's embedded text), from the text's first strong letter;
 //   - sized for ten feet, at the person's size (/tv/'s subtitleScale: 0.75 to 2);
+//   - in the font that adds vowel marks by itself, while /tv/ says so (setMarks): it guesses
+//     them, so never on a cue the home marked as the Quran, nor on text nobody marked;
 //   - set with textContent only, so nothing in a subtitle file is ever run as markup.
 
 import { cueText, cuesAt, type Cue } from "./vtt";
@@ -59,6 +61,7 @@ export class SubtitleLayer {
   private shown = "";
   private drawn = "";
   private scale = 1;
+  private marks = false;
 
   constructor(host: HTMLElement) {
     const doc = host.ownerDocument;
@@ -81,7 +84,9 @@ export class SubtitleLayer {
   /** Draws the cues showing at t seconds. */
   render(t: number): void {
     if (this.cues.length === 0) return;
-    this.draw(cuesAt(this.cues, t));
+    const now = cuesAt(this.cues, t);
+    const arabic = /^ara?(?:[-_]|$)/i.test(this.lang ?? "");
+    this.draw(now, this.marks && arabic);
   }
 
   /** Draws one text (AVPlay's onsubtitlechange, a track's active cues), its tags removed;
@@ -91,6 +96,14 @@ export class SubtitleLayer {
     if (lang !== undefined) this.lang = lang;
     const plain = text ? cueText(text) : "";
     this.draw(plain ? [{ text: plain }] : []);
+  }
+
+  /**
+   * Draws a file's Arabic cues in the font of the marks. /tv/ says so only of a session whose
+   * home marks the Quran, so an adapter turns it off for each new video.
+   */
+  setMarks(on: boolean): void {
+    this.marks = on;
   }
 
   /** The person's size (one of SUBTITLE_SCALES; anything else is 1). */
@@ -115,8 +128,10 @@ export class SubtitleLayer {
     return this.shown;
   }
 
-  private draw(cues: readonly Pick<Cue, "text" | "top">[]): void {
-    const key = cues.map((c) => (c.top ? "top " : "low ") + c.text).join("\n\n");
+  private draw(cues: readonly Pick<Cue, "text" | "top" | "quran">[], marks = false): void {
+    const key =
+      (marks ? "marks " : "") +
+      cues.map((c) => (c.top ? "top " : "low ") + (c.quran ? "quran " : "") + c.text).join("\n\n");
     if (key === this.drawn) return;
     this.drawn = key;
     this.shown = cues.map((c) => c.text).join("\n\n");
@@ -126,9 +141,9 @@ export class SubtitleLayer {
     const doc = el.ownerDocument;
     // the cues the file puts at the top, in a box of their own there
     let top: HTMLElement | null = null;
-    for (const { text: t, top: atTop } of cues) {
+    for (const { text: t, top: atTop, quran } of cues) {
       const cue = doc.createElement("div");
-      cue.className = "ml-cue";
+      cue.className = marks && !quran ? "ml-cue ml-cue--marks" : "ml-cue";
       cue.dir = textDir(t, this.lang);
       if (this.lang) cue.lang = this.lang;
       const span = doc.createElement("span");

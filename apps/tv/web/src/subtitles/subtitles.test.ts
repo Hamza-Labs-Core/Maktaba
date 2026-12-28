@@ -201,6 +201,40 @@ describe("SubtitleLayer", () => {
     expect(validScale("2")).toBe(1);
   });
 
+  it("draws speech in the font of the marks while told to, and never the Quran", () => {
+    const file =
+      "WEBVTT\n\n00:01.000 --> 00:03.000\nقال الشيخ\n\n00:02.000 --> 00:04.000\n<c.quran>الله الصمد</c>\n";
+    const layer = new SubtitleLayer(host);
+    const marked = () =>
+      Array.from(layer.element.querySelectorAll(".ml-cue--marks")).map((e) => e.textContent);
+    const cues = parseVtt(file);
+    expect(cues.map((c) => !!c.quran)).toEqual([false, true]);
+    layer.setCues(cues, "ar");
+    layer.render(1.5);
+    expect(marked()).toEqual([]);
+    // turned on while the same cue shows: drawn again
+    layer.setMarks(true);
+    layer.render(1.5);
+    expect(marked()).toEqual(["قال الشيخ"]);
+    layer.render(2.5);
+    expect(layer.text()).toBe("قال الشيخ\n\nالله الصمد");
+    expect(marked()).toEqual(["قال الشيخ"]);
+    layer.render(3.5);
+    expect(marked()).toEqual([]);
+    // text of the stream's own, which nobody marked, and another language
+    layer.showText("الله الصمد", "ar");
+    expect(marked()).toEqual([]);
+    layer.setCues(parseVtt(file), "fa");
+    layer.render(1.5);
+    expect(marked()).toEqual([]);
+    layer.setCues(parseVtt(file), "ar-EG");
+    layer.render(1.5);
+    expect(marked()).toEqual(["قال الشيخ"]);
+    layer.setMarks(false);
+    layer.render(1.6);
+    expect(marked()).toEqual([]);
+  });
+
   it("does not redraw the same text on every tick", () => {
     const layer = new SubtitleLayer(host);
     layer.setCues(parseVtt(VTT), "ar");

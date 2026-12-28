@@ -91,7 +91,7 @@ and both sides' tests check every message against it.
 | launcher | `maktaba:signIn {grant}` | a cloud code's grant, once, right after that answer |
 | launcher | `maktaba:action {action}` | a key `/tv/` could not receive (a media or colour key), as a big-screen action |
 | launcher | `maktaba:visibility {hidden}` | the TV's app switcher |
-| `/tv/` | `maktaba:play {url, start_sec, subtitles, audio, mode}`, `pause`, `resume`, `seek {sec}`, `stop`, `audioTrack {i}`, `subtitle {id}` | the launcher's player (the TV's own, in 58.10 and 58.11) |
+| `/tv/` | `maktaba:play {url, start_sec, subtitles, audio, mode}`, `pause`, `resume`, `seek {sec}`, `stop`, `audioTrack {i}`, `subtitle {id}`, `subtitleFont {marks}` | the launcher's player (the TV's own, in 58.10 and 58.11) |
 | launcher | `maktaba:state {position, duration, buffering, ended, error}` | the player, every 500 ms while it plays |
 | `/tv/` | `maktaba:exit` | after **Leave Maktaba?** is confirmed |
 | `/tv/` | `maktaba:setLanguage {lang}`, `maktaba:openHomePicker`, `maktaba:logs {id}` | the language, Switch home, the launcher's log |
@@ -245,6 +245,10 @@ package folder `apps/tv/web/tizen/`.
   renderer reverses Arabic: a sidecar WebVTT from `play`'s `subtitles` is fetched and timed by
   AVPlay's play time; an embedded track (`subtitle {id: "embedded:<n>"}`, AVPlay's text track n)
   comes as text from AVPlay. The size is the optional `subtitle_scale` of `play` and `subtitle`.
+  `subtitleFont {marks: true}` draws the Arabic of those files in the font that adds vowel marks
+  by itself, which is in the package. `/tv/` sends it only when the home marks the Quran's cues
+  (`quran_marked`) and it asked for the files with `quran=1`. A marked cue and an embedded track
+  always keep the usual font, and each `play` starts without it.
 - **Errors:** AVPlay's error becomes `state.error` (`"avplay <reason>"`); `/tv/` retries once
   with `force_transcode`, and the launcher says **The TV couldn't play this. Trying a converted
   version…** over the video meanwhile.

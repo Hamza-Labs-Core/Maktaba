@@ -167,6 +167,30 @@ describe("in a launcher that plays", () => {
     expect(document.documentElement.classList.contains(LAUNCHER_VIDEO_CLASS)).toBe(false);
   });
 
+  it("says when the font of the marks is on, to a launcher that takes it", () => {
+    const { el } = video();
+    const fonts = () => sent.filter((m) => m.type === "maktaba:subtitleFont");
+    el.classList.add("mkt-player__video--marks");
+    const old = attachLauncher(el, SRC, () => undefined);
+    state({ position: 1, duration: 600 });
+    expect(fonts()).toEqual([]);
+    old.detach();
+    setLauncherHelloForTest({ ...HELLO, messages: [...HELLO.messages, "subtitleFont"] }, "null");
+    sent.length = 0;
+    const h = attachLauncher(el, SRC, () => undefined);
+    void el.play();
+    expect(sent.map((m) => m.type)).toEqual(["maktaba:play", "maktaba:subtitleFont"]);
+    state({ position: 2, duration: 600 });
+    el.classList.remove("mkt-player__video--marks");
+    state({ position: 3, duration: 600 });
+    expect(fonts()).toEqual([
+      { type: "maktaba:subtitleFont", marks: true },
+      { type: "maktaba:subtitleFont", marks: false },
+    ]);
+    for (const m of fonts()) expect(checkMessage("uiToLauncher", m)).toEqual([]);
+    h.detach();
+  });
+
   it("mirrors the launcher's state as the element's own events and values", () => {
     const { el, events } = video();
     attachLauncher(el, SRC, () => undefined);
