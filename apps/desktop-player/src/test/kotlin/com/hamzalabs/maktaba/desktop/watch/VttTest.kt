@@ -57,9 +57,18 @@ class VttTest {
 
             00:03.000 --> 00:04.000
             <c.quranic>كلام</c> quran
+
+            00:04.000 --> 00:05.000
+            <b
+            الحمد لله رب العالمين
+
+            00:05.000 --> 00:06.000
+            <c.quran
+            x>الله الصمد</c>
             """.trimIndent(),
         )
-        assertEquals(listOf(true, true, false), cues.map { it.quran })
+        // the home reads nothing after a tag that never closes, so it says nothing of the verse there
+        assertEquals(listOf(true, true, false, true, true), cues.map { it.quran })
         assertEquals("قال الشيخ\nثم قرأ الله الصمد", cues[1].text)
     }
 

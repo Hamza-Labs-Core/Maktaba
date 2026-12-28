@@ -2,7 +2,8 @@ package com.hamzalabs.maktaba.desktop.watch
 
 /**
  * One subtitle cue: its text from [startMs] up to [endMs]. [quran]: the home marked Quran in it
- * (`<c.quran>`), so the font that guesses vowel marks never draws it.
+ * (`<c.quran>`), or may have missed it (a tag never closed, whose rest the home does not read), so
+ * the font that guesses vowel marks never draws it.
  */
 data class Cue(val startMs: Long, val endMs: Long, val text: String, val quran: Boolean = false)
 
@@ -46,16 +47,16 @@ object Vtt {
                 val start = millis(line.substringBefore("-->"))
                 val end = millis(line.substringAfter("-->").trim().substringBefore(' '))
                 val body = StringBuilder()
-                var quran = false
+                val raw = StringBuilder()
                 i++
                 while (i < lines.size && lines[i].isNotBlank()) {
                     if (body.isNotEmpty()) body.append('\n')
-                    if (quranClass.containsMatchIn(lines[i])) quran = true
+                    raw.append(lines[i]).append('\n')
                     body.append(clean(lines[i]))
                     i++
                 }
                 if (start != null && end != null && end > start && body.isNotBlank()) {
-                    out += Cue(start + shiftMs, end + shiftMs, body.toString(), quran)
+                    out += Cue(start + shiftMs, end + shiftMs, body.toString(), mayBeQuran(raw.toString()))
                 }
             } else {
                 i++
@@ -73,6 +74,8 @@ object Vtt {
         val base = timestampShift(files.first())
         return files.flatMap { parse(it, timestampShift(it) - base) }.distinct().sortedBy { it.startMs }
     }
+
+    private fun mayBeQuran(raw: String) = quranClass.containsMatchIn(raw) || '<' in tag.replace(raw, "")
 
     private fun clean(s: String): String = tag.replace(s, "")
         .replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">").replace("&nbsp;", " ").replace("&lrm;", "").replace("&rlm;", "")
