@@ -1,11 +1,13 @@
 ---
 schema: 1
-tag: v0.3.208
-up_to_commit: 2558e2c5d
-built_from: v0.3.207
+tag: v0.3.209
+up_to_commit: 412dae103
+built_from: v0.3.208
 ---
 
-# Trail snapshot: v0.3.208
+# Trail snapshot: v0.3.209
+
+
 
 ## Keep doing
 
@@ -22,7 +24,7 @@ built_from: v0.3.207
 - Put each event in its own trail-only PR and check it exists after the code PR merges. (#655, d20261110-epic59-stranded-trail-events)
 - Get one independent review of large or secret-handling changes, and re-review every fix round. Check a delegated build against the merged schema and live-scale numbers; cut a feature that keeps failing review into its own story. (#1243, #1878)
 - Audit a story against main before building; a story with nothing to build says so. (#1322, #1342)
-- Measure a suspect before naming a cause; count a failure's signature before calling it a flake. (#1319, #1419)
+- Measure a suspect before naming a cause; count a failure's signature before calling it a flake. Measure a processor before limiting it: fewer threads can cost no speed. (#1319, #1419, #2086)
 - Keep worktrees under `.claude/worktrees/` and remove merged ones. (d20261102-worktree-cleanup)
 - Start a session and each new area with `trail recall "<words>"`, not by reading `current.md` whole. (#1869)
 - One owner per branch; read a child's report as a claim and check the PR's state. (#1390, #1237)
@@ -48,7 +50,7 @@ built_from: v0.3.207
 - Reproduce a race by forcing the interleaving (hold a transaction, slow one side), never by looping or adding sleeps. (#1383, #1002)
 - A timing test proves it waits: make the awaited work slower than the old window, and put the old behaviour back to check it still fails. (#792, #1144)
 - Before touching a UI wait, read the xcresult hierarchy, the ` t = ` lines and the recording. A UI retry keys on a deterministic signal and never repeats a tap that may have landed. (#1309, d20261122-xcode27-ui-failures)
-- Look at every new reference, demo and store image at full size, in both languages, before committing or shipping it: size, count and pixel checks pass a black frame, a cut subtitle or a wrong font. Pin its clock at noon and render references in CI's image. A stale reference can pass within the tolerance: remove a whole set to retake it. (#1307, #1565, #1593, #1630)
+- Inspect every new image at full size in both languages; pixel, size and count checks can miss black frames, clipped subtitles or wrong fonts. Pin noon and render with CI's image; retake whole sets when stale references pass tolerance. (#1307, #1565, #1593, #1630)
 - Performance gates measure process CPU time as a median of rounds, comparing base and change on one runner (runner spread is 15% or more); read the gate's spread on main before changing a threshold. (#690, #1059, #1144)
 - Build perf and relevance fixtures with production shape, document length included; `EXPLAIN ANALYZE` before tuning. (d20261122-bm25-score-from-scan)
 - Profile a slow test before trimming it, and meet budgets at the cause, never by raising caps. (#996, #1467)
@@ -69,7 +71,7 @@ built_from: v0.3.207
 - One journey test per platform plays a stream end to end; check the report lists the new tests. (#1408)
 - Keep state a leader acts on in the database and decide from it at write time. (#659)
 - Maktaba replaces Plex (only Live TV stays); a removal takes two releases. (d20261108-remove-plex-sync)
-- Fix dependency advisories by upgrading affected modules together, without suppressions. Dependabot PRs merge like any other; it refuses YAML anchors in `dependabot.yml` and can open an update to a version with open advisories. A pinned transitive needs a pnpm override; regenerate npm lockfiles with npm 10; `web/packages/devportal` has both lockfiles. Check Go bumps with `tools/security/cve-gate.sh --go-only`. (#1864, #1873, #1943, #1994)
+- Fix advisories by upgrading affected modules together, without suppressions. Dependabot rejects YAML anchors and may offer vulnerable versions; use pnpm overrides for pinned transitives, npm 10 for lockfiles (`devportal` has both), and `cve-gate.sh --go-only` for Go. (#1864, #1873, #1943, #1994)
 - Start the packaged desktop app in CI so runtime failures cannot pass. (#1568)
 - Read the live home's logs before reasoning about updater behaviour from code. (d20261124-stale-catalog-step-down)
 - Read a failed rehearsal's full home log (`rehearsal-logs-NN` artifact) before calling it a flake; the job log's tail is too short to show the cause. (#1889)
@@ -89,6 +91,10 @@ built_from: v0.3.207
 ## What we learned
 
 - A clean merge of a refactored function still needs its tests run: context-only merging can move another branch's call without a conflict. (#1810)
+- A new background job pool needs its seed row as well as its graph entry; tests read both. Set time fixtures past a limit to avoid floating-point boundary flakes. (#2086)
+- Derive plugin realtime/background kind from its starts/gives contract and publish the kind per version for older homes. (#2086, #2090)
+- Use `Object.hasOwn` for names from a manifest; inherited names such as `constructor` are valid inputs. (#2090)
+- A new `ci-paths.yml` path needs matching cases in `tools/ci/tests/test_ci_paths.py`. (#2090)
 - A table sync's `COPY` walsender has no timeout of its own; guard it externally and make first copies fit the WAL cap. (#1845)
 
 **Architecture decisions**
@@ -113,9 +119,10 @@ built_from: v0.3.207
 - A rehearsal `workflow_run`'s `head_sha` is main's head, not the rehearsed commit; read the sha from the run name. (#737)
 - Publish a release only when every file in `checksums.txt` is attached; otherwise keep the draft. (#1447)
 - A new outbound host in Go trips `TestOutboundHostsAreListed`: list it in `ports.Outbound` with its off switch, and change a test beside `outbound.go` for the affected-tests gate. (#752, #1878)
-- Under `pipefail`, capture output before `grep -q`/`head`; `| tail` and `| grep` hide failures. macOS has no `timeout` command. (#658, #1260, #1644)
+- Under `pipefail`, capture output before `grep -q`/`head`; pipelines and `done < <(...)` can hide failures. Write command output to a file and check it. macOS has no `timeout` command. (#658, #1260, #1644, #2088)
 - Scripts run in bash 3.2 on macOS: guard empty arrays, no `grep -P`, no `source <(...)`; run push/merge sequences as bash, not zsh. (#739, #1447)
 - A `needs` on a skipped job skips unless `!cancelled()`; a cancelled job fails `ci-success` too: re-run or merge main. (#528, #1491)
+- Before merging, read the job log to confirm each new test ran; a green step can still print `FAIL` when a pipeline hides the command status. (#2088)
 - A guard that reads another part's files must run where those files change. `tools/ci/app_words.py` runs in lint on every PR: a new stage, step or cause needs words in the web and both Remotes, in both languages. (#1593, #1994)
 - A check that reads one report from a glob hides the others: check every report, and that each expected one exists. (#1636)
 - A checkout can hang without a byte (Git's low-speed limit ends it), an Apple TV simulator can take 19 minutes to boot, and Lighthouse's `image-delivery-insight` can fail on an unchanged page: rerun it before changing the page. (#1994)
@@ -253,7 +260,7 @@ built_from: v0.3.207
 - Epic 50 pools and the Broadcaster tier are built but not deployed; owner actions are in each story's README. (#1260)
 - TV stores (Epic 58), NAS (Epic 59) and maktaba.tv (Epic 60) wait on owner actions and real-device checklists. (#1347, #1548, #1219)
 - Unverified on real hardware: Apple TV playback and live freeze, Cast, the desktop Player. (#1319, #667)
-- The subtitle font and the Quran's own text have not been looked at on a real phone or TV. (#2067, #2068, #2070, #2071, #2072)
+- Verify Quran subtitle text and font on a real phone and TV. (#2067, #2068, #2070, #2071, #2072)
 - Xcode 27 UI failures remain: lost Search presses, clipped-text audits, `WalkthroughModel` timing. (#1550, #1710)
 - Search: relevance tuning (49.9) is partial, title match is `ILIKE` so harakat miss, and the apps do not restore a recent search's filters. (#1505, d20261122-4915-arabic-titles, #1517)
 - No test classifies every non-GET route as open or refused. (#1454)
@@ -278,13 +285,15 @@ built_from: v0.3.207
 - Epic 62: the Playwright screens walk does not run in CI, and a statement action's audit write is outside its transaction. (#1889)
 - Play's public review needs `review.maktaba.tv` deployed and a reviewer admin account for the Remote. (#1912)
 - HTTPS homes: Cast, AirPlay receivers and TV launchers cannot confirm a home's code (Samsung, LG and Roku need the home's secure name); a reverse proxy that omits `X-Forwarded-Proto: https` gets 426. (#1917, #1925)
-- Desktop: the setup, status and hidden-start windows and the packaged Player's engine notice are untried on real machines. Removing JavaFX (13.22 part two) waits for 30 days of releases and 14 days of green real-libmpv runs. (#1630, #1636, #1639)
+- Desktop: setup, status, hidden-start windows and the packaged Player engine notice remain untried on real machines; JavaFX removal waits for 30 days of releases and 14 days of green real-libmpv runs. (#1630, #1636, #1639)
 - Desktop Player Live TV: a 404 mid-stream reads as the channel ended, and a 503 while a channel warms up is not retried. (#1636)
 - Mac Player: Search's tab, scroll positions and the open Profile sub-page are lost on a section switch. (#1632)
 - Store galleries: retake LG's code screen before an upload (it shows a version, which no package lint checks); Roku's focus ring and Arabic row start are in issue #1709. (#1593)
 - Direct-name domains are not bought; one domain on the Public Suffix List, plus a spare, is recommended. (#1922)
 - `cloud/installers/windows/build.ps1` is built by no workflow and lacks `installer.wxs`. (#1930)
 - Resource use: helpers that start and end between two samples are not counted; CUDA unloading was tested only with stand-ins, and the page has not been looked at in the real app. (#2084)
+- Conversions, duplicate checks and YouTube work requested while the same job runs may still wait for a quiet home. (#2086)
+- `loadtest.yml` and `relay.yml` still pipe to `tee` without `pipefail`; missing output makes their following checks fail. (#2088)
 
 ## Missing events
 
@@ -362,7 +371,7 @@ built_from: v0.3.207
 | #2052 | 2026-12-26 | chore(web): bump lightningcss from 1.29.3 to 1.33.0 |
 | #2053 | 2026-12-26 | chore(web): bump prettier from 3.4.2 to 3.10.3 and reformat |
 | #2055 | 2026-12-26 | chore(web): bump es-check from 8.0.2 to 9.9.2 |
-| #2086 | 2026-12-28 | feat(plugins): when background work runs, and what kind a plugin is (54.54) |
+| #2093 | 2026-12-28 | fix(release): an upload that hangs is tried again, not waited for |
 
 ## Index
 
@@ -1339,4 +1348,7 @@ built_from: v0.3.207
 | 2073-tv-ui-press-in-time | 2026-12-27 | pr | A TV UI test presses the player's buttons before the controls hide |
 | 2072-quran-real-text | 2026-12-28 | pr | Quran verses in subtitles are shown in the Quran's own text |
 | 2084-resource-use | 2026-12-28 | pr | What every plugin uses, and unloading what is idle (story 54.53) |
+| 2086-when-background-work-runs | 2026-12-28 | pr | When background work runs (story 54.54) |
+| 2088-tee-hid-two-dead-tests | 2026-12-28 | pr | A second source for pack files, and two tests that never ran |
+| 2090-store-kind | 2026-12-28 | pr | The store says whether someone waits on a plugin (story 54.54) |
 
