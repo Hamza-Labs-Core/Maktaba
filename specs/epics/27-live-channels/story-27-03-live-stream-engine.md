@@ -155,3 +155,13 @@ sync.
   4 s ahead of real time to make the time up, while pacing keeps the output
   from running ahead of the clock. A program queued before its boundary
   needs none of this.
+- **EC10 A host too slow to encode in real time.** A library file on air
+  that is more than 15 s behind the wall clock, and lost ground over the
+  last 10 s, ends early and the same program goes on from *now*: viewers
+  skip what was missed. This is not a failure of the file (no slate, no
+  filler, no report), it is logged (`channel_fell_behind`), and it happens
+  at most once a minute per station. A program that is behind but gaining
+  on the clock is left to catch up; live sources and slates are not
+  touched. Where the timeline jumps forward by more than 10 s, the muxer
+  is changed: HLS gets one `EXT-X-DISCONTINUITY` with media sequence
+  numbers that go on, and timestamps still only increase.

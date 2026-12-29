@@ -1,0 +1,200 @@
+package channel
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+)
+
+// What counts as fallen behind: far behind the clock and still losing ground.
+func TestLagWatch(t *testing.T) {
+	t0 := tm("2026-12-27T19:05:00Z")
+	// run feeds one sample a second: the output runs at rate(second) from startLag
+	// behind; it returns the second the block counted as fallen behind (0: never).
+	run := func(startLag float64, secs int, rate func(int) float64) int {
+		w := lagWatch{limits: rejoinLimits{}.normalised()}
+		lag := startLag
+		for i := 1; i <= secs; i++ {
+			r := rate(i)
+			lag += 1 - r
+			if r == 0 {
+				continue // no output, no sample
+			}
+			if _, fell := w.observe(t0.Add(time.Duration(i)*time.Second), time.Duration(lag*float64(time.Second))); fell {
+				return i
+			}
+		}
+		return 0
+	}
+	steady := func(r float64) func(int) float64 { return func(int) float64 { return r } }
+	if at := run(0, 120, steady(0.6)); at < 37 || at > 40 { // 15 s behind after 37.5 s
+		t.Errorf("0.6x: fell behind at %d s, want about 38", at)
+	}
+	if at := run(0, 30, steady(0.6)); at != 0 {
+		t.Errorf("0.6x, 12 s behind: ended at %d s", at)
+	}
+	if at := run(60, 50, steady(2)); at != 0 {
+		t.Errorf("60 s behind but catching up at 2x: ended at %d s", at)
+	}
+	if at := run(60, 50, steady(1.05)); at != 0 {
+		t.Errorf("60 s behind but gaining slowly: ended at %d s", at)
+	}
+	if at := run(0, 600, steady(1)); at != 0 {
+		t.Errorf("on the clock: ended at %d s", at)
+	}
+	if at := run(20, 30, steady(0.9)); at < 11 || at > 12 { // a full span first
+		t.Errorf("20 s behind at 0.9x: ended at %d s, want after one span", at)
+	}
+	// a share that stops for 20 s and comes back: the block catches up, it is not ended
+	if at := run(0, 90, func(i int) float64 {
+		switch {
+		case i > 10 && i <= 30:
+			return 0
+		case i > 30 && i <= 50:
+			return 2
+		}
+		return 1
+	}); at != 0 {
+		t.Errorf("a pause that is made up: ended at %d s", at)
+	}
+}
+
+// A block that fell behind goes on from now: the same file at its place on the clock,
+// no slate, no stand-in, nothing reported.
+func TestFeeder_FellBehindRejoinsAtNow(t *testing.T) {
+	t0 := tm("2026-12-27T19:05:00Z")
+	repo := &fillerRepo{growingRepo: growingRepo{blocks: []ProgramBlock{
+		blk(1, KindProgram, t0, 30*time.Minute),
+		blk(2, KindProgram, t0.Add(30*time.Minute), 10*time.Minute),
+	}}, fillers: []ProgramBlock{blk(90, KindFiller, t0.Add(time.Hour), 40*time.Minute)}}
+	runs := 0
+	// a minute in (unreadableRun's failAfter) the first run falls behind
+	segs, reported := unreadableRun(t, repo, newClock(t0), 3, FillFiller, func(s Segment) bool {
+		if s.Block.Seq == 1 {
+			runs++
+		}
+		return runs == 1
+	}, ErrFellBehind)
+	if s := segs[1]; s.Kind != KindProgram || s.Synthetic || s.Block.Seq != 1 || !s.Start.Equal(t0.Add(time.Minute)) ||
+		s.SeekMS != 60_000 || !s.End.Equal(t0.Add(30*time.Minute)) {
+		t.Fatalf("after falling behind: %+v, want the same programme from now", s)
+	}
+	if segs[2].Block.Seq != 2 || !segs[2].Start.Equal(t0.Add(30*time.Minute)) {
+		t.Errorf("then %+v, want the next programme on time", segs[2])
+	}
+	if len(reported) != 0 || repo.asked != 0 {
+		t.Errorf("a slow host marked the file unreadable: reported %v, fillers asked %d", reported, repo.asked)
+	}
+}
+
+// The block planned again at now may be read ahead like any block that begins at now
+// (its opening time is made up), from the clock's place in the file; its length, and so
+// what counts as complete, is what is left of the slot.
+func TestBlockInput_RejoinedBlockReadsAhead(t *testing.T) {
+	now := time.Now()
+	s := &Station{cfg: StationConfig{Profile: DefaultProfile(), Now: time.Now, Prober: stubProber{},
+		Repo: &fakeRepo{}}, epoch: now.Add(-10 * time.Minute), stopping: make(chan struct{})}
+	s.cfg.Profile.ReadAhead = true
+	s.setReached(560) // the output is 40 s behind
+	clip := filepath.Join(t.TempDir(), "a.mp4")
+	_ = os.WriteFile(clip, []byte("x"), 0o644)
+	b := ProgramBlock{Seq: 1, Kind: KindProgram, Path: clip, StartAt: now.Add(-10 * time.Minute),
+		EndAt: now.Add(20 * time.Minute), SourceDurationMS: 30 * 60_000}
+	in, start, err := s.blockInput(context.Background(), PlanNext([]ProgramBlock{b}, now), Look{})
+	if err != nil || in == nil {
+		t.Fatalf("input %+v, %v", in, err)
+	}
+	if in.ReadAheadSec != lateReadAhead.Seconds() {
+		t.Errorf("read ahead %.1f s, want %.1f", in.ReadAheadSec, lateReadAhead.Seconds())
+	}
+	if in.SeekSec < 599.5 || in.SeekSec > 605 || start.Before(now) {
+		t.Errorf("seek %.1f s from %v, want the clock's place (600 s), not the output's (560 s)", in.SeekSec, start)
+	}
+	if want := b.EndAt.Sub(start).Seconds(); in.DurationSec < want-0.01 || in.DurationSec > want+0.01 {
+		t.Errorf("duration %.2f s, want what is left of the slot (%.2f)", in.DurationSec, want)
+	}
+}
+
+// slowStation airs one long programme from the named file, with short rejoin limits.
+func slowStation(t *testing.T, file string, limits rejoinLimits) (*Station, *reportRepo) {
+	t.Helper()
+	t.Setenv(fakeFFmpegEnv, "1")
+	bin, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := filepath.Join(t.TempDir(), file)
+	_ = os.WriteFile(src, []byte("x"), 0o644)
+	now := time.Now()
+	repo := &reportRepo{syncRepo: syncRepo{blocks: []ProgramBlock{{Seq: 1, Kind: KindProgram, Path: src,
+		VideoID: uuid.New(), StartAt: now.Add(-time.Minute), EndAt: now.Add(10 * time.Minute), SourceDurationMS: 11 * 60_000}}}}
+	st, err := StartStation(StationConfig{
+		FFmpeg: bin, Profile: OutputProfile{Width: 320, Height: 180, FPS: 30, Encoder: EncoderSoftware,
+			SegmentSeconds: 1, HLSListSize: 1},
+		Repo: repo, Prober: stubProber{}, Resolver: NewYtDlp(""), Logger: testLogger(t),
+		ReportUnreadable: true, rejoin: limits,
+	}, uuidFor(t), filepath.Join(t.TempDir(), "hls"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		st.Stop()
+		<-st.Done()
+	})
+	return st, repo
+}
+
+// A station whose encode is too slow is back on the clock once the load has gone, in
+// the middle of its programme.
+func TestStation_SlowEncodeRejoinsTheClock(t *testing.T) {
+	st, repo := slowStation(t, "slowonce.mp4", rejoinLimits{behind: 3 * time.Second, span: 2 * time.Second,
+		every: time.Minute, jump: 2 * time.Second})
+	lag := func() time.Duration {
+		at := st.Stats().Reached
+		if at.IsZero() {
+			return 0
+		}
+		return time.Since(at)
+	}
+	if !waitForSoft(30*time.Second, func() bool { return lag() > 2*time.Second }) {
+		t.Fatalf("the slow encode never fell behind (%v)", lag())
+	}
+	if !waitForSoft(30*time.Second, func() bool { return lag() < time.Second }) {
+		t.Fatalf("still %v behind the clock:\n%s", lag(), blocksLog(st))
+	}
+	l := blocksLog(st)
+	if n := strings.Count(l, " file src="); n != 2 || strings.Contains(l, " slate src=") {
+		t.Errorf("%d runs of the file, want 2 and no slate:\n%s", n, l)
+	}
+	if got := repo.reported(); len(got) != 0 {
+		t.Errorf("the file was reported unreadable: %v", got)
+	}
+	if n := st.MuxerRestarts(); n != 0 || !st.Alive() || st.PID() == 0 {
+		t.Errorf("alive %v, pid %d, %d muxer failures counted for a planned change", st.Alive(), st.PID(), n)
+	}
+}
+
+// On a host that stays too slow the station rejoins once in the time allowed, not each
+// time it is behind.
+func TestStation_ConstantSlownessDoesNotLoop(t *testing.T) {
+	st, _ := slowStation(t, "tooslow.mp4", rejoinLimits{behind: 500 * time.Millisecond, span: 2 * time.Second,
+		every: time.Hour, jump: 300 * time.Millisecond})
+	runs := func() int { return strings.Count(blocksLog(st), " file src=") }
+	if !waitForSoft(30*time.Second, func() bool { return runs() == 2 }) {
+		t.Fatalf("%d runs of the file, want a rejoin:\n%s", runs(), blocksLog(st))
+	}
+	time.Sleep(4 * time.Second) // several times what the first rejoin took
+	if n := runs(); n != 2 {
+		t.Errorf("%d runs of the file: the station restarts in a loop", n)
+	}
+	g := rejoinGuard{}
+	t0 := time.Now()
+	if !g.take(t0, time.Minute) || g.take(t0.Add(59*time.Second), time.Minute) || !g.take(t0.Add(time.Minute), time.Minute) {
+		t.Error("the guard does not allow exactly one rejoin a minute")
+	}
+}

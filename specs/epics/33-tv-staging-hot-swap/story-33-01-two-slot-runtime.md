@@ -45,6 +45,9 @@ Design: [design.md](design.md) §1, §2 (§2.4 hot standby).
   standby. Channels not warm on the standby are started on the new live slot (one stall).
 - **AC11** The standby's encodes come after live's in the host budget (tv-core caps); live never loses a
   session to the standby.
+  While a live station is over 2 s behind the wall clock and runs below 0.85x of real time, and for one
+  minute after, the standby keeps no channel warm (a failover then starts the channels on the new live
+  slot). A live slot that does not report its stations' output position changes nothing.
 - **AC12** A crash never promotes a staged change: failover always goes to the standby on the live
   release.
 
@@ -60,6 +63,8 @@ Design: [design.md](design.md) §1, §2 (§2.4 hot standby).
   live slot; one ingest session, continuous timestamps, clients continue.
 - **TC8** `TestStandbyBudgetOrder` — cap 16, W = 22: live 16 (rest spilled or refused per Epic 32),
   standby gets what is left, viewers first.
+- **TC9** `TestStandbyYieldsWhileLiveFallsBehind` — a slow live station empties the standby's warm set;
+  it returns a minute later; a slot without output positions keeps it.
 
 ## Edge cases
 

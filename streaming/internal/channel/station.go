@@ -76,6 +76,9 @@ type StationConfig struct {
 	SourceTimeout    time.Duration
 	SourceStall      time.Duration
 	ReportUnreadable bool
+	// rejoin: when a file block that fell behind the clock is planned again at now
+	// (rejoin.go; tests shorten it).
+	rejoin rejoinLimits
 }
 
 // Asset kinds an AssetResolver is asked for.
@@ -125,6 +128,11 @@ type Station struct {
 	muxMu    sync.Mutex
 	mux      *muxProc
 	restarts int
+	// rejoining: set while the muxer is changed on purpose (rejoinMuxer); closed
+	// once the new one takes input.
+	rejoining chan struct{}
+	// rejoins spaces the blocks ended for falling behind.
+	rejoins rejoinGuard
 	// gate: a fresh muxer gets only PAT/PMT until the first segment-grid IDR
 	// (AlignSegments); gateSince is when the gate closed (zero: open).
 	gateSince time.Time
@@ -154,6 +162,8 @@ type Station struct {
 type muxProc struct {
 	cmd *exec.Cmd
 	in  io.WriteCloser
+	// pumped closes once the last of its output is in the hub.
+	pumped chan struct{}
 }
 
 // Muxer supervision backoff.
@@ -177,6 +187,7 @@ func StartStation(cfg StationConfig, channelID uuid.UUID, dir string) (*Station,
 	if cfg.FFmpeg == "" {
 		cfg.FFmpeg = "ffmpeg"
 	}
+	cfg.rejoin = cfg.rejoin.normalised()
 	cfg.Profile = cfg.Profile.normalised()
 	if cfg.Profile.HLSSegmentOption == "" {
 		cfg.Profile.HLSSegmentOption = HLSSegmentOptionFor(cfg.FFmpeg)
@@ -274,8 +285,12 @@ func (s *Station) startMuxer(restart bool) (*muxProc, error) {
 	if err := cmd.Start(); err != nil {
 		return nil, err
 	}
-	go s.hub.pump(out)
-	return &muxProc{cmd: cmd, in: in}, nil
+	m := &muxProc{cmd: cmd, in: in, pumped: make(chan struct{})}
+	go func() {
+		defer close(m.pumped)
+		s.hub.pump(out)
+	}()
+	return m, nil
 }
 
 // closeGate holds a fresh muxer's input until the segment grid (AlignSegments;
@@ -326,27 +341,33 @@ func (s *Station) supervise(m *muxProc) {
 	backoff := muxBackoffMin
 	for {
 		started := time.Now()
-		err := m.cmd.Wait()
+		err := m.cmd.Wait() // closes its output too: the pump ends
 		if s.isStopping() {
 			return
 		}
+		<-m.pumped // the hub joins the next muxer's packets after this one's last
 		if time.Since(started) > muxHealthyAfter {
 			backoff = muxBackoffMin
 		}
-		s.log.Warn("channel: muxer exited; restarting", "err", errString(err), "backoff", backoff.String(),
-			"event", "channel_muxer_restart")
+		rejoin := s.takeRejoin() // changed on purpose: the new one starts at once
+		if rejoin == nil {
+			s.log.Warn("channel: muxer exited; restarting", "err", errString(err), "backoff", backoff.String(),
+				"event", "channel_muxer_restart")
+		}
 		stale := listSegments(s.dir) // the dead muxer's segments
 		s.muxMu.Lock()
 		s.mux = nil // block output is dropped until the new muxer is up
 		s.muxMu.Unlock()
-		for {
-			select {
-			case <-s.stopping:
-				return
-			case <-time.After(backoff):
-			}
-			if backoff *= 2; backoff > muxBackoffMax {
-				backoff = muxBackoffMax
+		for try := 0; ; try++ {
+			if rejoin == nil || try > 0 {
+				select {
+				case <-s.stopping:
+					return
+				case <-time.After(backoff):
+				}
+				if backoff *= 2; backoff > muxBackoffMax {
+					backoff = muxBackoffMax
+				}
 			}
 			nm, err := s.startMuxer(true)
 			if err != nil {
@@ -363,7 +384,11 @@ func (s *Station) supervise(m *muxProc) {
 			}
 			s.mux = nm
 			s.closeGate()
-			s.restarts++
+			if rejoin == nil {
+				s.restarts++
+			} else {
+				close(rejoin)
+			}
 			s.muxMu.Unlock()
 			m = nm
 			go s.reapStaleSegments(stale)
@@ -715,11 +740,13 @@ type stationPlayback struct {
 	q          *byteQueue
 	result     chan playResult
 	offsetBits atomic.Uint64 // float64 bits of the block's timeline offset
+	forwarding atomic.Bool   // on air: Wait forwards its output
 }
 
 func (p *stationPlayback) Wait() (bool, error) {
 	seg := p.seg
 	p.s.onAir.Store(&seg)
+	p.forwarding.Store(true)
 	tr := &ptsTracker{}
 	pw := &packetWriter{w: writerFunc(func(b []byte) (int, error) {
 		if tr.scan(b) {
@@ -734,10 +761,14 @@ func (p *stationPlayback) Wait() (bool, error) {
 		}
 		return p.s.writeMux(b)
 	})}
-	for {
+	for first := true; ; first = false {
 		b, ok := p.q.pop()
 		if !ok {
 			break
+		}
+		if jump := p.s.cfg.rejoin.normalised().jump.Seconds(); first && p.s.reached() > 0 &&
+			math.Float64frombits(p.offsetBits.Load())-p.s.reached() > jump {
+			p.s.rejoinMuxer()
 		}
 		if _, err := pw.Write(b); err != nil {
 			p.q.abandon()
@@ -814,7 +845,7 @@ func (p *stationPlayback) run(ctx context.Context) (complete bool, minSpan float
 	} else {
 		release(false)
 	}
-	if err != nil && ctx.Err() == nil {
+	if err != nil && ctx.Err() == nil && !errors.Is(err, ErrFellBehind) { // that one is logged with its lag
 		s.log.Warn("channel: block failed", "kind", seg.Kind, "seq", seg.Block.Seq,
 			"err", err.Error(), "event", "channel_block_failed")
 		if seg.Kind == KindLive {
@@ -1155,6 +1186,13 @@ func (s *Station) runBlock(ctx context.Context, prof OutputProfile, in BlockInpu
 	// Buffer the output so ffmpeg's -re clock never stalls on the reader
 	// (a block started ahead of its boundary queues up here).
 	var written int64
+	// How far behind the clock this block's own output is (rejoin.go): only a file can
+	// be joined again further on.
+	limits := s.cfg.rejoin.normalised()
+	watch := lagWatch{limits: limits}
+	made := &ptsTracker{}
+	scan := &packetWriter{w: writerFunc(func(b []byte) (int, error) { made.scan(b); return len(b), nil })}
+	fellBehind := false
 	buf := make([]byte, 64*1024)
 	for {
 		n, rerr := stdout.Read(buf)
@@ -1163,6 +1201,18 @@ func (s *Station) runBlock(ctx context.Context, prof OutputProfile, in BlockInpu
 			written += int64(n)
 			if !q.push(buf[:n]) {
 				_ = cmd.Process.Kill() // abandoned (station stopping)
+			}
+			if in.Kind == "file" && !fellBehind {
+				_, _ = scan.Write(buf[:n])
+				now := s.cfg.Now()
+				lag := now.Sub(start) - time.Duration(made.span()*float64(time.Second))
+				if rate, fell := watch.observe(now, lag); fell && pb.forwarding.Load() && s.rejoins.take(now, limits.every) {
+					fellBehind = true
+					s.log.Warn("channel: fell behind the clock; rejoining the schedule at now", "kind", pb.seg.Kind,
+						"seq", pb.seg.Block.Seq, "behind_sec", math.Round(lag.Seconds()*10)/10,
+						"rate", math.Round(rate*100)/100, "event", "channel_fell_behind")
+					_ = cmd.Process.Kill()
+				}
 			}
 		}
 		if rerr != nil {
@@ -1186,6 +1236,9 @@ func (s *Station) runBlock(ctx context.Context, prof OutputProfile, in BlockInpu
 	elapsed := time.Since(launched).Seconds()
 	s.logf("  done elapsed=%.3f bytes=%d err=%v\n", elapsed, written, waitErr)
 	res := blockResult{written: written}
+	if fellBehind {
+		return res, ErrFellBehind
+	}
 	if waitErr == nil && elapsed >= in.DurationSec-lookaheadAllowance(in) {
 		res.complete = true
 	}

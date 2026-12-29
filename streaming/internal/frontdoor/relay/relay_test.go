@@ -118,6 +118,31 @@ func TestRetimerJumpInsideSource(t *testing.T) {
 	}
 }
 
+// A station that rejoins the clock jumps forward inside one source (Story 27.3 EC10). Its
+// audio may come before its first picture: passed on 40 s ahead, it made all the audio of
+// the next 40 s count as old, and the channel went silent for as long as the jump.
+func TestRetimerForwardJumpKeepsAudio(t *testing.T) {
+	r := NewRetimer()
+	g := newGen(0x1000, 0x100, 0x101, 1_000_000)
+	o, _ := r.Process(g.frames(60))
+	out := append([]byte(nil), o...)
+	before := len(readTrack(t, out).dts[0x101])
+	g.apts += 40 * clock90k
+	lead := g.frame() // one more picture before the jump, with the audio after it
+	g.pts += 40 * clock90k
+	o, _ = r.Process(append(lead, g.frames(60)...))
+	out = append(out, o...)
+	tr := readTrack(t, out)
+	monotonic(t, "video", tr.dts[0x100], 6000)
+	monotonic(t, "audio", tr.dts[0x101], 12000)
+	if got := len(tr.dts[0x101]) - before; got < 50 {
+		t.Errorf("only %d audio packets after the jump", got)
+	}
+	if r.Jumps() != 1 {
+		t.Errorf("jumps %d", r.Jumps())
+	}
+}
+
 // A new source without the audio track is a parameter change (33.8 AC7).
 func TestRetimerParamChange(t *testing.T) {
 	r := NewRetimer()

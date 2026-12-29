@@ -475,7 +475,10 @@ func (r *Retimer) packet(p []byte) error {
 				}
 				r.lastV, r.haveV = o, true
 			} else {
-				if last, seen := r.last[out]; seen && o <= last {
+				// audio past a forward jump that the video has not made yet: sent as it
+				// is, the audio after it would count as old for as long as the jump
+				early := r.haveV && o > r.lastV+maxJump
+				if last, seen := r.last[out]; early || seen && o <= last {
 					r.dropPES[pid] = true
 					return nil
 				}

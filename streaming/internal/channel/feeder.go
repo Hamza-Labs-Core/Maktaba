@@ -157,6 +157,12 @@ func (f *Feeder) Run(ctx context.Context) {
 					cur = f.start(ctx, f.plan(ctx, at), cur.done)
 					continue
 				}
+				if errors.Is(cur.err, ErrFellBehind) {
+					// The host was too slow for it: the same programme goes on
+					// from now (plan seeks to its place on the clock).
+					cur = f.start(ctx, f.plan(ctx, at), cur.done)
+					continue
+				}
 				// Failed / ran short with time left: slate the rest (or,
 				// for live, until the retry).
 				cur = f.start(ctx, failureFill(cur.seg, at, liveRetry), cur.done)
