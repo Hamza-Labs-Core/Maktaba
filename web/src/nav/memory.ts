@@ -49,10 +49,15 @@ export function readVisit(user: string): Visit | null {
   return visit?.user === user ? visit : null;
 }
 
-/** `user` opened `path`, a page of `area`. */
-export function rememberVisit(user: string, area: AreaId, path: string) {
-  visit = { user, area, last: { ...readVisit(user)?.last, [area]: path } };
-  write(() => sessionStorage, VISIT_KEY, visit);
+/** `user` opened `path`, a page of `area`. Returns what takes that back. */
+export function rememberVisit(user: string, area: AreaId, path: string): () => void {
+  const before = readVisit(user);
+  const keep = (v: Visit | null) => {
+    visit = v;
+    write(() => sessionStorage, VISIT_KEY, v);
+  };
+  keep({ user, area, last: { ...before?.last, [area]: path } });
+  return () => keep(before);
 }
 
 export type OpenGroups = Partial<Record<GroupId, boolean>>;

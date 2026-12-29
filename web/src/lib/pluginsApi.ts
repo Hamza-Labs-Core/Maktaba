@@ -4,6 +4,7 @@
 // (plugin_required_capability, plugin_data_newer, reauth_required, settings_invalid, ...),
 // whose words are plugins.error.<code>.
 import { ApiError, api, uploadWithProgress } from "./api";
+import { changesPlugins } from "./pluginsChanged";
 import type { PluginIsolationLevel } from "./serverSettingsApi";
 
 export type ReviewLevel = "none" | "developer" | "automated" | "reviewed" | "store" | "development";
@@ -465,7 +466,7 @@ export const pluginsApi = {
   trust: () => api.get<TrustStatus>("/api/plugins/trust"),
   catalog: (all = false) => api.get<CatalogView>(`/api/plugins/catalog${all ? "?all=true" : ""}`),
   installFromStore: (id: string, version: string) =>
-    api.post<InstallResult>("/api/plugins/install", { store: { id, version } }),
+    changesPlugins(api.post<InstallResult>("/api/plugins/install", { store: { id, version } })),
   rate: (id: string, stars: number, text: string) =>
     api.post(`/api/plugins/${enc(id)}/rate`, { stars, text }),
   /** attachLogs: the plugin's own recent lines, scrubbed, go with the report (#758) */
@@ -516,38 +517,56 @@ export const pluginsApi = {
       include,
     }),
   install: (f: InstallForm, onProgress?: (fraction: number) => void) =>
-    uploadWithProgress<InstallResult>("/api/plugins/install", installBody(f), onProgress),
+    changesPlugins(
+      uploadWithProgress<InstallResult>("/api/plugins/install", installBody(f), onProgress)
+    ),
   update: (id: string, f: InstallForm, onProgress?: (fraction: number) => void) =>
-    uploadWithProgress<InstallResult>(`/api/plugins/${enc(id)}/update`, installBody(f), onProgress),
-  grants: (id: string, g: Grants) => api.put<Grants>(`/api/plugins/${enc(id)}/grants`, g),
+    changesPlugins(
+      uploadWithProgress<InstallResult>(
+        `/api/plugins/${enc(id)}/update`,
+        installBody(f),
+        onProgress
+      )
+    ),
+  grants: (id: string, g: Grants) =>
+    changesPlugins(api.put<Grants>(`/api/plugins/${enc(id)}/grants`, g)),
   /** withConflicts: also turn off what it cannot run with (the answer to component_conflicts) */
   enable: (id: string, withConflicts = false) =>
-    withConflicts
-      ? api.post<PluginDetail>(`/api/plugins/${enc(id)}/enable`, { with_conflicts: true })
-      : api.post<PluginDetail>(`/api/plugins/${enc(id)}/enable`),
-  disable: (id: string) => api.post<PluginDetail>(`/api/plugins/${enc(id)}/disable`),
-  start: (id: string) => api.post<PluginDetail>(`/api/plugins/${enc(id)}/start`),
-  stop: (id: string) => api.post<PluginDetail>(`/api/plugins/${enc(id)}/stop`),
+    changesPlugins(
+      withConflicts
+        ? api.post<PluginDetail>(`/api/plugins/${enc(id)}/enable`, { with_conflicts: true })
+        : api.post<PluginDetail>(`/api/plugins/${enc(id)}/enable`)
+    ),
+  disable: (id: string) =>
+    changesPlugins(api.post<PluginDetail>(`/api/plugins/${enc(id)}/disable`)),
+  start: (id: string) => changesPlugins(api.post<PluginDetail>(`/api/plugins/${enc(id)}/start`)),
+  stop: (id: string) => changesPlugins(api.post<PluginDetail>(`/api/plugins/${enc(id)}/stop`)),
   /** to the kept version; clear is the confirm of a preview of its stored data (story
    * 62.06), for a kept version that cannot read the data */
   rollback: (id: string, clear?: { deletion_id: string; token: string }) =>
-    clear
-      ? api.post<PluginDetail>(`/api/plugins/${enc(id)}/rollback?clear_data=true`, clear)
-      : api.post<PluginDetail>(`/api/plugins/${enc(id)}/rollback`),
+    changesPlugins(
+      clear
+        ? api.post<PluginDetail>(`/api/plugins/${enc(id)}/rollback?clear_data=true`, clear)
+        : api.post<PluginDetail>(`/api/plugins/${enc(id)}/rollback`)
+    ),
   /** removes it; its data stays (story 62.06: no route deletes on removal) */
   remove: (id: string) =>
-    api.delete<{
-      id: string;
-      queued_jobs_dropped?: number;
-      queued_jobs_parked?: number;
-      data_page?: string;
-    }>(`/api/plugins/${enc(id)}`),
+    changesPlugins(
+      api.delete<{
+        id: string;
+        queued_jobs_dropped?: number;
+        queued_jobs_parked?: number;
+        data_page?: string;
+      }>(`/api/plugins/${enc(id)}`)
+    ),
   /** a Maktaba plugin installed: from this release when it carries the plugin, else from the
    * store (stories 54.46 §2, 54.45); result says whether it is on */
   installMaktaba: (id: string, enable: boolean) =>
-    api.post<PluginDetail & { result: InstallOutcome }>(`/api/plugins/${enc(id)}/install`, {
-      enable,
-    }),
+    changesPlugins(
+      api.post<PluginDetail & { result: InstallOutcome }>(`/api/plugins/${enc(id)}/install`, {
+        enable,
+      })
+    ),
   writes: (id: string, before?: number) =>
     api.get<{ writes: PluginWrite[] }>(
       `/api/plugins/${enc(id)}/writes${before ? `?before=${before}` : ""}`

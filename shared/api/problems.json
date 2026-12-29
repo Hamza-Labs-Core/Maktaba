@@ -107,7 +107,7 @@
       },
       "do": {
         "en": "On your home, open Machines, revoke the machine if it is still approved, then remove it. After that, ask to join again from the machine. Only the home's admin can do this.",
-        "ar": "افتحوا صفحة الأجهزة على الجهاز الرئيسي، وألغوا صلاحية الجهاز إن كان لا يزال معتمدًا، ثم أزيلوه. بعدها اطلبوا الانضمام من الجهاز مجددًا. لا يفعل ذلك إلا المسؤول."
+        "ar": "افتحوا صفحة أجهزة الخادم على الجهاز الرئيسي، وألغوا صلاحية الجهاز إن كان لا يزال معتمدًا، ثم أزيلوه. بعدها اطلبوا الانضمام من الجهاز مجددًا. لا يفعل ذلك إلا المسؤول."
       },
       "help": "machines#revoke",
       "install": null
@@ -2167,7 +2167,7 @@
       },
       "do": {
         "en": "Ask the home's admin to turn on Accept new machines in Machines, then ask to join again from the machine. If the home says it can't take other machines, the reason it shows needs fixing first.",
-        "ar": "اطلبوا من المسؤول تفعيل «قبول أجهزة جديدة» في صفحة الأجهزة، ثم اطلبوا الانضمام من الجهاز مجددًا. وإن ذكر الجهاز الرئيسي أنه لا يستطيع استقبال أجهزة أخرى فلا بد من إصلاح السبب الذي يعرضه أولًا."
+        "ar": "اطلبوا من المسؤول تفعيل «قبول أجهزة جديدة» في صفحة أجهزة الخادم، ثم اطلبوا الانضمام من الجهاز مجددًا. وإن ذكر الجهاز الرئيسي أنه لا يستطيع استقبال أجهزة أخرى فلا بد من إصلاح السبب الذي يعرضه أولًا."
       },
       "help": "machines#add-a-machine",
       "install": null
@@ -3592,7 +3592,7 @@
       },
       "do": {
         "en": "Check the machine's clock and that it is still approved on the Machines page. If the code is unknown_node or unknown_key, approve the machine again. If it keeps happening, send the logs to Maktaba.",
-        "ar": "تحقّقوا من ساعة الجهاز ومن أنه ما زال معتمدًا في صفحة الأجهزة. وإن كان الرمز unknown_node أو unknown_key، فاعتمدوا الجهاز من جديد. وإن تكرّر الأمر، فأرسلوا السجلات إلى فريق مكتبة."
+        "ar": "تحقّقوا من ساعة الجهاز ومن أنه ما زال معتمدًا في صفحة أجهزة الخادم. وإن كان الرمز unknown_node أو unknown_key، فاعتمدوا الجهاز من جديد. وإن تكرّر الأمر، فأرسلوا السجلات إلى فريق مكتبة."
       },
       "help": null,
       "install": null
@@ -3661,7 +3661,7 @@
       },
       "do": {
         "en": "Reload Machines to see its state. Reject a machine that is still asking, or remove one that was rejected.",
-        "ar": "أعيدوا تحميل صفحة الأجهزة لتروا حالته. ارفضوا الجهاز إن كان لا يزال يطلب الانضمام، أو أزيلوه إن كان مرفوضًا."
+        "ar": "أعيدوا تحميل صفحة أجهزة الخادم لتروا حالته. ارفضوا الجهاز إن كان لا يزال يطلب الانضمام، أو أزيلوه إن كان مرفوضًا."
       },
       "help": "machines#revoke",
       "install": null
@@ -3751,7 +3751,7 @@
       },
       "do": {
         "en": "Reload Machines to see where it stands now. If it should join again, remove it and ask to join from the machine.",
-        "ar": "أعيدوا تحميل صفحة الأجهزة لتروا حالته الآن. وإن أردتم أن ينضم من جديد فأزيلوه ثم اطلبوا الانضمام من الجهاز."
+        "ar": "أعيدوا تحميل صفحة أجهزة الخادم لتروا حالته الآن. وإن أردتم أن ينضم من جديد فأزيلوه ثم اطلبوا الانضمام من الجهاز."
       },
       "help": null,
       "install": null
@@ -3864,7 +3864,7 @@
       },
       "do": {
         "en": "Approve the machine as a full machine on the Machines page, then mark it as standby again. Or pick another full machine.",
-        "ar": "اعتمدوا الجهاز جهازًا كاملًا في صفحة الأجهزة، ثم اجعلوه احتياطيًا من جديد. أو اختاروا جهازًا كاملًا آخر."
+        "ar": "اعتمدوا الجهاز جهازًا كاملًا في صفحة أجهزة الخادم، ثم اجعلوه احتياطيًا من جديد. أو اختاروا جهازًا كاملًا آخر."
       },
       "help": null,
       "install": null
@@ -7239,7 +7239,7 @@
       },
       "do": {
         "en": "Reload Machines and pick the machine from there. If several share a name, rename one so each is unique.",
-        "ar": "أعيدوا تحميل صفحة الأجهزة واختاروا الجهاز منها. وإن تشاركت عدة أجهزة الاسم نفسه فغيّروا اسم أحدها ليتميز كل منها."
+        "ar": "أعيدوا تحميل صفحة أجهزة الخادم واختاروا الجهاز منها. وإن تشاركت عدة أجهزة الاسم نفسه فغيّروا اسم أحدها ليتميز كل منها."
       },
       "help": null,
       "install": null
@@ -7283,7 +7283,7 @@
       },
       "do": {
         "en": "Reload Machines and choose from the queues listed there. A queue from a newer version appears once your home is updated.",
-        "ar": "أعيدوا تحميل صفحة الأجهزة واختاروا من الطوابير المعروضة فيها. أما طابور إصدار أحدث فيظهر بعد تحديث الجهاز الرئيسي."
+        "ar": "أعيدوا تحميل صفحة أجهزة الخادم واختاروا من الطوابير المعروضة فيها. أما طابور إصدار أحدث فيظهر بعد تحديث الجهاز الرئيسي."
       },
       "help": "machines#choose-queues",
       "install": null
@@ -7507,7 +7507,7 @@
       },
       "do": {
         "en": "Reload Machines. To give this machine a copy, allow it one on its card.",
-        "ar": "أعيدوا تحميل صفحة الأجهزة. ولمنح هذا الجهاز نسخة، اسمحوا له بها من بطاقته."
+        "ar": "أعيدوا تحميل صفحة أجهزة الخادم. ولمنح هذا الجهاز نسخة، اسمحوا له بها من بطاقته."
       },
       "help": null,
       "install": null
@@ -7530,7 +7530,7 @@
       },
       "do": {
         "en": "Reload Machines in a minute. If this persists, check System health for the home's database.",
-        "ar": "أعيدوا تحميل صفحة الأجهزة بعد دقيقة. وإن استمر ذلك، فافحصوا صحة النظام بحثًا عن مشكلة في قاعدة بيانات المنزل."
+        "ar": "أعيدوا تحميل صفحة أجهزة الخادم بعد دقيقة. وإن استمر ذلك، فافحصوا صحة النظام بحثًا عن مشكلة في قاعدة بيانات المنزل."
       },
       "help": null,
       "install": null

@@ -276,7 +276,7 @@ describe("StripSection", () => {
     await user.type(zone, "Mars/Olympus");
     expect(await screen.findByText(/not a time zone/i)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Save strip" })).toBeDisabled();
-    await user.click(screen.getByRole("button", { name: "Use the Settings defaults" }));
+    await user.click(screen.getByRole("button", { name: "Use the Rules defaults" }));
     expect(del).toHaveBeenCalledWith("/api/channels/c1/strip");
   });
 });

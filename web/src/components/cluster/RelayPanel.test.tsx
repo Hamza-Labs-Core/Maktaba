@@ -156,7 +156,7 @@ describe("Relay panel", () => {
     localStorage.setItem("mkt:locale", "ar");
     get.mockResolvedValue(status());
     renderPanel();
-    expect(await screen.findByText("وسيط الإضافات")).toBeInTheDocument();
+    expect(await screen.findByText("وسيط الخدمات الخارجية")).toBeInTheDocument();
     expect(screen.getByText("يعمل")).toBeInTheDocument();
     expect(screen.getByText("غير مسموح")).toBeInTheDocument();
   });

@@ -11,6 +11,7 @@ import {
   currentEntry,
   filterGroups,
   fold,
+  samePath,
   watchEntries,
   type NavEntry,
   type NavGroup,
@@ -110,11 +111,13 @@ function ManageNav() {
   const label = useNavLabel();
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState<OpenGroups>(readGroups);
-  // the group of the page on screen opens by itself, once per arrival: it can be closed
+  // the group of the page on screen opens by itself, once per page: it can be closed, and a
+  // link to another page of the group opens it again
   const here = nav.current?.group.id ?? null;
+  const page = here && `${here} ${samePath(pathname)}`;
   const [arrived, setArrived] = useState<string | null>(null);
-  if (here !== arrived) {
-    setArrived(here);
+  if (page !== arrived) {
+    setArrived(page);
     if (here) setOpen((o) => ({ ...o, [here]: true }));
   }
   const filtering = fold(query) !== "";
@@ -148,7 +151,11 @@ function ManageNav() {
       </div>
       <nav className="mkt-side__scroll" aria-label={t("nav.admin")}>
         {overview && (
-          <SideLink entry={OVERVIEW} icon={OVERVIEW.icon} current={pathname === MANAGE_PATH} />
+          <SideLink
+            entry={OVERVIEW}
+            icon={OVERVIEW.icon}
+            current={samePath(pathname) === MANAGE_PATH}
+          />
         )}
         {groups.map((g) => (
           <Group

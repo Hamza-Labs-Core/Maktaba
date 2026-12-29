@@ -1,8 +1,16 @@
 // What the navigation shows this person now (Epic 11 story 11.15): their entries, the area
 // they are in, and the counts and dots. Computed once, here, for the shell's parts and the
 // pages that list the navigation (More, Overview): one read of each badge, one answer.
-import { createContext, useContext, useEffect, useMemo, type ReactNode } from "react";
-import { useLocation } from "react-router-dom";
+import {
+  createContext,
+  useContext,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import { useLocation, useNavigationType } from "react-router-dom";
 import { navEntries, usePluginScreens } from "../components/PluginScreen/screens";
 import { useOptionalAuth } from "../lib/auth";
 import { useFeatureGate } from "../lib/capabilities";
@@ -87,9 +95,26 @@ export function ShellNavProvider({ children }: { children: ReactNode }) {
   const uid = user?.id ?? "";
   const here = areaOf(pathname, entries);
   const area: AreaId = hasManage ? (here ?? readVisit(uid)?.area ?? "watch") : "watch";
-  useEffect(() => {
-    if (uid && here) rememberVisit(uid, here, pathname + search);
-  }, [uid, here, pathname, search]);
+  // A page that another one replaced was a redirect (/settings/appearance opens the account's
+  // Preferences): it is taken back, so the switch never leads to it.
+  const replaced = useNavigationType() === "REPLACE";
+  const page = useRef<{ path: string; undo: (() => void) | null }>({ path: "", undo: null });
+  const [takenBack, setTakenBack] = useState(0);
+  useLayoutEffect(() => {
+    let undo = page.current.undo;
+    if (page.current.path !== pathname) {
+      if (replaced && undo) {
+        undo();
+        setTakenBack((n) => n + 1); // the area this render showed may be the redirect's
+      }
+      undo = null;
+    }
+    if (uid && here) {
+      const back = rememberVisit(uid, here, pathname + search);
+      undo ??= back;
+    }
+    page.current = { path: pathname, undo };
+  }, [uid, here, pathname, search, replaced]);
 
   const value = useMemo<ShellNav>(() => {
     const entry = currentEntry(entries, pathname);
@@ -132,6 +157,7 @@ export function ShellNavProvider({ children }: { children: ReactNode }) {
     newErrors,
     hasUpdate,
     healthDown,
+    takenBack,
   ]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

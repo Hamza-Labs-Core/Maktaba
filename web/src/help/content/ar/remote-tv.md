@@ -16,7 +16,7 @@
 
 ### إعداد Cloudflare Stream {#set-up}
 
-1. افتح [الإضافات](/admin/extensions#cloudflare_stream) وابحث عن بطاقة **Cloudflare Stream**.
+1. افتح [الخدمات الخارجية](/admin/extensions#cloudflare_stream) وابحث عن بطاقة **Cloudflare Stream**.
 2. املأ **Account ID** و**API token** (يحتاج الرمز إلى صلاحيتَي Stream Write وAccount Analytics Read). اترك رمز النطاق الفرعي فارغًا: يكتشفه **اختبار الاتصال**.
 3. انقر **حفظ الإعدادات** ثم **اختبار الاتصال**. يظهر لكل فحص سطر تحت **فحوص الاتصال** (انظر [فحوص الاتصال](#checks)).
 4. حين ينجح الاختبار شغّل مفتاح **المشاهدة عن بُعد**. لا يعمل المفتاح إلا بعد فحص ناجح خلال آخر 24 ساعة.

@@ -7,6 +7,7 @@ import { CapabilitiesClient, CapabilitiesProvider } from "../../lib/capabilities
 import { I18nProvider } from "../../lib/i18n";
 import { TestAuth, memberUser } from "../../test/pageHarness";
 import { ENTRY } from "../../test/fixtures/pluginScreen";
+import { pluginsApi } from "../../lib/pluginsApi";
 import {
   navEntries,
   pathOf,
@@ -101,6 +102,84 @@ describe("usePluginScreens", () => {
       1
     );
   });
+  /** A home whose list is `now.screens` and whose capabilities have the ETag `now.etag`. */
+  function home() {
+    const now = { screens: [ENTRY] as ScreenEntry[], etag: "c-1", ok: true };
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (url) =>
+      String(url).includes("/api/plugin-screens")
+        ? new Response(JSON.stringify({ screens: now.screens }), {
+            headers: { "Content-Type": "application/json" },
+          })
+        : new Response("{}", {
+            status: now.ok ? 200 : 500,
+            headers: { "Content-Type": "application/json" },
+          })
+    );
+    const client = new CapabilitiesClient(
+      async () => ({
+        status: "ok",
+        body: { features: {}, plugin_screens: "on", etag: now.etag },
+        etag: null,
+      }),
+      () => Date.now(),
+      true
+    );
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <I18nProvider>
+        <TestAuth user={memberUser}>
+          <CapabilitiesProvider client={client}>{children}</CapabilitiesProvider>
+        </TestAuth>
+      </I18nProvider>
+    );
+    return { now, client, wrapper };
+  }
+
+  it.each([
+    ["switched off", () => pluginsApi.disable(ENTRY.plugin)],
+    ["stopped", () => pluginsApi.stop(ENTRY.plugin)],
+    ["removed", () => pluginsApi.remove(ENTRY.plugin)],
+  ])("a plugin %s here leaves the list at once", async (_what, call) => {
+    const { now, wrapper } = home();
+    const a = renderHook(() => usePluginScreens(), { wrapper });
+    await waitFor(() => expect(a.result.current).toEqual([ENTRY]));
+    now.screens = [];
+    await act(async () => void (await call()));
+    await waitFor(() => expect(a.result.current).toEqual([]));
+  });
+
+  it.each([
+    ["switched on", () => pluginsApi.enable(ENTRY.plugin)],
+    ["installed", () => pluginsApi.installMaktaba(ENTRY.plugin, true)],
+  ])("a plugin %s here joins it at once", async (_what, call) => {
+    const { now, wrapper } = home();
+    now.screens = [];
+    const a = renderHook(() => usePluginScreens(), { wrapper });
+    await waitFor(() => expect(a.result.current).toEqual([]));
+    now.screens = [ENTRY];
+    await act(async () => void (await call()));
+    await waitFor(() => expect(a.result.current).toEqual([ENTRY]));
+  });
+
+  it("a call that failed may have changed it: the list is read again", async () => {
+    const { now, wrapper } = home();
+    const a = renderHook(() => usePluginScreens(), { wrapper });
+    await waitFor(() => expect(a.result.current).toEqual([ENTRY]));
+    now.screens = [];
+    now.ok = false;
+    await act(async () => void (await pluginsApi.disable(ENTRY.plugin).catch(() => null)));
+    await waitFor(() => expect(a.result.current).toEqual([]));
+  });
+
+  it("a change made elsewhere arrives with the capabilities' new ETag", async () => {
+    const { now, client, wrapper } = home();
+    const a = renderHook(() => usePluginScreens(), { wrapper });
+    await waitFor(() => expect(a.result.current).toEqual([ENTRY]));
+    now.screens = [];
+    now.etag = "c-2";
+    await act(() => client.changed("c-2")); // what `capabilities_changed` calls
+    await waitFor(() => expect(a.result.current).toEqual([]));
+  });
+
   it("is none when the home has them off", async () => {
     vi.spyOn(globalThis, "fetch").mockImplementation(
       async () => new Response("{}", { status: 500 })

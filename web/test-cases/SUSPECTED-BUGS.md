@@ -47,7 +47,7 @@ model), SHL-02 (`NotFound.tsx` is English only), REG-05 (password length hint), 
 **Other**
 
 - `ar.json`: "Revoke" and "Cancel" are both "إلغاء" (ATK-26); "Devices" and admin
-  "Machines" are both "الأجهزة".
+  "Machines" were both "الأجهزة" (Machines is "أجهزة الخادم" since story 11.15).
 - Billing "Revoke license" has no confirm and is enabled on the free tier (BIL-10).
 - Cloud status treats any service named `*cloud*` as the relay (CST-15).
 - The desktop drop overlay never closes after a clean drop and is English only (SHL-22).

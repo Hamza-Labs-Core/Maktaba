@@ -89,9 +89,9 @@ The home draws the watermark into the picture itself (it is burned in), so it lo
 
 On a saved channel the **Art** tab also holds the **Channel strip**: a news-style bar with what is on now, what is next and a clock that rotates between cities. What you leave as it is follows the strip settings in [Manage → Rules](/settings/rules) (see [Rules](/help/rules#tv-strip)).
 
-- **Show the strip**: **As in Settings**, **On for this channel** or **Off for this channel**. When it is off, the preview still shows how it would look.
+- **Show the strip**: **As in Rules**, **On for this channel** or **Off for this channel**. When it is off, the preview still shows how it would look.
 - Set **Where**, **Direction**, **Long titles** (pages that take turns, cut with …, or scroll across), **When**, sizes, **Colours** (or **Ready-made colours**) and the clocks (**Add a clock**, with a **Time zone** such as Asia/Riyadh and the city name in Arabic and other languages).
-- The preview beside the form shows the result. Click **Save strip**, or **Use the Settings defaults** to drop this channel's own strip settings.
+- The preview beside the form shows the result. Click **Save strip**, or **Use the Rules defaults** to drop this channel's own strip settings.
 
 ### Preview {#preview}
 

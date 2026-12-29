@@ -14,3 +14,5 @@
 - **Settings is shorter.** Models, Rules, Components, Plugins, Storage, This machine and Subscription are
   pages in Manage. Appearance and privacy are in your Preferences. Every old address still works.
 - **On a phone, More has one way to all of Manage:** the Overview, with a badge when something waits.
+- **Two pages have clearer names in Arabic.** Extensions and Machines no longer share a name with Plugins
+  and with your own Devices.

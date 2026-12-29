@@ -168,7 +168,7 @@ func (s *setupRun) seedAdmin(dbURL string, a pendingAdmin) error {
 // linkPlex stores the Plex server the signed-in account reaches
 // (`maktaba-api plex-link`) and deletes the account token. Plex is optional:
 // a failure is reported in the result and setup goes on (sign in again from
-// Settings › Extensions › Plex).
+// Manage › Plugins › Extensions › Plex).
 func (s *setupRun) linkPlex(dbURL, clientID string) map[string]any {
 	tok := plexTokenPath()
 	defer func() { _ = os.Remove(tok) }()

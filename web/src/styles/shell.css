@@ -29,6 +29,12 @@
     --mkt-topbar: 56px;
   }
 }
+/* the desktop app's bar on a touch screen: room for 44 px controls */
+@media (pointer: coarse) {
+  :root[data-frame] {
+    --mkt-topbar: 56px;
+  }
+}
 
 .mkt-icon {
   flex: none;
@@ -725,6 +731,7 @@
 }
 :root[data-frame] .mkt-shell__start {
   min-inline-size: 0;
+  gap: var(--space-3);
   padding-inline: 0;
   border: 0;
 }
@@ -732,18 +739,21 @@
   gap: var(--space-1);
   padding-inline-start: 0;
 }
-:root[data-frame] .mkt-shell__search input[type="search"] {
-  block-size: 32px;
-  min-block-size: 0;
-}
-:root[data-frame] .mkt-iconbtn,
-:root[data-frame] .mkt-account .mkt-account__button {
-  inline-size: 32px;
-  block-size: 32px;
-}
-:root[data-frame] .mkt-area__option {
-  min-block-size: 0;
-  padding-block: 3px;
+/* a title bar's small controls, for a mouse: a touch screen keeps the 44 px above */
+@media not all and (pointer: coarse) {
+  :root[data-frame] .mkt-shell__search input[type="search"] {
+    block-size: 32px;
+    min-block-size: 0;
+  }
+  :root[data-frame] .mkt-iconbtn,
+  :root[data-frame] .mkt-account .mkt-account__button {
+    inline-size: 32px;
+    block-size: 32px;
+  }
+  :root[data-frame] .mkt-area__option {
+    min-block-size: 0;
+    padding-block: 3px;
+  }
 }
 
 /* ── No blur, less transparency, the system's own colours ────────────── */

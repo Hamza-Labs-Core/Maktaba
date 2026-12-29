@@ -4,7 +4,7 @@
 > The specs and epic pages don't record a status; this page does. Update the row when a story changes.
 > **Change a story's row (and its "What is left" entry), then run `python3 docs/wiki/db/epic_status.py`; never edit the counts by hand.** CI fails on stale counts (`--check`).
 
-**Not every epic is done.** Of 775 stories across all 60 epics, 714 are done, 39 are partial, 12 are not started, and 10 were deferred or removed on purpose. The largest open pieces are Epic 49 (Search, 12 stories of fifteen done), Epic 34 (the TV public site, a first slice only) and Epic 54 Phase 5 (Plugins).
+**Not every epic is done.** Of 776 stories across all 60 epics, 715 are done, 39 are partial, 12 are not started, and 10 were deferred or removed on purpose. The largest open pieces are Epic 49 (Search, 12 stories of fifteen done), Epic 34 (the TV public site, a first slice only) and Epic 54 Phase 5 (Plugins).
 
 ## How this was checked
 
@@ -34,7 +34,7 @@
 | 08 Streaming | 15* | 0 | 0 | 0 | Done |
 | 09 Library management | 18* | 0 | 0 | 0 | Done |
 | 10 Auth & security | 18* | 0 | 0 | 0 | Done |
-| 11 Web UI | 14* | 0 | 0 | 0 | Done |
+| 11 Web UI | 15* | 0 | 0 | 0 | Done |
 | 12 Mobile | 11* | 0 | 0 | 0 | Done |
 | 13 Desktop | 8* | 0 | 0 | 0 | Done |
 | 14 TV apps | 7* | 0 | 0 | 0 | Done |
@@ -84,7 +84,7 @@
 | 58 Smart TV platforms | 17 | 0 | 0 | 1 | Done (58.18 Vega OS deferred) |
 | 59 NAS | 16 | 0 | 0 | 0 | Done (device results not checked) |
 | 60 Website | 11 | 1 | 0 | 1 | **Partial** |
-| **Total** | **714** | **39** | **12** | **10** | **Not all done** |
+| **Total** | **715** | **39** | **12** | **10** | **Not all done** |
 
 `*` sampled, see [How this was checked](#how-this-was-checked).
 

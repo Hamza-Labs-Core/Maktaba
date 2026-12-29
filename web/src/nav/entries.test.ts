@@ -3,7 +3,6 @@
 // people type it.
 import { describe, expect, it } from "vitest";
 import app from "../App.tsx?raw";
-import core from "../../../shared/plugins/core-routes.json";
 import en from "../i18n/en.json";
 import ar from "../i18n/ar.json";
 import {
@@ -23,6 +22,13 @@ import {
 } from "./entries";
 import { ICON_NAMES } from "./icons";
 import { ENTRY } from "../test/fixtures/pluginScreen";
+
+// read from disk, as serverRoutes.test.tsx does: the image builds type-check without shared/
+const FS = "node:fs";
+const { readFileSync } = (await import(/* @vite-ignore */ FS)) as {
+  readFileSync: (path: string, encoding: "utf8") => string;
+};
+const core = readFileSync("../shared/plugins/core-routes.json", "utf8");
 
 const viewer: Who = {
   manage: false,
@@ -154,13 +160,64 @@ describe("the entries", () => {
     }
   });
 
+  it("no two entries one person sees at once share a label, nor an entry its group's", () => {
+    for (const cat of [en, ar] as Record<string, string>[]) {
+      for (const who of [viewer, guardian, { ...admin, broadcast: true }]) {
+        const groups = manageGroups(who, []);
+        const all = [
+          ...watchEntries(who),
+          ...accountEntries(who),
+          ...groups.flatMap((g) => g.items),
+        ];
+        // Processing leads to its own page, and says so in English with one word
+        const words = all.map((e) => cat[e.key]);
+        expect(words.filter((w, i) => words.indexOf(w) !== i)).toEqual([]);
+        for (const g of groups)
+          for (const e of g.items)
+            if (e.to !== "/queue") expect(cat[e.key], e.to).not.toBe(cat[g.key]);
+      }
+    }
+  });
+
   it("each Manage entry leads to a server page the app has", () => {
     // the server's pages, and those every edition has (Family, Detected ratings)
-    const routes = JSON.stringify(core) + app;
+    const routes = core + app;
     for (const { to } of [OVERVIEW, ...managed({ ...admin, broadcast: true })]) {
       if (to.startsWith("/settings/")) continue; // Settings' own routes (Settings.test)
       expect(routes, to).toContain(`"${to}`);
     }
+  });
+});
+
+describe("the app's own directions", () => {
+  // "Manage → Rules → Simulcast": the first step is a group or an entry of the menu
+  it.each([
+    ["English", en, /Manage → ([^→:;.,()]+)/g],
+    ["Arabic", ar, /الإدارة ← ([^←:؛.،()]+)/g],
+  ])("in %s start at something the Manage menu has", (_lang, cat, step) => {
+    const words = cat as Record<string, string>;
+    const groups = manageGroups({ ...admin, broadcast: true }, []);
+    const menu = [...groups, ...groups.flatMap((g) => g.items)].map((e) => words[e.key]);
+    const wrong = Object.entries(words).flatMap(([key, text]) =>
+      [...text.matchAll(step)]
+        .map((m) => m[1].trim())
+        .filter((first) => !menu.some((label) => first === label || first.startsWith(`${label} `)))
+        .map((first) => `${key}: ${first}`)
+    );
+    expect(wrong).toEqual([]);
+  });
+
+  it("send nobody to Settings for what has a Manage page of its own", () => {
+    // another system's Settings (Windows, Plex) are named with where to go in them
+    const old = Object.entries(en as Record<string, string>).filter(
+      ([, text]) =>
+        /\b(in|from) Settings(?! [>→])\b/.test(text) || text.includes("Settings, Storage")
+    );
+    expect(old).toEqual([]);
+    const oldAr = Object.entries(ar as Record<string, string>).filter(([, text]) =>
+      text.includes("الإعدادات، التخزين")
+    );
+    expect(oldAr).toEqual([]);
   });
 });
 
@@ -200,6 +257,20 @@ describe("currentEntry", () => {
     expect(currentEntry(watchEntries(viewer), "/")?.to).toBe("/");
   });
 
+  it.each([
+    ["/videos", "/library"],
+    ["/videos/v1", "/library"],
+    ["/videos/v1/watch", "/library"],
+    ["/collections/c1", "/library"],
+    ["/live/7", "/guide"],
+    ["/series/s1", "/series"],
+    ["/search/video/v1", "/search"],
+  ])("on the watching page %s it is %s, in the side menu and the tab bar", (at, entry) => {
+    expect(currentEntry(watchEntries(viewer), at)?.to).toBe(entry);
+    // Series is behind More on a phone
+    if (entry !== "/series") expect(currentEntry(tabEntries(viewer), at)?.to).toBe(entry);
+  });
+
   it("in the account's own pages the deepest one, not Account as well", () => {
     const mine = accountEntries(viewer);
     expect(currentEntry(mine, "/account")?.to).toBe("/account");
@@ -212,6 +283,8 @@ describe("areaOf", () => {
   const theirs = managed(admin);
   it("every Manage page is Manage's, every watching page Watch's", () => {
     expect(areaOf(MANAGE_PATH, theirs)).toBe("manage");
+    expect(areaOf(`${MANAGE_PATH}/`, theirs)).toBe("manage");
+    expect(areaOf("/library/", theirs)).toBe("watch");
     for (const e of theirs) expect(areaOf(e.to, theirs)).toBe("manage");
     for (const e of watchEntries(admin)) expect(areaOf(e.to, theirs)).toBe("watch");
     for (const p of ["/videos/v1", "/live/c1", "/library/l1/collections/c1"])

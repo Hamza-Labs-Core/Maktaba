@@ -56,10 +56,22 @@ export const MORE_PATH = "/more";
 const HOME: NavEntry = IS_REMOTE
   ? { to: "/", key: "nav.status", icon: "heart" }
   : { to: "/", key: "nav.home", icon: "home" };
-const LIBRARIES: NavEntry = { to: "/library", key: "nav.libraries", icon: "folder" };
+const LIBRARIES: NavEntry = {
+  to: "/library",
+  key: "nav.libraries",
+  icon: "folder",
+  // a video's page and a collection's: both are a library's
+  also: ["/videos", "/collections"],
+};
 const SERIES: NavEntry = { to: "/series", key: "nav.series", icon: "series" };
 const PLAYLISTS: NavEntry = { to: "/playlists", key: "nav.playlists", icon: "playlist" };
-const GUIDE: NavEntry = { to: "/guide", key: "nav.guide", icon: "tv", when: (w) => w.guide };
+const GUIDE: NavEntry = {
+  to: "/guide",
+  key: "nav.guide",
+  icon: "tv",
+  also: ["/live"], // a channel, playing
+  when: (w) => w.guide,
+};
 const SEARCH: NavEntry = { to: "/search", key: "nav.search", icon: "search" };
 
 const WATCH: readonly NavEntry[] = [HOME, LIBRARIES, SERIES, PLAYLISTS, GUIDE, SEARCH];
@@ -239,6 +251,9 @@ const SCREEN_ICONS: Record<string, IconName> = {
   run: "play",
 };
 
+/** A page's path without the slash the router also takes at its end. */
+export const samePath = (pathname: string) => pathname.replace(/(.)\/+$/, "$1");
+
 const under = (path: string, base: string) =>
   path === base || (base !== "/" && path.startsWith(`${base}/`));
 
@@ -282,7 +297,7 @@ export function currentEntry<T extends Pick<NavEntry, "to" | "also">>(
   entries: readonly T[],
   pathname: string
 ): T | null {
-  const path = pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
+  const path = samePath(pathname);
   let best: T | null = null;
   let length = 0;
   for (const e of entries) {
@@ -314,9 +329,10 @@ const WATCH_PATHS = [
  * help, More, a page that is not there): the person stays in the area they were in.
  */
 export function areaOf(pathname: string, manage: readonly NavEntry[]): AreaId | null {
-  if (manage.length > 0 && (under(pathname, MANAGE_PATH) || currentEntry(manage, pathname)))
+  const path = samePath(pathname);
+  if (manage.length > 0 && (under(path, MANAGE_PATH) || currentEntry(manage, path)))
     return "manage";
-  if (pathname === "/" || WATCH_PATHS.some((base) => under(pathname, base))) return "watch";
+  if (path === "/" || WATCH_PATHS.some((base) => under(path, base))) return "watch";
   return null;
 }
 

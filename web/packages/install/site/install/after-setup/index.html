@@ -59,11 +59,10 @@
       </p>
       <h2 id="speech">Speech to text</h2>
       <p>
-        Maktaba measures how fast this NAS transcribes and shows it in Manage → This machine,
-        under Speech to text, with the time its waiting audio will take. On a Light NAS it is off
-        until you turn it on. Smaller models are faster but make more mistakes, especially in
-        Arabic. When the wait is long, a computer with a GPU can join the home and do the work
-        (below).
+        Maktaba measures how fast this NAS transcribes and shows it in Manage → This machine, under
+        Speech to text, with the time its waiting audio will take. On a Light NAS it is off until
+        you turn it on. Smaller models are faster but make more mistakes, especially in Arabic. When
+        the wait is long, a computer with a GPU can join the home and do the work (below).
       </p>
       <h2 id="video">Hardware video</h2>
       <p>
@@ -80,10 +79,10 @@
         Maktaba needs no reverse proxy: its own HTTPS name works on a NAS as anywhere. If you put
         the NAS's proxy in front anyway, pass the whole site to port 8088 (or the web port you
         chose) with WebSocket on, no buffering, and no upload limit. A proxy at another address goes
-        in Manage → Storage → <strong>Trusted proxies</strong>. If the NAS has a
-        firewall, allow TCP 8088, 8080 and 8081 and UDP 5353 from your home network, and TCP 54329
-        once another computer joins the home. When you chose other ports, or Maktaba moved one
-        (Manage → This machine says which), allow those instead:
+        in Manage → Storage → <strong>Trusted proxies</strong>. If the NAS has a firewall, allow TCP
+        8088, 8080 and 8081 and UDP 5353 from your home network, and TCP 54329 once another computer
+        joins the home. When you chose other ports, or Maktaba moved one (Manage → This machine says
+        which), allow those instead:
         <a href="/install/troubleshooting/#port-taken">A port is taken</a> says how to choose them
         on each NAS.
       </p>

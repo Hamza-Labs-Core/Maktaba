@@ -242,7 +242,7 @@ func setupPlexCLI(ctx context.Context, p *prompter, run func(string, any) (any, 
 	skipped, done := skippable()
 	defer done()
 	fmt.Printf("Enter this code at %v: %v\nWaiting for Plex (Ctrl+C to skip)…\n", pin["link_url"], pin["code"])
-	later := "sign in later in Settings › Extensions › Plex."
+	later := "sign in later in Manage › Plugins › Extensions › Plex."
 	deadline := time.Now().Add(plexWaitLimit)
 	unreachable := false
 	for {

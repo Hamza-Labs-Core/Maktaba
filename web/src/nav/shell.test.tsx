@@ -3,7 +3,14 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter, Route, Routes, useNavigate, type NavigateFunction } from "react-router-dom";
+import {
+  MemoryRouter,
+  Navigate,
+  Route,
+  Routes,
+  useNavigate,
+  type NavigateFunction,
+} from "react-router-dom";
 import { ToastProvider } from "@ds/components/Toast/Toast";
 
 const { get } = vi.hoisted(() => ({ get: vi.fn() }));
@@ -54,6 +61,11 @@ function open(path: string, { user = adminUser, requests = 0 }: Options = {}) {
                   <Route element={<AppShell />}>
                     <Route path="/manage" element={<ManageOverview />} />
                     <Route path="/more" element={<MoreMenu />} />
+                    <Route
+                      path="/settings/appearance"
+                      element={<Navigate to="/account/preferences" replace />}
+                    />
+                    <Route path="/settings/nope" element={<Navigate to="/settings" replace />} />
                     <Route path="*" element={<h1>a page</h1>} />
                   </Route>
                 </Routes>
@@ -125,6 +137,37 @@ describe("the areas", () => {
     expect(areaLink("Watch")).toHaveAttribute("aria-current", "true");
   });
 
+  it("a redirect is no place to go back to", async () => {
+    open("/library/l1");
+    // an old link, out of the watching pages: the account opens, still in Watch
+    await visit("/settings/appearance");
+    expect(areaLink("Watch")).toHaveAttribute("aria-current", "true");
+    expect(areaLink("Manage")).toHaveAttribute("href", "/manage");
+    // the page of the area they were in is still the one before the redirect
+    await visit("/admin/logs");
+    await visit("/settings/appearance");
+    expect(areaLink("Manage")).toHaveAttribute("aria-current", "true");
+    await visit("/library");
+    expect(areaLink("Manage")).toHaveAttribute("href", "/admin/logs");
+    // one that ends on a Manage page: that page, not the redirect
+    await visit("/settings/nope");
+    await visit("/library");
+    expect(areaLink("Manage")).toHaveAttribute("href", "/settings");
+  });
+
+  it("a redirect a visit starts with leaves the person in Watch", () => {
+    open("/settings/appearance");
+    expect(areaLink("Watch")).toHaveAttribute("aria-current", "true");
+    expect(areaLink("Manage")).toHaveAttribute("href", "/manage");
+    expect(sessionStorage.getItem("mkt:nav:area") ?? "null").toBe("null");
+  });
+
+  it("/manage/ is the Overview too", () => {
+    open("/manage/");
+    expect(areaLink("Manage")).toHaveAttribute("aria-current", "true");
+    expect(current().map((a) => a.textContent)).toEqual([en["nav.overview"]]);
+  });
+
   it("another account signing in starts afresh", () => {
     const { unmount } = open("/admin/logs");
     unmount();
@@ -184,6 +227,19 @@ describe("the groups", () => {
     expect(toggle(en["nav.group.logs"])).toHaveAttribute("aria-expanded", "true");
     // opening by itself is not the person's choice: nothing is stored for it
     expect(JSON.parse(localStorage.getItem("mkt:nav:groups")!)).toEqual({ system: false });
+  });
+
+  it("a closed group opens again for another of its pages", async () => {
+    open("/admin/logs");
+    await userEvent.setup().click(toggle(en["nav.group.logs"]));
+    expect(toggle(en["nav.group.logs"])).toHaveAttribute("aria-expanded", "false");
+    // a filter of the same page is not another page
+    await visit("/admin/logs?level=error");
+    expect(toggle(en["nav.group.logs"])).toHaveAttribute("aria-expanded", "false");
+    await visit("/admin/logs/settings");
+    expect(within(side()).getByRole("link", { current: "page" })).toHaveTextContent(
+      en["nav.admin.logs"]
+    );
   });
 
   it("a stored value that is not ours is ignored", () => {
