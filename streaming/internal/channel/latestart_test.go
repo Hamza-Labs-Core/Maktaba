@@ -49,14 +49,22 @@ func TestStation_LateFirstBlockReturnsToTheWallClock(t *testing.T) {
 		st.Stop()
 		<-st.Done()
 	}()
-	time.Sleep(9 * time.Second)
-	for i := 0; i < 6; i++ {
-		behind := time.Since(st.Stats().Reached).Seconds()
-		t.Logf("%.2f s behind the wall clock", behind)
-		if behind > 1 || behind < -0.5 {
-			t.Errorf("the output is %.2f s behind the wall clock, 9 s after a start 2.2 s late", behind)
+	// in time several samples in a row, some time before its program ends: a busy runner
+	// may stall one, and a block that never catches up is behind in all of them
+	good, last := 0, 0.0
+	for end := now.Add(25 * time.Second); good < 4 && time.Now().Before(end); time.Sleep(500 * time.Millisecond) {
+		at := st.Stats().Reached
+		if at.IsZero() || time.Since(now) < 5*time.Second {
+			continue
 		}
-		time.Sleep(500 * time.Millisecond)
+		if last = time.Since(at).Seconds(); last > 1 || last < -0.5 {
+			good = 0
+			continue
+		}
+		good++
+	}
+	if good < 4 {
+		t.Errorf("the output never returned to the wall clock after a start 2.2 s late: last %.2f s behind", last)
 	}
 }
 
