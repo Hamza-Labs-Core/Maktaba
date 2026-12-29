@@ -1007,7 +1007,8 @@ func (s *Slots) syncWarm(ctx context.Context) bool {
 	}
 	plan := planWarm(set, demands, remote, liveOnAir, capacity, nvencMax, vtMax)
 	standbyWarm := len(plan.standby) // staging leaves the standby its room while it yields too
-	if set.HotStandby && s.standbyYields(time.Now()) {
+	yield := set.HotStandby && s.standbyYields(time.Now())
+	if yield {
 		plan.standby, plan.stBudget = nil, slot.Budget{MaxActive: 1, NVENCMax: 1, VTMax: 1}
 	}
 	if gone := s.rollingSwitched(); len(gone) > 0 {
@@ -1031,7 +1032,7 @@ func (s *Slots) syncWarm(ctx context.Context) bool {
 	s.ensureStandby(ctx, set.HotStandby, standby)
 	if standby != "" && set.HotStandby {
 		if st := s.sendWarm(ctx, standby, slot.WarmRequest{Role: slot.RoleStandby, Epoch: epoch,
-			Channels: ids(plan.standby), Budget: plan.stBudget, Exclusive: true}); st != nil {
+			Channels: ids(plan.standby), Budget: plan.stBudget, Exclusive: true, Yield: yield}); st != nil {
 			s.remember(standby, *st)
 		}
 	}
@@ -1169,8 +1170,8 @@ func ids(in []uuid.UUID) []string {
 }
 
 // warmCurrent reports whether a warm request still matches the routing. A failover may
-// have run since it was planned; an older slot applies a stale request all the same (a
-// newer one refuses it), and the standby's set would stop the channels now live there.
+// have run since it was planned, and the slot applies what it is sent (a live one ignores
+// only a yield): the standby's set would stop the channels now live there.
 func (s *Slots) warmCurrent(name string, w slot.WarmRequest) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()

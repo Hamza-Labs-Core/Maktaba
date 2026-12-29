@@ -430,7 +430,8 @@ func TestStation_RealFFmpeg_MuxerRestart(t *testing.T) {
 		SegmentSeconds: 2, HLSListSize: 4}
 	dir := filepath.Join(tmp, "hls")
 	st, err := StartStation(StationConfig{FFmpeg: "ffmpeg", Profile: prof, Repo: repo, Prober: NewFFprobe("ffprobe"),
-		Resolver: NewYtDlp(""), Logger: slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelError}))},
+		Resolver: NewYtDlp(""), Logger: slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelError})),
+		stitchIdle: 5 * time.Second},
 		uuid.New(), dir)
 	if err != nil {
 		t.Fatal(err)

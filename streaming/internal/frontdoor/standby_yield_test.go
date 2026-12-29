@@ -2,8 +2,12 @@ package frontdoor
 
 import (
 	"context"
+	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/google/uuid"
 
 	"github.com/Hamza-Labs-Core/Maktaba/streaming/internal/slot"
 )
@@ -92,7 +96,7 @@ func TestStandbyYieldsWhileLiveFallsBehind(t *testing.T) {
 	g.slots.load.pace = map[string]*stationPace{g.ch.String(): {markReached: reached, markAt: time.Now().Add(-10 * time.Second)}}
 	g.slots.mu.Unlock()
 	report(&slot.StationInfo{ID: g.ch.String(), Reached: &reached})
-	if w := sync(); len(w.Channels) != 0 || !w.Exclusive || w.Budget.MaxActive != 1 {
+	if w := sync(); len(w.Channels) != 0 || !w.Exclusive || w.Budget.MaxActive != 1 || !w.Yield {
 		t.Fatalf("a live channel falls behind: the standby was sent %+v, want no channel", w)
 	}
 	// a rollback onto the standby: it is about to be live
@@ -112,7 +116,7 @@ func TestStandbyYieldsWhileLiveFallsBehind(t *testing.T) {
 	g.slots.mu.Lock()
 	g.slots.load.until = time.Now().Add(-time.Millisecond)
 	g.slots.mu.Unlock()
-	if w := sync(); len(w.Channels) != 1 || w.Channels[0] != g.ch.String() {
+	if w := sync(); len(w.Channels) != 1 || w.Channels[0] != g.ch.String() || w.Yield || w.Budget.MaxActive <= 1 {
 		t.Fatalf("afterwards the standby holds %v, want the watched channel", w.Channels)
 	}
 }
@@ -169,10 +173,63 @@ func TestFailoverWhileTheStandbyYields(t *testing.T) {
 		}
 		return f.warm[len(f.warm)-1]
 	}
-	if w := last(g.green); w.Role != slot.RoleLive || len(w.Channels) != 1 || w.Exclusive {
+	if w := last(g.green); w.Role != slot.RoleLive || len(w.Channels) != 1 || w.Exclusive || w.Yield {
 		t.Errorf("the new live slot was sent %+v, want its channel", w)
 	}
 	if w := last(g.blue); w.Role != slot.RoleStandby || len(w.Channels) != 0 {
 		t.Errorf("the old live slot was sent %+v, want no channel until the deadline", w)
+	}
+}
+
+// noEngine is a slot's engine that runs nothing.
+type noEngine struct{}
+
+func (noEngine) Hold(context.Context, uuid.UUID) error { return nil }
+func (noEngine) StopChannel(uuid.UUID) bool            { return true }
+func (noEngine) ActiveIDs() []uuid.UUID                { return nil }
+func (noEngine) StopAll()                              {}
+
+// A failover whose roles were never written, then a front door restarted with the roles
+// from before it: both slots hold a newer epoch. The slot it puts on air, which had
+// yielded, gets its channels and its budget back.
+func TestRestartAfterAnUnsavedFailover(t *testing.T) {
+	ctx := context.Background()
+	ch := uuid.New()
+	state := map[string]*slot.State{}
+	addrs := map[string]string{}
+	for _, n := range []string{slot.Blue, slot.Green} {
+		state[n] = slot.NewState(n, "")
+		srv := httptest.NewServer((&slot.Server{State: state[n], HostID: "home", Engine: noEngine{}}).Handler())
+		t.Cleanup(srv.Close)
+		addrs[n] = strings.TrimPrefix(srv.URL, "http://")
+	}
+	start := func() *Slots { // no table: always blue live under epoch 1
+		s := &Slots{Host: "home", Addrs: addrs,
+			Demand: func() []ChannelDemand { return []ChannelDemand{{Channel: ch, Humans: 1}} },
+			Budget: func(context.Context) (int, int, int) { return 8, 0, 0 }}
+		if err := s.Bootstrap(ctx); err != nil {
+			t.Fatal(err)
+		}
+		s.probeAll(ctx)
+		return s
+	}
+	first := start()
+	first.SyncWarm(ctx)
+	first.mu.Lock()
+	first.load.until = time.Now().Add(time.Minute)
+	first.mu.Unlock()
+	if !first.Failover(ctx, slot.Blue, "test") {
+		t.Fatal("no failover")
+	}
+	first.SyncWarm(ctx)
+	first.SyncWarm(ctx) // the first one after the failover may only bring the role
+	blue := state[slot.Blue]
+	if role, epoch := blue.Role(); role != slot.RoleStandby || epoch != 2 || len(blue.Holds(time.Now())) != 0 ||
+		blue.Budget().MaxActive != 1 {
+		t.Fatalf("before the restart: %s@%d, holds %v, budget %+v", role, epoch, blue.Holds(time.Now()), blue.Budget())
+	}
+	start().SyncWarm(ctx)
+	if len(blue.Holds(time.Now())) != 1 || blue.Budget().MaxActive <= 1 {
+		t.Errorf("on air after the restart: holds %v, budget %+v", blue.Holds(time.Now()), blue.Budget())
 	}
 }

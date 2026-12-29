@@ -58,8 +58,8 @@ type Server struct {
 
 	started time.Time
 
-	// roleMu: a warm request and a beat take their role one after the other.
-	roleMu sync.Mutex
+	// warmMu: warm requests are applied one after the other.
+	warmMu sync.Mutex
 }
 
 func (s *Server) now() time.Time {
@@ -221,6 +221,9 @@ type WarmRequest struct {
 	Channels  []string `json:"channels"`
 	Budget    Budget   `json:"budget"`
 	Exclusive bool     `json:"exclusive"`
+	// Yield marks the empty set of a standby that gives way to the live channels. A
+	// slot that is live ignores the set and the budget of such a request.
+	Yield bool `json:"yield,omitempty"`
 }
 
 func (s *Server) warm(w http.ResponseWriter, r *http.Request) {
@@ -229,26 +232,24 @@ func (s *Server) warm(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad body", http.StatusBadRequest)
 		return
 	}
-	// One request at a time, and none between a beat's role and what goes with it: a
-	// request judged current is applied whole before a newer role arrives.
-	s.roleMu.Lock()
-	defer s.roleMu.Unlock()
+	// one request is applied whole before the next
+	s.warmMu.Lock()
+	defer s.warmMu.Unlock()
+	wasLive := s.State.Live()
 	if req.Role != "" {
-		if role, epoch := s.State.Role(); req.Epoch < epoch && req.Role != role {
-			// planned before a failover or a swap: its set, its budget and its
-			// exclusivity belong to a role this slot no longer has (a standby's empty
-			// set would stop the channels now live here). One for the role it has does
-			// no such harm and applies: a front door whose last epoch was never written
-			// is not refused for good.
-			s.log().Info("tv slot: a warm request for an older role is refused", "role", role, "epoch", epoch,
-				"asked_role", req.Role, "asked_epoch", req.Epoch, "event", "tv_slot_warm_stale")
-			http.Error(w, "the slot has a newer role", http.StatusConflict)
-			return
-		}
 		if s.State.SetRole(req.Role, req.Epoch) {
 			s.log().Info("tv slot: role", "role", req.Role, "epoch", req.Epoch,
 				"event", "tv_slot_role")
 		}
+	}
+	if req.Yield && wasLive {
+		// Sent to the standby this slot was before a failover: its empty set would stop
+		// the channels now live here. If the slot did become the standby, the role is
+		// taken above and the next request, about 2 s later, empties it.
+		s.log().Info("tv slot: a live slot does not yield", "asked_role", req.Role, "asked_epoch", req.Epoch,
+			"event", "tv_slot_yield_ignored")
+		writeJSON(w, http.StatusOK, s.Snapshot())
+		return
 	}
 	s.State.SetBudget(req.Budget)
 	if s.OnBudget != nil {
@@ -373,10 +374,7 @@ func (s *Server) BeatOnce(ctx context.Context) error {
 		}
 		return err
 	}
-	s.roleMu.Lock()
-	changed := s.State.SetRole(role, epoch)
-	s.roleMu.Unlock()
-	if changed {
+	if s.State.SetRole(role, epoch) {
 		s.log().Info("tv slot: role", "role", role, "epoch", epoch, "event", "tv_slot_role")
 	}
 	if release != nil {

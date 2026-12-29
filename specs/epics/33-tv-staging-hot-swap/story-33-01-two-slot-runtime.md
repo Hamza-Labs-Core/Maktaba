@@ -47,9 +47,9 @@ Design: [design.md](design.md) §1, §2 (§2.4 hot standby).
   session to the standby.
   While a live station is over 2 s behind the wall clock and runs below 0.85x of real time, and for one
   minute after, the standby keeps no channel warm (a failover then starts the channels on the new live
-  slot). A live slot that does not report its stations' output position changes nothing. A
-  slot refuses a warm request that is from an older routing epoch than its own and for another role, and
-  changes nothing for it.
+  slot). A live slot that does not report its stations' output position changes nothing. The
+  request that empties the standby is marked (`yield`), and a slot that is live ignores its set and
+  budget; every other warm request applies, whatever its routing epoch.
 - **AC12** A crash never promotes a staged change: failover always goes to the standby on the live
   release.
 
@@ -66,7 +66,9 @@ Design: [design.md](design.md) §1, §2 (§2.4 hot standby).
 - **TC8** `TestStandbyBudgetOrder` — cap 16, W = 22: live 16 (rest spilled or refused per Epic 32),
   standby gets what is left, viewers first.
 - **TC9** `TestStandbyYieldsWhileLiveFallsBehind` — a slow live station empties the standby's warm set;
-  it returns a minute later; a slot without output positions keeps it.
+  it returns a minute later; a slot without output positions keeps it. `TestSlotYield` and
+  `TestRestartAfterAnUnsavedFailover` — a live slot does not yield, and a slot that yielded gets its
+  channels and budget back, also from a front door restarted under an older epoch.
 
 ## Edge cases
 

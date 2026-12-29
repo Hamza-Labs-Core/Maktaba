@@ -136,10 +136,10 @@ func TestStation_RepeatedMuxerDeathsLeaveNothingBehind(t *testing.T) {
 	}
 	put("seg-1.ts")
 	put("seg-2.ts")
-	before := runtime.NumGoroutine()
+	before, ended := runtime.NumGoroutine(), time.Now()
 	for i := 0; i < 50; i++ {
 		put(fmt.Sprintf("seg-%d.ts.tmp", 100+i))
-		s.leaveStale()
+		s.leaveStale(ended)
 	}
 	if got := listSegments(s.dir); len(got) != 2 {
 		t.Errorf("on disk: %v, want the two finished segments", got)
@@ -151,11 +151,46 @@ func TestStation_RepeatedMuxerDeathsLeaveNothingBehind(t *testing.T) {
 	for i := 0; i < 1+hlsDeleteThreshold; i++ {
 		put(fmt.Sprintf("seg-%d.ts", 200+i))
 	}
-	if !s.reapOnce() || s.reaping {
+	// a playlist last polled before the first death may still list them
+	if s.reapOnce(ended.Add(StitchIdle)); len(s.stale) != 2 {
+		t.Errorf("within the stitcher's lifetime %v are left, want both", s.stale)
+	}
+	if !s.reapOnce(ended.Add(StitchIdle+time.Second)) || s.reaping {
 		t.Errorf("stale segments stay: %v", s.stale)
 	}
 	if got := listSegments(s.dir); len(got) != 1+hlsDeleteThreshold {
 		t.Errorf("on disk: %v, want the new muxer's", got)
+	}
+}
+
+// A muxer that dies every 2 s, each after one finished segment: the segments of the
+// stitcher's lifetime and one window stay on disk, no more, and none goes early.
+func TestStation_CrashLoopKeepsABoundedDisk(t *testing.T) {
+	const window, every = 4, 2 * time.Second
+	s := &Station{dir: t.TempDir(), stopping: make(chan struct{})}
+	s.cfg.Profile = OutputProfile{SegmentSeconds: 3600, HLSListSize: window}
+	defer close(s.stopping)
+	t0 := time.Now()
+	limit := int(StitchIdle/every) + window + hlsDeleteThreshold + 1
+	for i := 0; i < 200; i++ {
+		now := t0.Add(time.Duration(i) * every)
+		if err := os.WriteFile(filepath.Join(s.dir, fmt.Sprintf("seg-%d.ts", i)), []byte{0x47}, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		s.leaveStale(now)
+		s.reapOnce(now)
+		got := listSegments(s.dir)
+		if len(got) > limit {
+			t.Fatalf("%d segments after %d dead muxers, want at most %d", len(got), i+1, limit)
+		}
+		if want := min(i+1, int(StitchIdle/every)); len(got) < want {
+			t.Fatalf("%d segments after %d dead muxers: some went within the stitcher's lifetime", len(got), i+1)
+		}
+	}
+	// no muxer finishes anything more: one window is what remains
+	s.reapOnce(t0.Add(time.Hour))
+	if got := listSegments(s.dir); len(got) != window+hlsDeleteThreshold {
+		t.Errorf("%d segments left, want one window", len(got))
 	}
 }
 

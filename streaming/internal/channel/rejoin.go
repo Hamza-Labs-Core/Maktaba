@@ -50,6 +50,10 @@ const (
 	hlsDeleteThreshold = 3
 )
 
+// StitchIdle is how long the front door keeps a channel's stitched playlist that nobody
+// fetches. It may list a replaced muxer's segments until then.
+const StitchIdle = 90 * time.Second
+
 func (l rejoinLimits) normalised() rejoinLimits {
 	if l.behind <= 0 {
 		l.behind = defaultRejoinBehind

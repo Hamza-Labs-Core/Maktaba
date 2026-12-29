@@ -81,6 +81,8 @@ type StationConfig struct {
 	// rejoin: when a file block that fell behind the clock is planned again at now
 	// (rejoin.go; tests shorten it).
 	rejoin rejoinLimits
+	// stitchIdle: StitchIdle (0); tests shorten it.
+	stitchIdle time.Duration
 }
 
 // Asset kinds an AssetResolver is asked for.
@@ -135,9 +137,10 @@ type Station struct {
 	rejoining chan struct{}
 	// rejoins spaces the blocks ended for falling behind.
 	rejoins rejoinGuard
-	// stale: the dead muxers' segments still on disk; reaping: their reaper runs.
+	// stale: the dead muxers' segments still on disk, and when their muxer ended;
+	// reaping: their reaper runs.
 	staleMu sync.Mutex
-	stale   []string
+	stale   map[string]time.Time
 	reaping bool
 	// clockRejoins: the same for blocks ended because the clock moved.
 	clockRejoins rejoinGuard
@@ -362,7 +365,7 @@ func (s *Station) supervise(m *muxProc) {
 			s.log.Warn("channel: muxer exited; restarting", "err", errString(err), "backoff", backoff.String(),
 				"event", "channel_muxer_restart")
 		}
-		s.leaveStale()
+		s.leaveStale(time.Now())
 		s.muxMu.Lock()
 		s.mux = nil // block output is dropped until the new muxer is up
 		s.muxMu.Unlock()
@@ -592,7 +595,7 @@ func packetPTS(p []byte) (int64, bool) {
 // leaveStale hands a dead muxer's segments to the station's one reaper. Its unfinished
 // files, which no playlist lists, go at once: a muxer that dies again and again before
 // its first segment leaves nothing behind.
-func (s *Station) leaveStale() {
+func (s *Station) leaveStale(now time.Time) {
 	var names []string
 	for _, n := range listSegments(s.dir) {
 		if strings.HasSuffix(n, ".tmp") {
@@ -603,7 +606,13 @@ func (s *Station) leaveStale() {
 	}
 	s.staleMu.Lock()
 	defer s.staleMu.Unlock()
-	s.stale = names // all on disk: those an earlier muxer left are among them
+	stale := make(map[string]time.Time, len(names))
+	for _, n := range names { // all on disk: those an earlier muxer left keep their time
+		if stale[n] = now; !s.stale[n].IsZero() {
+			stale[n] = s.stale[n]
+		}
+	}
+	s.stale = stale
 	if len(names) > 0 && !s.reaping {
 		s.reaping = true
 		go s.reapStaleSegments()
@@ -622,19 +631,39 @@ func (s *Station) reapStaleSegments() {
 			return
 		case <-t.C:
 		}
-		if s.reapOnce() {
+		if s.reapOnce(time.Now()) {
 			return
 		}
 	}
 }
 
-// reapOnce deletes what may go now; true when nothing is left and the reaper ends.
-func (s *Station) reapOnce() bool {
+// reapOnce deletes what may go now; true when nothing is left and the reaper ends. The
+// count alone is not enough: a stitched playlist not polled since before a short-lived
+// muxer still lists the segments of the one before it, for up to StitchIdle. So at most
+// StitchIdle's worth of output, and one window, stays on disk.
+func (s *Station) reapOnce(now time.Time) bool {
+	idle := s.cfg.stitchIdle
+	if idle <= 0 {
+		idle = StitchIdle
+	}
 	s.staleMu.Lock()
 	defer s.staleMu.Unlock()
 	pl, _ := readShared(filepath.Join(s.dir, "index.m3u8"))
-	old, kept := outrun(listSegments(s.dir), s.stale, s.cfg.Profile.HLSListSize+hlsDeleteThreshold)
-	s.stale = append(removeUnlisted(s.dir, old, string(pl)), kept...)
+	names := make([]string, 0, len(s.stale))
+	for n := range s.stale {
+		names = append(names, n)
+	}
+	old, _ := outrun(listSegments(s.dir), names, s.cfg.Profile.HLSListSize+hlsDeleteThreshold)
+	var due []string
+	for _, n := range old {
+		if now.Sub(s.stale[n]) > idle {
+			due = append(due, n)
+			delete(s.stale, n)
+		}
+	}
+	for _, n := range removeUnlisted(s.dir, due, string(pl)) {
+		s.stale[n] = now.Add(-idle) // still listed: looked at again next time
+	}
 	s.reaping = len(s.stale) > 0
 	return !s.reaping
 }
@@ -642,7 +671,7 @@ func (s *Station) reapOnce() bool {
 // outrun splits the dead muxers' segments, oldest first, into those with at least keep
 // newer segments on disk and the rest. The front door's playlist (the stitcher) lists the
 // last window of segments whichever muxer made them, and a station below real time takes
-// longer than the window's nominal length to fill it: only the count tells.
+// longer than the window's nominal length to fill it, so the count decides, not the time.
 func outrun(onDisk, names []string, keep int) (old, kept []string) {
 	mine := map[string]bool{}
 	for _, n := range names {
