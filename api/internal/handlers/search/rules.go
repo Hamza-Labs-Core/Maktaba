@@ -55,6 +55,14 @@ func (r Rules) pageSize(view string) int {
 	return r.PageSizeList
 }
 
+type pageSizeKey struct{}
+
+// WithPageSize makes a search's first page n videos, whatever the Search page's setting: the
+// library commands (story 7.23) take one page of the size they were asked for.
+func WithPageSize(ctx context.Context, n int) context.Context {
+	return context.WithValue(ctx, pageSizeKey{}, n)
+}
+
 // rules reads rules.search: the schema's defaults with the stored overrides that
 // are in range (the rules handler checks them); no database, no table or a
 // failed read keeps the defaults.

@@ -146,6 +146,10 @@ func main() {
 			os.Exit(runComponents(os.Args[2:]))
 		case "plugins":
 			os.Exit(runPlugins(os.Args[2:]))
+		case "videos":
+			os.Exit(runVideos(os.Args[2:]))
+		case "mcp":
+			os.Exit(runMCP(os.Args[2:]))
 		case "hash-password":
 			if err := runHashPassword(os.Stdin, os.Stdout); err != nil {
 				fmt.Fprintf(os.Stderr, "hash-password: %v\n", err)
@@ -230,6 +234,9 @@ Commands:
   keys       Generate or rotate RS256 JWT keys (Story 10.6)
   components List, turn on, off, stop or start the components
              (see "components --help"; Epic 51 story 51.08)
+  videos     List, search and export the videos with their timed subtitles, read only
+             (see "videos --help"; Epic 7 story 7.23)
+  mcp        The same for an AI app on this machine, over stdio (MCP)
   review-home seed|rotate
              The store reviewers' home: its accounts, libraries and titles
              (passwords from the environment; docs/stores/review-home.md)

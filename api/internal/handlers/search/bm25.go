@@ -62,6 +62,8 @@ const (
 	// meanwhile), and bm25StateProbe how long reading it may take
 	bm25StateRetry = 5 * time.Second
 	bm25StateProbe = 2 * time.Second
+	// bm25MissingAsk is how long the backfill's state may take when no search waits for it
+	bm25MissingAsk = 2 * time.Minute
 	// phraseBudget bounds the phrase boost's query: past it the list keeps its BM25 order
 	// (a phrase of common words over a large library's lines), and the query its 50 ms
 	phraseBudget = 20 * time.Millisecond
@@ -91,6 +93,32 @@ type bm25State struct {
 	ttl     time.Duration
 	ready   bool // both indexes valid
 	missing bool // a video with an active transcript has no document yet
+	asking  bool // bm25AskMissing is running
+}
+
+// bm25MissingSQL is whether a video with an active transcript has no search document.
+const bm25MissingSQL = `SELECT EXISTS (
+	SELECT 1 FROM transcripts t
+	 WHERE t.is_active
+	   AND NOT EXISTS (SELECT 1 FROM video_search_docs d WHERE d.video_id = t.video_id))`
+
+// bm25AskMissing asks bm25MissingSQL with time to answer, one at a time; its answer stands for
+// bm25StateTTL.
+func (h *Handler) bm25AskMissing() {
+	ctx, cancel := context.WithTimeout(context.Background(), bm25MissingAsk)
+	defer cancel()
+	var missing bool
+	err := h.DB.QueryRowContext(ctx, bm25MissingSQL).Scan(&missing)
+	st := &h.bm25
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	st.asking = false
+	if err == nil {
+		st.missing = missing
+		if st.ready {
+			st.at, st.ttl = time.Now(), bm25StateTTL
+		}
+	}
 }
 
 func (h *Handler) bm25Now(ctx context.Context) (ready, missing bool) {
@@ -105,20 +133,30 @@ func (h *Handler) bm25Now(ctx context.Context) (ready, missing bool) {
 	}
 	// its own deadline: a request the client gave up on is no reason to drop every search
 	// to the line path for a minute
-	pctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), bm25StateProbe)
+	pctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), max(h.StateProbe, bm25StateProbe))
 	defer cancel()
 	st.ttl = bm25StateTTL
 	ready, err := searchindex.Ready(pctx, h.DB)
 	if err != nil {
 		ready, st.ttl = false, bm25StateRetry
 	}
-	missing = false
+	missing = st.missing // not asked while the indexes are not ready: what was known stands
 	if ready {
-		if err := h.DB.QueryRowContext(pctx, `SELECT EXISTS (
-			SELECT 1 FROM transcripts t
-			 WHERE t.is_active
-			   AND NOT EXISTS (SELECT 1 FROM video_search_docs d WHERE d.video_id = t.video_id))`).Scan(&missing); err != nil {
-			missing, st.ttl = true, bm25StateRetry
+		// not known in time: what was known before stands (none missing at first). A home of
+		// 150 000 videos takes a second to answer this, and past the probe's time a search
+		// that assumed one missing read every transcript's lines beside the index: 25 s. It
+		// is asked again with no search waiting, so a video lacking its document is found.
+		was := st.missing
+		if st.asking { // its answer is on the way: never the same query beside it
+			st.ready, st.at, st.ttl = ready, time.Now(), bm25StateRetry
+			return ready, was
+		}
+		if err := h.DB.QueryRowContext(pctx, bm25MissingSQL).Scan(&missing); err != nil {
+			missing, st.ttl = was, bm25StateRetry
+			if !st.asking {
+				st.asking = true
+				go h.bm25AskMissing()
+			}
 		}
 	}
 	st.ready, st.missing, st.at = ready, missing, time.Now()

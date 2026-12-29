@@ -5,10 +5,22 @@ import (
 	"os/exec"
 	"runtime"
 	"testing"
+
+	"github.com/Hamza-Labs-Core/Maktaba/cmd/maktaba-server/internal/config"
 )
 
 // `components` keeps the child's exit code (2: no --yes without a terminal, 3: the
 // server is not running); an error that is no child's exit is not one.
+// story 7.23: a joined machine never reads the home's library this way.
+func TestTheLibraryCommandsRunOnTheHome(t *testing.T) {
+	if err := onlyOnHome("videos", config.NodeConfig{}); err != nil {
+		t.Errorf("the home: %v", err)
+	}
+	if err := onlyOnHome("videos", config.NodeConfig{DatabaseURL: "postgres://home/maktaba"}); err == nil {
+		t.Error("a joined machine read the home's library")
+	}
+}
+
 func TestComponentsPassesTheExitCodeThrough(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("uses sh")
@@ -28,11 +40,9 @@ func TestComponentsPassesTheExitCodeThrough(t *testing.T) {
 	// story 54.10 §5 (#719): plugins is passed through the same way
 	found := map[string]bool{}
 	for _, c := range newRootCmd().Commands() {
-		if c.Name() == "components" || c.Name() == "plugins" {
-			found[c.Name()] = c.DisableFlagParsing
-		}
+		found[c.Name()] = c.DisableFlagParsing
 	}
-	for _, name := range []string{"components", "plugins"} {
+	for _, name := range []string{"components", "plugins", "videos", "mcp"} { // videos, mcp: story 7.23
 		if !found[name] {
 			t.Fatalf("no %s command that hands its flags to maktaba-api", name)
 		}

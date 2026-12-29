@@ -36,6 +36,8 @@ and CI. The source lives at
   signed URLs a TV fetches.
 - [AI mode: asking the home a question](ai-mode.md): for client authors: `POST /api/search/ai`,
   its events, citations, the line and the codes when there is no answer.
+- [The library from the command line and an AI app](library-commands.md): `maktaba-server videos`
+  and `maktaba-server mcp`: the videos and their timed subtitles, read only, with no token.
 - [CI](ci.md): how CI picks the jobs a change needs, and the single merge gate.
 - [Pull requests](pull-requests.md): branch, test, describe, review, merge.
 - [Maktaba Cloud: how it stays up](cloud.md): the two nodes, deploys, backups, and the cloud rehearsal.

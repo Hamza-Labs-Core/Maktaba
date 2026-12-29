@@ -317,6 +317,9 @@ func (h *Handler) Search(w http.ResponseWriter, r *http.Request) {
 	}
 
 	pageSize := rl.pageSize(req.View)
+	if n, ok := ctx.Value(pageSizeKey{}).(int); ok && n > 0 {
+		pageSize = n
+	}
 	titles, err := h.titlePage(ctx, p, rn, 0, pageSize)
 	if err != nil {
 		httperror.Write(w, r, httperror.Internal("titles").Wrap(err))

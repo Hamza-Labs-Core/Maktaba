@@ -21,7 +21,7 @@
     "phase": 17,
     "plan": 373,
     "review": 15,
-    "story": 777
+    "story": 778
   },
   "parts": [
     "wiki-epics-01-09.json",
@@ -486,6 +486,7 @@
         "story-7.20",
         "story-7.21",
         "story-7.22",
+        "story-7.23",
         "plan-07.01-http-server-skeleton",
         "plan-07.02-cursor-pagination",
         "plan-07.03-library-crud",
@@ -517,7 +518,7 @@
         "readme": "specs/epics/07-api-server/README.md"
       },
       "metadata": {
-        "story_count": 22,
+        "story_count": 23,
         "plan_count": 22,
         "mockup_count": 0
       },
@@ -6455,6 +6456,7 @@
         "story-7.12",
         "story-7.14",
         "story-7.19",
+        "story-7.23",
         "story-8.11",
         "story-9.8",
         "story-9.18",
@@ -6523,6 +6525,7 @@
         "story-7.12",
         "story-7.14",
         "story-7.19",
+        "story-7.23",
         "story-8.11",
         "story-9.8",
         "story-9.18",
@@ -6575,6 +6578,7 @@
         "story-7.12",
         "story-7.14",
         "story-7.19",
+        "story-7.23",
         "story-8.11",
         "story-9.8",
         "story-9.18",
@@ -6627,6 +6631,7 @@
         "story-7.12",
         "story-7.14",
         "story-7.19",
+        "story-7.23",
         "story-8.11",
         "story-9.8",
         "story-9.18",
@@ -6731,6 +6736,7 @@
       ],
       "related": [
         "story-7.6",
+        "story-7.23",
         "story-52.12"
       ],
       "files": {
@@ -16277,6 +16283,7 @@
       ],
       "related": [
         "story-7.3",
+        "story-7.23",
         "story-29.3",
         "story-51.17",
         "story-54.8",

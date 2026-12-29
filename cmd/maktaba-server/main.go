@@ -81,6 +81,8 @@ func newRootCmd() *cobra.Command {
 		newLicenseCmd(),
 		newComponentsCmd(),
 		newPluginsCmd(),
+		newVideosCmd(),
+		newMCPCmd(),
 		newMigrateFromDevCmd(),
 		newAdoptCmd(),
 		newServiceCmd(),
@@ -111,6 +113,8 @@ const rootLong = `maktaba-server runs all of Maktaba from a single binary.
   maktaba-server keys      Generate or rotate JWT signing keys
   maktaba-server license   Apply or show the home's license (apply <file>, status)
   maktaba-server components  List, turn on, off, stop or start the components (list, show, enable, disable, stop, start, bundle)
+  maktaba-server videos    List, search and export the videos with their timed subtitles
+  maktaba-server mcp       The library for an AI app on this machine (MCP over stdio), read only
   maktaba-server migrate-from-dev  Move the developer stack into Maktaba.app
   maktaba-server adopt     The Maktaba this PC runs outside the app (its move, undo)
   maktaba-server service   The systemd user service of the Linux app
