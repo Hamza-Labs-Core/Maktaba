@@ -2635,6 +2635,46 @@
       }
     },
     {
+      "id": "story-7.23",
+      "type": "story",
+      "title": "The library from the command line and an AI app",
+      "epic": "07-api-server",
+      "phase": 2,
+      "content": "# Story 7.23 — The library from the command line and an AI app\n\n`maktaba-server videos …` and `maktaba-server mcp` give the videos' information and their timed\nsubtitles on the server's own machine, with no token to make or keep.\n\n**AC-1 — No token, no new door.**\n- **Given** the user who runs Maktaba on the server's machine,\n- **When** they run either command,\n- **Then** it reads the server's own database settings, as `components` and `plugins` do, asks for\n  no credential, and listens on no port.\n\n**AC-2 — Read only.**\n- **Given** either command,\n- **When** it reads the library,\n- **Then** i",
+      "tags": [
+        "story",
+        "07-api-server",
+        "phase-2"
+      ],
+      "related": [
+        "epic-07-api-server",
+        "entity-libraries",
+        "ep-get-videos",
+        "ep-get-videos-id",
+        "ep-patch-videos-id",
+        "ep-delete-videos-id",
+        "ep-get-videos-id-segments"
+      ],
+      "files": {
+        "story": "specs/epics/07-api-server/story-07-23-library-commands.md",
+        "plan": null,
+        "mockups": []
+      },
+      "api_endpoints": [
+        "GET /videos",
+        "GET /videos/{id}",
+        "PATCH /videos/{id}",
+        "DELETE /videos/{id}",
+        "GET /videos/{id}/segments"
+      ],
+      "db_tables": [
+        "libraries"
+      ],
+      "metadata": {
+        "slug": "library-commands"
+      }
+    },
+    {
       "id": "story-8.1",
       "type": "story",
       "title": "Server skeleton, signed URL middleware",

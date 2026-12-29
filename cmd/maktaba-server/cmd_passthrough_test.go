@@ -28,11 +28,9 @@ func TestComponentsPassesTheExitCodeThrough(t *testing.T) {
 	// story 54.10 §5 (#719): plugins is passed through the same way
 	found := map[string]bool{}
 	for _, c := range newRootCmd().Commands() {
-		if c.Name() == "components" || c.Name() == "plugins" {
-			found[c.Name()] = c.DisableFlagParsing
-		}
+		found[c.Name()] = c.DisableFlagParsing
 	}
-	for _, name := range []string{"components", "plugins"} {
+	for _, name := range []string{"components", "plugins", "videos", "mcp"} { // videos, mcp: story 7.23
 		if !found[name] {
 			t.Fatalf("no %s command that hands its flags to maktaba-api", name)
 		}

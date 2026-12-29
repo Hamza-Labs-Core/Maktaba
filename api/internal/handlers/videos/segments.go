@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -120,13 +121,29 @@ func (h *Handler) Segments(w http.ResponseWriter, r *http.Request) {
 		limit = 1000
 	}
 
+	// `next` of the previous page names its transcript too, so a transcript made again
+	// while a caller pages never mixes two versions.
+	cursor, afterSeq := "", -1
+	if raw := r.URL.Query().Get("cursor"); raw != "" {
+		var ok bool
+		if cursor, afterSeq, ok = parseSegmentCursor(raw); !ok {
+			httperror.Write(w, r, httperror.InvalidQuery("cursor is not one this list gave"))
+			return
+		}
+	}
+
 	// Find target transcript.
 	var transID string
 	transQ := `SELECT id FROM transcripts WHERE video_id = $1 AND is_active = TRUE ORDER BY created_at DESC LIMIT 1`
 	if includeSuperseded {
 		transQ = `SELECT id FROM transcripts WHERE video_id = $1 ORDER BY created_at DESC LIMIT 1`
 	}
-	err = h.DB.QueryRowContext(r.Context(), transQ, id).Scan(&transID)
+	transArgs := []any{id}
+	if cursor != "" {
+		transQ = `SELECT id FROM transcripts WHERE video_id = $1 AND id = $2`
+		transArgs = append(transArgs, cursor)
+	}
+	err = h.DB.QueryRowContext(r.Context(), transQ, transArgs...).Scan(&transID)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			common.WriteJSON(w, r, http.StatusOK, map[string]any{"items": []Segment{}, "partial": true, "can_review": false})
@@ -139,10 +156,10 @@ func (h *Handler) Segments(w http.ResponseWriter, r *http.Request) {
 	rows, err := h.DB.QueryContext(r.Context(), `
 		SELECT id, seq, start_sec, end_sec, text, speaker
 		FROM transcript_segments
-		WHERE transcript_id = $1 AND start_sec < $2 AND end_sec > $3
+		WHERE transcript_id = $1 AND start_sec < $2 AND end_sec > $3 AND seq > $4
 		ORDER BY seq ASC
-		LIMIT $4
-	`, transID, to, from, limit+1)
+		LIMIT $5
+	`, transID, to, from, afterSeq, limit+1)
 	if err != nil {
 		httperror.Write(w, r, httperror.Internal("query segments").Wrap(err))
 		return
@@ -163,6 +180,10 @@ func (h *Handler) Segments(w http.ResponseWriter, r *http.Request) {
 		}
 		s.Text = bidiIsolate(s.Text)
 		items = append(items, s)
+	}
+	if err := rows.Err(); err != nil {
+		httperror.Write(w, r, httperror.Internal("read segments").Wrap(err))
+		return
 	}
 
 	if wantWords && len(items) > 0 {
@@ -193,6 +214,7 @@ func (h *Handler) Segments(w http.ResponseWriter, r *http.Request) {
 	}
 
 	partial := false
+	var next *string
 	if len(items) <= limit {
 		// Page fit; nothing trimmed. Check whether the window extends
 		// past the last segment available — i.e. transcribe paused gap.
@@ -201,12 +223,26 @@ func (h *Handler) Segments(w http.ResponseWriter, r *http.Request) {
 		}
 	} else {
 		items = items[:limit]
+		c := transID + "." + strconv.Itoa(items[limit-1].Seq)
+		next = &c
 	}
 	common.WriteJSON(w, r, http.StatusOK, map[string]any{
-		"items":      items,
-		"partial":    partial,
-		"can_review": canReview,
+		"items":         items,
+		"next":          next,
+		"partial":       partial,
+		"transcript_id": transID,
+		"can_review":    canReview,
 	})
+}
+
+// parseSegmentCursor reads a segments page's `next`: the transcript and its last seq.
+func parseSegmentCursor(raw string) (transcript string, seq int, ok bool) {
+	t, n, found := strings.Cut(raw, ".")
+	if _, err := uuid.Parse(t); !found || err != nil {
+		return "", 0, false
+	}
+	seq, err := strconv.Atoi(n)
+	return t, seq, err == nil && seq >= 0
 }
 
 // bidiIsolate wraps s in U+2068 FIRST STRONG ISOLATE … U+2069 POP

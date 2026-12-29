@@ -114,11 +114,15 @@ func (h *Handler) bm25Now(ctx context.Context) (ready, missing bool) {
 	}
 	missing = false
 	if ready {
+		// not known in time: what was known before stands (none missing at first). A home of
+		// 150 000 videos takes a second to answer this, and past the probe's time a search
+		// that assumed one missing read every transcript's lines beside the index: 25 s.
+		was := st.missing
 		if err := h.DB.QueryRowContext(pctx, `SELECT EXISTS (
 			SELECT 1 FROM transcripts t
 			 WHERE t.is_active
 			   AND NOT EXISTS (SELECT 1 FROM video_search_docs d WHERE d.video_id = t.video_id))`).Scan(&missing); err != nil {
-			missing, st.ttl = true, bm25StateRetry
+			missing, st.ttl = was, bm25StateRetry
 		}
 	}
 	st.ready, st.missing, st.at = ready, missing, time.Now()

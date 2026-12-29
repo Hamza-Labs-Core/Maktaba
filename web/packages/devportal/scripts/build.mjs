@@ -92,6 +92,7 @@ const GUIDES = {
     "broadcasting.md",
     "playback.md",
     "ai-mode.md",
+    "library-commands.md",
     "ci.md",
     "pull-requests.md",
     "cloud.md",

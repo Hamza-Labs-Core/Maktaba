@@ -116,6 +116,10 @@ type Handler struct {
 	JobQ    JobControl
 	Audit   AuditWriter
 	NowFunc func() time.Time
+	// SkipFileCheck leaves `playable` out of the detail and never touches the video's
+	// file: the library commands (story 7.23) run outside the server, where a share may
+	// be out of reach or hang.
+	SkipFileCheck bool
 	// DisplayTitleRefresh, when set, is called after a display title was
 	// set or cleared by hand: it enqueues the library's display_title stage
 	// so the channels' future blocks get the new title. Best effort.
@@ -661,13 +665,15 @@ func (h *Handler) Detail(w http.ResponseWriter, r *http.Request) {
 	// File presence check (EC: drive unmounted). Cheap stat; if it
 	// returns ENOENT, mark not playable.
 	playable := true
-	if v.Path != "" {
+	if v.Path != "" && !h.SkipFileCheck {
 		// story 31.3: a canonical smb://... path is the home's mount of the share
 		if _, err := os.Stat(sharepath.ToLocal(v.Path)); err != nil {
 			playable = false
 		}
 	}
-	v.Playable = &playable
+	if !h.SkipFileCheck {
+		v.Playable = &playable
+	}
 	h.loadDisplay(r.Context(), &v)
 
 	// Tags, the latest active transcript and this user's playback

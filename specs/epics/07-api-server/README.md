@@ -67,6 +67,7 @@ middleware Epic 10 produces.
 | 7.20  | [Health, version, metrics, observability](story-07-20-health-version-metrics.md)              | 7.1        |
 | 7.21  | [Recommendations endpoint](story-07-21-recommendations.md)                            | 7.1, 7.8 |
 | 7.22  | [Device registration for push](story-07-22-devices-register.md)                       | 7.1, Epic 10 |
+| 7.23  | [The library from the command line and an AI app](story-07-23-library-commands.md)     | 7.4, 7.6, 7.8 |
 
 ## Schema additions owned by this epic
 
@@ -112,4 +113,4 @@ CREATE INDEX devices_user_active ON devices (user_id) WHERE revoked_at IS NULL;
 ## Sequencing
 
 Land in order: 7.1 → 7.19 → 7.2 → 7.3 → 7.4 → 7.18 → 7.10 → 7.6/7.7/7.8/7.9 →
-7.5/7.12/7.13 → 7.14/7.15 → 7.11/7.16 → 7.17 → 7.20 → 7.21/7.22.
+7.5/7.12/7.13 → 7.14/7.15 → 7.11/7.16 → 7.17 → 7.20 → 7.21/7.22 → 7.23.
