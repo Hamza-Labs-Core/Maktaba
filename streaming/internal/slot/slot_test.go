@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -35,12 +36,15 @@ func TestNamesAndAddrs(t *testing.T) {
 }
 
 type fakeEngine struct {
+	mu      sync.Mutex // each warm request holds its set in the background
 	held    []uuid.UUID
 	stopped []uuid.UUID
 	active  []uuid.UUID
 }
 
 func (e *fakeEngine) Hold(_ context.Context, id uuid.UUID) error {
+	e.mu.Lock()
+	defer e.mu.Unlock()
 	e.held = append(e.held, id)
 	return nil
 }
@@ -117,6 +121,91 @@ func TestSlotWarm(t *testing.T) {
 	if out.PMTPID != 0x1000 || out.VideoPID != 0x100 || out.AudioPID != 0x101 || out.ServiceID != 1 {
 		t.Fatalf("status layout %+v", out)
 	}
+}
+
+// TC9: the yield request (a standby's empty set) empties a standby and never a live slot;
+// every other request applies whatever its epoch, so no slot is stranded.
+func TestSlotYield(t *testing.T) {
+	a := uuid.New()
+	full, one := Budget{MaxActive: 8, NVENCMax: 6}, Budget{MaxActive: 1, NVENCMax: 1, VTMax: 1}
+	var eng *fakeEngine
+	var st *State
+	var applied []Budget
+	var h http.Handler
+	var during func() // runs while a request is applied
+	start := func() {
+		eng, st, applied = &fakeEngine{active: []uuid.UUID{a}}, NewState(Blue, ""), nil
+		h = (&Server{State: st, HostID: "home", Engine: eng,
+			OnBudget: func(_ context.Context, b Budget) {
+				applied = append(applied, b)
+				if during != nil {
+					during()
+				}
+			}}).Handler()
+	}
+	send := func(w WarmRequest) {
+		t.Helper()
+		body, _ := json.Marshal(w)
+		req := httptest.NewRequest(http.MethodPost, "/internal/tv/slot/warm", strings.NewReader(string(body)))
+		req.RemoteAddr = "127.0.0.1:1"
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%+v: %d %s", w, rec.Code, rec.Body.String())
+		}
+	}
+	live := func(epoch int64) WarmRequest {
+		return WarmRequest{Role: RoleLive, Epoch: epoch, Channels: []string{a.String()}, Budget: full}
+	}
+	standby := func(epoch int64) WarmRequest {
+		return WarmRequest{Role: RoleStandby, Epoch: epoch, Channels: []string{a.String()}, Budget: full, Exclusive: true}
+	}
+	yield := func(epoch int64) WarmRequest {
+		return WarmRequest{Role: RoleStandby, Epoch: epoch, Budget: one, Exclusive: true, Yield: true}
+	}
+	check := func(when, role string, held int, b Budget, stopped int) {
+		t.Helper()
+		if r, _ := st.Role(); r != role || len(st.Holds(time.Now())) != held || st.Budget() != b ||
+			applied[len(applied)-1] != b || len(eng.stopped) != stopped {
+			t.Errorf("%s: %s, holds %v, budget %+v (applied %+v), stopped %v", when, r, st.Holds(time.Now()),
+				st.Budget(), applied, eng.stopped)
+		}
+	}
+
+	start()
+	send(standby(7))
+	send(yield(7))
+	check("the standby yields", RoleStandby, 0, one, 1)
+	send(standby(7))
+	check("it returns", RoleStandby, 1, full, 1)
+
+	start()
+	send(live(8))
+	send(yield(7))
+	check("a yield sent before the promotion", RoleLive, 1, full, 0)
+
+	// a heartbeat promotes the slot while a yield is applied: nothing on air stops, and
+	// the next request brings the budget back
+	start()
+	send(standby(7))
+	during = func() { st.SetRole(RoleLive, 8) }
+	send(yield(7))
+	during = nil
+	check("promoted during a yield", RoleLive, 1, one, 0)
+	send(live(8))
+	check("the live set after it", RoleLive, 1, full, 0)
+
+	// live, then the standby after a failover: the role first, the set with the next one
+	start()
+	send(live(7))
+	send(yield(8))
+	check("a demoted slot's first yield", RoleStandby, 1, full, 0)
+	send(yield(8))
+	check("its second", RoleStandby, 0, one, 1)
+	// the front door restarts with the roles from before the failover (their write
+	// failed): this slot is on air again under the older epoch
+	send(live(7))
+	check("live again under an older epoch", RoleStandby, 1, full, 1)
 }
 
 // TC4: a slot starts a station only for a channel placed on its host while its

@@ -118,6 +118,55 @@ func TestRetimerJumpInsideSource(t *testing.T) {
 	}
 }
 
+// A station that rejoins the clock jumps forward inside one source (Story 27.3 EC10). Its
+// audio may come before its first picture: passed on 40 s ahead, it made all the audio of
+// the next 40 s count as old, and the channel went silent for as long as the jump.
+func TestRetimerForwardJumpKeepsAudio(t *testing.T) {
+	r := NewRetimer()
+	g := newGen(0x1000, 0x100, 0x101, 1_000_000)
+	o, _ := r.Process(g.frames(60))
+	out := append([]byte(nil), o...)
+	before := len(readTrack(t, out).dts[0x101])
+	g.apts += 40 * clock90k
+	lead := g.frame() // one more picture before the jump, with the audio after it
+	g.pts += 40 * clock90k
+	o, _ = r.Process(append(lead, g.frames(60)...))
+	out = append(out, o...)
+	tr := readTrack(t, out)
+	monotonic(t, "video", tr.dts[0x100], 6000)
+	monotonic(t, "audio", tr.dts[0x101], 12000)
+	if got := len(tr.dts[0x101]) - before; got < 50 {
+		t.Errorf("only %d audio packets after the jump", got)
+	}
+	if r.Jumps() != 1 {
+		t.Errorf("jumps %d", r.Jumps())
+	}
+}
+
+// The same around the 10 s that make a jump a discontinuity: the audio before the first
+// picture may land just short of it and the picture just past it.
+func TestRetimerJumpNearTheLimitKeepsAudio(t *testing.T) {
+	for _, ms := range []int64{2000, 9900, 9990, 10_000, 10_030, 10_060, 10_100, 11_000} {
+		r := NewRetimer()
+		g := newGen(0x1000, 0x100, 0x101, 1_000_000)
+		o, _ := r.Process(g.frames(60))
+		out := append([]byte(nil), o...)
+		before := len(readTrack(t, out).dts[0x101])
+		jump := ms * clock90k / 1000
+		g.apts += jump - 40*clock90k/1000 // the audio starts 40 ms before the picture
+		lead := g.frame()
+		g.pts += jump
+		o, _ = r.Process(append(lead, g.frames(60)...))
+		out = append(out, o...)
+		tr := readTrack(t, out)
+		monotonic(t, "video", tr.dts[0x100], 0)
+		monotonic(t, "audio", tr.dts[0x101], 0)
+		if got := len(tr.dts[0x101]) - before; got < 50 {
+			t.Errorf("a jump of %d ms: only %d audio packets after it", ms, got)
+		}
+	}
+}
+
 // A new source without the audio track is a parameter change (33.8 AC7).
 func TestRetimerParamChange(t *testing.T) {
 	r := NewRetimer()

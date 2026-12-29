@@ -92,6 +92,8 @@ type Slots struct {
 	// them again until it succeeds (a crashed slot must not stay "live" there:
 	// on its restart readRole would make it live again)
 	rolesDirty bool
+	// load: whether the live slot's stations keep up (standby_yield.go)
+	load       liveLoad
 	stage      *stagingRun
 	lastSample time.Time
 	// syncs: SyncNow's requests, served by Run (one warm sync at a time); each
@@ -572,6 +574,9 @@ func (s *Slots) check(ctx context.Context, name string) bool {
 			h.pid = st.PID
 		}
 		h.ok, h.fails, h.status, h.reported = true, 0, st, false
+		if name == s.live {
+			s.load.observe(name, st, now)
+		}
 	} else {
 		h.ok = false
 		h.fails++
@@ -1001,6 +1006,11 @@ func (s *Slots) syncWarm(ctx context.Context) bool {
 		capacity, nvencMax, vtMax = s.Budget(ctx)
 	}
 	plan := planWarm(set, demands, remote, liveOnAir, capacity, nvencMax, vtMax)
+	standbyWarm := len(plan.standby) // staging leaves the standby its room while it yields too
+	yield := set.HotStandby && s.standbyYields(time.Now())
+	if yield {
+		plan.standby, plan.stBudget = nil, slot.Budget{MaxActive: 1, NVENCMax: 1, VTMax: 1}
+	}
 	if gone := s.rollingSwitched(); len(gone) > 0 {
 		// a rolling swap releases a channel on the old live slot right after its
 		// switch (design §8.6): the extra encodes stay within the budget
@@ -1022,7 +1032,7 @@ func (s *Slots) syncWarm(ctx context.Context) bool {
 	s.ensureStandby(ctx, set.HotStandby, standby)
 	if standby != "" && set.HotStandby {
 		if st := s.sendWarm(ctx, standby, slot.WarmRequest{Role: slot.RoleStandby, Epoch: epoch,
-			Channels: ids(plan.standby), Budget: plan.stBudget, Exclusive: true}); st != nil {
+			Channels: ids(plan.standby), Budget: plan.stBudget, Exclusive: true, Yield: yield}); st != nil {
 			s.remember(standby, *st)
 		}
 	}
@@ -1036,7 +1046,7 @@ func (s *Slots) syncWarm(ctx context.Context) bool {
 	if staging != "" && (staging != to || staged) {
 		stby := 0
 		if set.HotStandby && standby != "" {
-			stby = len(plan.standby)
+			stby = standbyWarm
 		}
 		s.syncStaging(ctx, staging, epoch, capacity, nvencMax, vtMax, len(liveOnAir), stby, demands)
 	}
@@ -1159,9 +1169,27 @@ func ids(in []uuid.UUID) []string {
 	return out
 }
 
+// warmCurrent reports whether a warm request still matches the routing. A failover may
+// have run since it was planned, and the slot applies what it is sent (a live one ignores
+// only a yield): the standby's set would stop the channels now live there.
+func (s *Slots) warmCurrent(name string, w slot.WarmRequest) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if w.Epoch != s.epoch {
+		return false
+	}
+	switch w.Role {
+	case slot.RoleLive:
+		return name == s.live
+	case slot.RoleStandby:
+		return name == s.standby
+	}
+	return name != s.live
+}
+
 func (s *Slots) sendWarm(ctx context.Context, name string, w slot.WarmRequest) *slot.Status {
 	base := s.Base(name)
-	if base == "" {
+	if base == "" || !s.warmCurrent(name, w) {
 		return nil
 	}
 	body, _ := json.Marshal(w)

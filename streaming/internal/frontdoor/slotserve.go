@@ -15,6 +15,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 
+	"github.com/Hamza-Labs-Core/Maktaba/streaming/internal/channel"
 	"github.com/Hamza-Labs-Core/Maktaba/streaming/internal/frontdoor/relay"
 	"github.com/Hamza-Labs-Core/Maktaba/streaming/internal/httpx"
 	"github.com/Hamza-Labs-Core/Maktaba/streaming/internal/slot"
@@ -28,7 +29,7 @@ import (
 
 // slotStitchIdle: a channel's stitched playlist nobody fetched for this long
 // starts over (its old entries are long gone).
-const slotStitchIdle = 90 * time.Second
+const slotStitchIdle = channel.StitchIdle
 
 type stitchState struct {
 	st   *Stitcher

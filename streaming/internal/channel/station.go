@@ -11,6 +11,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -76,6 +78,11 @@ type StationConfig struct {
 	SourceTimeout    time.Duration
 	SourceStall      time.Duration
 	ReportUnreadable bool
+	// rejoin: when a file block that fell behind the clock is planned again at now
+	// (rejoin.go; tests shorten it).
+	rejoin rejoinLimits
+	// stitchIdle: StitchIdle (0); tests shorten it.
+	stitchIdle time.Duration
 }
 
 // Asset kinds an AssetResolver is asked for.
@@ -125,6 +132,18 @@ type Station struct {
 	muxMu    sync.Mutex
 	mux      *muxProc
 	restarts int
+	// rejoining: set while the muxer is changed on purpose (rejoinMuxer); closed
+	// once the new one takes input.
+	rejoining chan struct{}
+	// rejoins spaces the blocks ended for falling behind.
+	rejoins rejoinGuard
+	// stale: the dead muxers' segments still on disk, and when their muxer ended;
+	// reaping: their reaper runs.
+	staleMu sync.Mutex
+	stale   map[string]time.Time
+	reaping bool
+	// clockRejoins: the same for blocks ended because the clock moved.
+	clockRejoins rejoinGuard
 	// gate: a fresh muxer gets only PAT/PMT until the first segment-grid IDR
 	// (AlignSegments); gateSince is when the gate closed (zero: open).
 	gateSince time.Time
@@ -154,6 +173,8 @@ type Station struct {
 type muxProc struct {
 	cmd *exec.Cmd
 	in  io.WriteCloser
+	// pumped closes once the last of its output is in the hub.
+	pumped chan struct{}
 }
 
 // Muxer supervision backoff.
@@ -177,6 +198,7 @@ func StartStation(cfg StationConfig, channelID uuid.UUID, dir string) (*Station,
 	if cfg.FFmpeg == "" {
 		cfg.FFmpeg = "ffmpeg"
 	}
+	cfg.rejoin = cfg.rejoin.normalised()
 	cfg.Profile = cfg.Profile.normalised()
 	if cfg.Profile.HLSSegmentOption == "" {
 		cfg.Profile.HLSSegmentOption = HLSSegmentOptionFor(cfg.FFmpeg)
@@ -274,8 +296,12 @@ func (s *Station) startMuxer(restart bool) (*muxProc, error) {
 	if err := cmd.Start(); err != nil {
 		return nil, err
 	}
-	go s.hub.pump(out)
-	return &muxProc{cmd: cmd, in: in}, nil
+	m := &muxProc{cmd: cmd, in: in, pumped: make(chan struct{})}
+	go func() {
+		defer close(m.pumped)
+		s.hub.pump(out)
+	}()
+	return m, nil
 }
 
 // closeGate holds a fresh muxer's input until the segment grid (AlignSegments;
@@ -326,27 +352,33 @@ func (s *Station) supervise(m *muxProc) {
 	backoff := muxBackoffMin
 	for {
 		started := time.Now()
-		err := m.cmd.Wait()
+		err := m.cmd.Wait() // closes its output too: the pump ends
 		if s.isStopping() {
 			return
 		}
+		<-m.pumped // the hub joins the next muxer's packets after this one's last
 		if time.Since(started) > muxHealthyAfter {
 			backoff = muxBackoffMin
 		}
-		s.log.Warn("channel: muxer exited; restarting", "err", errString(err), "backoff", backoff.String(),
-			"event", "channel_muxer_restart")
-		stale := listSegments(s.dir) // the dead muxer's segments
+		rejoin := s.takeRejoin() // changed on purpose: the new one starts at once
+		if rejoin == nil {
+			s.log.Warn("channel: muxer exited; restarting", "err", errString(err), "backoff", backoff.String(),
+				"event", "channel_muxer_restart")
+		}
+		s.leaveStale(time.Now())
 		s.muxMu.Lock()
 		s.mux = nil // block output is dropped until the new muxer is up
 		s.muxMu.Unlock()
-		for {
-			select {
-			case <-s.stopping:
-				return
-			case <-time.After(backoff):
-			}
-			if backoff *= 2; backoff > muxBackoffMax {
-				backoff = muxBackoffMax
+		for try := 0; ; try++ {
+			if rejoin == nil || try > 0 {
+				select {
+				case <-s.stopping:
+					return
+				case <-time.After(backoff):
+				}
+				if backoff *= 2; backoff > muxBackoffMax {
+					backoff = muxBackoffMax
+				}
 			}
 			nm, err := s.startMuxer(true)
 			if err != nil {
@@ -363,10 +395,13 @@ func (s *Station) supervise(m *muxProc) {
 			}
 			s.mux = nm
 			s.closeGate()
-			s.restarts++
+			if rejoin == nil {
+				s.restarts++
+			} else {
+				close(rejoin)
+			}
 			s.muxMu.Unlock()
 			m = nm
-			go s.reapStaleSegments(stale)
 			break
 		}
 	}
@@ -557,26 +592,107 @@ func packetPTS(p []byte) (int64, bool) {
 	return pts, true
 }
 
-// staleSegmentDelay is how long a dead muxer's segments are kept after a
-// restart: the length of the HLS window plus one segment, i.e. until no
-// player can still be reading them from an old playlist.
-func (s *Station) staleSegmentDelay() time.Duration {
-	p := s.cfg.Profile
-	return time.Duration(p.HLSListSize+1) * time.Duration(p.SegmentSeconds) * time.Second
+// leaveStale hands a dead muxer's segments to the station's one reaper. Its unfinished
+// files, which no playlist lists, go at once: a muxer that dies again and again before
+// its first segment leaves nothing behind.
+func (s *Station) leaveStale(now time.Time) {
+	var names []string
+	for _, n := range listSegments(s.dir) {
+		if strings.HasSuffix(n, ".tmp") {
+			_ = os.Remove(filepath.Join(s.dir, n))
+			continue
+		}
+		names = append(names, n)
+	}
+	s.staleMu.Lock()
+	defer s.staleMu.Unlock()
+	stale := make(map[string]time.Time, len(names))
+	for _, n := range names { // all on disk: those an earlier muxer left keep their time
+		if stale[n] = now; !s.stale[n].IsZero() {
+			stale[n] = s.stale[n]
+		}
+	}
+	s.stale = stale
+	if len(names) > 0 && !s.reaping {
+		s.reaping = true
+		go s.reapStaleSegments()
+	}
 }
 
-// reapStaleSegments deletes the previous muxer's segments once they have
-// left the HLS window (the new muxer never deletes files it didn't make).
-func (s *Station) reapStaleSegments(names []string) {
-	for len(names) > 0 {
+// reapStaleSegments deletes the previous muxers' segments once they have left the HLS
+// window, the front door's stitched one too (outrun). The new muxer never deletes files
+// it didn't make.
+func (s *Station) reapStaleSegments() {
+	t := time.NewTicker(time.Duration(s.cfg.Profile.SegmentSeconds) * time.Second)
+	defer t.Stop()
+	for {
 		select {
 		case <-s.stopping:
 			return
-		case <-time.After(s.staleSegmentDelay()):
+		case <-t.C:
 		}
-		pl, _ := readShared(filepath.Join(s.dir, "index.m3u8"))
-		names = removeUnlisted(s.dir, names, string(pl))
+		if s.reapOnce(time.Now()) {
+			return
+		}
 	}
+}
+
+// reapOnce deletes what may go now; true when nothing is left and the reaper ends. The
+// count alone is not enough: a stitched playlist not polled since before a short-lived
+// muxer still lists the segments of the one before it, for up to StitchIdle. So at most
+// StitchIdle's worth of output, and one window, stays on disk.
+func (s *Station) reapOnce(now time.Time) bool {
+	idle := s.cfg.stitchIdle
+	if idle <= 0 {
+		idle = StitchIdle
+	}
+	s.staleMu.Lock()
+	defer s.staleMu.Unlock()
+	pl, _ := readShared(filepath.Join(s.dir, "index.m3u8"))
+	names := make([]string, 0, len(s.stale))
+	for n := range s.stale {
+		names = append(names, n)
+	}
+	old, _ := outrun(listSegments(s.dir), names, s.cfg.Profile.HLSListSize+hlsDeleteThreshold)
+	var due []string
+	for _, n := range old {
+		if now.Sub(s.stale[n]) > idle {
+			due = append(due, n)
+			delete(s.stale, n)
+		}
+	}
+	for _, n := range removeUnlisted(s.dir, due, string(pl)) {
+		s.stale[n] = now.Add(-idle) // still listed: looked at again next time
+	}
+	s.reaping = len(s.stale) > 0
+	return !s.reaping
+}
+
+// outrun splits the dead muxers' segments, oldest first, into those with at least keep
+// newer segments on disk and the rest. The front door's playlist (the stitcher) lists the
+// last window of segments whichever muxer made them, and a station below real time takes
+// longer than the window's nominal length to fill it, so the count decides, not the time.
+func outrun(onDisk, names []string, keep int) (old, kept []string) {
+	mine := map[string]bool{}
+	for _, n := range names {
+		mine[n] = true
+	}
+	newer := 0
+	for _, n := range onDisk {
+		if !mine[n] && strings.HasSuffix(n, ".ts") {
+			newer++
+		}
+	}
+	sort.Slice(names, func(i, j int) bool { return segmentNumber(names[i]) < segmentNumber(names[j]) })
+	cut := max(0, min(len(names), len(names)+newer-keep))
+	return names[:cut:cut], names[cut:]
+}
+
+// segmentNumber is N of seg-N.ts.
+func segmentNumber(name string) int64 {
+	n, _, _ := strings.Cut(strings.TrimPrefix(name, "seg-"), ".")
+	v, _ := strconv.ParseInt(n, 10, 64)
+	return v
 }
 
 // removeUnlisted deletes the named segment files that the playlist no
@@ -715,11 +831,13 @@ type stationPlayback struct {
 	q          *byteQueue
 	result     chan playResult
 	offsetBits atomic.Uint64 // float64 bits of the block's timeline offset
+	forwarding atomic.Bool   // on air: Wait forwards its output
 }
 
 func (p *stationPlayback) Wait() (bool, error) {
 	seg := p.seg
 	p.s.onAir.Store(&seg)
+	p.forwarding.Store(true)
 	tr := &ptsTracker{}
 	pw := &packetWriter{w: writerFunc(func(b []byte) (int, error) {
 		if tr.scan(b) {
@@ -734,10 +852,14 @@ func (p *stationPlayback) Wait() (bool, error) {
 		}
 		return p.s.writeMux(b)
 	})}
-	for {
+	for first := true; ; first = false {
 		b, ok := p.q.pop()
 		if !ok {
 			break
+		}
+		if jump := p.s.cfg.rejoin.normalised().jump.Seconds(); first && p.s.reached() > 0 &&
+			math.Float64frombits(p.offsetBits.Load())-p.s.reached() > jump {
+			p.s.rejoinMuxer()
 		}
 		if _, err := pw.Write(b); err != nil {
 			p.q.abandon()
@@ -814,7 +936,7 @@ func (p *stationPlayback) run(ctx context.Context) (complete bool, minSpan float
 	} else {
 		release(false)
 	}
-	if err != nil && ctx.Err() == nil {
+	if err != nil && ctx.Err() == nil && !rejoins(err) { // that one is logged with its lag
 		s.log.Warn("channel: block failed", "kind", seg.Kind, "seq", seg.Block.Seq,
 			"err", err.Error(), "event", "channel_block_failed")
 		if seg.Kind == KindLive {
@@ -1135,18 +1257,17 @@ func (s *Station) runBlock(ctx context.Context, prof OutputProfile, in BlockInpu
 	cmd.Stderr = io.MultiWriter(tail, logWriter{s})
 	s.logf("%s %s src=%q dur=%.3f off=%.3f enc=%s\n",
 		time.Now().Format(time.RFC3339), in.Kind, in.Source, in.DurationSec, in.TSOffsetSec, prof.Encoder)
-	launched := time.Now()
+	launched, launchedWall := time.Now(), s.cfg.Now().Round(0)
 	if err := cmd.Start(); err != nil {
 		return blockResult{}, err
 	}
 	// A source that stops answering (a share hanging mid-read) would hold the
 	// block, and its encoder session, for good: the watchdog ends it.
-	var lastOut atomic.Int64
-	lastOut.Store(time.Now().UnixNano())
+	var outputs atomic.Int64
 	var stalled atomic.Bool
 	readDone := make(chan struct{})
 	if stall := s.cfg.SourceStall; stall > 0 {
-		go stallWatch(stall, &lastOut, readDone, func() {
+		go stallWatch(stall, &outputs, readDone, func() {
 			stalled.Store(true)
 			_ = cmd.Process.Kill()
 			_ = stdout.Close() // unblocks the read even if the process cannot die yet
@@ -1155,14 +1276,48 @@ func (s *Station) runBlock(ctx context.Context, prof OutputProfile, in BlockInpu
 	// Buffer the output so ffmpeg's -re clock never stalls on the reader
 	// (a block started ahead of its boundary queues up here).
 	var written int64
+	// How far behind the clock this block's own output is (rejoin.go): only a file can
+	// be joined again further on.
+	limits := s.cfg.rejoin.normalised()
+	watch := lagWatch{limits: limits}
+	made := &ptsTracker{}
+	scan := &packetWriter{w: writerFunc(func(b []byte) (int, error) { made.scan(b); return len(b), nil })}
+	var rejoin error // why the block ends early to go on at now
 	buf := make([]byte, 64*1024)
 	for {
 		n, rerr := stdout.Read(buf)
 		if n > 0 {
-			lastOut.Store(time.Now().UnixNano())
+			outputs.Add(1)
 			written += int64(n)
 			if !q.push(buf[:n]) {
 				_ = cmd.Process.Kill() // abandoned (station stopping)
+			}
+			if in.Kind == "file" && rejoin == nil {
+				_, _ = scan.Write(buf[:n])
+				ran, output := time.Since(launched), time.Duration(made.span()*float64(time.Second))
+				now := s.cfg.Now().Round(0)
+				lag := now.Sub(start) - output
+				step := now.Sub(launchedWall) - ran // what the wall clock moved by itself
+				rate, losing := watch.observe(ran, output)
+				switch {
+				case lag <= limits.behind || !pb.forwarding.Load():
+				case lag-step <= limits.behind:
+					// The clock was set forward, or the machine slept: the encode is
+					// healthy, the schedule moved. Go to its place there, once.
+					if s.clockRejoins.take(time.Now(), limits.every) {
+						rejoin = errClockMoved
+						s.log.Info("channel: the clock moved forward; rejoining the schedule at now", "kind", pb.seg.Kind,
+							"seq", pb.seg.Block.Seq, "moved_sec", math.Round(step.Seconds()*10)/10,
+							"event", "channel_clock_moved")
+						_ = cmd.Process.Kill()
+					}
+				case losing && s.rejoins.take(time.Now(), limits.every):
+					rejoin = ErrFellBehind
+					s.log.Warn("channel: fell behind the clock; rejoining the schedule at now", "kind", pb.seg.Kind,
+						"seq", pb.seg.Block.Seq, "behind_sec", math.Round(lag.Seconds()*10)/10,
+						"rate", math.Round(rate*100)/100, "event", "channel_fell_behind")
+					_ = cmd.Process.Kill()
+				}
 			}
 		}
 		if rerr != nil {
@@ -1186,6 +1341,9 @@ func (s *Station) runBlock(ctx context.Context, prof OutputProfile, in BlockInpu
 	elapsed := time.Since(launched).Seconds()
 	s.logf("  done elapsed=%.3f bytes=%d err=%v\n", elapsed, written, waitErr)
 	res := blockResult{written: written}
+	if rejoin != nil {
+		return res, rejoin
+	}
 	if waitErr == nil && elapsed >= in.DurationSec-lookaheadAllowance(in) {
 		res.complete = true
 	}
@@ -1198,17 +1356,24 @@ func (s *Station) runBlock(ctx context.Context, prof OutputProfile, in BlockInpu
 	return res, nil
 }
 
-// stallWatch calls stop once lastOut (unix ns of the latest output) is older
-// than stall, unless done closes first.
-func stallWatch(stall time.Duration, lastOut *atomic.Int64, done <-chan struct{}, stop func()) {
-	t := time.NewTicker(stall / 4)
+// stallWatch calls stop once outputs (it changes with every output) has stayed the same
+// for stall, unless done closes first. It counts its own ticks, not the time between two
+// instants: a wall clock set forward or a machine that slept is one late tick, no silence.
+func stallWatch(stall time.Duration, outputs *atomic.Int64, done <-chan struct{}, stop func()) {
+	const ticks = 4
+	t := time.NewTicker(stall / ticks)
 	defer t.Stop()
+	last, silent := outputs.Load(), 0
 	for {
 		select {
 		case <-done:
 			return
 		case <-t.C:
-			if time.Since(time.Unix(0, lastOut.Load())) >= stall {
+			if n := outputs.Load(); n != last {
+				last, silent = n, 0
+				continue
+			}
+			if silent++; silent >= ticks {
 				stop()
 				return
 			}

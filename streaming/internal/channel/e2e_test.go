@@ -430,7 +430,8 @@ func TestStation_RealFFmpeg_MuxerRestart(t *testing.T) {
 		SegmentSeconds: 2, HLSListSize: 4}
 	dir := filepath.Join(tmp, "hls")
 	st, err := StartStation(StationConfig{FFmpeg: "ffmpeg", Profile: prof, Repo: repo, Prober: NewFFprobe("ffprobe"),
-		Resolver: NewYtDlp(""), Logger: slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelError}))},
+		Resolver: NewYtDlp(""), Logger: slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelError})),
+		stitchIdle: 5 * time.Second},
 		uuid.New(), dir)
 	if err != nil {
 		t.Fatal(err)
@@ -503,12 +504,12 @@ func TestStation_RealFFmpeg_MuxerRestart(t *testing.T) {
 	if !strings.Contains(string(logs), "muxer restart") {
 		t.Error("mux.log should record the restart")
 	}
-	// The dead muxer's segments are deleted once they left the window
-	// ((list size + 1) × segment = 10 s after the restart).
+	// The dead muxer's segments are deleted once a window of newer ones, and the few kept
+	// past it, exist (4 + 3 segments of 2 s: about 14 s after the restart in real time).
 	if len(stale) == 0 {
 		t.Fatal("no segments before the restart?")
 	}
-	waitForT(t, 8*time.Second, func() bool {
+	waitForT(t, 25*time.Second, func() bool {
 		for _, n := range stale {
 			if _, err := os.Stat(filepath.Join(dir, n)); err == nil {
 				return false

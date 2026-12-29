@@ -267,6 +267,22 @@ func TestStallWatch(t *testing.T) {
 	}
 }
 
+// Output stamped before the clock went 40 s forward (or the machine slept) looks 40 s
+// old to a watchdog that compares wall-clock times: it ended a healthy block, and its file
+// counted as unreadable.
+func TestStallWatch_ClockStep(t *testing.T) {
+	var last atomic.Int64
+	last.Store(time.Now().Add(-40 * time.Second).UnixNano())
+	var fired atomic.Bool
+	done := make(chan struct{})
+	go stallWatch(400*time.Millisecond, &last, done, func() { fired.Store(true) })
+	time.Sleep(150 * time.Millisecond) // past its first look, well short of the stall
+	close(done)
+	if fired.Load() {
+		t.Error("a clock step was taken for a source that stopped")
+	}
+}
+
 // reportRepo records the reported videos (UnreadableReporter).
 type reportRepo struct {
 	syncRepo

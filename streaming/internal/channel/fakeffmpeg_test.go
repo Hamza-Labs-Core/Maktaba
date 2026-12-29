@@ -23,7 +23,11 @@ import (
 //	1      normal: probe prints streams, blocks emit TS, muxer copies + writes HLS
 //	wedge  the muxer never reads stdin (a hung ffmpeg)
 //	nvencfail  as 1, but a block encoding with h264_nvenc fails at once
+//	realslow   the real ffmpeg, its first block too slow (rejoin_unix_test.go)
 const fakeFFmpegEnv = "MAKTABA_FAKE_FFMPEG"
+
+// execSlowFFmpeg runs mode realslow (nil where a process cannot become another).
+var execSlowFFmpeg func(args []string) int
 
 func TestMain(m *testing.M) {
 	if mode := os.Getenv(fakeFFmpegEnv); mode != "" {
@@ -72,6 +76,9 @@ func lastArgAfter(args []string, flag string) string {
 }
 
 func fakeFFmpeg(mode string, args []string) int {
+	if mode == "realslow" && execSlowFFmpeg != nil {
+		return execSlowFFmpeg(args)
+	}
 	switch {
 	case hasArg(args, "-show_entries"): // ffprobe
 		_, _ = fmt.Fprintln(os.Stdout, "video")
@@ -104,19 +111,41 @@ func fakeFFmpeg(mode string, args []string) int {
 		w := bufio.NewWriter(os.Stdout)
 		frames := int(dur * 30)
 		filler := make([]byte, 30*tsPacket) // non-PES packets (~"video payload")
+		every := 100 * time.Millisecond
+		if slowBlock(args) { // a host too busy to encode in real time: 0.2x
+			every = 500 * time.Millisecond
+		}
 		for i := 0; i < frames; i++ {
 			pts := int64((off+1.4)*90000) + int64(i)*3000
 			_, _ = w.Write(pesPacket(pts))
 			_, _ = w.Write(filler)
 			if i%3 == 2 { // emit in real time, like ffmpeg -re
 				_ = w.Flush()
-				time.Sleep(100 * time.Millisecond)
+				time.Sleep(every)
 			}
 		}
 		_ = w.Flush()
 		return 0
 	}
 	return 2
+}
+
+// slowBlock: this block's source is one that encodes too slowly: always (tooslow.mp4),
+// or only the first time it is opened (slowonce.mp4).
+func slowBlock(args []string) bool {
+	if anyArgHas(args, "tooslow.mp4") {
+		return true
+	}
+	for _, a := range args {
+		if p := strings.TrimPrefix(a, "file:"); strings.HasSuffix(p, "slowonce.mp4") {
+			f, err := os.OpenFile(p+".opened", os.O_CREATE|os.O_EXCL, 0o644)
+			if err == nil {
+				_ = f.Close()
+			}
+			return err == nil
+		}
+	}
+	return false
 }
 
 // fakeMuxer copies stdin to stdout and cuts a "segment" per 64 KiB.

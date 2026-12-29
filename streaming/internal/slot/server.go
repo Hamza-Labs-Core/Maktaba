@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"sort"
+	"sync"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -56,6 +57,9 @@ type Server struct {
 	Bind func(ctx context.Context, release string) error
 
 	started time.Time
+
+	// warmMu: warm requests are applied one after the other.
+	warmMu sync.Mutex
 }
 
 func (s *Server) now() time.Time {
@@ -217,6 +221,9 @@ type WarmRequest struct {
 	Channels  []string `json:"channels"`
 	Budget    Budget   `json:"budget"`
 	Exclusive bool     `json:"exclusive"`
+	// Yield marks the empty set of a standby that gives way to the live channels. A
+	// slot that is live ignores the set and the budget of such a request.
+	Yield bool `json:"yield,omitempty"`
 }
 
 func (s *Server) warm(w http.ResponseWriter, r *http.Request) {
@@ -225,15 +232,35 @@ func (s *Server) warm(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad body", http.StatusBadRequest)
 		return
 	}
+	// one request is applied whole before the next
+	s.warmMu.Lock()
+	defer s.warmMu.Unlock()
+	wasLive := s.State.Live()
 	if req.Role != "" {
 		if s.State.SetRole(req.Role, req.Epoch) {
 			s.log().Info("tv slot: role", "role", req.Role, "epoch", req.Epoch,
 				"event", "tv_slot_role")
 		}
 	}
+	if req.Yield && wasLive {
+		// Sent to the standby this slot was before a failover: its empty set would stop
+		// the channels now live here. If the slot did become the standby, the role is
+		// taken above and the next request, about 2 s later, empties it.
+		s.log().Info("tv slot: a live slot does not yield", "asked_role", req.Role, "asked_epoch", req.Epoch,
+			"event", "tv_slot_yield_ignored")
+		writeJSON(w, http.StatusOK, s.Snapshot())
+		return
+	}
 	s.State.SetBudget(req.Budget)
 	if s.OnBudget != nil {
 		s.OnBudget(r.Context(), req.Budget)
+	}
+	// a heartbeat may make this slot live while a yield is applied: from then on it
+	// stops nothing, and the next request brings the live set and budget
+	promoted := func() bool { return req.Yield && s.State.Live() }
+	if promoted() {
+		writeJSON(w, http.StatusOK, s.Snapshot())
+		return
 	}
 	ids := make([]uuid.UUID, 0, len(req.Channels))
 	want := map[uuid.UUID]bool{}
@@ -246,7 +273,7 @@ func (s *Server) warm(w http.ResponseWriter, r *http.Request) {
 	s.State.SetHolds(ids, s.now())
 	if req.Exclusive {
 		for _, id := range s.Engine.ActiveIDs() {
-			if !want[id] {
+			if !want[id] && !promoted() {
 				s.Engine.StopChannel(id)
 			}
 		}
