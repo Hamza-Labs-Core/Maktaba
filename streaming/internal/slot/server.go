@@ -234,10 +234,13 @@ func (s *Server) warm(w http.ResponseWriter, r *http.Request) {
 	s.roleMu.Lock()
 	defer s.roleMu.Unlock()
 	if req.Role != "" {
-		if role, epoch := s.State.Role(); req.Epoch < epoch {
+		if role, epoch := s.State.Role(); req.Epoch < epoch && req.Role != role {
 			// planned before a failover or a swap: its set, its budget and its
-			// exclusivity belong to a role this slot no longer has
-			s.log().Info("tv slot: a warm request from an older epoch is refused", "role", role, "epoch", epoch,
+			// exclusivity belong to a role this slot no longer has (a standby's empty
+			// set would stop the channels now live here). One for the role it has does
+			// no such harm and applies: a front door whose last epoch was never written
+			// is not refused for good.
+			s.log().Info("tv slot: a warm request for an older role is refused", "role", role, "epoch", epoch,
 				"asked_role", req.Role, "asked_epoch", req.Epoch, "event", "tv_slot_warm_stale")
 			http.Error(w, "the slot has a newer role", http.StatusConflict)
 			return

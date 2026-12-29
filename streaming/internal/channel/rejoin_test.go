@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -72,7 +73,8 @@ func steppedStation(t *testing.T) (*Station, *atomic.Int64) {
 		Repo: &syncRepo{blocks: []ProgramBlock{{Seq: 1, Kind: KindProgram, Path: src, StartAt: now.Add(-time.Minute),
 			EndAt: now.Add(10 * time.Minute), SourceDurationMS: 11 * 60_000}}},
 		Prober: stubProber{}, Resolver: NewYtDlp(""), Logger: testLogger(t),
-		Now: func() time.Time { return time.Now().Add(time.Duration(step.Load())) },
+		Now:         func() time.Time { return time.Now().Add(time.Duration(step.Load())) },
+		SourceStall: 3 * time.Second, // the stall watchdog runs too
 	}, uuidFor(t), filepath.Join(t.TempDir(), "hls"))
 	if err != nil {
 		t.Fatal(err)
@@ -87,18 +89,18 @@ func steppedStation(t *testing.T) (*Station, *atomic.Int64) {
 	return st, &step
 }
 
-// The clock set 20 s forward under a healthy encode: the schedule follows the wall clock,
+// The clock set 40 s forward under a healthy encode: the schedule follows the wall clock,
 // so the block rejoins it once, and it is not taken for a host that is too slow (whose
 // one rejoin a minute stays unused).
 func TestStation_ClockStepRejoinsOnceAndIsNoOverload(t *testing.T) {
 	st, step := steppedStation(t)
 	runs := func() int { return strings.Count(blocksLog(st), " file src=") }
-	step.Store(int64(20 * time.Second))
+	step.Store(int64(40 * time.Second))
 	if !waitForSoft(20*time.Second, func() bool { return runs() == 2 }) {
 		t.Fatalf("the station stayed behind the schedule:\n%s", blocksLog(st))
 	}
 	if !waitForSoft(20*time.Second, func() bool {
-		return time.Now().Add(20*time.Second).Sub(st.Stats().Reached) < 2*time.Second
+		return time.Now().Add(40*time.Second).Sub(st.Stats().Reached) < 2*time.Second
 	}) {
 		t.Errorf("the output is not at the new time: %v", st.Stats().Reached)
 	}
@@ -121,6 +123,42 @@ func TestStation_SmallClockStepLeavesTheBlock(t *testing.T) {
 	}
 }
 
+// A muxer that dies again and again before its first segment leaves no unfinished files
+// and one reaper, however often; the finished segments of the last good one stay listed.
+func TestStation_RepeatedMuxerDeathsLeaveNothingBehind(t *testing.T) {
+	s := &Station{dir: t.TempDir(), stopping: make(chan struct{})}
+	s.cfg.Profile = OutputProfile{SegmentSeconds: 3600, HLSListSize: 1}
+	defer close(s.stopping)
+	put := func(n string) {
+		if err := os.WriteFile(filepath.Join(s.dir, n), []byte{0x47}, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	put("seg-1.ts")
+	put("seg-2.ts")
+	before := runtime.NumGoroutine()
+	for i := 0; i < 50; i++ {
+		put(fmt.Sprintf("seg-%d.ts.tmp", 100+i))
+		s.leaveStale()
+	}
+	if got := listSegments(s.dir); len(got) != 2 {
+		t.Errorf("on disk: %v, want the two finished segments", got)
+	}
+	if n := runtime.NumGoroutine() - before; n > 5 { // one reaper (and the runtime's own)
+		t.Errorf("%d goroutines more after 50 dead muxers", n)
+	}
+	// the next good muxer fills its window: both go, and the reaper ends
+	for i := 0; i < 1+hlsDeleteThreshold; i++ {
+		put(fmt.Sprintf("seg-%d.ts", 200+i))
+	}
+	if !s.reapOnce() || s.reaping {
+		t.Errorf("stale segments stay: %v", s.stale)
+	}
+	if got := listSegments(s.dir); len(got) != 1+hlsDeleteThreshold {
+		t.Errorf("on disk: %v, want the new muxer's", got)
+	}
+}
+
 // A muxer changed while the station runs at half speed: when the nominal window has
 // passed, the new muxer has made half of it, and the front door's playlist still lists the
 // old one's last segments. They stay until enough newer ones exist.
@@ -130,26 +168,25 @@ func TestOutrun_KeepsTheStitchedWindow(t *testing.T) {
 	for i := 1; i <= 13; i++ {
 		stale = append(stale, fmt.Sprintf("seg-%d.ts", i))
 	}
-	stale = append(stale, "seg-14.ts.tmp")
 	for made := 0; made <= window+hlsDeleteThreshold; made++ {
 		disk = append([]string(nil), stale...)
 		for i := 0; i < made; i++ {
 			disk = append(disk, fmt.Sprintf("seg-%d.ts", 100+i))
 		}
 		old, kept := outrun(disk, append([]string(nil), stale...), window+hlsDeleteThreshold)
-		if want := made; len(old) < want && made < 13 {
+		if want := made; len(old) != want {
 			t.Errorf("%d new segments: %d old ones go, want %d", made, len(old), want)
 		}
 		if len(old)+len(kept) != len(stale) {
 			t.Fatalf("%d + %d segments of %d", len(old), len(kept), len(stale))
 		}
 		for _, n := range old {
-			if segmentNumber(n) > int64(made) && n != "seg-14.ts.tmp" { // the 13 newest: 13-made old, made new
+			if segmentNumber(n) > int64(made) { // the 13 newest: 13-made old, made new
 				t.Errorf("%d new segments: %s goes, though it is among the newest %d", made, n, window+hlsDeleteThreshold)
 			}
 		}
 	}
-	if old, kept := outrun(disk, append([]string(nil), stale...), window+hlsDeleteThreshold); len(kept) != 0 || len(old) != 14 {
+	if old, kept := outrun(disk, append([]string(nil), stale...), window+hlsDeleteThreshold); len(kept) != 0 || len(old) != 13 {
 		t.Errorf("a full window of new segments: %v stay", kept)
 	}
 }

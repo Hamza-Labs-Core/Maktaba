@@ -307,13 +307,6 @@ func (s *Slots) Bootstrap(ctx context.Context) error {
 			previous = name
 		}
 	}
-	// A slot refuses a role older than its own (slot.Server.warm). One that outlived the
-	// last front door may have an epoch whose write to tv_slots never happened.
-	for name := range s.Addrs {
-		if st, err := s.probe(ctx, name); err == nil && st.Epoch > epoch {
-			epoch = st.Epoch
-		}
-	}
 	fresh := live == ""
 	if fresh {
 		live = slot.Blue

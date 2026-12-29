@@ -44,10 +44,10 @@ func TestLiveLoad(t *testing.T) {
 	if want := end.Add(standbyYieldFor); !l.until.Equal(want) {
 		t.Errorf("yields until %v, want %v", l.until, want)
 	}
-	// a failover: the new live slot is measured on its own
+	// a failover: the new live slot is measured on its own, on the same loaded host
 	l.observe("green", slot.Status{}, end)
-	if end.Before(l.until) || len(l.pace) != 0 {
-		t.Errorf("the old live slot's load counts against the new one: %+v", l)
+	if want := end.Add(standbyYieldFor); !l.until.Equal(want) || len(l.pace) != 0 {
+		t.Errorf("after a failover: %+v, want no measurements and the deadline kept", l)
 	}
 }
 
@@ -146,17 +146,33 @@ func TestStaleStandbySetIsNotSentAfterAFailover(t *testing.T) {
 	}
 }
 
-// A front door that starts beside slots with a newer epoch than tv_slots (its
-// predecessor's last write failed) goes on from theirs: they refuse an older one.
-func TestBootstrapTakesTheSlotsEpoch(t *testing.T) {
+// A failover while the standby yields: the slot now live gets its channels, and the old
+// live slot, back as the standby on the same loaded host, stays empty until the deadline.
+func TestFailoverWhileTheStandbyYields(t *testing.T) {
 	g := newSlotRig(t)
-	g.green.mu.Lock()
-	g.green.epoch = 9
-	g.green.mu.Unlock()
-	if err := g.slots.Bootstrap(context.Background()); err != nil {
-		t.Fatal(err)
+	ctx := context.Background()
+	g.slots.Demand = func() []ChannelDemand { return []ChannelDemand{{Channel: g.ch, Humans: 1}} }
+	g.slots.probeAll(ctx)
+	g.slots.mu.Lock()
+	g.slots.load.until = time.Now().Add(time.Minute)
+	g.slots.mu.Unlock()
+	if !g.slots.Failover(ctx, "blue", "test") {
+		t.Fatal("no failover")
 	}
-	if _, epoch := g.slots.Live(); epoch < 9 {
-		t.Errorf("epoch %d, the slot has 9", epoch)
+	g.slots.probeAll(ctx) // the new live slot is measured
+	g.slots.SyncWarm(ctx)
+	last := func(f *fakeSlot) slot.WarmRequest {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		if len(f.warm) == 0 {
+			t.Fatalf("%s was sent nothing", f.name)
+		}
+		return f.warm[len(f.warm)-1]
+	}
+	if w := last(g.green); w.Role != slot.RoleLive || len(w.Channels) != 1 || w.Exclusive {
+		t.Errorf("the new live slot was sent %+v, want its channel", w)
+	}
+	if w := last(g.blue); w.Role != slot.RoleStandby || len(w.Channels) != 0 {
+		t.Errorf("the old live slot was sent %+v, want no channel until the deadline", w)
 	}
 }

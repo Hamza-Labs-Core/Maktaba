@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -35,12 +36,15 @@ func TestNamesAndAddrs(t *testing.T) {
 }
 
 type fakeEngine struct {
+	mu      sync.Mutex // each warm request holds its set in the background
 	held    []uuid.UUID
 	stopped []uuid.UUID
 	active  []uuid.UUID
 }
 
 func (e *fakeEngine) Hold(_ context.Context, id uuid.UUID) error {
+	e.mu.Lock()
+	defer e.mu.Unlock()
 	e.held = append(e.held, id)
 	return nil
 }
@@ -106,9 +110,9 @@ func TestSlotWarm(t *testing.T) {
 	if len(eng.stopped) != 1 || eng.stopped[0] != c {
 		t.Fatalf("stopped %v, want only %v", eng.stopped, c)
 	}
-	// a request planned before a failover (story 33.1 AC11) changes nothing: no channel
-	// stops, and the budget and the holds stay
-	body, _ = json.Marshal(WarmRequest{Role: RoleStandby, Epoch: 2, Budget: Budget{MaxActive: 1}, Exclusive: true})
+	// a request planned before a role change (story 33.1 AC11), for the role the slot had
+	// then, changes nothing: no channel stops, and the budget and the holds stay
+	body, _ = json.Marshal(WarmRequest{Role: RolePrevious, Epoch: 2, Budget: Budget{MaxActive: 1}, Exclusive: true})
 	req = httptest.NewRequest(http.MethodPost, "/internal/tv/slot/warm", strings.NewReader(string(body)))
 	req.RemoteAddr = "127.0.0.1:1"
 	rec = httptest.NewRecorder()
@@ -117,6 +121,18 @@ func TestSlotWarm(t *testing.T) {
 		st.Budget().MaxActive != 2 || len(st.Holds(time.Now())) != 2 {
 		t.Fatalf("a stale request: %d, stopped %v, budget %+v, holds %v", rec.Code, eng.stopped, st.Budget(),
 			st.Holds(time.Now()))
+	}
+	// an older epoch for the role the slot has applies: the epoch and the role stay
+	body, _ = json.Marshal(WarmRequest{Role: RoleStandby, Epoch: 2, Channels: []string{a.String()},
+		Budget: Budget{MaxActive: 3}})
+	req = httptest.NewRequest(http.MethodPost, "/internal/tv/slot/warm", strings.NewReader(string(body)))
+	req.RemoteAddr = "127.0.0.1:1"
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if role, epoch := st.Role(); rec.Code != 200 || st.Budget().MaxActive != 3 || len(st.Holds(time.Now())) != 1 ||
+		role != RoleStandby || epoch != 3 {
+		t.Fatalf("an older epoch, the same role: %d, budget %+v, holds %v, %s@%d", rec.Code, st.Budget(),
+			st.Holds(time.Now()), role, epoch)
 	}
 	// an older epoch does not take the role back
 	if st.SetRole(RoleLive, 2) {

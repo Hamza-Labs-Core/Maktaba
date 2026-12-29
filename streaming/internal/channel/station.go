@@ -135,6 +135,10 @@ type Station struct {
 	rejoining chan struct{}
 	// rejoins spaces the blocks ended for falling behind.
 	rejoins rejoinGuard
+	// stale: the dead muxers' segments still on disk; reaping: their reaper runs.
+	staleMu sync.Mutex
+	stale   []string
+	reaping bool
 	// clockRejoins: the same for blocks ended because the clock moved.
 	clockRejoins rejoinGuard
 	// gate: a fresh muxer gets only PAT/PMT until the first segment-grid IDR
@@ -358,7 +362,7 @@ func (s *Station) supervise(m *muxProc) {
 			s.log.Warn("channel: muxer exited; restarting", "err", errString(err), "backoff", backoff.String(),
 				"event", "channel_muxer_restart")
 		}
-		stale := listSegments(s.dir) // the dead muxer's segments
+		s.leaveStale()
 		s.muxMu.Lock()
 		s.mux = nil // block output is dropped until the new muxer is up
 		s.muxMu.Unlock()
@@ -395,7 +399,6 @@ func (s *Station) supervise(m *muxProc) {
 			}
 			s.muxMu.Unlock()
 			m = nm
-			go s.reapStaleSegments(stale)
 			break
 		}
 	}
@@ -586,32 +589,57 @@ func packetPTS(p []byte) (int64, bool) {
 	return pts, true
 }
 
-// staleSegmentDelay is how long a dead muxer's segments are kept after a
-// restart: the length of the HLS window plus one segment, i.e. until no
-// player can still be reading them from an old playlist.
-func (s *Station) staleSegmentDelay() time.Duration {
-	p := s.cfg.Profile
-	return time.Duration(p.HLSListSize+1) * time.Duration(p.SegmentSeconds) * time.Second
-}
-
-// reapStaleSegments deletes the previous muxer's segments once they have
-// left the HLS window, the front door's stitched one too (outrun) (the new muxer never deletes files it didn't make).
-func (s *Station) reapStaleSegments(names []string) {
-	wait := s.staleSegmentDelay()
-	for len(names) > 0 {
-		select {
-		case <-s.stopping:
-			return
-		case <-time.After(wait):
+// leaveStale hands a dead muxer's segments to the station's one reaper. Its unfinished
+// files, which no playlist lists, go at once: a muxer that dies again and again before
+// its first segment leaves nothing behind.
+func (s *Station) leaveStale() {
+	var names []string
+	for _, n := range listSegments(s.dir) {
+		if strings.HasSuffix(n, ".tmp") {
+			_ = os.Remove(filepath.Join(s.dir, n))
+			continue
 		}
-		wait = time.Duration(s.cfg.Profile.SegmentSeconds) * time.Second
-		pl, _ := readShared(filepath.Join(s.dir, "index.m3u8"))
-		old, kept := outrun(listSegments(s.dir), names, s.cfg.Profile.HLSListSize+hlsDeleteThreshold)
-		names = append(removeUnlisted(s.dir, old, string(pl)), kept...)
+		names = append(names, n)
+	}
+	s.staleMu.Lock()
+	defer s.staleMu.Unlock()
+	s.stale = names // all on disk: those an earlier muxer left are among them
+	if len(names) > 0 && !s.reaping {
+		s.reaping = true
+		go s.reapStaleSegments()
 	}
 }
 
-// outrun splits a dead muxer's segments, oldest first, into those with at least keep
+// reapStaleSegments deletes the previous muxers' segments once they have left the HLS
+// window, the front door's stitched one too (outrun). The new muxer never deletes files
+// it didn't make.
+func (s *Station) reapStaleSegments() {
+	t := time.NewTicker(time.Duration(s.cfg.Profile.SegmentSeconds) * time.Second)
+	defer t.Stop()
+	for {
+		select {
+		case <-s.stopping:
+			return
+		case <-t.C:
+		}
+		if s.reapOnce() {
+			return
+		}
+	}
+}
+
+// reapOnce deletes what may go now; true when nothing is left and the reaper ends.
+func (s *Station) reapOnce() bool {
+	s.staleMu.Lock()
+	defer s.staleMu.Unlock()
+	pl, _ := readShared(filepath.Join(s.dir, "index.m3u8"))
+	old, kept := outrun(listSegments(s.dir), s.stale, s.cfg.Profile.HLSListSize+hlsDeleteThreshold)
+	s.stale = append(removeUnlisted(s.dir, old, string(pl)), kept...)
+	s.reaping = len(s.stale) > 0
+	return !s.reaping
+}
+
+// outrun splits the dead muxers' segments, oldest first, into those with at least keep
 // newer segments on disk and the rest. The front door's playlist (the stitcher) lists the
 // last window of segments whichever muxer made them, and a station below real time takes
 // longer than the window's nominal length to fill it: only the count tells.
@@ -627,16 +655,11 @@ func outrun(onDisk, names []string, keep int) (old, kept []string) {
 		}
 	}
 	sort.Slice(names, func(i, j int) bool { return segmentNumber(names[i]) < segmentNumber(names[j]) })
-	cut := len(names)
-	for ; cut > 0 && newer < keep; cut-- {
-		if strings.HasSuffix(names[cut-1], ".ts") {
-			newer++
-		}
-	}
+	cut := max(0, min(len(names), len(names)+newer-keep))
 	return names[:cut:cut], names[cut:]
 }
 
-// segmentNumber is N of seg-N.ts (seg-N.ts.tmp).
+// segmentNumber is N of seg-N.ts.
 func segmentNumber(name string) int64 {
 	n, _, _ := strings.Cut(strings.TrimPrefix(name, "seg-"), ".")
 	v, _ := strconv.ParseInt(n, 10, 64)
@@ -1211,12 +1234,11 @@ func (s *Station) runBlock(ctx context.Context, prof OutputProfile, in BlockInpu
 	}
 	// A source that stops answering (a share hanging mid-read) would hold the
 	// block, and its encoder session, for good: the watchdog ends it.
-	var lastOut atomic.Int64
-	lastOut.Store(time.Now().UnixNano())
+	var outputs atomic.Int64
 	var stalled atomic.Bool
 	readDone := make(chan struct{})
 	if stall := s.cfg.SourceStall; stall > 0 {
-		go stallWatch(stall, &lastOut, readDone, func() {
+		go stallWatch(stall, &outputs, readDone, func() {
 			stalled.Store(true)
 			_ = cmd.Process.Kill()
 			_ = stdout.Close() // unblocks the read even if the process cannot die yet
@@ -1236,7 +1258,7 @@ func (s *Station) runBlock(ctx context.Context, prof OutputProfile, in BlockInpu
 	for {
 		n, rerr := stdout.Read(buf)
 		if n > 0 {
-			lastOut.Store(time.Now().UnixNano())
+			outputs.Add(1)
 			written += int64(n)
 			if !q.push(buf[:n]) {
 				_ = cmd.Process.Kill() // abandoned (station stopping)
@@ -1305,17 +1327,24 @@ func (s *Station) runBlock(ctx context.Context, prof OutputProfile, in BlockInpu
 	return res, nil
 }
 
-// stallWatch calls stop once lastOut (unix ns of the latest output) is older
-// than stall, unless done closes first.
-func stallWatch(stall time.Duration, lastOut *atomic.Int64, done <-chan struct{}, stop func()) {
-	t := time.NewTicker(stall / 4)
+// stallWatch calls stop once outputs (it changes with every output) has stayed the same
+// for stall, unless done closes first. It counts its own ticks, not the time between two
+// instants: a wall clock set forward or a machine that slept is one late tick, no silence.
+func stallWatch(stall time.Duration, outputs *atomic.Int64, done <-chan struct{}, stop func()) {
+	const ticks = 4
+	t := time.NewTicker(stall / ticks)
 	defer t.Stop()
+	last, silent := outputs.Load(), 0
 	for {
 		select {
 		case <-done:
 			return
 		case <-t.C:
-			if time.Since(time.Unix(0, lastOut.Load())) >= stall {
+			if n := outputs.Load(); n != last {
+				last, silent = n, 0
+				continue
+			}
+			if silent++; silent >= ticks {
 				stop()
 				return
 			}

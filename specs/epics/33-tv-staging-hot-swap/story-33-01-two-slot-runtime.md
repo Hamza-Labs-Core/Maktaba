@@ -48,7 +48,8 @@ Design: [design.md](design.md) §1, §2 (§2.4 hot standby).
   While a live station is over 2 s behind the wall clock and runs below 0.85x of real time, and for one
   minute after, the standby keeps no channel warm (a failover then starts the channels on the new live
   slot). A live slot that does not report its stations' output position changes nothing. A
-  slot refuses a warm request from an older routing epoch than its own and changes nothing for it.
+  slot refuses a warm request that is from an older routing epoch than its own and for another role, and
+  changes nothing for it.
 - **AC12** A crash never promotes a staged change: failover always goes to the standby on the live
   release.
 

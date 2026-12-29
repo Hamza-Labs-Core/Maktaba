@@ -33,7 +33,9 @@ type liveLoad struct {
 // observe measures the live slot's stations from its status as of now.
 func (l *liveLoad) observe(name string, st slot.Status, now time.Time) {
 	if l.slot != name {
-		*l = liveLoad{slot: name, yielding: l.yielding} // another slot, another load
+		// another slot is measured from its own start; the host is the same, so the old
+		// live slot, now the standby, waits out the deadline too
+		l.slot, l.pace = name, nil
 	}
 	pace := map[string]*stationPace{}
 	for _, c := range st.Channels {
