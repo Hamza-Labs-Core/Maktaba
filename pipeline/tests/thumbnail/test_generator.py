@@ -230,7 +230,7 @@ def test_a_large_file_is_sought_tile_by_tile_not_read_whole(tmp_path: Path) -> N
     *tiles, sheet = fake.calls
     assert [t[t.index("-ss") + 1] for t in tiles] == [f"{i * 36:.3f}" for i in range(100)]
     assert all(t.index("-ss") < t.index("-i") for t in tiles)
-    assert sheet[sheet.index("-vf") + 1] == "tile=10x10" and Path(sheet[-1]).name == out.name
+    assert sheet[sheet.index("-vf") + 1] == "tile=10x10" and Path(sheet[-1]).parent == out.parent
     assert not list(out.parent.glob("sprite-tiles-*"))
 
 
@@ -262,8 +262,8 @@ def test_a_tile_with_no_frame_repeats_the_one_before(tmp_path: Path, bad: range,
 
     async def fake(args: list[str]) -> None:
         out = Path(args[-1])
-        if out.name == "sprite.jpg":
-            seen.extend(p.read_bytes() for p in sorted(out.parent.glob("0*.jpg")))
+        if out.stem.startswith("sprite-tiles-"):
+            seen.extend(p.read_bytes() for p in sorted((out.parent / out.stem).glob("0*.jpg")))
             out.write_bytes(b"sheet")
         elif out.stem != "again" and int(out.stem) in bad:
             raise ThumbnailError("ffmpeg_thumbnail", returncode=234)

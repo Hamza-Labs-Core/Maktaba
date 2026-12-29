@@ -535,6 +535,9 @@ async def _seek_tiles(
 
     count = max(1, cfg.sprite_columns * cfg.sprite_rows)
     tiles = Path(tempfile.mkdtemp(prefix="sprite-tiles-", dir=out.parent))
+    # beside ``out``, not in ``tiles``: an older Linux sandbox (Landlock ABI 1) refuses a move
+    # from one folder to another
+    sheet = out.with_name(f"{tiles.name}{out.suffix}")
     try:
         before: Path | None = None
         repeated = False
@@ -560,8 +563,7 @@ async def _seek_tiles(
             await seek(0.0, again)
             if not again.exists():
                 raise ThumbnailError("ffmpeg_thumbnail", stderr_tail="the file stopped answering")
-        # made beside and moved in whole: a stop at any point leaves an earlier sheet as it was
-        sheet = tiles / out.name
+        # moved in whole: a stop at any point leaves an earlier sheet as it was
         await (runner or _run_ffmpeg)(
             build_tiles_sheet_args(
                 str(tiles),
@@ -574,6 +576,8 @@ async def _seek_tiles(
         )
         sheet.replace(out)
     finally:
+        with suppress(OSError):
+            sheet.unlink()
         shutil.rmtree(tiles, ignore_errors=True)
 
 
