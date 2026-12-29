@@ -171,6 +171,12 @@ def thumbnail_dir_for(content_hash: str, *, root: str | os.PathLike[str] | None 
     return base / content_hash
 
 
+#: The output's name is the file's name. Without it the image writer reads a ``%`` in the path
+#: (a home folder's name can have one) as a number pattern, and an older ffmpeg then writes
+#: elsewhere and ends well.
+_ONE_IMAGE = ("-update", "1")
+
+
 def _poster_timestamp(duration_sec: float, cfg: ThumbnailConfig) -> float:
     """Pick the poster seek point.
 
@@ -227,6 +233,7 @@ def build_poster_args(
         src,
         "-frames:v",
         "1",
+        *_ONE_IMAGE,
         "-vf",
         scale_to_width(width),
         "-q:v",
@@ -276,6 +283,7 @@ def build_sprite_args(
         src,
         "-frames:v",
         "1",
+        *_ONE_IMAGE,
         "-vf",
         vf,
         "-q:v",
@@ -313,6 +321,7 @@ def build_tile_args(
         src,
         "-frames:v",
         "1",
+        *_ONE_IMAGE,
         "-vf",
         scale_to_width(tile_width),
         "-q:v",
@@ -346,6 +355,7 @@ def build_tiles_sheet_args(
         pattern,
         "-frames:v",
         "1",
+        *_ONE_IMAGE,
         "-vf",
         f"tile={columns}x{rows}",
         "-q:v",

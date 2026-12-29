@@ -493,17 +493,18 @@ def test_real_poster_and_sprite_have_the_displayed_shape(tmp_path: Path, name: s
 
 
 @pytest.mark.skipif(_FFMPEG is None or _FFPROBE is None, reason="needs ffmpeg and ffprobe")
+@pytest.mark.parametrize("folder", ["sought", "50% sought"])
 @pytest.mark.parametrize("name", ["landscape", "rotated", "anamorphic"])
 def test_a_real_sought_sheet_has_the_shape_of_a_whole_pass(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str, folder: str
 ) -> None:
     from maktaba_pipeline.thumbnail import generator
 
     src = _clip(tmp_path, name)
     cfg = ThumbnailConfig(sprite_columns=2, sprite_rows=2)
     sizes = []
-    # a % in the folder's name must not reach the image reader's pattern as one
-    for root, limit in ((tmp_path / "whole", 1 << 40), (tmp_path / "50% sought", 1)):
+    # a % in the folder's name must not reach ffmpeg's image reader or writer as a pattern
+    for root, limit in ((tmp_path / "whole", 1 << 40), (tmp_path / folder, 1)):
         monkeypatch.setattr(generator, "SEEK_FROM_BYTES", limit)
         # 4 s asked of a 3 s video: the last tile has no frame at its time
         made = generate_sprite(str(src), duration_sec=4.0, content_hash=name, cfg=cfg, root=root)
