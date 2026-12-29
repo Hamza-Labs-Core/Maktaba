@@ -37,6 +37,7 @@ import (
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/auth/refresh"
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/auth/securityaudit"
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/auth/sessions"
+	"github.com/Hamza-Labs-Core/Maktaba/api/internal/auth/tokenscope"
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/auth/users"
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/handlers/common"
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/httperror"
@@ -67,12 +68,16 @@ func notCloudLinked() *httperror.Error {
 		Status: http.StatusNotFound, Detail: "this home is not claimed in Maktaba Cloud"}
 }
 
-// RefuseCloudSession answers 403 for a cloud sign-in on a route that
+// RefuseCloudSession answers 403 for a cloud sign-in, or a limited API token, on a route that
 // mints a credential of its own (true when it wrote the answer). Other
 // packages (API tokens, pairing) call it too.
 func RefuseCloudSession(w http.ResponseWriter, r *http.Request, p *principal.Principal) bool {
 	if !p.MintsNoCredential() {
 		return false
+	}
+	if p.TokenScope != "" {
+		httperror.Write(w, r, tokenscope.MintRefused(p, ""))
+		return true
 	}
 	httperror.Write(w, r, &httperror.Error{Type: TypeCloudSession, Title: "sign in on the home",
 		Status: http.StatusForbidden, Detail: "a sign-in through Maktaba Cloud cannot do this; sign in on the home"})

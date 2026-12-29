@@ -56,7 +56,17 @@ verification path is reused; PAT issuance and revocation are net-new.
   minute per token).
 - A revoked or expired token returns `401 token-revoked|token-expired`.
 - Scope enforcement: if the endpoint requires a scope the token doesn't
-  hold, return `403 insufficient-scope`.
+  hold, return `403 insufficient-scope`. Each scope holds the ones before
+  it, on every machine of the home:
+  - `read` calls the routes that change nothing (`GET`, and the searches and
+    GraphQL queries sent as `POST`).
+  - `write` also calls what a member of the home may. An admin's `write`
+    token is not an admin: the admin routes answer it `403`.
+  - `admin`, or no scope named, is everything the owner may do.
+  - A `read` or `write` token cannot make a token, sign in a device, link a
+    cloud account or change the password.
+  - Creating a token with an unknown scope is `400`. An older token whose
+    scopes are all unknown is refused as no token (`401`).
 
 ### Security
 
@@ -76,7 +86,11 @@ verification path is reused; PAT issuance and revocation are net-new.
   plaintext.
 - Use the PAT in `Authorization: Bearer mkt_pat_xxx` against
   `GET /api/videos`: succeeds.
-- Use the same PAT against `POST /api/libraries`: 403 (lacks `admin`).
+- Use the same PAT against `POST /api/libraries`: 403 `insufficient-scope`
+  (lacks `admin`).
+- An admin's `["write"]` PAT adds a favorite, and `POST /api/libraries` and
+  `POST /api/me/tokens` answer it 403.
+- A `["read"]` PAT sends a GraphQL query, and a GraphQL mutation is refused.
 - Revoke the PAT: subsequent use returns 401 `token-revoked`.
 - Issue 11 PATs in an hour: the 11th returns 429.
 - Force-expire a PAT (`UPDATE … SET expires_at = now()`): next use returns

@@ -22,11 +22,13 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/google/uuid"
 
+	"github.com/Hamza-Labs-Core/Maktaba/api/internal/auth/principal"
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/auth/sessions"
 )
 
@@ -48,6 +50,32 @@ var (
 	// ErrMalformed — the presented token didn't parse as pat_<prefix>_<secret>.
 	ErrMalformed = errors.New("personal access token malformed")
 )
+
+// Scopes a token may be created with. Each holds the ones before it; ScopeAdmin is
+// everything the owner may do, as is a token that names no scope.
+const (
+	ScopeRead  = principal.TokenScopeRead
+	ScopeWrite = principal.TokenScopeWrite
+	ScopeAdmin = "admin"
+)
+
+// KnownScope reports whether s is a scope a token may have.
+func KnownScope(s string) bool { return s == ScopeRead || s == ScopeWrite || s == ScopeAdmin }
+
+// Limit is what a token's scopes hold it to: "" (nothing: it does what its owner does),
+// ScopeWrite or ScopeRead. ok is false when it names scopes and none is known: such a
+// token may do nothing.
+func Limit(scopes []string) (limit string, ok bool) {
+	switch {
+	case len(scopes) == 0 || slices.Contains(scopes, ScopeAdmin):
+		return "", true
+	case slices.Contains(scopes, ScopeWrite):
+		return ScopeWrite, true
+	case slices.Contains(scopes, ScopeRead):
+		return ScopeRead, true
+	}
+	return "", false
+}
 
 // Token is the row shape returned to handlers. Hash is never exposed;
 // Plaintext is populated only by Create.
@@ -176,7 +204,8 @@ func (s *Store) Revoke(ctx context.Context, userID, id string) error {
 }
 
 // Authenticate resolves a presented `pat_...` token to its owner. It
-// verifies the secret, rejects revoked/expired tokens, best-effort
+// verifies the secret, rejects revoked/expired tokens and those whose
+// scopes are all unknown, best-effort
 // touches last_used_at, and returns the token row (without Plaintext).
 func (s *Store) Authenticate(ctx context.Context, plaintext string) (*Token, error) {
 	prefix, secret, err := parseToken(plaintext)
@@ -201,6 +230,10 @@ func (s *Store) Authenticate(ctx context.Context, plaintext string) (*Token, err
 		return nil, ErrNotFound
 	}
 	if t.ExpiresAt != nil && !t.ExpiresAt.After(now) {
+		return nil, ErrNotFound
+	}
+	// made before the API refused unknown scopes: it never said what it may do
+	if _, ok := Limit(t.Scopes); !ok {
 		return nil, ErrNotFound
 	}
 	// Best-effort touch; a failure here must not reject a valid token.

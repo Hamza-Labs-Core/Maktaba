@@ -67,8 +67,9 @@ Any tool that lets you set an "OpenAI base URL" can use it. It needs a key: crea
 **personal access token** in the web app (your profile, **API tokens**), and use it as the
 API key. The token is sent as `Authorization: Bearer <token>`.
 
-Who may use it: anyone with a personal access token, and admins. An ordinary user signed in
-to the web app (without a token) gets **403**.
+Who may use it: the home's admins, signed in or with a personal access token of their own. The
+token needs the **Admin** scope, or no scope ticked: a **Read** or **Write** token, and any
+token of a person who is not an admin, gets a 403.
 
 List the models (from every machine):
 
@@ -124,7 +125,7 @@ Use the model names exactly as `/models` lists them.
 | `machine_gone` | 502 | The machine running the request disconnected. | Try again; another machine may take it. |
 | `runtime_error` | 502 | The LLM server on that machine returned an error. | Look at that machine's LLM server and its log. |
 | — | 401 | Missing or wrong token. | Use a valid personal access token. |
-| — | 403 | Signed in as an ordinary user, without a personal access token. | Create a personal access token and use it, or ask an admin. |
+| — | 403 | Not an admin, or a token with only the Read or Write scope. | Use an admin's personal access token with the Admin scope, or ask an admin. |
 
 Inside Maktaba, a machine whose connection to the home is down can still use its own
 models, but not other machines' (`no_channel`).

@@ -918,7 +918,7 @@
   "tokens.create.title": "Create API token",
   "tokens.field.name": "Name",
   "tokens.field.scopes": "Scopes",
-  "tokens.field.scopesHint": "Leave all unchecked to inherit your full permissions.",
+  "tokens.field.scopesHint": "Read: see and search, change nothing. Write: also change what any member can. Admin, or none checked: your full permissions.",
   "tokens.field.expiry": "Expiry",
   "tokens.scope.read": "Read",
   "tokens.scope.write": "Write",

@@ -76,7 +76,7 @@ A token lets a script or the command line use Maktaba as you, without your passw
 
 1. On [API tokens](/account/tokens), press **Create token**.
 2. Give it a **Name** you will recognise.
-3. Under **Scopes**, tick **Read**, **Write** or **Admin**, or leave all unticked to give it your full permissions.
+3. Under **Scopes**, tick what it may do. **Read** sees and searches, and changes nothing. **Write** also changes what any member may, but nothing only an admin may, even when you are one. Neither can create a token, sign in a device, link a cloud account or change your password. **Admin**, or all left unticked, gives it your full permissions.
 4. Pick an **Expiry**: **Never**, 30, 90 or 365 days.
 5. Press **Create token**. **Copy your new token** shows the token. Press **Copy** and keep it somewhere safe: this is the only time it is shown.
 

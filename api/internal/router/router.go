@@ -46,6 +46,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/Hamza-Labs-Core/Maktaba/api/internal/auth/tokenscope"
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/castgrant"
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/compat"
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/components"
@@ -202,6 +203,10 @@ func New(d Deps) chi.Router {
 	if d.CastGate != nil {
 		r.Use(d.CastGate.Middleware(r))
 	}
+	// Story 11.13: a read-only API token changes nothing. Before the idempotency store,
+	// which would answer it from another caller's change. A GraphQL field's own request
+	// runs through this router, so a mutation meets it too.
+	r.Use(tokenscope.Middleware)
 	// Epic 57 story 57.03: the content filter's gate, before any handler
 	if d.Parental != nil {
 		r.Use(d.Parental.Middleware(r))

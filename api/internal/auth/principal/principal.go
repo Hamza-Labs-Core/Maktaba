@@ -93,6 +93,12 @@ type Principal struct {
 	// credential of its own (MintsNoCredential).
 	Restricted bool
 
+	// TokenScope is what a limited API token may do (story 11.13): TokenScopeRead or
+	// TokenScopeWrite. "" is no limit: every other sign-in, and a token with the admin
+	// scope or with none named. Whoever builds a principal from a token caps it with
+	// ApplyTokenScope; package tokenscope holds a read token to the routes that read.
+	TokenScope string
+
 	// RefreshFamily is the sign-in an access token belongs to: the family of
 	// the refresh token it was minted beside (the `fam` claim). "" for a web
 	// session, an API token, the admin token and a token minted before the
@@ -142,6 +148,31 @@ func (p *Principal) ApplyCloudScope(scope string, all []string) {
 	}
 }
 
+// Limited API token scopes (story 11.13).
+const (
+	// TokenScopeRead: see and search, change nothing.
+	TokenScopeRead = "read"
+	// TokenScopeWrite: also what a member of the home may change. Never an admin.
+	TokenScopeWrite = "write"
+)
+
+// ApplyTokenScope caps the principal of a limited API token: never an admin, whatever its
+// owner is, and reading the libraries by name (all: every library) where an admin's token
+// would read everything, as a play cap does. An unknown scope is taken as read.
+func (p *Principal) ApplyTokenScope(scope string, all []string) {
+	if p == nil || scope == "" {
+		return
+	}
+	if scope != TokenScopeWrite {
+		scope = TokenScopeRead
+	}
+	p.TokenScope, p.IsAdmin = scope, false
+	if p.AccessAllLibraries {
+		p.AccessAllLibraries = false
+		p.Libraries = append([]string(nil), all...)
+	}
+}
+
 // ApplyRestricted marks a restricted sign-in (the token's `rst` claim): never an admin, whatever
 // is_admin says, and reading only the libraries its token names.
 func (p *Principal) ApplyRestricted(rst bool) {
@@ -153,8 +184,11 @@ func (p *Principal) ApplyRestricted(rst bool) {
 
 // MintsNoCredential reports whether the principal may not mint a credential of its own (an API
 // token, a paired or approved device, a new password, a cloud link): a sign-in through Maktaba
-// Cloud (ViaCloud), or a restricted one (a TV signed in with a cloud code, Restricted).
-func (p *Principal) MintsNoCredential() bool { return p.ViaCloud() || (p != nil && p.Restricted) }
+// Cloud (ViaCloud), a restricted one (a TV signed in with a cloud code, Restricted), or an API
+// token with a limited scope (TokenScope), which would otherwise make itself one without the limit.
+func (p *Principal) MintsNoCredential() bool {
+	return p.ViaCloud() || (p != nil && (p.Restricted || p.TokenScope != ""))
+}
 
 // ViaCloud reports whether the principal signed in through Maktaba Cloud.
 // Such a sign-in may not mint a credential that outlives its link (an API
