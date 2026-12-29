@@ -29,7 +29,8 @@ func TestRelayGate(t *testing.T) {
 		var body map[string]any
 		_ = json.Unmarshal(rec.Body.Bytes(), &body)
 		if body["type"] != TypeLicenseRequired || body["feature"] != "cloud_relay" || body["required_tier"] != "home" ||
-			!strings.Contains(body["detail"].(string), "This home is on Free") {
+			!strings.Contains(body["detail"].(string), "This home is on Free") ||
+			!strings.Contains(body["detail"].(string), "Manage → Subscription") { // where the web app has it (story 11.15)
 			t.Fatalf("refusal: %v", body)
 		}
 	}

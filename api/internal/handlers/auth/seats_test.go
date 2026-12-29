@@ -44,8 +44,8 @@ func TestSeatGate_FreeTierBlocksSecondUser(t *testing.T) {
 	if rec.Code != http.StatusForbidden {
 		t.Fatalf("status = %d, want 403; body=%s", rec.Code, rec.Body.String())
 	}
-	if !contains(rec.Body.String(), "seat-limit") {
-		t.Fatalf("body = %s, want seat-limit problem type", rec.Body.String())
+	if !contains(rec.Body.String(), "seat-limit") || !contains(rec.Body.String(), "Manage → Subscription") {
+		t.Fatalf("body = %s, want the seat-limit problem type and where to apply a license", rec.Body.String())
 	}
 	if fa.created != nil {
 		t.Fatal("store must NOT be called when the seat cap is exceeded")
