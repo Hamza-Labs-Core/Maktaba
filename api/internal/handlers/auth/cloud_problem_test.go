@@ -57,3 +57,20 @@ func TestCompleteCloudLinkRefusedProblemType(t *testing.T) {
 		t.Fatalf("type = %v, want %s", body["type"], TypeCloudLinkRefused)
 	}
 }
+
+// Story 11.13: an API token with a limited scope sets no password and starts no cloud link,
+// and is told it is the token's scope.
+func TestALimitedTokenSetsNoPassword(t *testing.T) {
+	h := &Handler{}
+	for name, serve := range map[string]http.HandlerFunc{"change password": h.ChangePassword, "link": h.StartCloudLink} {
+		for _, scope := range []string{principal.TokenScopeRead, principal.TokenScopeWrite} {
+			req := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{}`))
+			req = req.WithContext(principal.WithPrincipal(req.Context(), &principal.Principal{UserID: "user-1", TokenScope: scope}))
+			rec := httptest.NewRecorder()
+			serve(rec, req)
+			if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), "insufficient-scope") {
+				t.Errorf("%s with a %s token: %d %s, want 403 insufficient-scope", name, scope, rec.Code, rec.Body)
+			}
+		}
+	}
+}
