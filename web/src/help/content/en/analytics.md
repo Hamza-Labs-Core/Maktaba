@@ -4,7 +4,7 @@ See how your home is watched, every way it is watched: videos in the Maktaba app
 
 ## What it is {#what-it-is}
 
-[Administration → Analytics](/admin/analytics) counts every **play** of a video and every **viewing** of a channel, whichever app or device it happens on, and every app's calls to the server. The page has six tabs:
+[Manage → Analytics](/admin/analytics) counts every **play** of a video and every **viewing** of a channel, whichever app or device it happens on, and every app's calls to the server. The page has six tabs:
 
 - **Overview**: **Watch time**, **Plays**, **Live TV viewings**, **People watching** and **Live TV hours**; watch time by way of watching and by app; **Watch time over time**; and **Peak viewing hours**, a grid of the days of the week by hour where darker means more watching.
 - **Now**: who is watching what right now, the way they watch, the app (and its version), the device, how long they have watched and, for a video, how far they are. It refreshes every 15 seconds.

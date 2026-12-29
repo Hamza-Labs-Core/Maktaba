@@ -4,11 +4,11 @@ Three pages about your installation itself: the devices that get notifications, 
 
 ## What it is {#what-it-is}
 
-- **[All devices](/admin/devices)** (under Administration): the phones, tablets and browsers registered to receive push notifications. Despite its name, it lists the devices registered to **your** account.
-- **[Subscription](/settings/subscription)** (Settings → Subscription): this home's plan (Free, Home or Pro), its users against what the plan allows, what the plan includes and, for administrators, the license and Maktaba Cloud.
+- **[All devices](/admin/devices)** (**Manage → People**): the phones, tablets and browsers registered to receive push notifications. Despite its name, it lists the devices registered to **your** account.
+- **[Subscription](/settings/subscription)** (Manage → Subscription): this home's plan (Free, Home or Pro), its users against what the plan allows, what the plan includes and, for administrators, the license and Maktaba Cloud.
 - **[Cloud status](/cloud/status)** (**Cloud server status**): whether this server is connected to a Maktaba Cloud relay.
 
-Subscription and Cloud status are in the side menu for every signed-in user. All devices is in the Administration menu.
+For admins, Subscription and Cloud status are in Manage, under **System**, and All devices under **People**. Everyone else finds Subscription and Cloud status in their own menu, at the top.
 
 ## How to use it {#how-to-use}
 
@@ -71,7 +71,7 @@ The server only lists the devices of the signed-in account. Each user manages th
 
 ### Is All devices the same as the devices I am signed in on? {#faq-signed-in}
 
-No. This page is about notifications. To see where you are signed in, open **Sessions** in the side menu.
+No. This page is about notifications. To see where you are signed in, open **Sessions** in your menu at the top.
 
 ### Do I need a licence to use Maktaba? {#faq-licence}
 

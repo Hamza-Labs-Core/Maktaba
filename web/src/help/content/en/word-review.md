@@ -12,9 +12,9 @@ A fix changes the transcript, its subtitle files and search at once, without tra
 
 Word review is part of **Review & correct**, a plugin that comes with Maktaba. Its pages are under **Manage**: the review queue, the Studio, Find similar, Fix runs, the rules, the history, the vocabulary and each library's word review settings, at the same addresses as before.
 
-- To turn it off, open **Settings → Plugins → Review & correct** and turn off its switch, or remove it there. Its pages and its Manage entry go away, its waiting checks and fix runs wait, and correction rules stop being applied to new transcripts.
+- To turn it off, open **Manage → Plugins → Review & correct** and turn off its switch, or remove it there. Its pages and its Manage entry go away, its waiting checks and fix runs wait, and correction rules stop being applied to new transcripts.
 - Nothing is deleted. The suspect words, rules, vocabulary, evaluation sets and fix runs stay. Its **Data** page lists exactly what is kept, and you can delete any part of it there if you choose.
-- With it off, a video's **Transcript** tab still fixes words, undoes a fix and shows the fix history, and the language packs stay under **Settings → Components**.
+- With it off, a video's **Transcript** tab still fixes words, undoes a fix and shows the fix history, and the language packs stay under **Manage → Components**.
 - Turn it on again, or install it again on the same page: the waiting checks run, the fix runs carry on where they stopped, the queue shows the same words, and the Fix runs page offers to apply the rules to the transcripts made while it was off.
 
 ## How to use it {#how-to-use}

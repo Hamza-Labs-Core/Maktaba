@@ -15,7 +15,7 @@
 #     /opt/maktaba/server/bin/maktaba-server container setup
 # Maktaba then starts by itself; open http://<your NAS>:8088.
 #
-# Updates: Maktaba updates itself inside its update window (Admin → Updates). A Custom App
+# Updates: Maktaba updates itself inside its update window (Manage → Updates). A Custom App
 # is not moved by the catalog; once the Maktaba app is in it, install that instead with the
 # same data path, and the home carries on.
 
@@ -74,7 +74,7 @@ services:
     # group_add (add to the list above): "44" (video) and "107" (render), TrueNAS's groups.
     # NVIDIA (Apps → Configuration → Settings → Install NVIDIA Drivers first): video (NVENC)
     # and faster speech to text. TrueNAS 25.10 dropped Pascal and older cards: Maktaba then
-    # converts on the CPU and Settings → This machine says why. Add under `resources:` above
+    # converts on the CPU and Manage → This machine says why. Add under `resources:` above
     #         reservations:
     #           devices:
     #             - driver: nvidia

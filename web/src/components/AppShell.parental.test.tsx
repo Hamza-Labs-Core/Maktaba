@@ -3,6 +3,7 @@
 // link to that page; a guardian who is not an admin gets the way to the time rules.
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { ToastProvider } from "@ds/components/Toast/Toast";
 
@@ -12,7 +13,10 @@ vi.mock("../lib/api", async () => {
   return { ...actual, api: { ...actual.api, get } };
 });
 
-import { AppShell, MoreMenu, secondaryNav } from "./AppShell";
+import { AppShell } from "./AppShell";
+import { MoreMenu } from "./shell/MoreMenu";
+import { accountEntries } from "../nav/entries";
+import { ShellNavProvider } from "../nav/ShellNav";
 import { I18nProvider } from "../lib/i18n";
 import { ShortcutProvider } from "../lib/keyboard/shortcuts";
 import { ParentalFixture, type MyParental } from "../lib/parental";
@@ -26,13 +30,21 @@ import ar from "../i18n/ar.json";
 
 const child = { id: "u1", username: "sara", maxTier: 9 };
 const hrefs = (p: Pick<MyParental, "restricted" | "children">, manage: boolean) =>
-  secondaryNav(p, manage).map((i) => i.to);
+  accountEntries({
+    manage,
+    restricted: p.restricted,
+    guardian: p.children.length > 0,
+    broadcast: false,
+    guide: true,
+  }).map((i) => i.to);
 
 function more(value: Partial<MyParental>, user: User = memberUser, locale: "en" | "ar" = "en") {
   localStorage.setItem("mkt:locale", locale);
   return renderPage(
     <ParentalFixture value={value}>
-      <MoreMenu />
+      <ShellNavProvider>
+        <MoreMenu />
+      </ShellNavProvider>
     </ParentalFixture>,
     { path: "/more", user }
   );
@@ -44,7 +56,7 @@ beforeEach(() => {
   localStorage.clear();
 });
 
-describe("secondaryNav", () => {
+describe("the account's entries", () => {
   it("is everyone's list for an account with no part in parental controls", () => {
     const list = hrefs({ restricted: false, children: [] }, false);
     expect(list).toContain("/account/tokens");
@@ -59,12 +71,13 @@ describe("secondaryNav", () => {
     expect(list).toEqual(expect.arrayContaining(["/account", "/account/history", "/help"]));
   });
 
-  it("a guardian who is not an admin gets Family, before Help", () => {
+  it("a guardian who is not an admin gets Family, after their own pages", () => {
     const list = hrefs({ restricted: false, children: [child] }, false);
-    expect(list.slice(-2)).toEqual(["/family", "/help"]);
+    expect(list.indexOf("/family")).toBe(list.indexOf("/account/preferences") + 1);
+    expect(list.at(-1)).toBe("/help");
   });
 
-  it("an admin has it in the Manage group instead", () => {
+  it("an admin has it in the Manage menu instead", () => {
     expect(hrefs({ restricted: false, children: [child] }, true)).not.toContain("/family");
   });
 });
@@ -87,13 +100,12 @@ describe("the More page", () => {
     expect(screen.queryByRole("link", { name: "Family" })).toBeNull();
   });
 
-  it("an admin sees Family and Detected ratings among the admin pages", () => {
-    more({}, adminUser);
-    expect(screen.getByRole("link", { name: "Family" })).toHaveAttribute("href", "/family");
-    expect(screen.getByRole("link", { name: "Detected ratings" })).toHaveAttribute(
-      "href",
-      "/parental/review"
-    );
+  it("an admin's Family is behind Manage, whose link counts the requests", () => {
+    more({ children: [child], pendingRequests: 3 }, adminUser);
+    expect(screen.queryByRole("link", { name: "Family" })).toBeNull();
+    const manage = screen.getByRole("link", { name: /^Manage/ });
+    expect(manage).toHaveAttribute("href", "/manage");
+    expect(within(manage).getByLabelText("Waiting for you: 3")).toHaveTextContent("3");
   });
 
   it("shows how many requests wait, beside Family", () => {
@@ -124,7 +136,7 @@ describe("the More page", () => {
   });
 });
 
-describe("the sidebar's Family count", () => {
+describe("the account menu's Family count", () => {
   function shell(pendingRequests: number, locale: "en" | "ar") {
     localStorage.setItem("mkt:locale", locale);
     return render(
@@ -146,6 +158,7 @@ describe("the sidebar's Family count", () => {
 
   it("is Western digits in Arabic, to the eye and to a screen reader", async () => {
     shell(4, "ar");
+    await userEvent.setup().click(screen.getByRole("button", { name: /^قائمة الحساب/ }));
     const count = await screen.findByTestId("family-count");
     expect(count).toHaveTextContent("4");
     expect(count).toHaveAttribute("aria-label", "طلبات بالانتظار: 4");
@@ -153,6 +166,10 @@ describe("the sidebar's Family count", () => {
 
   it("is Western digits in English", async () => {
     shell(4, "en");
+    // the button carries a dot, and says it to a screen reader
+    const button = screen.getByRole("button", { name: /^Account menu/ });
+    expect(button).toHaveAccessibleName("Account menu: member (Waiting for you: 4)");
+    await userEvent.setup().click(button);
     const count = await screen.findByTestId("family-count");
     expect(count).toHaveTextContent("4");
     expect(count).toHaveAttribute("aria-label", "Requests waiting: 4");

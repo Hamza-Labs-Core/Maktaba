@@ -1,49 +1,58 @@
 # App shell (signed-in layout and global parts)
 
 - **Route:** every signed-in route (layout route in `src/App.tsx`); index `/` → `<Navigate to="/library" replace />`; unknown `*` → `NotFound` (inside the shell, so signed-out users go to `/login` first)
-- **Component:** `src/components/AppShell.tsx` (`AppShell`); children: `src/components/ThemeToggle.tsx`, `src/components/LangToggle.tsx`, `src/components/NotificationsBell.tsx`, `src/pages/NotFound.tsx`. Global wrappers in `src/App.tsx`: `RequireAuth` / `AuthProvider` (`src/lib/auth.tsx`), `NodeGuard` (`src/components/NodeGuard.tsx`) + `src/pages/Paused.tsx`, `DesktopBridge` (`src/components/DesktopBridge.tsx`) + `src/components/DropOverlay.tsx`, `ShortcutProvider` (`src/lib/keyboard/shortcuts.tsx`), `ThemeSync` (`src/lib/theme.ts`), `I18nProvider` (`src/lib/i18n.tsx`), `ToastProvider`. A route error boundary is being added in `AppShell.tsx` by another session.
+- **Component:** `src/components/AppShell.tsx` (`AppShell`); the navigation's one list is `src/nav/entries.ts`, read once by `src/nav/ShellNav.tsx` for `src/components/shell/` (`Header`, `Sidebar`, `AccountMenu`, `TabBar`, `MoreMenu`, `Breadcrumb`) and `src/pages/Admin/Overview.tsx`; other children: `src/components/NotificationsBell.tsx`, `src/pages/NotFound.tsx`. Global wrappers in `src/App.tsx`: `RequireAuth` / `AuthProvider` (`src/lib/auth.tsx`), `NodeGuard` (`src/components/NodeGuard.tsx`) + `src/pages/Paused.tsx`, `DesktopBridge` (`src/components/DesktopBridge.tsx`) + `src/components/DropOverlay.tsx`, `ShortcutProvider` (`src/lib/keyboard/shortcuts.tsx`), `ThemeSync` (`src/lib/theme.ts`), `I18nProvider` (`src/lib/i18n.tsx`), `ToastProvider`. A route error boundary is being added in `AppShell.tsx` by another session.
 - **API calls:** `GET /api/auth/me` → `{ user: { id, username, is_admin } }` (401 = signed out); `POST /api/auth/logout`; `GET /api/notifications?limit=30` → `{ items: AppNotification[], unread: number }`, `POST /api/notifications/{id}/read` → `{ unread }`, `POST /api/notifications/read-all` → `{ unread }` (`src/lib/notificationsApi.ts`; polled every 30 s while visible); `GET /api/cluster/self` → `ClusterSelf` (`clusterApi.getSelf()` in NodeGuard at start and in Paused every 15 s); any API `503 { code: "paused" | "home_unreachable" }` fires `maktaba:node-unavailable`. Window events: `mkt:sw-update` (update toast). Tauri events via `src/lib/desktop.ts`: `menu`, `drop-files`.
-- **Access:** signed-in user (`RequireAuth`); admin nav group only when `user.is_admin` (pages re-check with `AdminGate` + server 403).
-- **Existing tests:** `src/components/AppShell.test.tsx` — SW-update toast + Reload posts `SKIP_WAITING`; admin sees the Extensions link; Transcription in sidebar, tab bar has 6 links ending in `/more`. `src/components/NotificationsBell.test.tsx` — unread count, list localised, open marks read + follows link, mark all read, Escape closes + empty text, Arabic, `notificationVars`. `src/components/NodeGuard.test.tsx` — app on home, paused page on 503 paused, home_unreachable from event, other 503s ignored. `src/pages/Paused.test.tsx` — reason + home link, unreachable text, reload on version change / condition clear, waits while restarting, Arabic. `src/components/DesktopBridge.test.tsx` — subscribe/dispose, navigate action, scan and server-picker events. `src/components/DropOverlay.test.tsx` — inactive, library name, generic label, status role, rejected count, no stray 0. `src/lib/theme.test.ts`, `src/lib/i18n.test.tsx` — theme/locale libs. Gaps: index redirect, NotFound, RequireAuth states, 401 mid-use, admin vs user nav lists, sign out, toggles in the header, keyboard shortcuts (no tests at all), notification null fields, drop overlay stuck, error boundary, responsive, RTL shell.
+- **Access:** signed-in user (`RequireAuth`); the Watch | Manage switch and the Manage menu only for an admin, or for a plugin's reviewer with that plugin's entries alone (pages re-check with `AdminGate` + server 403).
+- **Existing tests:** `src/components/AppShell.test.tsx` — SW-update toast + Reload posts `SKIP_WAITING`; admin sees the Extensions link; Transcription in the Manage menu, tab bar has 5 links ending in `/more`; the plugin entries, the update and health dots. `src/nav/entries.test.ts` — who reaches what, one current entry, the areas, the filter. `src/nav/shell.test.tsx` — the switch, the groups, the filter, the breadcrumb, the Overview, Arabic. `src/components/NotificationsBell.test.tsx` — unread count, list localised, open marks read + follows link, mark all read, Escape closes + empty text, Arabic, `notificationVars`. `src/components/NodeGuard.test.tsx` — app on home, paused page on 503 paused, home_unreachable from event, other 503s ignored. `src/pages/Paused.test.tsx` — reason + home link, unreachable text, reload on version change / condition clear, waits while restarting, Arabic. `src/components/DesktopBridge.test.tsx` — subscribe/dispose, navigate action, scan and server-picker events. `src/components/DropOverlay.test.tsx` — inactive, library name, generic label, status role, rejected count, no stray 0. `src/lib/theme.test.ts`, `src/lib/i18n.test.tsx` — theme/locale libs. Gaps: index redirect, NotFound, RequireAuth states, 401 mid-use, admin vs user nav lists, sign out, toggles in the header, keyboard shortcuts (no tests at all), notification null fields, drop overlay stuck, error boundary, responsive, RTL shell.
 
 ## Summary
 
-| ID     | Title                                                                       | Category      | Priority | Covered by existing test?                                                                          |
-| ------ | --------------------------------------------------------------------------- | ------------- | -------- | -------------------------------------------------------------------------------------------------- |
-| SHL-01 | `/` is Home                                                                 | Navigation    | P1       | Yes (`App.cases.test.tsx`)                                                                         |
-| SHL-02 | Unknown route shows NotFound inside the shell                               | Navigation    | P2       | Yes (`AppShell.cases.test.tsx`; it.fails: bug, Arabic text)                                        |
-| SHL-03 | Unknown route while signed out goes to /login                               | Permissions   | P2       | Yes (`AppShell.cases.test.tsx`)                                                                    |
-| SHL-04 | Signed out on any shell route redirects to /login with `from`               | Permissions   | P1       | Yes (`AppShell.cases.test.tsx`)                                                                    |
-| SHL-05 | Auth loading shows a status, not the app or the login form                  | Loading       | P2       | Yes (`AppShell.cases.test.tsx`)                                                                    |
-| SHL-06 | `/api/auth/me` 500 / network / malformed treated as signed out              | Error         | P2       | Yes (`AppShell.cases.test.tsx`)                                                                    |
-| SHL-07 | Session expires mid-use (401) sends the user to /login                      | Permissions   | P1       | No (it.fails: bug, `AppShell.cases.test.tsx`)                                                      |
-| SHL-08 | Normal user sees no admin links                                             | Permissions   | P1       | Yes (`AppShell.cases.test.tsx`)                                                                    |
-| SHL-09 | Admin sees the Administration group with every admin link                   | Permissions   | P1       | Yes (`AppShell.cases.test.tsx`)                                                                    |
-| SHL-10 | Non-admin deep link to an admin page shows "Admins only"                    | Permissions   | P1       | Yes (`AppShell.cases.test.tsx`)                                                                    |
-| SHL-11 | Active nav link marks only the current page                                 | Navigation    | P3       | No                                                                                                 |
-| SHL-12 | Header search submits to /search                                            | Happy path    | P2       | Yes (`AppShell.cases.test.tsx`)                                                                    |
-| SHL-13 | Sign out clears the session and blocks Back                                 | Happy path    | P1       | Yes (`AppShell.cases.test.tsx`)                                                                    |
-| SHL-14 | Sign out still leaves when the server call fails                            | Error         | P2       | Yes (`AppShell.cases.test.tsx`)                                                                    |
-| SHL-15 | ThemeToggle cycles light → dark → system                                    | Theme         | P2       | Yes (`AppShell.cases.test.tsx`; OS-change step in `theme.test.ts`)                                 |
-| SHL-16 | LangToggle switches to Arabic and mirrors the shell                         | RTL           | P2       | Yes (`AppShell.cases.test.tsx`)                                                                    |
-| SHL-17 | Notifications: `items: null` / missing / `unread: null`                     | Empty state   | P1       | Yes (`AppShell.cases.test.tsx`)                                                                    |
-| SHL-18 | Notifications: load error and read-call responses missing fields            | Error         | P2       | Yes (`AppShell.cases.test.tsx`)                                                                    |
-| SHL-19 | Notifications panel keyboard and focus                                      | Accessibility | P3       | Partial (`NotificationsBell.test.tsx`: Escape closes)                                              |
-| SHL-20 | Paused node replaces the whole app                                          | Error         | P1       | Yes (`NodeGuard.test.tsx`, `Paused.test.tsx`)                                                      |
-| SHL-21 | Paused page with `home: null` / unsafe `web_url`                            | Empty state   | P2       | Yes (`Paused.test.tsx`)                                                                            |
-| SHL-22 | Desktop drop overlay closes after a clean drop                              | Error         | P2       | No (it.fails: bug, `AppShell.cases.test.tsx`; rejected-file path passes)                           |
-| SHL-23 | Desktop menu actions and drop import event                                  | Happy path    | P3       | Partial (`DesktopBridge.test.tsx`: navigate/scan/picker; not library slot, external, import-files) |
-| SHL-24 | Keyboard shortcuts `g l` / `g s` / `g q` / `g c` and `/`                    | Accessibility | P2       | Yes (`AppShell.cases.test.tsx`)                                                                    |
-| SHL-25 | Shortcut help `?` opens, Escape closes, ignored while typing                | Accessibility | P2       | Yes (`AppShell.cases.test.tsx`)                                                                    |
-| SHL-26 | Update toast with Reload                                                    | Happy path    | P3       | Yes (`AppShell.test.tsx`)                                                                          |
-| SHL-27 | New page scrolls to top; Back keeps the scroll                              | Navigation    | P3       | No                                                                                                 |
-| SHL-28 | Page crash shows a fallback inside the shell                                | Error         | P1       | Yes (`AppShell.cases.test.tsx`)                                                                    |
-| SHL-29 | After a crash, Back and nav links recover without a refresh                 | Error         | P1       | Yes (`AppShell.cases.test.tsx`)                                                                    |
-| SHL-30 | Fallback resets when the route changes (and on the same route via a new id) | Error         | P1       | Yes (`AppShell.cases.test.tsx`)                                                                    |
-| SHL-31 | Crash in a header part (NotificationsBell) does not blank the app           | Error         | P1       | Yes (`AppShell.cases.test.tsx`)                                                                    |
-| SHL-32 | Phone width 375px: tab bar, no sidebar, no horizontal scroll                | Responsive    | P2       | No (e2e-only)                                                                                      |
-| SHL-33 | Light and dark theme across the shell                                       | Theme         | P3       | No                                                                                                 |
-| SHL-34 | Landmarks, skip link and labels                                             | Accessibility | P2       | Yes (`AppShell.cases.test.tsx`; skip-link focus move on Enter: e2e-only)                           |
+| ID      | Title                                                                       | Category      | Priority | Covered by existing test?                                                                          |
+| ------- | --------------------------------------------------------------------------- | ------------- | -------- | -------------------------------------------------------------------------------------------------- |
+| SHL-01  | `/` is Home                                                                 | Navigation    | P1       | Yes (`App.cases.test.tsx`)                                                                         |
+| SHL-02  | Unknown route shows NotFound inside the shell                               | Navigation    | P2       | Yes (`AppShell.cases.test.tsx`; it.fails: bug, Arabic text)                                        |
+| SHL-03  | Unknown route while signed out goes to /login                               | Permissions   | P2       | Yes (`AppShell.cases.test.tsx`)                                                                    |
+| SHL-04  | Signed out on any shell route redirects to /login with `from`               | Permissions   | P1       | Yes (`AppShell.cases.test.tsx`)                                                                    |
+| SHL-05  | Auth loading shows a status, not the app or the login form                  | Loading       | P2       | Yes (`AppShell.cases.test.tsx`)                                                                    |
+| SHL-06  | `/api/auth/me` 500 / network / malformed treated as signed out              | Error         | P2       | Yes (`AppShell.cases.test.tsx`)                                                                    |
+| SHL-07  | Session expires mid-use (401) sends the user to /login                      | Permissions   | P1       | No (it.fails: bug, `AppShell.cases.test.tsx`)                                                      |
+| SHL-08  | Normal user sees no admin links                                             | Permissions   | P1       | Yes (`AppShell.cases.test.tsx`)                                                                    |
+| SHL-09  | Admin's Manage menu has every admin page, in its group                      | Permissions   | P1       | Yes (`AppShell.cases.test.tsx`)                                                                    |
+| SHL-10  | Non-admin deep link to an admin page shows "Admins only"                    | Permissions   | P1       | Yes (`AppShell.cases.test.tsx`)                                                                    |
+| SHL-11  | Active nav link marks only the current page                                 | Navigation    | P3       | Yes (`src/nav/entries.test.ts`)                                                                    |
+| SHL-12  | Header search submits to /search                                            | Happy path    | P2       | Yes (`AppShell.cases.test.tsx`)                                                                    |
+| SHL-13  | Sign out clears the session and blocks Back                                 | Happy path    | P1       | Yes (`AppShell.cases.test.tsx`)                                                                    |
+| SHL-14  | Sign out still leaves when the server call fails                            | Error         | P2       | Yes (`AppShell.cases.test.tsx`)                                                                    |
+| SHL-15  | The account menu's Theme cycles light → dark → system                       | Theme         | P2       | Yes (`AppShell.cases.test.tsx`; OS-change step in `theme.test.ts`)                                 |
+| SHL-16  | The account menu's Language switches to Arabic and mirrors the shell        | RTL           | P2       | Yes (`AppShell.cases.test.tsx`)                                                                    |
+| SHL-16b | The account menu by keyboard                                                | Accessibility | P1       | Yes (`AppShell.cases.test.tsx`)                                                                    |
+| SHL-17  | Notifications: `items: null` / missing / `unread: null`                     | Empty state   | P1       | Yes (`AppShell.cases.test.tsx`)                                                                    |
+| SHL-18  | Notifications: load error and read-call responses missing fields            | Error         | P2       | Yes (`AppShell.cases.test.tsx`)                                                                    |
+| SHL-19  | Notifications panel keyboard and focus                                      | Accessibility | P3       | Partial (`NotificationsBell.test.tsx`: Escape closes)                                              |
+| SHL-20  | Paused node replaces the whole app                                          | Error         | P1       | Yes (`NodeGuard.test.tsx`, `Paused.test.tsx`)                                                      |
+| SHL-21  | Paused page with `home: null` / unsafe `web_url`                            | Empty state   | P2       | Yes (`Paused.test.tsx`)                                                                            |
+| SHL-22  | Desktop drop overlay closes after a clean drop                              | Error         | P2       | No (it.fails: bug, `AppShell.cases.test.tsx`; rejected-file path passes)                           |
+| SHL-23  | Desktop menu actions and drop import event                                  | Happy path    | P3       | Partial (`DesktopBridge.test.tsx`: navigate/scan/picker; not library slot, external, import-files) |
+| SHL-24  | Keyboard shortcuts `g l` / `g s` / `g q` / `g c` and `/`                    | Accessibility | P2       | Yes (`AppShell.cases.test.tsx`)                                                                    |
+| SHL-25  | Shortcut help `?` opens, Escape closes, ignored while typing                | Accessibility | P2       | Yes (`AppShell.cases.test.tsx`)                                                                    |
+| SHL-26  | Update toast with Reload                                                    | Happy path    | P3       | Yes (`AppShell.test.tsx`)                                                                          |
+| SHL-27  | New page scrolls to top; Back keeps the scroll                              | Navigation    | P3       | No                                                                                                 |
+| SHL-28  | Page crash shows a fallback inside the shell                                | Error         | P1       | Yes (`AppShell.cases.test.tsx`)                                                                    |
+| SHL-29  | After a crash, Back and nav links recover without a refresh                 | Error         | P1       | Yes (`AppShell.cases.test.tsx`)                                                                    |
+| SHL-30  | Fallback resets when the route changes (and on the same route via a new id) | Error         | P1       | Yes (`AppShell.cases.test.tsx`)                                                                    |
+| SHL-31  | Crash in a header part (NotificationsBell) does not blank the app           | Error         | P1       | Yes (`AppShell.cases.test.tsx`)                                                                    |
+| SHL-32  | Phone width 375px: tab bar, no sidebar, no horizontal scroll                | Responsive    | P2       | No (e2e-only)                                                                                      |
+| SHL-33  | Light and dark theme across the shell                                       | Theme         | P3       | No                                                                                                 |
+| SHL-34  | Landmarks, skip link and labels                                             | Accessibility | P2       | Yes (`AppShell.cases.test.tsx`; skip-link focus move on Enter: e2e-only)                           |
+| SHL-43  | The area follows the page; the switch goes back to each area's last page    | Navigation    | P1       | Yes (`src/nav/shell.test.tsx`)                                                                     |
+| SHL-36  | Pinned libraries                                                            | Navigation    | P2       | Yes (`AppShell.cases.test.tsx`)                                                                    |
+| SHL-37  | Manage groups open, close and are remembered                                | Navigation    | P2       | Yes (`src/nav/shell.test.tsx`)                                                                     |
+| SHL-38  | A closed group shows its counts and dots                                    | Navigation    | P2       | Yes (`src/nav/shell.test.tsx`)                                                                     |
+| SHL-39  | The menu's filter                                                           | Navigation    | P2       | Yes (`src/nav/shell.test.tsx`)                                                                     |
+| SHL-40  | The breadcrumb and the Overview                                             | Navigation    | P2       | Yes (`src/nav/shell.test.tsx`)                                                                     |
+| SHL-41  | A reviewer who is not an admin                                              | Permissions   | P1       | Yes (`AppShell.test.tsx`)                                                                          |
+| SHL-42  | Widths between 641 and 1024 px, and the desktop window                      | Responsive    | P2       | No (e2e-only)                                                                                      |
 
 ## Cases
 
@@ -127,17 +136,18 @@
 - **Preconditions / data:** `/me` → `{ "user": { "id": "u2", "username": "viewer", "is_admin": false } }`.
 - **Steps:**
   1. Open `/library`; read the sidebar (first `navigation` named "Primary").
-- **Expected:** Sidebar links, in order: Library `/library`, Series `/series`, TV Guide `/guide`, Search `/search`, Account `/account`, Devices `/account/devices`, Sessions `/account/sessions`, API tokens `/account/tokens`, Billing & license `/billing`, Cloud status `/cloud/status`, Help `/help`. No "Administration" text, no link starting with `/admin/`, and no Processing `/queue`, Transcription `/transcription` or Settings `/settings` link in the sidebar or the tab bar (running the server is the admins'; the API refuses anyone else). The tab bar is Library, Series, TV Guide, Search, More. Same when `is_admin` is missing from the user object.
+- **Expected:** Sidebar links, in order: Home `/`, Libraries `/library`, Series `/series`, Playlists `/playlists`, TV Guide `/guide`, Search `/search`, then Pinned when there are any. No Watch | Manage switch. The account menu (the avatar button) has Account, Devices, Connect an app, Sessions, API tokens, History, Preferences, Subscription, Cloud status and Help, then Theme, Language and Sign out. No link starting with `/admin/`, and no Processing `/queue`, Transcription `/transcription` or Settings `/settings` link anywhere (running the server is the admins'; the API refuses anyone else). The tab bar is Home, Libraries, TV Guide, Search, More. Same when `is_admin` is missing from the user object.
 
-### SHL-09 — Admin sees the Administration group with every admin link
+### SHL-09 — Admin's Manage menu has every admin page, in its group
 
 - **Priority:** P1
 - **Category:** Permissions
 - **Covered by existing test?** Yes (`AppShell.cases.test.tsx`)
 - **Preconditions / data:** `/me` → `{ "user": { "id": "u1", "username": "root", "is_admin": true } }`.
 - **Steps:**
-  1. Open `/library`.
-- **Expected:** After the SHL-08 links, group label "Administration" then: Processing `/queue`, Transcription `/transcription`, Settings `/settings` (first), Users `/admin/users`, Time limits `/family`, Library access `/admin/library-acl`, Detected ratings `/parental/review`, Channels `/admin/channels`, Filler pools `/admin/filler`, Live TV access `/admin/live-tv`, Analytics `/admin/analytics`, Audit log `/admin/audit`, System health `/admin/health`, Machines `/admin/machines`, Logs `/admin/logs`, All devices `/admin/devices`, Extensions `/admin/extensions`. Note `/admin/enrichment` is routed but not linked anywhere in the nav (likely gap — confirm whether it should be listed).
+  1. Open `/library`; press **Manage** in the header.
+  2. Open every group.
+- **Expected:** Step 1: `/manage`, the Overview. The side menu becomes a filter field, Overview, and the groups Library, Processing, Live TV, People, Plugins, System, and Logs and reports. Step 2: every former Administration link and every former Settings tab that has a page of its own, each once (`src/nav/entries.test.ts` holds the list). Broadcast access only while broadcasting is on. `/admin/enrichment` has no entry of its own: Processing is current there.
 
 ### SHL-10 — Non-admin deep link to an admin page shows "Admins only"
 
@@ -153,11 +163,13 @@
 
 - **Priority:** P3
 - **Category:** Navigation
-- **Covered by existing test?** No
+- **Covered by existing test?** Yes (`src/nav/entries.test.ts`)
 - **Preconditions / data:** signed in.
 - **Steps:**
-  1. Open `/account/devices`. 2. Open `/library/abc`.
-- **Expected:** Step 1: only "Devices" has `aria-current="page"`. (Currently `NavLink` to `/account` has no `end`, so "Account" is marked active too — likely bug.) Step 2: "Library" is active in both sidebar and tab bar.
+  1. Open `/account/devices`; open the account menu.
+  2. Open `/library/abc`.
+  3. Open `/admin/live-tv/changes`, `/queue/libraries`, `/queue/failures`, `/admin/logs/settings`, `/admin/errors/abc`.
+- **Expected:** Exactly one entry is current at a time, the one with the longest path that holds the page. Step 1: only Devices. Step 2: Libraries in the side menu and the tab bar. Step 3: TV changes (not Live TV access), Library dashboard (not Processing), Processing, Logs, Errors.
 
 ### SHL-12 — Header search submits to /search
 
@@ -177,9 +189,9 @@
 - **Covered by existing test?** Yes (`AppShell.cases.test.tsx`)
 - **Preconditions / data:** signed in as `amal` at `/library`; `POST /api/auth/logout` → `204`; mock `purgeApiCacheOnLogout` in `src/lib/sw.ts`.
 - **Steps:**
-  1. Click the header button showing `amal` (accessible name "Sign out").
+  1. Press the avatar button (accessible name "Account menu: amal"), then "Sign out".
   2. Press browser Back.
-- **Expected:** POST `/api/auth/logout` sent; `purgeApiCacheOnLogout` called; location `/login` (replace). Back does not show the old page content; any shell route redirects to `/login`. Note: the button's visible text (username) does not match its accessible name "Sign out" (WCAG label-in-name — P3 polish).
+- **Expected:** POST `/api/auth/logout` sent; `purgeApiCacheOnLogout` called; location `/login` (replace). Back does not show the old page content; any shell route redirects to `/login`.
 
 ### SHL-14 — Sign out still leaves when the server call fails
 
@@ -191,27 +203,37 @@
   1. Click sign out.
 - **Expected:** Still ends on `/login` with local user cleared; `console.warn("auth: logout call failed", ...)`; no unhandled rejection.
 
-### SHL-15 — ThemeToggle cycles light → dark → system
+### SHL-15 — The account menu's Theme cycles light → dark → system
 
 - **Priority:** P2
 - **Category:** Theme
 - **Covered by existing test?** Yes (`AppShell.cases.test.tsx`; OS-change step in `theme.test.ts`)
 - **Preconditions / data:** `localStorage["mkt:theme"] = "light"`; `matchMedia("(prefers-color-scheme: light)")` stubbed `matches: false`.
 - **Steps:**
-  1. Click the theme button three times, checking after each.
+  1. Open the account menu; press "Theme" three times, checking after each.
   2. While in system mode, fire the media-query `change` with `matches: true`.
-- **Expected:** Before: glyph "☀", accessible name "Theme: Dark". Click 1: `<html data-theme="dark">`, storage `dark`, name "Theme: System". Click 2: storage `system`, `data-theme="dark"` (OS not light), name "Theme: Light". Click 3: `light`. Step 2: `data-theme` flips to `light` without a reload.
+- **Expected:** The row shows the current theme and the menu stays open. Light, then `<html data-theme="dark">` with storage `dark`, then storage `system` with `data-theme="dark"` (the system is not light), then light again. Step 2: `data-theme` flips to `light` without a reload.
 
-### SHL-16 — LangToggle switches to Arabic and mirrors the shell
+### SHL-16 — The account menu's Language switches to Arabic and mirrors the shell
 
 - **Priority:** P2
 - **Category:** RTL
 - **Covered by existing test?** Yes (`AppShell.cases.test.tsx`)
 - **Preconditions / data:** signed in, English.
 - **Steps:**
-  1. Click "AR" (accessible name "Language: العربية").
+  1. Open the account menu; press "Language".
   2. Reload (re-render with same storage).
-- **Expected:** `<html dir="rtl" lang="ar">`; button now "EN" (name "اللغة: English"); nav labels "المكتبة", "المسلسلات", "دليل القنوات", "البحث", "الحساب"; sidebar on the right (`[dir="rtl"] .mkt-shell__nav`). `localStorage["mkt:locale"] = "ar"` and the choice survives the reload.
+- **Expected:** `<html dir="rtl" lang="ar">`; the side menu reads "الرئيسية", "المكتبات", "المسلسلات", "قوائم التشغيل", "دليل القنوات", "البحث" and sits at the right; chevrons and the breadcrumb's arrows point left. `localStorage["mkt:locale"] = "ar"` and the choice survives the reload.
+
+### SHL-16b — The account menu by keyboard
+
+- **Priority:** P1
+- **Category:** Accessibility
+- **Covered by existing test?** Yes (`AppShell.cases.test.tsx`)
+- **Preconditions / data:** signed in.
+- **Steps:**
+  1. Focus the avatar button; press Enter, ArrowDown, End, a letter, Escape.
+- **Expected:** Enter opens the menu on its first item. The arrows, Home and End move between items; a letter goes to the next item that starts with it. Escape and Tab close it; Escape returns focus to the button, which says whether the menu is open (`aria-expanded`).
 
 ### SHL-17 — Notifications: `items: null` / missing / `unread: null`
 
@@ -377,7 +399,7 @@
 - **Preconditions / data:** e2e viewport 375x812, signed in as `a_very_long_username_here`, 120 unread notifications.
 - **Steps:**
   1. Open `/library`; scroll to the bottom of the page.
-- **Expected:** Sidebar hidden (`@media (max-width: 640px)`), tab bar visible with Library, Series, TV Guide, Search, More (the server pages are in the admin section, behind More). `document.documentElement.scrollWidth <= 375`. Header fits (search, bell "99+", theme, lang, username truncated). Page content not hidden behind the tab bar. Same in Arabic (tab order mirrored).
+- **Expected:** Sidebar hidden (`@media (max-width: 640px)`), tab bar visible with Home, Libraries, TV Guide, Search, More (the server's pages are behind More, then Manage). `document.documentElement.scrollWidth <= 375`. Header fits (brand, search, bell "99+", avatar). Page content not hidden behind the tab bar. Same in Arabic (tab order mirrored).
 
 ### SHL-33 — Light and dark theme across the shell
 
@@ -386,7 +408,7 @@
 - **Covered by existing test?** No
 - **Preconditions / data:** `mkt:theme` light / dark; bell panel open; help dialog open.
 - **Steps:**
-  1. View header, sidebar, active link, tab bar, bell panel, help dialog, update toast.
+  1. View header, both areas' menus, active link, account menu, tab bar, bell panel, help dialog, update toast; again with compact density and with high contrast.
 - **Expected:** All readable in both; active link distinguishable; colours from tokens (no hardcoded hex in shell CSS).
 
 ### SHL-34 — Landmarks, skip link and labels
@@ -398,4 +420,89 @@
 - **Steps:**
   1. Press Tab once from page load; press Enter.
   2. Query landmarks.
-- **Expected:** First Tab focuses "Skip to main content"; Enter moves focus to `#mkt-main` (`tabIndex=-1`). One `banner`, one `main`, one `search`, two `navigation` landmarks (both named "Primary" — give them distinct names, e.g. sidebar vs tab bar; P3 polish). Icon spans are `aria-hidden`; each sidebar link's name equals its label. Focus ring visible on links and header buttons.
+- **Expected:** First Tab focuses "Skip to main content"; Enter moves focus to `#mkt-main` (`tabIndex=-1`). One `banner`, one `main`, one `search`, a `navigation` landmark for the side menu, one for the tab bar, one for the area switch and, on a Manage page, one for the breadcrumb. Icons are `aria-hidden`; each sidebar link's name equals its label. Focus ring visible on links and header buttons.
+
+### SHL-43 — The area follows the page; the switch goes back to each area's last page
+
+- **Priority:** P1
+- **Category:** Navigation
+- **Covered by existing test?** Yes (`src/nav/shell.test.tsx`)
+- **Preconditions / data:** admin.
+- **Steps:**
+  1. Open `/admin/health` directly.
+  2. Press Watch; open `/series`; press Manage; press Watch.
+  3. Open `/account/history` and `/help` from each area.
+  4. Repeat with `sessionStorage` blocked; sign in as another account.
+- **Expected:** Step 1: Manage is current and its menu shows. Step 2: Watch opens Home the first time, Manage goes back to `/admin/health`, Watch to `/series`. Step 3: account and help pages keep the area the person was in. Step 4: the switch still works, without a memory; another account starts afresh.
+
+### SHL-36 — Pinned libraries
+
+- **Priority:** P2
+- **Category:** Navigation
+- **Covered by existing test?** Yes (`AppShell.cases.test.tsx`)
+- **Preconditions / data:** two pinned libraries.
+- **Steps:**
+  1. Open `/`.
+- **Expected:** A Pinned group after the watching entries, in the pinned order, read once. No group without pins, or when they cannot be read.
+
+### SHL-37 — Manage groups open, close and are remembered
+
+- **Priority:** P2
+- **Category:** Navigation
+- **Covered by existing test?** Yes (`src/nav/shell.test.tsx`)
+- **Preconditions / data:** admin.
+- **Steps:**
+  1. Open `/admin/health`; open People; close System; reload.
+  2. Open `/admin/audit`.
+  3. Repeat with `localStorage` blocked and with a value that is not ours.
+- **Expected:** The group of the page opens by itself, whatever was remembered, and can be closed. Every other group is as the person left it in this browser. Step 3: every group still opens and closes.
+
+### SHL-38 — A closed group shows its counts and dots
+
+- **Priority:** P2
+- **Category:** Navigation
+- **Covered by existing test?** Yes (`src/nav/shell.test.tsx`)
+- **Preconditions / data:** 3 new errors; an update available; the system down.
+- **Steps:**
+  1. Look at Logs and reports and at System closed, then open.
+- **Expected:** Closed: the sum of its entries' counts, and the update or health dot. Open: the entries show their own and the group none. A screen reader hears what the number or dot means.
+
+### SHL-39 — The menu's filter
+
+- **Priority:** P2
+- **Category:** Navigation
+- **Covered by existing test?** Yes (`src/nav/shell.test.tsx`)
+- **Preconditions / data:** admin, English then Arabic.
+- **Steps:**
+  1. Type part of a page's name; a group's name; `zzz`; press Escape.
+- **Expected:** Matching groups open with what matches; a group's own name brings all of it; nothing matching says so in a live region; Escape clears the field. In Arabic, with or without vowel marks and with either form of alef.
+
+### SHL-40 — The breadcrumb and the Overview
+
+- **Priority:** P2
+- **Category:** Navigation
+- **Covered by existing test?** Yes (`src/nav/shell.test.tsx`)
+- **Preconditions / data:** admin.
+- **Steps:**
+  1. Open `/admin/logs/settings`; press Manage in the breadcrumb.
+- **Expected:** The breadcrumb reads Manage / Logs and reports over the page's own title. `/manage` lists every page by group, with what needs attention first (system down, new errors, waiting requests, an update), or "Nothing needs your attention." Someone with no Manage entry is told it is for admins.
+
+### SHL-41 — A reviewer who is not an admin
+
+- **Priority:** P1
+- **Category:** Permissions
+- **Covered by existing test?** Yes (`AppShell.test.tsx`)
+- **Preconditions / data:** a plugin's Manage screen for this person's role.
+- **Steps:**
+  1. Open `/`; press Manage.
+- **Expected:** The switch is there; the Manage menu has the plugin's screen and nothing else.
+
+### SHL-42 — Widths between 641 and 1024 px, and the desktop window
+
+- **Priority:** P2
+- **Category:** Responsive
+- **Covered by existing test?** No (e2e-only)
+- **Preconditions / data:** 960 px and 700 px wide; the desktop app's window on each system.
+- **Steps:**
+  1. Open `/manage` in English and in Arabic.
+- **Expected:** The side menu stays, 248 px wide, with nothing cut off and no horizontal scroll. In the desktop app the header is the window's title bar: it drags the window, and its buttons and the system's do not overlap.

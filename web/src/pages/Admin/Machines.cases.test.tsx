@@ -693,7 +693,9 @@ describe("Machines (test-cases/admin-machines.md)", () => {
       },
     });
     open();
-    expect(await screen.findByRole("heading", { level: 1, name: "الأجهزة" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "أجهزة الخادم" })
+    ).toBeInTheDocument();
     expect(document.documentElement.dir).toBe("rtl");
     const code = screen.getByRole("textbox", { name: /حاسوب المكتب/ });
     expect(code).toHaveAttribute("dir", "ltr");

@@ -6,14 +6,14 @@ Read what Maktaba is doing line by line, find errors and download a diagnostics 
 
 Maktaba writes a log: one line for each thing it does, with the time, the level (**Debug**, **Info**, **Warning**, **Error**), the service and a message. You can read it in two places.
 
-- **[Administration → Logs](/admin/logs)**: the most recent lines of this server, refreshed every few seconds. This is also where you export the diagnostics bundle.
+- **[Manage → Logs](/admin/logs)**: the most recent lines of this server, refreshed every few seconds. This is also where you export the diagnostics bundle.
 - **[Machines](/admin/machines) → Logs tab**: the log of any machine or process in the cluster, live or for an earlier day. See [Machines](/help/machines).
 
 ## How to use it {#how-to-use}
 
 ### Find errors {#filter-errors}
 
-1. Open [Administration → Logs](/admin/logs).
+1. Open [Manage → Logs](/admin/logs).
 2. Set **Level** to **Error**. The level shows that level and everything more serious, so **Warning** shows warnings and errors.
 3. Pick a **Service** to see one part only, or keep **All services**.
 4. Type in **Search** to keep only lines that contain some text, for example a video's name.
@@ -32,7 +32,7 @@ Tick **Live** to see lines as they are written, newest at the top, within about 
 
 ### Errors {#errors}
 
-[Administration → Errors](/admin/errors) groups the errors that look alike: one row per problem, with how often it happened today and in all, a 14-day chart, how many people it hit and when it was last seen. The number on **Errors** in the menu is how many are **New**. Open one to see its recent lines and act on it: **Mark seen**, **Resolve** (it comes back as new, marked **Came back**, if it happens again in a later version) or **Mute** it for 24 hours, 7 days or until it is resolved. Administrators get a notification for a new error that happens again and again, or one that came back.
+[Manage → Errors](/admin/errors) groups the errors that look alike: one row per problem, with how often it happened today and in all, a 14-day chart, how many people it hit and when it was last seen. The number on **Errors** in the menu is how many are **New**. Open one to see its recent lines and act on it: **Mark seen**, **Resolve** (it comes back as new, marked **Came back**, if it happens again in a later version) or **Mute** it for 24 hours, 7 days or until it is resolved. Administrators get a notification for a new error that happens again and again, or one that came back.
 
 ### Keep diagnostics, and detailed logs for an hour {#retention}
 
@@ -42,17 +42,17 @@ Tick **Live** to see lines as they are written, newest at the top, within about 
 
 ### Dashboards {#dashboards}
 
-[Administration → Dashboards](/admin/dashboards) draws how the home has been doing: **Overview** (components up, restarts, errors per hour, the API's memory and CPU), **Queue**, **Processing**, **Streaming**, **Storage** (backups and the log files) and **Use** (plays and people per day, the most played videos; counts only, never one person's history). Pick a time from 1 hour to 90 days; point at a chart to read its values, and **Open in Logs** shows the lines of that time. Maktaba keeps a minute's detail for 7 days and an hour's for 30.
+[Manage → Dashboards](/admin/dashboards) draws how the home has been doing: **Overview** (components up, restarts, errors per hour, the API's memory and CPU), **Queue**, **Processing**, **Streaming**, **Storage** (backups and the log files) and **Use** (plays and people per day, the most played videos; counts only, never one person's history). Pick a time from 1 hour to 90 days; point at a chart to read its values, and **Open in Logs** shows the lines of that time. Maktaba keeps a minute's detail for 7 days and an hour's for 30.
 
 With several machines joined, the Overview shows totals across them (components up and down, the least disk and memory free, the highest load) and the five machines most in need of attention, a machine that is offline first, and says how many of how many it shows. Offline machines are named, and marked under **Machine**; their lines end at their last values. Each machine goes by its name from the Machines page, with its id beside it under **Machine**. Pick a machine under **Machine** to see it on its own, with each of its components that was down or restarted.
 
 ### Problem reports and crash reports {#reports}
 
-Anyone can send a problem report from **Settings → Privacy → Report a problem**, or from an error screen's **Report this**, which adds that error's reference. Say what happened if you like, pick what it is about and when it happened. **What will be sent** shows everything the report carries before you send it: this app and its version, its log of the last 30 minutes, and its last requests. The home adds its own lines of those requests and the warnings around that time. Your reports and the admin's replies are in **My reports**.
+Anyone can send a problem report from **Preferences → Privacy → Report a problem**, or from an error screen's **Report this**, which adds that error's reference. Say what happened if you like, pick what it is about and when it happened. **What will be sent** shows everything the report carries before you send it: this app and its version, its log of the last 30 minutes, and its last requests. The home adds its own lines of those requests and the warnings around that time. Your reports and the admin's replies are in **My reports**.
 
-Admins read the reports in [Administration → Problem reports](/admin/reports): who sent it, the app and the device, and the app's and the home's lines merged by time. From there they set its status, write back, or download it. Reports are kept 90 days.
+Admins read the reports in [Manage → Problem reports](/admin/reports): who sent it, the app and the device, and the app's and the home's lines merged by time. From there they set its status, write back, or download it. Reports are kept 90 days.
 
-**Send crash reports to your home** (Settings → Privacy) is off until you turn it on. When it is on, an error this app runs into is sent to your home's admin and grouped on the Errors page.
+**Send crash reports to your home** (Preferences → Privacy) is off until you turn it on. When it is on, an error this app runs into is sent to your home's admin and grouped on the Errors page.
 
 ### Stop the scrolling {#pause}
 

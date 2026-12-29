@@ -1,6 +1,6 @@
 # Rules
 
-The rules decide how Maktaba finds shows, tags them, plans the channels and runs the TV. You find them in [Settings → Rules](/settings/rules).
+The rules decide how Maktaba finds shows, tags them, plans the channels and runs the TV. You find them in [Manage → Rules](/settings/rules).
 
 ## What it is {#what-it-is}
 
@@ -14,7 +14,7 @@ Only admins can change the rules. Other users see the same page read-only.
 
 ### Find a setting {#find-a-setting}
 
-1. Open [Settings → Rules](/settings/rules) and pick the section tab.
+1. Open [Manage → Rules](/settings/rules) and pick the section tab.
 2. Type in the **Find a rule** box. It matches the setting's name, its explanation and its group, in the open tab only.
 3. If nothing shows, you see "No rule matches …". Try another tab or a shorter word.
 

@@ -370,7 +370,7 @@ func (c *componentsCLI) fail(err error) int {
 		}
 		if r.Code == components.CodeLicence {
 			f := subscriptions.Feature(r.Licence)
-			fmt.Fprintf(c.errOut, "  Needs the %s plan. This home is on %s. Apply a licence in Settings → Subscription.\n",
+			fmt.Fprintf(c.errOut, "  Needs the %s plan. This home is on %s. Apply a licence in Manage → Subscription.\n",
 				subscriptions.TierLabel(string(subscriptions.RequiredTier(f))), subscriptions.TierLabel(r.Tier))
 			if len(r.Components) > 0 {
 				fmt.Fprintf(c.errOut, "  Not in this home's plan: %s\n", strings.Join(r.Components, ", "))

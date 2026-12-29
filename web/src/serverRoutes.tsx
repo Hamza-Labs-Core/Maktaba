@@ -26,6 +26,10 @@ const LibraryDashboard = /* @__PURE__ */ page(
   () => import("./pages/queue/LibraryDashboard"),
   "LibraryDashboard"
 );
+const ManageOverview = /* @__PURE__ */ page(
+  () => import("./pages/Admin/Overview"),
+  "ManageOverview"
+);
 const LibraryAdmin = /* @__PURE__ */ page(
   () => import("./pages/Admin/LibraryAdmin"),
   "LibraryAdmin"
@@ -113,6 +117,7 @@ const BroadcastAccess = /* @__PURE__ */ page(
 export function serverRoutes() {
   return (
     <>
+      <Route path="/manage" element={<ManageOverview />} />
       <Route path="/queue" element={<QueueOverview />} />
       <Route path="/queue/items/:kind/:id" element={<ItemHistory />} />
       <Route path="/queue/reports" element={<Reports />} />

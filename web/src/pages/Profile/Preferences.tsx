@@ -9,11 +9,10 @@
 //   Privacy     activity tracking, this app's usage data, recent history and activity
 //   Account     Sign out everywhere, API tokens, the diagnostics bundle
 //
-// Settings (full and remote) shows the same panels in its own tabs, with the admin
-// parts passed in (the home's name, the server's usage data), so this module never
-// imports a server page.
+// The server's side of these (the home's name, the server's usage data) is in Settings,
+// under Manage; this module never imports a server page.
 import { CrashReportsSetting } from "../../components/CrashReportsSetting";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState } from "react";
 import { Link, Navigate, NavLink, Route, Routes, useNavigate } from "react-router-dom";
 import { RadioGroup, Radio } from "@ds/components/Choice/Radio";
 import { Button } from "@ds/components/Button/Button";
@@ -87,12 +86,8 @@ function applyDensity(d: Density) {
   }
 }
 
-/**
- * Account: who is signed in, Sign out everywhere, API tokens and the diagnostics
- * bundle. `children` comes after Sign out everywhere (Settings puts the admins' home
- * name there).
- */
-export function AccountPanel({ children }: { children?: ReactNode }) {
+/** Account: who is signed in, Sign out everywhere, API tokens and the diagnostics bundle. */
+function AccountPanel() {
   const { t } = useI18n();
   const { user, logoutAll } = useAuth();
   const nav = useNavigate();
@@ -130,7 +125,6 @@ export function AccountPanel({ children }: { children?: ReactNode }) {
           {t("homeOffline.signOut")}
         </p>
       )}
-      {children}
       <hr />
       <h2>{t("settings.tokens.title")}</h2>
       <p className="mkt-muted">{t("settings.tokens.hint")}</p>
@@ -176,20 +170,7 @@ function DiagnosticsSection() {
   );
 }
 
-export function SessionsPanel() {
-  const { t } = useI18n();
-  return (
-    <div className="mkt-settings__panel">
-      <h2>{t("settings.sessions.title")}</h2>
-      <p className="mkt-muted">{t("settings.sessions.hint")}</p>
-      <Link to="/account/sessions" className="mkt-link-btn">
-        {t("settings.sessions.manage")}
-      </Link>
-    </div>
-  );
-}
-
-export function AppearancePanel() {
+function AppearancePanel() {
   const { t, locale, setLocale } = useI18n();
   const [mode, setLocalMode] = useState<ThemeMode>(readMode);
   const [density, setDensity] = useState<Density>(readDensity);
@@ -246,9 +227,8 @@ export function AppearancePanel() {
 // analytics collection (the /api/watch/start handler stops writing rows
 // when off), plus a compact view of the user's own recent history with a
 // per-item remove (which also clears the resume point — Continue Watching
-// and history stay in lockstep). Settings passes the server's usage-data switch
-// (`serverUsage`) for an admin.
-export function PrivacyPanel({ serverUsage }: { serverUsage?: ReactNode }) {
+// and history stay in lockstep).
+function PrivacyPanel() {
   const { t } = useI18n();
   const toast = useToast();
   // a return shows the last switch and history at once and reads them
@@ -323,7 +303,7 @@ export function PrivacyPanel({ serverUsage }: { serverUsage?: ReactNode }) {
       )}
 
       <hr />
-      <TelemetrySettings server={serverUsage} />
+      <TelemetrySettings />
       {/* Epic 53 story 53.14: crash reports to the home, off until the person says yes */}
       <CrashReportsSetting />
       <p>

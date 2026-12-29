@@ -51,7 +51,7 @@ the caches, the data folder) to <dir>, a folder on another disk of this
 computer, then sets [server] data_dir in server.toml to it.
 
 Maktaba must be stopped first (quit the app or pause it from its menu, or stop
-the service); Settings → Storage in the web does the same while it runs, and
+the service); Manage → Storage in the web does the same while it runs, and
 stops and starts it itself.
 
 It refuses a folder that is not empty, a disk without room for the copy (plus
@@ -117,7 +117,7 @@ func storageBusy(cfg config.Config) (check func(storage.Layout) error, release f
 	check = func(from storage.Layout) error {
 		if supervisorAsker(cfg) != nil {
 			return errors.New("a Maktaba server runs here: stop it first (quit the app or pause it from its menu, or stop the " +
-				"service), or move from Settings → Storage in the web, which stops and starts it itself")
+				"service), or move from Manage → Storage in the web, which stops and starts it itself")
 		}
 		// the launchers hold their install's lock for their life: the side-by-side
 		// layout's, and the desktop app's beside server.toml

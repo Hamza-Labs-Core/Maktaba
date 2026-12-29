@@ -4,7 +4,7 @@ See every plugin on your home, turn each one on or off, and find its problems an
 
 ## What it is {#what-it-is}
 
-**Settings → Plugins** ([open it](/settings/plugins)) lists every plugin on your home in one list. A plugin adds jobs to the queue: making thumbnails, writing down what is said, building Live TV, and whatever else a plugin was written to do.
+**Manage → Plugins** ([open it](/settings/plugins)) lists every plugin on your home in one list. A plugin adds jobs to the queue: making thumbnails, writing down what is said, building Live TV, and whatever else a plugin was written to do.
 
 Each plugin is marked with who publishes it:
 

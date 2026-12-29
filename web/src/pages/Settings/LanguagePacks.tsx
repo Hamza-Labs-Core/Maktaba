@@ -10,6 +10,7 @@ import { useI18n } from "../../lib/i18n";
 import { ApiError, api } from "../../lib/api";
 import { reviewApi, type LanguagePacksView } from "../../lib/reviewApi";
 import "../../styles/review.css";
+import { PanelTitle } from "./PanelTitle";
 
 /** The component of a language's data pack. */
 export function packComponent(code: string): string {
@@ -52,7 +53,7 @@ export function LanguagePacks() {
       <p>
         <Link to={COMPONENTS_PATH}>{t("wordReview.packs.back")}</Link>
       </p>
-      <h2 id="packs-title">{t("wordReview.packs.title")}</h2>
+      <PanelTitle id="packs-title">{t("wordReview.packs.title")}</PanelTitle>
       <p>{t("wordReview.packs.intro")}</p>
       {msg && <p role="status">{msg}</p>}
       {view && (

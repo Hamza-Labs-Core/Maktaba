@@ -31,7 +31,7 @@ guide's screenshots of TrueNAS's own screens are taken in the same run (step 13)
 - **Screenshots:** `truenas/03-ready.en.png`, `truenas/03-ready.ar.png`
 
 ### 4. This machine
-- **Do:** Settings → This machine.
+- **Do:** Manage → This machine.
 - **See:** platform TrueNAS, tier Standard from the app's 8 GB memory limit, the iHD driver on the N100's render device (none on the CPU-only box); available memory counts the ZFS ARC.
 - **Screenshots:** `truenas/04-this-machine.en.png`, `truenas/04-this-machine.ar.png`
 
@@ -75,7 +75,7 @@ guide's screenshots of TrueNAS's own screens are taken in the same run (step 13)
 - **Screenshots:** `truenas/11-video.en.png`, `truenas/11-video.ar.png`
 
 ### 12. Plugin isolation
-- **Do:** Settings → This machine → plugin isolation.
+- **Do:** Manage → This machine → plugin isolation.
 - **See:** the level matches TrueNAS's kernel (Full with Landlock, Container without); write it in the result file.
 - **Screenshots:** `truenas/12-isolation.en.png`, `truenas/12-isolation.ar.png`
 
@@ -103,5 +103,5 @@ guide's screenshots of TrueNAS's own screens are taken in the same run (step 13)
 
 ### 17. A port another app holds
 - **Do:** install a catalog app that listens on 8088 (or start `python3 -m http.server 8088` in a TrueNAS shell), then restart Maktaba with Host Network on and no port variables; then add `MAKTABA_WEB_PORT` = `8090` under Additional Environment Variables and restart; then set `MAKTABA_WEB_PORT` to the other app's port and restart.
-- **See:** first, the log and This machine say 8088 moved to 8780 and name the holder; second, the web app opens at `:8090`, the app's Web UI button opens it, and Settings → Storage & discovery shows the field locked with "Set by MAKTABA_WEB_PORT in the container's settings"; third, the app stops and its log names the port and `MAKTABA_WEB_PORT` in English and Arabic. Remove the variable and the test listener afterwards.
+- **See:** first, the log and This machine say 8088 moved to 8780 and name the holder; second, the web app opens at `:8090`, the app's Web UI button opens it, and Manage → Storage shows the field locked with "Set by MAKTABA_WEB_PORT in the container's settings"; third, the app stops and its log names the port and `MAKTABA_WEB_PORT` in English and Arabic. Remove the variable and the test listener afterwards.
 - **Screenshots:** `truenas/17-port-pinned.en.png`, `truenas/17-port-pinned.ar.png`

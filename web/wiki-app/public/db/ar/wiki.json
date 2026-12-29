@@ -21,7 +21,7 @@
     "phase": 17,
     "plan": 373,
     "review": 15,
-    "story": 778
+    "story": 779
   },
   "parts": [
     "wiki-epics-01-09.json",
@@ -819,6 +819,7 @@
         "story-11.12",
         "story-11.13",
         "story-11.14",
+        "story-11.15",
         "plan-11.01-library-browser",
         "plan-11.02-video-detail-page",
         "plan-11.03-video-player",
@@ -844,7 +845,7 @@
         "readme": "specs/epics/11-web-ui/README.md"
       },
       "metadata": {
-        "story_count": 14,
+        "story_count": 15,
         "plan_count": 14,
         "mockup_count": 9
       },
@@ -8007,6 +8008,7 @@
         "story-7.15",
         "story-10.14",
         "story-11.6",
+        "story-11.15",
         "story-12.9",
         "story-16.4",
         "story-16.5",
@@ -8068,6 +8070,7 @@
         "story-7.15",
         "story-10.14",
         "story-11.6",
+        "story-11.15",
         "story-12.9",
         "story-16.4",
         "story-16.5",

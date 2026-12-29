@@ -37,7 +37,7 @@ Under **Automatic** you can choose:
 - **Refresh the channel list in Plex when channels change**.
 - **Guide reload at most every (minutes)**: only for reloads caused by the schedule growing. A channel change or **Refresh Plex now** reloads at once. Click **Save interval**.
 
-The tuner and guide addresses Plex is given, the guide language and its name are in [Settings → Rules](/settings/rules), section **Plex Live TV** (see [the rules reference](/help/rules#plexlive)).
+The tuner and guide addresses Plex is given, the guide language and its name are in [Manage → Rules](/settings/rules), section **Plex Live TV** (see [the rules reference](/help/rules#plexlive)).
 
 Plex viewers away from home use Plex's own remote access: Plex pulls the channel from Maktaba's tuner. Maktaba sends nothing to Cloudflare for them.
 

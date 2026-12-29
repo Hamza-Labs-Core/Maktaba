@@ -28,6 +28,7 @@ import { BROADCAST_RULE_SECTIONS, ruleHelp } from "../../help/registry";
 import { useFlag } from "../../lib/flags";
 import "./rules.css";
 import { LinesPlaceholder, Loading } from "../../components/Placeholders";
+import { PanelTitle } from "./PanelTitle";
 
 /**
  * The rules schema in the reader's language: the catalog keys
@@ -407,7 +408,7 @@ export function RulesSection() {
   if (!sections) {
     return (
       <div className="mkt-settings__panel mkt-rules">
-        <h2>{t("settings.rules.title")}</h2>
+        <PanelTitle>{t("settings.rules.title")}</PanelTitle>
         {loadError ? (
           <p role="alert" className="mkt-rules__banner mkt-rules__banner--bad">
             {t("settings.rules.loadError")} {loadError}
@@ -717,7 +718,7 @@ export function RulesSection() {
   const active = sections.find((s) => s.key === tab) ?? sections[0];
   return (
     <div className="mkt-settings__panel mkt-rules">
-      <h2>{t("settings.rules.title")}</h2>
+      <PanelTitle>{t("settings.rules.title")}</PanelTitle>
       <p className="mkt-muted">{t("settings.rules.intro")}</p>
       {!canEdit && <p className="mkt-rules__banner">{t("settings.rules.readOnly")}</p>}
       {loadError && (

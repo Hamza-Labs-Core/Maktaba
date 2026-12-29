@@ -7,7 +7,8 @@
 import { BrowserRouter, Outlet, Route, Routes, useLocation } from "react-router-dom";
 import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
 import { ToastProvider } from "@ds/components/Toast/Toast";
-import { AppShell, MoreMenu } from "./components/AppShell";
+import { AppShell } from "./components/AppShell";
+import { MoreMenu } from "./components/shell/MoreMenu";
 import { DesktopBridge } from "./components/DesktopBridge";
 import { DesktopFrame } from "./components/DesktopFrame";
 import { DesktopGate } from "./components/DesktopGate";

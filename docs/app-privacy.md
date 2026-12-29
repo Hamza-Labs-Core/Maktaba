@@ -31,7 +31,7 @@ what an app collects or sends changes this file in the same pull request.
   A problem report also goes to Maktaba, through the home, only when both of these hold (Epic 53
   story 53.16):
   - the home's admin turned on **Let people send problem reports to Maktaba** (Settings →
-    Privacy, off by default, needing the home linked to Maktaba Cloud);
+    Usage data, off by default, needing the home linked to Maktaba Cloud);
   - the person ticked **Also send to Maktaba** on the form (unticked by default), or an admin
     sent the report after seeing exactly what leaves the home.
 
@@ -43,7 +43,7 @@ what an app collects or sends changes this file in the same pull request.
 - **Anonymous usage data, to Maktaba through the home** (Epic 16 story 16.5), only from the web
   app (Maktaba in a browser, and the Mac, Windows and Linux home app that shows it), and only
   after its user pressed **Share**; the apps in the stores neither ask nor send any. The home's
-  admin has a switch of their own for the server's (Settings → Privacy, off by default). What
+  admin has a switch of their own for the server's (Settings → Usage data, off by default). What
   it holds, and how long it is kept: `cloud/docs/usage-data.md`. The website's privacy page
   says it to people (`#usage`).
 - **To a Cast or AirPlay receiver** the person chose (their own TV), only while they cast: the
@@ -79,7 +79,7 @@ exception's class and its frames, never its message (it can name a path or a per
 Not an app, but the home itself: so that TVs and AirPlay receivers can reach it on the LAN with
 a certificate they trust, every home asks `api.maktaba.tv` for a public name and certificate,
 with or without an account (Epic 50 story 50.37). It is on by default, and the home's admin
-turns it off on **Settings → Storage & discovery**; off, the home sends nothing for it.
+turns it off on **Manage → Storage**; off, the home sends nothing for it.
 
 - **Sent:** the home's public key and a CSR signed with it (for `*.<home id>.<domain>`); on a
   home linked to an account, a CSR naming its server ID, over its tunnel. No account, email,

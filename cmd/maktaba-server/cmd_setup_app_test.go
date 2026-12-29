@@ -519,7 +519,7 @@ func TestAppSetupLinksPlexLater(t *testing.T) {
 		t.Errorf("steps %v", f.calls)
 	}
 	// one line: no "try again" beside "later"
-	if !strings.Contains(out.String(), "  The Plex code expired: link Plex later in Settings.\n") ||
+	if !strings.Contains(out.String(), "  The Plex code expired: link Plex later in Manage → Plugins → Extensions.\n") ||
 		strings.Contains(out.String(), "Try again") {
 		t.Errorf("output:\n%s", out.String())
 	}
@@ -553,7 +553,7 @@ func TestAppSetupPlexFailures(t *testing.T) {
 	if got := f.inputs["plex"]; len(got) != 2 || got[1] != `{"action":"skip"}` {
 		t.Errorf("plex inputs %v", got)
 	}
-	if w := "  Maktaba could not reach the internet. Plex is not linked now: link it later in Settings.\n"; !strings.Contains(out.String(), w) {
+	if w := "  Maktaba could not reach the internet. Plex is not linked now: link it later in Manage → Plugins → Extensions.\n"; !strings.Contains(out.String(), w) {
 		t.Errorf("output lacks %q:\n%s", w, out.String())
 	}
 }
@@ -643,7 +643,7 @@ func TestAppSetupPlexWaitSkips(t *testing.T) {
 	if !strings.HasSuffix(strings.Join(f.calls, " "), "venv models llm finish") {
 		t.Errorf("steps %v", f.calls)
 	}
-	for _, w := range []string{"Press Ctrl+C to skip this", "link it later in Settings"} {
+	for _, w := range []string{"Press Ctrl+C to skip this", "link it later in Manage → Plugins → Extensions"} {
 		if !strings.Contains(out.String(), w) {
 			t.Errorf("output lacks %q:\n%s", w, out.String())
 		}
@@ -671,7 +671,7 @@ func TestAppSetupPlexSkipThatEndsThePoll(t *testing.T) {
 	if err := a.Run(context.Background()); err != nil {
 		t.Fatalf("the skip ended the setup: %v\n%s", err, out.String())
 	}
-	if polls != 1 || !strings.Contains(out.String(), "link it later in Settings") {
+	if polls != 1 || !strings.Contains(out.String(), "link it later in Manage → Plugins → Extensions") {
 		t.Errorf("polls %d:\n%s", polls, out.String())
 	}
 	if got := f.inputs["plex"]; got[len(got)-1] != `{"action":"skip"}` {

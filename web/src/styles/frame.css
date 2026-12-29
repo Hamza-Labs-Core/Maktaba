@@ -242,6 +242,17 @@
   text-align: center;
 }
 
+/* touch: at least 44 px (the window's own buttons keep the system's size) */
+@media (pointer: coarse) {
+  .mkt-frame-menu__trigger {
+    inline-size: 44px;
+    block-size: 44px;
+  }
+  .mkt-frame-menu__item {
+    min-block-size: 44px;
+  }
+}
+
 @media (forced-colors: active) {
   .mkt-caption__btn:hover,
   .mkt-frame-menu__item:hover:not(:disabled),

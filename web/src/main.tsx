@@ -38,6 +38,7 @@ import "./styles/trayPanel.css";
 // story 13.11: the shell's own dialog
 import "./styles/shellDialog.css";
 import "./styles/library.css";
+import "./styles/shell.css";
 import "./styles/browse.css";
 import "./styles/connect.css";
 

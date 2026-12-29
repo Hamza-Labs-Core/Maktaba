@@ -269,7 +269,7 @@
 - **Preconditions / data:** locale `ar`.
 - **Steps:**
   1. Open page; save; test; start Plex sign-in.
-- **Expected:** `<html dir="rtl">`; h1 "الإضافات"; all `queue.ext.*` strings Arabic (no raw keys); labels and switches mirrored; URLs and versions stay LTR-readable; ✓/✕ markers on the correct side.
+- **Expected:** `<html dir="rtl">`; h1 "الخدمات الخارجية"; all `queue.ext.*` strings Arabic (no raw keys); labels and switches mirrored; URLs and versions stay LTR-readable; ✓/✕ markers on the correct side.
 
 ### EXT-22 — Light and dark theme
 

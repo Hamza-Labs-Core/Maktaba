@@ -6,13 +6,13 @@ How Maktaba finds new releases and installs them, and how to control when.
 
 Maktaba checks for new releases by itself. Every release is signed, and Maktaba checks the signature before it installs anything. With automatic updates on, a new release installs by itself in the quiet window you choose: first on the home (the main machine), then on every other machine one by one, each checked before the next. If a new version cannot start, Maktaba puts the previous one back.
 
-Admins see everything about updates on one page, [Admin → Updates](/admin/updates). [Settings → About](/settings/about) says it in one line (**up to date**, **update available**, **updating** or **behind**) with a link there. A dot on **Settings** (or **More** on a phone) means an update is available.
+Admins see everything about updates on one page, [Manage → Updates](/admin/updates). [Settings → About](/settings/about) says it in one line (**up to date**, **update available**, **updating** or **behind**) with a link there. A dot on **Settings** (or **More** on a phone) means an update is available.
 
 ## How to use it {#how-to-use}
 
 ### See your version and check now {#check-now}
 
-Open [Admin → Updates](/admin/updates). The **This home** card shows the version the home **Running**, its **Last update** (the version, when, and how: by an update run, by the desktop app, or installed by hand), what happens **Next**, and whether **Automatic updates** are on. Press **Check now** at the top to look for a new release right away.
+Open [Manage → Updates](/admin/updates). The **This home** card shows the version the home **Running**, its **Last update** (the version, when, and how: by an update run, by the desktop app, or installed by hand), what happens **Next**, and whether **Automatic updates** are on. Press **Check now** at the top to look for a new release right away.
 
 A run that failed or was rolled back is never the last update: it shows under **Earlier updates**.
 
@@ -28,7 +28,7 @@ The one-container Docker install updates itself like any other. A container of t
 
 ### Automatic updates {#automatic-updates}
 
-**Pause automatic updates** (and **Resume automatic updates**) is on the **This home** card. The rest is under **Automatic updates** on [Admin → Updates](/admin/updates); open it to change:
+**Pause automatic updates** (and **Resume automatic updates**) is on the **This home** card. The rest is under **Automatic updates** on [Manage → Updates](/admin/updates); open it to change:
 
 - **Install updates automatically (home first, then every machine)**: off means Maktaba only checks and tells you.
 - **Release channel**: **Stable** gets releases only; **Beta** also gets pre-releases. Going back to **Stable** never installs a lower version.
@@ -40,7 +40,7 @@ Press **Save update settings**. You see **Update settings saved.**
 
 ### Defer or skip a release {#defer-skip}
 
-- **Defer**: in [Settings → Rules](/settings/rules), section **Updates**, set **No automatic update before** to a date and time. Nothing installs by itself before then. Clear it to stop deferring.
+- **Defer**: in [Manage → Rules](/settings/rules), section **Updates**, set **No automatic update before** to a date and time. Nothing installs by itself before then. Clear it to stop deferring.
 - **Skip**: add a version to **Skipped versions** in the same section. It is never installed automatically; a newer one is.
 
 The same section holds the rollout choices, such as **When a machine fails** and **A machine that was offline is updated**. See [Rules → Updates](/help/rules#updates).
@@ -54,7 +54,7 @@ Some releases change the database in a way that cannot be undone by going back t
 
 ### The Updates page {#updates-page}
 
-Admins open [Admin → Updates](/admin/updates). It shows, in this order:
+Admins open [Manage → Updates](/admin/updates). It shows, in this order:
 
 - **This home**: its version, last update, what happens next and automatic updates.
 - **Installed. TV held on …**: an update installed while its TV change failed its check; the TV stays on the previous version until you press **Retry** or **Drop** ([more](/help/updates#tv-held)). The home's row in **Machines** says "TV held on …" meanwhile.
@@ -74,9 +74,9 @@ Admins open [Admin → Updates](/admin/updates). It shows, in this order:
 - **up to date**: no newer release on your channel; on a joined machine, it runs the home's release.
 - **update available …**: a newer release is ready. Admins open **Open Updates**.
 - **updating …**: an update is under way.
-- **behind …**: this machine runs an older release than the home; it catches up by itself (see its **Next** on [Admin → Updates](/admin/updates)).
+- **behind …**: this machine runs an older release than the home; it catches up by itself (see its **Next** on [Manage → Updates](/admin/updates)).
 - **Automatic update checks are off.**: Maktaba does not check for releases on this server.
-- **No successful update check for 14 days. Check the network or GitHub access.**: shown on Admin → Updates; see below.
+- **No successful update check for 14 days. Check the network or GitHub access.**: shown on Manage → Updates; see below.
 
 ### What happens next {#plan-messages}
 
@@ -115,11 +115,11 @@ Turn off **Install updates automatically**, or set **Stay at or below version** 
 
 ### Can I go back to an older version? {#faq-downgrade}
 
-Maktaba goes back by itself when a new version fails. To go back further, [put a backup back](/help/updates#restore-backup) on Admin → Updates: changes made since that backup are lost.
+Maktaba goes back by itself when a new version fails. To go back further, [put a backup back](/help/updates#restore-backup) on Manage → Updates: changes made since that backup are lost.
 
 ### Why is there a dot on Settings? {#faq-dot}
 
-An update is available. Admins open [Admin → Updates](/admin/updates) to see it.
+An update is available. Admins open [Manage → Updates](/admin/updates) to see it.
 
 ## When something goes wrong {#troubleshooting}
 
@@ -127,7 +127,7 @@ An update is available. Admins open [Admin → Updates](/admin/updates) to see i
 
 - **What it means:** The new version was installed but did not start properly, so Maktaba put the previous version back.
 - **Does Maktaba fix it itself?** Yes, it already restored the version that worked.
-- **What you can do:** Read the reason on [Admin → Updates](/admin/updates). Check [System health](/help/system-health) and the [Logs](/help/logs). Try **Update now** again later, or wait for the next release.
+- **What you can do:** Read the reason on [Manage → Updates](/admin/updates). Check [System health](/help/system-health) and the [Logs](/help/logs). Try **Update now** again later, or wait for the next release.
 
 ### Release … failed its signature check {#verify-failed}
 
@@ -158,7 +158,7 @@ An update is available. Admins open [Admin → Updates](/admin/updates) to see i
 
 - **What it means:** The part of Maktaba that installs updates did not accept the update. The code in brackets says why.
 - **Does Maktaba fix it itself?** No. Nothing was changed: you are still on your current version.
-- **What you can do:** Check [System health](/help/system-health) and the [Logs](/help/logs), then press **Update now** on [Admin → Updates](/admin/updates) to try again.
+- **What you can do:** Check [System health](/help/system-health) and the [Logs](/help/logs), then press **Update now** on [Manage → Updates](/admin/updates) to try again.
 
 ### The library database could not be updated {#code-database}
 
@@ -174,7 +174,7 @@ An update is available. Admins open [Admin → Updates](/admin/updates) to see i
 
 ### The TV stayed on the previous version {#tv-held}
 
-- **What it means:** The update installed: the new server, web app and pipeline run. Only the TV's check of the new streaming software failed, before the TV switched, so the TV keeps playing on the previous version's streaming software. **Admin → Updates** says "Installed. TV held on …: its check failed", with what failed.
+- **What it means:** The update installed: the new server, web app and pipeline run. Only the TV's check of the new streaming software failed, before the TV switched, so the TV keeps playing on the previous version's streaming software. **Manage → Updates** says "Installed. TV held on …: its check failed", with what failed.
 - **Does Maktaba fix it itself?** No: nothing is undone and the version is not blocked, but the TV stays where it is until you choose.
 - **What you can do:** Press **Retry** to check the TV change again: when it passes, the TV moves at a programme boundary as usual. Press **Drop** to withdraw it: the TV stays on the previous version until a later release moves it. A later release replaces a held change by itself. Only a swap that fails, or a TV that fails on the air after it switched, puts the whole previous version back.
 
@@ -182,7 +182,7 @@ An update is available. Admins open [Admin → Updates](/admin/updates) to see i
 
 - **What it means:** A machine could not get the new version ready, could not install it, or was not healthy in time. Other machines of the same kind may wait for it.
 - **Does Maktaba fix it itself?** Yes: the machine goes back to its previous version and takes no work until you act. A machine that was offline is updated when it comes back.
-- **What you can do:** On [Admin → Updates](/admin/updates), read its reason and logs, then press **Retry**, **Skip**, or **Update the held machines**.
+- **What you can do:** On [Manage → Updates](/admin/updates), read its reason and logs, then press **Retry**, **Skip**, or **Update the held machines**.
 
 ### The desktop app could not install the update {#code-desktop-app}
 

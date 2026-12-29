@@ -210,7 +210,7 @@ your own data, unchecked.
 
 - **Who sees it**: everyone in the home who can see the subject, viewers included, in their
   language, under **From plugins** (collapsed) below Maktaba's own sections. At most three
-  panels a page, in the order the admin sets (Settings → Plugins → Panel order), then install
+  panels a page, in the order the admin sets (Manage → Plugins → Panel order), then install
   order. A plugin turned off, held or withdrawn shows no panel.
 - **When it shows**: only for a subject with data for at least one of its keys. Markers
   written before the video's file last changed are not shown.
@@ -236,7 +236,7 @@ home. Set `plugin_api = "1.1"` in the manifest.
 | Capability | Function | What it asks |
 |---|---|---|
 | `compute.embed` | `embed(texts) -> embeddings {model, vectors}` | the embedding model semantic search uses (component `search.semantic`): up to 64 texts of up to 2,000 characters, one vector per text, with the model's id so you can tell when the admin changed the model |
-| `compute.llm` | `generate(prompt, options {max-tokens, temperature, json-schema?}) -> string` | the language model the admin chose for plugins (component `llm`; Settings → Rules → Plugin models, the tag check's model by default): a prompt up to 32 KB, up to 1,024 tokens |
+| `compute.llm` | `generate(prompt, options {max-tokens, temperature, json-schema?}) -> string` | the language model the admin chose for plugins (component `llm`; Manage → Rules → Plugin models, the tag check's model by default): a prompt up to 32 KB, up to 1,024 tokens |
 
 - **Required or optional.** A required compute capability makes its component a requirement
   of your plugin: with `llm` off the plugin is *Waiting* (`dependency_off:llm`). An optional

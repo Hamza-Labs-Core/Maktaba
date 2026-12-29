@@ -15,9 +15,9 @@ Simulcast is for admins. It lives on [Live TV access](/admin/live-tv), in the **
 ### Before you start {#before-you-start}
 
 1. Set up Cloudflare Stream and pass **Test connection** (see [Watching away from home](/help/remote-tv#set-up)). Remote viewing itself may stay off.
-2. Open [Settings → Rules](/settings/rules), section **Simulcast**, and switch on **Simulcast to YouTube, Facebook and RTMP** (see [the rules reference](/help/rules#tv-simulcast)).
+2. Open [Manage → Rules](/settings/rules), section **Simulcast**, and switch on **Simulcast to YouTube, Facebook and RTMP** (see [the rules reference](/help/rules#tv-simulcast)).
 
-Until then the card says **Simulcast is switched off (Settings → Rules → Simulcast).**
+Until then the card says **Simulcast is switched off (Manage → Rules → Simulcast).**
 
 ### Add a destination {#add-destination}
 

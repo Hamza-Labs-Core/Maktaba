@@ -11,6 +11,7 @@ import { useI18n } from "../lib/i18n";
 import { notificationsApi, type AppNotification } from "../lib/notificationsApi";
 import { reconcileList } from "../lib/tvChanges";
 import { useReadOrder } from "../lib/readOrder";
+import { NavIcon } from "../nav/icons";
 import "../styles/notifications.css";
 
 export const NOTIFY_POLL_MS = 30_000;
@@ -135,7 +136,7 @@ export function NotificationsBell() {
       <button
         ref={button}
         type="button"
-        className="mkt-btn mkt-btn--ghost mkt-bell__button"
+        className="mkt-iconbtn mkt-bell__button"
         aria-label={label}
         title={label}
         aria-expanded={open}
@@ -147,12 +148,7 @@ export function NotificationsBell() {
           if (!open) void load();
         }}
       >
-        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false">
-          <path
-            fill="currentColor"
-            d="M12 22a2.5 2.5 0 0 0 2.45-2h-4.9A2.5 2.5 0 0 0 12 22Zm7-6V11a7 7 0 0 0-5.5-6.84V3.5a1.5 1.5 0 0 0-3 0v.66A7 7 0 0 0 5 11v5l-2 2v1h18v-1Z"
-          />
-        </svg>
+        <NavIcon name="bell" />
         <span
           className={`mkt-bell__count${unread > 0 ? "" : " mkt-bell__count--none"}`}
           aria-hidden="true"

@@ -189,7 +189,7 @@ func (s *SelfUpdater) handle(w http.ResponseWriter, r *http.Request) {
 		// updater (Epic 35: Update now starts its run); this handler serves only a build
 		// without it, or before it started
 		httperror.Write(w, r, httperror.Conflict("updater_unavailable",
-			"this Docker install updates itself through the server's updater (Admin → Updates), which this build "+
+			"this Docker install updates itself through the server's updater (Manage → Updates), which this build "+
 				"does not have or has not started yet"))
 		return
 	case installDocker:

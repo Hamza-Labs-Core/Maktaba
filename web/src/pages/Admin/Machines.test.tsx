@@ -652,7 +652,7 @@ describe("Machines admin page", () => {
     localStorage.setItem("mkt:locale", "ar");
     renderPage();
     expect(await screen.findByRole("switch", { name: "قبول أجهزة جديدة" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { level: 1, name: "الأجهزة" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "أجهزة الخادم" })).toBeInTheDocument();
     expect(screen.getByText("طلبات الانضمام")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "موافقة" })).toBeInTheDocument();
     expect(document.documentElement.dir).toBe("rtl");

@@ -18,6 +18,7 @@ import { api, ApiError } from "../../lib/api";
 import { useOptionalAuth } from "../../lib/auth";
 import { useI18n } from "../../lib/i18n";
 import { useReadOrder } from "../../lib/readOrder";
+import { PanelTitle } from "./PanelTitle";
 
 type ModelType = "stt" | "embedding" | "diarization";
 type Status = "active" | "downloaded" | "downloading" | "available";
@@ -130,7 +131,7 @@ export function ModelsSection() {
 
   return (
     <div className="mkt-settings__panel mkt-models">
-      <h2>{t("settings.models.title")}</h2>
+      <PanelTitle>{t("settings.models.title")}</PanelTitle>
 
       {error && (
         <p className="mkt-models__error" role="alert">

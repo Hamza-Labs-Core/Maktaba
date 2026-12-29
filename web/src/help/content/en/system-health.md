@@ -4,7 +4,7 @@ See at a glance whether Maktaba is working, and if not, what is wrong and what t
 
 ## What it is {#what-it-is}
 
-[Administration → System health](/admin/health) collects the health of every part of Maktaba on one page. It refreshes by itself every 30 seconds (**Auto-refreshes every 30s**).
+[Manage → System health](/admin/health) collects the health of every part of Maktaba on one page. It refreshes by itself every 30 seconds (**Auto-refreshes every 30s**).
 
 - **The banner** at the top: **All systems OK**, **Degraded** or **Down**, with the reason. It is Down only when a core part is down: the API, the database, every worker, or streaming while channels are on air. Anything else that is not OK makes it Degraded. When it is Down, **System health** in the menu shows a red dot.
 - **Services**, **Workers**, **Dependencies**, **Integrations** and **Queues & TV**: one tile per part, green (OK), yellow (Degraded) or red (Down), with a one-line reason, when it was last checked and **Learn more**, which opens its entry below. See [Each part](#items).
@@ -21,7 +21,7 @@ See at a glance whether Maktaba is working, and if not, what is wrong and what t
 
 ### See what is down {#see-what-is-down}
 
-1. Open [Administration → System health](/admin/health).
+1. Open [Manage → System health](/admin/health).
 2. Read the banner. **All systems OK** means every part answers and is fine.
 3. If it says **Degraded** or **Down**, it names the parts that are not OK. Find their tiles: yellow or red, each with its reason.
 4. Press **Learn more** on a tile to read what that part is and what you can do.
@@ -33,7 +33,7 @@ A worker that restarted gets a new name; its old record stays behind. When a new
 
 ### Change when a part turns yellow or red {#change-thresholds}
 
-The limits are rules: open [Settings → Rules → System health](/help/rules#system-health). **Heartbeat late after** and **Heartbeat gone after** decide when a worker or streaming machine is late or gone; **Database slow from** when the database is slow; **Dependency check stale after** when a dependency check is too old; **One check waits** how long the page waits for each part.
+The limits are rules: open [Manage → Rules → System health](/help/rules#system-health). **Heartbeat late after** and **Heartbeat gone after** decide when a worker or streaming machine is late or gone; **Database slow from** when the database is slow; **Dependency check stale after** when a dependency check is too old; **One check waits** how long the page waits for each part.
 
 ### Find the version you run {#find-the-version}
 

@@ -2,7 +2,7 @@
 title: Privacy
 description: What Maktaba's website, apps and cloud do with your information, in plain words: no cookies, no analytics, and your library stays in your home.
 updated: 2026-12-25
-apps-source: sha256:e96d9ab39031b484d62dc45bfb93f4f4f67e59be7cc7927031b4251da2642acc
+apps-source: sha256:7b85f54471a415c385ffe25c12975036d9da7fdb110fe3806600190cea29eebb
 ---
 
 Maktaba runs in your home, and your films, series and recordings stay there. This website sets no cookies and counts no visitors. Nothing about you or what you watch is sent to us unless you use Maktaba Cloud, link a plugin store account, send us a problem report or agree to share anonymous usage data. Your home does download public files from us, such as the list of new releases, and gets a secure name from us; both are explained below. The cloud's statistics are only anonymous totals, deleted after 90 days. A Maktaba Cloud account, if you make one, holds what it needs to work, and its emails go through Resend, a company in the United States.
@@ -41,7 +41,7 @@ When crash reports are off, no crash report leaves your device.
 You can help us see what works and what breaks. It is off until someone turns it on, and each switch answers only for itself:
 
 - **The web app** asks once, on each device. If you press **Share**, it sends its version, the kind of device, its system and language, how often each part of the app is opened, and the kinds of errors that happen. You can change your answer in Preferences → Privacy.
-- **Your home** sends a report once a day only if its admin turns that on in Settings → Privacy: Maktaba's version, the system and how it was installed, rough ranges for how many videos, libraries, users and machines there are, which apps are used with rough ranges for how many people use each and how much, which features and components are on, and the kinds of errors. The admin can see exactly what is sent.
+- **Your home** sends a report once a day only if its admin turns that on in Settings → Usage data: Maktaba's version, the system and how it was installed, rough ranges for how many videos, libraries, users and machines there are, which apps are used with rough ranges for how many people use each and how much, which features and components are on, and the kinds of errors. The admin can see exactly what is sent.
 - **The apps from the app stores** neither ask nor send any.
 
 It never holds file names, titles, transcripts, searches or who you are. It carries a random ID that is not linked to a person, an account or a home. It reaches us from your home, and we use the network address it comes from only in memory, to limit how much is sent, and never store it.
@@ -68,7 +68,7 @@ Your home asks our servers for public files. These requests hold no account, no 
 
 ## A secure name for your home {#home-name}
 
-So that TVs and AirPlay can reach your home on your own network with a certificate they trust, your home gets a secure name from us, with or without an account. It is on until your home's admin turns it off (Settings → Storage & discovery, **A secure name for this home**); then your home sends us nothing for it.
+So that TVs and AirPlay can reach your home on your own network with a certificate they trust, your home gets a secure name from us, with or without an account. It is on until your home's admin turns it off (Manage → Storage, **A secure name for this home**); then your home sends us nothing for it.
 
 - **What your home sends us:** its public key and a certificate request signed with it. Nothing else: no account, email, library, titles, addresses or device names.
 - **What we keep:** your home's ID (made from its public key), its name, its certificate, and when it last asked, until 120 days after its last request. The network a request comes from is counted in memory for our limits, and never stored.

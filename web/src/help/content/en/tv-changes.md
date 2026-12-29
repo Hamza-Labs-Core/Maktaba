@@ -12,7 +12,7 @@ When TV staging is on, a change to the channels, a schedule, the TV settings or 
 4. A change a person made waits until an admin **approves** it; an automatic one goes on by itself (at once, or in the quiet window if its rule says so), however many channels it touches. It is then **swapped** on the air, each channel at the end of its current programme by default.
 5. For a while afterwards the previous version is kept, so you can **roll back**.
 
-Only one change goes through these steps at a time; the others wait their turn. A change never holds up an app update: while the update restarts Maktaba, a change being staged or checked is set aside and checked again on the new version afterwards, and a change waiting for approval keeps waiting (checked again after the update, then back to waiting). You find the changes at **TV changes** ([/admin/live-tv/changes](/admin/live-tv/changes)); the Live TV page shows the change in flight and an **Open Changes** link. Only admins can open these pages. Staging is on by default; it is switched in [Settings → Rules](/settings/rules) under TV staging (see [Rules](/help/rules#tv-staging)).
+Only one change goes through these steps at a time; the others wait their turn. A change never holds up an app update: while the update restarts Maktaba, a change being staged or checked is set aside and checked again on the new version afterwards, and a change waiting for approval keeps waiting (checked again after the update, then back to waiting). You find the changes at **TV changes** ([/admin/live-tv/changes](/admin/live-tv/changes)); the Live TV page shows the change in flight and an **Open Changes** link. Only admins can open these pages. Staging is on by default; it is switched in [Manage → Rules](/settings/rules) under TV staging (see [Rules](/help/rules#tv-staging)).
 
 ## How to use it {#how-to-use}
 
@@ -92,7 +92,7 @@ With **Hot standby** on (the default), a second copy of what is on the air stays
 
 ### Settings {#settings}
 
-All the staging rules (switching, quiet window, second admin, how long the previous version is kept, rules per kind, hot standby, automatic rollback) are in [Settings → Rules](/settings/rules) under TV staging. See [Rules](/help/rules#tv-staging).
+All the staging rules (switching, quiet window, second admin, how long the previous version is kept, rules per kind, hot standby, automatic rollback) are in [Manage → Rules](/settings/rules) under TV staging. See [Rules](/help/rules#tv-staging).
 
 ## What the states and messages mean {#states}
 
@@ -142,7 +142,7 @@ Only one change is in flight at a time. Yours starts when the current one is liv
 
 ### Can I turn staging off? {#faq-off}
 
-Yes, in [Settings → Rules](/settings/rules) under TV staging. Changes then go on the air at once, and the release history stays on this page.
+Yes, in [Manage → Rules](/settings/rules) under TV staging. Changes then go on the air at once, and the release history stays on this page.
 
 ## When something goes wrong {#troubleshooting}
 
@@ -240,4 +240,4 @@ Yes, in [Settings → Rules](/settings/rules) under TV staging. Changes then go 
 
 - **What it means:** changes go on the air at once, without checks or approval.
 - **Does Maktaba fix it itself?** No; this is a setting.
-- **What you can do:** to stage changes again, switch on **Stage every TV change** in [Settings → Rules](/settings/rules) under TV staging.
+- **What you can do:** to stage changes again, switch on **Stage every TV change** in [Manage → Rules](/settings/rules) under TV staging.

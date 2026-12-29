@@ -100,6 +100,8 @@ interface Setup {
   lang: Lang;
   controls: "windows" | "gtk" | "mac";
   signedIn: boolean;
+  /** an admin: the header has the Watch | Manage switch */
+  admin?: boolean;
   layout?: string;
   side?: "end" | "left" | "right";
 }
@@ -123,7 +125,7 @@ async function open(page: Page, path: string, s: Setup) {
     const path = new URL(route.request().url()).pathname;
     if (path === "/api/auth/me") {
       return s.signedIn
-        ? route.fulfill({ json: { user: { id: "u1", username: "haddad", is_admin: false } } })
+        ? route.fulfill({ json: { user: { id: "u1", username: "haddad", is_admin: !!s.admin } } })
         : route.fulfill({ status: 401, json: { error: "unauthorized" } });
     }
     return route.fulfill({ status: 404, json: { error: "not_found" } });
@@ -134,6 +136,40 @@ async function open(page: Page, path: string, s: Setup) {
   await page.addStyleTag({ content: ".mkt-shell__body { visibility: hidden !important; }" });
   // the pointer starts at (0, 0): over the close button of a right-to-left window
   await page.mouse.move(640, 700);
+}
+
+/** Every control of the title bar, with its box; a caption button is the window's own. */
+const controls = (page: Page) =>
+  page
+    .getByRole("banner")
+    .locator("a:visible, button:visible, input:visible")
+    .evaluateAll((els) =>
+      els.map((e) => {
+        const { left, right, top, bottom } = e.getBoundingClientRect();
+        const window = !!e.closest(".mkt-caption, .mkt-gtk-buttons");
+        const name = e.getAttribute("aria-label") ?? e.textContent ?? "";
+        return { name, window, left, right, top, bottom };
+      })
+    );
+
+/** No control over another, or past the window's or the bar's edge. */
+async function expectClear(page: Page, width: number) {
+  const bar = (await page.getByRole("banner").boundingBox())!;
+  const all = await controls(page);
+  for (const a of all) {
+    expect(a.left, a.name).toBeGreaterThanOrEqual(0);
+    expect(a.right, a.name).toBeLessThanOrEqual(width);
+    expect(a.top, a.name).toBeGreaterThanOrEqual(bar.y);
+    expect(a.bottom, a.name).toBeLessThanOrEqual(bar.y + bar.height);
+    for (const b of all) {
+      if (a === b) continue;
+      const over =
+        Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0.5 &&
+        Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0.5;
+      expect(over, `${a.name} over ${b.name}`).toBe(false);
+    }
+  }
+  return all;
 }
 
 /** The title bar and a little of what is under it. */
@@ -165,6 +201,38 @@ for (const lang of ["en", "ar"] as const) {
         await expect(page).toHaveScreenshot(`frame-header-${controls}-${lang}.png`, BAR);
       });
     }
+
+    // the narrowest window that still shows the search box: the fullest bar there is
+    for (const controls of ["windows", "gtk", "mac"] as const) {
+      test(`an admin's header at 960 px, ${controls} (${lang})`, async ({ page }) => {
+        await page.setViewportSize({ width: 960, height: 800 });
+        await open(page, "/help", {
+          lang,
+          controls,
+          signedIn: true,
+          admin: true,
+          layout: controls === "gtk" ? "appmenu:close" : "",
+          side: controls === "mac" ? (lang === "ar" ? "right" : "left") : "end",
+        });
+        await expect(page.locator(".mkt-area").getByRole("link")).toHaveCount(2);
+        await expectClear(page, 960);
+        await expect(page).toHaveScreenshot(`frame-admin-${controls}-${lang}.png`, {
+          clip: { x: 0, y: 0, width: 960, height: 88 },
+        });
+      });
+    }
+
+    test.describe("on a touch screen", () => {
+      test.use({ hasTouch: true, isMobile: true, viewport: { width: 960, height: 800 } });
+      test(`the title bar's controls are 44 px (${lang})`, async ({ page }) => {
+        await open(page, "/help", { lang, controls: "windows", signedIn: true, admin: true });
+        await expect(page.locator(".mkt-area").getByRole("link")).toHaveCount(2);
+        expect(await page.evaluate(() => matchMedia("(pointer: coarse)").matches)).toBe(true);
+        const all = await expectClear(page, 960);
+        const small = all.filter((c) => !c.window && c.bottom - c.top < 43.5);
+        expect(small).toEqual([]);
+      });
+    });
 
     test(`the title bar's menu, open (${lang})`, async ({ page }) => {
       await open(page, "/help", { lang, controls: "windows", signedIn: true });

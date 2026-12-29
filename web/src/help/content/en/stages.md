@@ -215,7 +215,7 @@ When an admin turns a component (for example Transcription) on again, the main m
 
 ### Delete plugin data {#plugin-data-delete}
 
-Counts and deletes the data a plugin keeps, as an admin chose it on the plugin's Data page (Settings → Plugins → a plugin → Data). It first counts the exact rows; nothing is deleted until the admin confirms. Then it deletes in small batches, the rows other rows point to last, and stores where it is after every batch, so a restart goes on from there. A deletion can be cancelled between batches; what was already deleted stays deleted. Deletions run one at a time on the main machine, the next one waits. It uses only the plugin's own database rights, and when this machine cannot give it those, it stops instead of using wider ones. Each finished deletion leaves one record of what was deleted, by whom and when.
+Counts and deletes the data a plugin keeps, as an admin chose it on the plugin's Data page (Manage → Plugins → a plugin → Data). It first counts the exact rows; nothing is deleted until the admin confirms. Then it deletes in small batches, the rows other rows point to last, and stores where it is after every batch, so a restart goes on from there. A deletion can be cancelled between batches; what was already deleted stays deleted. Deletions run one at a time on the main machine, the next one waits. It uses only the plugin's own database rights, and when this machine cannot give it those, it stops instead of using wider ones. Each finished deletion leaves one record of what was deleted, by whom and when.
 
 ### Access check {#access-check}
 

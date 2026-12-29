@@ -128,7 +128,7 @@
       <ul>
         <li>
           <strong>QTS keeps 8080</strong> for its own pages (its default system port). Maktaba sees
-          that and moves its API port to a free one from 8780 to 8790; setup and Settings → This
+          that and moves its API port to a free one from 8780 to 8790; setup and Manage → This
           machine show the new one. You do nothing.
         </li>
         <li>
@@ -149,7 +149,7 @@
         On a model with Quick Sync, choose <strong>Intel or AMD</strong> under Hardware video on the
         install page, and give it the render device's group: over SSH, run
         <code>stat -c %g /dev/dri/renderD128</code>. The file then passes <code>/dev/dri</code> and
-        that group to the container, and Settings → This machine says
+        that group to the container, and Manage → This machine says
         <strong>Video: hardware</strong>. QNAP's own documentation does not cover
         <code>/dev/dri</code> in a compose file; the device checklist confirms it on a TS-464.
         Without it, Maktaba converts in software.

@@ -535,7 +535,7 @@ questions:
             Intel or AMD: allocate the GPU and Maktaba converts video on it (VA-API).</br>
             NVIDIA: select the card (TrueNAS's NVIDIA drivers installed) for video (NVENC) and faster
             speech to text. TrueNAS 25.10's drivers no longer support Pascal and older cards: Maktaba's
-            test encode then falls back to the CPU and Settings → This machine says why.
+            test encode then falls back to the CPU and Manage → This machine says why.
           schema:
             type: dict
             $ref:

@@ -7,6 +7,7 @@ import { CapabilitiesClient, CapabilitiesProvider } from "../../lib/capabilities
 import { I18nProvider } from "../../lib/i18n";
 import { TestAuth, memberUser } from "../../test/pageHarness";
 import { ENTRY } from "../../test/fixtures/pluginScreen";
+import { pluginsApi } from "../../lib/pluginsApi";
 import {
   navEntries,
   pathOf,
@@ -34,6 +35,7 @@ const off: ScreenEntry = {
 const tv: ScreenEntry = { ...ENTRY, id: "tv", path: "/tv-only", apps: ["tv"] };
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
   resetScreens();
 });
@@ -101,6 +103,126 @@ describe("usePluginScreens", () => {
       1
     );
   });
+  /** A home whose list is `now.screens` and whose capabilities have the ETag `now.etag`. */
+  function home() {
+    const now = { screens: [ENTRY] as ScreenEntry[], etag: "c-1", ok: true, down: false, reads: 0 };
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => {
+      const list = String(url).includes("/api/plugin-screens");
+      if (list) now.reads++;
+      if (list && now.down) return new Response("{}", { status: 500 });
+      return list
+        ? new Response(JSON.stringify({ screens: now.screens }), {
+            headers: { "Content-Type": "application/json" },
+          })
+        : new Response("{}", {
+            status: now.ok ? 200 : 500,
+            headers: { "Content-Type": "application/json" },
+          });
+    });
+    const client = new CapabilitiesClient(
+      async () => ({
+        status: "ok",
+        body: { features: {}, plugin_screens: "on", etag: now.etag },
+        etag: null,
+      }),
+      () => Date.now(),
+      true
+    );
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <I18nProvider>
+        <TestAuth user={memberUser}>
+          <CapabilitiesProvider client={client}>{children}</CapabilitiesProvider>
+        </TestAuth>
+      </I18nProvider>
+    );
+    return { now, client, wrapper };
+  }
+
+  it.each([
+    ["switched off", () => pluginsApi.disable(ENTRY.plugin)],
+    ["stopped", () => pluginsApi.stop(ENTRY.plugin)],
+    ["removed", () => pluginsApi.remove(ENTRY.plugin)],
+  ])("a plugin %s here leaves the list at once", async (_what, call) => {
+    const { now, wrapper } = home();
+    const a = renderHook(() => usePluginScreens(), { wrapper });
+    await waitFor(() => expect(a.result.current).toEqual([ENTRY]));
+    now.screens = [];
+    await act(async () => void (await call()));
+    await waitFor(() => expect(a.result.current).toEqual([]));
+  });
+
+  it.each([
+    ["switched on", () => pluginsApi.enable(ENTRY.plugin)],
+    ["installed", () => pluginsApi.installMaktaba(ENTRY.plugin, true)],
+  ])("a plugin %s here joins it at once", async (_what, call) => {
+    const { now, wrapper } = home();
+    now.screens = [];
+    const a = renderHook(() => usePluginScreens(), { wrapper });
+    await waitFor(() => expect(a.result.current).toEqual([]));
+    now.screens = [ENTRY];
+    await act(async () => void (await call()));
+    await waitFor(() => expect(a.result.current).toEqual([ENTRY]));
+  });
+
+  it("a call that failed may have changed it: the list is read again", async () => {
+    const { now, wrapper } = home();
+    const a = renderHook(() => usePluginScreens(), { wrapper });
+    await waitFor(() => expect(a.result.current).toEqual([ENTRY]));
+    now.screens = [];
+    now.ok = false;
+    await act(async () => void (await pluginsApi.disable(ENTRY.plugin).catch(() => null)));
+    await waitFor(() => expect(a.result.current).toEqual([]));
+  });
+
+  it("a change made elsewhere arrives with the capabilities' new ETag", async () => {
+    const { now, client, wrapper } = home();
+    const a = renderHook(() => usePluginScreens(), { wrapper });
+    await waitFor(() => expect(a.result.current).toEqual([ENTRY]));
+    now.screens = [];
+    now.etag = "c-2";
+    await act(() => client.changed("c-2")); // what `capabilities_changed` calls
+    await waitFor(() => expect(a.result.current).toEqual([]));
+  });
+
+  it("a refresh that failed is tried again, and stops once it has the list", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const { now, client, wrapper } = home();
+    const a = renderHook(() => usePluginScreens(), { wrapper });
+    await waitFor(() => expect(a.result.current).toEqual([ENTRY]));
+    now.screens = [];
+    now.etag = "c-2";
+    now.down = true;
+    await act(() => client.changed("c-2"));
+    await waitFor(() => expect(now.reads).toBe(2));
+    expect(a.result.current).toEqual([ENTRY]);
+    now.down = false;
+    await act(() => vi.advanceTimersByTimeAsync(2_500));
+    expect(a.result.current).toEqual([]);
+    await act(() => vi.advanceTimersByTimeAsync(3_600_000));
+    expect(now.reads).toBe(3);
+  });
+
+  it("a home that stays away is asked less and less, and not once no page shows the list", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const { now, wrapper } = home();
+    const a = renderHook(() => usePluginScreens(), { wrapper });
+    await waitFor(() => expect(a.result.current).toEqual([ENTRY]));
+    now.down = true;
+    now.reads = 0;
+    await act(async () => void (await pluginsApi.disable(ENTRY.plugin)));
+    await act(() => vi.advanceTimersByTimeAsync(60_000));
+    // at 0, 2, 6, 14 and 30 s
+    expect(now.reads).toBe(5);
+    await act(() => vi.advanceTimersByTimeAsync(3_600_000));
+    // then every 5 minutes at most
+    expect(now.reads).toBeGreaterThan(12);
+    expect(now.reads).toBeLessThanOrEqual(5 + 15);
+    a.unmount();
+    const asked = now.reads;
+    await vi.advanceTimersByTimeAsync(3_600_000);
+    expect(now.reads).toBe(asked);
+  });
+
   it("is none when the home has them off", async () => {
     vi.spyOn(globalThis, "fetch").mockImplementation(
       async () => new Response("{}", { status: 500 })

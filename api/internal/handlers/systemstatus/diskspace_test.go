@@ -15,7 +15,7 @@ func disk(which string, freeGB, totalGB float64) Disk {
 }
 
 // The data disk and the startup disk: ok with their free space, degraded when low, down when
-// full, each saying why it matters and what to clear, linked to Settings → Storage.
+// full, each saying why it matters and what to clear, linked to Manage → Storage.
 func TestDiskSpace(t *testing.T) {
 	ctx := context.Background()
 	run := func(ds ...Disk) []Item { return checkDiskSpace(ctx, newEnv(&Handler{Disks: disks(ds...)})) }
@@ -56,7 +56,7 @@ func TestDiskSpace(t *testing.T) {
 	both := only(t, run(disk(DiskDataBoot, 30, 500)))
 	want(t, both, StatusDegraded, "disk_data_boot_low")
 	if both.ID != "disk_space:data_boot" || !strings.Contains(both.Reason, "swap") || !strings.Contains(both.Reason, "backups") ||
-		strings.Count(both.Reason, "Free space") != 1 || !strings.Contains(both.Reason, "Trash") {
+		strings.Count(both.Reason, "Free space") != 1 || !strings.Contains(both.Reason, "Trash") || !strings.Contains(both.Reason, "(Manage → Storage)") {
 		t.Fatalf("data and boot: %+v", both)
 	}
 

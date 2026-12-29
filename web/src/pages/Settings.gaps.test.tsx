@@ -1,9 +1,8 @@
-// Settings: the Account and Sessions tabs link the real token and session
-// pages (11.13/11.14), Privacy shows the activity timeline (29.4), and
-// About (28.6) badges an update and says so in one line (the Updates page
+// Settings and Preferences: the Account panel links the real token page (11.13),
+// Privacy shows the activity timeline (29.4), and About (28.6) badges an update and says so in one line (the Updates page
 // has the rest).
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, waitFor, fireEvent } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Routes, Route } from "react-router-dom";
 
 const { get, post, auth } = vi.hoisted(() => ({
@@ -20,6 +19,7 @@ vi.mock("../lib/auth", () => ({
   useOptionalAuth: () => ({ user: auth.user }),
 }));
 
+import { Preferences } from "./Profile/Preferences";
 import { Settings } from "./Settings";
 import { I18nProvider } from "../lib/i18n";
 import { ToastProvider } from "@ds/components/Toast/Toast";
@@ -33,6 +33,7 @@ function renderAt(url: string) {
         <ToastProvider>
           <Routes>
             <Route path="/settings/*" element={<Settings />} />
+            <Route path="/account/preferences/*" element={<Preferences />} />
           </Routes>
         </ToastProvider>
       </I18nProvider>
@@ -74,7 +75,7 @@ describe("Settings", () => {
     auth.user = { id: "u1", username: "root", is_admin: true };
   });
 
-  it("54.44: a plugin's page has its own address under Settings, the Plugins tab marked", async () => {
+  it("54.44: a plugin's page has its own address under Installed plugins", async () => {
     serve(upToDate);
     const base = get.getMockImplementation()!;
     get.mockImplementation((url: string) => {
@@ -85,31 +86,25 @@ describe("Settings", () => {
       return base(url);
     });
     renderAt("/settings/plugins/tv.maktaba.subtitles");
-    // the plugin's page, not the list and not the Account tab an unknown tab falls back to
+    // the plugin's page, not the list and not the first tab an unknown address falls back to
     expect(await screen.findByRole("link", { name: en["plugins.page.back"] })).toHaveAttribute(
       "href",
       "/settings/plugins"
     );
     await waitFor(() => expect(get).toHaveBeenCalledWith("/api/plugins/tv.maktaba.subtitles"));
-    expect(screen.getByRole("link", { name: en["settings.section.plugins"] })).toHaveAttribute(
-      "aria-current",
-      "page"
-    );
+    // Installed plugins is an entry of the Manage menu: no Settings tabs here
+    expect(screen.queryByRole("navigation", { name: en["nav.settings"] })).toBeNull();
     expect(screen.queryByRole("heading", { name: en["plugins.page.title"] })).toBeNull();
   });
 
-  it("links personal access tokens from Account and sessions from Sessions", async () => {
+  it("links personal access tokens from the Account panel", async () => {
     serve(upToDate);
-    renderAt("/settings");
+    renderAt("/account/preferences/account");
     expect(await screen.findByRole("link", { name: en["settings.tokens.manage"] })).toHaveAttribute(
       "href",
       "/account/tokens"
     );
     expect(screen.queryByText(/not yet available/)).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("link", { name: en["settings.section.sessions"] }));
-    expect(
-      await screen.findByRole("link", { name: en["settings.sessions.manage"] })
-    ).toHaveAttribute("href", "/account/sessions");
   });
 
   it("shows the activity timeline on Privacy with links to the full pages", async () => {
@@ -124,7 +119,7 @@ describe("Settings", () => {
       }
       return Promise.resolve({ items: [] });
     });
-    renderAt("/settings/privacy");
+    renderAt("/account/preferences/privacy");
     expect(await screen.findByRole("link", { name: "tafsir" })).toBeInTheDocument();
     expect(get).toHaveBeenCalledWith("/api/me/activity?limit=10&offset=0");
     expect(screen.getByRole("link", { name: en["settings.privacy.fullActivity"] })).toHaveAttribute(

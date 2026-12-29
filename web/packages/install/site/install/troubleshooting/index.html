@@ -51,11 +51,10 @@
       </p>
       <ul>
         <li>
-          <strong>A default port moved:</strong> setup or Settings → This machine says that port
-          8080 (or 8088, or 8081) is used by another program, so Maktaba uses 8780 (or another port
-          up to 8790) instead. Nothing to fix: the new port is kept, and apps and machines find it.
-          Use the address setup shows; your NAS's <strong>Web UI</strong> button may still open
-          8088.
+          <strong>A default port moved:</strong> setup or Manage → This machine says that port 8080
+          (or 8088, or 8081) is used by another program, so Maktaba uses 8780 (or another port up to
+          8790) instead. Nothing to fix: the new port is kept, and apps and machines find it. Use
+          the address setup shows; your NAS's <strong>Web UI</strong> button may still open 8088.
         </li>
         <li>
           <strong>A port you set stopped Maktaba:</strong> the container's log says the port is used
@@ -90,7 +89,7 @@
       </p>
       <h2 id="render-device">The render device can't be opened</h2>
       <p>
-        Settings → This machine says the render device is there but the user can't open it: add the
+        Manage → This machine says the render device is there but the user can't open it: add the
         device's group to the container (<code>group_add</code> with the number
         <code>stat -c %g /dev/dri/renderD128</code> prints).
         <strong>No render device is available</strong> means <code>/dev/dri</code> is not passed to
@@ -100,7 +99,7 @@
       <p>
         Many NAS kernels lack the file sandbox Maktaba gives plugins elsewhere, so plugins run
         inside the container's limits only. Maktaba's own plugins run; plugins from other developers
-        wait for your yes. Settings → Plugins →
+        wait for your yes. Manage → Plugins →
         <strong>Allow plugins with container-only isolation on this home</strong>, only if you trust
         them.
       </p>

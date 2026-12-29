@@ -4,7 +4,7 @@ Your profile and password, where you are signed in, your API tokens, your watch 
 
 ## What it is {#what-it-is}
 
-Your account pages are listed in the side menu (on a phone, under [More](/more)): **Account**, **Devices**, **Connect an app**, **Sessions**, **API tokens**, **History** and **Preferences**. [Preferences](/account/preferences) holds your own choices: how Maktaba looks, your privacy, and signing out everywhere. Every app has it, the player apps included.
+Your account pages are in the menu your picture opens at the top (on a phone, under [More](/more)): **Account**, **Devices**, **Connect an app**, **Sessions**, **API tokens**, **History** and **Preferences**. [Preferences](/account/preferences) holds your own choices: how Maktaba looks, your privacy, and signing out everywhere. Every app has it, the player apps included.
 
 ## How to use it {#how-to-use}
 
@@ -97,7 +97,7 @@ Later, the list shows only the token's **Prefix**, its **Scopes**, when it was *
 - **Privacy**: whether your plays are recorded, whether this app sends anonymous usage data, and your recent history and activity (see [Privacy](#privacy)).
 - **Account**: **Sign out everywhere**, a link to your [API tokens](/account/tokens), and **Diagnostics**, a support bundle of your own activity.
 
-On the home's web page, admins also find these tabs in [Settings](/settings), beside the home's own settings. Changing them in one place changes them in the other.
+The home's own settings are elsewhere, in [Settings](/settings).
 
 ### Privacy: pause tracking {#privacy}
 

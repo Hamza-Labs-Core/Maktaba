@@ -1178,6 +1178,37 @@
       }
     },
     {
+      "id": "story-11.15",
+      "type": "story",
+      "title": "Navigation: watching and managing",
+      "epic": "11-web-ui",
+      "phase": 3,
+      "content": "# Story 11.15 — Navigation: watching and managing\n\nThe web app has two jobs: watching, and running the home. One flat menu held both. An admin's\nside menu had more than forty links, Settings had thirteen tabs more, and several of those\nrepeated the account's pages.\n\nThe app now has two areas, **Watch** and **Manage**, each with its own side menu. The account's\npages are in a menu of their own. This story owns the shell's navigation; the pages it leads to,\nand every address, stay as they are.\n\n**Anchors:** Stories 11.6 (Settings), 11.7 (responsive design), 11.11 (accessibility), 11.12\n(Arabic, ",
+      "tags": [
+        "story",
+        "11-web-ui",
+        "phase-3"
+      ],
+      "related": [
+        "epic-11-web-ui",
+        "ep-get-settings",
+        "ep-put-settings"
+      ],
+      "files": {
+        "story": "specs/epics/11-web-ui/story-11-15-navigation-watch-and-manage.md",
+        "plan": null,
+        "mockups": []
+      },
+      "api_endpoints": [
+        "GET /settings",
+        "PUT /settings"
+      ],
+      "db_tables": [],
+      "metadata": {
+        "slug": "navigation-watch-and-manage"
+      }
+    },
+    {
       "id": "story-12.1",
       "type": "story",
       "title": "iOS app wrapper",

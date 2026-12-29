@@ -39,7 +39,7 @@ decides each time it reaches a home:
 
 | Case | Page |
 |---|---|
-| `api_level` < `min_api_level` | **Update the home**, naming the home and its version: an admin is pointed to Admin → Updates, anyone else to the home's admin. No sign-in is attempted |
+| `api_level` < `min_api_level` | **Update the home**, naming the home and its version: an admin is pointed to Manage → Updates, anyone else to the home's admin. No sign-in is attempted |
 | `built_for_api_level` < `api_level_oldest`, or the app's version is below its `client_floor` entry | **Update this app**, in the platform's words |
 | otherwise | carry on, and hide what `GET /api/capabilities` says is off |
 

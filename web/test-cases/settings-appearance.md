@@ -1,7 +1,7 @@
-# Settings: Appearance tab
+# Preferences: Appearance tab
 
-- **Route:** `/settings/appearance`
-- **Component:** `src/pages/Settings.tsx` → `AppearanceTab` (three `RadioGroup`s from `@ds/components/Choice/Radio`); theme logic in `src/lib/theme.ts` (`readMode`, `setMode`, `applyResolvedTheme`, `watchSystemTheme`), OS listener mounted by `ThemeSync` in `src/App.tsx`; language in `src/lib/i18n.tsx` (`setLocale`); first-paint theme in `web/public/theme-boot.js`.
+- **Route:** `/account/preferences` (`/settings/appearance` redirects there)
+- **Component:** `src/pages/Profile/Preferences.tsx` (three `RadioGroup`s from `@ds/components/Choice/Radio`); theme logic in `src/lib/theme.ts` (`readMode`, `setMode`, `applyResolvedTheme`, `watchSystemTheme`), OS listener mounted by `ThemeSync` in `src/App.tsx`; language in `src/lib/i18n.tsx` (`setLocale`); first-paint theme in `web/public/theme-boot.js`.
 - **API calls:** none. State lives in `localStorage`: `mkt:theme` (`light` | `dark` | `system`), `mkt:locale` (`en` | `ar`), `mkt:density` (`comfortable` | `compact`). DOM: `<html data-theme>` (only `light`/`dark`), `<html dir lang>`, `<html data-density>`.
 - **Access:** signed-in user (`RequireAuth`). No admin gate.
 - **Existing tests:** `src/lib/theme.test.ts` — covers `readMode` defaults/corrupt value, `resolveTheme` with OS light/dark/no preference/no matchMedia, explicit choice beats OS, `watchSystemTheme` re-applies only in system mode, `theme-boot.js` loaded in `<head>`, storage throwing. `src/lib/i18n.test.tsx` — covers key lookup, switching to Arabic sets `dir=rtl` and Arabic digits. Gaps: nothing tests the Appearance UI itself (radios, checked state, persistence through the tab, density, reload).

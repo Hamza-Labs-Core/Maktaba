@@ -79,7 +79,7 @@ export const SYN = {
       "Container Manager → Project → Create: name maktaba, path docker/maktaba, source Create docker-compose.yml. Paste the file above, then Next and Done. Container Manager downloads the image and starts it.",
     "step5.title": "5. Finish setup",
     "step5.body":
-      "When the project runs: Container Manager → Container → maktaba → Details → Terminal → Create, and run /opt/maktaba/server/bin/maktaba-server container setup there. Answer its questions: a name for the admin account (not admin, which Maktaba keeps for itself), its password, and the shared folders with your videos. The NAS needs the internet for this step: setup downloads the transcription and search tools (about 2 GB) and the speech models. Maktaba starts by itself when it finishes. Then open http://<your NAS>:8088, sign in, and add a library for each shared folder: Manage → Manage libraries → Add library. Settings → This machine shows its tier and whether video uses Quick Sync.",
+      "When the project runs: Container Manager → Container → maktaba → Details → Terminal → Create, and run /opt/maktaba/server/bin/maktaba-server container setup there. Answer its questions: a name for the admin account (not admin, which Maktaba keeps for itself), its password, and the shared folders with your videos. The NAS needs the internet for this step: setup downloads the transcription and search tools (about 2 GB) and the speech models. Maktaba starts by itself when it finishes. Then open http://<your NAS>:8088, sign in, and add a library for each shared folder: Manage → Manage libraries → Add library. Manage → This machine shows its tier and whether video uses Quick Sync.",
     after: "After setup",
     "after.firewall":
       "Firewall: if DSM's firewall is on, Control Panel → Security → Firewall → Edit Rules → Create: ports 8088 (the web app), 8080 (apps and the home's other machines) and 8081 (live TV), TCP, from your network only.",
@@ -90,7 +90,7 @@ export const SYN = {
     "after.video":
       'Hardware video: on a J4125 model, This machine says "Video: hardware (iHD)". If it names a group to add, stop the project, put that group under group_add in its YAML and build it again.',
     "after.plugins":
-      "Plugins: DSM's kernel has no Landlock, so Maktaba isolates plugins inside its container (the Container level). Third-party plugins wait until an admin allows them in Settings → Plugins.",
+      "Plugins: DSM's kernel has no Landlock, so Maktaba isolates plugins inside its container (the Container level). Third-party plugins wait until an admin allows them in Manage → Plugins.",
     "after.inotify":
       "Folder watching: Maktaba scans on a schedule and uses no inotify watches, so you do not need to raise DSM's inotify limit, as some other apps' guides ask.",
     "after.folders":
@@ -113,7 +113,7 @@ export const SYN = {
     "trouble.update":
       "An update did not go through: Manage → Updates says the release is blocked because it was rolled back on the home, and the release you had runs again. Maktaba says how it went back: nothing had to be put back, or the update's changes were undone by its own Down scripts (both in seconds), or the database was restored from the backup taken before the update (longer on a large library). Nothing to do: the next release comes in its window, and Try it again tries this one once more.",
     "trouble.port":
-      "Another app on the NAS holds port 8088, 8080 or 8081: when it starts, Maktaba moves that port to a free one between 8780 and 8790. The container's log names the new port (if it was 8088, open http://<your NAS>:8780), and Settings → This machine shows what moved and which program holds the port. To choose a port yourself (Plex already uses 32400, so this matters only when another package uses one of Maktaba's): Container Manager → Project → maktaba → Action → Stop, then YAML Configurations, remove the # in front of the port's line under [ports] (MAKTABA_WEB_PORT, MAKTABA_API_PORT, MAKTABA_STREAM_PORT or MAKTABA_POSTGRES_PORT), set a free port, Save, and Build the project again. A port set there is never moved: if another package holds it, the container stops and its log names the port and the line. Change the firewall rule to the new ports too.",
+      "Another app on the NAS holds port 8088, 8080 or 8081: when it starts, Maktaba moves that port to a free one between 8780 and 8790. The container's log names the new port (if it was 8088, open http://<your NAS>:8780), and Manage → This machine shows what moved and which program holds the port. To choose a port yourself (Plex already uses 32400, so this matters only when another package uses one of Maktaba's): Container Manager → Project → maktaba → Action → Stop, then YAML Configurations, remove the # in front of the port's line under [ports] (MAKTABA_WEB_PORT, MAKTABA_API_PORT, MAKTABA_STREAM_PORT or MAKTABA_POSTGRES_PORT), set a free port, Save, and Build the project again. A port set there is never moved: if another package holds it, the container stops and its log names the port and the line. Change the firewall rule to the new ports too.",
     "shot.guide-user": "The DSM user maktaba in User & Group, with no administrator rights",
     "shot.guide-uid": "The output of id maktaba, showing uid 1026 and group 100",
     "shot.guide-folder": "The docker/maktaba folder's permission: maktaba with Read/Write",
@@ -216,7 +216,7 @@ export const SYN = {
       "Container Manager ← المشروع ← إنشاء: الاسم maktaba، والمسار docker/maktaba، والمصدر إنشاء docker-compose.yml. الصق الملف أعلاه، ثم التالي وتم. ينزّل Container Manager الصورة ويشغّلها.",
     "step5.title": "5. أكمل الإعداد",
     "step5.body":
-      "حين يعمل المشروع: من Container Manager ← الحاوية ← maktaba ← التفاصيل ← الطرفية ← إنشاء، وشغّل هناك الأمر /opt/maktaba/server/bin/maktaba-server container setup. أجب عن أسئلته: اسمٌ لحساب المسؤول (غير admin الذي يحتفظ به Maktaba لنفسه)، وكلمة مروره، والمجلدات المشتركة التي فيها مقاطعك. ويحتاج الخادم إلى الإنترنت في هذه الخطوة: ينزّل الإعداد أدوات التفريغ والبحث (نحو 2 GB) ونماذج الكلام. ويبدأ Maktaba بنفسه حين ينتهي. ثم افتح http://<جهازك>:8088، وسجّل الدخول، وأضف مكتبة لكل مجلد مشترك: الإدارة ← إدارة المكتبات ← إضافة مكتبة. وتعرض الإعدادات ← هذا الجهاز فئته، وهل يستخدم الفيديو Quick Sync.",
+      "حين يعمل المشروع: من Container Manager ← الحاوية ← maktaba ← التفاصيل ← الطرفية ← إنشاء، وشغّل هناك الأمر /opt/maktaba/server/bin/maktaba-server container setup. أجب عن أسئلته: اسمٌ لحساب المسؤول (غير admin الذي يحتفظ به Maktaba لنفسه)، وكلمة مروره، والمجلدات المشتركة التي فيها مقاطعك. ويحتاج الخادم إلى الإنترنت في هذه الخطوة: ينزّل الإعداد أدوات التفريغ والبحث (نحو 2 GB) ونماذج الكلام. ويبدأ Maktaba بنفسه حين ينتهي. ثم افتح http://<جهازك>:8088، وسجّل الدخول، وأضف مكتبة لكل مجلد مشترك: الإدارة ← إدارة المكتبات ← إضافة مكتبة. وتعرض الإدارة ← هذا الجهاز فئته، وهل يستخدم الفيديو Quick Sync.",
     after: "بعد الإعداد",
     "after.firewall":
       "الجدار الناري: إن كان الجدار الناري في DSM مفعّلًا، فمن لوحة التحكم ← الأمان ← الجدار الناري ← تعديل القواعد ← إنشاء: المنافذ 8088 (تطبيق الويب) و8080 (التطبيقات وأجهزة المنزل الأخرى) و8081 (البث المباشر)، بروتوكول TCP، من شبكتك فقط.",
@@ -227,7 +227,7 @@ export const SYN = {
     "after.video":
       'الفيديو بالعتاد: على طراز J4125 تقول صفحة هذا الجهاز "الفيديو: بالعتاد (iHD)". وإن ذكرت مجموعة لإضافتها، فأوقف المشروع وضع تلك المجموعة تحت group_add في ملف YAML ثم أعد بناءه.',
     "after.plugins":
-      "الإضافات: لا تتوفر Landlock في نواة DSM، لذا يعزل Maktaba الإضافات داخل حاويته (مستوى الحاوية). وتنتظر إضافات الجهات الخارجية حتى يسمح بها مسؤول من الإعدادات ← الإضافات.",
+      "الإضافات: لا تتوفر Landlock في نواة DSM، لذا يعزل Maktaba الإضافات داخل حاويته (مستوى الحاوية). وتنتظر إضافات الجهات الخارجية حتى يسمح بها مسؤول من الإدارة ← الإضافات.",
     "after.inotify":
       "مراقبة المجلدات: يفحص Maktaba وفق جدول ولا يستخدم مراقبات inotify، فلا تحتاج إلى رفع حد inotify في DSM كما تطلب أدلة بعض التطبيقات الأخرى.",
     "after.folders": "مجلدات DSM الخاصة (@eaDir و‎#recycle و‎#snapshot) لا تُضاف إلى مكتباتك أبدًا.",
@@ -249,7 +249,7 @@ export const SYN = {
     "trouble.update":
       "لم يكتمل تحديث: تقول صفحة الإدارة ← التحديثات إن الإصدار محظور لأنه أُرجع على المنزل، ويعود الإصدار الذي كان عندك إلى العمل. ويذكر Maktaba كيف رجع: إما أنه لم يلزم إرجاع شيء، أو أن تعديلات التحديث أُلغيت بنصوص التراجع الخاصة به (وكلاهما في ثوانٍ)، أو أن قاعدة البيانات استُعيدت من النسخة الاحتياطية المأخوذة قبل التحديث (ويطول ذلك في المكتبة الكبيرة). لا يلزمك شيء: يأتي الإصدار التالي في نافذته، والزر جرّبه مجدداً يجرّب هذا الإصدار مرة أخرى.",
     "trouble.port":
-      "يشغل تطبيق آخر على الجهاز المنفذ 8088 أو 8080 أو 8081: عند التشغيل ينقل Maktaba ذلك المنفذ إلى منفذ حر بين 8780 و8790. ويذكر سجل الحاوية المنفذ الجديد (إن كان 8088 فافتح ⁦http://<your NAS>:8780⁩)، وتعرض الإعدادات ← هذا الجهاز ما انتقل وأي برنامج يشغل المنفذ. ولتختار منفذًا بنفسك (يستخدم Plex المنفذ 32400، فلا يهم هذا إلا حين تستخدم حزمة أخرى أحد منافذ Maktaba): من Container Manager ← المشروع ← maktaba ← إجراء ← إيقاف، ثم إعدادات YAML، احذف علامة # أمام سطر المنفذ تحت [ports] (MAKTABA_WEB_PORT أو MAKTABA_API_PORT أو MAKTABA_STREAM_PORT أو MAKTABA_POSTGRES_PORT)، واضبط منفذًا حرًا، واحفظ، ثم ابنِ المشروع من جديد. لا يُنقل المنفذ المضبوط هناك أبدًا: وإن شغلته حزمة أخرى تتوقف الحاوية ويذكر سجلها المنفذ والسطر. وغيّر قاعدة الجدار الناري إلى المنافذ الجديدة أيضًا.",
+      "يشغل تطبيق آخر على الجهاز المنفذ 8088 أو 8080 أو 8081: عند التشغيل ينقل Maktaba ذلك المنفذ إلى منفذ حر بين 8780 و8790. ويذكر سجل الحاوية المنفذ الجديد (إن كان 8088 فافتح ⁦http://<your NAS>:8780⁩)، وتعرض الإدارة ← هذا الجهاز ما انتقل وأي برنامج يشغل المنفذ. ولتختار منفذًا بنفسك (يستخدم Plex المنفذ 32400، فلا يهم هذا إلا حين تستخدم حزمة أخرى أحد منافذ Maktaba): من Container Manager ← المشروع ← maktaba ← إجراء ← إيقاف، ثم إعدادات YAML، احذف علامة # أمام سطر المنفذ تحت [ports] (MAKTABA_WEB_PORT أو MAKTABA_API_PORT أو MAKTABA_STREAM_PORT أو MAKTABA_POSTGRES_PORT)، واضبط منفذًا حرًا، واحفظ، ثم ابنِ المشروع من جديد. لا يُنقل المنفذ المضبوط هناك أبدًا: وإن شغلته حزمة أخرى تتوقف الحاوية ويذكر سجلها المنفذ والسطر. وغيّر قاعدة الجدار الناري إلى المنافذ الجديدة أيضًا.",
     "shot.guide-user": "مستخدم DSM باسم maktaba في المستخدم والمجموعة، دون صلاحيات المسؤول",
     "shot.guide-uid": "ناتج الأمر id maktaba، ويُظهر المعرّف 1026 والمجموعة 100",
     "shot.guide-folder": "إذن المجلد docker/maktaba: المستخدم maktaba بالقراءة والكتابة",

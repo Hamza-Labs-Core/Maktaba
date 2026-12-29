@@ -5,7 +5,7 @@ package main
 // FAT/exFAT or a FUSE file system, naming the file system it found; a FUSE merged share
 // (Unraid's /mnt/user, mergerfs) gets the cache-pool advice. On spinning disks it warns
 // (Postgres is tuned for them, pgbundle/tuning.go); when the disk cannot be read (a ZFS
-// dataset in a container) it asks, and Settings → This machine takes the answer.
+// dataset in a container) it asks, and Manage → This machine takes the answer.
 
 import (
 	"fmt"
@@ -56,7 +56,7 @@ func checkDataDir(dir string, res *checkResult) {
 	case hostinfo.DiskUnknown:
 		if dd.FSType == "zfs" {
 			res.Warn("data_ask_ssd", "Is Maktaba's data folder on an SSD? Maktaba could not tell: until you answer in "+
-				"Settings → This machine, the database is tuned for spinning disks.")
+				"Manage → This machine, the database is tuned for spinning disks.")
 		}
 	}
 	res.DataDisk = &dd

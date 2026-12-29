@@ -29,7 +29,7 @@
     </header>
     <main id="main" class="guide">
       <p>
-        <strong>Settings → This machine</strong> shows what Maktaba found: your NAS, its tier and
+        <strong>Manage → This machine</strong> shows what Maktaba found: your NAS, its tier and
         memory, the video hardware, and the network.
       </p>
       <h2 id="libraries">Your libraries</h2>
@@ -53,21 +53,20 @@
       <p>
         On a Light or Standard NAS, heavy work (a new library's first scan, speech to text,
         thumbnails, conversions) waits for the quiet hours, 01:00 to 06:00 by default, so the NAS
-        stays quick for its own files during the day. Change them in Settings → This machine. A
+        stays quick for its own files during the day. Change them in Manage → This machine. A
         waiting job shows when it will run, and
         <strong>Run now</strong> starts it at once.
       </p>
       <h2 id="speech">Speech to text</h2>
       <p>
-        Maktaba measures how fast this NAS transcribes and shows it in Settings → This machine,
-        under Speech to text, with the time its waiting audio will take. On a Light NAS it is off
-        until you turn it on. Smaller models are faster but make more mistakes, especially in
-        Arabic. When the wait is long, a computer with a GPU can join the home and do the work
-        (below).
+        Maktaba measures how fast this NAS transcribes and shows it in Manage → This machine, under
+        Speech to text, with the time its waiting audio will take. On a Light NAS it is off until
+        you turn it on. Smaller models are faster but make more mistakes, especially in Arabic. When
+        the wait is long, a computer with a GPU can join the home and do the work (below).
       </p>
       <h2 id="video">Hardware video</h2>
       <p>
-        With an Intel or AMD chip, Settings → This machine says <strong>Video: hardware</strong> and
+        With an Intel or AMD chip, Manage → This machine says <strong>Video: hardware</strong> and
         the formats it converts. It needs the render device <code>/dev/dri</code> passed to the
         container, and the device's group added to it:
         <code>stat -c %g /dev/dri/renderD128</code> on the NAS prints the number, which goes under
@@ -80,10 +79,10 @@
         Maktaba needs no reverse proxy: its own HTTPS name works on a NAS as anywhere. If you put
         the NAS's proxy in front anyway, pass the whole site to port 8088 (or the web port you
         chose) with WebSocket on, no buffering, and no upload limit. A proxy at another address goes
-        in Settings → Storage &amp; discovery → <strong>Trusted proxies</strong>. If the NAS has a
-        firewall, allow TCP 8088, 8080 and 8081 and UDP 5353 from your home network, and TCP 54329
-        once another computer joins the home. When you chose other ports, or Maktaba moved one
-        (Settings → This machine says which), allow those instead:
+        in Manage → Storage → <strong>Trusted proxies</strong>. If the NAS has a firewall, allow TCP
+        8088, 8080 and 8081 and UDP 5353 from your home network, and TCP 54329 once another computer
+        joins the home. When you chose other ports, or Maktaba moved one (Manage → This machine says
+        which), allow those instead:
         <a href="/install/troubleshooting/#port-taken">A port is taken</a> says how to choose them
         on each NAS.
       </p>

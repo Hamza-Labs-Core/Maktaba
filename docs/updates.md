@@ -21,7 +21,7 @@ The desktop and mobile apps' own updates (their badge, the signing key, the mobi
 | Going back | A release that does not stay healthy is rolled back: a restart onto the previous release, the failed release's migrations undone first by their Down scripts when they ran (or kept, when they are additive). No backup is put back by itself: when the Down scripts cannot undo them, the update stops and asks. | Rolling back by hand, restoring an older backup. |
 | A desktop app that runs the server (Maktaba.app, the Windows or Linux app) | It downloads and stages the release the home orders, says when it installs, and installs and restarts by itself: for an **Update now** as soon as the home has committed the release, in the window for an automatic update. No click on the machine (decision D1, 2026-10-27). Machines follow once the home commits: while the home updates, the run shows them waiting for it; a home that rolls back orders none (2026-10-28). | The same as any machine. |
 
-Automatic installs are on by default (`rules.updates.auto_install`). With them off (Admin →
+Automatic installs are on by default (`rules.updates.auto_install`). With them off (Manage →
 Updates → Pause, or Settings → About) the home only checks and notifies. `MAKTABA_UPDATE_DISABLE=1`
 turns the checks off altogether.
 
@@ -71,7 +71,7 @@ past every home's cap, and no home saw a release for a day.
   reports `feed_old` so automatic installs wait. A feed that is reached but fails its checks is never
   passed over: the check fails with `update feed refused: …`, and nothing of it is used. That
   covers an unsigned feed, a wrong signature, a wrong identity, content that disagrees with the
-  request, or a file over 1 MiB. Admin → Updates shows where the last check read
+  request, or a file over 1 MiB. Manage → Updates shows where the last check read
   (`last_check_source`: `feed` or `github`) and why the feed was passed over (`feed_error`).
 - **Who reads it.** The home's catalog, the run's re-check before it starts (a release pulled
   since is withdrawn), the About page's check and `maktaba-server update` all read it. Homes on
@@ -138,7 +138,7 @@ A release installs by itself only when every one of these holds:
 - the list of releases was read in the last 12 hours and 30 minutes (two checks at the default
   cadence; two checks and 30 minutes at a slower `MAKTABA_UPDATE_INTERVAL_SEC`). One older than
   12 hours and 30 minutes is read again first, at any cadence, so a home that slept, or started a minute ago, installs at once; only
-  when that fails does the install wait (`catalog_stale` on Admin → Updates; tried again every 15
+  when that fails does the install wait (`catalog_stale` on Manage → Updates; tried again every 15
   minutes, and the admins notified once it lasts half an hour, or at once when the checks keep
   failing, once a day at most), because a stale list may not know the newest releases, nor that one
   was withdrawn. On 2026-11-24 a home whose checks had failed for a day installed a release older
@@ -148,25 +148,25 @@ A release installs by itself only when every one of these holds:
   `breaks_previous_home`, waits on Live TV → Changes: **Approve and update now** or **Skip this
   version**).
 
-Admin → Updates shows what the scheduler waits for ("Not started now: …"). A started run may finish
+Manage → Updates shows what the scheduler waits for ("Not started now: …"). A started run may finish
 its TV swap and its rollout up to `window_overrun_minutes` (120) after the window; then the
 rollout holds until the next window.
 
 ## Update now, skip, defer, pin
 
-- **Update now** (Admin → Updates, or Settings → About): installs the newest release at once,
+- **Update now** (Manage → Updates, or Settings → About): installs the newest release at once,
   ignoring the window and the release age, through the same run (verified, rehearsed, rolled back
   if it does not hold). `POST /api/admin/system/update {"confirm":true}` does the same. **Update
   now** naming a blocked release unblocks it.
 - **Check now** looks for a release at once.
-- **Skip** a version (Admin → Updates, or `skipped_versions`): never installed automatically; a
+- **Skip** a version (Manage → Updates, or `skipped_versions`): never installed automatically; a
   newer one is.
 - **Defer** (`deferred_until`): nothing installs by itself before that instant.
 - **Pin** (`pinned_version`): stay at or below a version (never below what the machine already
   installed).
 - **Pause** turns `auto_install` off.
 
-The settings are in [Settings → Rules → Updates](#settings), and the window, the channel, the
+The settings are in [Manage → Rules → Updates](#settings), and the window, the channel, the
 release age and the pin also on Settings → About.
 
 ## Channels
@@ -192,7 +192,7 @@ cluster stays where it is until stable passes it.
    ([the database during an update](#the-database-during-an-update)). A release that adds no
    migration takes no backup at all: the switch is a restart of seconds. One that adds migrations
    is backed up while the running release keeps serving (`backups/pre-<old>-to-<new>.dump`, checked
-   to read back; Admin → Updates shows the **Back up** step and how much it wrote); only the
+   to read back; Manage → Updates shows the **Back up** step and how much it wrote); only the
    switch waits for it. The new release's start then migrates at once, and undoes a
    migration that fails with its Down script. Its health is watched (every role running, the API ready and answering as
    the new version) for 10 minutes, and its TV change goes on the air; then the release is kept
@@ -246,7 +246,7 @@ recovered at the next start from the update's journal (`updates/journal.json`).
   - **Its check fails** (decided 2026-10-28): the update stays installed, and only
     the TV waits. The new server, web app and pipeline run; the live TV stays on the streaming
     software it ran; the change stays a draft with its report; the release is not blocked. The run
-    ends as done, and Admin → Updates says "Installed. TV held on <old version>: its check
+    ends as done, and Manage → Updates says "Installed. TV held on <old version>: its check
     failed", with what failed, **Retry** (check it again: a pass swaps at a programme boundary as
     usual) and **Drop** (withdraw it: the TV stays on the old streaming software until a later
     release, whose change replaces a held one by itself). The home's row says "TV held on …", and
@@ -302,7 +302,7 @@ recovered at the next start from the update's journal (`updates/journal.json`).
   `setup --node --converting`, which installs the side-by-side layout and the launcher's service
   and removes the old worker units once the node answers; when it misses that wait, or the
   machine stops before it removes them, the full node's own start removes them (no second
-  pipeline stays), and a retried conversion picks up the release it installed. Admin → Updates
+  pipeline stays), and a retried conversion picks up the release it installed. Manage → Updates
   shows it as "becoming a full node". The download token is a bearer token, not bound to the
   connection: whoever holds it can fetch that release's files (public release assets, verified
   on the machine anyway) as that machine, within its download limit, until it expires or the
@@ -457,7 +457,7 @@ migrates and runs on that by itself.
 
 The automatic restores of 2026-11-14, 2026-11-23 (v0.3.158) and 2026-11-24
 (v0.3.157) each kept the library stopped for about three hours. The release
-is then blocked until a newer one appears or an admin unblocks it (Admin → Updates → **Try it
+is then blocked until a newer one appears or an admin unblocks it (Manage → Updates → **Try it
 again**, or **Update now** naming it). A release that rolled back (or whose migrations failed on
 the rehearsal's copy) also holds back, until an admin retries it, every release below it, and
 every newer release that carries the same migrations (release.json's `migrations.set_sha256`,
@@ -503,7 +503,7 @@ from before it counts nothing; the release stops pushing the deadline itself at 
 - **The machines' copies are waited for, then paused (since 2026-11-24).** An update restarts the
   bundled Postgres, which ends the copy of a table a machine is making (its first copy, or one
   made anew: one `COPY` for each table); that machine starts that table again. So an automatic
-  update does not start while a machine copies a table (`machine_copying` on Admin → Updates): a
+  update does not start while a machine copies a table (`machine_copying` on Manage → Updates): a
   day at most (20 hours from when the first was held; then it goes past it, audited
   `update_past_machine_copying`). **Update now** goes past it (v0.3.163's is refused until the
   copy is done). Either way the home waits for a running copy once more, 10 minutes at most, before
@@ -583,7 +583,7 @@ bundled database's daily `maktaba-<time>.dump`, the database a failed update lef
 before this rule (`failed-*`) and the one a restore replaced (`replaced-*`).
 
 **Restoring a backup** (story 35.5 AC8) puts the home back as it was when a backup was taken:
-Admin → Updates → *Backups of the library database* → **Restore** (type the backup's name to
+Manage → Updates → *Backups of the library database* → **Restore** (type the backup's name to
 confirm), or on the home:
 
 ```sh
@@ -670,7 +670,7 @@ Epic 59 story 59.12. On a NAS the Docker image has two triggers and one update p
   volume's runtime starts the runtime and logs "The container image (…) is older than this home's
   runtime (…), so the runtime is running." Neither needs the other turned off;
   `MAKTABA_UPDATE_DISABLE=1` is a household's choice (the image path only, the guard still on).
-- **Admin → Updates** shows, on the image, the runtime's release against the image's, which runs
+- **Manage → Updates** shows, on the image, the runtime's release against the image's, which runs
   and why (`GET /api/system/updates`' `container` block, an admin's only).
 - **Room:** a container's update first checks the data volume for the new runtime (about 1 GB) and
   the dump (the database × 1.2). When it is short the run waits for a person with "Not enough free
@@ -791,7 +791,7 @@ uses its own `owner/name` in the identity.
 Every update attempt is kept with its reason
 ([update-attempts.md](../specs/epics/35-cluster-full-nodes-and-updates/update-attempts.md)): the
 desktop app's own updater, a release's first start (the database step, the pipeline's
-environment), and the cluster's runs. **Admin → Updates** shows, for the home and each machine, the
+environment), and the cluster's runs. **Manage → Updates** shows, for the home and each machine, the
 last attempt: when, from and to, the step it stopped at, the reason in plain words with a link to
 its help, the raw error, and what to do next (Retry, the fix, or the logs). "See the logs" opens
 the logs page on that update's time window with the machine's own files beside the API's lines:
@@ -822,12 +822,12 @@ to read them; where they are on each desktop app is in
   `update_rolled_back`, `update_node_prepared|applied|failed|held|caught_up`, `launcher_rollback`,
   `release_verify_failed`, `release_withdrawn`.
 - **The control centre** (Processing) shows admins a card for a run under way — the release, its
-  state and step, the machines done of the total — linking to Admin → Updates; the health samples
+  state and step, the machines done of the total — linking to Manage → Updates; the health samples
   carry `update.state` and `update.machines_behind`.
 
 ## Settings
 
-Settings → Rules → **Updates** (`rules.updates`; the same names and defaults as the
+Manage → Rules → **Updates** (`rules.updates`; the same names and defaults as the
 [epic's settings](../specs/epics/35-cluster-full-nodes-and-updates/README.md)):
 
 | Setting (on the page) | `rules.updates.` | Default | Meaning |

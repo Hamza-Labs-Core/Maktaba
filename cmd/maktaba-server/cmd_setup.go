@@ -83,7 +83,7 @@ func newSetupCmd() *cobra.Command {
 	cmd.Flags().StringVar(&step, "step", "", "with --json: the step (status)")
 	cmd.Flags().StringVar(&answersFile, "answers", "", "from a payload: the steps' inputs from this JSON file ({\"admin\": {...}, ...}) instead of prompts")
 	cmd.Flags().IntVar(&answersFD, "answers-fd", 0, "from a payload: the same answers from this open file descriptor (secrets never on disk)")
-	cmd.Flags().StringVar(&bundle, "bundle", "", "what this home runs: full (default), core, worker or custom; Settings > Components changes it later")
+	cmd.Flags().StringVar(&bundle, "bundle", "", "what this home runs: full (default), core, worker or custom; Manage > Components changes it later")
 	cmd.Flags().StringVar(&lang, "lang", "", "from a payload: the questions' language, en or ar (default: from LC_ALL, LC_MESSAGES or LANG)")
 	lf.register(cmd)
 	nf.register(cmd)
@@ -242,7 +242,7 @@ func setupPlexCLI(ctx context.Context, p *prompter, run func(string, any) (any, 
 	skipped, done := skippable()
 	defer done()
 	fmt.Printf("Enter this code at %v: %v\nWaiting for Plex (Ctrl+C to skip)…\n", pin["link_url"], pin["code"])
-	later := "sign in later in Settings › Extensions › Plex."
+	later := "sign in later in Manage › Plugins › Extensions › Plex."
 	deadline := time.Now().Add(plexWaitLimit)
 	unreachable := false
 	for {

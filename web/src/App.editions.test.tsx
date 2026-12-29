@@ -3,6 +3,7 @@
 // stubs the variable, resets the module registry and imports App afresh.
 import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from "vitest";
 import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import type { Edition } from "./lib/edition";
 import en from "./i18n/en.json";
 
@@ -15,7 +16,7 @@ vi.mock("./lib/api", async () => {
 const admin = { id: "u1", username: "root", is_admin: true };
 const viewer = { id: "u2", username: "amal", is_admin: false };
 
-// The server pages' nav entries, in the sidebar and (admins) the Manage section
+// The server pages an admin's Manage menu leads to (and its Overview lists)
 const SERVER_NAV = [
   en["nav.queue"],
   en["nav.transcription"],
@@ -25,6 +26,8 @@ const SERVER_NAV = [
   en["nav.billing"],
   en["nav.cloudStatus"],
 ];
+// what a viewer of the full edition has in the account menu, and no player has
+const SERVER_ACCOUNT = [en["nav.billing"], en["nav.cloudStatus"]];
 
 async function open(
   edition: Edition | undefined,
@@ -46,9 +49,15 @@ async function open(
 }
 
 async function sidebar() {
-  const [side] = await screen.findAllByRole("navigation", { name: en["nav.primary"] });
-  await within(side).findByRole("link", { name: en["nav.account"] });
-  return side;
+  await screen.findByRole("button", { name: /^Account menu/ });
+  return screen.getAllByRole("navigation", { name: en["nav.primary"] })[0]!;
+}
+
+const manageSwitch = () => screen.queryByRole("link", { name: en["nav.admin"] });
+
+async function accountMenu() {
+  await userEvent.setup().click(await screen.findByRole("button", { name: /^Account menu/ }));
+  return screen.getByRole("menu");
 }
 
 // The first import of App transforms its whole module graph, and each lazy server page
@@ -76,16 +85,21 @@ afterEach(() => {
 });
 
 describe("full edition (the default the server ships)", () => {
-  it("is the default: Home at /, the server pages in one Manage section for admins", async () => {
+  it("is the default: Home at /, the server pages in one Manage area for admins", async () => {
     await open(undefined, "/", admin);
     const side = await sidebar();
     expect(within(side).getAllByRole("link", { name: en["nav.home"] })[0]).toHaveAttribute(
       "href",
       "/"
     );
-    expect(within(side).getByText(en["nav.admin"])).toHaveTextContent("Manage");
+    expect(manageSwitch()).toHaveTextContent("Manage");
+    await userEvent.setup().click(manageSwitch()!);
+    expect(
+      await screen.findByRole("heading", { level: 1, name: en["nav.overview"] })
+    ).toBeVisible();
+    const page = within(screen.getByRole("main"));
     for (const name of SERVER_NAV) {
-      expect(within(side).getByRole("link", { name })).toBeInTheDocument();
+      expect(page.getByRole("link", { name })).toBeInTheDocument();
     }
   });
 
@@ -106,11 +120,16 @@ describe("full edition (the default the server ships)", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("hides the Manage section from a viewer", async () => {
+  it("hides the Manage area from a viewer", async () => {
     await open("full", "/", viewer);
-    const side = await sidebar();
-    expect(within(side).queryByText(en["nav.admin"])).not.toBeInTheDocument();
-    expect(within(side).queryByRole("link", { name: en["nav.queue"] })).not.toBeInTheDocument();
+    await sidebar();
+    expect(manageSwitch()).toBeNull();
+    expect(screen.queryByRole("link", { name: en["nav.queue"] })).not.toBeInTheDocument();
+    // what a viewer may read of the server stays in reach
+    const menu = await accountMenu();
+    for (const name of SERVER_ACCOUNT) {
+      expect(within(menu).getByRole("menuitem", { name })).toBeVisible();
+    }
   });
 });
 
@@ -118,16 +137,20 @@ describe("player edition", () => {
   it("shows an admin only the viewer items", async () => {
     await open("player", "/", admin);
     const side = await sidebar();
-    for (const key of ["nav.home", "nav.libraries", "nav.guide", "nav.search", "nav.help"]) {
+    for (const key of ["nav.home", "nav.libraries", "nav.guide", "nav.search"]) {
       expect(within(side).getByRole("link", { name: en[key as "nav.home"] })).toBeVisible();
     }
-    expect(within(side).queryByText(en["nav.admin"])).not.toBeInTheDocument();
+    expect(manageSwitch()).toBeNull();
+    const menu = await accountMenu();
+    expect(within(menu).getByRole("menuitem", { name: en["nav.help"] })).toBeVisible();
     for (const name of SERVER_NAV) {
-      expect(within(side).queryByRole("link", { name })).not.toBeInTheDocument();
+      expect(screen.queryByRole("link", { name })).not.toBeInTheDocument();
+      expect(within(menu).queryByRole("menuitem", { name })).not.toBeInTheDocument();
     }
   });
 
   it.each([
+    "/manage",
     "/queue",
     "/transcription",
     "/review/studio",
@@ -150,13 +173,11 @@ describe("player edition", () => {
   });
 
   // The player has no Settings: a viewer's own choices are Preferences, an account page
-  it("has Preferences in the nav, with the viewer's appearance, privacy and account", async () => {
+  it("has Preferences in the account menu, with the viewer's appearance, privacy and account", async () => {
     await open("player", "/", viewer);
-    const side = await sidebar();
-    expect(within(side).getByRole("link", { name: en["nav.preferences"] })).toHaveAttribute(
-      "href",
-      "/account/preferences"
-    );
+    expect(
+      within(await accountMenu()).getByRole("menuitem", { name: en["nav.preferences"] })
+    ).toHaveAttribute("href", "/account/preferences");
   });
 
   it.each([
@@ -186,8 +207,8 @@ describe("remote edition", () => {
       "aria-current",
       "page"
     );
-    expect(within(side).getByRole("link", { name: en["nav.queue"] })).toBeVisible();
     expect(within(side).getByRole("link", { name: en["nav.libraries"] })).toBeVisible();
+    expect(manageSwitch()).toHaveAttribute("href", "/manage");
     expect(screen.getByRole("link", { name: en["remote.attention"] })).toHaveAttribute(
       "href",
       "/queue/failures"
@@ -222,10 +243,11 @@ describe("remote edition", () => {
 
 describe("Preferences in the full edition", () => {
   // In full, Settings is under Manage: a viewer reaches their own choices here instead
-  it("is in a viewer's nav, and Settings' Account tab still adds the admin's home name", async () => {
+  it("is in a viewer's account menu", async () => {
     await open("full", "/", viewer);
-    const side = await sidebar();
-    expect(within(side).getByRole("link", { name: en["nav.preferences"] })).toBeVisible();
+    expect(
+      within(await accountMenu()).getByRole("menuitem", { name: en["nav.preferences"] })
+    ).toBeVisible();
   });
 
   it("shows an admin the home's name in Settings, not in Preferences", async () => {

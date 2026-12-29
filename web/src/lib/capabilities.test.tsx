@@ -163,6 +163,52 @@ describe("CapabilitiesClient", () => {
     expect(c.snapshot().features.live_tv).toBe("on");
   });
 
+  /** A home that answers each request when told to. */
+  function slowHome() {
+    const answers: ((a: CapabilitiesAnswer | Error) => void)[] = [];
+    const load = vi.fn(
+      () =>
+        new Promise<CapabilitiesAnswer>((resolve, reject) =>
+          answers.push((a) => (a instanceof Error ? reject(a) : resolve(a)))
+        )
+    );
+    return { load, answers, c: new CapabilitiesClient(load, clock, true) };
+  }
+
+  it("a push during a request whose answer is older brings exactly one more", async () => {
+    const { load, answers, c } = slowHome();
+    void c.refresh(0);
+    void c.changed("c-2-1");
+    const done = c.changed("c-3-1");
+    expect(load).toHaveBeenCalledTimes(1);
+    answers[0]!(ok(viewerBody({}, "c-1-1")));
+    await vi.waitFor(() => expect(load).toHaveBeenCalledTimes(2));
+    answers[1]!(ok(viewerBody({ live_tv: "off" }, "c-3-1")));
+    await done;
+    expect(c.snapshot().features.live_tv).toBe("off");
+    expect(load).toHaveBeenCalledTimes(2);
+  });
+
+  it("a push during a request that already answers it brings no other", async () => {
+    const { load, answers, c } = slowHome();
+    void c.refresh(0);
+    const done = c.changed("c-2-1");
+    answers[0]!(ok(viewerBody({}, "c-2-1")));
+    await done;
+    expect(load).toHaveBeenCalledTimes(1);
+  });
+
+  it("a push during a request that fails is asked for once more, not for ever", async () => {
+    const { load, answers, c } = slowHome();
+    void c.refresh(0);
+    const done = c.changed("c-2-1");
+    answers[0]!(new Error("down"));
+    await vi.waitFor(() => expect(load).toHaveBeenCalledTimes(2));
+    answers[1]!(new Error("down"));
+    await done;
+    expect(load).toHaveBeenCalledTimes(2);
+  });
+
   it("sign-out goes back to all on", async () => {
     const c = new CapabilitiesClient(async () => ok(viewerBody({ live_tv: "off" })), clock, true);
     await c.refresh(0);

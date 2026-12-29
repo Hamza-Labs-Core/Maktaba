@@ -345,7 +345,7 @@ Notes for the implementer: reuse the `fixture()` / `baseNode` from `Machines.tes
 - **Preconditions / data:** `localStorage["mkt:locale"] = "ar"`; home name "خادم البيت"; pending node "حاسوب المكتب"; path map `{ "smb://nas/أفلام": "/Volumes/أفلام" }`.
 - **Steps:**
   1. Open `/admin/machines`; look at the pending code input, path map and stage table.
-- **Expected:** `dir="rtl"`; h1 "الأجهزة"; Arabic names wrapped in bidi isolates (no reordering of surrounding labels such as "Code shown on {name}"); code input `dir="ltr"`; path rows `dir="ltr"`; time-left and counts in Arabic digits; stage table columns mirrored.
+- **Expected:** `dir="rtl"`; h1 "أجهزة الخادم"; Arabic names wrapped in bidi isolates (no reordering of surrounding labels such as "Code shown on {name}"); code input `dir="ltr"`; path rows `dir="ltr"`; time-left and counts in Arabic digits; stage table columns mirrored.
 
 ### MCH-27 — Phone width: cards, stage table and tabs fit
 

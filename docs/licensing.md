@@ -14,7 +14,7 @@ The home enforces every gate in its API, whatever the client:
 
 | Feature | Gate | Refusal |
 |---|---|---|
-| more than one user | `POST /api/users` and open registration (`POST /api/auth/register` after the first user) | `403 https://maktaba.tv/problems/seat-limit`, e.g. _This home's Free plan allows 1 user and it has 1. Adding users needs the Home plan (4 users) or Pro (unlimited): apply a license in Settings → Subscription._ |
+| more than one user | `POST /api/users` and open registration (`POST /api/auth/register` after the first user) | `403 https://maktaba.tv/problems/seat-limit`, e.g. _This home's Free plan allows 1 user and it has 1. Adding users needs the Home plan (4 users) or Pro (unlimited): apply a license in Manage → Subscription._ |
 | over the seats (a license with fewer seats than the home has users) | every write of the newest non-admin accounts beyond the seat count, but watching, their own progress, history, playlists and favourites, signing in and out (story 16.4) | `403 https://maktaba.tv/problems/seat-read-only`; admins are never limited; removing users or adding seats restores them at once |
 | remote access | every request the cloud relay forwards (`X-Maktaba-Via`), health probes excepted | `403 https://maktaba.tv/problems/license-required` (`feature: cloud_relay`) |
 | analytics | `/api/admin/analytics/*` with a range beyond 30 days, `/users`, `/export` | `403 license-required` (`feature: advanced_analytics`) |
@@ -22,7 +22,7 @@ The home enforces every gate in its API, whatever the client:
 
 Users that already exist keep working when the home has more users than its plan
 allows (a home that went back to Free, or one whose users predate the gate); only
-new users are refused, and Settings → Subscription warns the admin.
+new users are refused, and Manage → Subscription warns the admin.
 
 Every refusal carries `feature`, `tier` and `required_tier` next to a plain
 `detail`; the web shows the detail as it is.
@@ -84,7 +84,7 @@ The home's API (`subscriptions.Refresher`, started in `api/license.go`):
   plan, the plan ended, the license removed), its paid features keep working fully
   for 30 days from its `expires_at` (or from when it was replaced, if earlier). Then
   they lock, and the home is on its new plan, or Free with Settings saying _Reconnect
-  to validate the license_. Settings → Subscription shows the days left. A plan
+  to validate the license_. Manage → Subscription shows the days left. A plan
   license lasts 31 days and is renewed daily, so a home cut off from the cloud keeps
   its plan for about 61 days. A revocation locks at once.
 - **Clock.** The home never goes back in time: it keeps a high-water mark of the
@@ -96,7 +96,7 @@ Every change (applied, removed, revoked, plan ended) writes a security audit row
 
 ## Admin surface on the home
 
-`Settings → Subscription` (`/settings/subscription`; `/billing` redirects):
+`Manage → Subscription` (`/settings/subscription`; `/billing` redirects):
 
 | Route | Who | What |
 |---|---|---|
@@ -118,7 +118,7 @@ security find-generic-password -s maktaba-license-signing -w \
   | maktaba-cloud license issue --key-stdin --tier pro --days 365 --holder "Name" > license.json
 ```
 
-Paste the file's contents in the home's Settings → Subscription → License, or apply
+Paste the file's contents in the home's Manage → Subscription → License, or apply
 it on the home from the command line, then delete the file:
 
 ```sh

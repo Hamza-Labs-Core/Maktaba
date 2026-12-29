@@ -48,7 +48,7 @@ Admins can open [Review matches](/admin/enrichment). It lists every video with a
 
 ### Let Maktaba accept sure matches {#auto-accept}
 
-In [Settings → Rules](/settings/rules), section [Finding metadata](/help/rules#enrich), **Accept matches by themselves from (confidence)** accepts a waiting match at or above that confidence, checked every minute. 0 (the default) means off: every match waits for you. Fields set by hand are never replaced, and you can still revert. **Find metadata for new videos by themselves** (off by default) searches for a few new videos at a time on its own.
+In [Manage → Rules](/settings/rules), section [Finding metadata](/help/rules#enrich), **Accept matches by themselves from (confidence)** accepts a waiting match at or above that confidence, checked every minute. 0 (the default) means off: every match waits for you. Fields set by hand are never replaced, and you can still revert. **Find metadata for new videos by themselves** (off by default) searches for a few new videos at a time on its own.
 
 ### On-air titles {#display-titles}
 

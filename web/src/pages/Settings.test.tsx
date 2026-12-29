@@ -1,6 +1,8 @@
 // Settings page cases from web/test-cases/settings-account.md, settings-sessions.md,
 // settings-appearance.md, settings-privacy.md and settings-about.md (the Models and
-// Rules tabs have their own files next to their sections).
+// Rules panels have their own files next to their sections). A person's own choices are
+// the account's Preferences since story 11.15; the old Settings addresses go there, so
+// both pages are mounted here, as the app does.
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -58,6 +60,7 @@ import { I18nProvider } from "../lib/i18n";
 import { watchSystemTheme } from "../lib/theme";
 import { adminUser, authState, memberUser, quietCrash, renderPage } from "../test/pageHarness";
 import { routeGet } from "../test/queueHarness";
+import { Preferences } from "./Profile/Preferences";
 import { Settings } from "./Settings";
 import en from "../i18n/en.json";
 
@@ -183,9 +186,24 @@ function renderSettings(
     <ToastProvider>
       <Settings />
     </ToastProvider>,
-    { path, route: "/settings/*", ...opts }
+    {
+      path,
+      route: "/settings/*",
+      ...opts,
+      extraRoutes: (
+        <>
+          <Route path="/account/preferences/*" element={<Preferences />} />
+          <Route path="/account/sessions" element={<h1>the sessions page</h1>} />
+          {opts.extraRoutes}
+        </>
+      ),
+    }
   );
 }
+
+const ACCOUNT = "/account/preferences/account";
+const APPEARANCE = "/account/preferences";
+const PRIVACY = "/account/preferences/privacy";
 
 /** The <dd> shown for a <dt> label in the About meta list. */
 function metaValue(label: string) {
@@ -258,7 +276,7 @@ function renderSignOutFlow(onLogoutAll: () => void) {
     <I18nProvider>
       <ToastProvider>
         <StatefulAuth onLogoutAll={onLogoutAll}>
-          <MemoryRouter initialEntries={["/library", "/settings"]}>
+          <MemoryRouter initialEntries={["/library", ACCOUNT]}>
             <Routes>
               <Route path="/login" element={<LoginProbe />} />
               <Route
@@ -270,10 +288,10 @@ function renderSignOutFlow(onLogoutAll: () => void) {
                 }
               />
               <Route
-                path="/settings/*"
+                path="/account/preferences/*"
                 element={
                   <RequireAuth>
-                    <Settings />
+                    <Preferences />
                   </RequireAuth>
                 }
               />
@@ -287,8 +305,8 @@ function renderSignOutFlow(onLogoutAll: () => void) {
 
 describe("Settings account (test-cases/settings-account.md)", () => {
   it("SAC-01: account tab shows the signed-in username", () => {
-    renderSettings("/settings", { user: { id: "u1", username: "maha", is_admin: false } });
-    expect(screen.getByRole("heading", { level: 1, name: "Settings" })).toBeInTheDocument();
+    renderSettings(ACCOUNT, { user: { id: "u1", username: "maha", is_admin: false } });
+    expect(screen.getByRole("heading", { level: 1, name: "Preferences" })).toBeInTheDocument();
     const line = screen.getByText("maha").closest("p")!;
     expect(line).toHaveTextContent("Signed in as maha");
     expect(line).not.toHaveTextContent("(admin)");
@@ -306,9 +324,10 @@ describe("Settings account (test-cases/settings-account.md)", () => {
   });
 
   it("SAC-02: an admin sees (admin) after the name", () => {
-    renderSettings("/settings", { user: { id: "u1", username: "root", is_admin: true } });
+    renderSettings(ACCOUNT, { user: { id: "u1", username: "root", is_admin: true } });
     expect(screen.getByText("root").closest("p")).toHaveTextContent("Signed in as root (admin)");
-    expect(screen.getByRole("heading", { level: 2, name: "Home name" })).toBeInTheDocument();
+    // renaming the home is Settings' (SAC-12)
+    expect(screen.queryByRole("heading", { name: "Home name" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Sign out everywhere" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Collect diagnostics" })).toBeInTheDocument();
   });
@@ -349,14 +368,14 @@ describe("Settings account (test-cases/settings-account.md)", () => {
         <I18nProvider>
           <ToastProvider>
             <AuthProvider>
-              <MemoryRouter initialEntries={["/settings"]}>
+              <MemoryRouter initialEntries={[ACCOUNT]}>
                 <Routes>
                   <Route path="/login" element={<p>login page</p>} />
                   <Route
-                    path="/settings/*"
+                    path="/account/preferences/*"
                     element={
                       <RequireAuth>
-                        <Settings />
+                        <Preferences />
                       </RequireAuth>
                     }
                   />
@@ -406,7 +425,7 @@ describe("Settings account (test-cases/settings-account.md)", () => {
       if (disposition) headers.set("Content-Disposition", disposition);
       return new Response(new Blob(["bundle"]), { status: 200, headers });
     });
-    renderSettings("/settings");
+    renderSettings(ACCOUNT);
     await user.click(screen.getByRole("button", { name: "Collect diagnostics" }));
     expect(await screen.findByRole("status")).toHaveTextContent("Diagnostics bundle downloaded.");
     expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -425,7 +444,7 @@ describe("Settings account (test-cases/settings-account.md)", () => {
     const user = userEvent.setup();
     let finish!: (r: Response) => void;
     const { fetchMock } = stubDownload(() => new Promise<Response>((r) => (finish = r)));
-    renderSettings("/settings");
+    renderSettings(ACCOUNT);
     await user.click(screen.getByRole("button", { name: "Collect diagnostics" }));
     const busy = screen.getByRole("button", { name: "Collecting…" });
     expect(busy).toBeDisabled();
@@ -445,7 +464,7 @@ describe("Settings account (test-cases/settings-account.md)", () => {
     ];
     let i = 0;
     const { names } = stubDownload(async () => new Response("boom", answers[i++]));
-    renderSettings("/settings");
+    renderSettings(ACCOUNT);
     for (const a of answers) {
       await user.click(screen.getByRole("button", { name: "Collect diagnostics" }));
       // the kind's sentence, never the server's status text or body
@@ -468,7 +487,7 @@ describe("Settings account (test-cases/settings-account.md)", () => {
     const user = userEvent.setup();
     vi.spyOn(console, "error").mockImplementation(() => {});
     stubDownload(() => Promise.reject(new TypeError("Failed to fetch")));
-    renderSettings("/settings");
+    renderSettings(ACCOUNT);
     await user.click(screen.getByRole("button", { name: "Collect diagnostics" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(
       `${en["settings.diagnostics.error"]}: ${en["error.kind.unreachable"]}`
@@ -476,66 +495,78 @@ describe("Settings account (test-cases/settings-account.md)", () => {
     expect(screen.getByRole("button", { name: "Collect diagnostics" })).toBeEnabled();
   });
 
-  const TABS: [string, string][] = [
-    ["Account", "/settings"],
-    ["Sessions", "/settings/sessions"],
-    ["Appearance", "/settings/appearance"],
-    ["Privacy", "/settings/privacy"],
-    ["Models", "/settings/models"],
-    ["Rules", "/settings/rules"],
-    ["Components", "/settings/components"],
-    ["Plugins", "/settings/plugins"],
-    ["Advanced", "/settings/advanced"],
-    ["Storage & discovery", "/settings/storage"],
-    ["This machine", "/settings/machine"],
-    ["Subscription", "/settings/subscription"],
-    ["About", "/settings/about"],
-  ];
+  const tabsOf = (name = "Settings") =>
+    within(screen.getByRole("navigation", { name }))
+      .getAllByRole("link")
+      .map((l) => [l.textContent, l.getAttribute("href")]);
 
-  it("SAC-12: the tab nav lists all thirteen tabs with the right hrefs", () => {
-    for (const path of ["/settings", "/settings/rules"]) {
+  it("SAC-12: an admin's tabs are what no other Manage entry has", async () => {
+    for (const path of ["/settings", "/settings/about"]) {
       const { unmount } = renderSettings(path);
-      const nav = screen.getByRole("navigation", { name: "Settings" });
-      const links = within(nav).getAllByRole("link");
-      expect(links.map((l) => [l.textContent, l.getAttribute("href")])).toEqual(TABS);
+      expect(tabsOf()).toEqual([
+        ["This home", "/settings"],
+        ["Usage data", "/settings/privacy"],
+        ["Advanced", "/settings/advanced"],
+        ["About", "/settings/about"],
+      ]);
+      unmount();
+    }
+    renderSettings("/settings");
+    expect(screen.getByRole("heading", { level: 1, name: "Settings" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2, name: "Home name" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Preferences" })).toHaveAttribute("href", APPEARANCE);
+  });
+
+  it("SAC-12b: anyone else keeps Models, Rules and Subscription, which have no other way in", () => {
+    renderSettings("/settings", { user: memberUser });
+    expect(tabsOf()).toEqual([
+      ["This home", "/settings"],
+      ["Models", "/settings/models"],
+      ["Rules", "/settings/rules"],
+      ["Advanced", "/settings/advanced"],
+      ["Subscription", "/settings/subscription"],
+      ["About", "/settings/about"],
+    ]);
+    // renaming the home is an admin's (the API refuses anyone else)
+    expect(screen.queryByRole("heading", { name: "Home name" })).not.toBeInTheDocument();
+  });
+
+  it("SAC-12c: a panel with its own Manage entry is a page: its title is the h1, no tabs", async () => {
+    for (const [path, title] of [
+      ["/settings/models", en["settings.models.title"]],
+      ["/settings/rules", en["settings.rules.title"]],
+      ["/settings/components", en["components.page.title"]],
+      ["/settings/plugins", en["plugins.page.title"]],
+      ["/settings/storage", en["storage.title"]],
+      ["/settings/machine", en["settings.section.machine"]],
+      ["/settings/subscription", en["nav.billing"]],
+    ]) {
+      const { unmount } = renderSettings(path!);
+      expect(await screen.findByRole("heading", { level: 1, name: title })).toBeInTheDocument();
+      expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+      expect(screen.queryByRole("navigation", { name: "Settings" })).not.toBeInTheDocument();
       unmount();
     }
   });
 
-  it("SAC-12b: Components, Plugins, Storage & discovery and This machine are an admin's tabs only", () => {
-    renderSettings("/settings", { user: memberUser });
-    const nav = screen.getByRole("navigation", { name: "Settings" });
-    const links = within(nav).getAllByRole("link");
-    expect(links.map((l) => l.getAttribute("href"))).toEqual(
-      TABS.map(([, href]) => href).filter(
-        (h) =>
-          h !== "/settings/storage" &&
-          h !== "/settings/machine" &&
-          h !== "/settings/components" &&
-          h !== "/settings/plugins"
-      )
-    );
-  });
-
-  it("SAC-13: a deep link to each sub-route renders that tab and only its calls", async () => {
+  it("SAC-13: a deep link to each sub-route renders that panel and only its calls", async () => {
+    const UPDATES = "/api/system/updates";
     const cases: [string, () => Promise<unknown>, string[]][] = [
-      // an admin's Account tab reads the home's name, and the home's code (story 35.17)
+      // an admin's first tab reads the home's name, and the home's code (story 35.17)
       [
         "/settings",
-        () => screen.findByText(/Signed in as/),
-        ["/api/auth/me", "/api/cluster/ca.json"],
+        () => screen.findByRole("heading", { name: "Home name" }),
+        [UPDATES, "/api/auth/me", "/api/cluster/ca.json"],
       ],
       [
         "/settings/",
-        () => screen.findByText(/Signed in as/),
-        ["/api/auth/me", "/api/cluster/ca.json"],
+        () => screen.findByRole("heading", { name: "Home name" }),
+        [UPDATES, "/api/auth/me", "/api/cluster/ca.json"],
       ],
-      ["/settings/sessions", () => screen.findByRole("link", { name: "Manage sessions" }), []],
-      ["/settings/appearance", () => screen.findByRole("radiogroup", { name: "Theme" }), []],
       [
         "/settings/privacy",
-        () => screen.findByRole("heading", { name: "Activity tracking" }),
-        ["/api/me/", "/api/telemetry/server", "/api/reports/maktaba"],
+        () => screen.findByTestId("reports-to-maktaba"),
+        [UPDATES, "/api/telemetry/server", "/api/reports/maktaba"],
       ],
       [
         "/settings/models",
@@ -544,13 +575,13 @@ describe("Settings account (test-cases/settings-account.md)", () => {
       ],
       [
         "/settings/rules",
-        () => screen.findByRole("heading", { level: 2, name: "Rules" }),
+        () => screen.findByRole("heading", { level: 1, name: "Rules" }),
         ["/api/rules"],
       ],
       [
         "/settings/advanced",
         () => screen.findByRole("heading", { level: 2, name: "Experiments" }),
-        ["/api/me/cohorts"],
+        [UPDATES, "/api/me/cohorts"],
       ],
       [
         "/settings/about",
@@ -562,79 +593,93 @@ describe("Settings account (test-cases/settings-account.md)", () => {
       get.mockClear();
       const { unmount } = renderSettings(path);
       await find();
-      // every tab also reads the update status, for the badge on About
-      await waitFor(() => expect(getPaths()).toContain("/api/system/updates"));
-      if (prefixes.length > 0) {
-        await waitFor(() =>
-          expect(getPaths().some((p) => prefixes.some((x) => p.startsWith(x)))).toBe(true)
-        );
-      }
+      await waitFor(() =>
+        expect(getPaths().some((p) => prefixes.some((x) => p.startsWith(x)))).toBe(true)
+      );
+      // with the tabs comes the update status, for the badge on About
+      if (prefixes.includes(UPDATES)) await waitFor(() => expect(getPaths()).toContain(UPDATES));
       for (const p of getPaths()) {
-        expect(p === "/api/system/updates" || prefixes.some((x) => p.startsWith(x))).toBe(true);
+        expect([p, prefixes.some((x) => p.startsWith(x))]).toEqual([p, true]);
       }
       unmount();
     }
+  });
+
+  it("SAC-13b: the account's old Settings addresses open the account's pages", async () => {
+    const { unmount } = renderSettings("/settings/sessions");
+    expect(await screen.findByRole("heading", { name: "the sessions page" })).toBeInTheDocument();
+    unmount();
+    const second = renderSettings("/settings/appearance");
+    expect(await screen.findByRole("radiogroup", { name: "Theme" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "Preferences" })).toBeInTheDocument();
+    second.unmount();
+    // an admin's /settings/privacy is the server's usage data; anyone else's own is Preferences
+    renderSettings("/settings/privacy", { user: memberUser });
+    expect(await screen.findByRole("heading", { name: "Activity tracking" })).toBeInTheDocument();
   });
 
   it("SAC-14: clicking a tab link switches the panel; the h1 and nav stay", async () => {
     const user = userEvent.setup();
     renderSettings("/settings");
     const h1 = screen.getByRole("heading", { level: 1 });
-    await user.click(screen.getByRole("link", { name: "Appearance" }));
-    expect(screen.getByRole("radiogroup", { name: "Theme" })).toBeInTheDocument();
-    expect(screen.queryByText(/Signed in as/)).not.toBeInTheDocument();
+    await user.click(screen.getByRole("link", { name: "Advanced" }));
+    expect(screen.getByRole("heading", { name: "Experiments" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Home name" })).not.toBeInTheDocument();
     await user.click(screen.getByRole("link", { name: "About" }));
     expect(await screen.findByText("Current version")).toBeInTheDocument();
-    expect(screen.queryByRole("radiogroup", { name: "Theme" })).not.toBeInTheDocument();
-    await user.click(screen.getByRole("link", { name: "Account" }));
-    expect(screen.getByText(/Signed in as/)).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Experiments" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("link", { name: "This home" }));
+    expect(screen.getByRole("heading", { name: "Home name" })).toBeInTheDocument();
     expect(screen.queryByText("Current version")).not.toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 1 })).toBe(h1);
   });
 
   it("SAC-15: the active tab is marked with aria-current", async () => {
-    renderSettings("/settings/privacy");
+    renderSettings("/settings/advanced");
     const nav = screen.getByRole("navigation", { name: "Settings" });
-    expect(within(nav).getByRole("link", { name: "Privacy" })).toHaveAttribute(
+    expect(within(nav).getByRole("link", { name: "Advanced" })).toHaveAttribute(
       "aria-current",
       "page"
     );
-    expect(within(nav).getByRole("link", { name: "Account" })).not.toHaveAttribute("aria-current");
+    expect(within(nav).getByRole("link", { name: "This home" })).not.toHaveAttribute(
+      "aria-current"
+    );
     expect(nav.querySelectorAll('[aria-current="page"]')).toHaveLength(1);
-    await screen.findByRole("table");
+    await screen.findByRole("heading", { name: "Experiments" });
   });
 
-  it("SAC-16: an unknown sub-route opens the Account tab, nav still works", async () => {
+  it("SAC-16: an unknown sub-route opens the first tab, nav still works", async () => {
     const user = userEvent.setup();
     for (const path of ["/settings/nope", "/settings/rules/extra"]) {
       const { unmount } = renderSettings(path);
-      expect(await screen.findByText(/Signed in as/)).toBeInTheDocument();
+      expect(await screen.findByRole("heading", { name: "Home name" })).toBeInTheDocument();
       unmount();
     }
     renderSettings("/settings/nope");
-    await user.click(await screen.findByRole("link", { name: "Appearance" }));
-    expect(screen.getByRole("radiogroup", { name: "Theme" })).toBeInTheDocument();
+    await user.click(await screen.findByRole("link", { name: "Advanced" }));
+    expect(screen.getByRole("heading", { name: "Experiments" })).toBeInTheDocument();
   });
 
   it("SAC-17: Back moves between tabs with each panel fully rendered", async () => {
     const user = userEvent.setup();
-    renderSettings("/settings");
-    await user.click(screen.getByRole("link", { name: "Appearance" }));
+    renderSettings(APPEARANCE);
     await user.click(screen.getByRole("link", { name: "Privacy" }));
     await screen.findByRole("table");
+    await user.click(screen.getByRole("link", { name: "Account" }));
+    expect(screen.getByText(/Signed in as/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "go back" }));
+    expect(await screen.findByRole("table")).toBeInTheDocument();
+    expect(screen.queryByText(/Signed in as/)).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "go back" }));
     expect(screen.getByRole("radiogroup", { name: "Theme" })).toBeInTheDocument();
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "go back" }));
-    expect(screen.getByText(/Signed in as/)).toBeInTheDocument();
-    expect(screen.queryByRole("radiogroup", { name: "Theme" })).not.toBeInTheDocument();
   });
 
   it("SAC-18: a render crash shows the route error fallback; Back still works", async () => {
     const user = userEvent.setup();
     quietCrash();
     const bad = { id: "u1", username: { bad: true } as unknown as string, is_admin: false };
-    renderSettings("/settings", { user: bad, history: ["/elsewhere"] });
+    renderSettings(ACCOUNT, { user: bad, history: ["/elsewhere"] });
     expect(screen.getByRole("alert")).toHaveTextContent("This page hit an error");
     expect(screen.getByRole("navigation", { name: "test shell" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "go back" }));
@@ -646,26 +691,23 @@ describe("Settings account (test-cases/settings-account.md)", () => {
 
   it("SAC-20: Arabic: RTL layout and Arabic strings", () => {
     localStorage.setItem("mkt:locale", "ar");
-    renderSettings("/settings", { user: { id: "u1", username: "مها", is_admin: false } });
+    const maha = { id: "u1", username: "مها", is_admin: false };
+    const { unmount } = renderSettings("/settings", { user: maha });
     expect(document.documentElement).toHaveAttribute("dir", "rtl");
     expect(document.documentElement).toHaveAttribute("lang", "ar");
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("الإعدادات");
-    const nav = screen.getByRole("navigation", { name: "الإعدادات" });
-    expect(
-      within(nav)
-        .getAllByRole("link")
-        .map((l) => l.textContent)
-    ).toEqual([
-      "الحساب",
-      "الجلسات",
-      "المظهر",
-      "الخصوصية",
+    expect(tabsOf("الإعدادات").map(([text]) => text)).toEqual([
+      "هذا الجهاز الرئيسي",
       "النماذج",
       "القواعد",
       "متقدم",
       "الاشتراك",
       "حول",
     ]);
+    expect(document.body.textContent).not.toMatch(/settings\.[a-z]/);
+    unmount();
+    renderSettings(ACCOUNT, { user: maha });
+    expect(tabsOf("التفضيلات").map(([text]) => text)).toEqual(["المظهر", "الخصوصية", "الحساب"]);
     expect(screen.getByText("مها").closest("p")).toHaveTextContent("تسجيل الدخول باسم مها");
     expect(screen.getByRole("button", { name: "تسجيل الخروج من كل الأجهزة" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "جمع التشخيص" })).toBeInTheDocument();
@@ -673,56 +715,28 @@ describe("Settings account (test-cases/settings-account.md)", () => {
   });
 });
 
-// ─── Sessions tab ───────────────────────────────────────────────────────
+// ─── Sessions ───────────────────────────────────────────────────────────
 
 describe("Settings sessions (test-cases/settings-sessions.md)", () => {
-  it("SSE-01: shows the sessions panel text", () => {
+  it("SSE-01: the old address opens the account's Sessions page, for anyone", async () => {
     for (const user of [memberUser, adminUser]) {
       const { unmount } = renderSettings("/settings/sessions", { user });
-      expect(screen.getByRole("heading", { level: 1, name: "Settings" })).toBeInTheDocument();
-      expect(screen.getByRole("navigation", { name: "Settings" })).toBeInTheDocument();
-      expect(
-        screen.getByText(
-          "See every device and browser signed in to your account, and sign one out."
-        )
-      ).toHaveClass("mkt-muted");
+      expect(await screen.findByRole("heading", { name: "the sessions page" })).toBeInTheDocument();
       unmount();
     }
-  });
-
-  it("SSE-03: the tab points to the real sessions page", () => {
-    renderSettings("/settings/sessions");
-    expect(document.querySelector('a[href="/account/sessions"]')).not.toBeNull();
   });
 
   it("SSE-04: a signed-out deep link redirects to /login", () => {
     renderSettings("/settings/sessions", { user: null });
     expect(screen.getByText("login page (from /settings/sessions)")).toBeInTheDocument();
-    expect(screen.queryByText(/See every device/)).not.toBeInTheDocument();
+    expect(screen.queryByText("the sessions page")).not.toBeInTheDocument();
   });
 
-  it("SSE-05: deep link and Back to and from the tab", async () => {
+  it("SSE-05: Back from it skips the old address", async () => {
     const user = userEvent.setup();
-    renderSettings("/settings");
-    await user.click(screen.getByRole("link", { name: "Sessions" }));
-    expect(screen.getByText(/See every device/)).toBeInTheDocument();
-    await user.click(screen.getByRole("link", { name: "Appearance" }));
-    expect(screen.queryByText(/See every device/)).not.toBeInTheDocument();
+    renderSettings("/settings/sessions", { history: ["/elsewhere"] });
+    await screen.findByRole("heading", { name: "the sessions page" });
     await user.click(screen.getByRole("button", { name: "go back" }));
-    expect(screen.getByText(/See every device/)).toBeInTheDocument();
-  });
-
-  it("SSE-06: a render crash shows the route error fallback; Back works", async () => {
-    const user = userEvent.setup();
-    quietCrash();
-    flags.throwKey = "settings.sessions.hint";
-    renderSettings("/settings");
-    await user.click(screen.getByRole("link", { name: "Sessions" }));
-    expect(screen.getByRole("alert")).toHaveTextContent(en["common.pageError"]);
-    await user.click(screen.getByRole("button", { name: "go back" }));
-    expect(screen.getByText(/Signed in as/)).toBeInTheDocument();
-    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
-    await user.click(screen.getByRole("link", { name: "go elsewhere" }));
     expect(screen.getByText("elsewhere")).toBeInTheDocument();
   });
 });
@@ -738,7 +752,7 @@ function checkedIn(group: string) {
 
 describe("Settings appearance (test-cases/settings-appearance.md)", () => {
   it("SAP-01: renders the theme, language and density groups", () => {
-    renderSettings("/settings/appearance");
+    renderSettings(APPEARANCE);
     const names = (group: string) =>
       within(screen.getByRole("radiogroup", { name: group }))
         .getAllByRole("radio")
@@ -752,21 +766,21 @@ describe("Settings appearance (test-cases/settings-appearance.md)", () => {
     localStorage.setItem("mkt:theme", "dark");
     localStorage.setItem("mkt:locale", "en");
     localStorage.setItem("mkt:density", "compact");
-    renderSettings("/settings/appearance");
+    renderSettings(APPEARANCE);
     expect(checkedIn("Theme")).toEqual(["Dark"]);
     expect(checkedIn("Language")).toEqual(["English"]);
     expect(checkedIn("Density")).toEqual(["Compact"]);
   });
 
   it("SAP-03: nothing stored: System, the browser language, Comfortable", () => {
-    const { unmount } = renderSettings("/settings/appearance");
+    const { unmount } = renderSettings(APPEARANCE);
     expect(checkedIn("Theme")).toEqual(["System"]);
     expect(checkedIn("Language")).toEqual(["English"]);
     expect(checkedIn("Density")).toEqual(["Comfortable"]);
     unmount();
 
     vi.spyOn(navigator, "language", "get").mockReturnValue("ar-EG");
-    renderSettings("/settings/appearance");
+    renderSettings(APPEARANCE);
     expect(checkedIn("اللغة")).toEqual(["العربية"]);
     expect(document.documentElement).toHaveAttribute("dir", "rtl");
   });
@@ -775,7 +789,7 @@ describe("Settings appearance (test-cases/settings-appearance.md)", () => {
     localStorage.setItem("mkt:theme", "purple");
     localStorage.setItem("mkt:locale", "fr");
     localStorage.setItem("mkt:density", "huge");
-    renderSettings("/settings/appearance");
+    renderSettings(APPEARANCE);
     expect(checkedIn("Theme")).toEqual(["System"]);
     expect(checkedIn("Language")).toEqual(["English"]);
     expect(checkedIn("Density")).toEqual(["Comfortable"]);
@@ -785,7 +799,7 @@ describe("Settings appearance (test-cases/settings-appearance.md)", () => {
   it("SAP-05: choosing Light / Dark sets data-theme and storage at once", async () => {
     const user = userEvent.setup();
     stubMatchMedia(false); // OS dark
-    renderSettings("/settings/appearance");
+    renderSettings(APPEARANCE);
     await user.click(screen.getByRole("radio", { name: "Light" }));
     expect(document.documentElement.dataset.theme).toBe("light");
     expect(localStorage.getItem("mkt:theme")).toBe("light");
@@ -800,7 +814,7 @@ describe("Settings appearance (test-cases/settings-appearance.md)", () => {
     localStorage.setItem("mkt:theme", "dark");
     const os = stubMatchMedia(true);
     const stop = watchSystemTheme(); // what App's ThemeSync subscribes
-    renderSettings("/settings/appearance");
+    renderSettings(APPEARANCE);
     await user.click(screen.getByRole("radio", { name: "System" }));
     expect(localStorage.getItem("mkt:theme")).toBe("system");
     expect(document.documentElement.dataset.theme).toBe("light");
@@ -816,7 +830,7 @@ describe("Settings appearance (test-cases/settings-appearance.md)", () => {
     const user = userEvent.setup();
     const os = stubMatchMedia(true);
     const stop = watchSystemTheme();
-    renderSettings("/settings/appearance");
+    renderSettings(APPEARANCE);
     await user.click(screen.getByRole("radio", { name: "Dark" }));
     act(() => os.flip(true));
     act(() => os.flip(false));
@@ -828,7 +842,7 @@ describe("Settings appearance (test-cases/settings-appearance.md)", () => {
 
   it("SAP-09: switching to Arabic: RTL, Arabic strings, kept after a reload", async () => {
     const user = userEvent.setup();
-    const { unmount } = renderSettings("/settings/appearance");
+    const { unmount } = renderSettings(APPEARANCE);
     await user.click(screen.getByRole("radio", { name: "العربية" }));
     expect(document.documentElement).toHaveAttribute("dir", "rtl");
     expect(document.documentElement).toHaveAttribute("lang", "ar");
@@ -839,7 +853,7 @@ describe("Settings appearance (test-cases/settings-appearance.md)", () => {
       expect(screen.getByRole("radio", { name: r })).toBeInTheDocument();
     expect(checkedIn("اللغة")).toEqual(["العربية"]);
     unmount();
-    renderSettings("/settings/appearance"); // the "reload"
+    renderSettings(APPEARANCE); // the "reload"
     expect(document.documentElement).toHaveAttribute("dir", "rtl");
     expect(checkedIn("اللغة")).toEqual(["العربية"]);
   });
@@ -849,7 +863,7 @@ describe("Settings appearance (test-cases/settings-appearance.md)", () => {
     localStorage.setItem("mkt:locale", "ar");
     localStorage.setItem("mkt:theme", "light");
     localStorage.setItem("mkt:density", "compact");
-    renderSettings("/settings/appearance");
+    renderSettings(APPEARANCE);
     await user.click(screen.getByRole("radio", { name: "English" }));
     expect(document.documentElement).toHaveAttribute("dir", "ltr");
     expect(document.documentElement).toHaveAttribute("lang", "en");
@@ -860,7 +874,7 @@ describe("Settings appearance (test-cases/settings-appearance.md)", () => {
 
   it("SAP-11: density Compact sets data-density and persists", async () => {
     const user = userEvent.setup();
-    renderSettings("/settings/appearance");
+    renderSettings(APPEARANCE);
     expect(document.documentElement.dataset.density).toBe("comfortable");
     expect(localStorage.getItem("mkt:density")).toBe("comfortable");
     await user.click(screen.getByRole("radio", { name: "Compact" }));
@@ -885,7 +899,7 @@ describe("Settings appearance (test-cases/settings-appearance.md)", () => {
     };
     vi.spyOn(Storage.prototype, "getItem").mockImplementation(blocked);
     vi.spyOn(Storage.prototype, "setItem").mockImplementation(blocked);
-    renderSettings("/settings/appearance");
+    renderSettings(APPEARANCE);
     await user.click(screen.getByRole("radio", { name: "Light" }));
     await user.click(screen.getByRole("radio", { name: "Compact" }));
     await user.click(screen.getByRole("radio", { name: "العربية" }));
@@ -907,7 +921,7 @@ describe("Settings appearance (test-cases/settings-appearance.md)", () => {
     const user = userEvent.setup();
     quietCrash();
     flags.throwReadMode = true;
-    renderSettings("/settings");
+    renderSettings(ACCOUNT);
     await user.click(screen.getByRole("link", { name: "Appearance" }));
     expect(screen.getByRole("alert")).toHaveTextContent(en["common.pageError"]);
     await user.click(screen.getByRole("button", { name: "go back" }));
@@ -919,7 +933,7 @@ describe("Settings appearance (test-cases/settings-appearance.md)", () => {
   it("SAP-17: arrow keys move within a radio group", async () => {
     const user = userEvent.setup();
     localStorage.setItem("mkt:theme", "light");
-    renderSettings("/settings/appearance");
+    renderSettings(APPEARANCE);
     const radios = within(screen.getByRole("radiogroup", { name: "Theme" })).getAllByRole("radio");
     expect(radios.map((r) => r.getAttribute("name"))).toEqual(["theme", "theme", "theme"]);
     radios[0].focus();
@@ -931,7 +945,7 @@ describe("Settings appearance (test-cases/settings-appearance.md)", () => {
   });
 
   it("SAP-18: the radio groups and radios are labelled", () => {
-    renderSettings("/settings/appearance");
+    renderSettings(APPEARANCE);
     for (const g of ["Theme", "Language", "Density"]) {
       const group = screen.getByRole("radiogroup", { name: g });
       for (const r of within(group).getAllByRole("radio"))
@@ -947,9 +961,9 @@ function historyWith(items: unknown) {
 }
 
 describe("Settings privacy (test-cases/settings-privacy.md)", () => {
-  // Epic 53 story 53.16: an admin's Privacy tab has the problem reports to Maktaba switch,
+  // Epic 53 story 53.16: an admin's Usage data has the problem reports to Maktaba switch,
   // off by default; a viewer's has none
-  it("an admin's Privacy has Let people send problem reports to Maktaba, off", async () => {
+  it("an admin's Usage data has Let people send problem reports to Maktaba, off", async () => {
     renderSettings("/settings/privacy", { user: adminUser });
     const block = await screen.findByTestId("reports-to-maktaba");
     expect(
@@ -969,7 +983,7 @@ describe("Settings privacy (test-cases/settings-privacy.md)", () => {
   });
 
   it("SPR-01: shows the tracking switch and the watch history table", async () => {
-    renderSettings("/settings/privacy");
+    renderSettings(PRIVACY);
     expect(screen.getByRole("heading", { name: "Activity tracking" })).toBeInTheDocument();
     expect(screen.getByText(/When off, your plays are not recorded/)).toBeInTheDocument();
     expect(await screen.findByRole("switch", { name: "Tracking on" })).toBeChecked();
@@ -992,14 +1006,14 @@ describe("Settings privacy (test-cases/settings-privacy.md)", () => {
 
   it("SPR-02: tracking off shows Tracking paused", async () => {
     mockGets({ "/api/me/activity/settings": { track_enabled: false } });
-    renderSettings("/settings/privacy");
+    renderSettings(PRIVACY);
     expect(await screen.findByRole("switch", { name: "Tracking paused" })).not.toBeChecked();
   });
 
   it("SPR-03: turning tracking off saves and toasts; the server answer wins", async () => {
     const user = userEvent.setup();
     request.mockResolvedValueOnce({ track_enabled: false });
-    renderSettings("/settings/privacy");
+    renderSettings(PRIVACY);
     await user.click(await screen.findByRole("switch", { name: "Tracking on" }));
     expect(request).toHaveBeenCalledTimes(1);
     expect(request).toHaveBeenCalledWith("/api/me/activity/settings", {
@@ -1019,7 +1033,7 @@ describe("Settings privacy (test-cases/settings-privacy.md)", () => {
     const user = userEvent.setup();
     let finish!: (v: unknown) => void;
     request.mockReturnValue(new Promise((r) => (finish = r)));
-    renderSettings("/settings/privacy");
+    renderSettings(PRIVACY);
     const sw = await screen.findByRole("switch", { name: "Tracking on" });
     await user.click(sw);
     await user.click(sw);
@@ -1036,7 +1050,7 @@ describe("Settings privacy (test-cases/settings-privacy.md)", () => {
       [problem(403, "Forbidden"), en["error.kind.noAccess"]],
       [new TypeError("Failed to fetch"), en["error.kind.unreachable"]],
     ];
-    renderSettings("/settings/privacy");
+    renderSettings(PRIVACY);
     for (const [err, text] of fails) {
       request.mockRejectedValueOnce(err);
       await user.click(await screen.findByRole("switch", { name: "Tracking on" }));
@@ -1050,7 +1064,7 @@ describe("Settings privacy (test-cases/settings-privacy.md)", () => {
 
   it("SPR-06: loading states before the data arrives", async () => {
     get.mockImplementation(() => new Promise(() => {}));
-    renderSettings("/settings/privacy");
+    renderSettings(PRIVACY);
     expect(screen.getByRole("heading", { name: "Activity tracking" })).toBeInTheDocument();
     expect(screen.queryByRole("switch", { name: /^Tracking/ })).not.toBeInTheDocument();
     // busy at once; its placeholder only after 0.4 s
@@ -1060,7 +1074,7 @@ describe("Settings privacy (test-cases/settings-privacy.md)", () => {
   it("SPR-07: a failed settings load says so instead of showing Tracking on", async () => {
     for (const err of [problem(500, "Internal Server Error"), new TypeError("Failed to fetch")]) {
       mockGets({ "/api/me/activity/settings": () => Promise.reject(err) });
-      const { unmount } = renderSettings("/settings/privacy");
+      const { unmount } = renderSettings(PRIVACY);
       expect(await screen.findByText("Something went wrong.")).toHaveAttribute("role", "alert");
       await screen.findByRole("table");
       expect(screen.queryByRole("switch", { name: /^Tracking/ })).not.toBeInTheDocument();
@@ -1071,7 +1085,7 @@ describe("Settings privacy (test-cases/settings-privacy.md)", () => {
 
   it("SPR-08: an empty history shows the empty text", async () => {
     historyWith([]);
-    renderSettings("/settings/privacy");
+    renderSettings(PRIVACY);
     expect(await screen.findByText("Nothing here yet.")).toBeInTheDocument();
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
     expect(await screen.findByRole("switch", { name: "Tracking on" })).toBeEnabled();
@@ -1079,7 +1093,7 @@ describe("Settings privacy (test-cases/settings-privacy.md)", () => {
 
   it("SPR-09: items null shows the empty text, not Loading forever", async () => {
     historyWith(null);
-    renderSettings("/settings/privacy");
+    renderSettings(PRIVACY);
     expect(await screen.findByText("Nothing here yet.")).toBeInTheDocument();
     expect(screen.queryByText("Loading…")).not.toBeInTheDocument();
   });
@@ -1087,7 +1101,7 @@ describe("Settings privacy (test-cases/settings-privacy.md)", () => {
   it("SPR-10: items missing (or a bare array) shows the empty text, no crash", async () => {
     for (const body of [{}, { limit: 20 }, []]) {
       mockGets({ "/api/me/history": () => body });
-      const { unmount } = renderSettings("/settings/privacy");
+      const { unmount } = renderSettings(PRIVACY);
       expect(await screen.findByText("Nothing here yet.")).toBeInTheDocument();
       expect(screen.queryByRole("alert")).not.toBeInTheDocument();
       unmount();
@@ -1103,7 +1117,7 @@ describe("Settings privacy (test-cases/settings-privacy.md)", () => {
       new SyntaxError("Unexpected token"),
     ]) {
       mockGets({ "/api/me/history": () => Promise.reject(err) });
-      const { unmount } = renderSettings("/settings/privacy");
+      const { unmount } = renderSettings(PRIVACY);
       expect(await screen.findByText("Something went wrong.")).toHaveAttribute("role", "alert");
       expect(screen.queryByText("Nothing here yet.")).not.toBeInTheDocument();
       unmount();
@@ -1115,7 +1129,7 @@ describe("Settings privacy (test-cases/settings-privacy.md)", () => {
       { video_id: "v3", title: "", best_percent: null, total_watch_sec: null },
       { video_id: "v4" },
     ]);
-    renderSettings("/settings/privacy");
+    renderSettings(PRIVACY);
     const table = await screen.findByRole("table");
     const rows = within(table).getAllByRole("row").slice(1);
     const cells = (r: HTMLElement) =>
@@ -1131,7 +1145,7 @@ describe("Settings privacy (test-cases/settings-privacy.md)", () => {
   it("SPR-13: Remove deletes the item and drops its row", async () => {
     const user = userEvent.setup();
     del.mockResolvedValue(undefined);
-    renderSettings("/settings/privacy");
+    renderSettings(PRIVACY);
     const row = (await screen.findByRole("link", { name: "Tafsir 1" })).closest("tr")!;
     await user.click(within(row).getByRole("button", { name: "Remove" }));
     expect(del).toHaveBeenCalledTimes(1);
@@ -1143,7 +1157,7 @@ describe("Settings privacy (test-cases/settings-privacy.md)", () => {
 
   it("SPR-14: a failed Remove keeps the row and toasts", async () => {
     const user = userEvent.setup();
-    renderSettings("/settings/privacy");
+    renderSettings(PRIVACY);
     const row = (await screen.findByRole("link", { name: "Tafsir 1" })).closest("tr")!;
     for (const [err, text] of [
       [problem(404, "Not Found"), en["error.kind.notFound"]],
@@ -1159,7 +1173,7 @@ describe("Settings privacy (test-cases/settings-privacy.md)", () => {
   it("SPR-16: a title links to its video (id encoded); Back returns and refetches", async () => {
     const user = userEvent.setup();
     historyWith([...HISTORY.items, { ...HISTORY.items[1], video_id: "a/b?c", title: "Odd" }]);
-    renderSettings("/settings/privacy", {
+    renderSettings(PRIVACY, {
       extraRoutes: <Route path="/videos/:id" element={<p>video page</p>} />,
     });
     expect(await screen.findByRole("link", { name: "Odd" })).toHaveAttribute(
@@ -1183,7 +1197,7 @@ describe("Settings privacy (test-cases/settings-privacy.md)", () => {
     const user = userEvent.setup();
     quietCrash();
     historyWith([{ ...HISTORY.items[0], title: { bad: true } }]);
-    renderSettings("/settings");
+    renderSettings(ACCOUNT);
     await user.click(screen.getByRole("link", { name: "Privacy" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(en["common.pageError"]);
     await user.click(screen.getByRole("button", { name: "go back" }));
@@ -1198,7 +1212,7 @@ describe("Settings privacy (test-cases/settings-privacy.md)", () => {
   it("SPR-19: Arabic: RTL, Arabic strings, Arabic titles", async () => {
     localStorage.setItem("mkt:locale", "ar");
     historyWith([{ ...HISTORY.items[0], title: "تفسير سورة البقرة" }]);
-    renderSettings("/settings/privacy");
+    renderSettings(PRIVACY);
     expect(document.documentElement).toHaveAttribute("dir", "rtl");
     expect(screen.getByRole("heading", { name: "تتبّع النشاط" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "سجل المشاهدة" })).toBeInTheDocument();
@@ -1214,7 +1228,7 @@ describe("Settings privacy (test-cases/settings-privacy.md)", () => {
   it("SPR-21: Space on the switch saves; each Remove is a button", async () => {
     const user = userEvent.setup();
     request.mockResolvedValue({ track_enabled: false });
-    renderSettings("/settings/privacy");
+    renderSettings(PRIVACY);
     const sw = await screen.findByRole("switch", { name: "Tracking on" });
     sw.focus();
     await user.keyboard(" ");
@@ -1224,7 +1238,7 @@ describe("Settings privacy (test-cases/settings-privacy.md)", () => {
 
   // a11y gap: every Remove is just "Remove"; wanted "Remove <title>" (needs an i18n key).
   it.fails("SPR-21: each Remove button names its row", async () => {
-    renderSettings("/settings/privacy");
+    renderSettings(PRIVACY);
     await screen.findByRole("table");
     expect(screen.getByRole("button", { name: /Remove Tafsir 1/ })).toBeInTheDocument();
   });

@@ -166,7 +166,7 @@ Every failure gets a class that says what Maktaba does with it. The first name o
 
 - **What it means:** the plugin whose step this is is off, stopped, or waiting for you to approve new permissions.
 - **What Maktaba does:** its jobs wait and spend no try; they run again as soon as the plugin is on.
-- **What you can do:** turn the plugin on, or press **Start**, in **Settings → Plugins**. See [The plugin is stopped](#plugin-held).
+- **What you can do:** turn the plugin on, or press **Start**, in **Manage → Plugins**. See [The plugin is stopped](#plugin-held).
 
 ### Waits on disk or memory: YouTube's rate limit (resource:youtube_rate_limit) {#class-resource-youtube-rate-limit}
 
@@ -251,7 +251,7 @@ The cause labels come from the server and are in English for now. The Arabic pag
 
 - **What it means:** the plugin's code stopped with an error (a trap) while it worked on this item. Its host and every other job keep running.
 - **Does Maktaba fix it itself?** Yes, once: it is a [passing problem](#class-transient) and the job is tried one more time. A plugin that keeps crashing stops itself.
-- **What you can do:** open **Settings → Plugins** to see the plugin's logs. If it keeps happening, turn the plugin off and tell its developer.
+- **What you can do:** open **Manage → Plugins** to see the plugin's logs. If it keeps happening, turn the plugin off and tell its developer.
 
 ### The plugin ran out of time {#plugin-timeout}
 
@@ -269,7 +269,7 @@ The cause labels come from the server and are in English for now. The Arabic pag
 
 - **What it means:** the plugin called something its permissions do not cover. Maktaba refused it.
 - **Does Maktaba fix it itself?** No: it would be refused again.
-- **What you can do:** open the plugin's permissions in **Settings → Plugins**. Grant the permission only if you trust the plugin to have it.
+- **What you can do:** open the plugin's permissions in **Manage → Plugins**. Grant the permission only if you trust the plugin to have it.
 
 ### The plugin reached outside its job or its libraries {#plugin-scope}
 
@@ -293,13 +293,13 @@ The cause labels come from the server and are in English for now. The Arabic pag
 
 - **What it means:** the plugin is off or stopped, so its jobs wait without spending attempts.
 - **Does Maktaba fix it itself?** Its jobs run again as soon as the plugin is on.
-- **What you can do:** turn the plugin on, or press **Start**, in **Settings → Plugins**.
+- **What you can do:** turn the plugin on, or press **Start**, in **Manage → Plugins**.
 
 ### Stopped a loop between plugins {#plugin-loop}
 
 - **What it means:** plugins were about to start each other in a loop on this item, through the events they publish or through what they write (a plugin's change made Maktaba run a step again, which started the same plugin again). Maktaba stopped the chain before it repeated. The job's details name the path.
 - **Does Maktaba fix it itself?** No: the same loop would start again. The item's next real change runs the plugin again.
-- **What you can do:** turn off one of the plugins on the path in **Settings → Plugins**, and tell their developers.
+- **What you can do:** turn off one of the plugins on the path in **Manage → Plugins**, and tell their developers.
 
 ### NAS read timed out {#nas-timeout}
 
@@ -329,13 +329,13 @@ The cause labels come from the server and are in English for now. The Arabic pag
 
 - **What it means:** the file could not be read as a video, often an unfinished download ("moov atom not found") or a damaged file.
 - **Does Maktaba fix it itself?** No, [retrying cannot help](#class-item-permanent), so it fails at once. For YouTube downloads, **Repair broken files** can fetch the video again, but it is off until you turn it on.
-- **What you can do:** play the file to check it. Replace it yourself and press **Retry**. For a YouTube video, press [Download again](#action-redownload) on [Failing items](#failing-items), or turn on [Broken files](/help/rules#repair) in [Settings → Rules](/settings/rules) to repair such files by themselves.
+- **What you can do:** play the file to check it. Replace it yourself and press **Retry**. For a YouTube video, press [Download again](#action-redownload) on [Failing items](#failing-items), or turn on [Broken files](/help/rules#repair) in [Manage → Rules](/settings/rules) to repair such files by themselves.
 
 ### YouTube asked for a bot check {#youtube-bot-check}
 
 - **What it means:** YouTube asked Maktaba to prove it is not a bot, so it stopped asking. What was already fetched is kept.
 - **Does Maktaba fix it itself?** No. It does not retry at once, because that makes the block last longer.
-- **What you can do:** wait a few hours. For exact dates and repairs you can let Maktaba use a browser that is signed in to YouTube: **Use a signed-in browser** under [Exact dates](/help/rules#exactdates) or [Broken files](/help/rules#repair) in [Settings → Rules](/settings/rules). Then press **Retry**. The group's **Open settings** button opens Extensions, which has no YouTube setting.
+- **What you can do:** wait a few hours. For exact dates and repairs you can let Maktaba use a browser that is signed in to YouTube: **Use a signed-in browser** under [Exact dates](/help/rules#exactdates) or [Broken files](/help/rules#repair) in [Manage → Rules](/settings/rules). Then press **Retry**. The group's **Open settings** button opens Extensions, which has no YouTube setting.
 
 ### YouTube video or channel unavailable {#youtube-unavailable}
 

@@ -30,7 +30,7 @@ Only admins can open this page. The channels themselves are built on [Channels](
 - **XMLTV guide**: the programme guide.
 - **M3U playlist**: the channel list for VLC and other IPTV players.
 
-The guide carries pictures: each channel shows its logo, and each programme shows its series' poster (or the first episode's picture when the series has no poster), else the video's own thumbnail, else the channel's logo. Filler time shows the channel's logo. Each programme also has a description (its series, else the channel's name) and the channel's category. The pictures come from the same machine as the guide, contain no password or Plex token, and exist only for videos on a channel's schedule. How long Plex keeps them before asking again is **Guide images kept for (s)** in [Settings → Rules](/settings/rules) under Maktaba TV (see [Rules](/help/rules#tv)).
+The guide carries pictures: each channel shows its logo, and each programme shows its series' poster (or the first episode's picture when the series has no poster), else the video's own thumbnail, else the channel's logo. Filler time shows the channel's logo. Each programme also has a description (its series, else the channel's name) and the channel's category. The pictures come from the same machine as the guide, contain no password or Plex token, and exist only for videos on a channel's schedule. How long Plex keeps them before asking again is **Guide images kept for (s)** in [Manage → Rules](/settings/rules) under Maktaba TV (see [Rules](/help/rules#tv)).
 
 ### Who may use the tuner {#tuner-allowed}
 
@@ -56,7 +56,7 @@ When the Plex extension is on and signed in, this panel shows the **Plex server*
 - **Refresh Plex now** sends the channel list and reloads the guide in Plex at once.
 - Under **Automatic** you can let Maktaba add itself when Plex has no DVR for it, refresh the guide when the schedule changes, and refresh the channel list when channels change. **Guide reload at most every (minutes)** limits reloads caused by the schedule growing.
 
-The addresses Plex is given, and the guide's language and name, are in [Settings → Rules](/settings/rules) under Plex Live TV (see [Rules](/help/rules#plexlive)).
+The addresses Plex is given, and the guide's language and name, are in [Manage → Rules](/settings/rules) under Plex Live TV (see [Rules](/help/rules#plexlive)).
 
 ### Other players {#other-players}
 
@@ -85,7 +85,7 @@ A channel is placed on a machine when its first viewer tunes in, and it stays th
 - **Home first**: the home until it is full (see **Home full at (%)**), then the machine with the most room.
 - **Balanced**: always the machine with the most room.
 
-The other cluster settings (failover, when a machine counts as down) are in [Settings → Rules](/settings/rules) under Maktaba TV machines (see [Rules](/help/rules#tv-cluster)).
+The other cluster settings (failover, when a machine counts as down) are in [Manage → Rules](/settings/rules) under Maktaba TV machines (see [Rules](/help/rules#tv-cluster)).
 
 ### Prefer a machine for a channel {#prefer-host}
 

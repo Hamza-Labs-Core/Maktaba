@@ -43,7 +43,7 @@ kernel's cgroup and Landlock, disk sleep.
 
 ### 5. Finish setup in the container's terminal
 - **Do:** Container Manager → Container → maktaba → Details → Terminal → Create, run `/opt/maktaba/server/bin/maktaba-server container setup` and set up in English; on a second run (a fresh data folder) choose Arabic up to the first question. Open `http://<nas>:8088` when it finishes. Stop the timer at the home page.
-- **See:** setup ends on the home page within 15 minutes of step 1; Settings → This machine names the platform DSM, user 1026, the tier (Light: the DS425+'s 6 GB reads under 6 GiB), and the memory limit of the compose file.
+- **See:** setup ends on the home page within 15 minutes of step 1; Manage → This machine names the platform DSM, user 1026, the tier (Light: the DS425+'s 6 GB reads under 6 GiB), and the memory limit of the compose file.
 - **Screenshots:** `synology/05-this-machine.en.png`, `synology/05-this-machine.ar.png`
 
 ## Permissions
@@ -81,12 +81,12 @@ kernel's cgroup and Landlock, disk sleep.
 ## Hardware and kernel
 
 ### 12. VA-API on the J4125
-- **Do:** DS425+: open Settings → This machine (the J4125 file passes `/dev/dri` and the render group; check the group with `stat -c %g /dev/dri/renderD128` over SSH), then play a 1080p HEVC file on a browser that needs a transcode; note whether HEVC decode works in the container (`-hwaccel vaapi` in the server log's transcode line) on DSM 7.2.2 or newer, and the speed from the log's `vod_transcode` lines. Then remove `group_add` from the YAML, build the project again and open This machine; put it back.
+- **Do:** DS425+: open Manage → This machine (the J4125 file passes `/dev/dri` and the render group; check the group with `stat -c %g /dev/dri/renderD128` over SSH), then play a 1080p HEVC file on a browser that needs a transcode; note whether HEVC decode works in the container (`-hwaccel vaapi` in the server log's transcode line) on DSM 7.2.2 or newer, and the speed from the log's `vod_transcode` lines. Then remove `group_add` from the YAML, build the project again and open This machine; put it back.
 - **See:** This machine says "Video: hardware (iHD), H.264 and HEVC"; playback is smooth and the transcode runs at 2× real time or faster; CPU stays under half in Resource Monitor. Without `group_add`, This machine names the group to add in Container Manager's words and video is software.
 - **Screenshots:** `synology/12-vaapi.en.png`, `synology/12-vaapi.ar.png`
 
 ### 13. The DSM kernel: Landlock and cgroups
-- **Do:** Settings → This machine → plugin isolation; in Task Scheduler run `uname -r; stat -fc %T /sys/fs/cgroup` (tmpfs: cgroup v1, cgroup2fs: v2) once, and copy the machine report's memory section.
+- **Do:** Manage → This machine → plugin isolation; in Task Scheduler run `uname -r; stat -fc %T /sys/fs/cgroup` (tmpfs: cgroup v1, cgroup2fs: v2) once, and copy the machine report's memory section.
 - **See:** the isolation level is Container on a kernel without Landlock (4.4, 5.10), and third-party plugins are held until an admin allows them; the memory limit read is the compose file's `mem_limit` on cgroup v1 as on v2. Write the kernel, the cgroup version and the level in the result file.
 - **Screenshots:** `synology/13-isolation.en.png`, `synology/13-isolation.ar.png`
 
@@ -98,7 +98,7 @@ kernel's cgroup and Landlock, disk sleep.
 - **Screenshots:** none
 
 ### 15. A real update in the window
-- **Do:** set the update window to the next hour (Settings → Updates); install the release before the newest one, then wait through the window. Then read the container's log and copy the report from Settings → This machine.
+- **Do:** set the update window to the next hour (Manage → Updates); install the release before the newest one, then wait through the window. Then read the container's log and copy the report from Manage → This machine.
 - **See:** the home updates inside the window, the pre-update dump is in backups, the container keeps running as 1026:100, and Settings shows the new version; the log and the report are attached to the result file, with no password, token or pairing code in them.
 - **Screenshots:** `synology/15-updated.en.png`, `synology/15-updated.ar.png`
 
@@ -112,7 +112,7 @@ kernel's cgroup and Landlock, disk sleep.
 ## Other models
 
 ### 17. DS923+ (Ryzen, 4 GB): Light tier, software video
-- **Do:** DS923+: steps 1 to 5 with the file for other models (no `/dev/dri`) and 4 GB; open Settings → This machine and play the same HEVC file.
+- **Do:** DS923+: steps 1 to 5 with the file for other models (no `/dev/dri`) and 4 GB; open Manage → This machine and play the same HEVC file.
 - **See:** the tier is Light; This machine says "Video: software", that no render device is available to the container, and that this home converts video in software, so players play files as they are when they can; the transcode is at most 720p, and a second one waits with "Another video is being converted on this home". Speech to text is off, with base offered in the quiet hours.
 - **Screenshots:** `synology/17-ryzen.en.png`, `synology/17-ryzen.ar.png`
 
@@ -159,5 +159,5 @@ where DSM has one, once with DSM in English and once in the language the Arabic 
 
 ### 24. A port another package holds
 - **Do:** with a package or container listening on 8081 (or `python3 -m http.server 8081` over SSH), restart the project with no port variables; then remove the `#` in front of `MAKTABA_STREAM_PORT` in the project's YAML, set `8091`, and build the project again.
-- **See:** first, the log and This machine say 8081 moved to 8781 and name the holder; second, live TV plays from `:8091`, nothing is moved, and Settings → Storage & discovery shows the field locked. Stop the listener afterwards.
+- **See:** first, the log and This machine say 8081 moved to 8781 and name the holder; second, live TV plays from `:8091`, nothing is moved, and Manage → Storage shows the field locked. Stop the listener afterwards.
 - **Screenshots:** `synology/24-port-pinned.en.png`, `synology/24-port-pinned.ar.png`

@@ -59,6 +59,7 @@ import {
 } from "./componentWords";
 import { useFlag } from "../../lib/flags";
 import "./components.css";
+import { PanelTitle } from "./PanelTitle";
 
 /** How often the open page reads the list. */
 export const POLL_MS = 5_000;
@@ -492,7 +493,7 @@ function Head({
   }
   return (
     <header className="mkt-comp__head">
-      <h2>{t("components.page.title")}</h2>
+      <PanelTitle>{t("components.page.title")}</PanelTitle>
       {parts.length > 0 && (
         <p className="mkt-comp__bundle" data-testid="comp-bundle">
           {parts.join(t("components.bundle.sep"))}

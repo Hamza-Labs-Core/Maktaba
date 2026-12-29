@@ -63,7 +63,7 @@ Close the connection to cancel: the home stops the model and gives the turn to t
   digits and lists like `[1, 3]` are read too. A sentence cites five passages at most.
 - One answer is written at a time per home; up to eight questions wait in line.
 
-The admin's settings are **Settings → Rules → Search** (AI mode on or off, the passages it
+The admin's settings are **Manage → Rules → Search** (AI mode on or off, the passages it
 reads, its model, the longest answer). The model server is the tag check's.
 
 ## Testing a client
