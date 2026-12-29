@@ -502,12 +502,16 @@ func createFile(path string, force bool) (*newFile, error) {
 
 // finish gives the file its name, or drops it when err says its writing failed.
 func (n *newFile) finish(err error) error {
-	err = errors.Join(err, n.Close())
+	mine, serr := n.Stat()
+	err = errors.Join(err, serr, n.Close())
 	if err == nil && n.Name() != n.path {
 		err = os.Rename(n.Name(), n.path)
 	}
-	if err != nil {
-		_ = os.Remove(n.Name())
+	if err != nil && mine != nil {
+		// another export may have replaced it with --force: that one is not ours to drop
+		if now, lerr := os.Lstat(n.Name()); lerr == nil && os.SameFile(mine, now) {
+			_ = os.Remove(n.Name())
+		}
 	}
 	return err
 }

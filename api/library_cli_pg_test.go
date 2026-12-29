@@ -5,6 +5,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -218,6 +219,43 @@ func TestExportCreateFile(t *testing.T) {
 	}
 	if st, err := os.Stat(path); err != nil || runtime.GOOS != "windows" && st.Mode().Perm() != 0o600 {
 		t.Fatalf("%v %v, want 0600 kept", st.Mode(), err)
+	}
+}
+
+// An export that fails drops its own file, never the one that took its place.
+func TestExportFailedLeavesAnother(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "a")
+	failed := errors.New("stopped")
+	alone, err := createFile(path, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := alone.finish(failed); !errors.Is(err, failed) {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("a failed export left its file: %v", err)
+	}
+	if runtime.GOOS == "windows" {
+		return // an open file cannot be replaced there
+	}
+	slow, err := createFile(path, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := createFile(path, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := other.WriteString("whole"); err != nil {
+		t.Fatal(err)
+	}
+	if err := other.finish(nil); err != nil {
+		t.Fatal(err)
+	}
+	_ = slow.finish(failed)
+	if b, err := os.ReadFile(path); err != nil || string(b) != "whole" {
+		t.Fatalf("%q %v, want the other export's file", b, err)
 	}
 }
 
