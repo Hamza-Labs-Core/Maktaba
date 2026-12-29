@@ -278,12 +278,13 @@ async def test_a_runner_that_died_gives_the_job_back(
     assert e.value.reason.startswith("plugin_runner_unavailable")
 
 
+@pytest.mark.parametrize("where", ["scope", "stage"])
 @pytest.mark.parametrize("how", ["cancel", "gone"])
 async def test_a_running_job_that_asks_nothing_is_cancelled(
-    monkeypatch: pytest.MonkeyPatch, how: str
+    monkeypatch: pytest.MonkeyPatch, how: str, where: str
 ) -> None:
-    """The worker's cancel (or its end) reaches a job in the middle of a long tool, not only
-    one that asks the worker something."""
+    """The worker's cancel (or its end) reaches a job in the middle of a long tool, or still
+    reading its scope, not only one that asks the worker something."""
     from types import SimpleNamespace
 
     from maktaba_pipeline.plugins import native
@@ -291,7 +292,7 @@ async def test_a_running_job_that_asks_nothing_is_cancelled(
 
     began, stopped = asyncio.Event(), asyncio.Event()
 
-    async def long_tool(_db: Any, _job: Any, _ctx: Any) -> Any:
+    async def long_tool(*_a: Any) -> Any:
         began.set()
         try:
             await asyncio.sleep(60)
@@ -302,7 +303,7 @@ async def test_a_running_job_that_asks_nothing_is_cancelled(
         return None
 
     monkeypatch.setattr(server, "load_impl", lambda _e: SimpleNamespace(run=long_tool))
-    monkeypatch.setattr(server, "job_scope", no_scope)
+    monkeypatch.setattr(server, "job_scope", long_tool if where == "scope" else no_scope)
     monkeypatch.setattr(native, "job_from_wire", lambda _d: SimpleNamespace(id=7))
     r = server.Runner(
         group="light",
@@ -332,6 +333,29 @@ async def test_a_running_job_that_asks_nothing_is_cancelled(
                 await asyncio.sleep(0.02)
             assert not r.running
             writer.close()
+
+
+async def test_a_connection_that_breaks_ends_the_job_and_its_question() -> None:
+    """Any read error, not only a closed connection (a Windows pipe's aborted read)."""
+    from types import SimpleNamespace
+
+    from maktaba_plugin_runner.server import Relay
+
+    async def drain() -> None:
+        return None
+
+    r = asyncio.StreamReader()
+    w: Any = SimpleNamespace(write=lambda _b: None, drain=drain)
+    relay = Relay(r, w)
+    asks = asyncio.ensure_future(relay.ask("check_stop"))
+    job = asyncio.ensure_future(asyncio.sleep(60))
+    relay.cancels(job)
+    await asyncio.sleep(0)
+    r.set_exception(OSError(995, "operation aborted"))
+    for t in (asks, job):
+        with pytest.raises(asyncio.CancelledError):
+            await asyncio.wait_for(t, 10)
+    await relay.close()
 
 
 def test_a_runner_is_idle_between_jobs_whatever_the_health_checks(

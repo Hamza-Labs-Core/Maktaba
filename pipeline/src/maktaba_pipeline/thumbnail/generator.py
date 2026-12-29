@@ -39,6 +39,7 @@ from pathlib import Path
 from typing import Any
 
 from ..binaries import ffmpeg_binary
+from ..child import stopped_after
 
 __all__ = [
     "DEFAULT_CONFIG",
@@ -371,22 +372,15 @@ async def _run_ffmpeg(args: list[str], *, timeout_sec: float = FFMPEG_TIMEOUT_SE
     # hangs for ever while its heartbeat keeps it looking alive. The timeout bounds a
     # read from a share that stopped answering the same way.
     try:
-        _, tail = await asyncio.wait_for(proc.communicate(), timeout=timeout_sec)
+        async with stopped_after(proc):
+            _, tail = await asyncio.wait_for(proc.communicate(), timeout=timeout_sec)
     except (TimeoutError, asyncio.TimeoutError) as exc:  # noqa: UP041
-        with suppress(ProcessLookupError):
-            proc.kill()
-        await proc.wait()
         with suppress(FileNotFoundError, OSError):
             Path(output).unlink()
         raise ThumbnailError(
             "ffmpeg_timeout",
             stderr_tail=f"ffmpeg timed out after {timeout_sec:g}s",
         ) from exc
-    except asyncio.CancelledError:
-        # a cancelled job must not leave its ffmpeg reading the share
-        with suppress(ProcessLookupError):
-            proc.kill()
-        raise
     rc = proc.returncode
     if rc != 0:
         # A partially-written frame is useless; drop it so a retry starts

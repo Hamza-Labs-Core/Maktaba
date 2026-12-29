@@ -128,8 +128,13 @@ class Relay:
                 answer = self._waiting.pop(int(msg.get("id") or 0), None)
                 if msg.get("type") == "engine_reply" and answer and not answer.done():
                     answer.set_result(msg)
-        except (asyncio.IncompleteReadError, ConnectionError, ValueError):
+        except asyncio.CancelledError:
+            raise  # :meth:`close`: the job is over
+        except (asyncio.IncompleteReadError, OSError):
             pass  # the worker went away: nobody takes this job's result
+        except Exception as exc:  # noqa: BLE001 - unread, the job would wait for ever
+            line = {"event": "plugin_runner_relay_failed", "service": "plugin-runner"}
+            sys.stderr.write(json.dumps({**line, "error": repr(exc)}) + "\n")
         self._ended = True
         for answer in self._waiting.values():
             answer.cancel()
@@ -430,18 +435,18 @@ class Runner:
         ctx = runner_context(db, job, sdef, relay, str(msg.get("write_mode") or "auto"), path_map)
         with_services(ctx, msg)
         impl = load_impl(self.stages[stage])
-        scope = None
-        try:
+        scope: Any = None
+        began = False
+
+        async def work() -> Any:
+            nonlocal scope, began
             scope = await job_scope(db, stage, job, ctx, self.library_roots)
-        except StatementUnregistered as exc:
-            await write_frame(w, {"type": "result", "status": "unregistered", "message": str(exc)})
-            return
-        # the task copies the context: its scope is this job's alone (asyncio.to_thread too)
-        token = sandbox.JOB_SCOPE.set(scope)
-        try:
-            task = asyncio.ensure_future(impl.run(db, job, ctx))
-        finally:
-            sandbox.JOB_SCOPE.reset(token)
+            # a task has its own context: the scope is this job's alone (asyncio.to_thread too)
+            sandbox.JOB_SCOPE.set(scope)
+            began = True
+            return await impl.run(db, job, ctx)
+
+        task = asyncio.ensure_future(work())
         self.running[job.id] = task
         relay.cancels(task)
         try:
@@ -449,10 +454,14 @@ class Runner:
         except StatementUnregistered as exc:
             out: dict[str, Any] = {"status": "unregistered", "message": str(exc)}
         except PluginRefused as exc:
+            if not began:
+                raise
             out = {"status": "refused", "code": exc.code, "message": refusal_message(exc)}
         except asyncio.CancelledError:
             out = {"status": "deferred", "reason": "plugin_cancelled", "retry_after_sec": 0}
         except Exception as exc:  # noqa: BLE001 - every failure goes back to the worker as raised
+            if not began:
+                raise  # its scope could not be read: the job goes back, no attempt spent
             import traceback
 
             sys.stderr.write(traceback.format_exc())
