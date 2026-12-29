@@ -30,6 +30,8 @@ import asyncio
 import json
 import os
 import shutil
+import tempfile
+import time
 from collections.abc import Awaitable, Callable, Sequence
 from contextlib import suppress
 from dataclasses import dataclass, field
@@ -47,6 +49,8 @@ __all__ = [
     "ThumbnailSet",
     "build_poster_args",
     "build_sprite_args",
+    "build_tile_args",
+    "build_tiles_sheet_args",
     "generate_chapter_thumbs",
     "generate_poster",
     "generate_sprite",
@@ -116,6 +120,20 @@ FrameRunner = Callable[[list[str]], Awaitable[None]]
 #: The longest one ffmpeg run may take. A sprite of an hour-long file takes seconds
 #: (keyframes only); past this the source is not answering.
 FFMPEG_TIMEOUT_SEC = 600.0
+
+#: From this size a sheet is made by seeking to each tile. One pass over the file reads all
+#: of it, even with keyframes only: on a busy network share a file of a few gigabytes took
+#: longer than the timeout, on every try. A seek reads the index and a moment of video.
+SEEK_FROM_BYTES = 256 * 1024 * 1024
+
+#: The longest one pass over a smaller file may take before its tiles are sought instead.
+WHOLE_PASS_TIMEOUT_SEC = 120.0
+
+#: The longest one tile's seek may take: past this the source is not answering.
+TILE_TIMEOUT_SEC = 60.0
+
+#: The longest all the seeks of one sheet may take together.
+TILES_TIMEOUT_SEC = 900.0
 
 
 @dataclass(slots=True, frozen=True)
@@ -251,6 +269,76 @@ def build_sprite_args(
     ]
 
 
+def build_tile_args(
+    src: str,
+    timestamp_sec: float,
+    output: str,
+    *,
+    tile_width: int = 160,
+    binary: str | None = None,
+) -> list[str]:
+    """The command line of one tile: the keyframe at or before ``timestamp_sec``.
+
+    ``-noaccurate_seek`` keeps that keyframe: an accurate seek drops every frame before the
+    asked time, which with ``-skip_frame nokey`` leaves only the next keyframe, if any.
+    """
+    return [
+        ffmpeg_binary(binary),
+        "-hide_banner",
+        "-nostdin",
+        "-threads",
+        "1",
+        "-skip_frame",
+        "nokey",
+        "-noaccurate_seek",
+        "-ss",
+        f"{max(0.0, timestamp_sec):.3f}",
+        "-i",
+        src,
+        "-frames:v",
+        "1",
+        "-vf",
+        scale_to_width(tile_width),
+        "-q:v",
+        "2",
+        "-y",
+        output,
+    ]
+
+
+def build_tiles_sheet_args(
+    tiles_dir: str,
+    output: str,
+    *,
+    columns: int,
+    rows: int,
+    image_format: str = "jpg",
+    binary: str | None = None,
+) -> list[str]:
+    """The command line that packs ``tiles_dir``'s ``000.jpg``, ``001.jpg``, ... into a sheet."""
+    # the image reader takes a % in the folder's name as part of its pattern
+    pattern = os.path.join(tiles_dir.replace("%", "%%"), f"%03d.{image_format}")
+    return [
+        ffmpeg_binary(binary),
+        "-hide_banner",
+        "-nostdin",
+        "-threads",
+        "1",
+        "-start_number",
+        "0",
+        "-i",
+        pattern,
+        "-frames:v",
+        "1",
+        "-vf",
+        f"tile={columns}x{rows}",
+        "-q:v",
+        "3",
+        "-y",
+        output,
+    ]
+
+
 async def _run_ffmpeg(args: list[str], *, timeout_sec: float = FFMPEG_TIMEOUT_SEC) -> None:
     """Default runner: spawn ffmpeg, raise ThumbnailError on failure."""
     if shutil.which(args[0]) is None:
@@ -278,6 +366,11 @@ async def _run_ffmpeg(args: list[str], *, timeout_sec: float = FFMPEG_TIMEOUT_SE
             "ffmpeg_timeout",
             stderr_tail=f"ffmpeg timed out after {timeout_sec:g}s",
         ) from exc
+    except asyncio.CancelledError:
+        # a cancelled job must not leave its ffmpeg reading the share
+        with suppress(ProcessLookupError):
+            proc.kill()
+        raise
     rc = proc.returncode
     if rc != 0:
         # A partially-written frame is useless; drop it so a retry starts
@@ -331,16 +424,25 @@ async def generate_sprite(
     binary: str | None = None,
     runner: FrameRunner | None = None,
 ) -> Path:
-    """Extract the scrubber sprite sheet; return its path."""
+    """Extract the scrubber sprite sheet; return its path.
+
+    A large file's tiles are sought one by one (:data:`SEEK_FROM_BYTES`); a smaller one is
+    read once, and sought when that pass takes too long.
+    """
     run = runner or _run_ffmpeg
+    whole = runner or _run_whole_pass
     out_dir = thumbnail_dir_for(content_hash, root=root)
     out_dir.mkdir(parents=True, exist_ok=True)
     out = out_dir / f"sprite.{cfg.image_format}"
+    if duration_sec > 0 and _size_of(src) >= SEEK_FROM_BYTES:
+        await _sprite_by_seeking(src, out, duration_sec, cfg, binary=binary, runner=runner)
+        write_sprite_index(out, duration_sec, cfg)
+        return out
     # keyframes only is fast on a long video; a short one can have fewer keyframes than the
     # grid has tiles (or none after the first), and ffmpeg then encodes nothing: every frame
     for keyframes_only in (True, False):
         try:
-            await run(
+            await (whole if keyframes_only else run)(
                 build_sprite_args(
                     src,
                     str(out),
@@ -355,9 +457,85 @@ async def generate_sprite(
             write_sprite_index(out, duration_sec, cfg)
             return out
         except ThumbnailError as exc:
+            if exc.kind == "ffmpeg_timeout" and keyframes_only and duration_sec > 0:
+                await _sprite_by_seeking(src, out, duration_sec, cfg, binary=binary, runner=runner)
+                write_sprite_index(out, duration_sec, cfg)
+                return out
             if exc.kind != "ffmpeg_thumbnail" or not keyframes_only:
                 raise
     return out
+
+
+async def _run_whole_pass(args: list[str]) -> None:
+    await _run_ffmpeg(args, timeout_sec=WHOLE_PASS_TIMEOUT_SEC)
+
+
+async def _run_tile(args: list[str]) -> None:
+    await _run_ffmpeg(args, timeout_sec=TILE_TIMEOUT_SEC)
+
+
+def _size_of(src: str) -> int:
+    """The file's size, or 0 when it cannot be read here (ffmpeg then says why)."""
+    try:
+        return os.stat(src).st_size
+    except OSError:
+        return 0
+
+
+async def _sprite_by_seeking(
+    src: str,
+    out: Path,
+    duration_sec: float,
+    cfg: ThumbnailConfig,
+    *,
+    binary: str | None,
+    runner: FrameRunner | None,
+) -> None:
+    """Make the sheet from one seek per tile, tile ``i`` at ``i * duration / count``.
+
+    A tile with no frame (a video track shorter than the file's duration, a damaged part)
+    repeats the one before it, so every later tile keeps its place. Without a first tile, or
+    past :data:`TILES_TIMEOUT_SEC`, the sheet fails.
+    """
+    run = runner or _run_tile
+    count = max(1, cfg.sprite_columns * cfg.sprite_rows)
+    deadline = time.monotonic() + TILES_TIMEOUT_SEC
+    tiles = Path(tempfile.mkdtemp(prefix="sprite-tiles-", dir=out.parent))
+    try:
+        before: Path | None = None
+        for i in range(count):
+            if time.monotonic() > deadline:
+                raise ThumbnailError(
+                    "ffmpeg_timeout", stderr_tail=f"{i} of {count} tiles in {TILES_TIMEOUT_SEC:g}s"
+                )
+            tile = tiles / f"{i:03d}.{cfg.image_format}"
+            at = i * duration_sec / count
+            try:
+                await run(
+                    build_tile_args(
+                        src, at, str(tile), tile_width=cfg.sprite_tile_width, binary=binary
+                    )
+                )
+            except ThumbnailError as exc:
+                if exc.kind != "ffmpeg_thumbnail" or before is None:
+                    raise
+            if not tile.exists():  # ffmpeg can end well with no frame written
+                if before is None:
+                    raise ThumbnailError("ffmpeg_thumbnail", stderr_tail="no frame at the start")
+                shutil.copyfile(before, tile)
+            before = tile
+        await (runner or _run_ffmpeg)(
+            build_tiles_sheet_args(
+                str(tiles),
+                str(out),
+                columns=cfg.sprite_columns,
+                rows=cfg.sprite_rows,
+                image_format=cfg.image_format,
+                binary=binary,
+            )
+        )
+    finally:
+        shutil.rmtree(tiles, ignore_errors=True)
 
 
 def sprite_index(duration_sec: float, cfg: ThumbnailConfig = DEFAULT_CONFIG) -> dict[str, Any]:

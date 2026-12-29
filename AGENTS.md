@@ -4,6 +4,7 @@ These notes are for any coding agent working here: Codex, Cursor, Claude Code an
 [`CLAUDE.md`](CLAUDE.md) holds the repository's rules, and they apply to every agent:
 - never write secrets;
 - never quote the owner's words in repo text;
+- fix a clear bug as soon as it is found, without asking first (rule 10);
 - a spec change ships its Arabic;
 - a changelog entry is a pair of files in [`changelog.d/`](changelog.d/README.md), English and
   Arabic, never a line in `CHANGELOG.md` (the lint job refuses it);

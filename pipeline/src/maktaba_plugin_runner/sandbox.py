@@ -325,6 +325,8 @@ def seatbelt_profile(p: Policy) -> str:
         lines.append(f'(allow file-write* (regex #"{rx}"))')
     if p.exec:
         lines.append("(allow process-fork)")
+        # a job stops the tool it started (a timeout, a cancelled job); no other process
+        lines.append("(allow signal (target children))")
         # a child's loader reads the root folder's entry (not what is under it) and maps the
         # system's libraries; a tool's own libraries are in its installation
         lines.append('(allow file-read-data (literal "/"))')

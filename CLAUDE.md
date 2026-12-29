@@ -59,3 +59,7 @@
    decision on one page, synced every 15 minutes. Don't ask decisions in chat, in pull requests
    or on pages of your own. Images: dark theme, English and Arabic pairs, demo media with no
    women or girls. See [`docs/decisions.md`](docs/decisions.md) and `~/.maktaba/decisions/README.md`.
+10. **Fix issues as soon as they are found.** When any work turns up a clear bug, start the fix
+   right away through the normal pull request flow, and report it with its fix; don't stop to
+   ask whether to fix it. Live deploys (the relay, the plugin store), deleting data, and choices
+   that are the owner's (rule 9) still need a yes.

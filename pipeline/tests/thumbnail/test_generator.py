@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import shutil
 import subprocess
 from pathlib import Path
@@ -211,6 +212,126 @@ def test_sprite_decodes_every_frame_when_keyframes_give_none(tmp_path: Path) -> 
     assert "-skip_frame" in fake.calls[0] and "-skip_frame" not in fake.calls[1]
 
 
+def _sparse(path: Path, size: int) -> Path:
+    with path.open("wb") as f:
+        f.truncate(size)
+    return path
+
+
+def test_a_large_file_is_sought_tile_by_tile_not_read_whole(tmp_path: Path) -> None:
+    from maktaba_pipeline.thumbnail.generator import SEEK_FROM_BYTES, generate_sprite
+
+    src = _sparse(tmp_path / "long.mp4", SEEK_FROM_BYTES)
+    fake = _FakeFFmpeg()
+    out = _run(
+        generate_sprite(str(src), duration_sec=3600.0, content_hash="h", root=tmp_path, runner=fake)
+    )
+    assert out.exists() and out.with_suffix(".json").exists()
+    *tiles, sheet = fake.calls
+    assert [t[t.index("-ss") + 1] for t in tiles] == [f"{i * 36:.3f}" for i in range(100)]
+    assert all(t.index("-ss") < t.index("-i") for t in tiles)
+    assert sheet[sheet.index("-vf") + 1] == "tile=10x10" and sheet[-1] == str(out)
+    assert not list(out.parent.glob("sprite-tiles-*"))
+
+
+def test_a_smaller_file_whose_pass_times_out_is_sought(tmp_path: Path) -> None:
+    from maktaba_pipeline.thumbnail.generator import generate_sprite
+
+    class _Slow(_FakeFFmpeg):
+        async def __call__(self, args: list[str]) -> None:
+            if any("fps=" in a for a in args):
+                self.calls.append(list(args))
+                raise ThumbnailError("ffmpeg_timeout")
+            await super().__call__(args)
+
+    fake = _Slow()
+    out = _run(
+        generate_sprite(
+            "/m/x.mp4", duration_sec=100.0, content_hash="h", root=tmp_path, runner=fake
+        )
+    )
+    assert out.exists() and len(fake.calls) == 1 + 100 + 1
+
+
+@pytest.mark.parametrize(("bad", "ok"), [(range(40, 100), True), (range(1), False)])
+def test_a_tile_with_no_frame_repeats_the_one_before(tmp_path: Path, bad: range, ok: bool) -> None:
+    from maktaba_pipeline.thumbnail.generator import SEEK_FROM_BYTES, generate_sprite
+
+    src = _sparse(tmp_path / "long.mp4", SEEK_FROM_BYTES)
+    seen: list[bytes] = []
+
+    async def fake(args: list[str]) -> None:
+        out = Path(args[-1])
+        if out.name == "sprite.jpg":
+            seen.extend(p.read_bytes() for p in sorted(out.parent.glob("sprite-tiles-*/*.jpg")))
+            out.write_bytes(b"sheet")
+        elif int(out.stem) in bad:
+            raise ThumbnailError("ffmpeg_thumbnail", returncode=234)
+        else:
+            out.write_bytes(out.stem.encode())
+
+    made = generate_sprite(
+        str(src), duration_sec=3600.0, content_hash="h", root=tmp_path, runner=fake
+    )
+    if ok:
+        _run(made)
+        assert seen == [f"{min(i, 39):03d}".encode() for i in range(100)]
+    else:
+        with pytest.raises(ThumbnailError):
+            _run(made)
+    assert not list(tmp_path.rglob("sprite-tiles-*"))
+
+
+def test_seeking_stops_when_the_source_does_not_answer(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from maktaba_pipeline.thumbnail import generator
+
+    src = _sparse(tmp_path / "long.mp4", generator.SEEK_FROM_BYTES)
+    monkeypatch.setattr(generator, "TILES_TIMEOUT_SEC", -1.0)
+    with pytest.raises(ThumbnailError) as got:
+        _run(
+            generator.generate_sprite(
+                str(src), duration_sec=9.0, content_hash="h", root=tmp_path, runner=_FakeFFmpeg()
+            )
+        )
+    assert got.value.kind == "ffmpeg_timeout"
+
+
+@pytest.mark.skipif(os.name != "posix", reason="signals")
+@pytest.mark.parametrize("how", ["timeout", "cancel"])
+def test_an_ffmpeg_that_is_given_up_on_is_stopped(tmp_path: Path, how: str) -> None:
+    from maktaba_pipeline.thumbnail.generator import _run_ffmpeg
+
+    pid_file = tmp_path / "pid"
+    tool = tmp_path / "tool"
+    tool.write_text(f"#!/bin/sh\necho $$ > '{pid_file}'\nexec sleep 60\n")
+    tool.chmod(0o755)
+
+    async def go() -> None:
+        if how == "timeout":
+            with pytest.raises(ThumbnailError) as got:
+                await _run_ffmpeg([str(tool), str(tmp_path / "out")], timeout_sec=1.0)
+            assert got.value.kind == "ffmpeg_timeout"
+        else:
+            task = asyncio.ensure_future(_run_ffmpeg([str(tool), str(tmp_path / "out")]))
+            while not (pid_file.exists() and pid_file.read_text().strip()):
+                await asyncio.sleep(0.01)
+            task.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await task
+        pid = int(pid_file.read_text())
+        for _ in range(200):
+            try:
+                os.kill(pid, 0)
+            except ProcessLookupError:
+                return
+            await asyncio.sleep(0.02)
+        raise AssertionError("still running")
+
+    _run(go())
+
+
 def test_sprite_writes_its_index_beside_it(tmp_path: Path) -> None:
     """Story 45.19: the player's scrub preview reads the grid and the seconds between
     two tiles from ``sprite.json`` (served by the API)."""
@@ -334,3 +455,22 @@ def test_real_poster_and_sprite_have_the_displayed_shape(tmp_path: Path, name: s
     w, h = _CLIPS[name][2]
     # four 160 px tiles, two by two, each the poster's shape
     assert _size(sprite) == (320, 2 * (((160 * h) // w) // 2 * 2))
+
+
+@pytest.mark.skipif(_FFMPEG is None or _FFPROBE is None, reason="needs ffmpeg and ffprobe")
+@pytest.mark.parametrize("name", ["landscape", "rotated", "anamorphic"])
+def test_a_real_sought_sheet_has_the_shape_of_a_whole_pass(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str
+) -> None:
+    from maktaba_pipeline.thumbnail import generator
+
+    src = _clip(tmp_path, name)
+    cfg = ThumbnailConfig(sprite_columns=2, sprite_rows=2)
+    sizes = []
+    # a % in the folder's name must not reach the image reader's pattern as one
+    for root, limit in ((tmp_path / "whole", 1 << 40), (tmp_path / "50% sought", 1)):
+        monkeypatch.setattr(generator, "SEEK_FROM_BYTES", limit)
+        # 4 s asked of a 3 s video: the last tile has no frame at its time
+        made = generate_sprite(str(src), duration_sec=4.0, content_hash=name, cfg=cfg, root=root)
+        sizes.append(_size(_run(made)))
+    assert sizes[0] == sizes[1]

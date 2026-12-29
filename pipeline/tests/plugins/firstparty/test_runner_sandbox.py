@@ -138,6 +138,57 @@ def test_a_runner_refuses_to_start_with_secrets_in_its_environment() -> None:
     assert "plugin_runner_env_refused" in out.stderr
 
 
+KILL_PROBE = textwrap.dedent(
+    """
+    import json, os, subprocess, sys
+    from maktaba_plugin_runner import sandbox
+    run_dir, tool, outsider = sys.argv[1], sys.argv[2], int(sys.argv[3])
+    out = {}
+    try:
+        out["applied"] = sandbox.apply(sandbox.Policy(run_dir=run_dir, exec=[tool])).level
+    except sandbox.SandboxUnavailable as exc:
+        out["applied"] = "unavailable:" + exc.step
+    child = subprocess.Popen([tool, "8"])
+    try:
+        child.kill()
+        out["child"] = child.wait(5)
+    except Exception as exc:
+        out["child"] = type(exc).__name__
+    try:
+        os.kill(outsider, 15)
+        out["outsider"] = "allowed"
+    except Exception as exc:
+        out["outsider"] = type(exc).__name__
+    print(json.dumps(out))
+    """
+)
+
+
+def test_a_group_stops_the_tool_it_started_and_on_macos_nothing_else(tmp_path: Path) -> None:
+    """A job whose tool runs too long stops it. Refused, the job read as sandbox_refused and
+    ran again from the start, each time to the same timeout."""
+    tool = os.path.realpath(shutil.which("sleep") or "/bin/sleep")
+    outsider = subprocess.Popen([tool, "60"])
+    try:
+        done = subprocess.run(
+            [sys.executable, "-c", KILL_PROBE, str(tmp_path), tool, str(outsider.pid)],
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+        assert done.returncode == 0, done.stderr
+        got = json.loads(done.stdout)
+        if str(got["applied"]).startswith("unavailable"):
+            pytest.skip(f"this machine cannot apply the sandbox: {got['applied']}")
+        assert got["child"] == -9, got
+        if sys.platform == "darwin":
+            assert got["outsider"] == "PermissionError", got
+            assert outsider.poll() is None
+    finally:
+        outsider.kill()
+        outsider.wait()
+
+
 FILES_PROBE = textwrap.dedent(
     """
     import json, os, subprocess, sys
