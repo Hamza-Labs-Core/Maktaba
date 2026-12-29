@@ -918,7 +918,7 @@
   "tokens.create.title": "إنشاء رمز API",
   "tokens.field.name": "الاسم",
   "tokens.field.scopes": "النطاقات",
-  "tokens.field.scopesHint": "اترك الكل دون تحديد لوراثة صلاحياتك الكاملة.",
+  "tokens.field.scopesHint": "قراءة: عرض وبحث دون أي تغيير. كتابة: وتغيير ما يحق لأي عضو تغييره. مسؤول، أو ترك الكل دون تحديد: صلاحياتك الكاملة.",
   "tokens.field.expiry": "انتهاء الصلاحية",
   "tokens.scope.read": "قراءة",
   "tokens.scope.write": "كتابة",

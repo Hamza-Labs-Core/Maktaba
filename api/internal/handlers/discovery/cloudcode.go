@@ -38,6 +38,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/auth/principal"
+	"github.com/Hamza-Labs-Core/Maktaba/api/internal/auth/tokenscope"
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/client"
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/discovery"
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/handlers/common"
@@ -205,7 +206,7 @@ func cloudCaller(w http.ResponseWriter, r *http.Request) *principal.Principal {
 		return nil
 	}
 	if p.MintsNoCredential() {
-		httperror.Write(w, r, httperror.Forbidden(httperror.TypeCloudSession,
+		httperror.Write(w, r, tokenscope.MintRefused(p,
 			"a sign-in through Maktaba Cloud cannot sign in a device; sign in on the home"))
 		return nil
 	}

@@ -315,6 +315,13 @@ func (h *Home) Resolve(ctx context.Context, req IntrospectRequest) (*IntrospectA
 		// the must-change gate is a web-session rule (the home's PAT path does
 		// not apply it either)
 		p.MustChangePassword = false
+		// a token with a limited scope is no admin on any machine (story 11.13)
+		if limit, _ := pat.Limit(tok.Scopes); limit != "" {
+			if err := capPlay(ctx, h.DB, &p); err != nil {
+				return nil, err
+			}
+			p.TokenScope = limit
+		}
 		ans = IntrospectAnswer{Principal: p, Source: string(principal.SourcePAT), ExpiresAt: h.now().Add(time.Hour)}
 		if tok.ExpiresAt != nil && tok.ExpiresAt.Before(ans.ExpiresAt) {
 			ans.ExpiresAt = *tok.ExpiresAt

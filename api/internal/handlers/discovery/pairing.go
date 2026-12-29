@@ -25,6 +25,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/auth/principal"
+	"github.com/Hamza-Labs-Core/Maktaba/api/internal/auth/tokenscope"
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/compat"
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/discovery"
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/handlers/common"
@@ -135,7 +136,7 @@ func (h *Handler) Request(w http.ResponseWriter, r *http.Request) {
 	// a paired device's tokens outlive a cloud link and carry the user's
 	// full role (Epic 42 story 42.7): only a sign-in on the home pairs
 	if p.MintsNoCredential() {
-		httperror.Write(w, r, httperror.Forbidden(httperror.TypeCloudSession,
+		httperror.Write(w, r, tokenscope.MintRefused(p,
 			"a sign-in through Maktaba Cloud cannot pair a device; sign in on the home"))
 		return
 	}

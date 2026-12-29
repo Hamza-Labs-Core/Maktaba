@@ -304,7 +304,7 @@ describe("APITokens (test-cases/account-tokens.md)", () => {
     open();
     let { user, dialog } = await openCreate();
     expect(
-      within(dialog).getByText("Leave all unchecked to inherit your full permissions.")
+      within(dialog).getByText("Read: see and search, change nothing. Write: also change what any member can. Admin, or none checked: your full permissions.")
     ).toBeInTheDocument();
     const expiry = within(dialog).getByLabelText("Expiry") as HTMLSelectElement;
     expect(Array.from(expiry.options).map((o) => o.textContent)).toEqual([

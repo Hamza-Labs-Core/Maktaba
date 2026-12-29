@@ -19,6 +19,7 @@ import (
 
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/auth/pat"
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/auth/principal"
+	"github.com/Hamza-Labs-Core/Maktaba/api/internal/auth/tokenscope"
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/handlers/common"
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/httperror"
 )
@@ -90,7 +91,8 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 
 type createRequest struct {
 	Name string `json:"name"`
-	// Scopes is the coarse capability set; empty ⇒ inherit owner perms.
+	// Scopes is what the token may do: read, write, admin (pat.Limit).
+	// Empty ⇒ everything its owner may.
 	Scopes []string `json:"scopes,omitempty"`
 	// ExpiresInDays optionally sets a hard expiry. 0 / omitted ⇒ never.
 	ExpiresInDays int `json:"expires_in_days,omitempty"`
@@ -110,9 +112,9 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// an API token outlives a cloud link (Epic 42 story 42.7): only a
-	// sign-in on the home makes one
+	// sign-in on the home makes one. Nor does a token make one with more scope than its own
 	if p.MintsNoCredential() {
-		httperror.Write(w, r, httperror.Forbidden(httperror.TypeCloudSession,
+		httperror.Write(w, r, tokenscope.MintRefused(p,
 			"a sign-in through Maktaba Cloud cannot make an API token; sign in on the home"))
 		return
 	}
@@ -133,6 +135,12 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 	if req.ExpiresInDays < 0 || req.ExpiresInDays > maxExpiryDays {
 		httperror.Write(w, r, httperror.BadRequest("expires_in_days out of range"))
 		return
+	}
+	for _, s := range req.Scopes {
+		if !pat.KnownScope(s) {
+			httperror.Write(w, r, httperror.BadRequest("scopes may name only read, write and admin"))
+			return
+		}
 	}
 	in := pat.CreateInput{UserID: p.UserID, Name: name, Scopes: req.Scopes}
 	if req.ExpiresInDays > 0 {

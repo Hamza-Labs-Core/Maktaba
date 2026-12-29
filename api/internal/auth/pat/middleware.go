@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/auth/authz"
+	"github.com/Hamza-Labs-Core/Maktaba/api/internal/auth/cloudlink"
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/auth/principal"
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/auth/users"
 )
@@ -18,7 +19,8 @@ import (
 //
 // Library access mirrors the cookie path: admins get AccessAllLibraries,
 // non-admins get the live ACL snapshot. A PAT therefore never grants
-// more than its owner currently has.
+// more than its owner currently has, and one with a limited scope grants
+// less (Limit): package tokenscope refuses what it may not call.
 func Middleware(store *Store, userStore *users.Store, acl *authz.ACLStore) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -53,6 +55,14 @@ func Middleware(store *Store, userStore *users.Store, acl *authz.ACLStore) func(
 				if libs, lerr := acl.LibrariesFor(r.Context(), u.ID); lerr == nil {
 					p.Libraries = libs
 				}
+			}
+			if limit, _ := Limit(tok.Scopes); limit != "" {
+				var all []string
+				if p.AccessAllLibraries {
+					// a list that cannot be read is no library, never every library
+					all, _ = (&cloudlink.Store{DB: store.DB}).AllLibraries(r.Context())
+				}
+				p.ApplyTokenScope(limit, all)
 			}
 			next.ServeHTTP(w, r.WithContext(principal.WithPrincipal(r.Context(), p)))
 		})

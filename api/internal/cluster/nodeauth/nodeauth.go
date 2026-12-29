@@ -490,7 +490,8 @@ func toPrincipal(a *delegation.IntrospectAnswer) *principal.Principal {
 	}
 	return &principal.Principal{UserID: a.Principal.UserID, IsAdmin: a.Principal.IsAdmin,
 		Libraries: a.Principal.Libraries, AccessAllLibraries: a.Principal.AccessAllLibraries || a.Principal.IsAdmin,
-		Source: src, MustChangePassword: a.Principal.MustChangePassword && src == principal.SourceCookie}
+		Source: src, MustChangePassword: a.Principal.MustChangePassword && src == principal.SourceCookie,
+		TokenScope: a.Principal.TokenScope}
 }
 
 // resolve answers one credential: (principal, csrf hash) or nil for "not signed in".

@@ -181,7 +181,7 @@ func NewCopy(db *sql.DB, node string) Copy {
 		ACL: &authz.ACLStore{DB: db}, PAT: pat.New(db)}}
 }
 
-// capPlay caps a wire principal from a cloud play session: no admin, and
+// capPlay caps a wire principal from a cloud play session or a limited API token: no admin, and
 // an admin's every library listed rather than "all" (principal.ApplyCloudScope).
 func capPlay(ctx context.Context, db *sql.DB, p *delegation.Principal) error {
 	if p.IsAdmin || p.AccessAllLibraries {

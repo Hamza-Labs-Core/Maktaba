@@ -16,6 +16,10 @@ type Principal struct {
 	// node's auth gate allows only the change-password form (an older home
 	// leaves it out, which reads as false).
 	MustChangePassword bool `json:"must_change_password,omitempty"`
+	// TokenScope is a limited API token's scope (principal.TokenScope). The home has
+	// already capped IsAdmin and the libraries by it; the node holds a read token to
+	// reading. An older home leaves it out, which reads as no limit.
+	TokenScope string `json:"token_scope,omitempty"`
 }
 
 // IntrospectRequest names one credential (POST /api/cluster/delegate/introspect).

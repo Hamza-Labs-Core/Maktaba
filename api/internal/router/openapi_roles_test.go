@@ -218,8 +218,17 @@ func rolePrincipals() []rolePrincipal {
 		p.ApplyCloudScope(scope, []string{roleLibrary})
 		return p
 	}
+	// an admin's API token with a limited scope is no admin (story 11.13)
+	limited := func(scope string) *principal.Principal {
+		p := &principal.Principal{UserID: "00000000-0000-0000-0000-0000000000a3", IsAdmin: true, AccessAllLibraries: true,
+			Source: principal.SourcePAT}
+		p.ApplyTokenScope(scope, []string{roleLibrary})
+		return p
+	}
 	return []rolePrincipal{
 		{name: "no one"},
+		{name: "an admin's read token", p: limited(principal.TokenScopeRead)},
+		{name: "an admin's write token", p: limited(principal.TokenScopeWrite)},
 		{name: "viewer", p: &principal.Principal{UserID: "00000000-0000-0000-0000-0000000000c1", Source: principal.SourceCookie}},
 		{name: "viewer with the library", p: &principal.Principal{UserID: "00000000-0000-0000-0000-0000000000c2",
 			Libraries: []string{roleLibrary}, Source: principal.SourceJWT}},

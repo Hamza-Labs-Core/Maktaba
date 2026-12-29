@@ -36,6 +36,7 @@ var (
 	TypeInvalidCredentials   = Type("invalid-credentials")
 	TypeAccountLocked        = Type("account-locked")
 	TypeCloudSession         = Type("cloud-session")
+	TypeInsufficientScope    = Type("insufficient-scope")
 	TypeHomeUnreachable      = Type("home-unreachable")
 	TypeEmailExists          = Type("email-exists")
 	TypeUsernameExists       = Type("username-exists")

@@ -1756,6 +1756,27 @@
       "install": null
     },
     {
+      "slug": "insufficient-scope",
+      "status": 403,
+      "area": "accounts",
+      "audience": "app",
+      "codes": [],
+      "title": {
+        "en": "This API token isn't allowed to do that",
+        "ar": "رمز API هذا غير مسموح له بذلك"
+      },
+      "means": {
+        "en": "The token was made with a limited scope: a read token only sees and searches, and neither a read nor a write token can make another token, sign in a device or change a password.",
+        "ar": "أُنشئ هذا الرمز بنطاق محدود: فرمز القراءة يعرض ويبحث فقط، ولا يستطيع رمز القراءة ولا رمز الكتابة إنشاء رمز آخر أو تسجيل دخول جهاز أو تغيير كلمة المرور."
+      },
+      "do": {
+        "en": "On the API tokens page of your account, create a token with the scope the script needs and put it in the script. To make a token or sign in a device, sign in yourself.",
+        "ar": "من صفحة رموز الـ API في حسابكم، أنشئوا رمزًا بالنطاق الذي يحتاج إليه السكربت وضعوه فيه. ولإنشاء رمز أو تسجيل دخول جهاز، سجّلوا الدخول بأنفسكم."
+      },
+      "help": "account#api-tokens",
+      "install": null
+    },
+    {
       "slug": "insufficient-storage",
       "status": 507,
       "area": "playback",
