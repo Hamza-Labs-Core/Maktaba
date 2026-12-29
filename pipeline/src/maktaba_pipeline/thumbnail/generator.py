@@ -132,6 +132,22 @@ WHOLE_PASS_TIMEOUT_SEC = 120.0
 #: The longest one tile's seek may take: past this the source is not answering.
 TILE_TIMEOUT_SEC = 60.0
 
+#: What ffmpeg says when the file could not be read, as opposed to read and with no frame at
+#: the time asked: the sheet then fails, to be tried again.
+_UNREADABLE = (
+    "Error opening input",
+    "Input/output error",
+    "I/O error",
+    "No such file or directory",
+    "Permission denied",
+    "Operation not permitted",
+    "Stale NFS file handle",
+    "Stale file handle",
+    "timed out",
+    "Host is down",
+    "not connected",
+)
+
 #: The longest all the seeks of one sheet may take together.
 TILES_TIMEOUT_SEC = 900.0
 
@@ -429,12 +445,11 @@ async def generate_sprite(
     A large file's tiles are sought one by one (:data:`SEEK_FROM_BYTES`); a smaller one is
     read once, and sought when that pass takes too long.
     """
-    run = runner or _run_ffmpeg
     whole = runner or _run_whole_pass
     out_dir = thumbnail_dir_for(content_hash, root=root)
     out_dir.mkdir(parents=True, exist_ok=True)
     out = out_dir / f"sprite.{cfg.image_format}"
-    if duration_sec > 0 and _size_of(src) >= SEEK_FROM_BYTES:
+    if duration_sec > 0 and await _size_of(src) >= SEEK_FROM_BYTES:
         await _sprite_by_seeking(src, out, duration_sec, cfg, binary=binary, runner=runner)
         write_sprite_index(out, duration_sec, cfg)
         return out
@@ -442,7 +457,7 @@ async def generate_sprite(
     # grid has tiles (or none after the first), and ffmpeg then encodes nothing: every frame
     for keyframes_only in (True, False):
         try:
-            await (whole if keyframes_only else run)(
+            await whole(
                 build_sprite_args(
                     src,
                     str(out),
@@ -457,7 +472,7 @@ async def generate_sprite(
             write_sprite_index(out, duration_sec, cfg)
             return out
         except ThumbnailError as exc:
-            if exc.kind == "ffmpeg_timeout" and keyframes_only and duration_sec > 0:
+            if exc.kind == "ffmpeg_timeout" and duration_sec > 0:
                 await _sprite_by_seeking(src, out, duration_sec, cfg, binary=binary, runner=runner)
                 write_sprite_index(out, duration_sec, cfg)
                 return out
@@ -474,12 +489,14 @@ async def _run_tile(args: list[str]) -> None:
     await _run_ffmpeg(args, timeout_sec=TILE_TIMEOUT_SEC)
 
 
-def _size_of(src: str) -> int:
-    """The file's size, or 0 when it cannot be read here (ffmpeg then says why)."""
+async def _size_of(src: str) -> int:
+    """The file's size, or 0 when it cannot be read here (ffmpeg then says why). Asked on a
+    thread, for a while: a share that stopped answering must not hold the event loop."""
     try:
-        return os.stat(src).st_size
-    except OSError:
+        got = await asyncio.wait_for(asyncio.to_thread(os.stat, src), timeout=TILE_TIMEOUT_SEC)
+    except (OSError, TimeoutError, asyncio.TimeoutError):  # noqa: UP041
         return 0
+    return got.st_size
 
 
 async def _sprite_by_seeking(
@@ -494,15 +511,22 @@ async def _sprite_by_seeking(
     """Make the sheet from one seek per tile, tile ``i`` at ``i * duration / count``.
 
     A tile with no frame (a video track shorter than the file's duration, a damaged part)
-    repeats the one before it, so every later tile keeps its place. Without a first tile, or
-    past :data:`TILES_TIMEOUT_SEC`, the sheet fails.
+    repeats the one before it, so every later tile keeps its place. Without a first tile,
+    when the file stopped being readable, or past :data:`TILES_TIMEOUT_SEC`, the sheet fails.
     """
     run = runner or _run_tile
+
+    async def seek(at: float, tile: Path) -> None:
+        await run(
+            build_tile_args(src, at, str(tile), tile_width=cfg.sprite_tile_width, binary=binary)
+        )
+
     count = max(1, cfg.sprite_columns * cfg.sprite_rows)
     deadline = time.monotonic() + TILES_TIMEOUT_SEC
     tiles = Path(tempfile.mkdtemp(prefix="sprite-tiles-", dir=out.parent))
     try:
         before: Path | None = None
+        repeated = False
         for i in range(count):
             if time.monotonic() > deadline:
                 raise ThumbnailError(
@@ -511,19 +535,24 @@ async def _sprite_by_seeking(
             tile = tiles / f"{i:03d}.{cfg.image_format}"
             at = i * duration_sec / count
             try:
-                await run(
-                    build_tile_args(
-                        src, at, str(tile), tile_width=cfg.sprite_tile_width, binary=binary
-                    )
-                )
+                await seek(at, tile)
             except ThumbnailError as exc:
-                if exc.kind != "ffmpeg_thumbnail" or before is None:
+                unreadable = any(s in exc.stderr_tail for s in _UNREADABLE)
+                if exc.kind != "ffmpeg_thumbnail" or before is None or unreadable:
                     raise
             if not tile.exists():  # ffmpeg can end well with no frame written
                 if before is None:
                     raise ThumbnailError("ffmpeg_thumbnail", stderr_tail="no frame at the start")
                 shutil.copyfile(before, tile)
+                repeated = True
             before = tile
+        if repeated:
+            # a file that went away can also end ffmpeg with nothing said: the start, which
+            # had a frame, must still have one
+            again = tiles / f"again.{cfg.image_format}"
+            await seek(0.0, again)
+            if not again.exists():
+                raise ThumbnailError("ffmpeg_thumbnail", stderr_tail="the file stopped answering")
         await (runner or _run_ffmpeg)(
             build_tiles_sheet_args(
                 str(tiles),

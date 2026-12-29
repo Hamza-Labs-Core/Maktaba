@@ -263,9 +263,9 @@ def test_a_tile_with_no_frame_repeats_the_one_before(tmp_path: Path, bad: range,
     async def fake(args: list[str]) -> None:
         out = Path(args[-1])
         if out.name == "sprite.jpg":
-            seen.extend(p.read_bytes() for p in sorted(out.parent.glob("sprite-tiles-*/*.jpg")))
+            seen.extend(p.read_bytes() for p in sorted(out.parent.glob("sprite-tiles-*/0*.jpg")))
             out.write_bytes(b"sheet")
-        elif int(out.stem) in bad:
+        elif out.stem != "again" and int(out.stem) in bad:
             raise ThumbnailError("ffmpeg_thumbnail", returncode=234)
         else:
             out.write_bytes(out.stem.encode())
@@ -280,6 +280,30 @@ def test_a_tile_with_no_frame_repeats_the_one_before(tmp_path: Path, bad: range,
         with pytest.raises(ThumbnailError):
             _run(made)
     assert not list(tmp_path.rglob("sprite-tiles-*"))
+
+
+@pytest.mark.parametrize("says", ["Input/output error", ""])
+def test_a_share_that_goes_away_fails_the_sheet(tmp_path: Path, says: str) -> None:
+    """Not a sheet of one repeated picture, which nothing would make again."""
+    from maktaba_pipeline.thumbnail.generator import SEEK_FROM_BYTES, generate_sprite
+
+    src = _sparse(tmp_path / "long.mp4", SEEK_FROM_BYTES)
+    calls = 0
+
+    async def fake(args: list[str]) -> None:
+        nonlocal calls
+        calls += 1
+        if calls > 3:
+            raise ThumbnailError("ffmpeg_thumbnail", returncode=1, stderr_tail=says)
+        Path(args[-1]).write_bytes(b"x")
+
+    with pytest.raises(ThumbnailError):
+        _run(
+            generate_sprite(
+                str(src), duration_sec=3600.0, content_hash="h", root=tmp_path, runner=fake
+            )
+        )
+    assert not list(tmp_path.rglob("sprite.*"))
 
 
 def test_seeking_stops_when_the_source_does_not_answer(
@@ -311,12 +335,15 @@ def test_an_ffmpeg_that_is_given_up_on_is_stopped(tmp_path: Path, how: str) -> N
     async def go() -> None:
         if how == "timeout":
             with pytest.raises(ThumbnailError) as got:
-                await _run_ffmpeg([str(tool), str(tmp_path / "out")], timeout_sec=1.0)
+                await _run_ffmpeg([str(tool), str(tmp_path / "out")], timeout_sec=3.0)
             assert got.value.kind == "ffmpeg_timeout"
         else:
             task = asyncio.ensure_future(_run_ffmpeg([str(tool), str(tmp_path / "out")]))
-            while not (pid_file.exists() and pid_file.read_text().strip()):
-                await asyncio.sleep(0.01)
+            for _ in range(1000):
+                if pid_file.exists() and pid_file.read_text().strip():
+                    break
+                assert not task.done(), task
+                await asyncio.sleep(0.02)
             task.cancel()
             with pytest.raises(asyncio.CancelledError):
                 await task

@@ -92,18 +92,58 @@ def _use_plan_exporters(msg: dict[str, Any]) -> str:
 
 
 class Relay:
-    """The engine relay of one ``run``: asks the worker on the run's connection."""
+    """The engine relay of one ``run``: asks the worker on the run's connection.
+
+    The connection is read for as long as the job runs, not only while a question waits for
+    its answer: a job that asks nothing for minutes (one ffmpeg after another) is still
+    cancelled as soon as the worker says so, or goes away.
+    """
 
     def __init__(self, r: asyncio.StreamReader, w: asyncio.StreamWriter) -> None:
         self.r, self.w = r, w
         self._ids = itertools.count(1)
         self._lock = asyncio.Lock()
+        self._waiting: dict[int, asyncio.Future[dict[str, Any]]] = {}
+        self._job: asyncio.Task[Any] | None = None
+        self._ended = False
+        self._reader = asyncio.ensure_future(self._read())
+
+    def cancels(self, job: asyncio.Task[Any]) -> None:
+        """The task the worker's ``cancel`` ends (at once when it came already)."""
+        self._job = job
+        if self._ended:
+            job.cancel()
+
+    async def close(self) -> None:
+        self._reader.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await self._reader
+
+    async def _read(self) -> None:
+        try:
+            while True:
+                msg = await read_frame(self.r)
+                if msg.get("type") == "cancel":
+                    break
+                answer = self._waiting.pop(int(msg.get("id") or 0), None)
+                if msg.get("type") == "engine_reply" and answer and not answer.done():
+                    answer.set_result(msg)
+        except (asyncio.IncompleteReadError, ConnectionError, ValueError):
+            pass  # the worker went away: nobody takes this job's result
+        self._ended = True
+        for answer in self._waiting.values():
+            answer.cancel()
+        if self._job is not None:
+            self._job.cancel()
 
     async def ask(self, op: str, **args: Any) -> Any:
         from maktaba_pipeline.plugins.native import encode_any
 
         async with self._lock:
+            if self._ended:
+                raise asyncio.CancelledError
             n = next(self._ids)
+            answer = self._waiting[n] = asyncio.get_running_loop().create_future()
             await write_frame(
                 self.w,
                 {
@@ -113,14 +153,13 @@ class Relay:
                     "args": {k: encode_any(v) for k, v in args.items()},
                 },
             )
-            while True:
-                msg = await read_frame(self.r)
-                if msg.get("type") == "cancel":
-                    raise asyncio.CancelledError
-                if msg.get("type") == "engine_reply" and msg.get("id") == n:
-                    if "error" in msg:
-                        raise RuntimeError(f"the worker: {msg['error']}")
-                    return msg.get("value")
+            try:
+                msg = await answer
+            finally:
+                self._waiting.pop(n, None)
+            if "error" in msg:
+                raise RuntimeError(f"the worker: {msg['error']}")
+            return msg.get("value")
 
     # maktaba_plugin_sdk.native.EngineRelay
     async def log_event(self, **kw: Any) -> None:
@@ -342,9 +381,7 @@ class Runner:
     async def _run(
         self, msg: dict[str, Any], r: asyncio.StreamReader, w: asyncio.StreamWriter
     ) -> None:
-        from maktaba_pipeline.engine.graph import get_stage
-        from maktaba_pipeline.plugins import firstparty
-        from maktaba_pipeline.plugins.native import failure_to_wire, job_from_wire, result_to_wire
+        from maktaba_pipeline.plugins.native import job_from_wire
 
         stage = str(msg["stage"])
         if stage not in self.stages or msg.get("entry") != self.stages[stage]:
@@ -368,6 +405,24 @@ class Runner:
             await write_frame(w, {"type": "result", "status": "unregistered", "message": missing})
             return
         relay = Relay(r, w)
+        try:
+            await self._run_job(msg, stage, job, relay, w, started)
+        finally:
+            await relay.close()
+
+    async def _run_job(
+        self,
+        msg: dict[str, Any],
+        stage: str,
+        job: Any,
+        relay: Relay,
+        w: asyncio.StreamWriter,
+        started: float,
+    ) -> None:
+        from maktaba_pipeline.engine.graph import get_stage
+        from maktaba_pipeline.plugins import firstparty
+        from maktaba_pipeline.plugins.native import failure_to_wire, result_to_wire
+
         transport = self._transport(str(msg["token"]))
         db = StatementDB(firstparty.registry(self.plugin_of[stage]), transport, engine_relay=relay)
         sdef = get_stage(stage)
@@ -388,6 +443,7 @@ class Runner:
         finally:
             sandbox.JOB_SCOPE.reset(token)
         self.running[job.id] = task
+        relay.cancels(task)
         try:
             result = await task
         except StatementUnregistered as exc:
