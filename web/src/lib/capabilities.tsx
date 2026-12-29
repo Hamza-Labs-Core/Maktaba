@@ -170,6 +170,8 @@ export class CapabilitiesClient {
   private caps: Capabilities = ALL_ON;
   private fetchedAt = -Infinity;
   private inflight: Promise<void> | null = null;
+  /** a push that came during a request, whose answer may be older: its ETag */
+  private outstanding: { etag: unknown } | null = null;
   private generation = 0;
   private readonly listeners = new Set<() => void>();
 
@@ -211,7 +213,12 @@ export class CapabilitiesClient {
         // keep the last good answer; try again at the next refresh
       })
       .finally(() => {
-        if (this.inflight === p) this.inflight = null;
+        if (this.inflight !== p) return;
+        this.inflight = null;
+        // one more request for all the pushes of the meantime, unless this answer has it
+        const push = this.outstanding;
+        this.outstanding = null;
+        if (push) return this.changed(push.etag);
       });
     this.inflight = p;
     return p;
@@ -222,6 +229,7 @@ export class CapabilitiesClient {
     if (typeof etag === "string" && etag !== "" && etag === this.caps.etag) {
       return Promise.resolve();
     }
+    if (this.inflight) this.outstanding = { etag };
     return this.refresh(0);
   }
 
@@ -230,6 +238,7 @@ export class CapabilitiesClient {
     this.generation++;
     this.fetchedAt = -Infinity;
     this.inflight = null;
+    this.outstanding = null;
     this.set(ALL_ON);
   }
 

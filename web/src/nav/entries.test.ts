@@ -3,6 +3,8 @@
 // people type it.
 import { describe, expect, it } from "vitest";
 import app from "../App.tsx?raw";
+import liveTvAr from "../help/content/ar/live-tv-admin.md?raw";
+import machinesAr from "../help/content/ar/machines.md?raw";
 import en from "../i18n/en.json";
 import ar from "../i18n/ar.json";
 import {
@@ -205,6 +207,21 @@ describe("the app's own directions", () => {
         .map((first) => `${key}: ${first}`)
     );
     expect(wrong).toEqual([]);
+  });
+
+  it("name a help topic by its title, and the help a control by its words", () => {
+    for (const [cat, topic] of [
+      [en, /\(Help: ([^,)]+)/g],
+      [ar, /\(المساعدة: ([^،)]+)/g],
+    ] as [Record<string, string>, RegExp][]) {
+      const titles = Object.keys(cat).filter((k) => /^help\.topic\..+\.title$/.test(k));
+      const named = Object.values(cat).flatMap((v) => [...v.matchAll(topic)].map((m) => m[1]));
+      expect(named.length).toBeGreaterThan(0);
+      const known = titles.map((k) => cat[k]);
+      expect(named.filter((n) => !known.includes(n))).toEqual([]);
+    }
+    expect(liveTvAr).toContain(`**${ar["livetv.plex.openExtensions"]}**`);
+    expect(machinesAr).toContain(`**${ar["cluster.relay.switch"]}**`);
   });
 
   it("send nobody to Settings for what has a Manage page of its own", () => {
