@@ -31,7 +31,6 @@ import json
 import os
 import shutil
 import tempfile
-import time
 from collections.abc import Awaitable, Callable, Sequence
 from contextlib import suppress
 from dataclasses import dataclass, field
@@ -502,11 +501,30 @@ async def _sprite_by_seeking(
     binary: str | None,
     runner: FrameRunner | None,
 ) -> None:
+    """:func:`_seek_tiles`, all of it within :data:`TILES_TIMEOUT_SEC`."""
+    try:
+        async with asyncio.timeout(TILES_TIMEOUT_SEC):
+            await _seek_tiles(src, out, duration_sec, cfg, binary=binary, runner=runner)
+    except TimeoutError as exc:
+        raise ThumbnailError(
+            "ffmpeg_timeout", stderr_tail=f"no whole sheet after {TILES_TIMEOUT_SEC:g}s"
+        ) from exc
+
+
+async def _seek_tiles(
+    src: str,
+    out: Path,
+    duration_sec: float,
+    cfg: ThumbnailConfig,
+    *,
+    binary: str | None,
+    runner: FrameRunner | None,
+) -> None:
     """Make the sheet from one seek per tile, tile ``i`` at ``i * duration / count``.
 
     A tile with no frame (a video track shorter than the file's duration, a damaged part)
     repeats the one before it, so every later tile keeps its place. Without a first tile,
-    when the file stopped being readable, or past :data:`TILES_TIMEOUT_SEC`, the sheet fails.
+    or when the file stopped being readable, the sheet fails.
     """
     run = runner or _run_tile
 
@@ -516,16 +534,11 @@ async def _sprite_by_seeking(
         )
 
     count = max(1, cfg.sprite_columns * cfg.sprite_rows)
-    deadline = time.monotonic() + TILES_TIMEOUT_SEC
     tiles = Path(tempfile.mkdtemp(prefix="sprite-tiles-", dir=out.parent))
     try:
         before: Path | None = None
         repeated = False
         for i in range(count):
-            if time.monotonic() > deadline:
-                raise ThumbnailError(
-                    "ffmpeg_timeout", stderr_tail=f"{i} of {count} tiles in {TILES_TIMEOUT_SEC:g}s"
-                )
             tile = tiles / f"{i:03d}.{cfg.image_format}"
             at = i * duration_sec / count
             try:
@@ -547,16 +560,19 @@ async def _sprite_by_seeking(
             await seek(0.0, again)
             if not again.exists():
                 raise ThumbnailError("ffmpeg_thumbnail", stderr_tail="the file stopped answering")
+        # made beside and moved in whole: a stop at any point leaves an earlier sheet as it was
+        sheet = tiles / out.name
         await (runner or _run_ffmpeg)(
             build_tiles_sheet_args(
                 str(tiles),
-                str(out),
+                str(sheet),
                 columns=cfg.sprite_columns,
                 rows=cfg.sprite_rows,
                 image_format=cfg.image_format,
                 binary=binary,
             )
         )
+        sheet.replace(out)
     finally:
         shutil.rmtree(tiles, ignore_errors=True)
 

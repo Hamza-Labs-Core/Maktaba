@@ -230,7 +230,7 @@ def test_a_large_file_is_sought_tile_by_tile_not_read_whole(tmp_path: Path) -> N
     *tiles, sheet = fake.calls
     assert [t[t.index("-ss") + 1] for t in tiles] == [f"{i * 36:.3f}" for i in range(100)]
     assert all(t.index("-ss") < t.index("-i") for t in tiles)
-    assert sheet[sheet.index("-vf") + 1] == "tile=10x10" and sheet[-1] == str(out)
+    assert sheet[sheet.index("-vf") + 1] == "tile=10x10" and Path(sheet[-1]).name == out.name
     assert not list(out.parent.glob("sprite-tiles-*"))
 
 
@@ -263,7 +263,7 @@ def test_a_tile_with_no_frame_repeats_the_one_before(tmp_path: Path, bad: range,
     async def fake(args: list[str]) -> None:
         out = Path(args[-1])
         if out.name == "sprite.jpg":
-            seen.extend(p.read_bytes() for p in sorted(out.parent.glob("sprite-tiles-*/0*.jpg")))
+            seen.extend(p.read_bytes() for p in sorted(out.parent.glob("0*.jpg")))
             out.write_bytes(b"sheet")
         elif out.stem != "again" and int(out.stem) in bad:
             raise ThumbnailError("ffmpeg_thumbnail", returncode=234)
@@ -309,17 +309,25 @@ def test_a_share_that_goes_away_fails_the_sheet(tmp_path: Path, says: str) -> No
 def test_seeking_stops_when_the_source_does_not_answer(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """The limit covers a seek under way too, not only the start of the next."""
     from maktaba_pipeline.thumbnail import generator
 
     src = _sparse(tmp_path / "long.mp4", generator.SEEK_FROM_BYTES)
-    monkeypatch.setattr(generator, "TILES_TIMEOUT_SEC", -1.0)
+    monkeypatch.setattr(generator, "TILES_TIMEOUT_SEC", 0.2)
+    (tmp_path / "h").mkdir()
+    (tmp_path / "h" / "sprite.jpg").write_bytes(b"earlier")
+
+    async def stuck(_args: list[str]) -> None:
+        await asyncio.sleep(30)
+
     with pytest.raises(ThumbnailError) as got:
         _run(
             generator.generate_sprite(
-                str(src), duration_sec=9.0, content_hash="h", root=tmp_path, runner=_FakeFFmpeg()
+                str(src), duration_sec=9.0, content_hash="h", root=tmp_path, runner=stuck
             )
         )
     assert got.value.kind == "ffmpeg_timeout"
+    assert [p.read_bytes() for p in tmp_path.rglob("sprite*")] == [b"earlier"]
 
 
 @pytest.mark.skipif(os.name != "posix", reason="signals")

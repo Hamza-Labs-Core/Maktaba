@@ -198,6 +198,21 @@ async def extract_embedded(
         raise ExtractSubtitleError("ffmpeg_not_found")
     dest = Path(out_path)
     dest.parent.mkdir(parents=True, exist_ok=True)
+
+    def written() -> tuple[int, int] | None:
+        try:
+            st = dest.stat()
+        except OSError:
+            return None
+        return st.st_mtime_ns, st.st_size
+
+    before = written()
+
+    def drop_half_file() -> None:
+        # an earlier run's file that ffmpeg had not opened yet is whole: it stays
+        if written() != before:
+            dest.unlink(missing_ok=True)
+
     args = build_extract_args(
         src,
         subtitle_index=track.subtitle_index,
@@ -214,10 +229,10 @@ async def extract_embedded(
         async with stopped_after(proc):
             _, stderr = await proc.communicate()
     except asyncio.CancelledError:
-        dest.unlink(missing_ok=True)  # half a file
+        drop_half_file()
         raise
     if proc.returncode != 0:
-        dest.unlink(missing_ok=True)
+        drop_half_file()
         raise ExtractSubtitleError(
             "ffmpeg_exit",
             returncode=proc.returncode,
