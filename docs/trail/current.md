@@ -1,11 +1,11 @@
 ---
 schema: 1
-tag: v0.3.209
-up_to_commit: 412dae103
-built_from: v0.3.208
+tag: v0.3.210
+up_to_commit: 14faae31b
+built_from: v0.3.209
 ---
 
-# Trail snapshot: v0.3.209
+# Trail snapshot: v0.3.210
 
 
 
@@ -36,7 +36,7 @@ built_from: v0.3.208
 - Read live state read-only and reproduce on scratch before fixing; never stop live processes during an update watch. (d20261123-cic-lock-timeout)
 - Tags come from `next_tag.py --green` only. (#730)
 - Keep secrets out of output; optional-service release steps warn, not fail. (#78, #957)
-- Upload release assets one per call and verify each is `uploaded`. (d20261130-release-upload-504-then-422)
+- Upload release assets one per call, verify each is `uploaded`, and bound each call: retries do not end a hung request; asset timestamps show which upload stalled. (d20261130-release-upload-504-then-422, #2093)
 - Prove deploy rollback by comparing the whole node before and after each injected failure, on a real VM for decisive cases. (d20261124-cloud-deploy-goes-back)
 - A failed update holds for a person instead of auto-restoring a dump. (#1601)
 - Prove a signing setup with a small manual workflow on main before a tag depends on it. Dry-run release scripts on PRs with the release's exact call forms and several files, and sign for real in PR CI with a throwaway certificate (`tools/release/win-sign/test-cert.ps1`). (#1930, #1935, #1938)
@@ -371,7 +371,7 @@ built_from: v0.3.208
 | #2052 | 2026-12-26 | chore(web): bump lightningcss from 1.29.3 to 1.33.0 |
 | #2053 | 2026-12-26 | chore(web): bump prettier from 3.4.2 to 3.10.3 and reformat |
 | #2055 | 2026-12-26 | chore(web): bump es-check from 8.0.2 to 9.9.2 |
-| #2093 | 2026-12-28 | fix(release): an upload that hangs is tried again, not waited for |
+| #2096 | 2026-12-29 | fix(thumbnails): a long video's sheet is sought, and a plugin can stop its own tool |
 
 ## Index
 
@@ -1351,4 +1351,5 @@ built_from: v0.3.208
 | 2086-when-background-work-runs | 2026-12-28 | pr | When background work runs (story 54.54) |
 | 2088-tee-hid-two-dead-tests | 2026-12-28 | pr | A second source for pack files, and two tests that never ran |
 | 2090-store-kind | 2026-12-28 | pr | The store says whether someone waits on a plugin (story 54.54) |
+| 2093-hung-upload | 2026-12-28 | pr | A release upload that hangs is tried again |
 
