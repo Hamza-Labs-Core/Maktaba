@@ -55,7 +55,10 @@ func TestStation_RejoinIsOneHLSDiscontinuity(t *testing.T) {
 	now := time.Now()
 	st, err := StartStation(StationConfig{
 		FFmpeg: bin, Profile: OutputProfile{Width: 320, Height: 180, FPS: 30, VideoKbps: 300,
-			Encoder: EncoderSoftware, SegmentSeconds: 1, HLSListSize: 10},
+			Encoder: EncoderSoftware, SegmentSeconds: 1, HLSListSize: 10,
+			// asked of ffmpeg itself: the answer is kept per binary, and this test binary
+			// was asked before as a fake ffmpeg (ffmpeg 4.4 has the option's older name)
+			HLSSegmentOption: HLSSegmentOptionFor("ffmpeg")},
 		Repo: &syncRepo{blocks: []ProgramBlock{{Seq: 1, Kind: KindProgram, VideoID: uuid.New(), Path: clip,
 			StartAt: now, EndAt: now.Add(60 * time.Second), SourceDurationMS: 60_000}}},
 		Prober: stubProber{}, Resolver: NewYtDlp(""), Logger: testLogger(t),
