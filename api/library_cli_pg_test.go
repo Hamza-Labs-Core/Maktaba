@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -190,6 +191,34 @@ func TestVideosCommandOnPostgres(t *testing.T) {
 			t.Fatalf("a collection's video is left out:\n%s", out)
 		}
 	})
+}
+
+// A file that is there is never written over unasked, and one that is keeps who may read it.
+func TestExportCreateFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "a")
+	one, err := createFile(path, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := createFile(path, false); err == nil {
+		t.Fatal("two exports write one file")
+	}
+	if err := one.finish(nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(path, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	two, err := createFile(path, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := two.finish(nil); err != nil {
+		t.Fatal(err)
+	}
+	if st, err := os.Stat(path); err != nil || runtime.GOOS != "windows" && st.Mode().Perm() != 0o600 {
+		t.Fatalf("%v %v, want 0600 kept", st.Mode(), err)
+	}
 }
 
 func TestExportFileName(t *testing.T) {

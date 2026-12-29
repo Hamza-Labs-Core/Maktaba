@@ -215,6 +215,10 @@ type Handler struct {
 	// (story 49.7), and whether a video still lacks its document
 	bm25 bm25State
 
+	// StateProbe is how long a search may wait to learn that state, when longer than
+	// bm25StateProbe: a command that runs one search has no later one to correct it.
+	StateProbe time.Duration
+
 	// phraseAbandoned counts the phrase boosts past their budget (story 49.9)
 	phraseAbandoned atomic.Int64
 

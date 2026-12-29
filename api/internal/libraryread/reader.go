@@ -18,6 +18,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -49,10 +50,12 @@ type Reader struct {
 // Open is a Reader on dsn whose connections are read only: the database refuses a write the
 // code above it makes. Nothing is dialled yet.
 func Open(dsn string) (*Reader, error) {
-	db, err := pgdsn.Open(pgdsn.WithParam(dsn, "default_transaction_read_only", "on"))
+	// bounded: a server that takes the connection and says nothing never outlasts the context
+	c, err := pgdsn.BoundedConnector(pgdsn.WithParam(dsn, "default_transaction_read_only", "on"))
 	if err != nil {
 		return nil, err
 	}
+	db := sql.OpenDB(c)
 	// an AI app may keep the command open all day: few connections, none kept idle
 	db.SetMaxOpenConns(6)
 	db.SetConnMaxIdleTime(30 * time.Second)
@@ -68,7 +71,7 @@ func New(db *sql.DB) *Reader {
 	r.Get("/videos/{id}/segments", v.Segments)
 	r.Get("/videos/{id}/subtitles", v.Subtitles)
 	r.Get("/videos/{id}/chapters", v.Chapters)
-	s := &search.Handler{DB: db, Logger: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	s := &search.Handler{DB: db, StateProbe: 10 * time.Second, Logger: slog.New(slog.NewTextHandler(io.Discard, nil))}
 	r.Post("/search", s.Search)
 	return &Reader{db: db, routes: r}
 }
@@ -84,7 +87,10 @@ func (r *Reader) Ping(ctx context.Context) error {
 	err := r.db.PingContext(ctx)
 	var refused *pq.Error
 	var op *net.OpError
+	var name *net.DNSError
 	switch {
+	case errors.As(err, &name), errors.Is(err, os.ErrPermission):
+		return err // its settings are wrong, whether it runs or not
 	case errors.As(err, &refused) && (refused.Code == "57P03" || refused.Code == "57P01"),
 		errors.As(err, &op), errors.Is(err, context.DeadlineExceeded), errors.Is(err, driver.ErrBadConn), errors.Is(err, io.EOF):
 		return ErrNotRunning

@@ -133,7 +133,7 @@ func (h *Handler) bm25Now(ctx context.Context) (ready, missing bool) {
 	}
 	// its own deadline: a request the client gave up on is no reason to drop every search
 	// to the line path for a minute
-	pctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), bm25StateProbe)
+	pctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), max(h.StateProbe, bm25StateProbe))
 	defer cancel()
 	st.ttl = bm25StateTTL
 	ready, err := searchindex.Ready(pctx, h.DB)
@@ -147,6 +147,10 @@ func (h *Handler) bm25Now(ctx context.Context) (ready, missing bool) {
 		// that assumed one missing read every transcript's lines beside the index: 25 s. It
 		// is asked again with no search waiting, so a video lacking its document is found.
 		was := st.missing
+		if st.asking { // its answer is on the way: never the same query beside it
+			st.ready, st.at, st.ttl = ready, time.Now(), bm25StateRetry
+			return ready, was
+		}
 		if err := h.DB.QueryRowContext(pctx, bm25MissingSQL).Scan(&missing); err != nil {
 			missing, st.ttl = was, bm25StateRetry
 			if !st.asking {

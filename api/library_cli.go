@@ -21,6 +21,8 @@ import (
 	"text/tabwriter"
 	"unicode"
 
+	"github.com/google/uuid"
+
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/libraryread"
 )
 
@@ -470,42 +472,38 @@ func (c videosCLI) exportFiles(ctx context.Context, f videosFlags) error {
 	return nil
 }
 
-// newFile is a file being written: it takes its name only once it is whole, so an export that
-// fails leaves whatever had that name as it was.
+// newFile is a file being written. A new name is taken from the start, so two exports never
+// share it; one written over (force) keeps what it had until the new one is whole.
 type newFile struct {
 	*os.File
-	path  string
-	force bool
+	path string // where it goes; its own name unless it replaces another
 }
 
 // createFile starts a file; one that is there stays as it is unless force.
 func createFile(path string, force bool) (*newFile, error) {
-	n := &newFile{path: path, force: force}
-	if err := n.free(); err != nil {
+	const fresh = os.O_WRONLY | os.O_CREATE | os.O_EXCL
+	f, err := os.OpenFile(path, fresh, 0o644) //nolint:gosec // the path the user gave
+	if !errors.Is(err, os.ErrExist) {
+		return &newFile{f, path}, err
+	}
+	if !force {
+		return nil, fmt.Errorf("%s is there already: choose another, or pass --force to write over it", path)
+	}
+	old, err := os.Stat(path)
+	if err != nil {
 		return nil, err
 	}
-	f, err := os.CreateTemp(filepath.Dir(path), ".maktaba-export-*")
-	n.File = f
-	return n, err
-}
-
-func (n *newFile) free() error {
-	if _, err := os.Lstat(n.path); err == nil && !n.force {
-		return fmt.Errorf("%s is there already: choose another, or pass --force to write over it", n.path)
+	if !old.Mode().IsRegular() {
+		return nil, fmt.Errorf("%s is no file", path)
 	}
-	return nil
+	f, err = os.OpenFile(filepath.Join(filepath.Dir(path), ".maktaba-export-"+uuid.NewString()), fresh, old.Mode().Perm())
+	return &newFile{f, path}, err
 }
 
 // finish gives the file its name, or drops it when err says its writing failed.
 func (n *newFile) finish(err error) error {
-	if err == nil {
-		err = n.Chmod(0o644)
-	}
 	err = errors.Join(err, n.Close())
-	if err == nil {
-		err = n.free() // made by someone else meanwhile
-	}
-	if err == nil {
+	if err == nil && n.Name() != n.path {
 		err = os.Rename(n.Name(), n.path)
 	}
 	if err != nil {
