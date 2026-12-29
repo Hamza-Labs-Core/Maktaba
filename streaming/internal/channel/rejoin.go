@@ -18,6 +18,15 @@ import (
 // ground. Its file is fine: the feeder plans again at now.
 var ErrFellBehind = errors.New("channel: the block fell behind the clock")
 
+// errClockMoved ends a file block the wall clock left behind: it was set forward, or the
+// machine slept. ffmpeg paces itself on a clock that does neither, so the block would
+// stay behind the schedule until its end. The encode kept up: this is no overload, and
+// does not count against ErrFellBehind's once a minute.
+var errClockMoved = errors.New("channel: the wall clock moved forward")
+
+// rejoins reports a block that ended only to go on at now.
+func rejoins(err error) bool { return errors.Is(err, ErrFellBehind) || errors.Is(err, errClockMoved) }
+
 // rejoinLimits decide when a block has fallen behind (zero fields: the defaults;
 // tests shorten them).
 type rejoinLimits struct {
@@ -36,6 +45,9 @@ const (
 	// muxerCloseWait: a muxer that has not ended this long after its input closed is
 	// killed.
 	muxerCloseWait = 3 * time.Second
+	// hlsDeleteThreshold: the segments kept past the playlist's window (MuxerArgs'
+	// -hls_delete_threshold): a player may still be reading them.
+	hlsDeleteThreshold = 3
 )
 
 func (l rejoinLimits) normalised() rejoinLimits {
@@ -54,27 +66,24 @@ func (l rejoinLimits) normalised() rejoinLimits {
 	return l
 }
 
-// lagSample is how far behind the clock a block's output was at an instant.
-type lagSample struct {
-	at  time.Time
-	lag time.Duration
-}
+// lagSample is how much a block had put out after running for a time.
+type lagSample struct{ ran, output time.Duration }
 
-// lagWatch follows how far behind the clock a block's own output is.
+// lagWatch follows a block's rate. Both sides come from the block itself (the monotonic
+// clock since its launch, the span of its timestamps), so a step of the wall clock is
+// no loss of ground.
 type lagWatch struct {
 	limits  rejoinLimits
 	samples []lagSample
 }
 
-// observe records the lag at an instant output arrived, and reports whether the block
-// has fallen behind: further than the limit, and further than it was a full span ago
-// (it runs below real time). One that gains on the clock is left to catch up. A pause
-// in the output starts the measurement afresh: a source that stopped is stallWatch's
-// business, and one that came back is given the time to show it catches up.
-func (w *lagWatch) observe(at time.Time, lag time.Duration) (rate float64, fell bool) {
-	n := len(w.samples)
-	if n > 0 {
-		since := at.Sub(w.samples[n-1].at)
+// observe records the output at an instant some arrived, and reports the rate over the
+// last full span and whether that is below real time. A pause in the output starts the
+// measurement afresh: a source that stopped is stallWatch's business, and one that came
+// back is given the time to show it catches up.
+func (w *lagWatch) observe(ran, output time.Duration) (rate float64, losing bool) {
+	if n := len(w.samples); n > 0 {
+		since := ran - w.samples[n-1].ran
 		if since < w.limits.span/20 {
 			return 0, false
 		}
@@ -82,17 +91,16 @@ func (w *lagWatch) observe(at time.Time, lag time.Duration) (rate float64, fell 
 			w.samples = w.samples[:0]
 		}
 	}
-	w.samples = append(w.samples, lagSample{at, lag})
-	for len(w.samples) > 1 && at.Sub(w.samples[1].at) >= w.limits.span {
+	w.samples = append(w.samples, lagSample{ran, output})
+	for len(w.samples) > 1 && ran-w.samples[1].ran >= w.limits.span {
 		w.samples = w.samples[1:]
 	}
 	first := w.samples[0]
-	span := at.Sub(first.at)
+	span, made := ran-first.ran, output-first.output
 	if span < w.limits.span {
 		return 0, false
 	}
-	rate = 1 - (lag-first.lag).Seconds()/span.Seconds()
-	return rate, lag > w.limits.behind && lag > first.lag
+	return made.Seconds() / span.Seconds(), made < span
 }
 
 // rejoinGuard spaces a station's rejoins, so a host that stays too slow does not

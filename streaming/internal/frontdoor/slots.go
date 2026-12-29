@@ -307,6 +307,13 @@ func (s *Slots) Bootstrap(ctx context.Context) error {
 			previous = name
 		}
 	}
+	// A slot refuses a role older than its own (slot.Server.warm). One that outlived the
+	// last front door may have an epoch whose write to tv_slots never happened.
+	for name := range s.Addrs {
+		if st, err := s.probe(ctx, name); err == nil && st.Epoch > epoch {
+			epoch = st.Epoch
+		}
+	}
 	fresh := live == ""
 	if fresh {
 		live = slot.Blue
@@ -1168,9 +1175,27 @@ func ids(in []uuid.UUID) []string {
 	return out
 }
 
+// warmCurrent reports whether a warm request still matches the routing. A failover may
+// have run since it was planned; an older slot applies a stale request all the same (a
+// newer one refuses it), and the standby's set would stop the channels now live there.
+func (s *Slots) warmCurrent(name string, w slot.WarmRequest) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if w.Epoch != s.epoch {
+		return false
+	}
+	switch w.Role {
+	case slot.RoleLive:
+		return name == s.live
+	case slot.RoleStandby:
+		return name == s.standby
+	}
+	return name != s.live
+}
+
 func (s *Slots) sendWarm(ctx context.Context, name string, w slot.WarmRequest) *slot.Status {
 	base := s.Base(name)
-	if base == "" {
+	if base == "" || !s.warmCurrent(name, w) {
 		return nil
 	}
 	body, _ := json.Marshal(w)

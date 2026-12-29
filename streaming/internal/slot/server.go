@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"sort"
+	"sync"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -56,6 +57,9 @@ type Server struct {
 	Bind func(ctx context.Context, release string) error
 
 	started time.Time
+
+	// roleMu: a warm request and a beat take their role one after the other.
+	roleMu sync.Mutex
 }
 
 func (s *Server) now() time.Time {
@@ -225,7 +229,19 @@ func (s *Server) warm(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad body", http.StatusBadRequest)
 		return
 	}
+	// One request at a time, and none between a beat's role and what goes with it: a
+	// request judged current is applied whole before a newer role arrives.
+	s.roleMu.Lock()
+	defer s.roleMu.Unlock()
 	if req.Role != "" {
+		if role, epoch := s.State.Role(); req.Epoch < epoch {
+			// planned before a failover or a swap: its set, its budget and its
+			// exclusivity belong to a role this slot no longer has
+			s.log().Info("tv slot: a warm request from an older epoch is refused", "role", role, "epoch", epoch,
+				"asked_role", req.Role, "asked_epoch", req.Epoch, "event", "tv_slot_warm_stale")
+			http.Error(w, "the slot has a newer role", http.StatusConflict)
+			return
+		}
 		if s.State.SetRole(req.Role, req.Epoch) {
 			s.log().Info("tv slot: role", "role", req.Role, "epoch", req.Epoch,
 				"event", "tv_slot_role")
@@ -354,7 +370,10 @@ func (s *Server) BeatOnce(ctx context.Context) error {
 		}
 		return err
 	}
-	if s.State.SetRole(role, epoch) {
+	s.roleMu.Lock()
+	changed := s.State.SetRole(role, epoch)
+	s.roleMu.Unlock()
+	if changed {
 		s.log().Info("tv slot: role", "role", role, "epoch", epoch, "event", "tv_slot_role")
 	}
 	if release != nil {

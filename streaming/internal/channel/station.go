@@ -11,6 +11,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -133,6 +135,8 @@ type Station struct {
 	rejoining chan struct{}
 	// rejoins spaces the blocks ended for falling behind.
 	rejoins rejoinGuard
+	// clockRejoins: the same for blocks ended because the clock moved.
+	clockRejoins rejoinGuard
 	// gate: a fresh muxer gets only PAT/PMT until the first segment-grid IDR
 	// (AlignSegments); gateSince is when the gate closed (zero: open).
 	gateSince time.Time
@@ -591,17 +595,52 @@ func (s *Station) staleSegmentDelay() time.Duration {
 }
 
 // reapStaleSegments deletes the previous muxer's segments once they have
-// left the HLS window (the new muxer never deletes files it didn't make).
+// left the HLS window, the front door's stitched one too (outrun) (the new muxer never deletes files it didn't make).
 func (s *Station) reapStaleSegments(names []string) {
+	wait := s.staleSegmentDelay()
 	for len(names) > 0 {
 		select {
 		case <-s.stopping:
 			return
-		case <-time.After(s.staleSegmentDelay()):
+		case <-time.After(wait):
 		}
+		wait = time.Duration(s.cfg.Profile.SegmentSeconds) * time.Second
 		pl, _ := readShared(filepath.Join(s.dir, "index.m3u8"))
-		names = removeUnlisted(s.dir, names, string(pl))
+		old, kept := outrun(listSegments(s.dir), names, s.cfg.Profile.HLSListSize+hlsDeleteThreshold)
+		names = append(removeUnlisted(s.dir, old, string(pl)), kept...)
 	}
+}
+
+// outrun splits a dead muxer's segments, oldest first, into those with at least keep
+// newer segments on disk and the rest. The front door's playlist (the stitcher) lists the
+// last window of segments whichever muxer made them, and a station below real time takes
+// longer than the window's nominal length to fill it: only the count tells.
+func outrun(onDisk, names []string, keep int) (old, kept []string) {
+	mine := map[string]bool{}
+	for _, n := range names {
+		mine[n] = true
+	}
+	newer := 0
+	for _, n := range onDisk {
+		if !mine[n] && strings.HasSuffix(n, ".ts") {
+			newer++
+		}
+	}
+	sort.Slice(names, func(i, j int) bool { return segmentNumber(names[i]) < segmentNumber(names[j]) })
+	cut := len(names)
+	for ; cut > 0 && newer < keep; cut-- {
+		if strings.HasSuffix(names[cut-1], ".ts") {
+			newer++
+		}
+	}
+	return names[:cut:cut], names[cut:]
+}
+
+// segmentNumber is N of seg-N.ts (seg-N.ts.tmp).
+func segmentNumber(name string) int64 {
+	n, _, _ := strings.Cut(strings.TrimPrefix(name, "seg-"), ".")
+	v, _ := strconv.ParseInt(n, 10, 64)
+	return v
 }
 
 // removeUnlisted deletes the named segment files that the playlist no
@@ -845,7 +884,7 @@ func (p *stationPlayback) run(ctx context.Context) (complete bool, minSpan float
 	} else {
 		release(false)
 	}
-	if err != nil && ctx.Err() == nil && !errors.Is(err, ErrFellBehind) { // that one is logged with its lag
+	if err != nil && ctx.Err() == nil && !rejoins(err) { // that one is logged with its lag
 		s.log.Warn("channel: block failed", "kind", seg.Kind, "seq", seg.Block.Seq,
 			"err", err.Error(), "event", "channel_block_failed")
 		if seg.Kind == KindLive {
@@ -1166,7 +1205,7 @@ func (s *Station) runBlock(ctx context.Context, prof OutputProfile, in BlockInpu
 	cmd.Stderr = io.MultiWriter(tail, logWriter{s})
 	s.logf("%s %s src=%q dur=%.3f off=%.3f enc=%s\n",
 		time.Now().Format(time.RFC3339), in.Kind, in.Source, in.DurationSec, in.TSOffsetSec, prof.Encoder)
-	launched := time.Now()
+	launched, launchedWall := time.Now(), s.cfg.Now().Round(0)
 	if err := cmd.Start(); err != nil {
 		return blockResult{}, err
 	}
@@ -1192,7 +1231,7 @@ func (s *Station) runBlock(ctx context.Context, prof OutputProfile, in BlockInpu
 	watch := lagWatch{limits: limits}
 	made := &ptsTracker{}
 	scan := &packetWriter{w: writerFunc(func(b []byte) (int, error) { made.scan(b); return len(b), nil })}
-	fellBehind := false
+	var rejoin error // why the block ends early to go on at now
 	buf := make([]byte, 64*1024)
 	for {
 		n, rerr := stdout.Read(buf)
@@ -1202,12 +1241,27 @@ func (s *Station) runBlock(ctx context.Context, prof OutputProfile, in BlockInpu
 			if !q.push(buf[:n]) {
 				_ = cmd.Process.Kill() // abandoned (station stopping)
 			}
-			if in.Kind == "file" && !fellBehind {
+			if in.Kind == "file" && rejoin == nil {
 				_, _ = scan.Write(buf[:n])
-				now := s.cfg.Now()
-				lag := now.Sub(start) - time.Duration(made.span()*float64(time.Second))
-				if rate, fell := watch.observe(now, lag); fell && pb.forwarding.Load() && s.rejoins.take(now, limits.every) {
-					fellBehind = true
+				ran, output := time.Since(launched), time.Duration(made.span()*float64(time.Second))
+				now := s.cfg.Now().Round(0)
+				lag := now.Sub(start) - output
+				step := now.Sub(launchedWall) - ran // what the wall clock moved by itself
+				rate, losing := watch.observe(ran, output)
+				switch {
+				case lag <= limits.behind || !pb.forwarding.Load():
+				case lag-step <= limits.behind:
+					// The clock was set forward, or the machine slept: the encode is
+					// healthy, the schedule moved. Go to its place there, once.
+					if s.clockRejoins.take(time.Now(), limits.every) {
+						rejoin = errClockMoved
+						s.log.Info("channel: the clock moved forward; rejoining the schedule at now", "kind", pb.seg.Kind,
+							"seq", pb.seg.Block.Seq, "moved_sec", math.Round(step.Seconds()*10)/10,
+							"event", "channel_clock_moved")
+						_ = cmd.Process.Kill()
+					}
+				case losing && s.rejoins.take(time.Now(), limits.every):
+					rejoin = ErrFellBehind
 					s.log.Warn("channel: fell behind the clock; rejoining the schedule at now", "kind", pb.seg.Kind,
 						"seq", pb.seg.Block.Seq, "behind_sec", math.Round(lag.Seconds()*10)/10,
 						"rate", math.Round(rate*100)/100, "event", "channel_fell_behind")
@@ -1236,8 +1290,8 @@ func (s *Station) runBlock(ctx context.Context, prof OutputProfile, in BlockInpu
 	elapsed := time.Since(launched).Seconds()
 	s.logf("  done elapsed=%.3f bytes=%d err=%v\n", elapsed, written, waitErr)
 	res := blockResult{written: written}
-	if fellBehind {
-		return res, ErrFellBehind
+	if rejoin != nil {
+		return res, rejoin
 	}
 	if waitErr == nil && elapsed >= in.DurationSec-lookaheadAllowance(in) {
 		res.complete = true

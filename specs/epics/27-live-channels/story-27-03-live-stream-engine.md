@@ -164,4 +164,8 @@ sync.
   on the clock is left to catch up; live sources and slates are not
   touched. Where the timeline jumps forward by more than 10 s, the muxer
   is changed: HLS gets one `EXT-X-DISCONTINUITY` with media sequence
-  numbers that go on, and timestamps still only increase.
+  numbers that go on, and timestamps still only increase. The old muxer's
+  segments stay on disk until a full window of newer ones exists. When it
+  is the wall clock that moved forward (set, or the machine slept) and the
+  encode kept up, the program rejoins the schedule once in the same way,
+  logged as `channel_clock_moved` and not counted as a slow host.

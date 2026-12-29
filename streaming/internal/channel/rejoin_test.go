@@ -2,56 +2,44 @@ package channel
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
 )
 
-// What counts as fallen behind: far behind the clock and still losing ground.
+// Losing ground is a rate below real time over a full span.
 func TestLagWatch(t *testing.T) {
-	t0 := tm("2026-12-27T19:05:00Z")
-	// run feeds one sample a second: the output runs at rate(second) from startLag
-	// behind; it returns the second the block counted as fallen behind (0: never).
-	run := func(startLag float64, secs int, rate func(int) float64) int {
+	// run feeds one sample a second, the output running at rate(second); it returns the
+	// first second that counted as losing ground (0: never).
+	run := func(secs int, rate func(int) float64) int {
 		w := lagWatch{limits: rejoinLimits{}.normalised()}
-		lag := startLag
+		output := 0.0
 		for i := 1; i <= secs; i++ {
 			r := rate(i)
-			lag += 1 - r
+			output += r
 			if r == 0 {
 				continue // no output, no sample
 			}
-			if _, fell := w.observe(t0.Add(time.Duration(i)*time.Second), time.Duration(lag*float64(time.Second))); fell {
+			if _, losing := w.observe(time.Duration(i)*time.Second, time.Duration(output*float64(time.Second))); losing {
 				return i
 			}
 		}
 		return 0
 	}
 	steady := func(r float64) func(int) float64 { return func(int) float64 { return r } }
-	if at := run(0, 120, steady(0.6)); at < 37 || at > 40 { // 15 s behind after 37.5 s
-		t.Errorf("0.6x: fell behind at %d s, want about 38", at)
+	for r, want := range map[float64]int{0.6: 11, 0.9: 11, 1: 0, 1.05: 0, 2: 0} { // after one full span
+		if at := run(120, steady(r)); at != want {
+			t.Errorf("%vx: losing ground at %d s, want %d", r, at, want)
+		}
 	}
-	if at := run(0, 30, steady(0.6)); at != 0 {
-		t.Errorf("0.6x, 12 s behind: ended at %d s", at)
-	}
-	if at := run(60, 50, steady(2)); at != 0 {
-		t.Errorf("60 s behind but catching up at 2x: ended at %d s", at)
-	}
-	if at := run(60, 50, steady(1.05)); at != 0 {
-		t.Errorf("60 s behind but gaining slowly: ended at %d s", at)
-	}
-	if at := run(0, 600, steady(1)); at != 0 {
-		t.Errorf("on the clock: ended at %d s", at)
-	}
-	if at := run(20, 30, steady(0.9)); at < 11 || at > 12 { // a full span first
-		t.Errorf("20 s behind at 0.9x: ended at %d s, want after one span", at)
-	}
-	// a share that stops for 20 s and comes back: the block catches up, it is not ended
-	if at := run(0, 90, func(i int) float64 {
+	// a share that stops for 20 s and comes back: the block catches up
+	if at := run(90, func(i int) float64 {
 		switch {
 		case i > 10 && i <= 30:
 			return 0
@@ -60,7 +48,109 @@ func TestLagWatch(t *testing.T) {
 		}
 		return 1
 	}); at != 0 {
-		t.Errorf("a pause that is made up: ended at %d s", at)
+		t.Errorf("a pause that is made up: losing ground at %d s", at)
+	}
+}
+
+// steppedStation airs a healthy encode under the default limits, on a wall clock the
+// test sets forward.
+func steppedStation(t *testing.T) (*Station, *atomic.Int64) {
+	t.Helper()
+	realTime(t)
+	t.Setenv(fakeFFmpegEnv, "1")
+	bin, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := filepath.Join(t.TempDir(), "a.mp4")
+	_ = os.WriteFile(src, []byte("x"), 0o644)
+	var step atomic.Int64
+	now := time.Now()
+	st, err := StartStation(StationConfig{
+		FFmpeg: bin, Profile: OutputProfile{Width: 320, Height: 180, FPS: 30, Encoder: EncoderSoftware,
+			SegmentSeconds: 1, HLSListSize: 1},
+		Repo: &syncRepo{blocks: []ProgramBlock{{Seq: 1, Kind: KindProgram, Path: src, StartAt: now.Add(-time.Minute),
+			EndAt: now.Add(10 * time.Minute), SourceDurationMS: 11 * 60_000}}},
+		Prober: stubProber{}, Resolver: NewYtDlp(""), Logger: testLogger(t),
+		Now: func() time.Time { return time.Now().Add(time.Duration(step.Load())) },
+	}, uuidFor(t), filepath.Join(t.TempDir(), "hls"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		st.Stop()
+		<-st.Done()
+	})
+	if !waitForSoft(20*time.Second, func() bool { return !st.Stats().Reached.IsZero() }) {
+		t.Fatal("no output")
+	}
+	return st, &step
+}
+
+// The clock set 20 s forward under a healthy encode: the schedule follows the wall clock,
+// so the block rejoins it once, and it is not taken for a host that is too slow (whose
+// one rejoin a minute stays unused).
+func TestStation_ClockStepRejoinsOnceAndIsNoOverload(t *testing.T) {
+	st, step := steppedStation(t)
+	runs := func() int { return strings.Count(blocksLog(st), " file src=") }
+	step.Store(int64(20 * time.Second))
+	if !waitForSoft(20*time.Second, func() bool { return runs() == 2 }) {
+		t.Fatalf("the station stayed behind the schedule:\n%s", blocksLog(st))
+	}
+	if !waitForSoft(20*time.Second, func() bool {
+		return time.Now().Add(20*time.Second).Sub(st.Stats().Reached) < 2*time.Second
+	}) {
+		t.Errorf("the output is not at the new time: %v", st.Stats().Reached)
+	}
+	time.Sleep(time.Second)
+	if n := runs(); n != 2 || strings.Contains(blocksLog(st), " slate src=") {
+		t.Errorf("%d runs of the file, want one rejoin and no slate:\n%s", n, blocksLog(st))
+	}
+	if !st.rejoins.take(time.Now(), time.Hour) {
+		t.Error("the clock step was counted as an overload")
+	}
+}
+
+// A step short of the limit leaves the block alone, also once a rate has been measured.
+func TestStation_SmallClockStepLeavesTheBlock(t *testing.T) {
+	st, step := steppedStation(t)
+	step.Store(int64(10 * time.Second))
+	time.Sleep(2 * time.Second)
+	if n := strings.Count(blocksLog(st), " file src="); n != 1 {
+		t.Errorf("%d runs of the file after a 10 s step, want 1:\n%s", n, blocksLog(st))
+	}
+}
+
+// A muxer changed while the station runs at half speed: when the nominal window has
+// passed, the new muxer has made half of it, and the front door's playlist still lists the
+// old one's last segments. They stay until enough newer ones exist.
+func TestOutrun_KeepsTheStitchedWindow(t *testing.T) {
+	const window = 10
+	var stale, disk []string
+	for i := 1; i <= 13; i++ {
+		stale = append(stale, fmt.Sprintf("seg-%d.ts", i))
+	}
+	stale = append(stale, "seg-14.ts.tmp")
+	for made := 0; made <= window+hlsDeleteThreshold; made++ {
+		disk = append([]string(nil), stale...)
+		for i := 0; i < made; i++ {
+			disk = append(disk, fmt.Sprintf("seg-%d.ts", 100+i))
+		}
+		old, kept := outrun(disk, append([]string(nil), stale...), window+hlsDeleteThreshold)
+		if want := made; len(old) < want && made < 13 {
+			t.Errorf("%d new segments: %d old ones go, want %d", made, len(old), want)
+		}
+		if len(old)+len(kept) != len(stale) {
+			t.Fatalf("%d + %d segments of %d", len(old), len(kept), len(stale))
+		}
+		for _, n := range old {
+			if segmentNumber(n) > int64(made) && n != "seg-14.ts.tmp" { // the 13 newest: 13-made old, made new
+				t.Errorf("%d new segments: %s goes, though it is among the newest %d", made, n, window+hlsDeleteThreshold)
+			}
+		}
+	}
+	if old, kept := outrun(disk, append([]string(nil), stale...), window+hlsDeleteThreshold); len(kept) != 0 || len(old) != 14 {
+		t.Errorf("a full window of new segments: %v stay", kept)
 	}
 }
 
@@ -120,9 +210,28 @@ func TestBlockInput_RejoinedBlockReadsAhead(t *testing.T) {
 	}
 }
 
+// realTime marks a test that airs for seconds: the unit tier (-short) skips it, the
+// media-e2e job runs it by name (tools/media-e2e.sh).
+func realTime(t *testing.T) {
+	t.Helper()
+	if testing.Short() {
+		t.Skip("real-time test skipped in -short mode")
+	}
+}
+
+// At most one rejoin a minute.
+func TestRejoinGuard(t *testing.T) {
+	g := rejoinGuard{}
+	t0 := time.Now()
+	if !g.take(t0, time.Minute) || g.take(t0.Add(59*time.Second), time.Minute) || !g.take(t0.Add(time.Minute), time.Minute) {
+		t.Error("the guard does not allow exactly one rejoin a minute")
+	}
+}
+
 // slowStation airs one long programme from the named file, with short rejoin limits.
 func slowStation(t *testing.T, file string, limits rejoinLimits) (*Station, *reportRepo) {
 	t.Helper()
+	realTime(t)
 	t.Setenv(fakeFFmpegEnv, "1")
 	bin, err := os.Executable()
 	if err != nil {
@@ -191,10 +300,5 @@ func TestStation_ConstantSlownessDoesNotLoop(t *testing.T) {
 	time.Sleep(4 * time.Second) // several times what the first rejoin took
 	if n := runs(); n != 2 {
 		t.Errorf("%d runs of the file: the station restarts in a loop", n)
-	}
-	g := rejoinGuard{}
-	t0 := time.Now()
-	if !g.take(t0, time.Minute) || g.take(t0.Add(59*time.Second), time.Minute) || !g.take(t0.Add(time.Minute), time.Minute) {
-		t.Error("the guard does not allow exactly one rejoin a minute")
 	}
 }

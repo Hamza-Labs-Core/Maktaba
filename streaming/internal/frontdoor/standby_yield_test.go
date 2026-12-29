@@ -116,3 +116,47 @@ func TestStandbyYieldsWhileLiveFallsBehind(t *testing.T) {
 		t.Fatalf("afterwards the standby holds %v, want the watched channel", w.Channels)
 	}
 }
+
+// A failover while a sync is planned: the standby set planned before it is not sent to
+// the slot that is live now (an older slot would stop its channels).
+func TestStaleStandbySetIsNotSentAfterAFailover(t *testing.T) {
+	g := newSlotRig(t)
+	ctx := context.Background()
+	g.slots.probeAll(ctx)
+	failed := false
+	g.slots.Demand = func() []ChannelDemand { // asked after the sync read the roles
+		if !failed {
+			failed = true
+			if !g.slots.Failover(ctx, "blue", "test") {
+				t.Error("no failover")
+			}
+		}
+		return []ChannelDemand{{Channel: g.ch, Humans: 1}}
+	}
+	g.slots.SyncWarm(ctx)
+	g.green.mu.Lock()
+	defer g.green.mu.Unlock()
+	if len(g.green.warm) == 0 {
+		t.Fatal("the new live slot was sent nothing")
+	}
+	for _, w := range g.green.warm {
+		if w.Role != slot.RoleLive {
+			t.Errorf("the new live slot was sent %+v", w)
+		}
+	}
+}
+
+// A front door that starts beside slots with a newer epoch than tv_slots (its
+// predecessor's last write failed) goes on from theirs: they refuse an older one.
+func TestBootstrapTakesTheSlotsEpoch(t *testing.T) {
+	g := newSlotRig(t)
+	g.green.mu.Lock()
+	g.green.epoch = 9
+	g.green.mu.Unlock()
+	if err := g.slots.Bootstrap(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if _, epoch := g.slots.Live(); epoch < 9 {
+		t.Errorf("epoch %d, the slot has 9", epoch)
+	}
+}

@@ -442,7 +442,7 @@ func MuxerArgs(p OutputProfile, outDir string, restart bool) []string {
 		"-" + hlsSegOpt(p.HLSSegmentOption), hlsSegmentOptions(),
 		"-hls_time", itoa(p.SegmentSeconds),
 		"-hls_list_size", itoa(p.HLSListSize),
-		"-hls_delete_threshold", "3",
+		"-hls_delete_threshold", itoa(hlsDeleteThreshold),
 		"-hls_flags", hlsFlags,
 		"-hls_start_number_source", "epoch",
 		"-hls_segment_filename", dir + "/seg-%d.ts",

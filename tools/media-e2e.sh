@@ -34,6 +34,7 @@ suites=(
   "streaming|./internal/ffmpeg/|TestTranscodeArgs_RealFFmpeg"
   "streaming|./internal/handlers/|TestHLSTimestampBase_RealFFmpeg TestRemuxFMP4_RealFFmpeg TestDVBaseLayerRemux_RealFFmpeg TestRemuxStereoBeside_RealFFmpeg TestTranscodeFMP4_RealFFmpeg"
   "streaming|./internal/channel/|TestStation_RealFFmpeg_ContinuousWallClock TestEngine_RealFFmpeg_LazyHLSAndSharedTS TestStation_RealFFmpeg_MuxerRestart TestStation_RealFFmpeg_AtTheWrap TestBlockArgs_RealFFmpegVariants TestStripRendersArabic TestStripRendersPages"
+  "streaming|./internal/channel/|TestStation_RejoinIsOneHLSDiscontinuity TestStation_SlowEncodeRejoinsTheClock TestStation_ConstantSlownessDoesNotLoop TestStation_ClockStepRejoinsOnceAndIsNoOverload TestStation_SmallClockStepLeavesTheBlock"
 )
 
 log="$(mktemp)"

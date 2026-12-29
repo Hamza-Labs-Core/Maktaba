@@ -38,6 +38,9 @@ const (
 	defaultFrame = int64(3000)
 	// maxJump: a forward jump of more than this inside a source is a discontinuity.
 	maxJump = 10 * clock90k
+	// audioLead: audio that leaps this far past both the last video and the last audio
+	// waits for the video.
+	audioLead = 3 * clock90k
 )
 
 // ErrParamChange: the new source's streams differ from the first source's.
@@ -477,8 +480,11 @@ func (r *Retimer) packet(p []byte) error {
 			} else {
 				// audio past a forward jump that the video has not made yet: sent as it
 				// is, the audio after it would count as old for as long as the jump
-				early := r.haveV && o > r.lastV+maxJump
-				if last, seen := r.last[out]; early || seen && o <= last {
+				// (its own gap tells it from audio that always leads; the video decides
+				// whether the jump is a discontinuity, so a lead short of maxJump counts)
+				last, seen := r.last[out]
+				early := r.haveV && o > r.lastV+audioLead && (!seen || o > last+audioLead)
+				if early || seen && o <= last {
 					r.dropPES[pid] = true
 					return nil
 				}

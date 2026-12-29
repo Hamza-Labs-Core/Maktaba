@@ -157,8 +157,8 @@ func (f *Feeder) Run(ctx context.Context) {
 					cur = f.start(ctx, f.plan(ctx, at), cur.done)
 					continue
 				}
-				if errors.Is(cur.err, ErrFellBehind) {
-					// The host was too slow for it: the same programme goes on
+				if rejoins(cur.err) {
+					// The host was too slow for it, or the clock moved: the same programme goes on
 					// from now (plan seeks to its place on the clock).
 					cur = f.start(ctx, f.plan(ctx, at), cur.done)
 					continue

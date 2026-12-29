@@ -19,7 +19,7 @@ import (
 
 func init() { execSlowFFmpeg = slowRealFFmpeg }
 
-// slowRealFFmpeg becomes the real ffmpeg; the first block it runs reads its file at
+// slowRealFFmpeg becomes the real ffmpeg; the first block it runs is encoded at
 // 0.3x, like an encode on an overloaded host.
 func slowRealFFmpeg(args []string) int {
 	bin, err := exec.LookPath("ffmpeg")
@@ -27,18 +27,13 @@ func slowRealFFmpeg(args []string) int {
 		return 2
 	}
 	if hasArg(args, "pipe:1") && slowBlock(args) {
-		var out []string
-		for i := 0; i < len(args); i++ {
-			switch args[i] {
-			case "-re":
-				out = append(out, "-readrate", "0.3")
-			case "-readrate_catchup", "-readrate_initial_burst":
-				i++
-			default:
-				out = append(out, args[i])
-			}
+		// (filters, not -readrate: ffmpeg 4.4 has none)
+		slow := strings.NewReplacer("setpts=PTS-STARTPTS,", "setpts=PTS-STARTPTS,realtime=speed=0.3,",
+			"aresample=async=1000", "arealtime=speed=0.3,aresample=async=1000")
+		args = append([]string(nil), args...)
+		for i := range args {
+			args[i] = slow.Replace(args[i])
 		}
-		args = out
 	}
 	_ = syscall.Exec(bin, append([]string{"ffmpeg"}, args...), os.Environ())
 	return 2

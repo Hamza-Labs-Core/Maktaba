@@ -106,6 +106,18 @@ func TestSlotWarm(t *testing.T) {
 	if len(eng.stopped) != 1 || eng.stopped[0] != c {
 		t.Fatalf("stopped %v, want only %v", eng.stopped, c)
 	}
+	// a request planned before a failover (story 33.1 AC11) changes nothing: no channel
+	// stops, and the budget and the holds stay
+	body, _ = json.Marshal(WarmRequest{Role: RoleStandby, Epoch: 2, Budget: Budget{MaxActive: 1}, Exclusive: true})
+	req = httptest.NewRequest(http.MethodPost, "/internal/tv/slot/warm", strings.NewReader(string(body)))
+	req.RemoteAddr = "127.0.0.1:1"
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusConflict || len(eng.stopped) != 1 || len(applied) != 1 ||
+		st.Budget().MaxActive != 2 || len(st.Holds(time.Now())) != 2 {
+		t.Fatalf("a stale request: %d, stopped %v, budget %+v, holds %v", rec.Code, eng.stopped, st.Budget(),
+			st.Holds(time.Now()))
+	}
 	// an older epoch does not take the role back
 	if st.SetRole(RoleLive, 2) {
 		t.Fatal("an older epoch changed the role")
