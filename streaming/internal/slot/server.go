@@ -255,6 +255,13 @@ func (s *Server) warm(w http.ResponseWriter, r *http.Request) {
 	if s.OnBudget != nil {
 		s.OnBudget(r.Context(), req.Budget)
 	}
+	// a heartbeat may make this slot live while a yield is applied: from then on it
+	// stops nothing, and the next request brings the live set and budget
+	promoted := func() bool { return req.Yield && s.State.Live() }
+	if promoted() {
+		writeJSON(w, http.StatusOK, s.Snapshot())
+		return
+	}
 	ids := make([]uuid.UUID, 0, len(req.Channels))
 	want := map[uuid.UUID]bool{}
 	for _, c := range req.Channels {
@@ -266,7 +273,7 @@ func (s *Server) warm(w http.ResponseWriter, r *http.Request) {
 	s.State.SetHolds(ids, s.now())
 	if req.Exclusive {
 		for _, id := range s.Engine.ActiveIDs() {
-			if !want[id] {
+			if !want[id] && !promoted() {
 				s.Engine.StopChannel(id)
 			}
 		}

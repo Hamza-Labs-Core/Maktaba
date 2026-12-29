@@ -132,10 +132,16 @@ func TestSlotYield(t *testing.T) {
 	var st *State
 	var applied []Budget
 	var h http.Handler
+	var during func() // runs while a request is applied
 	start := func() {
 		eng, st, applied = &fakeEngine{active: []uuid.UUID{a}}, NewState(Blue, ""), nil
 		h = (&Server{State: st, HostID: "home", Engine: eng,
-			OnBudget: func(_ context.Context, b Budget) { applied = append(applied, b) }}).Handler()
+			OnBudget: func(_ context.Context, b Budget) {
+				applied = append(applied, b)
+				if during != nil {
+					during()
+				}
+			}}).Handler()
 	}
 	send := func(w WarmRequest) {
 		t.Helper()
@@ -177,6 +183,17 @@ func TestSlotYield(t *testing.T) {
 	send(live(8))
 	send(yield(7))
 	check("a yield sent before the promotion", RoleLive, 1, full, 0)
+
+	// a heartbeat promotes the slot while a yield is applied: nothing on air stops, and
+	// the next request brings the budget back
+	start()
+	send(standby(7))
+	during = func() { st.SetRole(RoleLive, 8) }
+	send(yield(7))
+	during = nil
+	check("promoted during a yield", RoleLive, 1, one, 0)
+	send(live(8))
+	check("the live set after it", RoleLive, 1, full, 0)
 
 	// live, then the standby after a failover: the role first, the set with the next one
 	start()
