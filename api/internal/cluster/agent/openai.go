@@ -79,8 +79,9 @@ func requireUser(w http.ResponseWriter, r *http.Request) bool {
 		return false
 	case !p.IsAdmin:
 		// the cluster's models are the home admins' compute: a session or a personal access
-		// token of an admin (a token carries its owner's role), never a viewer's token
-		writeOpenAIError(w, http.StatusForbidden, "forbidden", "a home admin's session or access token is required")
+		// token of an admin (a token carries its owner's role, unless its scope is read or write),
+		// never a viewer's token
+		writeOpenAIError(w, http.StatusForbidden, "forbidden", "a home admin's session, or an admin's access token with the admin scope, is required")
 		return false
 	}
 	return true

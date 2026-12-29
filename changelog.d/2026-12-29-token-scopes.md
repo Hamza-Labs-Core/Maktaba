@@ -5,4 +5,5 @@
   now sees and searches only, and a write token never does an admin's work. Neither can make
   another token or sign in a device: they are answered 403 `insufficient-scope`. A token with
   **Admin**, or with nothing ticked, works as before. A script whose token lacks a scope it needs
-  stops: create a token with the right one.
+  stops: create a token with the right one. A token made through the API
+  with only unknown scopes is no longer accepted (401).

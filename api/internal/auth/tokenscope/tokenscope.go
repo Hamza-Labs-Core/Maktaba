@@ -28,7 +28,7 @@ func Middleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		p := principal.FromContext(r.Context())
 		if p != nil && p.TokenScope != "" && p.TokenScope != principal.TokenScopeWrite && !reads(r) {
-			httperror.Write(w, r, Problem("this API token may only read; make one with the write scope"))
+			httperror.Write(w, r, Problem("this API token may only read; its scope does not allow this request"))
 			return
 		}
 		next.ServeHTTP(w, r)
