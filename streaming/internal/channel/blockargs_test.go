@@ -142,6 +142,32 @@ func TestBlockArgs_Speechnorm(t *testing.T) {
 	}
 }
 
+// A file block may be read ahead only where this ffmpeg can and the block asks for it;
+// a slate and a live stream never are.
+func TestBlockArgs_ReadAhead(t *testing.T) {
+	p := DefaultProfile()
+	p.ReadrateCatchup, p.ReadAhead = true, true
+	file := BlockInput{Kind: "file", Source: "/m/a.mp4", DurationSec: 60, HasVideo: true, HasAudio: true, ReadAheadSec: 4}
+	if j := joined(BlockArgs(p, file)); !strings.Contains(j, "-re -readrate_catchup 2 -readrate_initial_burst 4 -i /m/a.mp4") {
+		t.Errorf("a late file block is not read ahead: %s", j)
+	}
+	old := p
+	old.ReadAhead = false
+	onTime, live, slate := file, file, file
+	onTime.ReadAheadSec = 0
+	live.Kind, live.Source = "live", "https://x/live.m3u8"
+	slate.Kind = "slate"
+	for name, args := range map[string][]string{"an ffmpeg without the option": BlockArgs(old, file),
+		"a block on time": BlockArgs(p, onTime), "live": BlockArgs(p, live), "slate": BlockArgs(p, slate)} {
+		if j := joined(args); strings.Contains(j, "-readrate_initial_burst") {
+			t.Errorf("%s is read ahead: %s", name, j)
+		}
+	}
+	if d := lookaheadAllowance(file) - lookaheadAllowance(onTime); d != 4 {
+		t.Errorf("a block read 4 s ahead may end %v s earlier, want 4", d)
+	}
+}
+
 func TestLookaheadAllowance_OnlyLookaheadFilters(t *testing.T) {
 	base := earlyEnd.Seconds()
 	for f, extra := range map[string]bool{"speechnorm": false, "loudnorm": true, "dynaudnorm": true} {

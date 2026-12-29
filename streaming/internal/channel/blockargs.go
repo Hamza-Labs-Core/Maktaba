@@ -42,6 +42,9 @@ type OutputProfile struct {
 	// caught up: a block whose encoder took 12 s to open stays 12 s behind the wall
 	// clock for four minutes. With it, the input catches up at readrateCatchup.
 	ReadrateCatchup bool
+	// ReadAhead: this ffmpeg has -readrate_initial_burst (ReadAheadFor detects it), so
+	// a block that starts late can make up its opening time (BlockInput.ReadAheadSec).
+	ReadAhead bool
 }
 
 // Encoder names.
@@ -102,6 +105,13 @@ type BlockInput struct {
 	HasAudio    bool    // source has an audio stream; false → anullsrc
 	HWDecode    bool    // add -hwaccel cuda (NVENC hosts, file inputs)
 
+	// ReadAheadSec: how far ahead of real time the inputs may be read (file only; needs
+	// OutputProfile.ReadAhead). -re counts from when ffmpeg has opened its inputs, so a
+	// block that begins at now stays behind the wall clock by the time that took, for as
+	// long as it airs. Reading ahead makes that up; the station's pacing (paceTo) holds
+	// the output to the clock. Zero for a block started ahead of its boundary.
+	ReadAheadSec float64
+
 	Watermark *Watermark // overlaid on file/live
 	// Strip is the channel strip drawn over the picture (nil: none).
 	Strip      *StripInput
@@ -152,6 +162,9 @@ func BlockArgs(p OutputProfile, in BlockInput) []string {
 	re := []string{"-re"}
 	if p.ReadrateCatchup {
 		re = append(re, "-readrate_catchup", readrateCatchup)
+	}
+	if p.ReadAhead && in.Kind == "file" && in.ReadAheadSec > 0 {
+		re = append(re, "-readrate_initial_burst", formatSec(in.ReadAheadSec))
 	}
 	withRe := func(a ...string) []string { return append(append([]string{}, re...), a...) }
 
@@ -500,24 +513,38 @@ var (
 // readrateCatchup is the input rate while an input catches up with the wall clock.
 const readrateCatchup = "2"
 
+// lateReadAhead is how far a file block that begins at now may be read ahead of real
+// time: more than a file on a network share takes to open on a busy host (0.5-2.6 s
+// measured on 2026-12-29, TV change #143).
+const lateReadAhead = 4 * time.Second
+
 var (
-	catchupMu    sync.Mutex
-	catchupCache = map[string]bool{}
+	longHelpMu    sync.Mutex
+	longHelpCache = map[string]string{}
 )
+
+// hasLongOption reports whether the ffmpeg binary knows an option (its help is asked
+// for once per binary; a binary that does not answer is asked no more).
+func hasLongOption(ffmpeg, option string) bool {
+	longHelpMu.Lock()
+	defer longHelpMu.Unlock()
+	help, ok := longHelpCache[ffmpeg]
+	if !ok {
+		out, err := exec.Command(ffmpeg, "-hide_banner", "-h", "long").CombinedOutput() //nolint:gosec // the configured ffmpeg
+		if err == nil {
+			help = string(out)
+		}
+		longHelpCache[ffmpeg] = help
+	}
+	return strings.Contains(help, option+" ")
+}
 
 // ReadrateCatchupFor reports whether the ffmpeg binary has -readrate_catchup (7.1+;
 // before it, -re read a lagging input as fast as it could, so it caught up anyway).
-func ReadrateCatchupFor(ffmpeg string) bool {
-	catchupMu.Lock()
-	defer catchupMu.Unlock()
-	if v, ok := catchupCache[ffmpeg]; ok {
-		return v
-	}
-	out, err := exec.Command(ffmpeg, "-hide_banner", "-h", "long").CombinedOutput() //nolint:gosec // the configured ffmpeg
-	v := err == nil && strings.Contains(string(out), "-readrate_catchup ")
-	catchupCache[ffmpeg] = v
-	return v
-}
+func ReadrateCatchupFor(ffmpeg string) bool { return hasLongOption(ffmpeg, "-readrate_catchup") }
+
+// ReadAheadFor reports whether the ffmpeg binary has -readrate_initial_burst.
+func ReadAheadFor(ffmpeg string) bool { return hasLongOption(ffmpeg, "-readrate_initial_burst") }
 
 // HLSSegmentOptionFor is the name the ffmpeg binary gives the HLS muxer's
 // segment options (asked once per binary): hls_segment_options, or the older

@@ -184,6 +184,9 @@ func StartStation(cfg StationConfig, channelID uuid.UUID, dir string) (*Station,
 	if !cfg.Profile.ReadrateCatchup {
 		cfg.Profile.ReadrateCatchup = ReadrateCatchupFor(cfg.FFmpeg)
 	}
+	if !cfg.Profile.ReadAhead {
+		cfg.Profile.ReadAhead = ReadAheadFor(cfg.FFmpeg)
+	}
 	if err := resetDir(dir); err != nil {
 		return nil, err
 	}
@@ -699,6 +702,9 @@ func (s *Station) Start(ctx context.Context, seg Segment) Playback {
 type playResult struct {
 	complete bool
 	err      error
+	// minSpan: the output (s) a block read ahead must have to be complete. Its ffmpeg
+	// ends before real time does, so how long it ran does not tell (0: not read ahead).
+	minSpan float64
 }
 
 // stationPlayback is one block: produce() runs ffmpeg into q; Wait()
@@ -740,16 +746,17 @@ func (p *stationPlayback) Wait() (bool, error) {
 	}
 	pw.Discard()
 	r := <-p.result
-	return r.complete, r.err
+	return r.complete && tr.span() >= r.minSpan, r.err
 }
 
 func (p *stationPlayback) produce(ctx context.Context) {
-	complete, err := p.run(ctx)
+	complete, minSpan, err := p.run(ctx)
 	p.q.close()
-	p.result <- playResult{complete: complete, err: err}
+	p.result <- playResult{complete: complete, err: err, minSpan: minSpan}
 }
 
-func (p *stationPlayback) run(ctx context.Context) (bool, error) {
+// run produces the block's output; minSpan is playResult's.
+func (p *stationPlayback) run(ctx context.Context) (complete bool, minSpan float64, err error) {
 	s, seg := p.s, p.seg
 	look := s.currentLook(ctx)
 	in, start, err := s.blockInput(ctx, seg, look)
@@ -757,10 +764,10 @@ func (p *stationPlayback) run(ctx context.Context) (bool, error) {
 	if err != nil {
 		s.log.Warn("channel: block unplayable", "kind", seg.Kind, "seq", seg.Block.Seq,
 			"err", err.Error(), "event", "channel_block_unplayable")
-		return false, err
+		return false, 0, err
 	}
 	if in == nil {
-		return true, nil // nothing left of this segment
+		return true, 0, nil // nothing left of this segment
 	}
 	prof := s.cfg.Profile
 	release := func(bool) {}
@@ -799,7 +806,7 @@ func (p *stationPlayback) run(ctx context.Context) (bool, error) {
 		in2, start2, err2 := s.blockInput(ctx, seg, look)
 		defer s.removeStripFiles(in2)
 		if err2 != nil || in2 == nil {
-			return in2 == nil && err2 == nil, err2
+			return in2 == nil && err2 == nil, 0, err2
 		}
 		in2.HWDecode = false
 		in, start = in2, start2
@@ -819,7 +826,10 @@ func (p *stationPlayback) run(ctx context.Context) (bool, error) {
 	// A block whose output was cut short of the segment (slice shorter
 	// than the slot) is incomplete even when ffmpeg exited cleanly.
 	full := in.DurationSec >= seg.End.Sub(start).Seconds()-earlyEnd.Seconds()
-	return err == nil && res.complete && full, err
+	if in.ReadAheadSec > 0 {
+		minSpan = in.DurationSec - earlyEnd.Seconds()
+	}
+	return err == nil && res.complete && full, minSpan, err
 }
 
 // hwRefused reports whether a block failed because the hardware encoder
@@ -927,6 +937,11 @@ func (s *Station) blockInput(ctx context.Context, seg Segment, look Look) (*Bloc
 		}
 		in.Kind = "file"
 		in.Source = path
+		if s.cfg.Profile.ReadAhead && !now.Before(seg.Start) {
+			// begins at now (a station just started, a stall): behind the clock by
+			// the time its file takes to open unless it may catch that up
+			in.ReadAheadSec = lateReadAhead.Seconds()
+		}
 		in.SeekSec = float64(seekMS) / 1000
 		in.HasVideo, in.HasAudio = info.HasVideo, info.HasAudio
 		in.HWDecode = s.cfg.Profile.Encoder == EncoderNVENC || s.cfg.Profile.Encoder == EncoderVideoToolbox
@@ -1087,9 +1102,10 @@ type blockResult struct {
 
 // lookaheadAllowance is how much earlier than real time a block may end
 // because filters with look-ahead (loudnorm ≈ 3 s) flush their tail at
-// EOF faster than real time. speechnorm has none.
+// EOF faster than real time (speechnorm has none), or because its input is read
+// ahead (ReadAheadSec; its output's length is then checked too, playResult.minSpan).
 func lookaheadAllowance(in BlockInput) float64 {
-	a := earlyEnd.Seconds()
+	a := earlyEnd.Seconds() + in.ReadAheadSec
 	if in.Loudnorm != nil && in.Loudnorm.Enabled && in.Loudnorm.HasLookahead() && in.HasAudio {
 		a += 3.5
 	}
