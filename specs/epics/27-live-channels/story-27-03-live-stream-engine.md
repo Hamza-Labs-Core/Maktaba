@@ -149,3 +149,9 @@ sync.
   ordinary on-demand session for that `video_id` at offset 0
   ([27.7](story-27-07-live-channel-player.md) AC), so it doesn't perturb
   the shared live timeline.
+- **EC9 A file that opens slowly.** A channel's first program starts at
+  *now*, so the time its file takes to open (a busy network share) puts
+  the output behind the wall clock. The engine may read that program up to
+  4 s ahead of real time to make the time up, while pacing keeps the output
+  from running ahead of the clock. A program queued before its boundary
+  needs none of this.
