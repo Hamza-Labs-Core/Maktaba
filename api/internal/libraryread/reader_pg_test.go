@@ -44,7 +44,11 @@ func TestPingGivesUp(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		limit := 2 * time.Second
+		if strings.Contains(dsn, ln.Addr().String()) {
+			limit = 200 * time.Millisecond // the one that waits it out
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), limit)
 		start := time.Now()
 		if err := r.Ping(ctx); err == nil || errors.Is(err, ErrNotRunning) != stopped {
 			t.Errorf("%s: %v, want not running %v", dsn, err, stopped)
