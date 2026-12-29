@@ -57,7 +57,7 @@ func runMCP(argv []string) int {
 	defer stop()
 	// it starts whether or not the server runs: a tool says so when it does not, and works
 	// once it does
-	r, err := openLibrary(ctx, f.dsn)
+	r, err := openLibrary(f.dsn)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "mcp: %v\n", err)
 		return exitVideosFailed
@@ -151,7 +151,7 @@ func addRead[In any](s *mcp.Server, r *libraryread.Reader, name, title, what str
 		Annotations: &mcp.ToolAnnotations{Title: title, ReadOnlyHint: true, IdempotentHint: true, OpenWorldHint: &closed}},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in In) (*mcp.CallToolResult, any, error) {
 			if err := r.Ping(ctx); err != nil {
-				return nil, nil, errors.New(serverNotRunning)
+				return nil, nil, err
 			}
 			out, err := fn(ctx, in)
 			if err != nil {

@@ -7,12 +7,13 @@ subtitles on the server's own machine, with no token to make or keep.
 - **Given** the user who runs Maktaba on the server's machine,
 - **When** they run either command,
 - **Then** it reads the server's own database settings, as `components` and `plugins` do, asks for
-  no credential, and listens on no port.
+  no credential, and listens on no port. A machine joined to a home refuses both: it holds the
+  home's database settings for its roles only.
 
 **AC-2 — Read only.**
 - **Given** either command,
 - **When** it reads the library,
-- **Then** its database connections refuse every write, and it never opens a video's file.
+- **Then** its database connections are opened read only, and it never opens a video's file.
 
 **AC-3 — The same answers as the web app.**
 - **Given** the list, a video, its transcript or a search,
@@ -23,7 +24,8 @@ subtitles on the server's own machine, with no token to make or keep.
 **AC-4 — The command line.**
 - `libraries`, `list`, `show`, `subtitles` (text, SRT, WebVTT, JSON) and `search` print one
   answer; `export` writes every video picked with its timed subtitles, a line of JSON each, or a
-  subtitle file each. A file that is there stays unless `--force`. Exit codes: 0, 1 (refused or
+  subtitle file each, whatever the library's collection mode. A file that is there stays unless
+  `--force`, and until the new one is whole. Exit codes: 0, 1 (refused or
   failed), 3 (the server is not running).
 
 **AC-5 — An AI app.**
@@ -44,7 +46,8 @@ subtitles on the server's own machine, with no token to make or keep.
   short one and a video with none.
 - Integration: a write on the commands' connection is refused.
 - Unit: the subtitle formats; the segments' cursor while a video is transcribed again.
-- Unit: a search whose check for missing search documents is late keeps to the index.
+- Unit: a search whose check for missing search documents is late keeps to the index, and a
+  missing document is still found.
 
 **Edge cases:**
 - A video's file on a share that is out of reach: `show` answers all the same.

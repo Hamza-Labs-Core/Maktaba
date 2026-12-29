@@ -2,7 +2,7 @@
 
 `maktaba-server videos` and `maktaba-server mcp` read a home's videos and their timed subtitles.
 Both only read, both run on the server's own machine as the user who runs Maktaba, and neither
-needs a token.
+needs a token. A machine joined to a home refuses both: run them on the home.
 
 The program is inside the installation. On a Mac:
 
@@ -26,7 +26,7 @@ maktaba-server videos export --library "Lessons" --format srt --out lessons/
 - `--query`, `--library` (a name or an id) and `--language` pick the videos of `list` and `export`.
 - `subtitles` takes `--from` and `--to` in seconds, and `--words` for each word's own times.
 - `export` writes a line of JSON per video, or a subtitle file per video that has a transcript. It
-  never writes over a file without `--force`. A large library takes hours: export it a library at
+  never writes over a file without `--force`, and a file takes its name once it is whole. A large library takes hours: export it a library at
   a time.
 - The exit code is 0, 1 for a refusal or an error, and 3 when the server is not running.
 

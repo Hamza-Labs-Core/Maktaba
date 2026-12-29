@@ -5,10 +5,22 @@ import (
 	"os/exec"
 	"runtime"
 	"testing"
+
+	"github.com/Hamza-Labs-Core/Maktaba/cmd/maktaba-server/internal/config"
 )
 
 // `components` keeps the child's exit code (2: no --yes without a terminal, 3: the
 // server is not running); an error that is no child's exit is not one.
+// story 7.23: a joined machine never reads the home's library this way.
+func TestTheLibraryCommandsRunOnTheHome(t *testing.T) {
+	if err := onlyOnHome("videos", config.NodeConfig{}); err != nil {
+		t.Errorf("the home: %v", err)
+	}
+	if err := onlyOnHome("videos", config.NodeConfig{DatabaseURL: "postgres://home/maktaba"}); err == nil {
+		t.Error("a joined machine read the home's library")
+	}
+}
+
 func TestComponentsPassesTheExitCodeThrough(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("uses sh")

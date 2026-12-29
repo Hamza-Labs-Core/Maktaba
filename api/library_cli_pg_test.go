@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -24,7 +25,7 @@ const (
 )
 
 // libraryFixture is a home with three videos and the read-only reader the commands use.
-func libraryFixture(t *testing.T) (*libraryread.Reader, string) {
+func libraryFixture(t *testing.T) (*libraryread.Reader, *sql.DB, string) {
 	t.Helper()
 	db, dsn := clustertest.ScratchDB(t)
 	must := func(q string, args ...any) {
@@ -49,16 +50,16 @@ func libraryFixture(t *testing.T) (*libraryread.Reader, string) {
 		SELECT $1, g, g * 5, g * 5 + 4.5, 'line ' || g FROM generate_series(0, 1202) g`)
 	line(vidShort, "00000000-0000-4000-8000-00000000c002", `INSERT INTO transcript_segments (transcript_id, seq, start_sec, end_sec, text)
 		VALUES ($1, 0, 61.5, 63.25, 'patience <is> light'), ($1, 1, 3661, 3662, 'the end')`)
-	r, err := libraryread.Open(context.Background(), dsn)
+	r, err := libraryread.Open(dsn)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = r.Close() })
-	return r, dsn
+	return r, db, dsn
 }
 
 func TestVideosCommandOnPostgres(t *testing.T) {
-	r, dsn := libraryFixture(t)
+	r, db, dsn := libraryFixture(t)
 	run := func(argv ...string) (string, string, error) {
 		t.Helper()
 		f, args, err := parseVideosArgs(argv)
@@ -141,6 +142,15 @@ func TestVideosCommandOnPostgres(t *testing.T) {
 		if _, _, err := run("export", "--out", file); err == nil {
 			t.Error("an export wrote over a file with no --force")
 		}
+		if _, _, err := run("export", "--out", file, "--force", "--library", "none"); err == nil {
+			t.Error("a library that is not there was exported")
+		}
+		if now, _ := os.ReadFile(file); !bytes.Equal(now, b) {
+			t.Error("an export that failed took the one before it")
+		}
+		if left, _ := os.ReadDir(dir); len(left) != 1 {
+			t.Errorf("left behind: %v", left)
+		}
 		srt := filepath.Join(dir, "srt")
 		ok("export", "--format", "srt", "--out", srt)
 		ok("export", "--format", "srt", "--out", srt, "--force")
@@ -164,11 +174,34 @@ func TestVideosCommandOnPostgres(t *testing.T) {
 		if code := runVideos([]string{"list", "--dsn", "postgres://x@127.0.0.1:1/x?sslmode=disable"}); code != exitVideosNotRunning {
 			t.Errorf("no server: exit %d", code)
 		}
+		if code := runVideos([]string{"list", "--dsn", dsn + "&default_transaction_isolation=nope"}); code != exitVideosFailed {
+			t.Errorf("a server that refuses: exit %d", code)
+		}
+	})
+	t.Run("a library that shows collections in place of videos", func(t *testing.T) {
+		if _, err := db.Exec(`UPDATE libraries SET collection_mode = 'hide_items'`); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := db.Exec(`WITH c AS (INSERT INTO collections (name, library_id) VALUES ('Set', $1) RETURNING id)
+			INSERT INTO collection_items (collection_id, video_id, position) SELECT id, $2, 0 FROM c`, libLessons, vidShort); err != nil {
+			t.Fatal(err)
+		}
+		if out := ok("list", "--library", "Lessons"); !strings.Contains(out, vidShort) {
+			t.Fatalf("a collection's video is left out:\n%s", out)
+		}
 	})
 }
 
+func TestExportFileName(t *testing.T) {
+	for title, want := range map[string]string{"CON.lesson": "_CON.lesson [x]", "Console": "Console [x]", "..a:b": "a b [x]", "": "[x]"} {
+		if got := fileName(libraryread.Video{ID: "x", Title: title}); got != want {
+			t.Errorf("%q is named %q, want %q", title, got, want)
+		}
+	}
+}
+
 func TestMCPOnPostgres(t *testing.T) {
-	r, _ := libraryFixture(t)
+	r, _, _ := libraryFixture(t)
 	ctx := context.Background()
 	here, there := mcp.NewInMemoryTransports()
 	server, err := newMCPServer(r).Connect(ctx, there, nil)

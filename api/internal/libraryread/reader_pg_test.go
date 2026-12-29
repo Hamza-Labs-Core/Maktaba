@@ -11,7 +11,7 @@ import (
 // The commands' connections refuse a write, whatever the code above them asks.
 func TestOpenRefusesWrites(t *testing.T) {
 	_, dsn := clustertest.ScratchDB(t)
-	r, err := Open(context.Background(), dsn)
+	r, err := Open(dsn)
 	if err != nil {
 		t.Fatal(err)
 	}

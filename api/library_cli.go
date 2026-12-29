@@ -15,6 +15,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"syscall"
 	"text/tabwriter"
@@ -44,8 +45,6 @@ const (
 	exitVideosFailed     = exitComponentsFailed
 	exitVideosNotRunning = exitComponentsNotRunning
 )
-
-const serverNotRunning = "The Maktaba server is not running (its database does not answer): start it, then try again."
 
 // errVideosUsage is a command line that says nothing this command knows.
 type errVideosUsage struct{ msg string }
@@ -99,14 +98,14 @@ func parseVideosArgs(argv []string) (videosFlags, []string, error) {
 }
 
 // openLibrary opens the server's database, read only.
-func openLibrary(ctx context.Context, dsn string) (*libraryread.Reader, error) {
+func openLibrary(dsn string) (*libraryread.Reader, error) {
 	if dsn == "" {
 		dsn = os.Getenv("DATABASE_URL")
 	}
 	if dsn == "" {
 		return nil, errors.New("no database: pass --dsn or set DATABASE_URL")
 	}
-	return libraryread.Open(ctx, dsn)
+	return libraryread.Open(dsn)
 }
 
 func runVideos(argv []string) int {
@@ -124,15 +123,18 @@ func runVideos(argv []string) int {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	r, err := openLibrary(ctx, f.dsn)
+	r, err := openLibrary(f.dsn)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "videos: %v\n", err)
 		return exitVideosFailed
 	}
 	defer r.Close()
 	if err := r.Ping(ctx); err != nil {
-		fmt.Fprintln(os.Stderr, serverNotRunning)
-		return exitVideosNotRunning
+		fmt.Fprintf(os.Stderr, "videos: %v\n", err)
+		if errors.Is(err, libraryread.ErrNotRunning) {
+			return exitVideosNotRunning
+		}
+		return exitVideosFailed
 	}
 	c := videosCLI{r: r, out: os.Stdout, errOut: os.Stderr}
 	if err := c.run(ctx, f, args); err != nil {
@@ -414,7 +416,7 @@ func (c videosCLI) exportJSONL(ctx context.Context, f videosFlags) (err error) {
 		if ferr != nil {
 			return ferr
 		}
-		defer func() { err = errors.Join(err, file.Close()) }()
+		defer func() { err = file.finish(err) }()
 		out = file
 	}
 	w := bufio.NewWriter(out)
@@ -455,8 +457,8 @@ func (c videosCLI) exportFiles(ctx context.Context, f videosFlags) error {
 		if err != nil {
 			return err
 		}
-		_, werr := io.WriteString(file, render(cues))
-		if err := errors.Join(werr, file.Close()); err != nil {
+		_, err = io.WriteString(file, render(cues))
+		if err := file.finish(err); err != nil {
 			return err
 		}
 		written++
@@ -468,18 +470,52 @@ func (c videosCLI) exportFiles(ctx context.Context, f videosFlags) error {
 	return nil
 }
 
-// createFile makes a file; one that is there stays as it is unless force.
-func createFile(path string, force bool) (*os.File, error) {
-	mode := os.O_WRONLY | os.O_CREATE | os.O_EXCL
-	if force {
-		mode = os.O_WRONLY | os.O_CREATE | os.O_TRUNC
-	}
-	f, err := os.OpenFile(path, mode, 0o644) //nolint:gosec // the path the user gave
-	if errors.Is(err, os.ErrExist) {
-		return nil, fmt.Errorf("%s is there already: choose another, or pass --force to write over it", path)
-	}
-	return f, err
+// newFile is a file being written: it takes its name only once it is whole, so an export that
+// fails leaves whatever had that name as it was.
+type newFile struct {
+	*os.File
+	path  string
+	force bool
 }
+
+// createFile starts a file; one that is there stays as it is unless force.
+func createFile(path string, force bool) (*newFile, error) {
+	n := &newFile{path: path, force: force}
+	if err := n.free(); err != nil {
+		return nil, err
+	}
+	f, err := os.CreateTemp(filepath.Dir(path), ".maktaba-export-*")
+	n.File = f
+	return n, err
+}
+
+func (n *newFile) free() error {
+	if _, err := os.Lstat(n.path); err == nil && !n.force {
+		return fmt.Errorf("%s is there already: choose another, or pass --force to write over it", n.path)
+	}
+	return nil
+}
+
+// finish gives the file its name, or drops it when err says its writing failed.
+func (n *newFile) finish(err error) error {
+	if err == nil {
+		err = n.Chmod(0o644)
+	}
+	err = errors.Join(err, n.Close())
+	if err == nil {
+		err = n.free() // made by someone else meanwhile
+	}
+	if err == nil {
+		err = os.Rename(n.Name(), n.path)
+	}
+	if err != nil {
+		_ = os.Remove(n.Name())
+	}
+	return err
+}
+
+// reservedName is a name Windows keeps for a device, whatever follows its first dot.
+var reservedName = regexp.MustCompile(`(?i)^(con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³]) *(\.|$)`)
 
 // fileName is a video's title as a file name on every system, with its id, which keeps two
 // videos of one title apart.
@@ -497,7 +533,11 @@ func fileName(v libraryread.Video) string {
 		}
 		name += string(r)
 	}
-	return strings.TrimSpace(strings.TrimLeft(name, ". ") + " [" + v.ID + "]")
+	name = strings.TrimLeft(name, ". ")
+	if reservedName.MatchString(name) {
+		name = "_" + name
+	}
+	return strings.TrimSpace(name + " [" + v.ID + "]")
 }
 
 func (c videosCLI) json(v any) error {

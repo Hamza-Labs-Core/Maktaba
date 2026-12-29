@@ -55,6 +55,13 @@ func TestSegmentsPageToTheEnd(t *testing.T) {
 		return p, rec.Code
 	}
 
+	// a word with no confidence is still a word
+	must(`CREATE TABLE transcript_words (segment_id INTEGER, seq INTEGER, start_sec REAL, end_sec REAL, text TEXT, confidence REAL)`)
+	must(`INSERT INTO transcript_words VALUES (1, 0, 0, 1, 'line', NULL)`)
+	if p, _ := get("limit=1&words=true"); len(p.Items) != 1 || len(p.Items[0].Words) != 1 {
+		t.Fatalf("words: %+v", p)
+	}
+
 	p, _ := get("limit=2")
 	if len(p.Items) != 2 || p.Next == nil || p.Transcript != old {
 		t.Fatalf("the first page: %+v", p)

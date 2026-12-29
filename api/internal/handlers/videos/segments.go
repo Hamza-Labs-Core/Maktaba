@@ -195,21 +195,31 @@ func (h *Handler) Segments(w http.ResponseWriter, r *http.Request) {
 			WHERE segment_id BETWEEN $1 AND $2
 			ORDER BY segment_id, seq
 		`, first, last)
-		if err == nil {
-			defer wrows.Close()
-			byID := map[int64]*Segment{}
-			for i := range items {
-				byID[items[i].ID] = &items[i]
+		if err != nil {
+			httperror.Write(w, r, httperror.Internal("query words").Wrap(err))
+			return
+		}
+		defer wrows.Close()
+		byID := map[int64]*Segment{}
+		for i := range items {
+			byID[items[i].ID] = &items[i]
+		}
+		for wrows.Next() {
+			var sid int64
+			var word Word
+			var confidence sql.NullFloat64 // not every engine gives one
+			if err := wrows.Scan(&sid, &word.Seq, &word.StartSec, &word.EndSec, &word.Text, &confidence); err != nil {
+				httperror.Write(w, r, httperror.Internal("scan word").Wrap(err))
+				return
 			}
-			for wrows.Next() {
-				var sid int64
-				var word Word
-				if err := wrows.Scan(&sid, &word.Seq, &word.StartSec, &word.EndSec, &word.Text, &word.Confidence); err == nil {
-					if s, ok := byID[sid]; ok {
-						s.Words = append(s.Words, word)
-					}
-				}
+			word.Confidence = confidence.Float64
+			if s, ok := byID[sid]; ok {
+				s.Words = append(s.Words, word)
 			}
+		}
+		if err := wrows.Err(); err != nil {
+			httperror.Write(w, r, httperror.Internal("read words").Wrap(err))
+			return
 		}
 	}
 

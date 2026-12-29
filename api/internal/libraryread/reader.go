@@ -1,7 +1,7 @@
 // Package libraryread reads the library for the commands run on the server's own machine:
 // `maktaba-server videos` and `maktaba-server mcp` (Epic 7 story 7.23). It asks the same
 // handlers the web app does (the list, the detail, the segments, the search), in this
-// process, over a database connection that refuses every write. Whoever may run the command
+// process, over database connections opened read only. Whoever may run the command
 // may read the server's own settings, so there is no token: nothing listens on the network.
 package libraryread
 
@@ -9,11 +9,13 @@ import (
 	"bytes"
 	"context"
 	"database/sql"
+	"database/sql/driver"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -22,6 +24,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
+	"github.com/lib/pq"
 
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/auth/principal"
 	"github.com/Hamza-Labs-Core/Maktaba/api/internal/auth/users"
@@ -43,11 +46,10 @@ type Reader struct {
 	routes http.Handler
 }
 
-// Open is a Reader on dsn whose connections are read only: the database refuses any write,
-// whatever the code above it asks.
-func Open(ctx context.Context, dsn string) (*Reader, error) {
-	dsn = pgdsn.ForLibPQ(ctx, dsn, pgdsn.Ping)
-	db, err := sql.Open("postgres", pgdsn.WithParam(dsn, "default_transaction_read_only", "on"))
+// Open is a Reader on dsn whose connections are read only: the database refuses a write the
+// code above it makes. Nothing is dialled yet.
+func Open(dsn string) (*Reader, error) {
+	db, err := pgdsn.Open(pgdsn.WithParam(dsn, "default_transaction_read_only", "on"))
 	if err != nil {
 		return nil, err
 	}
@@ -60,7 +62,7 @@ func Open(ctx context.Context, dsn string) (*Reader, error) {
 // New is a Reader on db.
 func New(db *sql.DB) *Reader {
 	r := chi.NewRouter()
-	v := &videos.Handler{DB: db, SkipFileCheck: true}
+	v := &videos.Handler{DB: db, SkipFileCheck: true, EveryVideo: true}
 	r.Get("/videos", v.List)
 	r.Get("/videos/{id}", v.Detail)
 	r.Get("/videos/{id}/segments", v.Segments)
@@ -74,12 +76,24 @@ func New(db *sql.DB) *Reader {
 // Close closes the database.
 func (r *Reader) Close() error { return r.db.Close() }
 
-// Ping reports whether the server's database answers.
+// Ping asks the server's database: ErrNotRunning when nothing answers or it is starting or
+// stopping; a refusal (a password, a certificate) as it is.
 func (r *Reader) Ping(ctx context.Context) error {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	return r.db.PingContext(ctx)
+	err := r.db.PingContext(ctx)
+	var refused *pq.Error
+	var op *net.OpError
+	switch {
+	case errors.As(err, &refused) && (refused.Code == "57P03" || refused.Code == "57P01"),
+		errors.As(err, &op), errors.Is(err, context.DeadlineExceeded), errors.Is(err, driver.ErrBadConn), errors.Is(err, io.EOF):
+		return ErrNotRunning
+	}
+	return err
 }
+
+// ErrNotRunning is a server whose database does not answer.
+var ErrNotRunning = errors.New("the Maktaba server is not running (its database does not answer): start it, then try again")
 
 // Library is one library.
 type Library struct {
@@ -334,7 +348,7 @@ func (r *Reader) Search(ctx context.Context, q string, limit int) ([]Hit, error)
 	}
 	keep := false
 	var res search.Response
-	if err := r.ask(ctx, http.MethodPost, "/search",
+	if err := r.ask(search.WithPageSize(ctx, limit), http.MethodPost, "/search",
 		search.Request{Q: q, Mode: "fts", Limit: limit, Save: &keep}, &res); err != nil {
 		return nil, err
 	}
