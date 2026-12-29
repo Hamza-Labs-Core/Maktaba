@@ -51,7 +51,7 @@ Screenshots are dark, in English and Arabic, under `docs/nas/checklists/screensh
 - **Screenshots:** `unraid/08-discovered.en.png`, `unraid/08-discovered.ar.png`
 
 ### 9. Logs and the setup report
-- **Do:** save `docker logs maktaba` and copy the report from Settings → This machine.
+- **Do:** save `docker logs maktaba` and copy the report from Manage → This machine.
 - **See:** both are attached to the result file, with no secret in them.
 - **Screenshots:** none
 
@@ -59,7 +59,7 @@ Screenshots are dark, in English and Arabic, under `docs/nas/checklists/screensh
 
 ### 10. A port another container holds (59.08)
 - **Do:** start another container on port 8080 (host network), then restart Maktaba with the template's port fields empty; then set **API port** to `8090` under Show more settings and Apply.
-- **See:** first, the log and This machine say 8080 moved to 8782 and name the holder; second, the apps reach the home at `:8090`, nothing is moved, and Settings → Storage & discovery shows the field locked. Remove the other container afterwards.
+- **See:** first, the log and This machine say 8080 moved to 8782 and name the holder; second, the apps reach the home at `:8090`, nothing is moved, and Manage → Storage shows the field locked. Remove the other container afterwards.
 - **Screenshots:** `unraid/10-port-pinned.en.png`, `unraid/10-port-pinned.ar.png`
 
 ### 11. The guide's Unraid screenshots

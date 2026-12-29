@@ -4,7 +4,7 @@ Create accounts, make someone an administrator, reset a forgotten password and d
 
 ## What it is {#what-it-is}
 
-**Administration → Users** ([User management](/admin/users)) is where an administrator manages the people who sign in to Maktaba.
+**Manage → Users** ([User management](/admin/users)) is where an administrator manages the people who sign in to Maktaba.
 
 - Each account has a **Username**, a password and a **Role**: **Administrator** or **User**.
 - Administrators see every library and every admin page. Users see only the libraries you give them on [Library access](/help/library-access).
@@ -16,7 +16,7 @@ The table lists the users created or edited **in this browser**. The server does
 
 ### Add a user {#add-a-user}
 
-1. Open [Administration → Users](/admin/users) and click **Add user**.
+1. Open [Manage → Users](/admin/users) and click **Add user**.
 2. Type a **Username** and a **Password**.
 3. Tick **Administrator** only for someone who should manage Maktaba.
 4. Click **Save**. The message _User created._ confirms it.

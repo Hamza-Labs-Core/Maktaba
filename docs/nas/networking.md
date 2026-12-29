@@ -21,7 +21,7 @@ tuner by SSDP, and the home is at the NAS's own address.
 
 A default web, API or live TV port that another program holds is moved at start into Maktaba's
 fallback range (8780 to 8790): the web port tries 8780 first, live TV 8781, the API 8782. Setup
-and Settings → This machine say which port moved, where to, and which program holds it when the
+and Manage → This machine say which port moved, where to, and which program holds it when the
 NAS lets Maktaba see it; when the web port moves, the container log prints the new address in
 English and Arabic. The database port (54329) is never moved: when another program holds it, the
 log says so in both languages and names `MAKTABA_POSTGRES_PORT`.
@@ -50,7 +50,7 @@ keep their defaults.
   English and Arabic.
 - **The variable wins over `server.toml`** on every start; it is never written into the file, so
   removing it goes back to the file's own port.
-- **Settings → Storage & discovery** shows an address a variable sets as "Set by MAKTABA_… in the
+- **Manage → Storage** shows an address a variable sets as "Set by MAKTABA_… in the
   container's settings: change the port there.", with the field locked.
 - **Where to set them:**
   - **Docker, QNAP, UGREEN, ASUSTOR:** the compose file's `[ports]` block; remove the `#` in
@@ -110,7 +110,7 @@ On a bridge, multicast stays inside Docker, so Maktaba turns mDNS and SSDP off (
 bridge from the default route's interface; `MAKTABA_NETWORK=host` or `bridge` overrides that).
 Setup says: *This container is on a bridge network, so apps can't find Maktaba by themselves.
 They can still connect by its address (http://192.168.1.20:8088), by its HTTPS name, or with a
-code from Maktaba Cloud.* Settings → This machine says the same.
+code from Maktaba Cloud.* Manage → This machine says the same.
 
 macvlan (Unraid's `br0` custom network) gives the container its own address on the LAN, where
 multicast works: it counts as the host's network.
@@ -136,7 +136,7 @@ Unraid) serves Maktaba under a name of yours, it needs:
 
 Maktaba believes `X-Forwarded-For` only from a proxy it trusts: one on the NAS itself (it
 reaches Maktaba over loopback) is always trusted. A proxy at another address (a container on a
-bridge, another machine) goes in **Settings → Storage & discovery → Trusted proxies**,
+bridge, another machine) goes in **Manage → Storage → Trusted proxies**,
 `[server] trusted_proxies` in server.toml. From any other address the header is ignored, and
 the logs show the proxy's address instead of the client's.
 
@@ -213,7 +213,7 @@ from your LAN's subnet (for example 192.168.1.0/24) for:
   Plex;
 - TCP 54329 only when another machine joins the home.
 
-When you chose other ports, or Maktaba moved one (Settings → This machine says which), allow
+When you chose other ports, or Maktaba moved one (Manage → This machine says which), allow
 those instead.
 
 Allow them from the LAN only, never from everywhere. TrueNAS has no firewall in its UI; a

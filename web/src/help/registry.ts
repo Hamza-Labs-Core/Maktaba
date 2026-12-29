@@ -51,6 +51,7 @@ export const PAGE_HELP: ReadonlyArray<readonly [path: string, ref: HelpRef]> = [
   ["/guide", { topic: "watch-tv", anchor: "guide" }],
   ["/live/:number", { topic: "watch-tv", anchor: "player" }],
   ["/big/*", { topic: "big-screen" }],
+  ["/manage", { topic: "getting-started", anchor: "manage" }],
   ["/queue", { topic: "processing" }],
   ["/queue/items/:kind/:id", { topic: "processing", anchor: "item-history" }],
   ["/queue/reports", { topic: "processing", anchor: "reports" }],

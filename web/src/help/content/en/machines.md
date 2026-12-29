@@ -6,7 +6,7 @@ Let other computers share the work of your Maktaba: they pull jobs from the same
 
 Your Maktaba runs on one computer, **the home**. It keeps the library, the database and the accounts. Other computers can join it as **machines**. A joined machine pulls jobs (transcription, reading files, Plex work and so on) from the home's queues, so a large library is processed faster.
 
-[Administration → Machines](/admin/machines) shows the home, the machines asking to join, the joined machines and what each one is doing now. The page refreshes by itself every few seconds; the badge next to the title (**Live**, **Connecting…**, **Reconnecting…**) says whether the live view is connected.
+[Manage → Machines](/admin/machines) shows the home, the machines asking to join, the joined machines and what each one is doing now. The page refreshes by itself every few seconds; the badge next to the title (**Live**, **Connecting…**, **Reconnecting…**) says whether the live view is connected.
 
 The page has these tabs:
 
@@ -67,11 +67,11 @@ If no shared folder is writable for Maktaba, the card says so: nodes then downlo
 
 ### Canonical paths {#canonical-paths}
 
-The home converts the stored file paths to the shared `smb://server/share/...` form by itself, once every share is mounted and a check passes. The **Canonical paths** panel shows where it is. **Check now** asks it to look at once, **Revert last conversion** puts the old paths back (automatic conversion then waits), and **Convert automatically again** ends that wait. The settings are in [Settings → Rules](/help/rules#storage).
+The home converts the stored file paths to the shared `smb://server/share/...` form by itself, once every share is mounted and a check passes. The **Canonical paths** panel shows where it is. **Check now** asks it to look at once, **Revert last conversion** puts the old paths back (automatic conversion then waits), and **Convert automatically again** ends that wait. The settings are in [Manage → Rules](/help/rules#storage).
 
 ### Extension relay {#relay}
 
-Machines reach Plex through the home. The home adds the Plex token, so the token never leaves the home. Turn it on or off with **Relay extension calls for machines** on the **Relay** tab. Off: the home refuses the machines' Plex calls. The limits per machine are in [Settings → Rules](/help/rules#relay).
+Machines reach Plex through the home. The home adds the Plex token, so the token never leaves the home. Turn it on or off with **Relay extension calls for machines** on the **Relay** tab. Off: the home refuses the machines' Plex calls. The limits per machine are in [Manage → Rules](/help/rules#relay).
 
 ### The same account on every machine {#one-sign-in}
 
@@ -128,7 +128,7 @@ Its unfinished jobs go back to the queue and another machine or the home takes t
 
 ### How do I update a machine safely? {#faq-update}
 
-You need not: machines update by themselves after the home, one at a time, each drained of its jobs first and checked before the next. To update one now, press **Retry** on its row on [Admin → Updates](/admin/updates). See [Updates](/help/updates).
+You need not: machines update by themselves after the home, one at a time, each drained of its jobs first and checked before the next. To update one now, press **Retry** on its row on [Manage → Updates](/admin/updates). See [Updates](/help/updates).
 
 ### Can I stop a machine doing transcription only? {#faq-one-queue}
 

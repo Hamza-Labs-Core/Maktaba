@@ -1,7 +1,7 @@
-# Settings: Privacy tab
+# Preferences: Privacy tab
 
-- **Route:** `/settings/privacy`
-- **Component:** `src/pages/Settings.tsx` → `PrivacyTab` (Toggle from `@ds/components/Choice/Toggle`, a `mkt-table`, toasts via `useToast`).
+- **Route:** `/account/preferences/privacy` (`/settings/privacy` redirects there for anyone who is not an admin; for an admin it is the Usage data tab)
+- **Component:** `src/pages/Profile/Preferences.tsx` (Toggle from `@ds/components/Choice/Toggle`, a `mkt-table`, toasts via `useToast`).
 - **API calls (all in `src/lib/analytics.ts`, `analyticsApi`):**
   - `GET /api/me/activity/settings` via `getPrivacy()` → `{ track_enabled: boolean }`. On any error the code assumes `track_enabled: true`.
   - `GET /api/me/history?limit=20` via `history({ limit: 20 })` → `{ items: HistoryItem[], limit, offset }` where `HistoryItem = { video_id, title, duration_sec, times_watched, total_watch_sec, best_percent, last_watched_at, position_sec }`. On error the list becomes `[]`.

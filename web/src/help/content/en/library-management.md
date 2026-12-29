@@ -4,7 +4,7 @@ Add libraries, choose their folders, and keep them tidy. Only administrators see
 
 ## What it is {#what-it-is}
 
-A library is a name and one or more folders of videos. [Manage libraries](/admin/libraries) (**Administration → Libraries**) lists every library with:
+A library is a name and one or more folders of videos. [Manage libraries](/admin/libraries) (**Manage → Manage libraries**) lists every library with:
 
 - its **folders**, each marked **Reachable** or **Not reachable** (with the reason),
 - how many videos it has, and how many are ready, still processing, failed or missing,

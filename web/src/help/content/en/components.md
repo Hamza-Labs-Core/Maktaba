@@ -1,10 +1,10 @@
 # Components
 
-Turn the parts of your home on and off, and see what each one is doing and why. Only administrators see this tab.
+Turn the parts of your home on and off, and see what each one is doing and why. Only administrators see this page.
 
 ## What it is {#what-it-is}
 
-**Settings → Components** ([open it](/settings/components)) lists every part of Maktaba on your home: thumbnails, transcription, Live TV, the language model, the models and tools they use, and the parts that are always on. Each part is in its group (Processing, Live TV, Models…), with a chip that says what it is doing (**Running**, **Off**, **Waiting**, **Finishing work**…) and why, in words.
+**Manage → Components** ([open it](/settings/components)) lists every part of Maktaba on your home: thumbnails, transcription, Live TV, the language model, the models and tools they use, and the parts that are always on. Each part is in its group (Processing, Live TV, Models…), with a chip that says what it is doing (**Running**, **Off**, **Waiting**, **Finishing work**…) and why, in words.
 
 The line under the title says which starting set your home is based on, for example **Based on Full, minus YouTube**.
 

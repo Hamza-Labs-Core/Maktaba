@@ -43,7 +43,7 @@ re-joining.
 
 ## Modes
 
-Settings → Rules → Machines → **Cluster link** (`link_mode`):
+Manage → Rules → Machines → **Cluster link** (`link_mode`):
 
 | Mode | What it means |
 |---|---|
@@ -100,7 +100,7 @@ to Maktaba Cloud** on them, and AirPlay from the phone works meanwhile where the
 
 The apps trust the home on first use: when a person adds it, the app shows the **home's code**
 (the first 16 base32 characters of the CA certificate's SHA-256, `XXXX-XXXX-XXXX-XXXX`) and
-asks them to compare it with **Settings → Account → This home's code**; then it accepts only
+asks them to compare it with **Settings → This home → This home's code**; then it accepts only
 certificates from this CA for that home. `GET /api/cluster/ca.json` gives the code and the
 fingerprint.
 
@@ -108,9 +108,9 @@ fingerprint.
 
 A browser does not know the cluster CA, so it warns on the first visit to
 `https://<home>:8088`. To open every machine without a warning, install the CA on each device
-once. Download it from Settings → Account or the Machines page (a plain `http://` address goes
+once. Download it from Settings → This home or the Machines page (a plain `http://` address goes
 straight to `https://`, so accept the warning once to reach them), and
-compare the code or the fingerprint before you trust it. With `tls_web_https` on (Settings →
+compare the code or the fingerprint before you trust it. With `tls_web_https` on (Manage →
 Rules → Machines → Cluster link), every machine also serves the same pages on **port 8443**.
 
 - **macOS:** open the file, add it to the *System* keychain in Keychain Access, open it there

@@ -64,7 +64,7 @@ You get a statement each month, in English and Arabic.
 
 ## How a buyer buys
 
-1. Your plugin's page in the home's Browse (Settings → Plugins → Browse the store) shows its
+1. Your plugin's page in the home's Browse (Manage → Plugins → Browse the store) shows its
    price, as the signed catalog carries it: the product (`one_time` or `yearly`) and its
    amounts per currency.
 2. An admin of a home **linked to a store account** clicks **Buy**. A home that isn't linked
@@ -86,7 +86,7 @@ signature.
 **Buying on plugins.maktaba.tv.** Your plugin's page on the store's website has **Buy** too.
 The buyer signs in, chooses which of the account's linked homes it is for, and continues on
 the same buy page as above (steps 4 and 5). With no linked home, the page says to link one
-first from Settings → Plugins → Store account in Maktaba.
+first from Manage → Plugins → Store account in Maktaba.
 
 ## Moving a purchase to another home
 
@@ -118,7 +118,7 @@ home holds a valid entitlement. A home that has not bought it is told to buy it 
 
 **When it checks.** The home asks the store for its entitlements daily (signed with its own
 home store key; no account password, no cloud), and every 15 seconds for 15 minutes after a
-Buy it started. Settings → Plugins → Store account lists the paid plugins the home holds, each
+Buy it started. Manage → Plugins → Store account lists the paid plugins the home holds, each
 with its date, and **Check for purchases now** asks at once. A plugin is paid when its
 manifest's `price` names a product (anything but `free`): test your plugin with `price =
 "free"` until you list it for sale.

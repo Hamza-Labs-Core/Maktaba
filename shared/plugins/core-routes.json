@@ -29,6 +29,7 @@
     "/admin/users",
     "/billing",
     "/cloud/status",
+    "/manage",
     "/queue",
     "/queue/:stage",
     "/queue/duplicates",

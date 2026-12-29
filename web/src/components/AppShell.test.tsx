@@ -20,7 +20,11 @@ vi.mock("./PluginScreen/screens", async (orig) => ({
   usePluginScreens: () => screens.value,
 }));
 
-import { AppShell, MoreMenu, withPluginScreens } from "./AppShell";
+import { AppShell } from "./AppShell";
+import { MoreMenu } from "./shell/MoreMenu";
+import { manageGroups } from "../nav/entries";
+import { resetVisit } from "../nav/memory";
+import { ShellNavProvider } from "../nav/ShellNav";
 import { ENTRY } from "../test/fixtures/pluginScreen";
 import { AuthProvider } from "../lib/auth";
 import { I18nProvider } from "../lib/i18n";
@@ -45,6 +49,19 @@ function renderShell(path = "/") {
       </I18nProvider>
     </MemoryRouter>
   );
+}
+
+beforeEach(() => {
+  sessionStorage.clear();
+  resetVisit();
+});
+
+const sidebar = () => document.querySelector<HTMLElement>(".mkt-shell__nav")!;
+const tabbar = () => document.querySelector<HTMLElement>(".mkt-shell__tabbar")!;
+/** Opens a closed group of the Manage menu. */
+async function openGroup(name: string) {
+  const b = await within(sidebar()).findByRole("button", { name });
+  if (b.getAttribute("aria-expanded") === "false") await userEvent.setup().click(b);
 }
 
 describe("AppShell SW-update affordance", () => {
@@ -91,7 +108,8 @@ describe("AppShell admin navigation", () => {
     get.mockResolvedValue({
       user: { id: "u1", username: "root", is_admin: true, roles: [] },
     });
-    renderShell();
+    renderShell("/manage");
+    await openGroup(en["nav.group.plugins"]);
     const link = await screen.findByRole("link", { name: en["nav.admin.extensions"] });
     expect(link).toHaveAttribute("href", "/admin/extensions");
   });
@@ -110,11 +128,8 @@ describe("AppShell admin navigation", () => {
 });
 
 describe("AppShell plugin screens (story 62.04)", () => {
-  const core = [
-    { to: "/review", key: "nav.admin.review", icon: "✓" },
-    { to: "/admin/users", key: "nav.admin.users", icon: "U" },
-  ];
-  it("puts a plugin's entry in place of the core page it replaces, others after", () => {
+  const admin = { manage: true, restricted: false, guardian: false, broadcast: false, guide: true };
+  it("puts a plugin's entry in place of the core page it replaces, others in their group", () => {
     const extra = {
       ...ENTRY,
       id: "rules",
@@ -122,10 +137,30 @@ describe("AppShell plugin screens (story 62.04)", () => {
       nav: { ...ENTRY.nav!, text: "Rules", icon: "rule" },
     };
     const studio = { ...ENTRY, id: "studio", path: "/review/studio/:videoId" };
-    const out = withPluginScreens(core, [ENTRY, extra, studio]);
-    expect(out.map((i) => i.to)).toEqual(["/review", "/admin/users", "/review/rules"]);
-    expect(out[0]).toEqual({ to: "/review", key: "screen.queue.nav", icon: "✓", text: "Review" });
-    expect(out[2]!.icon).toBe("⚖");
+    const users = { ...ENTRY, id: "users", path: "/admin/users" };
+    const other = { ...ENTRY, id: "other", path: "/notes" };
+    const groups = manageGroups(admin, [ENTRY, extra, studio, users, other]);
+    const of = (id: string) => groups.find((g) => g.id === id)!.items;
+    expect(of("processing").map((i) => i.to)).toEqual([
+      "/queue",
+      "/transcription",
+      "/review",
+      "/review/rules",
+      "/settings/models",
+      "/settings/rules",
+    ]);
+    expect(of("processing")[2]).toEqual({
+      to: "/review",
+      key: "screen.queue.nav",
+      icon: "check",
+      text: "Review",
+    });
+    expect(of("processing")[3]!.icon).toBe("scale");
+    // in the core page's place, with the plugin's own words
+    expect(of("people")[0]).toMatchObject({ to: "/admin/users", text: "Review" });
+    expect(of("people").filter((i) => i.to === "/admin/users")).toHaveLength(1);
+    // a screen no other group is about
+    expect(of("plugins").at(-1)!.to).toBe("/notes");
   });
 
   // story 62.11: the core's own word review entry is gone; an admin's Review entry is the
@@ -136,8 +171,8 @@ describe("AppShell plugin screens (story 62.04)", () => {
       get.mockResolvedValue({
         user: { id: "u1", username: "root", is_admin: true, roles: [] },
       });
-      renderShell();
-      await screen.findByRole("link", { name: en["nav.admin.extensions"] });
+      renderShell("/manage");
+      await openGroup(en["nav.group.processing"]);
       const links = screen.queryAllByRole("link").map((l) => l.getAttribute("href"));
       expect(links).not.toContain("/review");
       expect(links).toContain("/transcription");
@@ -146,16 +181,19 @@ describe("AppShell plugin screens (story 62.04)", () => {
     }
   });
 
-  it("shows a reviewer who is no admin the Manage group with the plugin's screen", async () => {
+  it("shows a reviewer who is no admin the Manage area with the plugin's screen only", async () => {
     screens.value = [ENTRY];
     try {
       get.mockResolvedValue({
         user: { id: "u2", username: "rev", is_admin: false, roles: [], rights: ["review"] },
       });
       renderShell();
-      const link = await screen.findAllByRole("link", { name: /Review/ });
-      expect(link.some((l) => l.getAttribute("href") === "/review")).toBe(true);
-      expect(screen.queryByRole("link", { name: en["nav.admin.extensions"] })).toBeNull();
+      await userEvent.setup().click(await screen.findByRole("link", { name: en["nav.admin"] }));
+      const groups = within(sidebar()).getAllByRole("button");
+      expect(groups.map((b) => b.textContent)).toEqual([en["nav.group.processing"]]);
+      await openGroup(en["nav.group.processing"]);
+      const links = within(sidebar()).getAllByRole("link");
+      expect(links.map((l) => l.getAttribute("href"))).toEqual(["/manage", "/review"]);
     } finally {
       screens.value = [];
     }
@@ -172,7 +210,9 @@ describe("AppShell server pages (Processing, Transcription, Settings)", () => {
       <MemoryRouter>
         <I18nProvider>
           <AuthProvider>
-            <MoreMenu />
+            <ShellNavProvider>
+              <MoreMenu />
+            </ShellNavProvider>
           </AuthProvider>
         </I18nProvider>
       </MemoryRouter>
@@ -182,15 +222,11 @@ describe("AppShell server pages (Processing, Transcription, Settings)", () => {
   it("hides them from a viewer's sidebar and five-item tab bar", async () => {
     get.mockResolvedValue(viewer);
     renderShell();
-    const [sidebar, tabbar] = await screen.findAllByRole("navigation", {
-      name: en["nav.primary"],
-    });
-    await within(sidebar).findByRole("link", { name: en["nav.account"] });
+    await screen.findByRole("button", { name: /^Account menu/ });
     for (const name of serverPages) {
-      expect(within(sidebar).queryByRole("link", { name })).not.toBeInTheDocument();
-      expect(within(tabbar).queryByRole("link", { name })).not.toBeInTheDocument();
+      expect(screen.queryByRole("link", { name })).not.toBeInTheDocument();
     }
-    const tabs = within(tabbar).getAllByRole("link");
+    const tabs = within(tabbar()).getAllByRole("link");
     expect(tabs.map((a) => a.getAttribute("href"))).toEqual([
       "/",
       "/library",
@@ -202,22 +238,20 @@ describe("AppShell server pages (Processing, Transcription, Settings)", () => {
 
   it("lists them for an admin in the sidebar, not on the tab bar", async () => {
     get.mockResolvedValue(admin);
-    renderShell();
-    const [sidebar, tabbar] = await screen.findAllByRole("navigation", {
-      name: en["nav.primary"],
-    });
+    renderShell("/transcription");
     expect(
-      await within(sidebar).findByRole("link", { name: en["nav.transcription"] })
+      await within(sidebar()).findByRole("link", { name: en["nav.transcription"] })
     ).toHaveAttribute("href", "/transcription");
-    expect(within(sidebar).getByRole("link", { name: en["nav.queue"] })).toHaveAttribute(
+    await openGroup(en["nav.group.system"]);
+    expect(within(sidebar()).getByRole("link", { name: en["nav.queue"] })).toHaveAttribute(
       "href",
       "/queue"
     );
-    expect(within(sidebar).getByRole("link", { name: en["nav.settings"] })).toHaveAttribute(
+    expect(within(sidebar()).getByRole("link", { name: en["nav.settings"] })).toHaveAttribute(
       "href",
       "/settings"
     );
-    expect(within(tabbar).getAllByRole("link")).toHaveLength(5);
+    expect(within(tabbar()).getAllByRole("link")).toHaveLength(5);
   });
 
   it("keeps them off a viewer's More page", async () => {
@@ -229,12 +263,12 @@ describe("AppShell server pages (Processing, Transcription, Settings)", () => {
     }
   });
 
-  it("puts Transcription on an admin's More page", async () => {
+  it("puts Manage, the way to all of them, on an admin's More page", async () => {
     get.mockResolvedValue(admin);
     renderMore();
-    expect(await screen.findByRole("link", { name: en["nav.transcription"] })).toHaveAttribute(
+    expect(await screen.findByRole("link", { name: en["nav.admin"] })).toHaveAttribute(
       "href",
-      "/transcription"
+      "/manage"
     );
   });
 });
@@ -259,18 +293,32 @@ describe("AppShell System health badge", () => {
 
   it("shows a red dot on System health and More while the system is down", async () => {
     serve(admin, "down");
-    renderShell();
-    const [sidebar, tabbar] = await screen.findAllByRole("navigation", { name: en["nav.primary"] });
-    const health = await within(sidebar).findByRole("link", { name: en["nav.admin.health"] });
+    renderShell("/admin/machines");
+    const health = await within(await waitFor(sidebar)).findByRole("link", {
+      name: en["nav.admin.health"],
+    });
     await waitFor(() => expect(within(health).getByTestId("health-badge")).toBeInTheDocument());
     expect(health).toHaveAccessibleDescription(en["health.navDown"]);
-    const more = within(tabbar).getByRole("link", { name: en["nav.more"] });
+    const more = within(tabbar()).getByRole("link", { name: en["nav.more"] });
     expect(within(more).getByTestId("health-badge")).toBeInTheDocument();
+    // a closed group shows it in its place
+    const user = userEvent.setup();
+    const system = within(sidebar()).getByRole("button", { name: en["nav.group.system"] });
+    expect(within(system).queryByTestId("health-badge")).toBeNull();
+    await user.click(system);
+    expect(within(system).getByTestId("health-badge")).toBeInTheDocument();
+    expect(system).toHaveAccessibleDescription(en["health.navDown"]);
+    // and so does the switch while watching
+    await user.click(screen.getByRole("link", { name: en["nav.watch"] }));
+    expect(screen.getByTestId("manage-dot")).toHaveClass("mkt-nav-dot--health");
+    expect(screen.getByRole("link", { name: en["nav.admin"] })).toHaveAccessibleDescription(
+      en["health.navDown"]
+    );
   });
 
   it("shows no dot when the system is only degraded, and never asks for a viewer", async () => {
     serve(admin, "degraded");
-    const { unmount } = renderShell();
+    const { unmount } = renderShell("/admin/machines");
     await screen.findByRole("link", { name: en["nav.admin.health"] });
     await waitFor(() => expect(get).toHaveBeenCalledWith(STATUS_PATH));
     expect(screen.queryByTestId("health-badge")).not.toBeInTheDocument();
@@ -279,7 +327,7 @@ describe("AppShell System health badge", () => {
     resetStatusStore();
     serve(viewer, "down");
     renderShell();
-    await screen.findAllByRole("link", { name: en["nav.account"] });
+    await screen.findByRole("button", { name: /^Account menu/ });
     expect(screen.queryByTestId("health-badge")).not.toBeInTheDocument();
     expect(get).not.toHaveBeenCalledWith(STATUS_PATH);
   });
@@ -308,15 +356,16 @@ describe("AppShell update badge (Story 28.6)", () => {
     );
   }
 
-  it("badges an admin's Settings (Administration group) and More when an update is available", async () => {
+  it("badges an admin's Updates, Settings (Manage) and More when an update is available", async () => {
     serve(admin, newer);
-    renderShell();
-    const [sidebar, tabbar] = await screen.findAllByRole("navigation", { name: en["nav.primary"] });
-    const settings = await within(sidebar).findByRole("link", { name: en["nav.settings"] });
+    renderShell("/admin/machines");
+    const settings = await screen.findByRole("link", { name: en["nav.settings"] });
     await waitFor(() => expect(settings).toHaveAccessibleDescription(en["update.badge"]));
     expect(settings).toHaveAttribute("href", "/settings");
     expect(within(settings).getByTestId("update-badge")).toBeInTheDocument();
-    const more = within(tabbar).getByRole("link", { name: en["nav.more"] });
+    const updates = screen.getByRole("link", { name: en["nav.admin.updates"] });
+    expect(within(updates).getByTestId("update-badge")).toBeInTheDocument();
+    const more = within(tabbar()).getByRole("link", { name: en["nav.more"] });
     expect(more).toHaveAttribute("href", "/more");
     expect(more).toHaveAccessibleDescription(en["update.badge"]);
     expect(get).toHaveBeenCalledWith("/api/system/updates");
@@ -325,13 +374,11 @@ describe("AppShell update badge (Story 28.6)", () => {
   it("badges only More for a viewer, who has no Settings link", async () => {
     serve(viewer, newer);
     renderShell();
-    const [sidebar, tabbar] = await screen.findAllByRole("navigation", { name: en["nav.primary"] });
-    const more = within(tabbar).getByRole("link", { name: en["nav.more"] });
+    await screen.findByRole("button", { name: /^Account menu/ });
+    const more = within(tabbar()).getByRole("link", { name: en["nav.more"] });
     await waitFor(() => expect(more).toHaveAccessibleDescription(en["update.badge"]));
     expect(within(more).getByTestId("update-badge")).toBeInTheDocument();
-    expect(
-      within(sidebar).queryByRole("link", { name: en["nav.settings"] })
-    ).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: en["nav.settings"] })).not.toBeInTheDocument();
     expect(screen.getAllByTestId("update-badge")).toHaveLength(1);
   });
 
@@ -342,7 +389,7 @@ describe("AppShell update badge (Story 28.6)", () => {
     ]) {
       resetUpdateStatusCache();
       serve(admin, status);
-      const { unmount } = renderShell();
+      const { unmount } = renderShell("/admin/machines");
       await screen.findAllByRole("link", { name: en["nav.settings"] });
       await waitFor(() => expect(get).toHaveBeenCalledWith("/api/system/updates"));
       expect(screen.queryByTestId("update-badge")).not.toBeInTheDocument();

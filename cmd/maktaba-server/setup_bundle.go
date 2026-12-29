@@ -215,7 +215,7 @@ func choiceNeedsModels(stateDir string) bool {
 }
 
 // setupBundleFlag is `setup --bundle <name>`: the bundle step's answer, from the command
-// line (custom takes no ticks here: it starts from Core; Settings > Components adds them).
+// line (custom takes no ticks here: it starts from Core; Manage > Components adds them).
 func setupBundleFlag(bundle string, out io.Writer) error {
 	cfg, found, err := config.Load()
 	if err != nil {

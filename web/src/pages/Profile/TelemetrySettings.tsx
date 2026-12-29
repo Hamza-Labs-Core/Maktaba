@@ -1,12 +1,11 @@
-// Settings → Privacy → Usage data (story 16.5). For everyone, this app's own
-// switch (the kill switch: off stops collection at once and drops what waits)
-// and "Delete what this app sent", which asks Maktaba to delete it (through the
-// home). Turning the switch off does not delete; deleting is its own, explicit
-// step. For an admin, Settings puts the server's switch beside it (`server`,
-// Settings/ServerUsageData): the two are separate answers, and neither gives the
-// other. It lives here, not under pages/Settings, because the player's Preferences
-// shows it too (Epic 42.5: no server page code in a player bundle).
-import { useState, type ReactNode } from "react";
+// Preferences → Privacy → Usage data (story 16.5): this app's own switch (the kill
+// switch: off stops collection at once and drops what waits) and "Delete what this app
+// sent", which asks Maktaba to delete it (through the home). Turning the switch off does
+// not delete; deleting is its own, explicit step. The server's switch is a separate
+// answer, in the admin's Settings (Settings/ServerUsageData). This lives here, not under
+// pages/Settings, because the player's Preferences shows it too (Epic 42.5: no server
+// page code in a player bundle).
+import { useState } from "react";
 import { Button } from "@ds/components/Button/Button";
 import { Toggle } from "@ds/components/Choice/Toggle";
 import { useToast } from "@ds/components/Toast/Toast";
@@ -21,7 +20,7 @@ import {
 import { TelemetryScope } from "../../components/TelemetryPrompt";
 import { errorText } from "../../lib/errorText";
 
-export function TelemetrySettings({ server }: { server?: ReactNode }) {
+export function TelemetrySettings() {
   const { t } = useI18n();
   const toast = useToast();
   const [on, setOn] = useState(telemetryEnabled);
@@ -67,7 +66,6 @@ export function TelemetrySettings({ server }: { server?: ReactNode }) {
       >
         {t("telemetry.settings.forget")}
       </Button>
-      {server}
     </section>
   );
 }

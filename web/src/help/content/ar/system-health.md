@@ -33,7 +33,7 @@
 
 ### تغيير متى يصير الجزء أصفر أو أحمر {#change-thresholds}
 
-الحدود قواعد: افتح [الإعدادات ← القواعد ← حالة النظام](/help/rules#system-health). يقرّر **Heartbeat late after** و**Heartbeat gone after** متى يُعدّ العامل أو جهاز البث متأخرًا أو غائبًا؛ و**Database slow from** متى تُعدّ قاعدة البيانات بطيئة؛ و**Dependency check stale after** متى يُعدّ فحص الاعتمادية قديمًا؛ و**One check waits** كم تنتظر الصفحة كل جزء.
+الحدود قواعد: افتح [الإدارة ← القواعد ← حالة النظام](/help/rules#system-health). يقرّر **Heartbeat late after** و**Heartbeat gone after** متى يُعدّ العامل أو جهاز البث متأخرًا أو غائبًا؛ و**Database slow from** متى تُعدّ قاعدة البيانات بطيئة؛ و**Dependency check stale after** متى يُعدّ فحص الاعتمادية قديمًا؛ و**One check waits** كم تنتظر الصفحة كل جزء.
 
 ### معرفة الإصدار الذي تشغّله {#find-the-version}
 

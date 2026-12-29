@@ -52,6 +52,7 @@ import {
   unreviewed,
 } from "./pluginWords";
 import "./plugins.css";
+import { PanelTitle } from "./PanelTitle";
 
 export { capabilityTitle, refusalWords, unreviewed } from "./pluginWords";
 export { SettingsSection, WritesSection } from "./PluginPage";
@@ -152,7 +153,7 @@ function PluginsInner() {
   return (
     <div className="mkt-settings__panel mkt-plugins">
       <div className="mkt-plugins__head">
-        <h2>{t("plugins.page.title")}</h2>
+        <PanelTitle>{t("plugins.page.title")}</PanelTitle>
         <div>
           <Button variant="ghost" onClick={() => navigate("/settings/plugins/usage")}>
             {t("plugins.usage.title")}

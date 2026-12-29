@@ -97,7 +97,7 @@ class Maktaba < Formula
       Web UI: http://localhost:8088
 
       Maktaba updates itself: the service runs maktaba-launcher, and the server installs
-      each new release under #{var}/maktaba/server in its quiet window (Settings >
+      each new release under #{var}/maktaba/server in its quiet window (Manage >
       Updates). `brew upgrade maktaba` brings a newer launcher.
       After upgrading from an older formula (whose service ran maktaba-server itself),
       restart the service once so it runs the launcher: brew services restart maktaba

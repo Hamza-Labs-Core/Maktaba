@@ -30,71 +30,6 @@ button {
   cursor: pointer;
 }
 
-/* App shell layout */
-.mkt-shell {
-  display: flex;
-  flex-direction: column;
-  min-height: 100vh;
-}
-.mkt-shell__header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: var(--space-3) var(--space-5);
-  border-bottom: 1px solid var(--color-border);
-  background: var(--color-bg);
-  position: sticky;
-  top: 0;
-  z-index: 10;
-}
-.mkt-shell__brand {
-  font-weight: 700;
-  font-size: var(--font-size-lg);
-}
-.mkt-shell__actions {
-  display: flex;
-  gap: var(--space-2);
-  align-items: center;
-}
-.mkt-shell__body {
-  display: flex;
-  flex: 1;
-  min-height: 0;
-}
-.mkt-shell__nav {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  padding: var(--space-4) var(--space-3);
-  border-right: 1px solid var(--color-border);
-  flex: 0 0 220px;
-  min-width: 0;
-  overflow-y: auto;
-}
-[dir="rtl"] .mkt-shell__nav {
-  border-right: 0;
-  border-left: 1px solid var(--color-border);
-}
-.mkt-shell__main {
-  flex: 1;
-  padding: var(--space-6);
-  overflow: auto;
-}
-
-.mkt-nav-link {
-  padding: var(--space-2) var(--space-3);
-  border-radius: var(--radius-md);
-  color: var(--color-fg);
-}
-.mkt-nav-link:hover {
-  background: var(--color-subtle);
-  text-decoration: none;
-}
-.mkt-nav-link.active {
-  background: var(--color-accent);
-  color: var(--color-accent-fg);
-}
-
 /* Buttons */
 .mkt-btn {
   padding: var(--space-2) var(--space-4);
@@ -1108,31 +1043,6 @@ html {
   top: var(--space-3);
 }
 
-/* Header global search box */
-.mkt-shell__search {
-  flex: 1;
-  max-width: 480px;
-  margin: 0 var(--space-4);
-}
-.mkt-shell__search input[type="search"] {
-  width: 100%;
-}
-
-.mkt-nav-link {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  min-height: 44px;
-}
-.mkt-nav-link__icon {
-  flex: 0 0 1.5rem;
-  font-size: 1.1rem;
-  text-align: center;
-  position: relative;
-}
-.mkt-tab__icon {
-  position: relative;
-}
 /* Story 28.6 — update badge: a dot on the icon's corner, out of flow so
    showing it never shifts the nav. */
 .mkt-update-dot {
@@ -1144,34 +1054,6 @@ html {
   border-radius: 50%;
   background: var(--color-accent);
   box-shadow: 0 0 0 2px var(--color-bg);
-}
-.mkt-nav-link__label {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* Story 11.7 — bottom tab bar (mobile), hidden on desktop */
-.mkt-shell__tabbar {
-  display: none;
-}
-.mkt-tab {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
-  min-height: 44px;
-  padding: var(--space-2) 0;
-  color: var(--color-fg);
-  font-size: var(--font-size-sm);
-}
-.mkt-tab.active {
-  color: var(--color-accent-text);
-}
-.mkt-tab__icon {
-  font-size: var(--font-size-lg);
 }
 
 /* Touch targets: ≥44×44 (Story 11.7 / 11.11) */
@@ -1397,40 +1279,14 @@ mark {
 }
 
 /* Story 11.7 — responsive breakpoints (Tailwind-equivalent scale:
- * sm 640 / md 768 / lg 1024 / xl 1280). The side nav keeps its labels
- * (icons alone were unreadable) and narrows on md; it swaps to the bottom
- * tab bar on sm; content never overflows. */
+ * sm 640 / md 768 / lg 1024 / xl 1280); content never overflows. The shell's
+ * own widths are in shell.css. */
 @media (max-width: 1024px) {
-  .mkt-shell__nav {
-    flex-basis: 200px;
-  }
   .mkt-search__layout {
     grid-template-columns: 1fr;
   }
 }
-@media (max-width: 768px) {
-  .mkt-shell__search {
-    display: none;
-  }
-  .mkt-shell__main {
-    padding: var(--space-4);
-  }
-}
 @media (max-width: 640px) {
-  .mkt-shell__nav {
-    display: none;
-  }
-  .mkt-shell__tabbar {
-    display: flex;
-    position: sticky;
-    bottom: 0;
-    border-top: 1px solid var(--color-border);
-    background: var(--color-bg);
-    z-index: 10;
-  }
-  .mkt-shell__main {
-    padding: var(--space-3);
-  }
   .mkt-page {
     max-width: 100%;
   }
@@ -1450,16 +1306,6 @@ mark {
 .mkt-admin__note {
   margin: calc(-1 * var(--space-2)) 0 var(--space-4);
   max-width: 70ch;
-}
-
-.mkt-nav-group {
-  display: block;
-  padding: var(--space-4) var(--space-3) var(--space-1);
-  font-size: var(--font-size-sm);
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--color-muted);
 }
 
 /* Form layout inside modals */
@@ -3871,9 +3717,6 @@ a.mkt-guide__chanhead:hover {
 }
 
 /* System health: the overall banner, the groups of part tiles, the nav dot */
-.mkt-health-dot {
-  background: var(--color-error);
-}
 .mkt-health-banner {
   display: flex;
   align-items: flex-start;
@@ -4637,16 +4480,6 @@ button.mkt-video__hero {
   color: var(--color-muted);
 }
 
-/* The sidebar's Pinned group */
-.mkt-nav-pinned {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-}
-
 /* The Mac server's permissions (setup's Permissions step, the reminder) */
 .mkt-perms__list {
   display: grid;
@@ -4688,12 +4521,6 @@ button.mkt-video__hero {
   padding-inline-start: var(--space-5);
 }
 
-/* Epic 46: the header's Big screen button has no room on a phone */
-@media (max-width: 720px) {
-  .mkt-shell__big {
-    display: none;
-  }
-}
 /* LoadError (errors audit): the error state's buttons, side by side */
 .mkt-load-error__actions {
   display: flex;
@@ -4782,16 +4609,6 @@ button.mkt-video__hero {
 }
 .mkt-logs__around {
   margin-block-start: 1rem;
-}
-.mkt-nav-count {
-  margin-inline-start: auto;
-  min-width: 1.25rem;
-  padding: 0 0.35rem;
-  border-radius: 0.65rem;
-  font-size: 0.75rem;
-  text-align: center;
-  background: var(--color-danger, #c0392b);
-  color: #fff;
 }
 .mkt-errors__table {
   width: 100%;

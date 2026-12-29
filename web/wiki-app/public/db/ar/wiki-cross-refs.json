@@ -3,7 +3,7 @@
   "generated_for": "Maktaba",
   "totals": {
     "epics": 62,
-    "stories": 778,
+    "stories": 779,
     "plans": 373,
     "diagrams": 14,
     "mockups": 63
@@ -1872,6 +1872,15 @@
       "plan_files": [
         "specs/epics/11-web-ui/plan-11-14-active-sessions-api.md"
       ]
+    },
+    {
+      "id": "11.15",
+      "epic": 11,
+      "num": "15",
+      "slug": "navigation-watch-and-manage",
+      "title": "التنقل: المشاهدة والإدارة",
+      "story_file": "specs/epics/11-web-ui/story-11-15-navigation-watch-and-manage.md",
+      "plan_files": []
     },
     {
       "id": "12.01",

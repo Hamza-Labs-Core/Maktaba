@@ -92,7 +92,7 @@ For bundled PostgreSQL, scheduled dumps default to once a week from 03:00 local 
 
 After 60 days, the supervisor archives retained directory dumps in place. It compresses binary COPY chunks as `.bin.zst` and replaces existing `.dat.zst` files when they can be made smaller. Its restore tools read archived dumps directly. External PostgreSQL in-place restores expand the COPY chunks into a temporary directory for the transaction.
 
-Use **Settings → Storage → Backups** or `maktaba-server backups set` to change the schedule, `--keep`, `--keep-monthly`, `--keep-yearly`, or `--compress-after-days`. Set the monthly or yearly tier or compression age to zero to disable it.
+Use **Manage → Storage → Backups** or `maktaba-server backups set` to change the schedule, `--keep`, `--keep-monthly`, `--keep-yearly`, or `--compress-after-days`. Set the monthly or yearly tier or compression age to zero to disable it.
 
 ## A NAS in a cluster (story 59.13)
 

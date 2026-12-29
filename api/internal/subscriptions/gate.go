@@ -17,15 +17,15 @@ var TypeLicenseRequired = httperror.Type("license-required")
 // refusalText is what the admin reads when a paid feature is refused.
 var refusalText = map[Feature]string{
 	FeatureCloudRelay: "Remote access through Maktaba Cloud needs the Home or Pro plan. " +
-		"This home is on %s: use Maktaba on your home network, or apply a license in Settings → Subscription.",
+		"This home is on %s: use Maktaba on your home network, or apply a license in Manage → Subscription.",
 	FeatureMultiUser: "More than one user needs the Basic plan (4 users) or Pro (unlimited). " +
-		"This home is on %s. Apply a license in Settings → Subscription.",
+		"This home is on %s. Apply a license in Manage → Subscription.",
 	FeatureCloudBackup: "Cloud backup needs the Home or Pro plan. This home is on %s. " +
-		"Apply a license in Settings → Subscription.",
+		"Apply a license in Manage → Subscription.",
 	FeatureAdvancedMetric: "Analytics older than 30 days, the per-user breakdown and export need the Home or Pro plan. " +
-		"This home is on %s. Apply a license in Settings → Subscription.",
+		"This home is on %s. Apply a license in Manage → Subscription.",
 	FeatureFederation: "Connecting other Maktaba homes needs the Pro plan. This home is on %s. " +
-		"Apply a license in Settings → Subscription.",
+		"Apply a license in Manage → Subscription.",
 	FeatureBroadcast: "Sharing channels with people outside your home needs the Pro plan. This home is on %s. " +
 		"Upgrade in Maktaba Cloud's Billing page.",
 }
@@ -57,7 +57,7 @@ func RequiredTier(f Feature) Tier {
 func Refusal(f Feature, tier string) *httperror.Error {
 	text, ok := refusalText[f]
 	if !ok {
-		text = "This needs a paid plan. This home is on %s. Apply a license in Settings → Subscription."
+		text = "This needs a paid plan. This home is on %s. Apply a license in Manage → Subscription."
 	}
 	return (&httperror.Error{
 		Type:   TypeLicenseRequired,

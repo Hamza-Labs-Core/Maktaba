@@ -73,7 +73,7 @@ trusted_proxies = ["198.51.100.5", "203.0.113.0/24"]
 
 It walks the header right to left past the trusted hops; the first address that is not
 trusted is the client. From any other peer the header is ignored and the peer is the
-client. The list is empty by default, is set in Settings → Storage & discovery, and
+client. The list is empty by default, is set in Manage → Storage, and
 reaches both roles as `MAKTABA_TRUSTED_PROXIES`; a bad entry, or a `/0` (`0.0.0.0/0`,
 `::/0`, which would believe every peer), stops them from starting and is refused by the
 settings form. A

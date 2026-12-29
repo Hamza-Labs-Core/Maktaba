@@ -1,28 +1,20 @@
-// Story 11.6 — Settings. Account, Sessions, Appearance and Privacy are the
-// viewer's own panels (pages/Profile/Preferences, Epic 42.5), shared with the
-// player's Preferences page; the rest are server pages.
+// Story 11.6 — Settings, as story 11.15 left it: what is the server's own and has no Manage
+// entry of its own.
 //
-//   Account     — sign-out-everywhere (POST /api/auth/logout-all), a link
-//                 to personal access tokens (/account/tokens, 11.13) and
-//                 the diagnostics bundle
-//   Sessions    — a link to the per-session list (/account/sessions, 11.14)
-//   Appearance  — theme light/dark/system (11.8), language en/ar (11.12),
-//                 density comfortable/compact (persisted)
-//   Privacy     — tracking switch, recent history, activity timeline (29.4)
-//   Components  — every part of the home: on/off, stop until started, what it is
-//                 doing and why (admins; Epic 51, story 51.10)
-//   Plugins     — installed plugins, their permissions, health, settings and what they
-//                 wrote; install from a file (admins; Epic 54, story 54.13)
-//   Advanced    — Experiments: beta cohorts the user may join (16.6)
-//   Storage & discovery — server.toml's path map, roots, mdns, addresses,
-//                 public URLs and a restart (admins; Epic 45)
-//   This machine — the hardware the server found and the tier it set its defaults
-//                 from; an admin picks another (admins; Epic 59, story 59.04)
-//   Subscription — the plan, users against seats, the license, Maktaba
-//                 Cloud (Epic 16; admins manage it, viewers read it)
-//   About       — what the app is: version and build, the home, the plan, links,
-//                 credits; updates in one line (the Updates page has the rest)
-import { Navigate, NavLink, Route, Routes } from "react-router-dom";
+//   This home   — the home's name (admins) and its code, which the apps ask people to compare
+//   Usage data  — what this server shares with Maktaba (admins; stories 16.5, 53.16)
+//   Advanced    — Experiments: beta cohorts the user may join (16.6); the mobile app's own updates
+//   About       — what the app is: version and build, the home, the plan, links, credits;
+//                 updates in one line (the Updates page has the rest)
+//
+// Every other /settings/* address still opens:
+//   - Models, Rules, Components, Plugins, Storage, This machine and Subscription are entries
+//     of the Manage menu, so for an admin each is a page of its own, without the tabs. Anyone
+//     else has no Manage menu: they keep Models, Rules and Subscription (to read) as tabs here;
+//   - Sessions, Appearance and a person's own Privacy are account pages (Profile/Sessions,
+//     Profile/Preferences): their old addresses go there.
+import type { ReactNode } from "react";
+import { Link, Navigate, NavLink, Outlet, Route, Routes } from "react-router-dom";
 import { useAuth } from "../lib/auth";
 import { useI18n } from "../lib/i18n";
 import { ModelsSection } from "./Settings/ModelsSection";
@@ -40,45 +32,82 @@ import { ReportsToMaktaba } from "./Settings/ReportsToMaktaba";
 import { SubscriptionSettings } from "./Settings/SubscriptionSettings";
 import { StorageSettings } from "./Settings/StorageSettings";
 import { ThisMachineSection } from "./Settings/ThisMachineSection";
-import { AccountPanel, AppearancePanel, PrivacyPanel, SessionsPanel } from "./Profile/Preferences";
+import { OwnPage } from "./Settings/PanelTitle";
+import { PREFERENCES_PATH } from "./Profile/Preferences";
 import { updateAvailable, useUpdateStatus } from "../lib/updates";
 import { TitleRow } from "../help/HelpLink";
 
 export function Settings() {
-  const { t } = useI18n();
   const { user } = useAuth();
+  const admin = !!user?.is_admin;
+  // an admin's Manage entries: a page each. Anyone else reads them as tabs.
+  const own = (
+    <>
+      <Route path="models" element={<ModelsSection />} />
+      <Route path="rules" element={<RulesSection />} />
+      <Route path="subscription" element={<Subscription own={admin} />} />
+    </>
+  );
+  return (
+    <Routes>
+      <Route element={<OwnPageFrame />}>
+        {admin && own}
+        <Route path="components" element={<ComponentsSection />} />
+        <Route path="components/languages" element={<LanguagePacks />} />
+        <Route path="plugins/*" element={<PluginsSection />} />
+        <Route path="storage" element={<StorageSettings />} />
+        <Route path="machine" element={<ThisMachineSection />} />
+      </Route>
+      <Route element={<Tabs admin={admin} />}>
+        <Route index element={<HomeTab admin={admin} />} />
+        {admin && <Route path="privacy" element={<UsageTab />} />}
+        {!admin && own}
+        <Route path="advanced" element={<AdvancedTab />} />
+        <Route path="about" element={<AboutPanel />} />
+      </Route>
+      <Route path="sessions" element={<Navigate to="/account/sessions" replace />} />
+      <Route path="appearance" element={<Navigate to={PREFERENCES_PATH} replace />} />
+      <Route path="privacy" element={<Navigate to={`${PREFERENCES_PATH}/privacy`} replace />} />
+      {/* an unknown tab (/settings/nope) opens the first one instead of an empty panel */}
+      <Route path="*" element={<Navigate to="/settings" replace />} />
+    </Routes>
+  );
+}
+
+/** A panel with its own Manage entry: its title is the page's (Settings/PanelTitle). */
+function OwnPageFrame() {
+  return (
+    <section className="mkt-page mkt-settings">
+      <OwnPage.Provider value={true}>
+        <Outlet />
+      </OwnPage.Provider>
+    </section>
+  );
+}
+
+function Tabs({ admin }: { admin: boolean }) {
+  const { t } = useI18n();
   const hasUpdate = updateAvailable(useUpdateStatus());
+  // NavLink marks the open tab with aria-current="page". The links are absolute: this page
+  // renders under the /settings/* splat route, where React Router 7 resolves a relative
+  // link against the whole URL.
+  const tab = (to: string, key: string) => (
+    <NavLink to={to}>{t(`settings.section.${key}`)}</NavLink>
+  );
   return (
     <section className="mkt-page mkt-settings">
       <TitleRow>
         <h1>{t("nav.settings")}</h1>
       </TitleRow>
       <nav className="mkt-settings__nav" aria-label={t("nav.settings")}>
-        {/* NavLink marks the open tab with aria-current="page". The links are
-            absolute: this page renders under the /settings/* splat route, where
-            React Router 7 resolves a relative link against the whole URL. */}
         <NavLink to="/settings" end>
-          {t("settings.section.account")}
+          {t("settings.section.home")}
         </NavLink>
-        <NavLink to="/settings/sessions">{t("settings.section.sessions")}</NavLink>
-        <NavLink to="/settings/appearance">{t("settings.section.appearance")}</NavLink>
-        <NavLink to="/settings/privacy">{t("settings.section.privacy")}</NavLink>
-        <NavLink to="/settings/models">{t("settings.section.models")}</NavLink>
-        <NavLink to="/settings/rules">{t("settings.section.rules")}</NavLink>
-        {user?.is_admin && (
-          <NavLink to="/settings/components">{t("settings.section.components")}</NavLink>
-        )}
-        {user?.is_admin && (
-          <NavLink to="/settings/plugins">{t("settings.section.plugins")}</NavLink>
-        )}
-        <NavLink to="/settings/advanced">{t("settings.section.advanced")}</NavLink>
-        {user?.is_admin && (
-          <NavLink to="/settings/storage">{t("settings.section.storage")}</NavLink>
-        )}
-        {user?.is_admin && (
-          <NavLink to="/settings/machine">{t("settings.section.machine")}</NavLink>
-        )}
-        <NavLink to="/settings/subscription">{t("settings.section.subscription")}</NavLink>
+        {admin && tab("/settings/privacy", "usage")}
+        {!admin && tab("/settings/models", "models")}
+        {!admin && tab("/settings/rules", "rules")}
+        {tab("/settings/advanced", "advanced")}
+        {!admin && tab("/settings/subscription", "subscription")}
         <NavLink
           to="/settings/about"
           className="mkt-settings__navlink"
@@ -95,60 +124,50 @@ export function Settings() {
           </span>
         )}
       </nav>
-      <Routes>
-        <Route index element={<AccountTab />} />
-        <Route path="sessions" element={<SessionsPanel />} />
-        <Route path="appearance" element={<AppearancePanel />} />
-        <Route path="privacy" element={<PrivacyTab />} />
-        <Route path="models" element={<ModelsSection />} />
-        <Route path="rules" element={<RulesSection />} />
-        <Route path="components" element={<ComponentsSection />} />
-        <Route path="components/languages" element={<LanguagePacks />} />
-        <Route path="plugins/*" element={<PluginsSection />} />
-        <Route path="advanced" element={<AdvancedTab />} />
-        <Route path="storage" element={<StorageSettings />} />
-        <Route path="machine" element={<ThisMachineSection />} />
-        <Route path="subscription" element={<SubscriptionSettings />} />
-        <Route path="about" element={<AboutPanel />} />
-        {/* an unknown tab (/settings/nope) opens Account instead of an empty panel */}
-        <Route path="*" element={<Navigate to="/settings" replace />} />
-      </Routes>
+      <Outlet />
     </section>
   );
 }
 
-// Account and Privacy are the viewer's panels (Profile/Preferences, which the player
-// shows too) with the admins' parts added here: the home's name, the server's usage
-// data. Everyone sees the home's code (story 35.17), which the apps ask them to compare. The API refuses non-admins on both whatever the page shows.
-function AccountTab() {
-  const { user } = useAuth();
+// The home's name is the admins'; everyone sees the home's code (story 35.17), which the
+// apps ask them to compare. The API refuses anyone else on the name whatever the page shows.
+function HomeTab({ admin }: { admin: boolean }) {
+  const { t } = useI18n();
   return (
-    <AccountPanel>
-      {user?.is_admin && (
-        <>
-          <hr />
-          <HomeNameSettings />
-        </>
-      )}
-      <hr />
+    <div className="mkt-settings__panel">
+      {admin && <HomeNameSettings />}
       <HomeCodeSection />
-    </AccountPanel>
+      <p className="mkt-muted">
+        {t("settings.home.own")}{" "}
+        <Link to={PREFERENCES_PATH} className="mkt-link-btn">
+          {t("nav.preferences")}
+        </Link>
+      </p>
+    </div>
   );
 }
 
-function PrivacyTab() {
-  const { user } = useAuth();
+function UsageTab() {
   return (
-    <PrivacyPanel
-      serverUsage={
-        user?.is_admin ? (
-          <>
-            <ServerUsageData />
-            <ReportsToMaktaba />
-          </>
-        ) : undefined
-      }
-    />
+    <div className="mkt-settings__panel">
+      <ServerUsageData />
+      <ReportsToMaktaba />
+    </div>
+  );
+}
+
+// its own headings start at the plan, so the page's title is added here
+function Subscription({ own }: { own: boolean }): ReactNode {
+  const { t } = useI18n();
+  return (
+    <>
+      {own && (
+        <TitleRow>
+          <h1>{t("nav.billing")}</h1>
+        </TitleRow>
+      )}
+      <SubscriptionSettings />
+    </>
   );
 }
 

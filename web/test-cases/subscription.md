@@ -1,4 +1,4 @@
-# Settings → Subscription
+# Manage → Subscription
 
 - **Route:** `/settings/subscription` (`/billing` redirects here; the side-menu link **Subscription** points here)
 - **Component:** `src/pages/Settings/SubscriptionSettings.tsx` (admin view and viewer view)

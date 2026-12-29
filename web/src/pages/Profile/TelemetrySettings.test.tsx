@@ -30,7 +30,8 @@ function renderSection(isAdmin = false) {
     <I18nProvider>
       <ToastProvider>
         <MemoryRouter>
-          <TelemetrySettings server={isAdmin ? <ServerUsageData /> : undefined} />
+          <TelemetrySettings />
+          {isAdmin && <ServerUsageData />}
         </MemoryRouter>
       </ToastProvider>
     </I18nProvider>

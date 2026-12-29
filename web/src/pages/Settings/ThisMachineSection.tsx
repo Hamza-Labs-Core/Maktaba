@@ -31,6 +31,7 @@ import { LinesPlaceholder } from "../../components/Placeholders";
 import { SpeechSection } from "./SpeechSection";
 import "../../styles/libraryAdmin.css";
 import "../../styles/updates.css";
+import { PanelTitle } from "./PanelTitle";
 
 const GIB = 1024 ** 3;
 /** GB as people read them: one decimal under 10 GB (a "4 GB" NAS shows 3.7). */
@@ -161,15 +162,18 @@ function MachinePanel({ pollMs }: { pollMs: number }) {
 
   if (failed) {
     return (
-      <ErrorState
-        kind="server"
-        title={t("common.error")}
-        action={
-          <Button variant="secondary" onClick={() => void load()}>
-            {t("common.retry")}
-          </Button>
-        }
-      />
+      <div className="mkt-settings__panel">
+        <PanelTitle>{t("settings.section.machine")}</PanelTitle>
+        <ErrorState
+          kind="server"
+          title={t("common.error")}
+          action={
+            <Button variant="secondary" onClick={() => void load()}>
+              {t("common.retry")}
+            </Button>
+          }
+        />
+      </div>
     );
   }
   if (!doc) {
@@ -182,7 +186,7 @@ function MachinePanel({ pollMs }: { pollMs: number }) {
   if (!doc.available) {
     return (
       <div className="mkt-settings__panel" data-testid="this-machine">
-        <h2>{t("settings.section.machine")}</h2>
+        <PanelTitle>{t("settings.section.machine")}</PanelTitle>
         <p className="mkt-muted">{t("machine.unavailable")}</p>
       </div>
     );
@@ -390,7 +394,7 @@ function MachinePanel({ pollMs }: { pollMs: number }) {
 
     return (
       <div className="mkt-settings__panel" data-testid="this-machine">
-        <h2>{t("settings.section.machine")}</h2>
+        <PanelTitle>{t("settings.section.machine")}</PanelTitle>
         <p className="mkt-muted">{t("machine.intro")}</p>
         {d.moved_up && (
           <p role="status">{t("machine.tier.moved_up", { tier: tierName(d.tier) })}</p>

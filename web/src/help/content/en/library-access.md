@@ -4,7 +4,7 @@ Choose which libraries each user can see. Only administrators see this page.
 
 ## What it is {#what-it-is}
 
-**Administration → Library access** ([Library access control](/admin/library-acl)) is a grid: one row per user, one column per library. Each cell says what that user may do in that library.
+**Manage → Library access** ([Library access control](/admin/library-acl)) is a grid: one row per user, one column per library. Each cell says what that user may do in that library.
 
 - A user sees, searches and plays only the libraries where their cell is not **None**.
 - Administrators always see every library, whatever their cells say.
@@ -14,7 +14,7 @@ Choose which libraries each user can see. Only administrators see this page.
 
 ### Give a user a library {#give-a-library}
 
-1. Open [Administration → Library access](/admin/library-acl).
+1. Open [Manage → Library access](/admin/library-acl).
 2. Find the user's row and the library's column.
 3. Pick **Read** in that cell.
 4. Change as many cells as you like. The button at the top counts them: **Save 3 change(s)**.

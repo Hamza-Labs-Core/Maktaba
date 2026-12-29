@@ -24,7 +24,7 @@
   overflow-wrap: anywhere;
 }
 
-/* "In Maktaba: Settings → Rules": a label longer than a phone's line wraps, its tint carried
+/* "In Maktaba: Manage → Rules": a label longer than a phone's line wraps, its tint carried
    onto each line, so the page never scrolls sideways at 320 px */
 .prose .where {
   white-space: normal;

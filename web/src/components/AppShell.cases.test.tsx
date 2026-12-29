@@ -56,7 +56,8 @@ vi.mock("../lib/desktop", async () => {
   };
 });
 
-import { AppShell, MoreMenu, adminNav } from "./AppShell";
+import { AppShell } from "./AppShell";
+import { MoreMenu } from "./shell/MoreMenu";
 import { AdminGate } from "./AdminGate";
 import { DesktopBridge } from "./DesktopBridge";
 import { ApiError, api } from "../lib/api";
@@ -67,6 +68,7 @@ import { ToastProvider } from "@ds/components/Toast/Toast";
 import { Login } from "../pages/Login";
 import { NotFound } from "../pages/NotFound";
 import { resetPinsStore } from "../lib/pins";
+import { resetVisit } from "../nav/memory";
 import en from "../i18n/en.json";
 import ar from "../i18n/ar.json";
 
@@ -132,8 +134,8 @@ const PAGES = [
   "/account/tokens",
   "/account/history",
   "/account/preferences",
-  "/billing",
   "/cloud/status",
+  "/manage",
   "/videos/:videoId",
   "/admin/libraries",
   "/admin/library-acl",
@@ -215,6 +217,8 @@ function signedOut() {
 beforeEach(() => {
   vi.spyOn(window, "scrollTo").mockImplementation(() => {});
   resetPinsStore();
+  sessionStorage.clear();
+  resetVisit();
   crash.paths.clear();
   crash.bell = false;
   drop.handler = null;
@@ -248,8 +252,8 @@ afterEach(() => {
 });
 
 const where = () => screen.getByTestId("where");
-const sidebar = () => screen.getAllByRole("navigation", { name: en["nav.primary"] })[0];
-const tabbar = () => screen.getAllByRole("navigation", { name: en["nav.primary"] })[1];
+const sidebar = () => document.querySelector<HTMLElement>(".mkt-shell__nav")!;
+const tabbar = () => document.querySelector<HTMLElement>(".mkt-shell__tabbar")!;
 const main = () => screen.getByRole("main");
 /** a link's name: its aria-label, else its text without the aria-hidden icon */
 function linkName(a: HTMLElement): string {
@@ -264,13 +268,42 @@ const linkList = (el: HTMLElement) =>
     .getAllByRole("link")
     .map((a) => [linkName(a), a.getAttribute("href")]);
 
-const USER_LINKS = [
+type Clicker = ReturnType<typeof userEvent.setup>;
+
+/** The account button and its menu. */
+const accountButton = () => screen.getByRole("button", { name: /^(Account menu|قائمة الحساب)/ });
+async function accountMenu(user: Clicker = userEvent.setup()) {
+  await user.click(accountButton());
+  return screen.getByRole("menu");
+}
+const menuLinks = (menu: HTMLElement) =>
+  within(menu)
+    .getAllByRole("menuitem")
+    .filter((i) => i.tagName === "A")
+    .map((i) => [i.querySelector(".mk-menu__label")!.textContent, i.getAttribute("href")]);
+async function signOut(user: Clicker = userEvent.setup()) {
+  await user.click(
+    within(await accountMenu(user)).getByRole("menuitem", { name: en["nav.signOut"] })
+  );
+}
+
+/** Opens every closed group of the Manage menu. */
+async function openGroups(user: Clicker = userEvent.setup()) {
+  for (const b of within(sidebar()).queryAllByRole("button", { expanded: false }))
+    await user.click(b);
+}
+
+const WATCH_LINKS = [
   ["nav.home", "/"],
   ["nav.libraries", "/library"],
   ["nav.series", "/series"],
   ["nav.playlists", "/playlists"],
   ["nav.guide", "/guide"],
   ["nav.search", "/search"],
+] as const;
+
+// the account menu; the last two before Help are Manage's for an admin
+const ACCOUNT_LINKS = [
   ["nav.account", "/account"],
   ["nav.devices", "/account/devices"],
   ["nav.connectApp", "/account/connect"],
@@ -283,48 +316,91 @@ const USER_LINKS = [
   ["nav.help", "/help"],
 ] as const;
 
-// Series and Playlists (no room on the tab bar), the account pages, billing, cloud
-// status and help: everyone's half of the More page.
+// Series and Playlists (no room on the tab bar), then the account menu's own links: the
+// More page. An admin's Manage pages are behind its one Manage link.
 const MORE_LINKS = [
   ["nav.series", "/series"] as const,
   ["nav.playlists", "/playlists"] as const,
-  ...USER_LINKS.slice(6),
+  ...ACCOUNT_LINKS,
 ];
+const SERVER_READ = ["/settings/subscription", "/cloud/status"];
+const asAdmin = (links: ReadonlyArray<readonly [string, string]>) =>
+  links.filter(([, href]) => !SERVER_READ.includes(href));
 
-// Running the server is the admins' (the API refuses anyone else): these lead the
-// Administration group and never show for a normal user.
-const SERVER_LINKS = [
-  ["nav.queue", "/queue"],
-  ["nav.transcription", "/transcription"],
-  // word review's entry is Review & correct's screen nav since story 62.11 (no screens here)
-  ["nav.settings", "/settings"],
-] as const;
-
-const ADMIN_LINKS = [
-  ...SERVER_LINKS,
-  ["nav.admin.libraries", "/admin/libraries"],
-  ["nav.libraryDashboard", "/queue/libraries"],
-  ["nav.admin.users", "/admin/users"],
-  ["nav.family", "/family"],
-  ["nav.admin.libraryAcl", "/admin/library-acl"],
-  ["nav.admin.tierReview", "/parental/review"],
-  ["nav.admin.channels", "/admin/channels"],
-  ["nav.admin.filler", "/admin/filler"],
-  ["nav.admin.liveTv", "/admin/live-tv"],
-  ["nav.admin.tvChanges", "/admin/live-tv/changes"],
-  // Broadcast access shows only with the licence's broadcast flag (off by default; adminNav)
-  ["nav.admin.analytics", "/admin/analytics"],
-  ["nav.admin.audit", "/admin/audit"],
-  ["nav.admin.health", "/admin/health"],
-  ["nav.admin.machines", "/admin/machines"],
-  ["nav.admin.updates", "/admin/updates"],
-  ["nav.admin.logs", "/admin/logs"],
-  ["nav.admin.errors", "/admin/errors"],
-  ["nav.admin.reports", "/admin/reports"],
-  ["nav.admin.dashboards", "/admin/dashboards"],
-  ["nav.admin.devices", "/admin/devices"],
-  ["nav.admin.extensions", "/admin/extensions"],
-] as const;
+// The Manage menu, group by group (Broadcast access shows only with the licence's broadcast
+// flag, off by default; word review is Review & correct's own screen since story 62.11).
+const MANAGE_GROUPS: ReadonlyArray<
+  readonly [keyof typeof en, ReadonlyArray<readonly [string, string]>]
+> = [
+  [
+    "nav.group.library",
+    [
+      ["nav.admin.libraries", "/admin/libraries"],
+      ["nav.admin.libraryAcl", "/admin/library-acl"],
+      ["nav.libraryDashboard", "/queue/libraries"],
+      ["nav.admin.tierReview", "/parental/review"],
+    ],
+  ],
+  [
+    "nav.group.processing",
+    [
+      ["nav.queue", "/queue"],
+      ["nav.transcription", "/transcription"],
+      ["settings.section.models", "/settings/models"],
+      ["settings.section.rules", "/settings/rules"],
+    ],
+  ],
+  [
+    "nav.group.liveTv",
+    [
+      ["nav.admin.channels", "/admin/channels"],
+      ["nav.admin.filler", "/admin/filler"],
+      ["nav.admin.liveTv", "/admin/live-tv"],
+      ["nav.admin.tvChanges", "/admin/live-tv/changes"],
+    ],
+  ],
+  [
+    "nav.group.people",
+    [
+      ["nav.admin.users", "/admin/users"],
+      ["nav.family", "/family"],
+      ["nav.admin.devices", "/admin/devices"],
+    ],
+  ],
+  [
+    "nav.group.plugins",
+    [
+      ["nav.installedPlugins", "/settings/plugins"],
+      ["nav.admin.extensions", "/admin/extensions"],
+      ["settings.section.components", "/settings/components"],
+    ],
+  ],
+  [
+    "nav.group.system",
+    [
+      ["nav.admin.health", "/admin/health"],
+      ["nav.admin.machines", "/admin/machines"],
+      ["settings.section.machine", "/settings/machine"],
+      ["nav.storage", "/settings/storage"],
+      ["nav.admin.updates", "/admin/updates"],
+      ["nav.billing", "/settings/subscription"],
+      ["nav.cloudStatus", "/cloud/status"],
+      ["nav.settings", "/settings"],
+    ],
+  ],
+  [
+    "nav.group.logs",
+    [
+      ["nav.admin.errors", "/admin/errors"],
+      ["nav.admin.logs", "/admin/logs"],
+      ["nav.admin.audit", "/admin/audit"],
+      ["nav.admin.reports", "/admin/reports"],
+      ["nav.admin.analytics", "/admin/analytics"],
+      ["nav.admin.dashboards", "/admin/dashboards"],
+    ],
+  ],
+];
+const MANAGE_LINKS = MANAGE_GROUPS.flatMap(([, items]) => items);
 
 const named = (links: ReadonlyArray<readonly [string, string]>, cat: Record<string, string> = en) =>
   links.map(([k, href]) => [cat[k], href]);
@@ -436,11 +512,13 @@ describe("AppShell (test-cases/app-shell.md)", () => {
     signedIn(u);
     renderShell(["/library"]);
     await screen.findByRole("heading", { name: "page /library" });
-    expect(linkList(sidebar())).toEqual(named(USER_LINKS));
+    expect(linkList(sidebar())).toEqual(named(WATCH_LINKS));
+    // no Watch / Manage switch: there is nothing to switch to
     expect(screen.queryByText(en["nav.admin"])).not.toBeInTheDocument();
-    // no server page (Processing, Transcription, Settings) anywhere: sidebar or tab bar
-    for (const [k, href] of SERVER_LINKS) {
-      expect(screen.queryByRole("link", { name: en[k] })).not.toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: en["nav.area"] })).not.toBeInTheDocument();
+    expect(menuLinks(await accountMenu())).toEqual(named(ACCOUNT_LINKS));
+    // no server page anywhere, but the two a viewer may read
+    for (const [, href] of MANAGE_LINKS.filter(([, h]) => !SERVER_READ.includes(h))) {
       expect(document.querySelector(`a[href="${href}"]`)).toBeNull();
     }
     expect(linkList(tabbar()).map(([, href]) => href)).toEqual([
@@ -452,22 +530,27 @@ describe("AppShell (test-cases/app-shell.md)", () => {
     ]);
   });
 
-  it("SHL-09: an admin sees the Administration group with every admin link", async () => {
+  it("SHL-09: an admin's Manage menu has every admin page, in its group", async () => {
     signedIn(root);
     renderShell(["/library"]);
     await screen.findByRole("heading", { name: "page /library" });
-    expect(within(sidebar()).getByText(en["nav.admin"])).toBeInTheDocument();
-    expect(linkList(sidebar())).toEqual([...named(USER_LINKS), ...named(ADMIN_LINKS)]);
-    // Processing, Transcription and Settings open the group, before the other admin links
-    const admin = linkList(sidebar()).slice(
-      USER_LINKS.length,
-      USER_LINKS.length + SERVER_LINKS.length
-    );
-    expect(admin).toEqual(named(SERVER_LINKS));
+    // while watching, the side menu is the watching pages only
+    expect(linkList(sidebar())).toEqual(named(WATCH_LINKS));
+    const user = userEvent.setup();
+    expect(menuLinks(await accountMenu(user))).toEqual(named(asAdmin(ACCOUNT_LINKS)));
+    await user.keyboard("{Escape}");
+    await user.click(screen.getByRole("link", { name: en["nav.admin"] }));
+    expect(await screen.findByRole("heading", { name: "page /manage" })).toBeInTheDocument();
+    expect(linkList(sidebar())).toEqual([[en["nav.overview"], "/manage"]]);
+    await openGroups(user);
+    const groups = within(sidebar()).getAllByRole("button", { expanded: true });
+    expect(groups.map((b) => b.textContent)).toEqual(MANAGE_GROUPS.map(([k]) => en[k]));
+    groups.forEach((b, i) => {
+      const list = document.getElementById(b.getAttribute("aria-controls")!)!;
+      expect(linkList(list)).toEqual(named(MANAGE_GROUPS[i]![1]));
+    });
     // the tab bar stays the same five for an admin
     expect(within(tabbar()).getAllByRole("link")).toHaveLength(5);
-    // /admin/enrichment is routed but not in the nav (reported as a gap)
-    expect(within(sidebar()).queryByRole("link", { name: /enrichment/i })).toBeNull();
   });
 
   it("SHL-09b: Errors shows how many groups are new; a status change reads it again", async () => {
@@ -479,8 +562,8 @@ describe("AppShell (test-cases/app-shell.md)", () => {
         : base(path)
     );
     signedIn(root);
-    renderShell(["/library"]);
-    await screen.findByRole("heading", { name: "page /library" });
+    renderShell(["/admin/logs"]);
+    await screen.findByRole("heading", { name: "page /admin/logs" });
     expect(await within(sidebar()).findByTestId("errors-count")).toHaveTextContent("3");
     fresh = 2;
     act(() => {
@@ -506,7 +589,7 @@ describe("AppShell (test-cases/app-shell.md)", () => {
       expect(screen.getByText(en["common.forbidden.desc"])).toBeInTheDocument();
       expect(screen.queryByRole("heading", { name: `page ${path}` })).not.toBeInTheDocument();
       expect(screen.getByRole("banner")).toBeInTheDocument();
-      expect(within(sidebar()).queryByText(en["nav.admin"])).toBeNull();
+      expect(screen.queryByText(en["nav.admin"])).toBeNull();
     }
   );
 
@@ -526,11 +609,11 @@ describe("AppShell (test-cases/app-shell.md)", () => {
     renderShell(["/series", "/library"]);
     const user = userEvent.setup();
     await screen.findByRole("heading", { name: "page /library" });
-    // the name is the account link, not the sign-out button
-    expect(screen.getByRole("link", { name: "viewer" })).toHaveAttribute("href", "/account");
-    const signOut = screen.getByRole("button", { name: en["nav.signOut"] });
-    expect(signOut).not.toHaveTextContent("viewer");
-    await user.click(signOut);
+    // the button says whose account it is; signing out is the menu's last entry
+    expect(accountButton()).toHaveAccessibleName("Account menu: viewer");
+    const items = within(await accountMenu(user)).getAllByRole("menuitem");
+    expect(items.at(-1)).toHaveAccessibleName(en["nav.signOut"]);
+    await user.click(items.at(-1)!);
     expect(await screen.findByLabelText(en["login.username"])).toBeInTheDocument();
     expect(post).toHaveBeenCalledWith("/api/auth/logout");
     expect(purge).toHaveBeenCalled();
@@ -549,7 +632,7 @@ describe("AppShell (test-cases/app-shell.md)", () => {
     post.mockImplementation(answer);
     renderShell(["/library"]);
     await screen.findByRole("heading", { name: "page /library" });
-    await userEvent.setup().click(screen.getByRole("button", { name: en["nav.signOut"] }));
+    await signOut();
     expect(await screen.findByLabelText(en["login.username"])).toBeInTheDocument();
     expect(warn).toHaveBeenCalledWith("auth: logout call failed", expect.anything());
     warn.mockRestore();
@@ -566,11 +649,11 @@ describe("AppShell (test-cases/app-shell.md)", () => {
     );
     renderShell(["/library"]);
     await screen.findByRole("heading", { name: "page /library" });
-    await userEvent.setup().click(screen.getByRole("button", { name: en["nav.signOut"] }));
+    await signOut();
     expect(await screen.findByText(en["homeOffline.signOut"])).toBeInTheDocument();
     expect(where()).toHaveTextContent(/^\/library$/);
     expect(purge).not.toHaveBeenCalled();
-    expect(screen.getByRole("button", { name: en["nav.signOut"] })).toBeInTheDocument();
+    expect(accountButton()).toBeInTheDocument();
   });
 
   it("SHL-14c: a sign-out the home did not answer in time keeps the user and says so", async () => {
@@ -584,61 +667,84 @@ describe("AppShell (test-cases/app-shell.md)", () => {
     );
     renderShell(["/library"]);
     await screen.findByRole("heading", { name: "page /library" });
-    await userEvent.setup().click(screen.getByRole("button", { name: en["nav.signOut"] }));
+    await signOut();
     expect(await screen.findByText(en["homeOffline.signOut"])).toBeInTheDocument();
     expect(purge).not.toHaveBeenCalled();
-    expect(screen.getByRole("link", { name: "viewer" })).toBeInTheDocument(); // still signed in
+    expect(accountButton()).toHaveAccessibleName(/viewer/); // still signed in
   });
 
-  it("SHL-15: the theme button cycles light, dark, system", async () => {
+  it("SHL-15: the account menu's Theme cycles light, dark, system, and stays open", async () => {
     localStorage.setItem("mkt:theme", "light");
     renderShell(["/library"]);
     const user = userEvent.setup();
-    const name = (k: string) => `${en["settings.theme"]}: ${en[k as keyof typeof en]}`;
-    const btn = await screen.findByRole("button", { name: name("settings.theme.dark") });
-    expect(btn).toHaveTextContent("☀");
-    await user.click(btn);
+    await screen.findByRole("heading", { name: "page /library" });
+    await accountMenu(user);
+    const theme = () => screen.getByRole("menuitem", { name: /^Theme/ });
+    expect(theme()).toHaveTextContent(en["settings.theme.light"]);
+    await user.click(theme());
     expect(document.documentElement.dataset.theme).toBe("dark");
     expect(localStorage.getItem("mkt:theme")).toBe("dark");
-    expect(btn).toHaveAccessibleName(name("settings.theme.system"));
-    await user.click(btn);
+    expect(theme()).toHaveTextContent(en["settings.theme.dark"]);
+    await user.click(theme());
     expect(localStorage.getItem("mkt:theme")).toBe("system");
     expect(document.documentElement.dataset.theme).toBe("dark"); // OS not light
-    expect(btn).toHaveAccessibleName(name("settings.theme.light"));
-    await user.click(btn);
+    expect(theme()).toHaveTextContent(en["settings.theme.system"]);
+    await user.click(theme());
     expect(localStorage.getItem("mkt:theme")).toBe("light");
     expect(document.documentElement.dataset.theme).toBe("light");
   });
 
-  it("SHL-16: the language button switches to Arabic and it survives a reload", async () => {
+  it("SHL-16: the account menu's Language switches to Arabic and it survives a reload", async () => {
     const first = renderShell(["/library"]);
     const user = userEvent.setup();
-    await user.click(
-      await screen.findByRole("button", {
-        name: `${en["settings.language"]}: ${en["settings.language.ar"]}`,
-      })
-    );
+    await screen.findByRole("heading", { name: "page /library" });
+    await accountMenu(user);
+    // it names the language it changes to, in that language
+    const item = screen.getByRole("menuitem", { name: /^Language/ });
+    expect(within(item).getByText(en["settings.language.ar"])).toHaveAttribute("lang", "ar");
+    await user.click(item);
     expect(document.documentElement).toHaveAttribute("dir", "rtl");
     expect(document.documentElement).toHaveAttribute("lang", "ar");
     expect(localStorage.getItem("mkt:locale")).toBe("ar");
-    const toggle = screen.getByRole("button", {
-      name: `${ar["settings.language"]}: ${ar["settings.language.en"]}`,
-    });
-    expect(toggle).toHaveTextContent("EN");
+    expect(
+      screen.getByRole("menuitem", { name: new RegExp(`^${ar["settings.language"]}`) })
+    ).toHaveTextContent(ar["settings.language.en"]);
     first.unmount();
     renderShell(["/library"]);
     await screen.findByRole("heading", { name: "page /library" });
-    const nav = screen.getAllByRole("navigation", { name: ar["nav.primary"] })[0];
-    for (const k of [
-      "nav.home",
-      "nav.libraries",
-      "nav.series",
-      "nav.guide",
-      "nav.search",
-      "nav.account",
-    ] as const) {
-      expect(within(nav).getByRole("link", { name: ar[k] })).toBeInTheDocument();
-    }
+    expect(linkList(sidebar())).toEqual(named(WATCH_LINKS, ar));
+    expect(menuLinks(await accountMenu(user))).toEqual(named(ACCOUNT_LINKS, ar));
+  });
+
+  it("SHL-16b: the account menu by keyboard", async () => {
+    renderShell(["/library"]);
+    const user = userEvent.setup();
+    await screen.findByRole("heading", { name: "page /library" });
+    const focused = () => document.activeElement?.querySelector(".mk-menu__label")?.textContent;
+    accountButton().focus();
+    await user.keyboard("{ArrowDown}");
+    expect(accountButton()).toHaveAttribute("aria-expanded", "true");
+    expect(focused()).toBe(en["nav.account"]);
+    await user.keyboard("{End}");
+    expect(focused()).toBe(en["nav.signOut"]);
+    await user.keyboard("{ArrowDown}"); // round to the first
+    expect(focused()).toBe(en["nav.account"]);
+    // a letter jumps, and the app's own one-letter shortcuts stay out of the menu
+    await user.keyboard("h");
+    expect(focused()).toBe(en["nav.history"]);
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+    expect(accountButton()).toHaveFocus();
+    await user.keyboard("{ArrowUp}h{Enter}");
+    expect(await screen.findByRole("heading", { name: "page /account/history" })).toBeVisible();
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+    // the page on screen is marked in the menu
+    const menu = await accountMenu(user);
+    expect(menu.querySelectorAll("[aria-current]")).toHaveLength(1);
+    expect(within(menu).getByRole("menuitem", { name: en["nav.history"] })).toHaveAttribute(
+      "aria-current",
+      "page"
+    );
   });
 
   const failover = {
@@ -843,7 +949,7 @@ describe("AppShell (test-cases/app-shell.md)", () => {
     renderShell(["/library"]);
     expect(await screen.findByRole("heading", { name: "page /library" })).toBeInTheDocument();
     expect(sidebar()).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: en["nav.signOut"] })).toBeInTheDocument();
+    expect(accountButton()).toBeInTheDocument();
     spy.mockRestore();
   });
 
@@ -861,9 +967,9 @@ describe("AppShell (test-cases/app-shell.md)", () => {
     expect(skip).toHaveAttribute("href", "#mkt-main");
     expect(main()).toHaveAttribute("id", "mkt-main");
     expect(main()).toHaveAttribute("tabindex", "-1");
-    for (const [k] of USER_LINKS) {
+    for (const [k] of WATCH_LINKS) {
       const link = within(sidebar()).getByRole("link", { name: en[k] });
-      expect(link.querySelector(".mkt-nav-link__icon")).toHaveAttribute("aria-hidden", "true");
+      expect(link.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
     }
   });
 
@@ -887,6 +993,7 @@ describe("AppShell (test-cases/app-shell.md)", () => {
     renderShell(["/queue/libraries"]);
     await screen.findByRole("heading", { name: "page /queue/libraries" });
     const board = within(sidebar()).getByRole("link", { name: en["nav.libraryDashboard"] });
+    await openGroups();
     const processing = within(sidebar()).getByRole("link", { name: en["nav.queue"] });
     expect(board).toHaveAttribute("aria-current", "page");
     expect(processing).not.toHaveAttribute("aria-current");
@@ -922,10 +1029,10 @@ describe("AppShell (test-cases/app-shell.md)", () => {
       ["Lectures", "/library/22222222-2222-4222-8222-222222222222"],
     ]);
     expect(group.querySelector("bdi")).not.toBeNull();
-    // the group sits between the watching links and the account links
+    // the group sits after the watching links, at the end
     const hrefs = linkList(sidebar()).map(([, h]) => h);
     expect(hrefs.indexOf("/library/11111111-1111-4111-8111-111111111111")).toBe(6);
-    expect(hrefs.indexOf("/account")).toBe(8);
+    expect(hrefs).toHaveLength(8);
     // not on the phone tab bar
     expect(within(tabbar()).getAllByRole("link")).toHaveLength(5);
     expect(get.mock.calls.filter(([p]) => p === "/api/me/pinned-libraries")).toHaveLength(1);
@@ -987,21 +1094,21 @@ describe("MoreMenu (test-cases/more-menu.md)", () => {
     return main();
   };
 
-  it("MOR-01: a normal user sees the account links, and no Processing, Transcription or Settings", async () => {
+  it("MOR-01: a normal user sees the account links, and no server page", async () => {
     renderShell(["/more"]);
     const m = await moreSection();
     const lists = within(m).getAllByRole("list");
     expect(linkList(lists[0])).toEqual(named(MORE_LINKS));
-    for (const [k] of SERVER_LINKS) {
+    for (const k of ["nav.queue", "nav.transcription", "nav.settings"] as const) {
       expect(within(m).queryByRole("link", { name: en[k] })).not.toBeInTheDocument();
     }
     expect(within(m).getByRole("button", { name: en["nav.signOut"] })).toBeInTheDocument();
   });
 
-  it("MOR-02: a normal user sees no Administration group", async () => {
+  it("MOR-02: a normal user sees no Manage link", async () => {
     renderShell(["/more"]);
     const m = await moreSection();
-    expect(within(m).queryByRole("heading", { name: en["nav.admin"] })).toBeNull();
+    expect(within(m).queryByRole("link", { name: en["nav.admin"] })).toBeNull();
     expect(within(m).getAllByRole("list")).toHaveLength(1);
     const hrefs = within(m)
       .getAllByRole("link")
@@ -1009,22 +1116,29 @@ describe("MoreMenu (test-cases/more-menu.md)", () => {
     expect(hrefs.filter((h) => h.startsWith("/admin/"))).toEqual([]);
   });
 
-  it("MOR-03: an admin sees the Administration group with every admin link", async () => {
+  it("MOR-03: an admin has one Manage link, to the Overview, with what waits there", async () => {
     signedIn(root);
+    const base = get.getMockImplementation() as (p: string) => Promise<unknown>;
+    get.mockImplementation((path: string) =>
+      path.startsWith("/api/admin/errors?")
+        ? Promise.resolve({ groups: [{ fp: "a" }, { fp: "b" }] })
+        : base(path)
+    );
     renderShell(["/more"]);
     const m = await moreSection();
-    expect(within(m).getByRole("heading", { level: 2, name: en["nav.admin"] })).toBeInTheDocument();
     const lists = within(m).getAllByRole("list");
     expect(lists).toHaveLength(2);
-    expect(linkList(lists[0])).toEqual(named(MORE_LINKS));
-    expect(linkList(lists[1])).toEqual(named(ADMIN_LINKS));
-    expect(linkList(lists[1]).slice(0, SERVER_LINKS.length)).toEqual(named(SERVER_LINKS));
+    expect(linkList(lists[0])).toEqual(named(asAdmin(MORE_LINKS)));
+    const manage = within(lists[1]!).getByRole("link");
+    expect(manage).toHaveAttribute("href", "/manage");
+    expect(manage).toHaveTextContent(en["nav.admin"]);
+    expect(await within(manage).findByLabelText("Waiting for you: 2")).toHaveTextContent("2");
   });
 
   it.each([
     ["missing", { id: "u3", username: "x" }],
     ["null", { id: "u3", username: "x", is_admin: null }],
-  ])("MOR-04: is_admin %s shows no admin group", async (_name, u) => {
+  ])("MOR-04: is_admin %s shows no Manage link", async (_name, u) => {
     signedIn(u);
     renderShell(["/more"]);
     const m = await moreSection();
@@ -1054,8 +1168,8 @@ describe("MoreMenu (test-cases/more-menu.md)", () => {
     renderShell(["/more"]);
     const user = userEvent.setup();
     for (const [k, path] of [
-      ["nav.settings", "/settings"],
-      ["nav.admin.users", "/admin/users"],
+      ["nav.admin", "/manage"],
+      ["nav.series", "/series"],
       ["nav.sessions", "/account/sessions"],
     ] as const) {
       const m = await moreSection();
@@ -1152,9 +1266,8 @@ describe("MoreMenu (test-cases/more-menu.md)", () => {
     expect(document.documentElement).toHaveAttribute("dir", "rtl");
     const m = main();
     const lists = within(m).getAllByRole("list");
-    expect(linkList(lists[0])).toEqual(named(MORE_LINKS, ar));
-    expect(linkList(lists[1])).toEqual(named(ADMIN_LINKS, ar));
-    expect(within(m).getByRole("heading", { level: 2, name: ar["nav.admin"] })).toBeInTheDocument();
+    expect(linkList(lists[0])).toEqual(named(asAdmin(MORE_LINKS), ar));
+    expect(linkList(lists[1])).toEqual([[ar["nav.admin"], "/manage"]]);
     expect(within(m).getByRole("button", { name: ar["nav.signOut"] })).toBeInTheDocument();
   });
 
@@ -1163,9 +1276,8 @@ describe("MoreMenu (test-cases/more-menu.md)", () => {
     renderShell(["/more"]);
     const m = await moreSection();
     expect(within(m).getAllByRole("heading", { level: 1 })).toHaveLength(1);
-    expect(within(m).getByRole("heading", { level: 2, name: en["nav.admin"] })).toBeInTheDocument();
     const links = within(m).getAllByRole("link");
-    expect(links).toHaveLength(MORE_LINKS.length + ADMIN_LINKS.length);
+    expect(links).toHaveLength(asAdmin(MORE_LINKS).length + 1);
     for (const a of links) expect(a.closest("li")).not.toBeNull();
     expect(within(m).getAllByRole("listitem")).toHaveLength(links.length);
     expect(within(m).getByRole("link", { name: en["nav.sessions"] })).toBeInTheDocument();
@@ -1180,15 +1292,5 @@ describe("MoreMenu (test-cases/more-menu.md)", () => {
     expect(signOut).toHaveFocus();
     await user.keyboard("{Enter}");
     expect(await screen.findByLabelText(en["login.username"])).toBeInTheDocument();
-  });
-});
-
-// Broadcasting is off by default (2026-11-24): the Administration group lists Broadcast access
-// only while the licence carries the broadcast flag
-describe("adminNav", () => {
-  it("lists Broadcast access only with the broadcast flag", () => {
-    expect(adminNav(false).some((i) => i.to === "/admin/broadcast-access")).toBe(false);
-    expect(adminNav(true).some((i) => i.to === "/admin/broadcast-access")).toBe(true);
-    expect(adminNav(true).length).toBe(adminNav(false).length + 1);
   });
 });

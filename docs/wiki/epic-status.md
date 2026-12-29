@@ -386,6 +386,7 @@ Each epic below has an evidence key naming current implementation and test files
 | 11.12 i18n/RTL | Done (sampled) | E11 |
 | 11.13 PAT management | Done (sampled) | E11; migration `0071_personal_access_tokens.sql` |
 | 11.14 Active sessions | Done (sampled) | E11; profile/session tests |
+| 11.15 Navigation: watching and managing | Done | E11; `web/src/nav/`, `web/src/components/shell/`; `entries.test.ts`, `shell.test.tsx` |
 
 ### Epic 12 — Mobile
 

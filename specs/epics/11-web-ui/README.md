@@ -29,6 +29,7 @@ AA, and offline-capable for everything except video bytes.
 | 11.12 | [i18n (Arabic RTL + English LTR)](story-11-12-i18n-rtl.md) | spec |
 | 11.13 | [API: Personal Access Tokens (PAT)](story-11-13-pat-management-api.md) | spec (added per REVIEW §3.4) |
 | 11.14 | [API: active session listing & revocation](story-11-14-active-sessions-api.md) | spec (added per REVIEW §3.4) |
+| 11.15 | [Navigation: watching and managing](story-11-15-navigation-watch-and-manage.md) | built |
 
 ---
 

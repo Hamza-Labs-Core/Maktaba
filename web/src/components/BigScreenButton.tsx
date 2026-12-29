@@ -2,6 +2,7 @@
 // for the way back and asks for full screen (lib/bigScreen).
 import { useLocation, useNavigate } from "react-router-dom";
 import { useI18n } from "../lib/i18n";
+import { NavIcon } from "../nav/icons";
 import { BIG_BASE, enterBigScreen } from "../lib/bigScreen";
 
 export function BigScreenButton() {
@@ -11,7 +12,7 @@ export function BigScreenButton() {
   return (
     <button
       type="button"
-      className="mkt-btn mkt-btn--ghost mkt-shell__big"
+      className="mkt-iconbtn mkt-shell__big"
       title={`${t("big.enter")} (g b)`}
       aria-label={t("big.enter")}
       data-testid="enter-big-screen"
@@ -20,7 +21,7 @@ export function BigScreenButton() {
         nav(BIG_BASE);
       }}
     >
-      <span aria-hidden="true">⛶</span> {t("big.enter.short")}
+      <NavIcon name="expand" />
     </button>
   );
 }

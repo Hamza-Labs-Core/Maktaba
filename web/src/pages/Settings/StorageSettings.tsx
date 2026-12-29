@@ -40,6 +40,7 @@ import { PublicNameSection } from "./PublicNameSection";
 import { DataLocationSection } from "./DataLocationSection";
 import "../../styles/libraryAdmin.css";
 import { LinesPlaceholder, Loading } from "../../components/Placeholders";
+import { PanelTitle } from "./PanelTitle";
 
 /** How often the page looks whether the restarted server answers, and for how long. */
 export const RESTART_POLL_MS = 2000;
@@ -132,16 +133,19 @@ function StorageInner({ pollMs, onReload }: { pollMs: number; onReload: () => vo
 
   if (error) {
     return (
-      <ErrorState
-        kind="server"
-        title={t("common.error")}
-        description={error}
-        action={
-          <Button type="button" variant="secondary" onClick={load}>
-            {t("common.retry")}
-          </Button>
-        }
-      />
+      <section className="mkt-storage" aria-labelledby="mkt-storage-title">
+        <PanelTitle id="mkt-storage-title">{t("storage.title")}</PanelTitle>
+        <ErrorState
+          kind="server"
+          title={t("common.error")}
+          description={error}
+          action={
+            <Button type="button" variant="secondary" onClick={load}>
+              {t("common.retry")}
+            </Button>
+          }
+        />
+      </section>
     );
   }
   // live server state (a move, a restart, a backup): read each time, its
@@ -156,7 +160,7 @@ function StorageInner({ pollMs, onReload }: { pollMs: number; onReload: () => vo
   if (!doc.available || !form) {
     return (
       <section className="mkt-storage" aria-labelledby="mkt-storage-title">
-        <h2 id="mkt-storage-title">{t("storage.title")}</h2>
+        <PanelTitle id="mkt-storage-title">{t("storage.title")}</PanelTitle>
         <p>{t("storage.unavailable")}</p>
         {!doc.available && doc.reason && (
           <p className="mkt-muted mkt-libadmin__small">{doc.reason}</p>
@@ -291,7 +295,7 @@ function StorageInner({ pollMs, onReload }: { pollMs: number; onReload: () => vo
   const s = form.server;
   return (
     <section className="mkt-storage" aria-labelledby="mkt-storage-title">
-      <h2 id="mkt-storage-title">{t("storage.title")}</h2>
+      <PanelTitle id="mkt-storage-title">{t("storage.title")}</PanelTitle>
       <p className="mkt-muted">{t("storage.desc")}</p>
       {doc.file && (
         <p className="mkt-muted mkt-libadmin__small">

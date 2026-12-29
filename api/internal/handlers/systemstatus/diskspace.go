@@ -75,7 +75,7 @@ var diskNames = map[string]string{
 
 // What to clear, in English (the web catalog words the same per code).
 const (
-	clearData = "Free space: keep fewer backups, clear Maktaba's caches, or move Maktaba's data to a larger disk (Settings → Storage & discovery)."
+	clearData = "Free space: keep fewer backups, clear Maktaba's caches, or move Maktaba's data to a larger disk (Manage → Storage)."
 	clearBoot = "Free space: empty the Trash, clear Downloads and other apps' caches (on a Mac also old iOS simulators, Xcode's DerivedData and Time Machine's local snapshots)."
 )
 

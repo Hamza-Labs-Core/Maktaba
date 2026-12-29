@@ -49,7 +49,7 @@ wording of QNAP's own menus; a difference is a bug in the guide.
 
 ### 8. A port another app holds (59.08)
 - **Do:** start another container on the host network that listens on 8088, then restart Maktaba with no port variables; then remove the `#` in front of `MAKTABA_WEB_PORT` in the `[ports]` block, set `8090`, and recreate the container.
-- **See:** first, the log and Settings → This machine say 8088 moved to 8780 and name the holder; second, the web app opens at `:8090`, nothing is moved, and Settings → Storage & discovery shows the field locked. Remove the other container afterwards.
+- **See:** first, the log and Manage → This machine say 8088 moved to 8780 and name the holder; second, the web app opens at `:8090`, nothing is moved, and Manage → Storage shows the field locked. Remove the other container afterwards.
 - **Screenshots:** `qnap/08-port-pinned.en.png`, `qnap/08-port-pinned.ar.png`
 
 ### 9. An update
@@ -58,7 +58,7 @@ wording of QNAP's own menus; a difference is a bug in the guide.
 - **Screenshots:** `qnap/09-updated.en.png`, `qnap/09-updated.ar.png`
 
 ### 10. Logs and the setup report
-- **Do:** save `docker logs maktaba` and copy the report from Settings → This machine.
+- **Do:** save `docker logs maktaba` and copy the report from Manage → This machine.
 - **See:** both are attached to the result file, with no password, token or pairing code in them.
 - **Screenshots:** none
 

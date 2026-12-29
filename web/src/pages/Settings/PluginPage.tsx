@@ -59,6 +59,7 @@ import {
   statusWords,
   type T,
 } from "./pluginWords";
+import { PanelTitle } from "./PanelTitle";
 
 /** The publisher and source of a plugin, as badges (the same on a card and on the page). */
 export function PublisherBadges({ plugin: p }: { plugin: Plugin }) {
@@ -182,7 +183,7 @@ export function PluginPage() {
     <div className="mkt-settings__panel mkt-plugins mkt-plugins__page">
       {back}
       <div className="mkt-plugins__head">
-        <h2 title={name}>{bidiIsolate(name)}</h2>
+        <PanelTitle>{bidiIsolate(name)}</PanelTitle>
         <PluginSwitch plugin={d} names={names} onChanged={reload} />
       </div>
       <div className="mkt-plugins__badges">

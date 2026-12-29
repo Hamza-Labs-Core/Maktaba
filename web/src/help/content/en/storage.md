@@ -1,10 +1,10 @@
 # Storage & discovery
 
-Tell the server where your video folders are and how devices find it. Only administrators see this tab.
+Tell the server where your video folders are and how devices find it. Only administrators see this page.
 
 ## What it is {#what-it-is}
 
-**Settings → Storage & discovery** ([open it](/settings/storage)) holds a few server settings that used to live only in the server's settings file:
+**Manage → Storage** ([open it](/settings/storage)) holds a few server settings that used to live only in the server's settings file:
 
 - **Folder translations (path map)**: when your libraries store folders one way (for example the NAS's `/Volumes/Originals/...`) and this computer reaches them another way (for example `/Users/me/nas-nfs/...`).
 - **Media folders**: the top folders that hold your videos. The folder picker on [Manage libraries](/help/library-management) starts from them.

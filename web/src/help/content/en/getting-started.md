@@ -34,15 +34,26 @@ You cannot use the app until you do this. **Sign out** leaves without changing i
 
 ### Find your way {#find-your-way}
 
-- On a wide screen, the menu on the side lists **Library**, **Series**, **TV Guide**, **Search**, **Processing**, **Transcription** and **Settings**, then your account pages. Admins also see **Administration**.
-- On a phone, the bar at the bottom has **Library**, **Series**, **TV Guide**, **Search**, **Processing** and **More**. [More](/more) holds everything else: **Settings**, **Transcription**, your account pages, the admin pages and **Sign out**.
+- On a wide screen, the menu on the side is for watching: **Home**, **Libraries**, **Series**, **Playlists**, **TV Guide** and **Search**, then the libraries you pinned.
+- Your picture at the top opens your own menu: **Account**, **Devices**, **Connect an app**, **Sessions**, **API tokens**, **History**, **Preferences** and **Help**, then the theme, the language and **Sign out**.
+- On a phone, the bar at the bottom has **Home**, **Libraries**, **TV Guide**, **Search** and **More**. [More](/more) holds everything else: **Series**, **Playlists**, your account pages and **Sign out**, and for admins **Manage**.
 - The search box at the top searches your whole library. Press Enter to open the results.
+
+### Manage: run the home {#manage}
+
+**Watch** and **Manage** at the top switch between watching and running the home. Each takes you back to the page you left there. Admins see the switch, and so does anyone who may use a plugin's page in Manage.
+
+- [Overview](/manage) says what needs attention first (new errors, requests from the family, an update, a part that is down), then lists every page.
+- The menu puts the pages in groups: **Library**, **Processing**, **Live TV**, **People**, **Plugins**, **System**, and **Logs and reports**. Press a group's name to open or close it. The browser remembers which you opened; the group of the page you are on opens by itself.
+- A closed group shows the total of its numbers, and a dot when something in it needs you.
+- Type in the box above the menu to find a page by its name or its group's. `Esc` clears it.
+- On a phone, open **More**, then **Manage**.
 
 ### Language and theme {#language-and-theme}
 
-- The **AR** / **EN** button at the top switches between Arabic and English. The whole app flips to right-to-left in Arabic.
-- The sun / moon button cycles the theme: light, dark, then the same as your system.
-- For all three choices in one place, including **Density** (**Comfortable** or **Compact**), open [Settings → Appearance](/settings/appearance).
+- Open your menu at the top (on a phone, **More**) and pick **English** or **العربية**. The whole app flips to right-to-left in Arabic.
+- **Theme** in the same menu is light, dark, or the same as your system.
+- For all three choices in one place, including **Density** (**Comfortable** or **Compact**), open [Preferences](/account/preferences).
 
 These choices are kept in this browser.
 
@@ -81,7 +92,7 @@ On a Mac, Maktaba.app walks you through setup the first time: what will run, whe
 - **The temporary password is not right.**: type the temporary password exactly as the admin gave it.
 - **Nothing new.**: you have no notifications.
 - **Could not load the notifications.**: the bell could not reach the server. It tries again by itself.
-- **Update available** (a dot on Settings or More): a new Maktaba release is ready. See [Updates](/help/updates).
+- **Update available** (a dot on **Manage** or **Updates**): a new Maktaba release is ready. See [Updates](/help/updates).
 
 ## FAQ {#faq}
 
@@ -89,9 +100,9 @@ On a Mac, Maktaba.app walks you through setup the first time: what will run, whe
 
 Ask an admin to reset it. They give you a temporary password, and you choose your own the next time you sign in.
 
-### Why is there no Administration section in my menu? {#faq-no-admin}
+### Why is there no Manage in my menu? {#faq-no-admin}
 
-Only admins see it. Ask an admin if you need access to those pages.
+Only admins see it, and anyone an admin lets use a plugin's page there. Ask an admin if you need access to those pages.
 
 ### Does my language choice follow me to other devices? {#faq-language-devices}
 

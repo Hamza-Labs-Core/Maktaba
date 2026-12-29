@@ -96,7 +96,7 @@ call with its switch, and its test fails on a host in the code that it does not 
 
 **Usage data (`[telemetry]`, Epic 16 stories 16.5, 16.7).** Anonymous usage data goes
 to Maktaba Cloud, for Maktaba's makers, never to a sink on this server. Two separate
-consents, both off by default: an admin's switch (Settings → Privacy) for the server's
+consents, both off by default: an admin's switch (Settings → Usage data) for the server's
 own daily report (its version, system, install kind, ranges of its size and use, its
 features and its errors scrubbed of paths, file names and addresses), and each app's
 own user for that app's batches, which the app posts to this server and the server

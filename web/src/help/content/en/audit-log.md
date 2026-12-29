@@ -4,7 +4,7 @@ See who signed in, who changed what and when. Only administrators see this page.
 
 ## What it is {#what-it-is}
 
-[Administration → Audit log](/admin/audit) is a record Maktaba keeps of important events, newest first. You cannot edit or delete it from here. It has two sources:
+[Manage → Audit log](/admin/audit) is a record Maktaba keeps of important events, newest first. You cannot edit or delete it from here. It has two sources:
 
 - **Security events**: sign-ins (successful and failed), sign-outs, locked accounts, password changes, sessions and app sign-ins ended, pairing codes for TV and apps, refused permissions and other security events.
 - **Library**: changes to one library, such as its settings, deletions and merged speakers.
@@ -15,7 +15,7 @@ Each row shows the **Timestamp**, the **Event**, the **Actor** (the ID of the us
 
 ### Look at security events {#security-events}
 
-1. Open [Administration → Audit log](/admin/audit). **Source** starts on **Security events**.
+1. Open [Manage → Audit log](/admin/audit). **Source** starts on **Security events**.
 2. The newest 50 rows load. Click **Load more** at the bottom for older ones.
 3. Click **Refresh** to fetch the latest.
 

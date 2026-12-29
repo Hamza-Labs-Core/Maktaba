@@ -25,7 +25,7 @@ The card then shows **Remote viewing is on**, the playback domain and **signing 
 
 ### Choose who may watch and the limits {#limits}
 
-Open [Settings → Rules](/settings/rules) and the **Maktaba TV away from home** section (see [the rules reference](/help/rules#tv-remote)):
+Open [Manage → Rules](/settings/rules) and the **Maktaba TV away from home** section (see [the rules reference](/help/rules#tv-remote)):
 
 - **Who may watch away from home**: all signed-in users, admins only, or the users listed in **Users allowed (listed)**.
 - **Remote streams per user**: how many channels one person may watch away from home at once. Each device counts.

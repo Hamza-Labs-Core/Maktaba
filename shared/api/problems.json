@@ -6178,8 +6178,8 @@
         "ar": "أوقف مسؤول هذا الجهاز الرئيسي وضع الذكاء الاصطناعي، فلا يُجاب عن الأسئلة."
       },
       "do": {
-        "en": "Use Search's Results tab, or ask the home's admin to turn AI mode on under Settings → Rules → Search.",
-        "ar": "استخدموا تبويب نتائج البحث، أو اطلبوا من مسؤول الجهاز الرئيسي تشغيل وضع الذكاء الاصطناعي في الإعدادات ← القواعد ← البحث."
+        "en": "Use Search's Results tab, or ask the home's admin to turn AI mode on under Manage → Rules → Search.",
+        "ar": "استخدموا تبويب نتائج البحث، أو اطلبوا من مسؤول الجهاز الرئيسي تشغيل وضع الذكاء الاصطناعي في الإدارة ← القواعد ← البحث."
       },
       "help": "search#ai-mode",
       "install": null
@@ -6201,8 +6201,8 @@
         "ar": "يحتاج وضع الذكاء الاصطناعي إلى نموذج اللغة في الجهاز الرئيسي. ولم يُجب خادم النماذج، أو ليس فيه النموذج، أو نموذج اللغة متوقف."
       },
       "do": {
-        "en": "Set the model server and model under Settings → Rules → Tag check, and turn the language model on under Settings → Components. The answer's help field names the page.",
-        "ar": "اضبطوا خادم النماذج والنموذج في الإعدادات ← القواعد ← فحص الوسوم، وشغّلوا نموذج اللغة في الإعدادات ← المكوّنات. ويذكر حقل help في الإجابة الصفحة."
+        "en": "Set the model server and model under Manage → Rules → Tag check, and turn the language model on under Manage → Components. The answer's help field names the page.",
+        "ar": "اضبطوا خادم النماذج والنموذج في الإدارة ← القواعد ← فحص الوسوم، وشغّلوا نموذج اللغة في الإدارة ← المكوّنات. ويذكر حقل help في الإجابة الصفحة."
       },
       "help": "search#ai-mode",
       "install": null

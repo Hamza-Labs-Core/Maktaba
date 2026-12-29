@@ -197,4 +197,4 @@ Choose **Connect to another Maktaba…** in the menu bar. It takes you back to t
 
 - **What it means:** downloading or installing the new version failed. The message gives the reason.
 - **Does Maktaba fix it itself?** Yes: the next update tries again (see [Updates](/help/updates)). An app connected to another Maktaba checks again later and shows **Update ready** again.
-- **What you can do:** check your internet connection. An admin can try again at once with **Retry** on [Admin → Updates](/admin/updates); an app connected to another Maktaba: click **Update ready: restart to install** again.
+- **What you can do:** check your internet connection. An admin can try again at once with **Retry** on [Manage → Updates](/admin/updates); an app connected to another Maktaba: click **Update ready: restart to install** again.

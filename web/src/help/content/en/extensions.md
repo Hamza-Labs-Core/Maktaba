@@ -48,7 +48,7 @@ Fields: a **Google API key** with a **Search engine ID (cx)** for Google Program
 
 ### The extension relay {#relay}
 
-Your Plex token stays on your home server. When another machine of yours runs the Plex Live TV step, it sends its Plex calls through the home, which adds the token, so the token never leaves the home. This is the **Extension relay**, on by default. In [Settings → Rules](/settings/rules), section **Extension relay**, you can switch it off (then that step runs on the home only) or set limits per machine: calls a minute, burst, calls at once, largest answer and time limit per call. See [the rules reference](/help/rules#relay).
+Your Plex token stays on your home server. When another machine of yours runs the Plex Live TV step, it sends its Plex calls through the home, which adds the token, so the token never leaves the home. This is the **Extension relay**, on by default. In [Manage → Rules](/settings/rules), section **Extension relay**, you can switch it off (then that step runs on the home only) or set limits per machine: calls a minute, burst, calls at once, largest answer and time limit per call. See [the rules reference](/help/rules#relay).
 
 ## Checks {#checks}
 

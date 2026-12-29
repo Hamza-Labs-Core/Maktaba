@@ -1,14 +1,21 @@
 # Settings
 
-The Settings page: your account, sessions, appearance, privacy, AI models, rules, experiments, storage, subscription and version.
+The Settings page: the home's name and code, the usage data it shares, experiments and its version. Where the other choices are: in Manage, and in your own Preferences.
 
 ## What it is {#what-it-is}
 
-[Settings](/settings) gathers the choices for you and for the whole server. It has nine tabs: **Account**, **Sessions**, **Appearance**, **Privacy**, **Models**, **Rules**, **Advanced**, **Subscription** and **About**. Admins see a tenth, **Storage & discovery**, after **Advanced**. Everyone else can open every tab; changes that affect the whole server are for admins only.
+[Settings](/settings) (**Manage → Settings**) holds what is left for the whole home: **This home**, **Usage data** (admins), **Advanced** and **About**. **Models**, **Rules**, **Components**, **Plugins**, **Storage**, **This machine** and **Subscription** are pages of their own in Manage. Someone who is not an admin finds **Models**, **Rules** and **Subscription** here as tabs, to read; changes that affect the whole server are for admins only.
 
 ## How to use it {#how-to-use}
 
-### Account {#account-tab}
+### This home {#home-tab}
+
+- **Home name** (admins): the name everyone's apps show for this home.
+- **This home's code**: when you add this home in a Maktaba app, the app shows a code. Check that it is this one. **Download this home's certificate** is here too.
+
+### Your account {#account-tab}
+
+These are your own, in [Preferences → Account](/account/preferences/account):
 
 - **Signed in as** shows your username, with **(admin)** if you are one.
 - **Sign out everywhere** signs you out of every browser and device, this one included.
@@ -17,9 +24,11 @@ The Settings page: your account, sessions, appearance, privacy, AI models, rules
 
 ### Sessions {#sessions-tab}
 
-**Manage sessions** opens the list of devices and browsers signed in to your account. See [Your account](/help/account#sessions).
+[Sessions](/account/sessions), in your menu at the top, lists the devices and browsers signed in to your account. See [Your account](/help/account#sessions).
 
 ### Appearance {#appearance-tab}
+
+In [Preferences](/account/preferences):
 
 - **Theme**: **Light**, **Dark** or **System** (follows your computer or phone).
 - **Language**: **English** or **العربية**.
@@ -27,17 +36,17 @@ The Settings page: your account, sessions, appearance, privacy, AI models, rules
 
 Changes apply at once and are kept in this browser.
 
-### Privacy {#privacy-tab}
+### Privacy and usage data {#privacy-tab}
 
-The **Activity tracking** switch and your recent history. See [Your account](/help/account#privacy).
+[Preferences → Privacy](/account/preferences/privacy) has the **Activity tracking** switch and your recent history. See [Your account](/help/account#privacy).
 
 **Usage data: this app** is your own answer, for this app on this device: share anonymous usage data with Maktaba's makers, to help improve Maktaba, or not. It is off until you turn it on (the app asks once). What is shared: the app's version, the kind of device and its language, how often each part of the app is used, and the kinds of errors that happen (never their messages, paths or file names). Never shared: file names, titles, transcripts, searches, who you are, or your IP address. **Delete what this app sent** asks Maktaba to delete it.
 
-Admins also see **Usage data: this server**: the server's own anonymous report, sent to Maktaba once a day while the switch is on (off until an admin turns it on). **See exactly what is sent** shows the report as it would go now. See [Who gets the usage data?](#faq-usage-data).
+Admins have [Usage data](/settings/privacy) in Settings, with **Usage data: this server**: the server's own anonymous report, sent to Maktaba once a day while the switch is on (off until an admin turns it on). **See exactly what is sent** shows the report as it would go now. See [Who gets the usage data?](#faq-usage-data).
 
 ### Models {#models-tab}
 
-**Model Management** lists the AI models Maktaba uses, in three groups: **Speech-to-Text** (transcription), **Embedding** (meaning search) and **Diarization** (telling speakers apart). Each card shows the model's size, where it runs and its state.
+[Manage → Models](/settings/models), **Model Management**, lists the AI models Maktaba uses, in three groups: **Speech-to-Text** (transcription), **Embedding** (meaning search) and **Diarization** (telling speakers apart). Each card shows the model's size, where it runs and its state.
 
 Admins can:
 
@@ -51,23 +60,23 @@ Other users see the list without these buttons.
 
 ### Rules {#rules-tab}
 
-Every setting for planning channels, tagging, finding metadata, Live TV, updates and more. See [Rules](/help/rules).
+[Manage → Rules](/settings/rules): every setting for planning channels, tagging, finding metadata, Live TV, updates and more. See [Rules](/help/rules).
 
 ### Advanced {#advanced-tab}
 
 **Experiments**: early features you can choose to try before everyone gets them.
 
-### Storage & discovery {#storage-tab}
+### Storage {#storage-tab}
 
-Admins only: where the server finds your video folders, whether devices on your network find it by themselves, its addresses, and a button to restart it. See [Storage & discovery](/help/storage).
+[Manage → Storage](/settings/storage), admins only: where the server finds your video folders, whether devices on your network find it by themselves, its addresses, and a button to restart it. See [Storage & discovery](/help/storage).
 
 ### Subscription {#subscription-tab}
 
-Your plan, the license and Maktaba Cloud. See [Subscription](/help/cloud#billing).
+[Manage → Subscription](/settings/subscription): the plan, the license and Maktaba Cloud. See [Subscription](/help/cloud#billing).
 
 ### About {#about-tab}
 
-What Maktaba is: its version and build (commit and date), the update channel, this machine (the home, or a machine joined to it), your plan, links to the project, help and privacy, and the open-source software it is built on. **Copy version info** copies these for a support request. One line says whether it is **up to date**; admins follow **Open Updates** to [Admin → Updates](/admin/updates), where everything else about updates is. See [Updates](/help/updates).
+What Maktaba is: its version and build (commit and date), the update channel, this machine (the home, or a machine joined to it), your plan, links to the project, help and privacy, and the open-source software it is built on. **Copy version info** copies these for a support request. One line says whether it is **up to date**; admins follow **Open Updates** to [Manage → Updates](/admin/updates), where everything else about updates is. See [Updates](/help/updates).
 
 ## What the states and messages mean {#states}
 

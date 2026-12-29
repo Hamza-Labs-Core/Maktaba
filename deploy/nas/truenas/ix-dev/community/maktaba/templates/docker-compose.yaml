@@ -76,7 +76,7 @@
 {% do tpl.portals.add(values.network.web_port, {"port": own.web if values.network.host_network else None}) %}
 
 {% do tpl.notes.add_info("Before the first start, Maktaba needs its setup: open this app's Shell (Workloads → maktaba → Shell) and run `/opt/maktaba/server/bin/maktaba-server container setup`. The server then starts by itself.") %}
-{% do tpl.notes.add_info("Maktaba updates itself inside its update window (Admin → Updates), as well as when the catalog moves this app. An older image never replaces a newer version on the data storage.") %}
+{% do tpl.notes.add_info("Maktaba updates itself inside its update window (Manage → Updates), as well as when the catalog moves this app. An older image never replaces a newer version on the data storage.") %}
 {% do tpl.notes.add_info("ZFS's ARC takes most free memory and gives it back on demand: Maktaba counts it as available, so the dashboard's \"used\" memory is not a problem.") %}
 
 {{ tpl.render() | tojson }}

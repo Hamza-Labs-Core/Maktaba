@@ -25,6 +25,7 @@
 | 11.12 | [i18n (Arabic RTL + English LTR)](../../../specs/epics/11-web-ui/story-11-12-i18n-rtl.md) | [plan](../../../specs/epics/11-web-ui/plan-11-12-i18n-rtl.md) | spec |
 | 11.13 | [API: Personal Access Tokens (PAT)](../../../specs/epics/11-web-ui/story-11-13-pat-management-api.md) | [plan](../../../specs/epics/11-web-ui/plan-11-13-pat-management-api.md) | spec (added per REVIEW §3.4) |
 | 11.14 | [API: active session listing & revocation](../../../specs/epics/11-web-ui/story-11-14-active-sessions-api.md) | [plan](../../../specs/epics/11-web-ui/plan-11-14-active-sessions-api.md) | spec (added per REVIEW §3.4) |
+| 11.15 | [Navigation: watching and managing](../../../specs/epics/11-web-ui/story-11-15-navigation-watch-and-manage.md) | — | built |
 
 ## DB tables owned
 

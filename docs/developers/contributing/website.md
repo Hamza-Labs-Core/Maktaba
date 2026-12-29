@@ -95,7 +95,7 @@ from its sources, so the site and the app cannot drift. `scripts/help.mjs` build
   same language (`/ar/help/<topic>/#<anchor>`), and the topic and anchor must exist. A link to a
   page of the app is not a page of the site: any path the app's router matches (`web/src/App.tsx`
   and the route modules it imports, never a hand-made list) is drawn as text, "In Maktaba:
-  **Settings → Rules**", its label the link's own words, the arrow the page's way; `/` is "the
+  **Manage → Rules**", its label the link's own words, the arrow the page's way; `/` is "the
   home screen". A path the router does not match fails the build, naming the topic and the link,
   so a topic that links a page the app no longer has is caught. External links stay as written.
 - **The pages** are part B's help layouts: the index groups the topics as the app does, with a

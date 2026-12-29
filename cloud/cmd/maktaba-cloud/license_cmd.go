@@ -27,7 +27,7 @@ const licenseUsage = `usage:
   maktaba-cloud license unrevoke --id ID --reason text [--config path]
 
 issue prints a signed offline license (JSON) on stdout, for any home:
-paste it in the home's Settings → Subscription. With --key-stdin the
+paste it in the home's Manage → Subscription. With --key-stdin the
 signing key is read from stdin (pipe it from a keychain; it is never
 written anywhere) and the issue is not recorded; with --config the
 cloud's entitlement key signs and the cloud database records it.

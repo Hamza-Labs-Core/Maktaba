@@ -91,7 +91,7 @@ func stepStorage(s *setupRun, in json.RawMessage) (any, error) {
 	same := dir == cur
 	if !same && databaseExists(s.cfg) {
 		return nil, failStep("storage_database_exists", "data_dir", "This install has a library database already: "+
-			"setup does not move it (maktaba-server storage move does, or Settings → Storage)")
+			"setup does not move it (maktaba-server storage move does, or Manage → Storage)")
 	}
 	disk, err := storageDiskOf(dir)
 	if err != nil {

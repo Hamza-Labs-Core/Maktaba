@@ -42,7 +42,7 @@ TV to another site. A TV's web app can't pin the home's own CA (story 35.17 EC5)
 such name the launcher opens no frame and says what to do instead:
 
 - the home lists no name: **Turn on this home's secure name** (the setting in the home's
-  **Settings → Storage & discovery**), or AirPlay from the phone;
+  **Manage → Storage**), or AirPlay from the phone;
 - the home lists a name and it doesn't answer: **Your router blocks this home's name**. Many
   routers refuse a public name that answers with a private address (DNS rebinding protection);
   allowing the name's domain in the router fixes it.
@@ -127,8 +127,7 @@ launcher has answered `hello`, `/tv/` sends nothing but `ready` and `hello`.
 ## The home's secure name
 
 Every home, linked to Maktaba Cloud or not, gets a public name and a certificate the system
-trusts from the cloud, unless its admin turns it off (Epic 50 story 50.37, **Settings → Storage
-& discovery**, `rules.public_name`). That is what lets a TV that can't pin the home's own CA
+trusts from the cloud, unless its admin turns it off (Epic 50 story 50.37, **Manage → Storage**, `rules.public_name`). That is what lets a TV that can't pin the home's own CA
 reach it over HTTPS on the LAN.
 
 - The home is known by its key (`api/internal/directaccess/public.go`): its name is

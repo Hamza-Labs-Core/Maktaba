@@ -72,7 +72,7 @@ a release you know you support.
 Remove drops your plugin's queued jobs (the dialog says how many) and deletes its program
 files. It never deletes data and never runs a migration that removes data or schema: what
 your plugin stored, its artifact files, its suggestions, what it wrote, its settings and its
-grants all stay. Settings → Plugins lists it under **Removed, data kept** until its data is
+grants all stay. Manage → Plugins lists it under **Removed, data kept** until its data is
 gone.
 
 Deleting that data is a separate choice, on the plugin's data page
@@ -190,7 +190,7 @@ updates from the store answer `409 store_offline` until the home is online again
 
 ## Browsing the store
 
-Settings → Plugins → Browse the store (admins only) reads the catalog this home already keeps:
+Manage → Plugins → Browse the store (admins only) reads the catalog this home already keeps:
 opening it makes no store call of its own. It shows each plugin's newest version that this
 server's version, plugin API and platform can run; the switch "Show plugins that need a newer
 Maktaba" adds the rest, marked. Search matches names, summaries and tags in English and Arabic

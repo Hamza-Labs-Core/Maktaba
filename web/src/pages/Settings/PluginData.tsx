@@ -35,6 +35,7 @@ import {
 } from "../../lib/pluginDataApi";
 import { refusalWords } from "./pluginWords";
 import "./plugins.css";
+import { PanelTitle } from "./PanelTitle";
 
 /** Items over this many rows ask for their name to be typed before they are deleted. */
 export const TYPE_NAME_OVER = 10_000;
@@ -319,7 +320,7 @@ export function PluginData({ pollMs = POLL_MS }: { pollMs?: number }) {
   return (
     <div className="mkt-settings__panel mkt-plugins mkt-plugins__page mkt-pdata">
       {back}
-      <h2>{t("pluginData.title", { name: bidiIsolate(name) })}</h2>
+      <PanelTitle>{t("pluginData.title", { name: bidiIsolate(name) })}</PanelTitle>
       <p className="mkt-plugins__hint">{t("pluginData.intro")}</p>
       {inv.state !== "enabled" && (
         <p data-testid="plugin-data-state">{t(`pluginData.state.${inv.state}`)}</p>

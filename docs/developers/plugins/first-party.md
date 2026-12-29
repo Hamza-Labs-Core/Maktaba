@@ -213,7 +213,7 @@ Cloud, a restricted TV and a cast session hold no right. An admin holds every ri
 `authz.CanReview(ctx, source, principal, library)` in `api/internal/auth/authz/review.go`,
 decides it: an admin, or the right and a `write` or `admin` role on that library.
 `authz.ReviewLibraries` is the set a session scope binds. An admin grants the right in
-Settings → Users, or through the API:
+Manage → Users, or through the API:
 
 | Route | What it does |
 |---|---|
@@ -263,10 +263,12 @@ also lists `fix.preview` and `fix.start`.
 - **Where it opens.** A screen at a path a core page uses (`replaces_core` in
   `shared/plugins/screen-routes.json`) takes that page's place while the plugin is on. When
   the plugin is off, the core page shows. A screen at a new path opens there. When its plugin
-  is off, an admin sees "{name} is off." with a link to Settings → Components, and anyone
-  else sees the app's 404. A screen with a `nav` entry joins the Manage menu, in place of the
-  core entry with the same path. A reviewer who is not an admin sees the Manage menu with
-  only these entries.
+  is off, an admin sees "{name} is off." with a link to Manage → Components, and anyone
+  else sees the app's 404. A screen with a `nav` entry joins the web app's Manage menu, in place
+  of the core entry with the same path and in that entry's group. An entry at a new path joins the
+  group its path belongs to (`/review` is in Processing; `screens` in `web/src/nav/entries.ts`),
+  and the Plugins group otherwise. A reviewer who is not an admin gets the switch between Watch
+  and Manage, and a Manage menu with only these entries.
 - **Values are text.** A value from a source or an answer is shown as plain text, never as
   HTML. A link opens only on this home. A clip is played only from a path on this home. A
   download is followed only from the plugin's own download route. A lint rule keeps
@@ -1024,7 +1026,7 @@ its work. It never deletes a row or a file, and never runs a migration.
   `component_off:review.words`, and a running one is paused with its checkpoint. Rules stop
   applying in the transcript commit (story 62.10).
 - **What keeps working.** The video page's word fix, its undo and its history. The language
-  packs moved to Settings → Components (`/settings/components/languages`), and
+  packs moved to Manage → Components (`/settings/components/languages`), and
   `/review/languages` leads there. The removal's answer names the data page
   (`/settings/plugins/tv.maktaba.review/data`), which lists every category and stays
   reachable after the removal.
