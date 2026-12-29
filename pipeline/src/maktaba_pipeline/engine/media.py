@@ -11,6 +11,8 @@ import shutil
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 
+from ..child import stopped_after
+
 __all__ = [
     "ProcResult",
     "ffmpeg",
@@ -77,10 +79,9 @@ async def _real_runner(args: list[str], timeout: float) -> ProcResult:
     except OSError as exc:  # no such tool, a broken one
         return ProcResult(b"", str(exc).encode(), 127)
     try:
-        out, err = await asyncio.wait_for(proc.communicate(), timeout=timeout)
+        async with stopped_after(proc):
+            out, err = await asyncio.wait_for(proc.communicate(), timeout=timeout)
     except (TimeoutError, asyncio.TimeoutError):  # noqa: UP041
-        proc.kill()
-        await proc.wait()
         return ProcResult(b"", b"timed out", 124)
     return ProcResult(out, err, proc.returncode or 0)
 

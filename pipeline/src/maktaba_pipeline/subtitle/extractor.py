@@ -25,6 +25,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from ..child import stopped_after
 from .formats import SubtitleFormat
 
 __all__ = [
@@ -123,7 +124,8 @@ async def _run_ffprobe(path: str, *, binary: str = "ffprobe") -> dict[str, Any]:
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.PIPE,
     )
-    stdout, stderr = await proc.communicate()
+    async with stopped_after(proc):
+        stdout, stderr = await proc.communicate()
     if proc.returncode != 0:
         raise ExtractSubtitleError(
             "ffprobe_exit",
@@ -196,6 +198,21 @@ async def extract_embedded(
         raise ExtractSubtitleError("ffmpeg_not_found")
     dest = Path(out_path)
     dest.parent.mkdir(parents=True, exist_ok=True)
+
+    def written() -> tuple[int, int] | None:
+        try:
+            st = dest.stat()
+        except OSError:
+            return None
+        return st.st_mtime_ns, st.st_size
+
+    before = written()
+
+    def drop_half_file() -> None:
+        # an earlier run's file that ffmpeg had not opened yet is whole: it stays
+        if written() != before:
+            dest.unlink(missing_ok=True)
+
     args = build_extract_args(
         src,
         subtitle_index=track.subtitle_index,
@@ -208,9 +225,14 @@ async def extract_embedded(
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.PIPE,
     )
-    _, stderr = await proc.communicate()
+    try:
+        async with stopped_after(proc):
+            _, stderr = await proc.communicate()
+    except asyncio.CancelledError:
+        drop_half_file()
+        raise
     if proc.returncode != 0:
-        dest.unlink(missing_ok=True)
+        drop_half_file()
         raise ExtractSubtitleError(
             "ffmpeg_exit",
             returncode=proc.returncode,

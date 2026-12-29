@@ -30,6 +30,7 @@ from typing import Any, Protocol
 from uuid import UUID
 
 from ..binaries import ffprobe_binary
+from ..child import stopped_after
 from ..db.jobs import DBConn as JobDBConn
 from ..db.jobs import Stage as JobStage
 from ..db.jobs import enqueue
@@ -213,10 +214,9 @@ async def run_ffprobe(
         stderr=asyncio.subprocess.PIPE,
     )
     try:
-        stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=timeout_sec)
+        async with stopped_after(proc):
+            stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=timeout_sec)
     except TimeoutError as exc:
-        proc.kill()
-        await proc.wait()
         raise ProbeError(f"ffprobe timed out after {timeout_sec}s") from exc
 
     if proc.returncode != 0:

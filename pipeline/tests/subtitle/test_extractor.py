@@ -2,12 +2,18 @@
 
 from __future__ import annotations
 
+import asyncio
+import sys
 from pathlib import Path
+
+import pytest
 
 from maktaba_pipeline.subtitle.extractor import (
     EmbeddedSubtitle,
+    ExtractSubtitleError,
     build_extract_args,
     discover_sidecars,
+    extract_embedded,
     filter_text_based,
     parse_subtitle_streams,
 )
@@ -207,3 +213,60 @@ def test_discover_sidecars_returns_ass_and_ssa(tmp_path: Path) -> None:
 
     extensions = {row.extension for row in out}
     assert extensions == {".ass", ".ssa"}
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="a shell script as the tool")
+def test_a_cancelled_extraction_leaves_no_half_file(tmp_path: Path) -> None:
+    tool, out = tmp_path / "tool", tmp_path / "subs" / "x.srt"
+    tool.write_text(f"#!/bin/sh\necho half > '{out}'\nexec sleep 30\n")
+    tool.chmod(0o755)
+    track = EmbeddedSubtitle(
+        stream_index=2, subtitle_index=0, codec="subrip", language="ar", title=None,
+        is_default=False, is_forced=False, image_based=False,
+    )  # fmt: skip
+
+    async def go() -> None:
+        job = asyncio.ensure_future(
+            extract_embedded("/m/x.mkv", track, out_path=out, binary=str(tool))
+        )
+        for _ in range(1000):
+            if out.exists():
+                break
+            assert not job.done(), job
+            await asyncio.sleep(0.02)
+        job.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await job
+
+    asyncio.run(go())
+    assert not out.exists()
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="a shell script as the tool")
+def test_an_extraction_that_wrote_nothing_keeps_the_earlier_file(tmp_path: Path) -> None:
+    tool, out, began = tmp_path / "tool", tmp_path / "x.srt", tmp_path / "began"
+    out.write_text("whole")
+    track = EmbeddedSubtitle(2, 0, "subrip", "ar", None, False, False, False)
+
+    async def go(script: str, *, cancel: bool) -> None:
+        tool.write_text(f"#!/bin/sh\n{script}\n")
+        tool.chmod(0o755)
+        job = asyncio.ensure_future(
+            extract_embedded("/m/x.mkv", track, out_path=out, binary=str(tool))
+        )
+        if not cancel:
+            with pytest.raises(ExtractSubtitleError):
+                await job
+            return
+        for _ in range(1000):
+            if began.exists():
+                break
+            await asyncio.sleep(0.02)
+        job.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await job
+
+    asyncio.run(go("exit 1", cancel=False))
+    assert out.read_text() == "whole"
+    asyncio.run(go(f"touch '{began}'; exec sleep 30", cancel=True))
+    assert out.read_text() == "whole"

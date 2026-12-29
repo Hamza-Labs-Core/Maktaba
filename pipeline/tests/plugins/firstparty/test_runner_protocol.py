@@ -278,6 +278,86 @@ async def test_a_runner_that_died_gives_the_job_back(
     assert e.value.reason.startswith("plugin_runner_unavailable")
 
 
+@pytest.mark.parametrize("where", ["scope", "stage"])
+@pytest.mark.parametrize("how", ["cancel", "gone"])
+async def test_a_running_job_that_asks_nothing_is_cancelled(
+    monkeypatch: pytest.MonkeyPatch, how: str, where: str
+) -> None:
+    """The worker's cancel (or its end) reaches a job in the middle of a long tool, or still
+    reading its scope, not only one that asks the worker something."""
+    from types import SimpleNamespace
+
+    from maktaba_pipeline.plugins import native
+    from maktaba_plugin_runner import server
+
+    began, stopped = asyncio.Event(), asyncio.Event()
+
+    async def long_tool(*_a: Any) -> Any:
+        began.set()
+        try:
+            await asyncio.sleep(60)
+        finally:
+            stopped.set()
+
+    async def no_scope(*_a: Any) -> None:
+        return None
+
+    monkeypatch.setattr(server, "load_impl", lambda _e: SimpleNamespace(run=long_tool))
+    monkeypatch.setattr(server, "job_scope", long_tool if where == "scope" else no_scope)
+    monkeypatch.setattr(native, "job_from_wire", lambda _d: SimpleNamespace(id=7))
+    r = server.Runner(
+        group="light",
+        api_socket="",
+        stages={"thumbnail": "x:IMPL"},
+        plugin_of={"thumbnail": "tv.maktaba.thumbnails"},
+        bundle="",
+        transport=lambda _t: SimpleNamespace(),
+    )
+    with tempfile.TemporaryDirectory() as d:
+        sock = str(Path(d) / "r.sock")
+        async with await asyncio.start_unix_server(r.handle, sock):
+            reader, writer = await asyncio.open_unix_connection(sock)
+            run = {"type": "run", "stage": "thumbnail", "entry": "x:IMPL", "token": "t", "job": {}}
+            await server.write_frame(writer, run)
+            await asyncio.wait_for(began.wait(), 20)
+            if how == "cancel":
+                await server.write_frame(writer, {"type": "cancel"})
+                got = await asyncio.wait_for(server.read_frame(reader), 20)
+                assert (got["status"], got["reason"]) == ("deferred", "plugin_cancelled")
+            else:
+                writer.close()
+            await asyncio.wait_for(stopped.wait(), 20)
+            for _ in range(100):
+                if not r.running:
+                    break
+                await asyncio.sleep(0.02)
+            assert not r.running
+            writer.close()
+
+
+async def test_a_connection_that_breaks_ends_the_job_and_its_question() -> None:
+    """Any read error, not only a closed connection (a Windows pipe's aborted read)."""
+    from types import SimpleNamespace
+
+    from maktaba_plugin_runner.server import Relay
+
+    async def drain() -> None:
+        return None
+
+    r = asyncio.StreamReader()
+    w: Any = SimpleNamespace(write=lambda _b: None, drain=drain)
+    relay = Relay(r, w)
+    asks = asyncio.ensure_future(relay.ask("check_stop"))
+    job = asyncio.ensure_future(asyncio.sleep(60))
+    relay.cancels(job)
+    await asyncio.sleep(0)
+    r.set_exception(OSError(995, "operation aborted"))
+    for t in (asks, job):
+        with pytest.raises(asyncio.CancelledError):
+            await asyncio.wait_for(t, 10)
+    await relay.close()
+
+
 def test_a_runner_is_idle_between_jobs_whatever_the_health_checks(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
