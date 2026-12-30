@@ -42,7 +42,9 @@ pack contract.
    present prefix, `ش` negation suffix, `ح`/`ه` future prefix) has one: `UNSURE`. Dialect words
    are not errors.
 4. Hunspell `ar` (Ayaspell) knows it: `KNOWN`. This catches nouns the analyser lacks.
-5. Otherwise `UNKNOWN`.
+5. Juthoor (section 6a) knows it: `KNOWN`, or `UNSURE` with the places that say it when it is
+   only a spoken word.
+6. Otherwise `UNKNOWN`.
 
 Results are cached per folded key (LRU, 200 k entries; an hour of lecture has ~1,500 distinct
 keys, so ~95% hits after the first minutes).
@@ -53,8 +55,10 @@ In order, deduplicated by `key`, at most `n`:
 
 1. Spellings of the same `key` that the analyser accepts (restores hamza, «ة», «ى»: what
    `refine.Speller` already does).
-2. Hunspell `ar` suggestions (edit distance on letters).
-3. Analyser-accepted words one letter away on letters Whisper confuses in Arabic speech: ذ/ز/ظ,
+2. Juthoor's nearest words (section 6a): the cheapest slip first, letters that look or sound
+   alike costing least, a common word before a rare one.
+3. Hunspell `ar` suggestions (edit distance on letters).
+4. Analyser-accepted words one letter away on letters Whisper confuses in Arabic speech: ذ/ز/ظ,
    ث/س/ص, ض/د/ظ, ق/ك/ء, ح/ه, ع/ء/ا, ت/ط.
 
 ### 5. Protected and scripture (Quran)
@@ -86,6 +90,22 @@ Every answer of this pack is deterministic: the same token, data files (`data_sh
 - The pack finds its files with `components.packs.pack_dir("lang.ar")` (52.16). `data_sha256`
   (52.3) pins them.
 
+### 6a. Juthoor's words
+
+A second Arabic morphology and today's spoken words, from the Juthoor dictionary
+(github.com/Hamza-Labs-Core/juthoor), for what the analyser and Ayaspell lack and for better
+suggestions. The code is `ar/juthoor/` (standard library only, no network). The data is the
+`juthoor/` folder of the `lang.ar` asset, unpacked by its recipe from
+`tools/release/packs/data/juthoor-ar.tar.xz` (its README says how each file was made):
+
+- `morph/`: the Camel Morph MSA v1.0 lexicon, CC BY 4.0.
+- `spoken.tsv`: 32,353 spoken spellings by country, CC BY-SA 4.0 and CC0 sources only.
+- `misspellings.tsv` and `quran.txt`: common misspellings, and 90 words of the Quran the lexicon
+  lacks.
+
+It only adds: a word the analyser or Hunspell knows never reaches it, and without the analyser a
+word it lacks stays `UNSURE` (criterion 8). Without the folder the pack answers as before.
+
 ## Acceptance criteria
 
 1. **Given** «وسيكتبونها», **when** `known()` runs, **then** it returns `KNOWN` with a verb lemma.
@@ -104,6 +124,9 @@ Every answer of this pack is deterministic: the same token, data files (`data_sh
    under 1 CPU-second on the home Mac, and the conformance suite (52.3) passes.
 10. **Given** the gold set (52.2), **when** `not_in_dictionary` alone is evaluated on Arabic,
     **then** its precision is reported (target ≥ 0.4 on its own; it is one signal of several).
+11. **Given** Juthoor's words, **when** «أصتاذ» is suggested for, **then** «أستاذ» is first;
+    **given** «بدناش», a spoken word, **then** `known()` returns `UNSURE` and names where it is
+    said.
 
 ## Build plan
 

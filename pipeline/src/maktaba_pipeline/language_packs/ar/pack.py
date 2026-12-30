@@ -4,7 +4,9 @@ Arabic is where a word list fails: one stem takes hundreds of forms through clit
 inflection («وسيكتبونها» is a correct word no plain list holds). So "known" is decided by
 CAMeL Tools' MSA morphological analyser (the ``model.refine`` asset), with Ayaspell's
 Hunspell dictionary (the ``lang.ar`` asset) for the nouns the analyser lacks and for
-suggestions. Verse runs are checked against the Quran text (:mod:`.quran`, story 52.15).
+suggestions, then Juthoor's words (:mod:`.juthoor`, the same asset) for what both lack:
+classical and modern forms, spoken words by country, the nearest right words. Verse runs
+are checked against the Quran text (:mod:`.quran`, story 52.15).
 
 - ``normalise``: NFC, bidi controls and tatweel stripped; harakat kept (a reviewer sees
   what was written).
@@ -13,7 +15,8 @@ suggestions. Verse runs are checked against the Quran text (:mod:`.quran`, story
 - ``tokens``: runs of Arabic letters and their marks, clitics attached; digits are
   numbers; ﷺ ﷻ and the other ligatures of U+FDF0-U+FDFF are symbols, never words.
 - ``known``: a number or one letter, the analyser, a dialect clitic peeled (``UNSURE``),
-  Hunspell; else ``UNKNOWN``. Without the analyser nothing is ``UNKNOWN``.
+  Hunspell, Juthoor (a word only spoken is ``UNSURE``); else ``UNKNOWN``.
+  Without the analyser nothing is ``UNKNOWN``.
 """
 
 from __future__ import annotations
@@ -31,6 +34,7 @@ from ..segment import split
 from . import morphology, quran
 from .confusions import one_swap
 from .dialect import peeled
+from .juthoor import Juthoor
 
 __all__ = ["AR_VERSION", "ArabicPack"]
 
@@ -97,10 +101,12 @@ class ArabicPack:
         self._analyse = analyse
         self.analyser = "camel" if analyse is not None else "unavailable"
         self.dictionary = "hunspell" if self._dicts else "unavailable"
+        words = folder / "juthoor" if folder is not None else None
+        self._juthoor = Juthoor(words) if words is not None and words.is_dir() else None
         self.quran_check = quran_check
         self.version = (
             f"ar-{AR_VERSION}-fold{ARABIC_VERSION}-quran{quran.QURAN_CHECK_VERSION}"
-            f"-{self.analyser}-{self.dictionary}"
+            f"-{self.analyser}-{self.dictionary}{'-juthoor1' if self._juthoor else ''}"
         )
 
     # ---- text
@@ -151,6 +157,11 @@ class ArabicPack:
                         return Known.UNSURE, "dialect"
             if self._hunspell(word):
                 return Known.KNOWN, None
+            found = self._juthoor.find(word) if self._juthoor is not None else None
+            if found is not None and found.places:
+                return Known.UNSURE, f"spoken: {', '.join(found.places)}"
+            if found is not None:
+                return Known.KNOWN, found.analysis
         except Exception:  # noqa: BLE001 - known() never raises: missing data is UNSURE
             return Known.UNSURE, None
         if self._analyse is None:
@@ -174,6 +185,11 @@ class ArabicPack:
         for cand in _respellings(word):
             if add(cand):
                 return out
+        if self._juthoor is not None:
+            usual = self._juthoor.misspellings.get(word)
+            for cand in [usual] if usual else self._juthoor.near(word, n):
+                if add(cand):
+                    return out
         for d in self._dicts:
             for cand in d.suggest(word, n):
                 if add(cand):

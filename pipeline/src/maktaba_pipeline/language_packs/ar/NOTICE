@@ -2,11 +2,16 @@ Arabic language pack (Maktaba, Epic 52, stories 52.4 and 52.15)
 
 The pack's code, its dialect and confusion lists and samples.txt are Maktaba's.
 
-Its data comes from two Epic 51 assets, never bundled here:
+Its data comes from two Epic 51 assets, not bundled in this package:
 
 - lang.ar: the Ayaspell Hunspell dictionary for Arabic (ar.aff / ar.dic) from
   LibreOffice's dictionaries repository, tri-licensed GPL 2+ / LGPL 2.1+ / MPL 1.1. It is
   data, read at run time, never linked.
+  It also holds, in juthoor/, words from Juthoor (github.com/Hamza-Labs-Core/juthoor):
+  the Camel Morph MSA v1.0 lexicon, NYU Abu Dhabi, CC BY 4.0, changed as its LICENCES.txt
+  says; spoken words from Maknuune, Gahwa, Derja.Ninja and Wiktionary, CC BY-SA 4.0, and
+  Darija Lexemes and Wikidata, CC0 1.0, the compiled list being CC BY-SA 4.0; and 90 words
+  of the Tanzil Quran Text. juthoor/LICENCES.txt has the full credits.
 - model.refine: CAMeL Tools' MSA morphology database (calima-msa-r13), GPL v2, fetched
   with the ML runtime. CAMeL Tools' code is MIT.
 
