@@ -4,7 +4,7 @@
 import { useId } from "react";
 import { useI18n } from "../../../lib/i18n";
 import { field } from "../bind";
-import { Kbd, useScreen } from "../context";
+import { Kbd, named, useScreen } from "../context";
 import type { WordPickerBlock } from "../types";
 
 export interface Candidate {
@@ -40,7 +40,8 @@ export function WordPicker({
   onPick: (i: number) => void;
   dir: "rtl" | "ltr" | "auto";
 }) {
-  const { wordOr, busy } = useScreen();
+  const scope = useScreen();
+  const { busy } = scope;
   const { t } = useI18n();
   const id = useId();
   if (candidates.length === 0) return null;
@@ -62,7 +63,7 @@ export function WordPicker({
             onChange={() => onPick(i)}
           />
           <Kbd caps={String(i + 1)} /> <bdi dir={dir}>{c.text}</bdi>
-          {c.source && <small> {wordOr(`source.${c.source}`, c.source)}</small>}
+          {c.source && <small> {named(scope, [`source.${c.source}`], c.source)}</small>}
         </label>
       ))}
     </div>

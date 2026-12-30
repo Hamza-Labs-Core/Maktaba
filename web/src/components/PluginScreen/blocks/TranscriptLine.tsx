@@ -11,7 +11,7 @@ import { useId, type MutableRefObject } from "react";
 import { bidiIsolate, useI18n } from "../../../lib/i18n";
 import { pluralKey } from "../../../lib/plural";
 import { field } from "../bind";
-import { Kbd, useScreen } from "../context";
+import { Kbd, named, useScreen } from "../context";
 import type { ChangedSpan, TranscriptLineBlock } from "../types";
 
 export interface FlagSpan {
@@ -77,7 +77,8 @@ export function TranscriptLine({
   fixCaps: string | null;
   onReset: () => void;
 }) {
-  const { wordOr, busy } = useScreen();
+  const scope = useScreen();
+  const { busy } = scope;
   const { t, locale, n } = useI18n();
   const id = useId();
   const textId = `${id}-text`;
@@ -103,7 +104,9 @@ export function TranscriptLine({
               {/* the reasons describe the mark; hidden, they are read as its description only */}
               <span id={`${id}-why-${i}`} hidden>
                 {f.reasons.length > 0
-                  ? f.reasons.map((r) => wordOr(`reason.${r}`, r)).join(t("pluginScreen.line.and"))
+                  ? f.reasons
+                      .map((r) => named(scope, [`reason.${r}`], r))
+                      .join(t("pluginScreen.line.and"))
                   : t("pluginScreen.line.flagged")}
               </span>
             </span>

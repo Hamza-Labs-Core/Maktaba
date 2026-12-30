@@ -3,11 +3,12 @@
 // per row (`$checked.<id>`), and up to 4 buttons per row. The focused row is `$sel.<id>`:
 // X toggles its checkbox and P plays its clip.
 import { useI18n } from "../../../lib/i18n";
-import { bindText, bindValue } from "../bind";
-import { rowKey, shown, useScreen } from "../context";
+import { bindText, bindValue, parseBinding } from "../bind";
+import { named, rowKey, shown, useScreen } from "../context";
 import type { Column, Row, TableBlock } from "../types";
 import { ButtonView } from "./Actions";
 import { More } from "./More";
+import { languageName } from "./pickers";
 
 function clock(sec: number): string {
   const s = Math.max(0, Math.floor(sec));
@@ -18,8 +19,9 @@ function clock(sec: number): string {
 }
 
 function Cell({ c, row, rowId, block }: { c: Column; row: Row; rowId: string; block: string }) {
-  const { bind, playClip, playing, wordOr } = useScreen();
-  const { t, n, formatDate } = useI18n();
+  const scope = useScreen();
+  const { bind, playClip, playing } = scope;
+  const { t, n, formatDate, locale } = useI18n();
   const ctx = { ...bind, row };
   switch (c.kind) {
     case "number": {
@@ -44,7 +46,7 @@ function Cell({ c, row, rowId, block }: { c: Column; row: Row; rowId: string; bl
       // a value the plugin names a word for (badge.<value>) reads in the person's language
       const v = bindText(c.value, ctx);
       return (
-        <td>{v && <bdi className="mkt-pscreen-badge">{wordOr(`badge.${v}`, shown(v))}</bdi>}</td>
+        <td>{v && <bdi className="mkt-pscreen-badge">{named(scope, [`badge.${v}`], v)}</bdi>}</td>
       );
     }
     case "clip": {
@@ -63,12 +65,17 @@ function Cell({ c, row, rowId, block }: { c: Column; row: Row; rowId: string; bl
         </td>
       );
     }
-    default:
+    default: {
+      const v = shown(bindText(c.value, ctx));
+      // a row's `language` is a code: its name reads in the person's language
+      const b = c.value ? parseBinding(c.value) : null;
+      const isLanguage = b?.root === "row" && b.path[b.path.length - 1] === "language";
       return (
         <td>
-          <bdi dir="auto">{shown(bindText(c.value, ctx))}</bdi>
+          <bdi dir="auto">{isLanguage && v ? languageName(v, locale) : v}</bdi>
         </td>
       );
+    }
   }
 }
 

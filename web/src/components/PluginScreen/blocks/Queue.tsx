@@ -5,7 +5,7 @@
 import type { MutableRefObject } from "react";
 import { useI18n } from "../../../lib/i18n";
 import { bindDir, bindText } from "../bind";
-import { rowKey, useScreen } from "../context";
+import { named, rowKey, useScreen } from "../context";
 import type { QueueBlock, Row } from "../types";
 import { More } from "./More";
 
@@ -32,7 +32,8 @@ export function Queue({
   label: string;
   list?: MutableRefObject<HTMLUListElement | null>;
 }) {
-  const { bind } = useScreen();
+  const scope = useScreen();
+  const { bind } = scope;
   const { t } = useI18n();
   if (rows.length === 0 && !loading)
     return (
@@ -74,7 +75,7 @@ export function Queue({
               )}
               {badge && (
                 <bdi dir="auto" className="mkt-pscreen-badge">
-                  {badge}
+                  {named(scope, [`badge.${badge}`], badge)}
                 </bdi>
               )}
             </li>

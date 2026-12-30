@@ -197,6 +197,12 @@ sign-in, and `GET /api/capabilities` answers `plugin_screens: "on"` on a server 
 | `POST /api/plugins/{id}/uploads` | Keeps one CSV file (`text/csv`, at most 8 MiB) for 10 minutes. An action reads it once by its `upload_id`, for the same person and plugin only. |
 | `GET /api/plugins/{id}/downloads/{token}` | Serves a file an action made, once, to the person it was made for, within 5 minutes. |
 
+A screen's strings include the words of the values its blocks show, which the document names no
+key for. Give each value a word in English and Arabic: `badge.<value>` for a badge,
+`kv.<field>` and `kv.<field>.<value>` for a record's field and its values, `header.<field>` for
+a count, `reason.<code>` for why a word is flagged and `source.<code>` for where a suggestion
+comes from. A value with no word is shown as its identifier with spaces ("Auto apply").
+
 An action's checks run in this order, and the first that fails answers:
 
 1. signed in (`401`);

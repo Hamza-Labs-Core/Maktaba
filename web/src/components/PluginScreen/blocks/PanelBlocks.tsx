@@ -2,18 +2,19 @@
 // panels' own blocks (PluginPanel.tsx, story 54.20): plain text, never markup.
 import { PanelBlockView } from "../../PluginPanel/PluginPanel";
 import { field } from "../bind";
-import { useScreen } from "../context";
+import { named, useScreen } from "../context";
 import type { BadgesBlock, KvBlock, Row, TextBlock } from "../types";
 
 export function Kv({ block, record }: { block: KvBlock; record: Row | null }) {
-  const { wordOr } = useScreen();
+  const scope = useScreen();
   const value = block.fields.map((f) => {
-    // the plugin's word for the field (kv.<field>), when it names one (a word that is its
-    // own key is none)
-    const own = wordOr(`kv.${f}`, "");
+    const v = field(record, f.split("."));
+    // a field whose values the plugin names (kv.<field>.<value>) holds one of a few values, a
+    // run's state; any other field is text (a line, a title) and is shown as it is
+    const coded = typeof v === "string" && v !== "" && scope.hasWords(`kv.${f}.`);
     return {
-      label: own && own !== `kv.${f}` ? own : wordOr(f, f),
-      value: field(record, f.split(".")),
+      label: named(scope, [`kv.${f}`, f], f),
+      value: coded ? named(scope, [`kv.${f}.${v}`], v) : v,
     };
   });
   return (
