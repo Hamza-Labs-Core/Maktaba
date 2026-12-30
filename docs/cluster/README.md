@@ -93,7 +93,7 @@ machine is talking:
   Revoking a machine closes its control channel and every stream at once.
 - **Media** is never read through the link: every machine reads the library from the NAS itself.
 - **HTTPS on every machine's web port** (story 35.17): a certificate from the cluster CA, which
-  the apps pin when a home is added (the home's code on Settings → Account and the Machines
+  the apps pin when a home is added (the home's code on Settings → This home and the Machines
   page); plain HTTP from the network gets only public files, a refusal for the apps and a
   redirect for a browser, and `rules.cluster.tls_web_https` adds the same pages on port 8443.
 

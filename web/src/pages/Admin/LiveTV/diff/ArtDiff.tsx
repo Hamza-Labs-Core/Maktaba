@@ -45,7 +45,7 @@ export function ArtDiff({
           <p>
             <span className="mkt-tvx-del mkt-tvx-mono">{binary.from}</span> →{" "}
             <span className="mkt-tvx-add mkt-tvx-mono">{binary.to}</span>{" "}
-            <Link to="/settings">{t("tvchanges.binary.notes")}</Link>
+            <Link to="/settings/about">{t("tvchanges.binary.notes")}</Link>
           </p>
         ) : (
           <p className="mkt-tvx-muted">

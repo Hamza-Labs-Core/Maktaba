@@ -117,6 +117,11 @@ class StringsTest {
             assertTrue("$key in English", key in Strings.EN)
             assertTrue("$key in Arabic", key in Strings.AR)
         }
+        // the web app's pages, where its menu has them (story 11.15)
+        assertTrue(Strings.EN.getValue("trust.where").contains("Settings → This home → This home's code"))
+        assertTrue(Strings.AR.getValue("trust.where").contains("الإعدادات ← هذا الجهاز الرئيسي ← رمز هذا الجهاز الرئيسي"))
+        assertTrue(Strings.EN.getValue("search.ai.unavailable").contains("Manage → Rules → Tag check"))
+        assertTrue(Strings.AR.getValue("search.ai.unavailable").contains("الإدارة ← القواعد ← فحص الوسوم"))
     }
 
     // story 13.18: the notice when libmpv did not load names why, in both languages

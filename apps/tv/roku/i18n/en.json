@@ -178,7 +178,7 @@
     "widthChars": 60,
     "lines": 3
   },
-  "compat.secureName.why": "To watch %1$s on this TV, turn on A secure name for this home in the home's Settings, under Storage & discovery.",
+  "compat.secureName.why": "To watch %1$s on this TV, turn on A secure name for this home on the home's Storage page, under Manage.",
   "@compat.secureName.how": {
     "widthChars": 60,
     "lines": 3
@@ -658,7 +658,7 @@
     "widthChars": 56,
     "lines": 3
   },
-  "search.ai.unavailable": "This home's language model is not set up yet. An admin can set one up in Settings on the web; Help, Search, says how.",
+  "search.ai.unavailable": "This home's language model is not set up yet. An admin can set one up under Manage, Rules, on the web; Help, Search, says how.",
   "@search.ai.off": {
     "widthChars": 56,
     "lines": 2

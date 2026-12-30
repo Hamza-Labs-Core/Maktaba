@@ -1145,7 +1145,7 @@ public final class AppSession {
     // MARK: A home's code (story 35.17)
 
     /// A home's certificate the person is asked about: its `code` (compared with the home's
-    /// Settings → Account), the `address` it was reached at, and whether another CA was trusted
+    /// Settings → This home), the `address` it was reached at, and whether another CA was trusted
     /// there before (`changed`: the home's identity changed).
     public struct TrustQuestion: Equatable, Sendable {
         public let address: String

@@ -130,6 +130,21 @@ describe("Change detail", () => {
     expect(art).toHaveTextContent("The TV binary stays at 0.33.0.");
   });
 
+  it("the Binary & art tab: a new binary's release notes open About", async () => {
+    override[readyChange.id] = {
+      ...readyChange,
+      diff: { ...readyChange.diff, binary: { from: "0.33.0", to: "0.34.0" } },
+    };
+    renderDetail(readyChange.id);
+    await screen.findByTestId("lineup-diff");
+    await userEvent.setup().click(screen.getByRole("tab", { name: "Binary & art" }));
+    const art = await screen.findByTestId("art-diff");
+    expect(within(art).getByRole("link", { name: /Release notes/ })).toHaveAttribute(
+      "href",
+      "/settings/about"
+    );
+  });
+
   it("the Checks tab: failures first, then warnings, passes, skipped", async () => {
     override[readyChange.id] = {
       ...readyChange,

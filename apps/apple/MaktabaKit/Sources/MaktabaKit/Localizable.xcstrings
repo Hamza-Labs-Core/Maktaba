@@ -13653,12 +13653,12 @@
         }
       }
     },
-    "An admin sets the model server in the home's web app: Settings, Rules, Tag check." : {
+    "An admin sets the model server in the home's web app: Manage, Rules, Tag check." : {
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "يضبط المسؤول خادم النموذج في تطبيق الويب للجهاز الرئيسي: الإعدادات، القواعد، فحص الوسوم."
+            "value" : "يضبط المسؤول خادم النموذج في تطبيق الويب للجهاز الرئيسي: الإدارة، القواعد، فحص الوسوم."
           }
         }
       }

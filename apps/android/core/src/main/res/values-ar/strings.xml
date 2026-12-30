@@ -246,7 +246,7 @@
     <string name="trust_title_changed">تغيّرت هوية هذا الجهاز الرئيسي</string>
     <string name="trust_body">تشفّر مكتبة كل ما بين هذا التطبيق وجهازك الرئيسي. تحقّق من أن هذا الرمز هو الذي يعرضه جهازك الرئيسي، لتعرف أنك وصلت إليه دون غيره.</string>
     <string name="trust_body_changed">صارت للجهاز الرئيسي على هذا العنوان هوية أخرى. يحدث ذلك بعد إعداد جهاز رئيسي جديد هناك دون نسخته الاحتياطية؛ وقد يعني أيضًا أن جهازًا آخر ينتحل صفة جهازك الرئيسي. لا تثق به إلا إذا طابق الرمز.</string>
-    <string name="trust_where">على الجهاز الرئيسي: الإعدادات ← الحساب ← رمز هذا الجهاز الرئيسي.</string>
+    <string name="trust_where">على الجهاز الرئيسي: الإعدادات ← هذا الجهاز الرئيسي ← رمز هذا الجهاز الرئيسي.</string>
     <string name="trust_matches">إنه مطابق</string>
     <string name="progress_fail_needs_https">لا يتحدث هذا الجهاز الرئيسي HTTPS بعد. حدّث الجهاز الرئيسي ليتصل بأمان.</string>
     <string name="progress_fail_untrusted">لم يُؤكَّد رمز الجهاز الرئيسي، فلم يتصل التطبيق.</string>
@@ -262,7 +262,7 @@
     <string name="split_narrow_list">تضييق القائمة</string>
     <string name="split_list_share">القائمة %1$d٪ من العرض</string>
     <string name="components_reason_licence_missing">يتطلب خطة %1$s. هذا الجهاز الرئيسي على خطة %2$s.</string>
-    <string name="components_licence_refused">هذا الجزء غير مشمول في خطة هذا الجهاز الرئيسي. طبّق ترخيصًا من الإعدادات ← الاشتراك.</string>
+    <string name="components_licence_refused">هذا الجزء غير مشمول في خطة هذا الجهاز الرئيسي. طبّق ترخيصًا من الإدارة ← الاشتراك.</string>
     <string name="components_licence_waiting">متوقف حتى تشمله الخطة مرة أخرى. اختيارك محفوظ.</string>
     <string name="components_licence_locked">يتطلب خطة</string>
     <string name="components_licence_open_subscription">فتح الاشتراك</string>
@@ -488,7 +488,7 @@
     <string name="search_ai_timeout">استغرقت الإجابة وقتًا طويلًا فقُطعت.</string>
     <string name="search_ai_again">اسأل مرة أخرى</string>
     <string name="search_ai_unavailable_title">وضع الذكاء الاصطناعي غير مُعدّ</string>
-    <string name="search_ai_unavailable">لا يوجد في هذا الجهاز الرئيسي نموذج لغة يجيب به. يضبط المسؤول خادم النماذج في الإعدادات ← القواعد ← فحص الوسوم.</string>
+    <string name="search_ai_unavailable">لا يوجد في هذا الجهاز الرئيسي نموذج لغة يجيب به. يضبط المسؤول خادم النماذج في الإدارة ← القواعد ← فحص الوسوم.</string>
     <string name="search_ai_help">اقرأ عن وضع الذكاء الاصطناعي</string>
     <string name="search_ai_off">أوقف المسؤول وضع الذكاء الاصطناعي في هذا الجهاز الرئيسي.</string>
     <string name="search_ai_busy">وضع الذكاء الاصطناعي مشغول بالإجابة عن أسئلة أخرى. اسأل مرة أخرى بعد قليل.</string>

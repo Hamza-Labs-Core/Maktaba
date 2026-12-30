@@ -161,7 +161,7 @@ function ChangesInner() {
       {cfg && !cfg.enabled && (
         <div className="mkt-tvx-banner" role="note" data-testid="staging-off">
           <strong>{t("tvchanges.off.title")}</strong> {t("tvchanges.off.body")}{" "}
-          <Link to="/settings">{t("tvchanges.openSettings")}</Link>
+          <Link to="/settings/rules#tv_staging">{t("tvchanges.openSettings")}</Link>
         </div>
       )}
 
@@ -349,7 +349,7 @@ function SettingsPanel({ cfg }: { cfg: StagingConfig }) {
         </dd>
       </dl>
       <p className="mkt-tvx-hint">
-        <Link to="/settings">{t("tvchanges.openSettings")}</Link>
+        <Link to="/settings/rules#tv_staging">{t("tvchanges.openSettings")}</Link>
       </p>
     </details>
   );

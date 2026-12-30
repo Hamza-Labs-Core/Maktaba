@@ -46,7 +46,7 @@
   "compat.updateApp.webos": "On this LG TV, open the LG Content Store, find Maktaba and choose Update.",
   "compat.updateApp.browser": "Update Maktaba from your TV's app store, then open it again.",
   "compat.secureName.title": "Turn on this home's secure name",
-  "compat.secureName.why": "To watch %1$s on this TV, turn on A secure name for this home in the home's Settings, under Storage & discovery.",
+  "compat.secureName.why": "To watch %1$s on this TV, turn on A secure name for this home on the home's Storage page, under Manage.",
   "compat.secureName.how": "Or play it here with AirPlay from Maktaba on your phone, if this TV supports AirPlay.",
   "compat.routerBlocks.title": "Your router blocks this home's name",
   "compat.routerBlocks.why": "%1$s has a secure name, but your router won't let this TV look it up (DNS rebinding protection). Allow the name in your router's settings.",

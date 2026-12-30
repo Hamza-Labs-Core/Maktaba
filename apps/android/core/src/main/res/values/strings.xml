@@ -251,7 +251,7 @@
     <string name="trust_title_changed">This home\'s identity changed</string>
     <string name="trust_body">Maktaba encrypts everything between this app and your home. Check that this code is the one your home shows, so you know you reached it and no other.</string>
     <string name="trust_body_changed">The home at this address now has another identity. That happens after a new home was set up there without its backup; it can also mean another device is pretending to be your home. Trust it only if the code matches.</string>
-    <string name="trust_where">On the home: Settings → Account → This home\'s code.</string>
+    <string name="trust_where">On the home: Settings → This home → This home\'s code.</string>
     <string name="trust_matches">It matches</string>
     <string name="progress_fail_needs_https">This home does not speak HTTPS yet. Update the home to connect securely.</string>
     <string name="progress_fail_untrusted">The home\'s code was not confirmed, so the app did not connect.</string>
@@ -270,7 +270,7 @@
     <!-- a component the home's plan does not include (Epic 51 story 51.19); %1$s the plan it
          needs (Home, Pro), %2$s the plan the home is on -->
     <string name="components_reason_licence_missing">Needs the %1$s plan. This home is on %2$s.</string>
-    <string name="components_licence_refused">This part is not in this home\'s plan. Apply a licence in Settings → Subscription.</string>
+    <string name="components_licence_refused">This part is not in this home\'s plan. Apply a licence in Manage → Subscription.</string>
     <string name="components_licence_waiting">Paused until the plan includes it again. Your choice is kept.</string>
     <string name="components_licence_locked">Needs a plan</string>
     <string name="components_licence_open_subscription">Open Subscription</string>
@@ -489,7 +489,7 @@
     <string name="search_ai_timeout">The answer took too long and was cut short.</string>
     <string name="search_ai_again">Ask again</string>
     <string name="search_ai_unavailable_title">AI mode is not set up</string>
-    <string name="search_ai_unavailable">This home has no language model to answer with. An admin sets the model server under Settings → Rules → Tag check.</string>
+    <string name="search_ai_unavailable">This home has no language model to answer with. An admin sets the model server under Manage → Rules → Tag check.</string>
     <string name="search_ai_help">Read about AI mode</string>
     <string name="search_ai_off">An admin turned AI mode off for this home.</string>
     <string name="search_ai_busy">AI mode is busy answering other questions. Ask again shortly.</string>
