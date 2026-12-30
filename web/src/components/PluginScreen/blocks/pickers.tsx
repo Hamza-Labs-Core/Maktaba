@@ -41,7 +41,8 @@ export function resetLibraryOptions(): void {
 /** The transcript languages a picker offers. */
 export const LANGUAGES = ["ar", "en", "ur", "fa", "tr", "fr", "id", "ms", "bn"] as const;
 
-function languageName(code: string, locale: string): string {
+/** A language code's name in the app's language; the code itself when it has none. */
+export function languageName(code: string, locale: string): string {
   try {
     return new Intl.DisplayNames([locale], { type: "language" }).of(code) ?? code;
   } catch {

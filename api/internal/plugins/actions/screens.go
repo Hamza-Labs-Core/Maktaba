@@ -262,14 +262,7 @@ func (d *Door) screen(w http.ResponseWriter, r *http.Request) {
 			acts[name] = ActionView{Undo: a.Undo, Confirm: a.Confirm}
 		}
 	}
-	// the words of badge values (badge.<value>) and of kv fields (kv.<field>), which a
-	// table's badge column and a kv block show when the plugin names one (story 62.09: a
-	// fix run's state and counts)
-	for k := range fp.Strings["en"] {
-		if strings.HasPrefix(k, "badge.") || strings.HasPrefix(k, "kv.") {
-			keys = append(keys, k)
-		}
-	}
+	keys = append(keys, valueKeys(fp, ps.screen)...)
 	for _, k := range keys {
 		words[k] = word(fp, language, k)
 	}
@@ -282,6 +275,37 @@ func (d *Door) screen(w http.ResponseWriter, r *http.Request) {
 		"state": state, "lang": language, "dir": dir, "document": rawJSON(d.shown(fp, ps.raw)), "strings": words,
 		"actions": acts,
 	})
+}
+
+// valuePrefixes are the keys of the words a screen's document does not name, because the app
+// looks them up by what a source answers: a badge's value (badge.<value>), a field and its
+// values (kv.<field>, kv.<field>.<value>), a count (header.<field>), why a word is flagged
+// (reason.<code>) and where a suggestion comes from (source.<code>).
+var valuePrefixes = []string{"badge.", "header.", "kv.", "reason.", "source."}
+
+// valueKeys answers the keys of those words the plugin has, and of the fields a header or a
+// kv block names by the field alone (verse.expected). Without them the app has only the
+// identifier to show.
+func valueKeys(fp *firstparty.FirstParty, s *pluginscreen.Screen) []string {
+	var out []string
+	for k := range fp.Strings["en"] {
+		for _, p := range valuePrefixes {
+			if strings.HasPrefix(k, p) {
+				out = append(out, k)
+				break
+			}
+		}
+	}
+	for i := range s.Blocks {
+		if b := &s.Blocks[i]; b.Type == pluginscreen.Header || b.Type == pluginscreen.KV {
+			for _, f := range b.Names {
+				if fp.Strings["en"][f] != "" {
+					out = append(out, f)
+				}
+			}
+		}
+	}
+	return out
 }
 
 type rawJSON string

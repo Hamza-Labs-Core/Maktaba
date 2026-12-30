@@ -209,6 +209,10 @@ export function PluginScreen({
   const words = answer?.strings ?? {};
   const word = useCallback((k: string) => words[k] || k, [words]);
   const wordOr = useCallback((k: string, f: string) => words[k] || f, [words]);
+  const hasWords = useCallback(
+    (p: string) => Object.keys(words).some((k) => k.startsWith(p)),
+    [words]
+  );
   const keys = useMemo(() => (doc ? keysOf(doc) : null), [doc]);
   const blocks = doc?.blocks ?? [];
 
@@ -842,6 +846,7 @@ export function PluginScreen({
     plugin,
     word,
     wordOr,
+    hasWords,
     bind,
     busy,
     admin,

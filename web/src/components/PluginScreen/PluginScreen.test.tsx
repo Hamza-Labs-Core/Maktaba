@@ -83,6 +83,30 @@ describe("PluginScreen draws every block", () => {
     for (const k of container.querySelectorAll("kbd")) expect(k.getAttribute("dir")).toBe("ltr");
   });
 
+  it("names a record's state with the words the home sent, and leaves its text alone", async () => {
+    const doc = {
+      ...EVERY_BLOCK,
+      blocks: EVERY_BLOCK.blocks.map((b) =>
+        b.type === "kv" ? { ...b, fields: ["state", "note"] } : b
+      ),
+    };
+    const { strings } = screenAnswer("ar");
+    const words = { ...strings, "kv.state": "الحالة", "kv.state.done": "انتهت" };
+    const home = fakeHome({
+      answer: (lang) => screenAnswer(lang, doc, { strings: words }),
+      action: (name) =>
+        name === "flags.summary"
+          ? { result: { rows: [{ state: "done", note: "done" }], more: false } }
+          : undefined,
+    });
+    const { container } = show("ar", home);
+    await ready();
+    const values = () =>
+      [...container.querySelectorAll("[data-block=kv] dd")].map((d) => d.textContent);
+    await waitFor(() => expect(values()).toEqual(["انتهت", "done"]));
+    expect(container.querySelector("[data-block=kv] dt")!.textContent).toBe("الحالة");
+  });
+
   it("shows a hostile value as text", async () => {
     const { container } = show("en");
     await ready();

@@ -352,6 +352,34 @@ func TestTheScreensList(t *testing.T) {
 	}
 }
 
+// A screen of the review plugin itself is sent with the words of the values its blocks show
+// (states, reasons, sources) and of its fields, which its document names no key for: without
+// them the app has only the identifier to show.
+func TestAScreensValuesHaveTheirWords(t *testing.T) {
+	fp := firstparty.ByID("tv.maktaba.review")
+	if fp == nil {
+		t.Fatal("the bundle has no review plugin")
+	}
+	w := newWorld(t, fp)
+	for _, l := range []string{"en", "ar"} {
+		got, out, _ := w.do(t, "admin", http.MethodGet, "/api/plugins/"+fp.ID+"/screens/queue?lang="+l, nil, "")
+		if got != http.StatusOK {
+			t.Fatalf("%d %v", got, out)
+		}
+		words := out["strings"].(map[string]any)
+		for _, k := range []string{"header.open", "badge.auto_apply", "kv.state.running", "reason.over_budget",
+			"source.dictionary", "source.vocabulary", "verse.expected"} {
+			if want := fp.Strings[l][k]; want == "" || words[k] != want {
+				t.Errorf("%s %s: %v, want %q", l, k, words[k], want)
+			}
+		}
+		// the words of another screen's keys stay out
+		if _, ok := words["notice.runs"]; ok {
+			t.Errorf("%s: another screen's words are sent", l)
+		}
+	}
+}
+
 // One screen: its document and the words of its keys in the person's language.
 func TestAScreenWithItsWords(t *testing.T) {
 	w := newWorld(t)

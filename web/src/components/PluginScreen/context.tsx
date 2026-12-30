@@ -12,6 +12,8 @@ export interface ScreenScope {
   word: (key: string) => string;
   /** the plugin's words for a key, or `fallback` */
   wordOr: (key: string, fallback: string) => string;
+  /** whether the plugin has words for any key that starts with `prefix` */
+  hasWords: (prefix: string) => boolean;
   bind: BindContext;
   busy: boolean;
   admin: boolean;
@@ -28,6 +30,7 @@ export const EMPTY_SCOPE: ScreenScope = {
   plugin: "",
   word: (k) => k,
   wordOr: (_k, f) => f,
+  hasWords: () => false,
   bind: {},
   busy: false,
   admin: false,
@@ -48,6 +51,24 @@ export function useScreen(): ScreenScope {
 
 /** A value as the text a block shows: plain text, controls removed, at most 200 characters. */
 export const shown = (v: unknown, max?: number): string => plain(v, max);
+
+/** An identifier (`auto_apply`) as words ("Auto apply"); any other text as it is. */
+export function readable(v: string): string {
+  if (!/^[a-z][a-z0-9]*(_[a-z0-9]+)*$/.test(v)) return v;
+  return v.charAt(0).toUpperCase() + v.slice(1).replace(/_/g, " ");
+}
+
+/**
+ * The plugin's words for a value or a field: the first of `keys` it names, else `raw` made
+ * readable (a newer plugin's value, story 62.04). A word that is its own key is none.
+ */
+export function named(scope: Pick<ScreenScope, "wordOr">, keys: string[], raw: string): string {
+  for (const k of keys) {
+    const w = scope.wordOr(k, "");
+    if (w && w !== k) return w;
+  }
+  return readable(shown(raw));
+}
 
 /** A row's key: its id when it has one, else its place. */
 export function rowKey(row: Row | null | undefined, index: number): string {
