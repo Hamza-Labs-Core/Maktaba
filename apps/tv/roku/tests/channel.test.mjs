@@ -60,6 +60,39 @@ end function
   assert.equal(r.pass, 4);
 });
 
+test("a screen taken off the stack is hidden first, so a late answer of it takes no focus", () => {
+  const code = `sub Main()
+    m.pass = 0
+    m.fail = 0
+    home = {name: "home", visible: true}
+    player = {name: "player", visible: true}
+    m.stack = {screens: [home, player], GetChildCount: t_Count, GetChild: t_Child, RemoveChildIndex: t_Remove}
+    scene_Drop()
+    ck_Eq("the top screen is gone", m.stack.GetChildCount(), 1)
+    ck_Eq("the one under it stays", m.stack.GetChild(0).name, "home")
+    ck_True("it was hidden", not player.visible)
+    ck_True("the one under it is not", home.visible)
+    ck_Result()
+end sub
+
+function t_Count() as Integer
+    return m.screens.Count()
+end function
+
+function t_Child(i as Integer) as Object
+    return m.screens[i]
+end function
+
+sub t_Remove(i as Integer)
+    m.screens.Delete(i)
+end sub
+`;
+  const r = runBrs("scene-drop", [writeTest("scene_drop_test", code), CHECK, join(ROKU, "components", "MainScene.brs")]);
+  assert.deepEqual(r.failures, [], r.failures.join("\n"));
+  assert.equal(r.fail, 0);
+  assert.equal(r.pass, 4);
+});
+
 test("the compat check reaches every verdict of shared/compat/vectors.json (58.01)", () => {
   const vectors = JSON.parse(readFileSync(join(ROKU, "..", "..", "..", "shared", "compat", "vectors.json"), "utf8"));
   assert.ok(vectors.cases.length >= 10);

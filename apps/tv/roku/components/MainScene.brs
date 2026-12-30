@@ -194,9 +194,18 @@ sub scene_Reset(name as String, params as Object)
     if ai <> invalid and LCase(ai.control) = "run" then ai.cancel = "*"
     m.confirm.visible = false
     while m.stack.GetChildCount() > 0
-        m.stack.RemoveChildIndex(m.stack.GetChildCount() - 1)
+        scene_Drop()
     end while
     scene_Push(name, params)
+end sub
+
+' Takes the top screen off the stack, hidden first: an answer it still waits for finds it not
+' visible and leaves the remote alone. A Home replaced by a deep link's player took the focus
+' from the player when its rows came, and OK opened a card of it.
+sub scene_Drop()
+    at = m.stack.GetChildCount() - 1
+    m.stack.GetChild(at).visible = false
+    m.stack.RemoveChildIndex(at)
 end sub
 
 sub scene_Push(name as String, params as Object)
@@ -213,7 +222,7 @@ end sub
 sub scene_Pop()
     count = m.stack.GetChildCount()
     if count <= 1 then return
-    m.stack.RemoveChildIndex(count - 1)
+    scene_Drop()
     top = m.stack.GetChild(count - 2)
     top.visible = true
     top.takeFocus = true
@@ -241,7 +250,7 @@ end sub
 sub scene_Do(nav as Object)
     if nav.to <> invalid then
         ' replace: the asking screen goes, the new one takes its place (Back skips it)
-        if nav.replace = true and m.stack.GetChildCount() > 1 then m.stack.RemoveChildIndex(m.stack.GetChildCount() - 1)
+        if nav.replace = true and m.stack.GetChildCount() > 1 then scene_Drop()
         scene_Push(nav.to, nav.params)
     else if nav.action = "back" then
         scene_Pop()
