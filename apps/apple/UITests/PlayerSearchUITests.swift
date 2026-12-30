@@ -529,7 +529,7 @@ final class PlayerSearchUITests: PlayerUITestCase {
         XCTAssertTrue(line.waitForExistence(timeout: 15), "the tab's message")
         XCTAssertEqual(line.label, "يحتاج وضع الذكاء الاصطناعي إلى نموذج اللغة في الجهاز الرئيسي، وهو غير مُعدّ.")
         XCTAssertEqual(element("ai.unavailable.admin").label,
-                       "يضبط المسؤول خادم النموذج في تطبيق الويب للجهاز الرئيسي: الإعدادات، القواعد، فحص الوسوم.")
+                       "يضبط المسؤول خادم النموذج في تطبيق الويب للجهاز الرئيسي: الإدارة، القواعد، فحص الوسوم.")
         XCTAssertTrue(element("ai.settings").exists, "the settings' link")
         XCTAssertTrue(element("ai.help").exists, "the help's link")
         XCTAssertFalse(element("ai.followUp").exists, "nothing to follow up")
