@@ -34,7 +34,7 @@ from .dialect import peeled
 
 __all__ = ["AR_VERSION", "ArabicPack"]
 
-AR_VERSION = "1"
+AR_VERSION = "2"
 
 _MARKS = frozenset(chr(c) for c in [*range(0x064B, 0x0653), 0x0670])
 _LIGATURES = range(0xFDF0, 0xFE00)

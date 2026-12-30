@@ -21,7 +21,7 @@ from .segment import HAS_ICU, icu_tokens, split
 
 __all__ = ["HUNSPELL_VERSION", "HunspellPack", "dictionary_files", "load_dictionary"]
 
-HUNSPELL_VERSION = "1"
+HUNSPELL_VERSION = "2"
 
 #: languages written right to left that a Hunspell dictionary may cover
 _RTL = frozenset({"ar", "fa", "he", "ur", "yi", "ps", "ckb"})

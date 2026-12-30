@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
 from maktaba_pipeline.language_packs.ar import ArabicPack, morphology
@@ -42,6 +44,16 @@ def test_nonsense_is_unknown_and_hunspell_knows_nouns() -> None:
     assert p.known("كتسبلمن")[0] is Known.UNKNOWN
     assert p.known("كتاب")[0] is Known.KNOWN  # Hunspell, not the analyser
     assert p.known("٣")[0] is Known.KNOWN and p.known("و")[0] is Known.KNOWN
+
+
+def test_a_dictionary_with_numbered_flags_knows_a_word_with_the_article(tmp_path: Path) -> None:
+    (tmp_path / "ar.aff").write_text(
+        "FLAG long\nAF 1\nAF Pa # 1\nSET UTF-8\nPFX Pa Y 1\nPFX Pa 0 ال .\n", encoding="utf-8"
+    )
+    (tmp_path / "ar.dic").write_text("1\nوقت/1\n", encoding="utf-8")
+    p = ArabicPack(tmp_path, analyse=fake_analyser(set()))  # type: ignore[arg-type]
+    assert p.known("الوَقْت")[0] is Known.KNOWN
+    assert p.known("الوقط")[0] is Known.UNKNOWN and p.suggest("الوقط", 3) == ["الوقت"]
 
 
 def test_a_ta_marbuta_spelling_is_suggested_first() -> None:
