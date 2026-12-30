@@ -25,7 +25,7 @@ import { PluginsSection } from "./Settings/PluginsSection";
 import { AppUpdateSettings } from "./Settings/AppUpdateSettings";
 import { AboutPanel } from "./Settings/AboutPanel";
 import { HomeNameSettings } from "./Settings/HomeNameSettings";
-import { HomeCodeSection } from "./Settings/HomeCodeSection";
+import { HomeCodeSection } from "../components/HomeCodeSection";
 import { ExperimentsSection } from "./Settings/ExperimentsSection";
 import { ServerUsageData } from "./Settings/ServerUsageData";
 import { ReportsToMaktaba } from "./Settings/ReportsToMaktaba";

@@ -52,8 +52,8 @@ class ConnectStatusTest {
             assertTrue("$key is in Arabic", ar.contains("name=\"$key\""))
         }
         // the web app's pages, where its menu has them (story 11.15)
-        for (page in listOf("Settings → This home → This home", "Manage → Subscription", "Manage → Rules → Tag check")) assertTrue(page, en.contains(page))
-        for (page in listOf("الإعدادات ← هذا الجهاز الرئيسي ← رمز", "الإدارة ← الاشتراك", "الإدارة ← القواعد ← فحص الوسوم")) assertTrue(page, ar.contains(page))
+        for (page in listOf("Account menu → Connect an app → This home", "Manage → Subscription", "Manage → Rules → Tag check")) assertTrue(page, en.contains(page))
+        for (page in listOf("قائمة الحساب ← ربط تطبيق ← رمز", "الإدارة ← الاشتراك", "الإدارة ← القواعد ← فحص الوسوم")) assertTrue(page, ar.contains(page))
     }
 
     @Test

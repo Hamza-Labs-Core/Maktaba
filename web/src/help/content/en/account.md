@@ -43,6 +43,8 @@ To sign in a phone, tablet, computer or TV with a code instead of your password,
 
 The addresses on this network come first. When this home is connected to Maktaba Cloud, its address through the cloud comes last; that one works from anywhere. Then sign in on the app with your username and password, or with a code.
 
+The first time an app reaches this home on your network, it shows a code. Check that it is the one under **This home's code** on this page before you confirm.
+
 ### Sign in a device with a code {#sign-in-with-a-code}
 
 An app can sign in without your password: it shows a code of eight letters and digits, and a QR code.

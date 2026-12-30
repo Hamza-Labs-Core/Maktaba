@@ -17,6 +17,7 @@ import { copyText } from "../../lib/clipboard";
 import { QRCode } from "../../components/QRCode";
 import { TitleRow } from "../../help/HelpLink";
 import { errorText } from "../../lib/errorText";
+import { HomeCodeSection } from "../../components/HomeCodeSection";
 
 export interface DiscoveryHome {
   id: string;
@@ -129,6 +130,8 @@ export function ConnectApp() {
           ) : null}
         </Card>
       )}
+      {/* the code an app asks to compare (story 35.17): this page is in everyone's account menu */}
+      {home && !error && <HomeCodeSection />}
     </section>
   );
 }

@@ -2,11 +2,11 @@
 // English and Arabic; nothing on a home without a CA.
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
-import { I18nProvider } from "../../lib/i18n";
+import { I18nProvider } from "../lib/i18n";
 
 const { get } = vi.hoisted(() => ({ get: vi.fn() }));
-vi.mock("../../lib/api", async () => {
-  const actual = await vi.importActual<typeof import("../../lib/api")>("../../lib/api");
+vi.mock("../lib/api", async () => {
+  const actual = await vi.importActual<typeof import("../lib/api")>("../lib/api");
   return { ...actual, api: { ...actual.api, get } };
 });
 

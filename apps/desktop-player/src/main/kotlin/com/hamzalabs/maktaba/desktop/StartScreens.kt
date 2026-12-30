@@ -249,8 +249,8 @@ fun Texts.notAHome(e: NotAHome): String {
 
 /**
  * Check this home's code (Epic 35 story 35.17): the player received the home's own
- * certificate authority and asks the person to compare its code with the home's Settings →
- * Account before it trusts it; the Android apps' `HomeTrustDialog`. Shown over every screen
+ * certificate authority and asks the person to compare its code with the home's Connect an
+ * app page before it trusts it; the Android apps' `HomeTrustDialog`. Shown over every screen
  * while the question waits.
  */
 @Composable

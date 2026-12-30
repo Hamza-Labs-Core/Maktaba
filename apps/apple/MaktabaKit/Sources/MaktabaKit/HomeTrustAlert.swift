@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Check this home's code (Epic 35 story 35.17): the app received the home's own certificate
-/// authority and asks the person to compare its code with the home's Settings → This home before
+/// authority and asks the person to compare its code with the home's Connect an app page before
 /// it trusts it (`AppSession.trustQuestion`; `changed`: another CA was trusted at that address,
 /// the home's identity changed). Shown over every screen while the question waits.
 struct HomeTrustAlert: ViewModifier {
