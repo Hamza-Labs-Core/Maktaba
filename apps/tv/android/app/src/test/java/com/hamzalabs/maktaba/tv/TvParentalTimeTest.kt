@@ -13,7 +13,6 @@ import com.hamzalabs.maktaba.core.jwt
 import com.hamzalabs.maktaba.tv.playback.TvPlayback
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import mockwebserver3.Dispatcher
@@ -311,9 +310,9 @@ class TvParentalTimeTest {
         // paused meanwhile: the post is refused for the lapse, and read while the renewal is out
         pb.player!!.playWhenReady = false
         runUntil { posts() == 1 }
-        runUntil { background.coroutineContext[Job]!!.children.none() }
-        shadowOf(Looper.getMainLooper()).idle()
-        assertEquals("only the renewal is on its way", 1, calls.running)
+        // the post's call too: OkHttp counts it as running until its callback returns, a moment
+        // after the coroutine it resumed has ended
+        settle(held = 1)
         assertEquals(2, opens())
         renewal.release()
         runUntil { "DELETE /api/stream/sessions/s1" in seen }

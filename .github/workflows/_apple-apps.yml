@@ -563,17 +563,33 @@ jobs:
           # the newest runtime with the newest 4K Apple TV it takes (tvOS 27 has no first one)
           udid=$(python3 tools/apple/xcode.py simulator appletv "maktaba-ci-${GITHUB_RUN_ID}-tv")
           echo "UDID=$udid" >> "$GITHUB_ENV"
-          # (no `simctl ui appearance` here: the tvOS runtime does not support it)
-          xcrun simctl bootstatus "$udid" -b > /dev/null
-          xcrun simctl spawn "$udid" log config --subsystem com.hamzalabs.maktaba.tv --mode "level:debug,persist:debug"
-          python3 tools/apple/sim-services.py "$udid" --off com.apple.apsd
-          # the keyboard's daemon, which a new simulator starts when a keyboard first opens: in two
-          # jobs' first test the simulator's new processes were all held for 15 and 27 s then, and
-          # the address typed meanwhile came in after the test had failed (jobs 138956933820 and
-          # 139001674314; a new process takes 25 ms, and kbd, once there, stays). So it runs before
-          # the first test.
-          python3 tools/apple/sim-services.py "$udid" --start system/com.apple.TextInput.kbd
-          python3 tools/apple/sim-settle.py "$udid" "$RESULTS/tv-settle.log" --max 480
+          # boots and settles $1; fails when the simulator is lost meanwhile (`|| return`: -e
+          # does not hold in a function an `if` calls)
+          prepare() {
+            # (no `simctl ui appearance` here: the tvOS runtime does not support it)
+            xcrun simctl bootstatus "$1" -b > /dev/null || return
+            xcrun simctl spawn "$1" log config --subsystem com.hamzalabs.maktaba.tv --mode "level:debug,persist:debug" || return
+            python3 tools/apple/sim-services.py "$1" --off com.apple.apsd || return
+            python3 tools/apple/xcode.py usable "$1" || return
+            # the keyboard's daemon, which a new simulator starts when a keyboard first opens: in two
+            # jobs' first test the simulator's new processes were all held for 15 and 27 s then, and
+            # the address typed meanwhile came in after the test had failed (jobs 138956933820 and
+            # 139001674314; a new process takes 25 ms, and kbd, once there, stays). So it runs before
+            # the first test.
+            python3 tools/apple/sim-services.py "$1" --start system/com.apple.TextInput.kbd || return
+            python3 tools/apple/sim-settle.py "$1" "$RESULTS/tv-settle.log" --max 480 || return
+            python3 tools/apple/xcode.py usable "$1"
+          }
+          # the runner lost the newest tvOS runtime under a booted simulator, before any test ran
+          # (job 162690312400): then, and only then, another is made, on the newest runtime that
+          # is still there
+          if ! prepare "$udid"; then
+            python3 tools/apple/xcode.py usable "$udid" && exit 1  # it is there: something else failed
+            xcrun simctl delete "$udid" 2>/dev/null || true
+            udid=$(python3 tools/apple/xcode.py simulator appletv "maktaba-ci-${GITHUB_RUN_ID}-tv-again")
+            echo "UDID=$udid" >> "$GITHUB_ENV"
+            prepare "$udid"
+          fi
 
       - name: Run the TV UI tests
         working-directory: apps/apple

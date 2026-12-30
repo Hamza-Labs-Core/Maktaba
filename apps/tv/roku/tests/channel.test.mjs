@@ -18,6 +18,48 @@ test("the channel's logic: API client, refresh, probe, deep links, Back, grid wi
   assert.ok(r.pass >= 120, `${r.pass} checks`);
 });
 
+test("the home's Task sends a call given to it before it listened once, whatever came with it", () => {
+  // a launch deep link: the Task read the link's call at its start, then heard of the two calls
+  // given before it, and of the link's again. It was sent twice, and the player opened twice
+  const code = `sub Main()
+    m.pass = 0
+    m.fail = 0
+    ' signed out: a call sent is answered 401 at once, so an answer says it was sent
+    m.top = {}
+    m.global = {session: invalid}
+    first = t_Call("parental")
+    second = t_Call("home")
+    link = t_Call("link")
+    m.early = link
+    send(m.early)
+    ck_True("the call read at the start is sent", link.response <> invalid)
+    link.response = invalid
+    taken(first)
+    taken(second)
+    taken(link)
+    ck_True("the calls given before it are sent", first.response <> invalid and second.response <> invalid)
+    ck_True("its own event does not send it again", link.response = invalid)
+    later = t_Call("video")
+    taken(later)
+    ck_True("a later call is sent", later.response <> invalid)
+    taken(invalid)
+    ck_Result()
+end sub
+
+function t_Call(id as String) as Object
+    return {id: id, response: invalid, IsSameNode: t_Same}
+end function
+
+function t_Same(other as Object) as Boolean
+    return m.id = other.id
+end function
+`;
+  const r = runBrs("api-task", [writeTest("api_task_test", code), CHECK, join(ROKU, "components", "tasks", "ApiTask.brs")]);
+  assert.deepEqual(r.failures, [], r.failures.join("\n"));
+  assert.equal(r.fail, 0);
+  assert.equal(r.pass, 4);
+});
+
 test("the compat check reaches every verdict of shared/compat/vectors.json (58.01)", () => {
   const vectors = JSON.parse(readFileSync(join(ROKU, "..", "..", "..", "shared", "compat", "vectors.json"), "utf8"));
   assert.ok(vectors.cases.length >= 10);

@@ -3,6 +3,7 @@
 
     tools/apple/xcode.py select [--min 27] [--sdk iphoneos]
     tools/apple/xcode.py simulator {iphone,ipad,appletv} NAME
+    tools/apple/xcode.py usable UDID
     tools/apple/xcode.py check-sdk [--min 27] ARCHIVE.xcarchive
     tools/apple/xcode.py --self-test
 
@@ -20,6 +21,11 @@ take every device type (iOS 27.1 is the iPhone Duo's alone; tvOS 27 has no first
 so the newest runtime and the newest device type are not always a pair. iphone: the
 highest-numbered plain "iPhone N"; ipad: the highest "iPad Pro 11-inch (MN)"; appletv: the
 newest generation of 4K Apple TV (not its 1080p form). No pair: it fails with what it tried.
+
+`usable` fails, saying why, unless a simulator is there, booted, and its runtime still on this
+Mac. A runner has lost a runtime under a booted simulator: ten minutes into a job CoreSimulator
+let go of tvOS 27.2, every call to the simulator then failed, and xcodebuild found no such
+device (job 162690312400). It prints what `simctl runtime list` and `df` say then.
 
 `check-sdk` reads each app's Info.plist in an archive and fails unless it was built with a
 release Xcode of --min or later and its platform SDK is --min or later (`DTXcode`, `DTSDKName`,
@@ -231,6 +237,44 @@ def simulator(kind: str, name: str) -> int:
         return 1
     print(udid)
     return 0
+
+
+# ---- usable
+
+
+def unusable(udid: str, listing: dict) -> str | None:
+    """Why the simulator cannot run tests, from `simctl list -j devices`, or None."""
+    for runtime, devices in listing.get("devices", {}).items():
+        for d in devices:
+            if d.get("udid") != udid:
+                continue
+            if not d.get("isAvailable"):
+                why = d.get("availabilityError") or "no reason given"
+                return (
+                    f"its runtime {runtime.rsplit('.', 1)[-1]} is unavailable ({why})"
+                )
+            if d.get("state") != "Booted":
+                return f"it is {d.get('state')}, not Booted"
+            return None
+    return "there is no such simulator"
+
+
+def usable(udid: str) -> int:
+    listing = json.loads(
+        subprocess.run(
+            ["xcrun", "simctl", "list", "devices", "-j"],
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout
+    )
+    why = unusable(udid, listing)
+    if why is None:
+        return 0
+    print(f"::warning::the simulator {udid} cannot be used: {why}", flush=True)
+    for cmd in (["xcrun", "simctl", "runtime", "list"], ["df", "-h"]):
+        subprocess.run(cmd, check=False)
+    return 1
 
 
 # ---- check-sdk
@@ -493,6 +537,26 @@ def _self_test() -> None:
     assert make_simulator("ipad", "t", lambda *_: None, listing) is None
     assert make_simulator("appletv", "t", create, {"runtimes": []}) is None
 
+    # `usable`: booted on a runtime that is there, and nothing else
+    tvos = "com.apple.CoreSimulator.SimRuntime.tvOS-27-2"
+
+    def devices(**device: object) -> dict:
+        return {"devices": {tvos: [{"udid": "U", **device}]}}
+
+    assert unusable("U", devices(isAvailable=True, state="Booted")) is None
+    assert "Shutdown" in (
+        unusable("U", devices(isAvailable=True, state="Shutdown")) or ""
+    )
+    lost = devices(
+        isAvailable=False, state="Booted", availabilityError="runtime profile not found"
+    )
+    assert (
+        unusable("U", lost)
+        == "its runtime tvOS-27-2 is unavailable (runtime profile not found)"
+    )
+    assert unusable("V", lost) == "there is no such simulator"
+    assert unusable("U", {}) == "there is no such simulator"
+
     good = {
         "DTSDKName": "iphoneos27.2",
         "DTPlatformVersion": "27.2",
@@ -539,6 +603,8 @@ def main(argv: list[str]) -> int:
     m = sub.add_parser("simulator")
     m.add_argument("kind", choices=sorted(KINDS))
     m.add_argument("name")
+    u = sub.add_parser("usable")
+    u.add_argument("udid")
     c = sub.add_parser("check-sdk")
     c.add_argument("--min", type=int, default=MIN)
     c.add_argument("archive", type=Path)
@@ -547,6 +613,8 @@ def main(argv: list[str]) -> int:
         return select(a.min, a.sdk)
     if a.cmd == "simulator":
         return simulator(a.kind, a.name)
+    if a.cmd == "usable":
+        return usable(a.udid)
     return check_sdk(a.archive, a.min)
 
 

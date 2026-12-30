@@ -62,6 +62,7 @@ import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import com.hamzalabs.maktaba.core.DemoLibrary
 import com.hamzalabs.maktaba.core.browse.KEY_CONTINUE
+import com.hamzalabs.maktaba.core.browse.KEY_LIVE
 import com.hamzalabs.maktaba.core.ui.MaktabaTheme
 import com.hamzalabs.maktaba.core.ui.ThemeMode
 import com.hamzalabs.maktaba.player.Playback
@@ -211,6 +212,8 @@ class DemoScreenshotTest {
     private fun homeScreen() {
         open()
         compose.settled(home, "Home's Continue Watching") { count("row-$KEY_CONTINUE") > 0 }
+        // read apart from Home's own rows and shown after them: a shot taken before it had none
+        compose.settled(home, "Home's What's On Now") { count("row-$KEY_LIVE") > 0 }
         compose.settled(home, "Home's posters") { picturesShown(atLeast = 3) }
         shoot("home")
     }

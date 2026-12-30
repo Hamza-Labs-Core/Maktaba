@@ -41,6 +41,11 @@ class MpvVideoTest {
         @Volatile var addResult = 0
         /** When set, mpv answers a `sub-add` only once it opens. */
         @Volatile var replyAfter: java.util.concurrent.CountDownLatch? = null
+        /** The file opens, and the Player has read that event, before `loadfile` returns. */
+        @Volatile var opensAtOnce = false
+        private val openingRead = java.util.concurrent.CountDownLatch(1)
+        /** The event handed out last (the events' thread alone reads and writes it). */
+        private var handed = MpvConst.EVENT_NONE
         private val kept: MutableList<Memory> = CopyOnWriteArrayList()
 
         fun post(id: Int) = events.put(Triple(id, 0, 0L))
@@ -66,6 +71,10 @@ class MpvVideoTest {
                     val args = (a[1] as Array<String?>).filterNotNull()
                     calls += args.joinToString(" ")
                     if (args.firstOrNull() == "quit") post(MpvConst.EVENT_SHUTDOWN)
+                    if (args.firstOrNull() == "loadfile" && opensAtOnce) {
+                        post(MpvConst.EVENT_FILE_LOADED)
+                        openingRead.await(10, TimeUnit.SECONDS)
+                    }
                     0
                 }
                 "mpv_command_async" -> {
@@ -87,7 +96,13 @@ class MpvVideoTest {
                     0
                 }
                 "mpv_get_property_string" -> properties[a[1] as String]?.let(::text)
-                "mpv_wait_event" -> event(events.poll(5, TimeUnit.SECONDS) ?: Triple(MpvConst.EVENT_NONE, 0, 0L))
+                "mpv_wait_event" -> {
+                    // asking for the next event: the one before has been dealt with
+                    if (handed == MpvConst.EVENT_FILE_LOADED) openingRead.countDown()
+                    val e = events.poll(5, TimeUnit.SECONDS) ?: Triple(MpvConst.EVENT_NONE, 0, 0L)
+                    handed = e.first
+                    event(e)
+                }
                 "mpv_render_context_create" -> { (a[0] as PointerByReference).value = Pointer(0x2000); 0 }
                 "mpv_render_context_update" -> 0L
                 "mpv_client_api_version" -> NativeLong(2L shl 16)
@@ -184,6 +199,16 @@ class MpvVideoTest {
             tracks.single(),
         )
         assertTrue(tracks.single()[2].picture)
+    }
+
+    /** A very fast home: the file is open before `loadfile` has returned, and mpv gave no entry id. */
+    @Test
+    fun theFilesOwnTracksAreReadWhenItOpensBeforeTheLoadReturns() {
+        trackList()
+        fake.opensAtOnce = true
+        open(events())
+        until("tracks read") { tracks.isNotEmpty() }
+        assertEquals(listOf("1", "2", "3"), tracks.single().map { it.id })
     }
 
     @Test

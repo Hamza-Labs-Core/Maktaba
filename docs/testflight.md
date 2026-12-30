@@ -220,6 +220,12 @@ N"; iPad: the highest "iPad Pro 11-inch (MN)". A job that finds no pair fails wi
 tried. The tests do not depend on which pair it is: they need a 4K Apple TV, a plain iPhone,
 an 11-inch iPad. On that Mac it picks the table's pairs.
 
+A runner can also lose a runtime under a booted simulator: once CoreSimulator let go of tvOS
+27.2 ten minutes into the job, before a test had run (job 162690312400). The TV UI job asks
+`tools/apple/xcode.py usable UDID` while it prepares its simulator and right before the tests;
+when that says the simulator or its runtime is gone it prints the runtimes and the disks, and
+the job makes one more, on the newest runtime still there.
+
 ## Crash symbols (owner)
 
 One step turns symbol uploads on at both ends: add a repository secret **`MAKTABA_SYMBOLS_TOKEN`**
