@@ -1,19 +1,20 @@
 ---
 schema: 1
-tag: v0.3.210
-up_to_commit: 14faae31b
-built_from: v0.3.209
+tag: v0.3.211
+up_to_commit: dc096d9a1
+built_from: v0.3.210
 ---
 
-# Trail snapshot: v0.3.210
+# Trail snapshot: v0.3.211
 
 
 
 ## Keep doing
 
 **Working**
+- Try read-only commands on large libraries early: reused handlers keep UI filters and may stat share files. (#2099)
 - Verify every claim before acting: search `origin/main` (not the stale checkout) and the code, not the spec, before saying something is missing, unfixed or undecided. (#1158, #1228)
-- Prove each guard and new test by removing the fix or restoring the old behaviour and watching it fail; pair every refusal test or gate with a positive control. An assertion that depends only on a value the test itself sets proves nothing. (#1810, #679, #1639)
+- Prove guards by removing the fix and watching tests fail; pair refusals with positive controls. (#1810, #679, #1639)
 - Test native code, roles, updates and restores against the real thing: real homes, released binaries, old dumps. (#1591, #1609, #1605)
 - Run the PR flow to the merge; ask only for real product decisions, filed in the decisions inbox. (d20261031-standing-rules, #1610)
 - Merge only on the reviewed head with every required check read as green by its full rollup name; stop watchers before rerunning a failed gate. After a failed merge call, read the PR's state before retrying: it may have merged. (d20261107-watcher-check-name, #893, #1080)
@@ -22,7 +23,7 @@ built_from: v0.3.209
 - Stack PRs that touch the same files or status lines and merge in order. A stacked PR's green checks mean little (`ci.yml` runs only on PRs to `main`): retarget it to `main` and push before merging. (#835, #1505, #1878)
 - Use closing keywords before `#N` only to close it on purpose. (d20261107-closing-keyword-closed-a-pr)
 - Put each event in its own trail-only PR and check it exists after the code PR merges. (#655, d20261110-epic59-stranded-trail-events)
-- Get one independent review of large or secret-handling changes, and re-review every fix round. Check a delegated build against the merged schema and live-scale numbers; cut a feature that keeps failing review into its own story. (#1243, #1878)
+- Independently review large or secret-handling changes and each fix round; check delegated builds against merged schema and live scale. (#1243, #1878)
 - Audit a story against main before building; a story with nothing to build says so. (#1322, #1342)
 - Measure a suspect before naming a cause; count a failure's signature before calling it a flake. Measure a processor before limiting it: fewer threads can cost no speed. (#1319, #1419, #2086)
 - Keep worktrees under `.claude/worktrees/` and remove merged ones. (d20261102-worktree-cleanup)
@@ -39,10 +40,10 @@ built_from: v0.3.209
 - Upload release assets one per call, verify each is `uploaded`, and bound each call: retries do not end a hung request; asset timestamps show which upload stalled. (d20261130-release-upload-504-then-422, #2093)
 - Prove deploy rollback by comparing the whole node before and after each injected failure, on a real VM for decisive cases. (d20261124-cloud-deploy-goes-back)
 - A failed update holds for a person instead of auto-restoring a dump. (#1601)
-- Prove a signing setup with a small manual workflow on main before a tag depends on it. Dry-run release scripts on PRs with the release's exact call forms and several files, and sign for real in PR CI with a throwaway certificate (`tools/release/win-sign/test-cert.ps1`). (#1930, #1935, #1938)
+- Prove signing on main before a tag depends on it; dry-run release calls on PRs and sign in PR CI with a throwaway certificate. (#1930, #1935, #1938)
 
 **Tests and CI**
-- A code change ships with its tests in the same push. Run the affected-tests gate before every push; it maps from main's coverage, so add tests to a mapped file in the same package or name new ones in a `No-Test-Change` trailer. (#516, #1110, #1237)
+- Ship tests with code and run the affected-tests gate before push; add tests to a mapped file or use a `No-Test-Change` trailer. (#516, #1110, #1237)
 - Run CI's own checks for what changed before pushing (gofmt, golangci-lint per module, `make lint-py`, `npm run typecheck`, `pytest tools/ci/tests`). (#825, #1497)
 - Fix flaky tests at the root: a flaky-looking test is often a real bug. Read the log and failing step first; a second failure for the same reason is a defect, not a rerun. (d20261031-standing-rules, #1228)
 - An unrelated flake gets one rerun, then its own small fix PR off main the same day; run the failing check on origin/main first. (#1243, #856)
@@ -50,7 +51,7 @@ built_from: v0.3.209
 - Reproduce a race by forcing the interleaving (hold a transaction, slow one side), never by looping or adding sleeps. (#1383, #1002)
 - A timing test proves it waits: make the awaited work slower than the old window, and put the old behaviour back to check it still fails. (#792, #1144)
 - Before touching a UI wait, read the xcresult hierarchy, the ` t = ` lines and the recording. A UI retry keys on a deterministic signal and never repeats a tap that may have landed. (#1309, d20261122-xcode27-ui-failures)
-- Inspect every new image at full size in both languages; pixel, size and count checks can miss black frames, clipped subtitles or wrong fonts. Pin noon and render with CI's image; retake whole sets when stale references pass tolerance. (#1307, #1565, #1593, #1630)
+- Inspect new images full-size in both languages; pixel/count checks miss black frames, clipped subtitles and wrong fonts. Use CI images and retake stale sets. (#1307, #1565, #1593, #1630)
 - Performance gates measure process CPU time as a median of rounds, comparing base and change on one runner (runner spread is 15% or more); read the gate's spread on main before changing a threshold. (#690, #1059, #1144)
 - Build perf and relevance fixtures with production shape, document length included; `EXPLAIN ANALYZE` before tuning. (d20261122-bm25-score-from-scan)
 - Profile a slow test before trimming it, and meet budgets at the cause, never by raising caps. (#996, #1467)
@@ -90,6 +91,12 @@ built_from: v0.3.209
 
 ## What we learned
 
+- Test cancellation through the worker: inner-call cancellation misses tools left running by `communicate()`. Stage Landlock moves beside the destination; ffmpeg 4.4 needs `-update 1` for literal `%` output paths. (#2096)
+- Enforce token scopes at shared router and GraphQL gates; test mutating routes, joined machines and minting bypasses. (#2101)
+- Negative TV position means lag; `-readrate_catchup` cannot recover input-open delay. Replan far-behind blocks, restart HLS muxers after jumps, and verify output span and playlist staleness. (#2103, #2105)
+- Cache ETags after successful reads; queue a follow-up for mid-request events and do not remember redirect-only pages. (#2107)
+- Test translations against schema/settings values and API per-screen words; full-table UI mocks hide missing API words. (#2109)
+
 - A clean merge of a refactored function still needs its tests run: context-only merging can move another branch's call without a conflict. (#1810)
 - A new background job pool needs its seed row as well as its graph entry; tests read both. Set time fixtures past a limit to avoid floating-point boundary flakes. (#2086)
 - Derive plugin realtime/background kind from its starts/gives contract and publish the kind per version for older homes. (#2086, #2090)
@@ -109,7 +116,7 @@ built_from: v0.3.209
 - A dependency optional "for tests" that soft-fails to success hides missing production wiring; answer 503 instead. (#1147)
 - Decide trust from the authentication method actually used, never headers a client can set; walk `X-Forwarded-For` only over trusted hops. (#918, #1119)
 - A gate in front of every route states per route what it needs; routes that must work with the database down read no policy. (#1204)
-- A new route touches six registries (placement, components, parental surfaces, three OpenAPI files, `everyMount`, fixtures); confirm a role finding from the route's mount. (#1261, #1271)
+- New routes touch placement, components, parental surfaces, OpenAPI, `everyMount` and fixtures; confirm roles from the mount. (#1261, #1271)
 - New API routes need `shared/api/openapi.json` and `openapi.ar.json`; a new `id=` on a portal page needs the website's `dist-manifest.json` rebuilt, which only CI notices. (#2084)
 - Widening a list an API returns breaks clients that treat entries alike: grep every client and widen behind a parameter. (#1243)
 - Claim with a database compare-and-set, then act; stamping after the side effect races. (#1383)
@@ -248,21 +255,24 @@ built_from: v0.3.209
 
 ## Open
 
+- Confirm the thumbnail fix on the network share for the 184 affected videos; heavy disk load can still make a first search take 3 to 28 s. (#2096, #2099)
+- Live TV changes need real-home/player validation; stale playlist entries, standby oscillation and limited `media-e2e` time remain. (#2105)
+- Native apps retain some old Settings labels; navigation has not been tried on a live home. (#2107)
 - Find why Windows stopped reading seven table `COPY`s at once, using the per-worker wait events. (#1845)
-- Re-queue storage jobs that failed while the NFS mount was absent; validate remount folders in the API too. NAS share connect and Reconnect are tested with fakes only (no real NFS mount by the new code); SMB is guidance only. (#1796, #1904)
+- Re-queue storage jobs after an absent NFS mount and validate remount folders; NAS reconnect has fake-only coverage, SMB is guidance. (#1796, #1904)
 - Vector inserts still miss about 300 pages a row; start the live Mac's PostgreSQL with 20.6 GB shared buffers. (#1804, #1826)
 - Verify the `EINTR` panics stop after deployment; Linux and Windows payloads keep the unpatched server. (#1825, d20261130-postgres-eintr-panic)
 - After this release reaches the home, check no table keeps FULL replica identity and `second_listen` jobs drain. (d20261124-replica-identity-default)
-- Cloud production lacks off-node backups, mail webhooks, applied-set readiness, privacy retention and DKIM/DMARC checks. (d20261130-cloud-prod-live, #1716)
+- Cloud production still needs off-node backups, mail webhooks, applied-set readiness, retention and DKIM/DMARC checks. (d20261130-cloud-prod-live, #1716)
 - Failure healing covers only video stages; scan healing has no retry cap. (#1761)
-- Plugin store go-live waits on root keys, Worker secrets, the CDN domain, bucket versioning and the WAF limit. (#1833, d20261130-cloud-web-and-store-first-deploys)
+- Plugin store go-live needs root keys, Worker secrets, CDN, bucket versioning and WAF setup. (#1833, d20261130-cloud-web-and-store-first-deploys)
 - Removing the in-process stage path waits on converting the remaining `GRAPH` stages and a release with no fallbacks. (#1078)
-- Epic 50 pools and the Broadcaster tier are built but not deployed; owner actions are in each story's README. (#1260)
-- TV stores (Epic 58), NAS (Epic 59) and maktaba.tv (Epic 60) wait on owner actions and real-device checklists. (#1347, #1548, #1219)
-- Unverified on real hardware: Apple TV playback and live freeze, Cast, the desktop Player. (#1319, #667)
+- Epic 50 pools and Broadcaster are built but not deployed; owner actions remain. (#1260)
+- TV stores, NAS and maktaba.tv await owner actions and real-device checks. (#1347, #1548, #1219)
+- Apple TV playback/live freeze, Cast and desktop Player lack real-hardware verification. (#1319, #667)
 - Verify Quran subtitle text and font on a real phone and TV. (#2067, #2068, #2070, #2071, #2072)
-- Xcode 27 UI failures remain: lost Search presses, clipped-text audits, `WalkthroughModel` timing. (#1550, #1710)
-- Search: relevance tuning (49.9) is partial, title match is `ILIKE` so harakat miss, and the apps do not restore a recent search's filters. (#1505, d20261122-4915-arabic-titles, #1517)
+- Xcode 27 UI failures remain in Search presses, clipped-text audits and `WalkthroughModel` timing. (#1550, #1710)
+- Search relevance tuning is partial; title `ILIKE` misses harakat and apps do not restore recent filters. (#1505, d20261122-4915-arabic-titles, #1517)
 - No test classifies every non-GET route as open or refused. (#1454)
 - Plex removal's cleanup migration is due a release or more later. (d20261108-remove-plex-sync)
 - A real transcode queue is missing; full homes answer 503, and the ladder is H.264 only. (#1269)
@@ -279,19 +289,19 @@ built_from: v0.3.209
 - Dependabot does not cover Dockerfile base images, the Xcode project's Swift packages or workflow service images; bump them by hand. (#1864)
 - tar 8 declares Node >=22 while `web/.nvmrc` is 20: if a mobile release fails on `cap add`, look there first. (#1873)
 - Move the release-session note in AGENTS.md outside the agent-trail markers. (#1869)
-- Epic 61: story 61.09 (live embedder activation) is not built; Find Similar's GIN fallback has no inner limit and its dedupe preload is unbounded. Confirm the Cohere and Gemini terms before training on their outputs. (#1878)
+- Epic 61.09 is unbuilt; Find Similar fallback and dedupe preload are unbounded. Confirm Cohere and Gemini terms before training. (#1878)
 - OpenAPI omits 374 older routes. (#1142)
-- Flaky on CI: `TestReplaceSelf`, the StreamProxy cut-body test, `Channels.cases.test.tsx` CHN-13, and `TestRealMajorUpgrade` on Windows, and `PlayerSearchUITests.testFacetsNarrowCombineAndAreTakenOff` on iPhone. (#1278, #1407, #1588, #1630, #2057)
+- CI flakes remain in `TestReplaceSelf`, StreamProxy cut-body, CHN-13, Windows `TestRealMajorUpgrade` and iPhone search UI. (#1278, #1407, #1588, #1630, #2057)
 - Epic 62: the Playwright screens walk does not run in CI, and a statement action's audit write is outside its transaction. (#1889)
 - Play's public review needs `review.maktaba.tv` deployed and a reviewer admin account for the Remote. (#1912)
-- HTTPS homes: Cast, AirPlay receivers and TV launchers cannot confirm a home's code (Samsung, LG and Roku need the home's secure name); a reverse proxy that omits `X-Forwarded-Proto: https` gets 426. (#1917, #1925)
-- Desktop: setup, status, hidden-start windows and the packaged Player engine notice remain untried on real machines; JavaFX removal waits for 30 days of releases and 14 days of green real-libmpv runs. (#1630, #1636, #1639)
+- HTTPS homes still need secure-name confirmation in Cast, AirPlay and TV launchers; proxies must send `X-Forwarded-Proto: https`. (#1917, #1925)
+- Desktop setup, status, hidden start and packaged Player notice need real-machine checks; JavaFX removal awaits 30 release days and 14 green real-libmpv days. (#1630, #1636, #1639)
 - Desktop Player Live TV: a 404 mid-stream reads as the channel ended, and a 503 while a channel warms up is not retried. (#1636)
 - Mac Player: Search's tab, scroll positions and the open Profile sub-page are lost on a section switch. (#1632)
-- Store galleries: retake LG's code screen before an upload (it shows a version, which no package lint checks); Roku's focus ring and Arabic row start are in issue #1709. (#1593)
+- Store galleries need a fresh LG code screen; Roku focus ring and Arabic row start remain open. (#1593, issue #1709)
 - Direct-name domains are not bought; one domain on the Public Suffix List, plus a spare, is recommended. (#1922)
 - `cloud/installers/windows/build.ps1` is built by no workflow and lacks `installer.wxs`. (#1930)
-- Resource use: helpers that start and end between two samples are not counted; CUDA unloading was tested only with stand-ins, and the page has not been looked at in the real app. (#2084)
+- Resource samples miss short-lived helpers; CUDA unload and the page need real-app validation. (#2084)
 - Conversions, duplicate checks and YouTube work requested while the same job runs may still wait for a quiet home. (#2086)
 - `loadtest.yml` and `relay.yml` still pipe to `tee` without `pipefail`; missing output makes their following checks fail. (#2088)
 
@@ -371,7 +381,7 @@ built_from: v0.3.209
 | #2052 | 2026-12-26 | chore(web): bump lightningcss from 1.29.3 to 1.33.0 |
 | #2053 | 2026-12-26 | chore(web): bump prettier from 3.4.2 to 3.10.3 and reformat |
 | #2055 | 2026-12-26 | chore(web): bump es-check from 8.0.2 to 9.9.2 |
-| #2096 | 2026-12-29 | fix(thumbnails): a long video's sheet is sought, and a plugin can stop its own tool |
+| #2111 | 2026-12-29 | fix(apps): the messages name the home's pages where its menu has them |
 
 ## Index
 
@@ -1352,4 +1362,11 @@ built_from: v0.3.209
 | 2088-tee-hid-two-dead-tests | 2026-12-28 | pr | A second source for pack files, and two tests that never ran |
 | 2090-store-kind | 2026-12-28 | pr | The store says whether someone waits on a plugin (story 54.54) |
 | 2093-hung-upload | 2026-12-28 | pr | A release upload that hangs is tried again |
+| 2096-thumbnail-timeout-loop | 2026-12-29 | pr | Thumbnails that ran out of time ran again for hours |
+| 2099-library-commands | 2026-12-29 | pr | The library from the command line and an AI app, with no token |
+| 2101-token-scopes | 2026-12-29 | pr | An API token is held to its scopes |
+| 2103-tv-late-start | 2026-12-29 | pr | A TV channel that starts late catches up with the clock |
+| 2105-tv-rejoins-the-clock | 2026-12-29 | pr | A TV channel far behind the clock rejoins the schedule |
+| 2107-server-navigation | 2026-12-29 | pr | The web app's menu is split into Watch and Manage |
+| 2109-review-value-words | 2026-12-30 | pr | Every value on the review screens has words in English and Arabic |
 
