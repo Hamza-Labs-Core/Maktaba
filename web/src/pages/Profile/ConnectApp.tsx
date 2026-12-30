@@ -17,7 +17,7 @@ import { copyText } from "../../lib/clipboard";
 import { QRCode } from "../../components/QRCode";
 import { TitleRow } from "../../help/HelpLink";
 import { errorText } from "../../lib/errorText";
-import { HomeCodeSection } from "../Settings/HomeCodeSection";
+import { HomeCodeSection } from "../../components/HomeCodeSection";
 
 export interface DiscoveryHome {
   id: string;
