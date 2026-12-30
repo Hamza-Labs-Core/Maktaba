@@ -1,19 +1,17 @@
 ---
 schema: 1
-tag: v0.3.211
-up_to_commit: dc096d9a1
-built_from: v0.3.210
+tag: v0.3.212
+up_to_commit: 96bdd1a5d
+built_from: v0.3.211
 ---
 
-# Trail snapshot: v0.3.211
-
-
+# Trail snapshot: v0.3.212
 
 ## Keep doing
 
 **Working**
 - Verify every claim before acting: search `origin/main` (not the stale checkout) and the code, not the spec, before saying something is missing, unfixed or undecided. (#1158, #1228)
-- Prove each guard and new test by removing the fix or restoring the old behaviour and watching it fail; pair every refusal test or gate with a positive control. An assertion that depends only on a value the test itself sets proves nothing. (#1810, #679, #1639)
+- Prove each guard and new test by restoring old behaviour and watching it fail; pair refusals with positive controls. An assertion on a value set by the test proves nothing. (#1810, #679, #1639)
 - Test roles, updates and restores against real homes, released binaries and old dumps. (#1591, #1609, #1605)
 - Run the PR flow to the merge; ask only for real product decisions, filed in the decisions inbox. (d20261031-standing-rules, #1610)
 - Merge only the reviewed head after reading each required rollup as green; stop watchers before reruns and check PR state after a failed merge call. (d20261107-watcher-check-name, #893, #1080)
@@ -40,18 +38,18 @@ built_from: v0.3.210
 - Upload release assets one per call, verify each is `uploaded`, and bound each call: retries do not end a hung request; asset timestamps show which upload stalled. (d20261130-release-upload-504-then-422, #2093)
 - Prove deploy rollback by comparing the whole node before and after each injected failure, on a real VM for decisive cases. (d20261124-cloud-deploy-goes-back)
 - A failed update holds for a person instead of auto-restoring a dump. (#1601)
-- Prove a signing setup with a small manual workflow on main before a tag depends on it. Dry-run release scripts on PRs with the release's exact call forms and several files, and sign for real in PR CI with a throwaway certificate (`tools/release/win-sign/test-cert.ps1`). (#1930, #1935, #1938)
+- Prove signing on main before a tag depends on it; dry-run exact release calls and sign in PR CI with a throwaway cert. (#1930, #1935, #1938)
 
 **Tests and CI**
 - A code change ships with its tests in the same push. Run the affected-tests gate before every push; it maps from main's coverage, so add tests to a mapped file in the same package or name new ones in a `No-Test-Change` trailer. (#516, #1110, #1237)
 - Run CI's own checks for what changed before pushing (gofmt, golangci-lint per module, `make lint-py`, `npm run typecheck`, `pytest tools/ci/tests`). (#825, #1497)
 - Fix flaky tests at the root: a flaky-looking test is often a real bug. Read the log and failing step first; a second failure for the same reason is a defect, not a rerun. (d20261031-standing-rules, #1228)
 - An unrelated flake gets one rerun, then its own small fix PR off main the same day; run the failing check on origin/main first. (#1243, #856)
-- Read every failed job's log and group failures by message before fixing one: twelve UI failures were two causes. (#1027, #1550)
-- Reproduce a race by forcing the interleaving (hold a transaction, slow one side), never by looping or adding sleeps. (#1383, #1002)
+- Read every failed job's log and group failures by cause; several UI failures can share one cause. (#1027, #1550)
+
 - A timing test proves it waits: make the awaited work slower than the old window, and put the old behaviour back to check it still fails. (#792, #1144)
 - Before touching a UI wait, read the xcresult hierarchy, the ` t = ` lines and the recording. A UI retry keys on a deterministic signal and never repeats a tap that may have landed. (#1309, d20261122-xcode27-ui-failures)
-- Inspect every new image at full size in both languages; pixel, size and count checks can miss black frames, clipped subtitles or wrong fonts. Pin noon and render with CI's image; retake whole sets when stale references pass tolerance. (#1307, #1565, #1593, #1630)
+- Inspect new images full-size in both languages: pixel and count checks miss black frames, clipped subtitles and wrong fonts. Pin noon, render with CI's image, and retake sets when stale references pass. (#1307, #1565, #1593, #1630)
 - Performance gates compare median process CPU across rounds on one runner; check main's runner spread before changing thresholds. (#690, #1059, #1144)
 - Build perf and relevance fixtures with production shape, document length included; `EXPLAIN ANALYZE` before tuning. (d20261122-bm25-score-from-scan)
 - Profile a slow test before trimming it, and meet budgets at the cause, never by raising caps. (#996, #1467)
@@ -75,7 +73,7 @@ built_from: v0.3.210
 - Upgrade affected modules together without suppressions. Dependabot rejects YAML anchors and may offer vulnerable versions; use pnpm overrides, npm 10 lockfiles and `cve-gate.sh --go-only` for Go. (#1864, #1873, #1943, #1994)
 - Start the packaged desktop app in CI so runtime failures cannot pass. (#1568)
 - Read the live home's logs before reasoning about updater behaviour from code. (d20261124-stale-catalog-step-down)
-- Read a failed rehearsal's full home log (`rehearsal-logs-NN` artifact) before calling it a flake; the job log's tail is too short to show the cause. (#1889)
+- Read the full `rehearsal-logs-NN` artifact before calling a failure a flake; the job log tail can hide the cause. (#1889)
 
 ## Stop doing
 
@@ -94,7 +92,7 @@ built_from: v0.3.210
 - A clean merge of a refactored function still needs its tests run: context-only merging can move another branch's call without a conflict. (#1810)
 - Background job pools need a seed row and graph entry; set time fixtures past limits to avoid boundary flakes. (#2086)
 - Derive plugin realtime/background kind from its starts/gives contract and publish the kind per version for older homes. (#2086, #2090)
-- Use `Object.hasOwn` for names from a manifest; inherited names such as `constructor` are valid inputs. (#2090)
+- Use `Object.hasOwn` for manifest names; inherited names such as `constructor` are valid inputs. (#2090)
 - A new `ci-paths.yml` path needs matching cases in `tools/ci/tests/test_ci_paths.py`. (#2090)
 - A table sync's `COPY` walsender has no timeout of its own; guard it externally and make first copies fit the WAL cap. (#1845)
 
@@ -150,7 +148,7 @@ built_from: v0.3.210
 **Database and migrations**
 - Number a migration slot only when merging main, and assign slots up front for parallel agents. Rebuild `cluster_copy_excluded()` from main's newest definition and raise all three `SchemaRev` constants together. (#1336, #925, #1878)
 - A statement timeout aborts the whole Postgres transaction: a lookup that tolerates a timeout runs in its own savepoint, or the next statement fails with 25P02. (#1878)
-- A build can pass CI and still do nothing: SQL that did not match the merged migration, settings nothing read, and finished features with unit tests but no caller (the integrity check, the scan interval, device push). Look for the caller, and test against the real migrations and 53M-row scale. (#1878, #1994)
+- CI can pass while SQL mismatches merged migrations, settings go unread or tested features lack callers. Find the caller; test real migrations and production-scale data. (#1878, #1994)
 - A new table must be decided for the node copy; run `go test ./internal/cluster/` with `MAKTABA_TEST_PG_URL` before pushing. (#693, #1078)
 - Build indexes `CONCURRENTLY` in NO TRANSACTION files, and build growing tables' indexes after start, not in a migration. (#731, #1478)
 - After a cancelled `CREATE INDEX CONCURRENTLY`, drop the INVALID index before rerunning; end what a migration waits on via `pg_blocking_pids`. (d20261123-cic-lock-timeout)
@@ -158,7 +156,7 @@ built_from: v0.3.210
 - Restores commit only after whole-COPY and row-count checks; `pg_restore` can succeed on a truncated table. (#1670, #1698)
 - Make limits and caps with `RETURNING` or a lock between check and insert, never a read then write. (#1587, #1239)
 - Sum every pool maximum against `max_connections`; idle cleanup needs a timer, not the next request. (#627, #1424)
-- Postgres's processes cannot be summed: 93 summed to about 80 GB where `/usr/bin/footprint` over all together (shared pages once) said 17.8 GB. `hostinfo.GroupMemory` does this (`Pss` on Linux); an idle ML runner holds about 30 MB, while the database cache and language model are nearly all the server's memory. (#2084)
+- Do not sum Postgres process memory: shared pages inflate it (80 GB summed vs 17.8 GB PSS). `hostinfo.GroupMemory` counts shared pages once; DB cache and model use nearly all server memory. (#2084)
 - Test search on production-shaped Arabic data in a `--locale=C` database (the bundled locale, which breaks pg_trgm on Arabic), and keyword search on PostgreSQL 18 with `pg_textsearch`. (#1801, d20261122-0098-arabic-title-trgm, #1813)
 - Read a column's CHECK constraint before matching on its values: spec, code and fixtures all agreed on a subtitle source (`auto`) the database never writes. (#1644)
 - A handler that skips rows on a scan error hides SQLite/Postgres type mismatches. (d20261122-search-state-kept)
@@ -168,7 +166,7 @@ built_from: v0.3.210
 - Windows' own `tar.exe` is bsdtar and reads zip files (runner images can drop `unzip`); Git Bash's GNU `tar` does not. (#1905)
 - On Windows an atomic replace can still fail an open: readers retry. A file shim must cover every lookup path or a refusal reads as absence. (#684, #997)
 - macOS: use the system mDNS responder; Seatbelt rules name real paths (`/private/tmp`). "Operation not permitted" listing a mounted share is that app's privacy control, not the NAS. (#520, #842, #1904)
-- Every home's port 8088 speaks HTTPS with its cluster-CA certificate; plain HTTP from the LAN gets 426 `https_required` (loopback, `X-Forwarded-Proto: https` and 8081 excepted). Apps pin the CA per address once the person confirms the home's code; an address two homes pin is pinned to neither. (#903, #1917, #1919)
+- Home port 8088 requires HTTPS with the cluster CA (LAN HTTP gets 426); apps pin the CA per address only after code confirmation. (#903, #1917, #1919)
 - When an app cannot reach a home, check the home's version first: homes speak HTTPS on 8088 only from v0.3.186. Every sign-in path must ask to confirm the home's CA, and a network error is not "does not speak HTTPS". (#1978)
 - App icons (full art, lightened small crops, the flat mark at 16-24 px) all come from `tools/icons/make-icons.py`. (#1915)
 - Send `Content-Length` on media: URLSession accepts a cut chunked body. (#1407)
@@ -184,20 +182,20 @@ built_from: v0.3.210
 - AppKit does not mirror an Arabic app by itself: set `AppleTextDirection` before any window opens. A view's `.locale` does not reach words a package reads, so take Arabic pictures in a host started in Arabic. (#1632)
 - SwiftUI layout: a filled picture in a `ZStack` sizes the stack (use `.background`), a `NavigationSplitView` nested in another's detail is inset twice, and replacing `TabView` loses the state its hidden tabs kept. (#1593, #1632)
 - Cancellation: a Swift task group waits for a child that ignores it, so race a timer outside one. Kotlin's `withContext(NonCancellable)` throws on return if the caller was cancelled, so show or dispose inside the block. (#1632, #1636)
-- Take a store shot through the app that draws it (the TV launcher, not `/tv/` in a browser), with a condition on pixels. GitHub's macOS runner is 1×: `tools/apple/hidpi-display.m` makes a 2× display. tvOS shows no subtitle until one is chosen; brs-engine draws no video. (#1593)
+- Capture store shots in the app that draws them and assert pixels; GitHub macOS is 1× (`tools/apple/hidpi-display.m` makes 2×). tvOS needs a chosen subtitle; brs-engine draws no video. (#1593)
 - The Cast receiver says `MEDIA_FINISHED` of a stopped or replaced item too: read `endedReason`. (#1994)
 - The web app's `setLocale` saves the choice; a link's `?lang=` must pass `{ keep: false }`. (#1639)
-- Subtitle fonts: Firefox has no `::cue(.class)`; AVPlayer's text style rules accept a registered WOFF2; Media3 drops an unknown WebVTT class but keeps voices; libmpv drops the class; Android reads no WOFF2 and unpacks an asset named `.gz`; Roku draws one glyph per letter. (#2064, #2067, #2068, #2070, #2071)
+- Subtitle rendering differs by platform: Firefox lacks `::cue(.class)`, Media3 drops unknown classes, Android cannot read WOFF2, and Roku draws per glyph. (#2064, #2067, #2068, #2070, #2071)
 - Mark the cues that may have the vowel-marking font, not the ones that may not, and carry a text and its permission as one value. A WebVTT reader of our own fails closed: it stops at `-->`, and an unclosed tag counts as the Quran. (#2068, #2070)
 - Subtitle ids repeat across videos: number each request and drop an old one's answer. (#2071)
-- Quran text in subtitles: match letters exactly and never guess. A word two verses vowel differently stays as it was said, and so does a short verse with no quotation around it. A cue's end cuts a verse anywhere, so its edge words need the cue before or after. Scan the whole text rather than review by example. (#2072)
+- Match subtitle Quran text exactly; never guess. Verse boundaries can split words across cues, so scan the full text, not examples. (#2072)
 - On tvOS 27 a `Picker` in a Form opens an empty page; give the choice its own page. The player's controls hide by their own clock while a UI test asks for the focus. (#2067, #2073)
 - AVPlayer keeps its rate across `replaceCurrentItem`: a reopen must not call `play()`. A cancelled request reaches the caller as a transport error, so check `Task.isCancelled` before showing one. A looping demo stream needs timestamps that go on. (#2057)
 - An effect that depends on a prop whose default is a function in the parameter list runs at every draw, and can ask the server without end. Keep the default outside the component, and test with it: tests that pass their own value miss it. (#2058)
 - App Review refuses a build that links a Screen Time framework without the Family Controls entitlement, though it works at run time; the entitlement is for apps whose main purpose is supervising children. (#2059)
 - Do not remember redirect-only pages; mark ETags fetched after success and queue a follow-up for events arriving during requests. (#2107)
 - Full plugin string tables hide API omissions; assert each screen gets words for all values and unknown fallbacks. (#2109)
-- The App Store Connect API cannot read or answer App Review's messages: a rejection's reason and the reply are only on the website. `asc-status.yml` reads versions and builds and sends a version to review; its logs are public, so it prints no tester or reviewer sign-in. (#2060)
+- App Review messages and replies are website-only; `asc-status.yml` handles versions/builds and review submission, and public logs must omit sign-in details. (#2060)
 - A subtitle URL belongs to its session (`/stream/{session}/subs/…`, signed with `stream_sig`): build it when used, and again at each reopen. (#1644)
 - XCUITest: read one `snapshot()` when an element can vanish between queries. Let go of focus before replacing the form holding it. (#1550, #1419)
 - Log state at each step of a UI failure instead of guessing. Export the `.xcresult` recording and diagnostics to see focus and timing. (d20261122-xcode27-ui-failures, #1515, #1309)
@@ -218,7 +216,7 @@ built_from: v0.3.210
 - A full disk corrupts Gradle test results: check `df -h /` and delete the module's `build`. (#1517)
 
 **Desktop app and Player (story 13)**
-- Build a Tauri window hidden, off the main thread and never in the tray's event handler (Windows can deadlock), with a "being made" flag so a second request does not build twice. Show it when its page asks for its words, with a timeout and the system's box as fallback. It first waits for `webcache::wait_cleared`. (#1588, #1630, #1648, #1994)
+- Build Tauri windows hidden off the main thread, never in the tray handler (Windows can deadlock), and guard against duplicate builds. Show on page request after `webcache::wait_cleared`, with a timeout and system-dialog fallback. (#1588, #1630, #1648, #1994)
 - Tauri 2's global `listen` hears events sent to any window, `emit_to` included: listen with `getCurrentWebviewWindow().listen` and let the page ask for data by command. (#1588, #1630)
 - Each shell window has its own capability file, checked by `tests/commands_contract.rs`; one with a fixed size goes on the window-state plugin's denylist. Set focus in `useLayoutEffect`, only on open. (#1588, #1648)
 - Tray icon rectangles are physical pixels. On Windows the press blurs the panel first, so a click just after a blur is a close. Without a tray, closing the main window must quit the app. (#1588, #1630)
@@ -226,7 +224,7 @@ built_from: v0.3.210
 - Compile-check the NSIS template on the Mac with `nsis_template.py --makensis`; a comment ending in a backslash swallows the next line. A tauri CLI update needs the template taken again. (#1634)
 - An installer unpacks into `%TEMP%` first and a custom NSIS page checks no disk space: the app checks the room before stopping its server, counting the old payload as room. (#1634)
 - A reused mpv handle still hears the replaced stream: read `playlist/0/id` after each `loadfile` and count only that entry's events. mpv draws a black frame before the picture, so wait for `playback-restart`. (#1636)
-- mpv without a sound card ends a file with `AO_INIT_FAILED`: set `audio-fallback-to-null=yes`. Its `bgr0` leaves the fourth byte undefined (use an opaque format), and `sub-add` blocks unless asynchronous. Its `log-file` explains CI-only failures fastest. (#1636, #1644)
+- Without a sound card mpv needs `audio-fallback-to-null=yes`; avoid `bgr0` (undefined alpha) and make `sub-add` async. Its log file speeds CI diagnosis. (#1636, #1644)
 - A status line must not load what its setting avoids: naming the engine loaded libmpv for people who chose the older one. (#1639)
 
 **NAS (Epic 59)**
@@ -242,7 +240,7 @@ built_from: v0.3.210
 - Wrangler `versions deploy` never applies routes; use `triggers deploy`. Roll back to a recorded live version. (#1158, #1161)
 - The link check reads every tracked file: run `links.mjs` before merging. Green PRs broke main together. (#1169)
 - Site faces are `font-display: optional` with metric twins, which stops layout shifts; a composed picture needs `block`, or a late face is never used. (#1192, #1204, #1593)
-- Playwright's `route.fallback()` goes to earlier-registered routes, so another case's `route.abort` must be conditional. When two PRs change the privacy page, the second retakes its references from its own CI and recomputes `appsSource` (`legal.mjs`). (#1186, #1917, #1923)
+- Playwright `route.fallback()` reaches earlier routes, so make another case's `route.abort` conditional; retake changed-page references from the PR CI. (#1186, #1917, #1923)
 - app.maktaba.tv is served by the node's Caddy, not the `maktaba-cloud-web` Worker: it changes only with a hand-run "Cloud deploy" of a release, QA then production. (#1908)
 - plugins.maktaba.tv deploys only on a `store-v*` tag, maktaba.tv on a push to main. The store's gradual deploy can serve the old version just after its run passes: check again. (#1908)
 - Summaries that repeat details go stale; link instead. A version written twice needs a test holding it to its source. (#1549, #1994)
@@ -253,6 +251,7 @@ built_from: v0.3.210
 - First-party plugins may have trusted screens and host operations that third-party ones may not. Removing a plugin never deletes its data; deleting is optional and lists exactly what goes. (#1889)
 
 ## Open
+
 
 - Find why Windows stopped reading seven table `COPY`s at once from per-worker wait events. (#1845)
 - Re-queue jobs failed during NFS loss and validate remount folders in the API; new connect/reconnect paths still lack real NFS tests. (#1796, #1904)
@@ -383,6 +382,8 @@ built_from: v0.3.210
 | #2053 | 2026-12-26 | chore(web): bump prettier from 3.4.2 to 3.10.3 and reformat |
 | #2055 | 2026-12-26 | chore(web): bump es-check from 8.0.2 to 9.9.2 |
 | #2111 | 2026-12-29 | fix(apps): the messages name the home's pages where its menu has them |
+| #2112 | 2026-12-30 | feat(web): Connect an app shows the home's code to everyone |
+| #2113 | 2026-12-30 | fix(tests): the six unreliable failures that kept main red on 29 and 30 December |
 
 ## Index
 
