@@ -604,7 +604,7 @@ public enum AIWords {
         kit("AI mode needs the home's language model, and it is not set up.", l)
     }
     public static func unavailableAdmin(_ l: Locale = AppLanguage.locale) -> String {
-        kit("An admin sets the model server in the home's web app: Settings, Rules, Tag check.", l)
+        kit("An admin sets the model server in the home's web app: Manage, Rules, Tag check.", l)
     }
     public static func unavailableViewer(_ l: Locale = AppLanguage.locale) -> String {
         kit("Ask the home's admin to set it up.", l)

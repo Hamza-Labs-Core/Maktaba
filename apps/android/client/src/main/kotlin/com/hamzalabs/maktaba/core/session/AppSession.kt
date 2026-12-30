@@ -181,7 +181,7 @@ class AppSession(
 
     /**
      * A home's certificate the person is asked about (story 35.17): its [code] (compared with the
-     * home's Settings → Account), at [address]; [changed]: another CA was trusted there before.
+     * home's Settings → This home), at [address]; [changed]: another CA was trusted there before.
      */
     data class TrustQuestion(val address: String, val code: String, val changed: Boolean)
 

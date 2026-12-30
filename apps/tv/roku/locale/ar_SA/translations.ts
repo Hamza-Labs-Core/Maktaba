@@ -377,8 +377,8 @@ maktaba.tv/tv ﻰﻟﺇ ﺐﻫﺫﺍ ﻭﺃ ،ﺯﺎﻔﻠﺗ</translation>
     <message>
         <source>search.ai.unavailable</source>
         <translation>ﻊﻴﻄﺘﺴﻳ .ﺪﻌﺑ ﻲﺴﻴﺋﺮﻟﺍ ﺯﺎﻬﺠﻟﺍ ﺍﺬﻫ ﻲﻓ ﺔﻐﻠﻟﺍ ﺝﺫﻮﻤﻧ ﺪﻌﻳ ﻢﻟ
-ﺓﺪﻋﺎﺴﻤﻟﺍ ﺔﺤﻔﺻﻭ ،ﺐﻳﻮﻟﺍ ﻰﻠﻋ ﺕﺍﺩﺍﺪﻋﻹﺍ ﻦﻣ ﻩﺩﺍﺪﻋﺇ ﻝﻭﺆﺴﻤﻟﺍ
-.ﻚﻟﺫ ﺡﺮﺸﺗ «ﺚﺤﺒﻟﺍ»</translation>
+،ﺐﻳﻮﻟﺍ ﻰﻠﻋ ﺓﺭﺍﺩﻹﺍ ﻦﻤﺿ ﺪﻋﺍﻮﻘﻟﺍ ﺔﺤﻔﺻ ﻦﻣ ﻩﺩﺍﺪﻋﺇ ﻝﻭﺆﺴﻤﻟﺍ
+.ﻚﻟﺫ ﺡﺮﺸﺗ «ﺚﺤﺒﻟﺍ» ﺓﺪﻋﺎﺴﻤﻟﺍ ﺔﺤﻔﺻﻭ</translation>
     </message>
     <message>
         <source>search.ai.off</source>

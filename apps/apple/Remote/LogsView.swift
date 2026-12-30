@@ -120,7 +120,7 @@ enum LogWords {
     static func problem(_ error: Error) -> String {
         if case let APIError.status(503, body, _) = error {
             return body.contains("off")
-                ? String(localized: "Log search is off. Turn it on in Settings → Components on the web.")
+                ? String(localized: "Log search is off. Turn it on in Manage → Components on the web.")
                 : String(localized: "Log search is restarting. Try again in a minute.")
         }
         return HomeFailure(error).message()

@@ -211,12 +211,12 @@
         }
       }
     },
-    "This part is not in this home's plan. Apply a licence in Settings → Subscription." : {
+    "This part is not in this home's plan. Apply a licence in Manage → Subscription." : {
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "هذا الجزء غير مشمول في خطة هذا الجهاز الرئيسي. طبّق ترخيصًا من الإعدادات ← الاشتراك."
+            "value" : "هذا الجزء غير مشمول في خطة هذا الجهاز الرئيسي. طبّق ترخيصًا من الإدارة ← الاشتراك."
           }
         }
       }

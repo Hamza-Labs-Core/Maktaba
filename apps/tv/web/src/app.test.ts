@@ -87,7 +87,7 @@ describe("the launcher", () => {
     await m.l.connectAddress("http://10.0.0.7:8088");
     expect(m.app().querySelector('[data-testid="screen-secure-name"]')).not.toBeNull();
     expect(m.app().textContent).toContain("Turn on this home's secure name");
-    expect(m.app().textContent).toContain("turn on A secure name for this home in the home's Settings");
+    expect(m.app().textContent).toContain("turn on A secure name for this home on the home's Storage page, under Manage");
     expect(m.app().textContent).toContain("AirPlay");
     expect(m.app().textContent).not.toContain("Maktaba Cloud");
     expect(m.app().textContent).not.toContain("Update this app");
@@ -103,6 +103,7 @@ describe("the launcher", () => {
     await m.l.connectAddress("http://10.0.0.7:8088");
     expect(m.app().querySelector('[data-testid="screen-secure-name"]')).not.toBeNull();
     expect(m.app().textContent).toContain("فعّل الاسم الآمن لهذا الجهاز الرئيسي");
+    expect(m.app().textContent).toContain("في صفحة التخزين ضمن الإدارة");
   });
 
   it("loads a home with no account by its secure name (story 50.37: the name id, not the home id)", async () => {

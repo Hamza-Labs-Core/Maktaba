@@ -92,7 +92,7 @@
     "search.ai.noPassages": "Nothing in your libraries matches this question.",
     "search.ai.timeout": "The answer took too long and stopped here.",
     "search.ai.stopped": "The answer stopped. What was written stands.",
-    "search.ai.unavailable": "This home's language model is not set up yet. An admin can set one up in Settings on the web; Help, Search, says how.",
+    "search.ai.unavailable": "This home's language model is not set up yet. An admin can set one up under Manage, Rules, on the web; Help, Search, says how.",
     "search.ai.off": "An admin turned AI mode off for this home.",
     "search.ai.busy": "AI mode is busy with other questions. Ask again shortly.",
     "search.ai.old": "This home does not have AI mode yet. Update it to ask questions.",
@@ -179,7 +179,7 @@
       "lines": 2
     },
     "compat.secureName.why": {
-      "text": "To watch %1$s on this TV, turn on A secure name for this home in the home's Settings, under Storage & discovery.",
+      "text": "To watch %1$s on this TV, turn on A secure name for this home on the home's Storage page, under Manage.",
       "widthChars": 60,
       "lines": 3
     },

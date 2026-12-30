@@ -40,7 +40,7 @@ const extraRoutes = (
   <>
     <Route path="/admin/live-tv" element={<p>live tv page</p>} />
     <Route path="/admin/live-tv/changes/:id" element={<p>change detail page</p>} />
-    <Route path="/settings" element={<p>settings page</p>} />
+    <Route path="/settings/rules" element={<p>settings page</p>} />
   </>
 );
 

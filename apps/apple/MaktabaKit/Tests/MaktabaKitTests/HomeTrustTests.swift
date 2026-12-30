@@ -426,6 +426,9 @@ final class TLSStub: URLProtocol, @unchecked Sendable {
             #expect(m.contains(words.text(.trustBodyChanged)) && m.contains(words.text(.trustWhere)))
         }
         #expect(ConnectStrings(.ar).text(.trustTitle) != ConnectStrings(.en).text(.trustTitle))
+        // the web app's page, where its menu has it (story 11.15)
+        #expect(ConnectStrings(.en).text(.trustWhere).contains("Settings → This home → This home's code"))
+        #expect(ConnectStrings(.ar).text(.trustWhere).contains("الإعدادات ← هذا الجهاز الرئيسي ← رمز هذا الجهاز الرئيسي"))
     }
 }
 

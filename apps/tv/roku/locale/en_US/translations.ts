@@ -365,7 +365,7 @@
     </message>
     <message>
         <source>search.ai.unavailable</source>
-        <translation>This home's language model is not set up yet. An admin can set one up in Settings on the web; Help, Search, says how.</translation>
+        <translation>This home's language model is not set up yet. An admin can set one up under Manage, Rules, on the web; Help, Search, says how.</translation>
     </message>
     <message>
         <source>search.ai.off</source>

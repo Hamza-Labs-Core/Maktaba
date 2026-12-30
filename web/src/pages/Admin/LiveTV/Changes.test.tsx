@@ -105,6 +105,9 @@ describe("Changes page", () => {
     );
     renderPage();
     expect(await screen.findByTestId("staging-off")).toHaveTextContent("TV staging is off.");
+    // the link opens the rules it names, not Settings
+    for (const link of screen.getAllByRole("link", { name: /Manage → Rules/ }))
+      expect(link).toHaveAttribute("href", "/settings/rules#tv_staging");
     expect(screen.queryByTestId("change-42")).not.toBeInTheDocument();
     expect(screen.getByText("generation 6")).toBeInTheDocument();
   });

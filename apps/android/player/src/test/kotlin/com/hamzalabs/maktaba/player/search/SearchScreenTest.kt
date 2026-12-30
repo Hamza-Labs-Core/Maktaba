@@ -607,7 +607,7 @@ class SearchScreenTest {
         openAi()
         waitForTag("ai-unavailable")
         compose.onNodeWithText("AI mode is not set up").assertIsDisplayed()
-        compose.onNodeWithText("Settings → Rules → Tag check", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Manage → Rules → Tag check", substring = true).assertIsDisplayed()
         compose.onNodeWithTag("ai-help").assertIsDisplayed()
         // the results are where they were
         compose.onNodeWithTag("tab-results").performClick()
