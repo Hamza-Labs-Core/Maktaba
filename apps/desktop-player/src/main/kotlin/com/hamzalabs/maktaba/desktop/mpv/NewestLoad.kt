@@ -19,6 +19,9 @@ internal class NewestLoad {
     private var entry = PENDING
     // ends heard meanwhile
     private val early = mutableListOf<End>()
+    // an opening and a picture's start heard meanwhile: the newest's where mpv gives no ids
+    private var openedEarly = false
+    private var restartedEarly = false
     // the entry mpv started last (START_FILE), the last one it opened, the last one whose
     // playback restarted, and the last one whose opening was given on
     private var started = 0L
@@ -44,6 +47,8 @@ internal class NewestLoad {
         holding = true
         entry = PENDING
         early.clear()
+        openedEarly = false
+        restartedEarly = false
         return ++load
     }
 
@@ -53,8 +58,12 @@ internal class NewestLoad {
         entry = id ?: ANY
         val ends = early.filter { id == null || it.entry == id }
         early.clear()
-        // opened, or its picture started, before its id was read (a very fast home)
-        return Heard(id != null && loaded == id && giveOpened(id), id != null && restarted == id && release(), ends)
+        // opened, or its picture started, before its id was read (a very fast home); with no ids,
+        // whatever was heard since the load was asked for, as its ends are: one dropped here
+        // would never be said again
+        val opened = if (id == null) openedEarly else loaded == id
+        val playing = if (id == null) restartedEarly else restarted == id
+        return Heard(opened && giveOpened(id ?: 0L), playing && release(), ends)
     }
 
     /** START_FILE: mpv starts entry [id]; the events after it are its. */
@@ -65,12 +74,14 @@ internal class NewestLoad {
     /** FILE_LOADED: whether the newest has opened, said once. */
     @Synchronized fun opens(): Boolean {
         loaded = started
+        if (entry == PENDING) openedEarly = true
         return isNewest(started) && giveOpened(started)
     }
 
     /** PLAYBACK_RESTART: whether the newest's picture plays; the frame held for it may go. */
     @Synchronized fun restarts(): Boolean {
         restarted = started
+        if (entry == PENDING) restartedEarly = true
         return isNewest(started) && release()
     }
 

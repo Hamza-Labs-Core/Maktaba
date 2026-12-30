@@ -104,4 +104,25 @@ class NewestLoadTest {
         l.read(1, null)
         assertTrue("the second stream's opening", l.opens())
     }
+
+    @Test
+    fun anMpvThatGivesNoIdsLosesNothingHeardBeforeTheLoadReturned() {
+        val l = NewestLoad()
+        assertFalse(l.opens())
+        assertFalse(l.restarts())
+        assertTrue(l.holding)
+        assertEquals(NewestLoad.Heard(opened = true, restarted = true), l.read(0, null))
+        assertFalse(l.holding)
+        // the next load starts with nothing heard
+        l.next()
+        assertEquals(heardNothing, l.read(1, null))
+        assertTrue(l.holding)
+        // and neither does what was heard before another load was asked for count for that one
+        l.next()
+        l.opens()
+        l.restarts()
+        l.next()
+        assertEquals(heardNothing, l.read(3, null))
+        assertTrue(l.holding)
+    }
 }

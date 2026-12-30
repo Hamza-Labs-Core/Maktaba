@@ -220,25 +220,54 @@ final class TVDemoShotsUITests: XCTestCase {
             .map { (try? JSONSerialization.jsonObject(with: $0.body) as? [String: Any])?["start_sec"] as? Int ?? 0 }
     }
 
-    /// Up to the transport bar's buttons, along them to `label`, and Select `times` over.
+    /// Up to the transport bar's buttons, along them to `label`, and Select `times` over. The
+    /// bar goes by its own clock, seven seconds after it was raised on CI: gone before the focus
+    /// is there, it is raised again. Nothing is selected before the focus is seen on `label`.
     private func press(_ label: String, times: Int) throws {
-        let button = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", label)).firstMatch
-        for _ in 0..<3 where !button.exists {
-            remote.press(.up)
-            sleep(1)
+        let button = labelled(label)
+        for _ in 0..<3 {
+            for _ in 0..<3 where !button.exists {
+                remote.press(.up)
+                sleep(1)
+            }
+            XCTAssertTrue(button.waitForExistence(timeout: 5), "\(label) in the controls: \(app.debugDescription)")
+            guard walkFocus(to: label) else { continue }
+            for _ in 0..<times { remote.press(.select) }
+            attach("skip \(label)")
+            return
         }
-        XCTAssertTrue(button.waitForExistence(timeout: 5), "\(label) in the controls: \(app.debugDescription)")
-        let row: [XCUIRemote.Button] = [.up] + Array(repeating: .left, count: 6) + Array(repeating: .right, count: 8)
-        // no look at the focus once it is there: each takes a third of a second on a busy Mac, and
-        // the controls go by themselves after a few, before the presses
-        for way in row {
-            if button.hasFocus { break }
+        XCTFail("the focus on \(label); \(walked.joined(separator: ", ")); \(app.debugDescription)")
+    }
+
+    /// What each step of the last walks along the transport bar found.
+    private var walked: [String] = []
+
+    /// Along the transport bar to `label`: false when the bar went meanwhile, or `label` was not
+    /// reached. The straight way: Back is the bar's first button and Forward its second, and the
+    /// bar opens on the one used last. Six presses left from Back, against the end of the row,
+    /// took as long as the bar stays. A press comes only after a look at the bar: Left and Right
+    /// without it skip in the video.
+    private func walkFocus(to label: String) -> Bool {
+        for step in 0..<8 {
+            if labelled(label, focused: true).exists { return true }
+            guard labelled(label).exists else {
+                walked.append("step \(step): the bar is gone")
+                return false
+            }
+            let way: XCUIRemote.Button = if labelled("Back 10 seconds", focused: true).exists { .right }
+                else if step == 0 { .up }
+                else { .left }
+            walked.append("step \(step): \(way == .right ? "right" : way == .up ? "up" : "left")")
             remote.press(way)
             usleep(400_000)
         }
-        XCTAssertTrue(button.hasFocus, "the focus on \(label)")
-        attach("skip \(label)")
-        for _ in 0..<times { remote.press(.select) }
+        return labelled(label, focused: true).exists
+    }
+
+    /// The first element with `label`; `focused`: only while it has the focus.
+    private func labelled(_ label: String, focused: Bool = false) -> XCUIElement {
+        app.descendants(matching: .any)
+            .matching(NSPredicate(format: focused ? "hasFocus == true AND label == %@" : "label == %@", label)).firstMatch
     }
 
     /// The place in the second heartbeat from now (the first may have been on its way).

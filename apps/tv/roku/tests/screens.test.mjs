@@ -402,6 +402,7 @@ test("T03 (58.13): a stream session the home refuses shows the error with its re
     await compare(c, "player-failed-ar");
     await c.key("Select");
     await c.waitFor(/\[nav\] back to HomeScreen/);
+    assert.equal(c.out.match(/\[nav\] open PlayerScreen/g).length, 1, "the link opened the player once");
   } finally {
     await c.stop();
   }

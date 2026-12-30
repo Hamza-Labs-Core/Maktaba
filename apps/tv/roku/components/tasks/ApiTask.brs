@@ -7,23 +7,28 @@ sub runTask()
     m.top.ObserveField("request", port)
     m.client = invalid
     m.homeId = ""
-    m.last = invalid
     ' a Task started for its first call (AI mode's, story 49.14) may be given it before it
     ' observes the field: that call is sent now, and its event, if one comes too, is not
-    first = m.top.request
-    if first <> invalid then send(first)
+    m.early = m.top.request
+    if m.early <> invalid then send(m.early)
     while true
         msg = Wait(0, port)
         if type(msg) = "roSGNodeEvent" and msg.GetField() = "request" then
-            req = msg.GetData()
-            if req <> invalid then send(req)
+            taken(msg.GetData())
         end if
     end while
 end sub
 
+' A call's event. The one sent at the start is not sent again, even when others were given
+' before it: their events come first (a deep link's call was sent twice so, and opened the
+' player twice).
+sub taken(req as Dynamic)
+    if req = invalid then return
+    if m.early <> invalid and m.early.IsSameNode(req) then return
+    send(req)
+end sub
+
 sub send(req as Object)
-    if m.last <> invalid and m.last.IsSameNode(req) then return
-    m.last = req
     s = m.global.session
     if s = invalid or s.base = invalid then
         req.response = {status: 401, data: invalid}
