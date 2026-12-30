@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
 from maktaba_pipeline.language_packs.ar import ArabicPack, morphology
 from maktaba_pipeline.language_packs.base import Known
 from maktaba_pipeline.text.arabic import ARABIC_VERSION, fold
 
-from ..fixtures import DICTS, fake_analyser
+from ..fixtures import DICTS, arabic_with_juthoor, fake_analyser
 
 KNOWN = {"وسيكتبونها", "يكتب", "مدرسة", "قال", "الحمد"}
 
@@ -84,3 +86,49 @@ def test_warm_checks_are_cheap() -> None:
     for w in words:
         p.known(w)
     assert time.process_time() - t < 1.0
+
+
+# ---- with Juthoor's words (section 6a)
+
+
+@pytest.fixture(scope="module")
+def juthoor_folder(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    return arabic_with_juthoor(tmp_path_factory.mktemp("lang.ar"))
+
+
+@pytest.fixture(scope="module")
+def full(juthoor_folder: Path) -> ArabicPack:
+    return ArabicPack(juthoor_folder, analyse=fake_analyser({"يكتب"}))  # type: ignore[arg-type]
+
+
+def test_juthoor_knows_what_the_others_lack(full: ArabicPack) -> None:
+    state, why = full.known("اخشوشن")
+    assert state is Known.KNOWN and why is not None and why.endswith("· verb")
+    assert full.known("أصتاذ")[0] is Known.UNKNOWN
+
+
+def test_a_spoken_word_is_unsure_and_says_where(full: ArabicPack) -> None:
+    state, why = full.known("بدناش")
+    assert state is Known.UNSURE and why is not None and "LEV" in why
+
+
+@pytest.mark.parametrize(
+    ("wrong", "right"),
+    [("أصتاذ", "أستاذ"), ("مدرسه", "مدرسة"), ("شيئ", "شيء"), ("مستشفا", "مستشفى")],
+)
+def test_juthoor_suggests_the_right_word_first(full: ArabicPack, wrong: str, right: str) -> None:
+    assert full.suggest(wrong, 3)[0] == right
+
+
+def test_with_juthoor_and_no_analyser_nothing_is_unknown(
+    juthoor_folder: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(morphology, "available", lambda: False)
+    pack = ArabicPack(juthoor_folder)
+    assert pack.known("اخشوشن")[0] is Known.KNOWN
+    assert pack.known("كتسبلمن")[0] is Known.UNSURE
+
+
+def test_the_version_says_whether_juthoor_is_there(full: ArabicPack) -> None:
+    assert "juthoor" in full.version and "juthoor" not in _pack().version
+    assert _pack().known("اخشوشن")[0] is Known.UNKNOWN
