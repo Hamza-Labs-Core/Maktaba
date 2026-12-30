@@ -70,6 +70,19 @@ describe("ConnectApp", () => {
     expect(screen.getByRole("link", { name: "Sign in a device" })).toHaveAttribute("href", "/pair");
   });
 
+  it("shows a member the code an app asks to compare, and the certificate", async () => {
+    get.mockImplementation(async (path: string) =>
+      path === "/api/cluster/ca.json"
+        ? { sha256: "ab".repeat(32), code: "22HB-YLOG-GPXP-PURU", url: "/api/cluster/ca.crt" }
+        : HOME
+    );
+    open();
+    const section = await screen.findByTestId("home-code-section");
+    expect(within(section).getByRole("heading", { name: "This home's code" })).toBeInTheDocument();
+    expect(within(section).getByTestId("home-code")).toHaveTextContent("22HB-YLOG-GPXP-PURU");
+    expect(within(section).getByRole("link")).toHaveAttribute("href", "/api/cluster/ca.crt");
+  });
+
   it("Copy copies one address; Copy the app link copies the link", async () => {
     get.mockResolvedValue(HOME);
     copyText.mockResolvedValue(true);
@@ -108,7 +121,7 @@ describe("ConnectApp", () => {
 
   it("an error can be retried", async () => {
     get.mockRejectedValueOnce(new ApiError({ type: "about:blank", status: 500, title: "boom" }));
-    get.mockResolvedValueOnce(HOME);
+    get.mockResolvedValue(HOME);
     open();
     await userEvent.setup().click(await screen.findByRole("button", { name: "Try again" }));
     expect(await screen.findByTestId("connect-qr")).toBeInTheDocument();

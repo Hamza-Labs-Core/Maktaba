@@ -1,4 +1,4 @@
-// Settings → Account (everyone signed in): this home's code (Epic 35 story 35.17). An app
+// Connect an app, and Settings → This home: this home's code (Epic 35 story 35.17). An app
 // adding the home shows the code of the certificate it received and asks the person to
 // compare it with this one before it trusts the home; a person installing the CA in a
 // browser downloads it here.

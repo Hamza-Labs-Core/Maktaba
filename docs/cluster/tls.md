@@ -100,7 +100,7 @@ to Maktaba Cloud** on them, and AirPlay from the phone works meanwhile where the
 
 The apps trust the home on first use: when a person adds it, the app shows the **home's code**
 (the first 16 base32 characters of the CA certificate's SHA-256, `XXXX-XXXX-XXXX-XXXX`) and
-asks them to compare it with **Settings → This home → This home's code**; then it accepts only
+asks them to compare it with **Account menu → Connect an app → This home's code**; then it accepts only
 certificates from this CA for that home. `GET /api/cluster/ca.json` gives the code and the
 fingerprint.
 
