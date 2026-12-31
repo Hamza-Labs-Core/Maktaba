@@ -64,6 +64,8 @@ Yes, for Arabic. Turn on **Light Arabic transcription** on the [Plugins](/help/p
 
 It is off until an administrator turns it on. A machine uses it where its Whisper is small, base or tiny; **Machines that use it** in [Settings, Light Arabic transcription](/help/rules#tinyasr) can make every machine use it. A video in another language, or one it is not sure is Arabic, is transcribed by Whisper as before. Videos that are already transcribed stay as they are: run **Transcribe** on one again if you want it done with this model.
 
+It also helps on a machine that runs the second listen, whatever **Machines that use it** says. Where Whisper and Cohere disagree badly, or Whisper wrote nothing, and Cohere does not hear the same words twice, TinyASR is asked too. If it hears what Cohere heard, Cohere's words are used; if not, Whisper's stay. TinyASR's own words are never used there. This matters on noisy recordings, such as a debate where people talk over each other; clear speech stays as it was.
+
 ### Why is a video transcribed but not searchable? {#faq-not-searchable}
 
 **Search index** runs after **Transcribe**. Check its counters under **Stages**: the video may still be waiting there, or have failed.

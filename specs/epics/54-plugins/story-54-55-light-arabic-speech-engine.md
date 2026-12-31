@@ -14,7 +14,7 @@ A small home server without a graphics card falls back to Whisper small or base,
 - `rules.tinyasr.use` says which machines use it: `small` (the default), where Whisper is tiny, base or small; `all`, every machine that has it.
 - Turning it on or off, or changing the setting, queues nothing and changes no transcript already made. The stage's version and input fingerprint do not change.
 - A transcript records it as its engine (`tinyasr`) and names the model and its commit.
-- The engine can also hear chosen stretches of a file and give their words with times, for a later story in which it settles places where two listeners disagree.
+- It is also a third listener inside `second_listen`, on any machine that has both. Where Whisper and Cohere barely agree, or Whisper wrote nothing for four seconds or more, and Cohere does not hear the same again, TinyASR hears that stretch: if it heard what Cohere heard, Cohere's words are used. Its own words are never used there. Off, not installed or failing, the output is what it was without it.
 
 ## Tests
 
@@ -22,6 +22,7 @@ A small home server without a graphics card falls back to Whisper small or base,
 - Turning it on and changing the setting leaves the input fingerprint and the active transcript as they were.
 - A file in another language, an unsure one and one the program fails on are transcribed by Whisper.
 - Cancelling or pausing a job ends the program.
+- The second listen's output is the same with the plugin off, without the pack, and when the program fails or hangs; on, a stretch it confirms takes Cohere's words, and one it does not keeps Whisper's. Recitation, a verse in either text and too few shared words confirm nothing.
 - The API refuses the switch and the setting to anyone but an admin.
 - CI builds the four packs on one Linux runner and hears a public-domain clip with each on its own platform.
 
@@ -36,4 +37,7 @@ A small home server without a graphics card falls back to Whisper small or base,
 - **One machine.** A machine's own switch goes before the home's.
 - **Confidence.** The engine gives no probabilities, so a segment's confidence is stored as unknown (null), not as a number.
 - **What was measured.** 30 clips of real Arabic speech, 698 words, each checked by ear, each heard with the 15 seconds before and after it: Whisper base got 472 words wrong (68%), Whisper small 355 (51%), Whisper turbo 171 (24%) and TinyASR 52 (7%). The reference words were chosen by ear among what turbo, TinyASR and the second listen wrote, so words only base or small had right could be missed.
+- **A witness, not a third text.** Over 33 disputed stretches of noisy test speech with a known script (1,268 words) kept for choosing the rule, Cohere's words were wrong 653 times where the two agreed on three words in ten or more, TinyASR's 684 and Whisper's 1,015: neither is better, so Cohere's stay. In the ten stretches of all the noisy test speech where they shared less, TinyASR alone got 295 of 357 words wrong and Whisper 318, and it repeats itself on French as surely as on Arabic, so its text alone is not taken. It is asked only what Cohere did not confirm itself, which on clear recordings is nothing.
+- **What the third listener changed.** In the 30 clips, noisy debate: 48 wrong words of 187 to 37 from a stored first pass, 53 to 42 from a fresh one, all of it in one clip; clear speech 19 of 511 before and after. In six noisy recordings kept aside, with parts of Whisper's text hidden, 1,201 wrong words of 2,721 to 1,169, and none got worse. It let nothing in over music, noise, silence or foreign speech, or in 544 windows of recitation by 14 reciters. It took about 3 seconds more on a noisy half hour.
+- **Recitation.** TinyASR hears recitation, as Cohere can, so their agreement there says nothing. It confirms a text only with four words the same and no run of a verse in either.
 - **Licences.** The library's code at the pinned commit and the Arabic model are Apache 2.0, the voice detector is Silero VAD (MIT), and the language identifier is made from OpenAI's Whisper tiny (MIT). The pack carries each text and a notice.

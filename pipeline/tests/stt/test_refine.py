@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import dataclasses
+import math
 from typing import Any
 
 import pytest
@@ -467,14 +469,19 @@ class Hearings:
 
 
 def disagree(
-    *heard: str, whisper: str = WHISPER, audio: list[float] | None = None, listener: Any = None
+    *heard: str,
+    whisper: str = WHISPER,
+    audio: list[float] | None = None,
+    listener: Any = None,
+    light: Any = None,
 ) -> tuple[Transcript, rf.RefineStats, Hearings]:
     """A stretch of 8 s that Whisper heard as ``whisper``, and Cohere as ``heard``."""
     n = len(whisper.split())
     t = Transcript([sentence(whisper, 0, 8.0 / n)], 8.25, "ar", "turbo", 1.0)
     hear = Hearings(*heard)
     audio = speech((0, 8.25), total=8.25) if audio is None else audio
-    return t, rf.refine(t, audio, hear, None, "c", listener=listener or hears_speech), hear
+    stats = rf.refine(t, audio, hear, None, "c", listener=listener or hears_speech, light=light)
+    return t, stats, hear
 
 
 def halves(text: str) -> tuple[str, str]:
@@ -611,6 +618,92 @@ def test_a_third_recogniser_votes() -> None:
     assert not rf.choose(WHISPER, COHERE, [], sound)
 
 
+class Light:
+    """A third listener that hears ``text`` in every stretch, or fails."""
+
+    def __init__(self, text: str | Exception) -> None:
+        self.text, self.asked = text, []  # type: ignore[var-annotated]
+
+    def __call__(self, stretches: Any) -> list[list[Word]]:
+        self.asked.append(list(stretches))
+        if isinstance(self.text, Exception):
+            raise self.text
+        return [timed(self.text, a, 0.1) for a, _ in stretches]
+
+
+def shape(t: Transcript) -> list[Any]:
+    return [(s.start, s.end, s.text, s.words, s.alt, s.avg_logprob) for s in t.sentences]
+
+
+UNSURE = (COHERE, *halves(OTHER))  # Cohere does not hear the same again
+
+
+def test_a_third_listener_confirms_what_cohere_did_not_repeat() -> None:
+    # it hears most of Cohere's words: Cohere's text is taken, not its own
+    light = Light(COHERE.replace("خبزا", "عنبا"))
+    t, stats, _ = disagree(*UNSURE, light=light)
+    assert text_of(t) == COHERE and (stats.preferred, stats.kept) == (1, 0)
+    assert light.asked == [[(0.0, 8.25)]]
+    assert stats.as_dict()["third_asked"] == stats.as_dict()["third_confirmed"] == 1
+    # as sure as those two were of each other
+    assert math.exp(t.sentences[0].avg_logprob) == pytest.approx(12 / 13, abs=0.01)
+
+    light = Light(COHERE)
+    t, stats, _ = gap(*UNSURE, *(["كلام غيره تماما هنا"] * 9), light=light)
+    assert " ".join(s.text for s in t.sentences[1:-1]) == COHERE and stats.gaps == 1
+    assert len(light.asked) == 1 and light.asked[0][0][0] == pytest.approx(5.8, abs=0.1)
+
+
+def test_a_third_listener_is_not_asked_what_is_settled() -> None:
+    light = Light(OTHER)
+    # Cohere heard it twice: its vote cannot take that away
+    t, stats, _ = disagree(COHERE, *halves(COHERE), light=light)
+    assert text_of(t) == COHERE and "third_asked" not in stats.as_dict()
+    # the two agree on the stretch; nobody speaks; a credit
+    disagree(WHISPER, light=light)
+    disagree(COHERE, audio=speech((0, 2), total=8.25), light=light)
+    disagree(CREDIT, light=light)
+    gap(COHERE, *halves(COHERE), light=light)
+    assert light.asked == []
+
+
+@pytest.mark.parametrize(
+    ("heard", "third"),
+    [
+        (COHERE, OTHER),  # it agrees with neither: its text alone is not taken
+        (COHERE, WHISPER),
+        (COHERE, ""),
+        # three words the same, of a short text: chance, or a verse both misheard
+        ("حكايات الكتاب المبين ذلك", "آيات الكتاب المبين ذلك"),
+        # a verse in what either heard: it is Whisper's to write
+        (" ".join(COHERE.split()[:10]) + " " + VERSE,) * 2,
+        (COHERE, " ".join(COHERE.split()[:10]) + " " + VERSE),
+    ],
+)
+def test_a_third_listener_lets_nothing_else_in(heard: str, third: str) -> None:
+    t, stats, _ = disagree(heard, *halves(OTHER), light=Light(third))
+    assert text_of(t) == WHISPER and stats.preferred == 0 and stats.third_confirmed == 0
+    t, stats, _ = gap(heard, *halves(OTHER), *(["كلام غيره تماما هنا"] * 9), light=Light(third))
+    assert len(t.sentences) == 2 and stats.gaps == 0
+
+
+def test_a_third_listener_on_recitation_confirms_nothing() -> None:
+    sound = rf.Sound(0.0, 8.0, 8.0)
+    assert rf._confirms(WHISPER, COHERE, COHERE, sound)
+    assert not rf._confirms(WHISPER, COHERE, COHERE, dataclasses.replace(sound, recited=True))
+    assert not rf._confirms("", f"{CREDIT} {COHERE}", f"{CREDIT} {COHERE}", sound)
+    assert not rf._confirms("", COHERE, COHERE, rf.Sound(0.0, 40.0, 8.0))  # mostly no speech
+    # a verse in either text alone: Cohere's, or its own
+    plain = " ".join(COHERE.split()[:10])
+    assert rf._confirms("", plain, plain, sound)
+    assert not rf._confirms("", f"{plain} {VERSE}", plain, sound)
+    assert not rf._confirms("", plain, f"{plain} {VERSE}", sound)
+    # a short text needs as many words the same as a long one
+    short = rf.Sound(0.0, 4.0, 4.0)
+    assert not rf._confirms("", "ذهبنا أمس إلى السوق", "ذهبنا أمس إلى المطار", short)
+    assert rf._confirms("", "ذهبنا أمس إلى السوق", "ذهبنا أمس إلى السوق معا", short)
+
+
 def test_believed_words_are_placed_by_what_both_heard_and_where_somebody_speaks() -> None:
     # Whisper drew one word over 5 s and heard only the end right
     w = [
@@ -687,12 +780,25 @@ def gap(
     *heard: str,
     between: tuple[str, str] = ("بدأ الدرس الأول", "انتهى الدرس اليوم"),
     said: tuple[float, float] = (6.0, 14.0),
+    light: Any = None,
 ) -> tuple[Transcript, rf.RefineStats, Hearings]:
     """Whisper wrote at 0-1.5 s and from 32 s, and nothing between; somebody speaks in ``said``."""
     t = Transcript([sentence(between[0], 0), sentence(between[1], 32)], 34.5, "ar", "m", 0.0)
     hear = Hearings(*between, *heard)
     audio = speech((0, 1.5), said, (32, 33.5), total=34.5)
-    return t, rf.refine(t, audio, hear, None, "c", listener=hears_speech), hear
+    return t, rf.refine(t, audio, hear, None, "c", listener=hears_speech, light=light), hear
+
+
+@pytest.mark.parametrize("make", [disagree, gap])
+def test_without_a_third_listener_that_works_nothing_changes(make: Any) -> None:
+    texts = [*UNSURE, *(["كلام غيره تماما هنا"] * 9)]
+    without, before, _ = make(*texts)
+    light = Light(RuntimeError("it ended"))
+    failed, after, _ = make(*texts, light=light)
+    assert shape(failed) == shape(without) and len(light.asked) == 1  # not asked again
+    assert after.as_dict() == {**before.as_dict(), "third_failed": "RuntimeError: it ended"}
+    short, stats, _ = make(*texts, light=lambda _stretches: [])  # fewer answers than stretches
+    assert shape(short) == shape(without) and "ValueError" in stats.third_failed
 
 
 def test_speech_whisper_wrote_nothing_for_is_put_in() -> None:

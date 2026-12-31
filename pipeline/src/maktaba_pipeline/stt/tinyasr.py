@@ -12,7 +12,7 @@ Two uses:
   It hears Arabic only, so it first asks which language is spoken (:func:`spoken`) and raises
   :class:`NotArabic` unless it is surely Arabic: the caller gives that file to Whisper;
 - :func:`hear`: some stretches of a file, as their words with times on the file's clock, for
-  a listener that asks again where others disagree.
+  the second listen, which asks where Whisper and Cohere disagree (:mod:`.refine`).
 
 The engine gives no probabilities: a word's is None and a sentence's confidence unknown.
 """
@@ -78,6 +78,9 @@ LANGUAGE_MIN_PROB = 0.5
 ASK_S = 60.0
 #: no answer for this long: the program is stuck, and is ended (s)
 STALL_S = 600.0
+#: ...and where the second listen waits for it, holding its turn on the GPU: a stretch is at
+#: most half a minute of sound, about a third of a second's work (s)
+HEAR_STALL_S = 60.0
 #: how many files it hears at once in a process: a worker with no GPU still has many
 #: transcribe jobs open, and each program takes its threads and about 150 MB
 FILES = max(1, min(2, (os.cpu_count() or 2) // 4))
@@ -336,17 +339,41 @@ def sentences(words: Sequence[Word]) -> list[Sentence]:
 
 
 def hear(
-    audio: np.ndarray, stretches: Sequence[tuple[float, float]], *, n_threads: int = 1
+    audio: np.ndarray,
+    stretches: Sequence[tuple[float, float]],
+    *,
+    n_threads: int = 1,
+    stall_s: float = HEAR_STALL_S,
 ) -> list[list[Word]]:
     """Each stretch's words (``(start, end)`` in seconds of ``audio``), with times on
     ``audio``'s own clock: one list for each stretch, empty where nothing was heard. The
-    model is loaded once. Raises :class:`EngineFailed`."""
+    model is loaded once. Raises :class:`EngineFailed`, also when the program says nothing for
+    ``stall_s``."""
     out: list[list[Word]] = []
-    with Listener(n_threads) as it:
-        for start, end in stretches:
-            a = max(0, int(start * SAMPLE_RATE))
-            b = min(audio.size, max(a, int(end * SAMPLE_RATE)))
-            out.append(it.hear(audio[a:b], a / SAMPLE_RATE) if b > a else [])
+    done, stuck = threading.Event(), threading.Event()
+
+    def watch(it: Listener) -> None:
+        while not done.wait(min(1.0, stall_s / 4)):
+            if time.monotonic() - it.answered > stall_s:
+                stuck.set()
+                it.stop()
+                return
+
+    def started(it: Listener) -> None:
+        threading.Thread(target=watch, args=(it,), daemon=True).start()
+
+    try:
+        with Listener(n_threads, started=started) as it:
+            for start, end in stretches:
+                a = max(0, int(start * SAMPLE_RATE))
+                b = min(audio.size, max(a, int(end * SAMPLE_RATE)))
+                out.append(it.hear(audio[a:b], a / SAMPLE_RATE) if b > a else [])
+    except EngineFailed as exc:
+        if stuck.is_set():
+            raise EngineFailed(f"it said nothing for {stall_s:.0f} s") from exc
+        raise
+    finally:
+        done.set()
     return out
 
 

@@ -39,6 +39,7 @@ __all__ = [
     "OFF",
     "ON",
     "REVIEW_COMPONENT",
+    "LIGHT_LISTENER_STAGES",
     "REVIEW_GATED_STAGES",
     "SETTINGS_INVALID",
     "Gate",
@@ -245,6 +246,10 @@ REVIEW_COMPONENT = "review.words"
 #: the stages whose commit applies the correction rules: the worker puts ``review_on`` in
 #: their job frame
 REVIEW_GATED_STAGES = frozenset({"transcribe", "second_listen"})
+#: the stages that use the light Arabic listener while it is on (story 54.55): one gives it whole
+#: files, the other asks it where Whisper and Cohere disagree. Its switch is no part of either's
+#: input fingerprint, so turning it on or off queues nothing
+LIGHT_LISTENER_STAGES = frozenset({"transcribe", "second_listen"})
 
 
 async def review_on(db: Any, cat: Catalog | None = None) -> bool:

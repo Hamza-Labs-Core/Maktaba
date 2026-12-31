@@ -273,13 +273,19 @@ async def _execute(
 async def _review_gate(db: Any, stage: str, ctx: StageContext) -> None:
     """The home's switches a stage follows: review's, for a stage whose commit applies the
     correction rules (Epic 62 story 62.10), and the light Arabic listener's for
-    ``transcribe`` (Epic 54 story 54.55): read here, by the worker, and carried in the job's
-    frame to the plugin runner (only the frame reaches it, no process-wide state)."""
-    from ..components.stages import REVIEW_GATED_STAGES, review_on, tinyasr_on
+    ``transcribe`` and ``second_listen`` (Epic 54 story 54.55): read here, by the worker, and
+    carried in the job's frame to the plugin runner (only the frame reaches it, no
+    process-wide state)."""
+    from ..components.stages import (
+        LIGHT_LISTENER_STAGES,
+        REVIEW_GATED_STAGES,
+        review_on,
+        tinyasr_on,
+    )
 
     if stage in REVIEW_GATED_STAGES:
         ctx.review_on = await review_on(db)
-    if stage == "transcribe":
+    if stage in LIGHT_LISTENER_STAGES:
         ctx.tinyasr_on = await tinyasr_on(db)
 
 

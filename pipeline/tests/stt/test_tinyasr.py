@@ -259,6 +259,19 @@ def test_stretches_keep_the_files_clock_and_share_one_program(fake: Fake) -> Non
     assert fake.running() == []
 
 
+@needs_script
+@pytest.mark.parametrize("stuck", [{"hear": "hangs"}, {"start": "hangs"}])
+def test_a_program_stuck_on_a_stretch_is_ended(fake: Fake, stuck: dict[str, str]) -> None:
+    """The second listen holds its turn on the GPU while it asks."""
+    fake.answers(**stuck)
+    with pytest.raises(tinyasr.EngineFailed, match="said nothing"):
+        tinyasr.hear(sound(6), [(0.0, 6.0)], stall_s=0.3)
+    assert fake.running() == []
+    fake.answers(hear="dies")
+    with pytest.raises(tinyasr.EngineFailed, match="a fault of its own"):
+        tinyasr.hear(sound(6), [(0.0, 6.0)])
+
+
 def test_words_are_cut_into_sentences() -> None:
     def w(a: float, b: float, text: str) -> Word:
         return Word(a, b, text)

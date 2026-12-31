@@ -130,8 +130,10 @@ settings  = ["tinyasr"]
 The engine is a program with its models in an asset pack (`tool.tinyasr`), which the component
 requires, so turning the plugin on installs it. The `transcribe` stage of
 `tv.maktaba.transcription` runs the program inside its own runner: that plugin's manifest lists it
-in `exec`, and the sandbox lets the runner start the pack's own copy and no other. The worker
-reads the switch and sends it with each job. The engine is not part of the stage's fingerprint, so
+in `exec`, and the sandbox lets the runner start the pack's own copy and no other. The
+`second_listen` stage, in the same runner, asks it about the places where Whisper and Cohere
+disagree and Cohere does not repeat itself, as a witness whose own words are never used. The worker
+reads the switch and sends it with each job. The engine is not part of either stage's fingerprint, so
 turning it on or off queues nothing again.
 
 `speech` is a trusted key: a third party's manifest that has it is refused with
