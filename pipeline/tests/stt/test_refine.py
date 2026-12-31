@@ -698,9 +698,9 @@ def test_a_third_listener_on_recitation_confirms_nothing() -> None:
     assert rf._confirms("", plain, plain, sound)
     assert not rf._confirms("", f"{plain} {VERSE}", plain, sound)
     assert not rf._confirms("", plain, f"{plain} {VERSE}", sound)
-    quoted = f"{COHERE} {' '.join(VERSE.split()[:4])}"  # a small part of what is said
-    assert not rf._confirms("", quoted, COHERE, sound)
-    assert not rf._confirms("", COHERE, quoted, sound)
+    quoted = f"{OTHER} {' '.join(VERSE.split()[:4])}"  # a small part of what is said
+    assert not rf._confirms("", quoted, OTHER, sound)
+    assert not rf._confirms("", OTHER, quoted, sound)
     # a verse both misheard: no four words of it in a row are right
     wrong = "والسماء ذات القصور واليوم الموعود وشاهد ومنشور قتل أصحاب الأنهار النار ذات"
     assert not any(verse_runs([rf._key(w) for w in wrong.split()]))
