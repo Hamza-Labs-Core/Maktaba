@@ -576,9 +576,11 @@ async def test_the_commit_stages_get_the_homes_review_switch(
      ("enabled", False, True)],
     ids=["never_chosen", "off", "held", "on"],
 )  # fmt: skip
-async def test_transcribe_gets_the_homes_light_listener_switch(
+@pytest.mark.parametrize("stage", ["transcribe", "second_listen"])
+async def test_the_listening_stages_get_the_homes_light_listener_switch(
     db: Database,
     monkeypatch: pytest.MonkeyPatch,
+    stage: str,
     want: str | None,
     hold: bool,
     on: bool,
@@ -595,7 +597,7 @@ async def test_transcribe_gets_the_homes_light_listener_switch(
     if want is not None:
         await set_want(db, COMPONENT, want, hold=hold)
     ctx = SimpleNamespace(tinyasr_on=not on)
-    await _review_gate(db, "transcribe", cast(Any, ctx))
+    await _review_gate(db, stage, cast(Any, ctx))
     assert ctx.tinyasr_on is on
     # this machine's own switch, not the home's: asked for the machine the worker runs on
     from maktaba_pipeline.components import runner, store
@@ -609,8 +611,8 @@ async def test_transcribe_gets_the_homes_light_listener_switch(
 
     monkeypatch.setattr(store, "desired", desired)
     monkeypatch.setattr(runner, "current_machine", lambda: "node-7")
-    await _review_gate(db, "transcribe", cast(Any, ctx))
+    await _review_gate(db, stage, cast(Any, ctx))
     assert asked == [store.HOME, "node-7"]
     other = SimpleNamespace(tinyasr_on="unread")
-    await _review_gate(db, "second_listen", cast(Any, other))
+    await _review_gate(db, "subtitle_gen", cast(Any, other))
     assert other.tinyasr_on == "unread"

@@ -6,7 +6,9 @@ Whisper's transcript is stored with its words (each sentence's word timings, whi
 alignment needs). This stage reads it and the file's audio (decoded off the share again),
 runs the second listen and stores the corrected transcript as the video's active one; the
 stages that read a transcript (subtitles, the search index, tags) follow this stage, not
-``transcribe``, so they run once, on the corrected words. With the second listen off
+``transcribe``, so they run once, on the corrected words. While the light Arabic listener's
+plugin is on, it is a witness for what Cohere wrote and did not repeat (story 54.55,
+:func:`.transcribe.third_listener`). With the second listen off
 (``MAKTABA_STT_REFINE=0``) it passes Whisper's transcript on as it is.
 
 Where: any machine that runs the second listen (:func:`.transcribe.second_listen_problem`):
@@ -41,6 +43,7 @@ from maktaba_pipeline.engine.sql import dumps, is_pg, loads, now, to_ts, uid
 from maktaba_pipeline.engine.stages._common import require_video
 from maktaba_pipeline.engine.stages.registry import StageImpl
 from maktaba_pipeline.log import get_logger
+from maktaba_pipeline.stt.refine import Light
 from maktaba_pipeline.stt.settings import SAMPLE_RATE, Sentence, Transcript
 from maktaba_pipeline.stt.word_data import covers, spoken, stored_words
 
@@ -221,8 +224,10 @@ async def run(db: Any, job: Job, ctx: StageContext) -> StageResult:
             backend=str(row["backend"] or ""),
             backend_version=row["backend_version"],
         )
-        refined = await listen(db, result, audio, model, await speller_terms(db, v.library_id))
-        del audio
+        light = tr.third_listener(ctx, result, audio, tr.settings_from_env())
+        terms = await speller_terms(db, v.library_id)
+        refined = await listen(db, result, audio, model, terms, light)
+        del audio, light
     finally:
         await budget.release(held)
     if refined.get("no_room"):
@@ -259,7 +264,12 @@ async def speller_terms(db: Any, library_id: Any) -> list[str]:
 
 
 async def listen(
-    db: Any, result: Transcript, audio: Any, model: str, vocabulary: Sequence[str] = ()
+    db: Any,
+    result: Transcript,
+    audio: Any,
+    model: str,
+    vocabulary: Sequence[str] = (),
+    light: Light | None = None,
 ) -> dict[str, Any]:
     """The second listen on ``result`` (in place), in its turn on the GPU where Whisper and
     it take turns (:mod:`maktaba_pipeline.stt.gpu_turns`). Where they were to share it but
@@ -273,6 +283,9 @@ async def listen(
     settings = tr.settings_from_env()
     # the share is looked for until the model is loaded (a stale mount can be slow)
     share = None if loaded(model) or no_second_listen() else await resolve_models_dir(db)
+    more: dict[str, Any] = {"vocabulary": list(vocabulary)} if vocabulary else {}
+    if light is not None:
+        more["light"] = light
     for _ in range(2):
         mode = gpu_turns.sharing(model, settings)
         beside = mode != gpu_turns.SEQUENTIAL
@@ -280,7 +293,7 @@ async def listen(
             t0 = asyncio.get_running_loop().time()
             refined = await asyncio.to_thread(
                 tr._refine, result, audio, model, share, settings, beside,
-                **({"vocabulary": list(vocabulary)} if vocabulary else {}),
+                **more,
             )  # fmt: skip
             seconds = asyncio.get_running_loop().time() - t0
         if refined.get("no_room") and mode == gpu_turns.TOGETHER:

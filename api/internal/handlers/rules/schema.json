@@ -5818,7 +5818,7 @@
      "kind": "str",
      "group": "Light Arabic transcription",
      "label": "Machines that use it",
-     "help": "small: the machines whose Whisper is small, base or tiny, such as a home server without a graphics card. all: every machine that has it installed. It hears Arabic only: a file in another language is transcribed by Whisper as before. Transcripts already made are left as they are.",
+     "help": "small: the machines whose Whisper is small, base or tiny, such as a home server without a graphics card. all: every machine that has it installed. It hears Arabic only: a file in another language is transcribed by Whisper as before. This is about whole files: the second listen asks it for help on every machine that has both. Transcripts already made are left as they are.",
      "default": "small",
      "choices": [
       "small",

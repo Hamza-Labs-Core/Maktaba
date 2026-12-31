@@ -103,6 +103,7 @@ from maktaba_pipeline.stt.env import (
     settings_from_env as settings_from_env,
 )
 from maktaba_pipeline.stt.placement import TranscriptionConfig
+from maktaba_pipeline.stt.refine import Light
 from maktaba_pipeline.stt.settings import (
     SAMPLE_RATE,
     Checkpoint,
@@ -460,6 +461,24 @@ async def light_listener(
     if track_id is not None:
         tag = await db.fetchval("SELECT language FROM audio_tracks WHERE id = $1", track_id)
     return tag in (None, "", "und", "mul", "zxx", "mis") or tinyasr.is_arabic(str(tag))
+
+
+def third_listener(
+    ctx: StageContext, result: Transcript, audio: Any, settings: WhisperSettings
+) -> Light | None:
+    """The light Arabic listener as the second listen's witness
+    (:func:`maktaba_pipeline.stt.refine.refine`, story 54.55), or None: its plugin is off, it is
+    not on this machine, or the file is not Arabic: ``language`` is the one Whisper was told to
+    write, so a foreign file is told by the one it heard. ``rules.tinyasr.use`` says who hears
+    whole files, not this."""
+    if not getattr(ctx, "tinyasr_on", False) or not tinyasr.is_arabic(result.language):
+        return None
+    if result.detected_language and not tinyasr.is_arabic(result.detected_language):
+        return None
+    if (why := tinyasr.unavailable()) is not None:
+        _log.info("second_listen.tinyasr_not_here", why=why)
+        return None
+    return functools.partial(tinyasr.hear, audio, n_threads=tinyasr.threads(settings.cpu_threads))
 
 
 async def _hear_light(
@@ -979,6 +998,7 @@ def _refine(
     settings: WhisperSettings | None = None,
     beside_whisper: bool = True,
     vocabulary: Sequence[str] = (),
+    light: Light | None = None,
 ) -> dict[str, Any]:
     """The second listen (in a thread: it decodes on the GPU). The model comes from
     Hugging Face or, on a machine without the licence, from the home's copy on the share
@@ -987,7 +1007,8 @@ def _refine(
     cannot run it (no mlx-audio; no NVIDIA GPU, or one with
     no room for it beside Whisper, whose ``settings`` say its device and batch; no copy of
     the model) keeps Whisper's words and says why. ``beside_whisper``: Whisper stays on the
-    GPU meanwhile (else the two take turns, :mod:`maktaba_pipeline.stt.gpu_turns`)."""
+    GPU meanwhile (else the two take turns, :mod:`maktaba_pipeline.stt.gpu_turns`). ``light``:
+    a third listener that can confirm what Cohere wrote (:func:`third_listener`)."""
     from maktaba_pipeline.stt.cohere import NoRoom, dictionary, recogniser
     from maktaba_pipeline.stt.refine import refine
 
@@ -1006,7 +1027,11 @@ def _refine(
     extra = {"source": source, **({"runtime": str(runtime)} if runtime else {})}
     try:
         spelling = dictionary()
-        stats = refine(result, audio, rec, spelling, model, vocabulary).as_dict()
+        stats = refine(result, audio, rec, spelling, model, vocabulary, light=light).as_dict()
+        if "third_asked" in stats:
+            extra["third_model"] = tinyasr.MODEL
+        if why := stats.get("third_failed"):
+            _log.warning("second_listen.tinyasr_failed", error=why)
     except Exception as exc:  # noqa: BLE001 - each stretch is merged whole: what is done stands
         _log.warning("transcribe.refine_failed", model=model, exc_info=True)
         return {"model": model, **extra, "failed": f"{type(exc).__name__}: {exc}"[:300]}

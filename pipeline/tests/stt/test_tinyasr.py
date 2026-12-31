@@ -44,6 +44,7 @@ PROGRAM = textwrap.dedent(
         print(json.dumps(doc), flush=True)
     note("start", os.getpid(), args)
     if script.get("start") == "hangs":
+        print("reading the model", file=sys.stderr, flush=True)
         time.sleep(600)
     if script.get("start") == "fails":
         sys.exit("the model did not load")
@@ -257,6 +258,23 @@ def test_stretches_keep_the_files_clock_and_share_one_program(fake: Fake) -> Non
     assert [x[0] for x in log] == ["start", "hear", "hear"]
     assert [x[1] for x in log[1:]] == [2 * SAMPLE_RATE, SAMPLE_RATE]
     assert fake.running() == []
+
+
+@needs_script
+@pytest.mark.parametrize("stuck", [{"hear": "hangs"}, {"start": "hangs"}])
+def test_a_program_stuck_on_a_stretch_is_ended(fake: Fake, stuck: dict[str, str]) -> None:
+    """The second listen holds its turn on the GPU while it asks."""
+    fake.answers(**stuck)
+    with pytest.raises(tinyasr.EngineFailed, match="said nothing"):
+        tinyasr.hear(sound(6), [(0.0, 6.0)], stall_s=0.3)
+    assert fake.running() == []
+    if "start" in stuck:  # what it said last is told
+        fake.answers(**stuck)
+        with pytest.raises(tinyasr.EngineFailed, match="said nothing.*reading the model"):
+            tinyasr.hear(sound(6), [(0.0, 6.0)], stall_s=2.0)
+    fake.answers(hear="dies")
+    with pytest.raises(tinyasr.EngineFailed, match="a fault of its own"):
+        tinyasr.hear(sound(6), [(0.0, 6.0)])
 
 
 def test_words_are_cut_into_sentences() -> None:

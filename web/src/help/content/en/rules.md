@@ -156,7 +156,7 @@ Decides which machines transcribe. While the second listen is on, only the machi
 
 ### Light Arabic transcription {#tinyasr}
 
-Decides which machines write down Arabic speech with the small TinyASR model, while the **Light Arabic transcription** plugin is on. **Machines that use it** (small): `small` is the machines whose Whisper is small, base or tiny, and `all` is every machine that has it installed. Transcripts already made stay as they are. See [Transcription](/help/transcription#faq-light).
+Decides which machines write down Arabic speech with the small TinyASR model, while the **Light Arabic transcription** plugin is on. **Machines that use it** (small): `small` is the machines whose Whisper is small, base or tiny, and `all` is every machine that has it installed. This is about whole files: the second listen asks it for help on every machine that has both. Transcripts already made stay as they are. See [Transcription](/help/transcription#faq-light).
 
 ### Queue health {#queue-health}
 

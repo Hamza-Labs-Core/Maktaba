@@ -960,12 +960,12 @@ def _review_frame(stage: str, ctx: Any) -> dict[str, Any]:
     """``review_on`` for a stage whose commit applies the correction rules (Epic 62 story
     62.10): the worker read it from the home's ``components`` row (``engine/run.py``); the
     runner has only its job's frame."""
-    from ..components.stages import REVIEW_GATED_STAGES
+    from ..components.stages import LIGHT_LISTENER_STAGES, REVIEW_GATED_STAGES
 
     if stage not in REVIEW_GATED_STAGES:
         return {}
     frame = {"review_on": bool(getattr(ctx, "review_on", True))}
-    if stage == "transcribe":
+    if stage in LIGHT_LISTENER_STAGES:
         # Epic 54 story 54.55: the light Arabic listener, when the home turned it on
         frame["tinyasr_on"] = bool(getattr(ctx, "tinyasr_on", False))
     return frame
@@ -1411,7 +1411,8 @@ def _pack_folders() -> list[str]:
     """The packs' folders under ``MAKTABA_COMPONENTS_DIR`` a runner reads: the language packs
     (``runtime.lang`` and each ``lang.*``: their dictionaries and data), which ``word_check``
     reads in tv.maktaba.review's runner (story 62.07), and the light Arabic listener
-    (``tool.tinyasr``: its program and models), which ``transcribe`` runs (story 54.55). Only
+    (``tool.tinyasr``: its program and models), which ``transcribe`` and ``second_listen``
+    run (story 54.55). Only
     those that exist, each with the version in use: a pack installed or updated later changes
     the areas, and the runner starts again on them."""
     from ..components import packs as component_packs

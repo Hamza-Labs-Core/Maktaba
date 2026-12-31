@@ -25,7 +25,14 @@ word by word on folded spelling:
 - a sentence without words, or whose words are not all of its text, keeps Whisper's, and no
   stretch runs over it: what is heard is only what is merged;
 - where Whisper wrote nothing for :data:`MIN_TWICE_SEC` or more and somebody speaks, Cohere is
-  asked too, and what it hears twice is put in, marked :data:`INSERTED`.
+  asked too, and what it hears twice is put in, marked :data:`INSERTED`;
+- where Cohere's two hearings of such a stretch or pause do not agree, and the second does not
+  take Whisper's side, a third listener
+  (``light``: TinyASR, story 54.55, while its plugin is on) can confirm the first. It is
+  another model, so what Cohere invents it does not hear too. It is a witness only: the words
+  are Cohere's, no better or worse than its own where the two agree, and its text alone is
+  never taken (where it agrees with neither, four of its words in five were wrong, and it says
+  the same twice of French too).
 
 The module is pure Python: the recogniser, the dictionary and what tells speech from silence
 are passed in, so the stage owns the models and the tests need none of them.
@@ -53,6 +60,7 @@ from .word_data import covers, spoken
 __all__ = [
     "Alt",
     "CHUNK_SEC",
+    "Light",
     "MIN_AGREEMENT",
     "Dictionary",
     "RefineStats",
@@ -113,6 +121,10 @@ MAX_WORD_SEC = 1.5
 #: faint speech heard twice is still speech: above 0.6 the word review takes a sentence for one
 #: made up over silence and passes over its words, the ones that need a look most
 MAX_NO_SPEECH = 0.5
+
+#: a third listener confirms Cohere's text only when the two share this many words: fewer can
+#: be chance, or a verse both misheard (over recitation it hears what Cohere hears)
+MIN_CONFIRMED_WORDS = 4
 
 #: recitation this near (s) makes a stretch one of recitation: then Whisper alone is believed
 RECITATION_NEAR_SEC = 30.0
@@ -414,6 +426,11 @@ class RefineStats:
     #: places where Whisper wrote nothing and words were put in, and those words
     gaps: int = 0
     gap_words: int = 0
+    #: stretches and pauses the third listener was asked about, and those it confirmed
+    #: (they are among ``preferred`` and ``gaps``); why it could not be asked
+    third_asked: int = 0
+    third_confirmed: int = 0
+    third_failed: str = ""
     words: int = 0
     changed: int = 0
     #: words never replaced because Whisper heard them as a run of the Quran
@@ -430,6 +447,12 @@ class RefineStats:
             "quran_words": self.quran_words,
             **({"preferred": self.preferred} if self.preferred else {}),
             **({"gaps": self.gaps, "gap_words": self.gap_words} if self.gaps else {}),
+            **(
+                {"third_asked": self.third_asked, "third_confirmed": self.third_confirmed}
+                if self.third_asked
+                else {}
+            ),
+            **({"third_failed": self.third_failed} if self.third_failed else {}),
             **({"errors": self.errors[:5]} if self.errors else {}),
         }
 
@@ -600,6 +623,85 @@ class _Ears:
         return [None if x is None or y is None else _joined(x, y) for x, y in pairs]
 
 
+#: a third listener: the words it hears in each stretch (seconds of the file)
+Light = Callable[[Sequence[tuple[float, float]]], Sequence[Sequence[Word]]]
+
+
+class _Witness:
+    """The third listener, asked only about what Cohere wrote and did not repeat. Without one,
+    or once it failed, it confirms nothing: every stretch goes as it would without it."""
+
+    def __init__(self, light: Light | None, stats: RefineStats) -> None:
+        self._light, self._stats = light, stats
+
+    def __call__(self, asked: Sequence[tuple[Sound, str, str]]) -> list[float | None]:
+        """For each stretch (its sound, Whisper's text, Cohere's): how alike it and Cohere
+        heard it where it confirms Cohere's (:func:`choose`), else None."""
+        if self._light is None or not asked:
+            return [None] * len(asked)
+        try:
+            words = self._light([(s.start, s.end) for s, _, _ in asked])
+            texts = [_sentence_text(w) for _, w in zip(asked, words, strict=True)]
+        except Exception as exc:  # noqa: BLE001 - it only adds to what two listeners settled
+            self._stats.third_failed = f"{type(exc).__name__}: {exc}"[:300]
+            self._light = None
+            return [None] * len(asked)
+        self._stats.third_asked += len(asked)
+        out = [
+            _agreement(heard, text) if _confirms(whisper, heard, text, s) else None
+            for (s, whisper, heard), text in zip(asked, texts, strict=True)
+        ]
+        self._stats.third_confirmed += sum(x is not None for x in out)
+        return out
+
+
+def _unsettled(whisper: str, heard: str, again: str | None) -> bool:
+    """Whether Cohere's second hearing ``again``, which did not repeat ``heard``, leaves a
+    question for the third listener: not where it is nearer to Whisper's text, or gave none
+    (:func:`_joined`: a line it writes whatever it hears)."""
+    return bool(again) and not (
+        whisper and _agreement(whisper, again or "") > _agreement(heard, again or "")
+    )
+
+
+def _confirms(whisper: str, heard: str, third: str, sound: Sound) -> bool:
+    """Whether the third listener's text confirms Cohere's: it is its vote (:func:`choose`),
+    but on :data:`MIN_CONFIRMED_WORDS` words, and with no verse in either text, nor one half
+    right (its words two by two: a third of what is said at most, most of what is recited). It
+    can hear recitation, so its agreement does not say that this is speech, and a verse is
+    Whisper's to write, never as these two spell it."""
+    a, b = ([k for w in t.split() if (k := _key(w))] for t in (heard, third))
+    same = difflib.SequenceMatcher(None, a, b, autojunk=False).get_matching_blocks()
+    return (
+        sum(m.size for m in same) >= MIN_CONFIRMED_WORDS
+        and not any(any(verse_runs(x)) for x in (a, b))
+        and not any(sum(verse_runs(x, 2)) > MAX_VERSE * len(x) for x in (a, b))
+        and choose(whisper, heard, [third], sound)
+    )
+
+
+def _settled(
+    places: Sequence[tuple[Sound, str, str]], second: Sequence[str | None], witness: _Witness
+) -> list[float | None]:
+    """For each place (its sound, Whisper's text, Cohere's), how alike Cohere's text and the
+    hearing that settles for it are: Cohere's own ``second``, else the third listener's. None:
+    neither does."""
+    sure: list[float | None] = [
+        _agreement(heard, again)
+        if again is not None and choose(whisper, heard, [again], sound)
+        else None
+        for (sound, whisper, heard), again in zip(places, second, strict=True)
+    ]
+    left = [
+        i
+        for i, (_, whisper, heard) in enumerate(places)
+        if sure[i] is None and _unsettled(whisper, heard, second[i])
+    ]
+    for i, x in zip(left, witness([places[i] for i in left]), strict=True):
+        sure[i] = x
+    return sure
+
+
 def _joined(one: str, other: str) -> str:
     """Two halves' texts as one, or nothing where they are the same or one is empty: nobody
     says it all in each half, or in one of them alone (the cut is at a pause near the middle),
@@ -617,13 +719,15 @@ def refine(
     model: str,
     vocabulary: Sequence[str] = (),
     listener: Callable[[], Callable[[Any], list[float]] | None] = speech_listener,
+    light: Light | None = None,
 ) -> RefineStats:
     """Correct ``result``'s words in place with what ``recognise`` hears in each
     stretch of ``audio`` (16 kHz mono, on the transcript's own timeline). ``recognise``
     hears a list of stretches and returns their texts in the same order. ``listener`` gives
     what tells speech from silence (:func:`.vad.speech_listener`), asked for only when the two
     barely agree somewhere or Whisper wrote nothing for a while; where it gives None, Whisper
-    is believed there."""
+    is believed there. ``light`` is a third listener, or None: it hears only the stretches
+    where Cohere has likely text that it did not repeat."""
     stats = RefineStats(model=model)
     sentences = result.sentences
     all_words = [w for s in sentences for w in (s.words or [])]
@@ -666,6 +770,7 @@ def refine(
         if b - a >= SAMPLE_RATE // 2:
             todo.append(_Stretch(group, whisper, locked, a, b))
     ears = _Ears(recognise, stats)
+    witness = _Witness(light, stats)
     recited = _near_recitation([w for s in sentences for w in (s.words or [])])
     probs: list[Callable[[Any], list[float]] | None] = []  # asked for once, if at all
 
@@ -705,15 +810,15 @@ def refine(
             stats.kept += 1
     instead: dict[int, list[Sentence]] = {}  # by the first sentence they replace
     gone: set[int] = set()
-    for (st, text, what), second in zip(
-        doubted, ears.again(audio, [d[2] for d in doubted]), strict=True
-    ):
-        if second is not None and choose(_sentence_text(st.whisper), text, [second], what):
+    open_ = [(what, _sentence_text(st.whisper), text) for st, text, what in doubted]
+    sure = _settled(open_, ears.again(audio, [d[2] for d in doubted]), witness)
+    for (st, text, what), alike in zip(doubted, sure, strict=True):
+        if alike is not None:
             stats.preferred += 1
             words, alts = _instead(st.whisper, text, what, speller)
             stats.changed += sum(a.n for a in alts)
             words = _mark(words, verse_runs([_key(w.text) for w in words]))
-            instead[st.group[0]] = _as_sentences(words, alts, _agreement(text, second), what)
+            instead[st.group[0]] = _as_sentences(words, alts, alike, what)
             gone.update(range(st.group[0], st.group[-1] + 1))
         else:
             stats.kept += 1
@@ -723,7 +828,7 @@ def refine(
 
     for new in instead.values():
         result.sentences = _give_way(result.sentences, new[0].start, new[-1].end)
-    _fill_gaps(result, audio, ears, sound, speller, stats)
+    _fill_gaps(result, audio, ears, sound, speller, stats, witness)
 
     # merging drops no word, but a replacement's time can move a short sentence's only
     # word into its neighbour: the emptied sentence goes
@@ -768,6 +873,7 @@ def _fill_gaps(
     sound: Callable[[int, int], Sound | None],
     speller: Speller,
     stats: RefineStats,
+    witness: _Witness,
 ) -> None:
     """Hear the speech Whisper wrote nothing for, and put in what is heard twice. What is not,
     is heard once more in shorter pieces: Cohere loses its way in a long faint one."""
@@ -785,7 +891,9 @@ def _fill_gaps(
         spans = [w for gap in todo for w in _windows(gap.runs, limit) if w not in tried]
         tried.update(spans)
         found = [sound(int(a * SAMPLE_RATE), int(b * SAMPLE_RATE)) for a, b in spans]
-        heard = _heard_twice([g for g in found if g is not None and not g.recited], audio, ears)
+        heard = _heard_twice(
+            [g for g in found if g is not None and not g.recited], audio, ears, witness
+        )
         for g, text, sure in heard:
             words = [speller.spell(w) for w in text.split() if _key(w)]
             placed = _spread(g.start, g.end, words, flags=INSERTED, speech=g.runs)
@@ -836,18 +944,15 @@ def _without(gap: Sound, filled: Sequence[Sound]) -> Sound:
 
 
 def _heard_twice(
-    places: Sequence[Sound], audio: Any, ears: _Ears
+    places: Sequence[Sound], audio: Any, ears: _Ears, witness: _Witness
 ) -> list[tuple[Sound, str, float]]:
-    """Those of ``places`` where Cohere hears the same twice: its text, and how alike the two
-    hearings are."""
+    """Those of ``places`` where Cohere hears the same twice, or the third listener hears it
+    too: Cohere's text, and how alike the two hearings are."""
     first = ears(audio, [(int(g.start * SAMPLE_RATE), int(g.end * SAMPLE_RATE)) for g in places])
     likely = [(g, t) for g, t in zip(places, first, strict=True) if t and choose("", t, [t], g)]
-    out: list[tuple[Sound, str, float]] = []
     second = ears.again(audio, [g for g, _ in likely])
-    for (g, text), again in zip(likely, second, strict=True):
-        if again is not None and choose("", text, [again], g):
-            out.append((g, text, _agreement(text, again)))
-    return out
+    sure = _settled([(g, "", t) for g, t in likely], second, witness)
+    return [(g, t, x) for (g, t), x in zip(likely, sure, strict=True) if x is not None]
 
 
 def _alts(at: int, new: Sequence[str], was: Sequence[str] = ()) -> list[Alt]:

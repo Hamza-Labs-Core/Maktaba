@@ -192,6 +192,83 @@ async def test_it_corrects_whisper_s_transcript_and_the_subtitles_follow(
 
 
 @pytest.mark.asyncio
+async def test_the_light_listener_s_switch_queues_nothing_and_is_a_witness_when_on(
+    db: Database, tmp_path: Path, fake: FakeTranscriber, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Story 54.55: turned on, the next second listen gets it; what was heard stays heard."""
+    from maktaba_pipeline.stt import tinyasr
+    from tests.components._helpers import set_want
+
+    _hears(monkeypatch)
+    given: list[Any] = []
+    plain = tr._refine
+
+    def refine(*a: Any, **k: Any) -> Any:
+        given.append(k.get("light"))
+        return plain(*a, **k)
+
+    monkeypatch.setattr(tr, "_refine", refine)
+    monkeypatch.setattr(tinyasr, "unavailable", lambda: None)
+    rt = await core_runtime(db)
+    vid, _ = await _one_video(db, tmp_path)
+    await enqueue_job(db, subject_kind="video", subject_id=vid, stage="transcribe")
+    await drain_core(db, rt, only={"transcribe", "second_listen"})
+    row, fp = await _active(db, vid), await sl.input_fingerprint(db, Subject("video", vid))
+    assert given == [None]  # off: nothing of it reaches the listen
+
+    for want in ("enabled", "installed", "enabled"):
+        await set_want(db, tinyasr.COMPONENT, want)
+        assert await _sweep(db, monkeypatch) == 0
+        assert await sl.input_fingerprint(db, Subject("video", vid)) == fp
+        await enqueue_job(db, subject_kind="video", subject_id=vid, stage="second_listen")
+        await drain_core(db, rt, only={"second_listen"})
+        assert len(given) == 1 and (await _active(db, vid))["id"] == row["id"]
+    # the next one it hears for the first time has the witness
+    await db.execute("DELETE FROM transcripts WHERE video_id = $1", str(vid))
+    await enqueue_job(db, subject_kind="video", subject_id=vid, stage="transcribe", force=True)
+    await drain_core(db, rt, only={"transcribe", "second_listen"})
+    assert len(given) == 2 and given[1] is not None
+
+
+def test_the_light_listener_is_a_witness_only_for_arabic_where_it_is_installed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from types import SimpleNamespace
+
+    from maktaba_pipeline.stt import tinyasr
+    from maktaba_pipeline.stt.settings import WhisperSettings
+
+    audio, asked = np.zeros(16000, np.float32), []
+
+    def hear(sound: Any, stretches: Any, **k: Any) -> Any:
+        asked.append((sound is audio, stretches, k))
+        return []
+
+    monkeypatch.setattr(tinyasr, "hear", hear)
+    monkeypatch.setattr(tinyasr, "unavailable", lambda: None)
+    on: Any = SimpleNamespace(tinyasr_on=True)
+    # whatever Whisper this machine has: ``rules.tinyasr.use`` is about whole files
+    s = WhisperSettings(model="large-v3-turbo", cpu_threads=3)
+
+    def arabic(language: str = "ar", heard: str | None = "ar") -> Transcript:
+        return Transcript([], 1.0, language, "w", 0.0, detected_language=heard)
+
+    light = tr.third_listener(on, arabic(), audio, s)
+    assert light is not None and light([(0.0, 1.0)]) == []
+    assert asked == [(True, [(0.0, 1.0)], {"n_threads": 3})]
+    assert tr.third_listener(on, arabic(heard=None), audio, s) is not None
+    assert tr.third_listener(on, arabic("en", None), audio, s) is None
+    # a home that writes Arabic, and a French file: Whisper was told "ar" and heard "fr"
+    assert tr.third_listener(on, arabic(heard="fr"), audio, s) is None
+    off: Any = SimpleNamespace(tinyasr_on=False)
+    assert tr.third_listener(off, arabic(), audio, s) is None
+    off = SimpleNamespace()
+    assert tr.third_listener(off, arabic(), audio, s) is None
+    monkeypatch.setattr(tinyasr, "unavailable", lambda: "tool.tinyasr is not installed")
+    assert tr.third_listener(on, arabic(), audio, s) is None
+
+
+@pytest.mark.asyncio
 async def test_with_the_second_listen_off_it_passes_the_transcript_on(
     db: Database, tmp_path: Path, fake: FakeTranscriber, monkeypatch: pytest.MonkeyPatch
 ) -> None:
