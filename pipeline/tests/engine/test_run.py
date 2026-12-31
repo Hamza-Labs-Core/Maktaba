@@ -577,7 +577,11 @@ async def test_the_commit_stages_get_the_homes_review_switch(
     ids=["never_chosen", "off", "held", "on"],
 )  # fmt: skip
 async def test_transcribe_gets_the_homes_light_listener_switch(
-    db: Database, want: str | None, hold: bool, on: bool
+    db: Database,
+    monkeypatch: pytest.MonkeyPatch,
+    want: str | None,
+    hold: bool,
+    on: bool,
 ) -> None:
     """Story 54.55: only a home whose admin turned it on; a home with no row never chose it."""
     from types import SimpleNamespace
@@ -593,6 +597,20 @@ async def test_transcribe_gets_the_homes_light_listener_switch(
     ctx = SimpleNamespace(tinyasr_on=not on)
     await _review_gate(db, "transcribe", cast(Any, ctx))
     assert ctx.tinyasr_on is on
+    # this machine's own switch, not the home's: asked for the machine the worker runs on
+    from maktaba_pipeline.components import runner, store
+
+    asked: list[str] = []
+    real = store.desired
+
+    async def desired(db: Any, machine: str = store.HOME) -> Any:
+        asked.append(machine)
+        return await real(db)
+
+    monkeypatch.setattr(store, "desired", desired)
+    monkeypatch.setattr(runner, "current_machine", lambda: "node-7")
+    await _review_gate(db, "transcribe", cast(Any, ctx))
+    assert asked == [store.HOME, "node-7"]
     other = SimpleNamespace(tinyasr_on="unread")
     await _review_gate(db, "second_listen", cast(Any, other))
     assert other.tinyasr_on == "unread"

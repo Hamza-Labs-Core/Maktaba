@@ -293,7 +293,11 @@ def tool_path(name: str) -> str | None:
         from maktaba_pipeline.stt.tinyasr import files
 
         pack = files()
-        return os.path.realpath(pack.program) if pack is not None else None
+        if pack is None:
+            return None
+        # a link that leads out of the pack is not the pack's program
+        real, home = os.path.realpath(pack.program), os.path.realpath(pack.program.parent)
+        return real if os.path.dirname(real) == home else None
     found = explicit or shutil.which(name)
     return os.path.realpath(found) if found else None
 
@@ -742,6 +746,12 @@ def trash_grant(trash: str) -> str:
     return root if os.path.isdir(root) else trash
 
 
+def _under(path: str, folder: str) -> bool:
+    """Whether ``path`` is ``folder`` or in it."""
+    a, b = os.path.normcase(path), os.path.normcase(folder).rstrip("/\\")
+    return a == b or a.startswith((b + "/", b + os.sep))
+
+
 def policy_for(
     trusted: list[dict[str, object]],
     *,
@@ -792,6 +802,9 @@ def policy_for(
                 )
             elif str(a) == "library":
                 p.write += paths("library.write" if "library.write" in areas else "library")
+            elif str(a) == "models":
+                # the packs among the models are read only (story 54.55)
+                p.write += paths("models.write" if "models.write" in areas else "models")
             elif str(a) == "trash":
                 p.write += [trash_grant(x) for x in paths("trash")]
             else:
@@ -805,10 +818,8 @@ def policy_for(
     if group is not None and group != "net":
         p.net = False
     p.read, p.write, p.exec = sorted(set(p.read)), sorted(set(p.write)), sorted(set(p.exec))
+    # nothing the group may write may be started by it: whatever a setting puts where
+    p.exec = [x for x in p.exec if not any(_under(x, w) for w in (*p.write, p.run_dir) if w)]
     # a folder the group may write in full needs no name rule
-    p.write_named = sorted(
-        x
-        for x in set(p.write_named)
-        if not any(x == w or x.startswith(w.rstrip("/") + "/") for w in p.write)
-    )
+    p.write_named = sorted(x for x in set(p.write_named) if not any(_under(x, w) for w in p.write))
     return p

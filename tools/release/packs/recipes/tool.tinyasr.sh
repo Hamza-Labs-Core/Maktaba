@@ -34,7 +34,7 @@ VIRTUAL_ENV="$WORK/cross" uv pip install -q --require-hashes -r "$crate/cross-re
     bin="$(dirname "$(rustup which cargo)")"
     export PATH="$bin:$WORK/cross/bin:$PATH" CARGO_TARGET_DIR="$WORK/target"
     # no path of the building machine in the program: the same bytes from any checkout
-    export RUSTFLAGS="--remap-path-prefix=$crate=/src --remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=/cargo"
+    export RUSTFLAGS="--remap-path-prefix=$crate=/src --remap-path-prefix=$WORK=/work --remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=/cargo"
     cargo zigbuild --locked --release --target "$triple$glibc"
 )
 install -m 0755 "$WORK/target/$triple/release/maktaba-tinyasr$exe" "$stage/tinyasr/maktaba-tinyasr$exe"

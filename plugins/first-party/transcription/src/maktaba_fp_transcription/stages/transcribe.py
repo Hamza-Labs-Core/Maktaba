@@ -1589,6 +1589,10 @@ async def _store(
 SegmentRow = tuple[int, float, float, str, "float | None", str, "bytes | None"]
 
 
+#: what ``second_listen`` gives a stored sentence with no confidence
+UNKNOWN_LOGPROB = -10.0
+
+
 def segment_rows(sentences: list[Any]) -> tuple[list[SegmentRow], bool]:
     """``transcript_segments`` rows for ``sentences`` (without the transcript id): each
     sentence's words packed in ``word_data`` (Epic 52, story 52.1), what the second listen
@@ -1610,8 +1614,10 @@ def segment_rows(sentences: list[Any]) -> tuple[list[SegmentRow], bool]:
                 meta["word_misses"] = packed.misses
         if s.alt:
             meta["alt"] = s.alt
-        # an engine that gives no probability (TinyASR) says nothing of its confidence
-        sure = None if math.isnan(s.avg_logprob) else round(math.exp(s.avg_logprob), 4)
+        # an engine that gives no probability (TinyASR) says nothing of its confidence, and
+        # the second listen reads a sentence stored so as UNKNOWN_LOGPROB
+        unknown = math.isnan(s.avg_logprob) or s.avg_logprob <= UNKNOWN_LOGPROB
+        sure = None if unknown else round(math.exp(s.avg_logprob), 4)
         rows.append((seq, s.start, s.end, s.text, sure, dumps(meta), data))
     return rows, any_words
 

@@ -4,6 +4,7 @@ real program and models are heard by test_tinyasr_pack.py."""
 
 from __future__ import annotations
 
+import asyncio
 import json
 import math
 import os
@@ -11,6 +12,8 @@ import re
 import sys
 import textwrap
 import time
+from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
@@ -40,6 +43,8 @@ PROGRAM = textwrap.dedent(
     def say(doc):
         print(json.dumps(doc), flush=True)
     note("start", os.getpid(), args)
+    if script.get("start") == "hangs":
+        time.sleep(600)
     if script.get("start") == "fails":
         sys.exit("the model did not load")
     say({{"ready": 10}})
@@ -92,9 +97,11 @@ class Fake:
 
 
 @pytest.fixture
-def fake(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Fake:
+def fake(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Fake]:
     monkeypatch.setenv("MAKTABA_COMPONENTS_DIR", str(tmp_path / "packs"))
-    return Fake(tmp_path / "packs")
+    with ThreadPoolExecutor(tinyasr.FILES) as pool:  # its threads end with the test
+        monkeypatch.setattr(tinyasr, "_POOL", pool)
+        yield Fake(tmp_path / "packs")
 
 
 def sound(seconds: float) -> np.ndarray:
@@ -167,7 +174,9 @@ async def test_a_file_becomes_a_transcript(fake: Fake) -> None:
         ([["ar", 0.98]] * 3, True, "ar"),
         # a foreign opening, or a quotation, does not make a lecture foreign
         ([["en", 0.95], ["ar", 0.9], ["ar", 0.9]], True, "ar"),
-        ([["en", 0.95], None, ["ar", 0.6]], True, "ar"),
+        ([None, None, ["ar", 0.6]], True, "ar"),
+        # as much of one as of the other: not surely Arabic
+        ([["en", 0.95], None, ["ar", 0.6]], False, None),
         # an Arabic recitation does not make a foreign lecture Arabic
         ([["ar", 0.95], ["en", 0.9], ["en", 0.9]], False, "en"),
         ([["tr", 0.9]] * 3, False, "tr"),
@@ -278,9 +287,8 @@ def test_a_transcript_names_the_model_the_pack_pins() -> None:
 def test_the_runner_may_run_the_packs_program_and_no_other(
     fake: Fake, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The transcription runner's sandbox (story 54.23): the pack is among its folders, and
-    its program is the tool, never one of that name on PATH."""
-    from maktaba_pipeline.plugins.native import _model_folders
+    """The transcription runner's sandbox (story 54.23): the pack's program is the tool, never
+    one of that name on PATH, nor one that a link in the pack leads to."""
     from maktaba_plugin_runner import sandbox
 
     stray = tmp_path / "bin" / "tinyasr"
@@ -289,7 +297,114 @@ def test_the_runner_may_run_the_packs_program_and_no_other(
     stray.chmod(0o755)
     monkeypatch.setenv("PATH", str(stray.parent))
     assert sandbox.tool_path("tinyasr") == os.path.realpath(fake.dir / "maktaba-tinyasr")
-    pack = str(tmp_path / "packs" / tinyasr.PACK)
-    assert pack in _model_folders()
-    (fake.dir / "maktaba-tinyasr").unlink()
+    program = fake.dir / "maktaba-tinyasr"
+    program.unlink()
     assert sandbox.tool_path("tinyasr") is None
+    program.symlink_to(stray)
+    assert sandbox.tool_path("tinyasr") is None
+
+
+@needs_script
+@pytest.mark.asyncio
+async def test_a_program_stuck_while_it_loads_is_ended(
+    fake: Fake, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fake.answers(start="hangs")
+
+    async def tick(at: float) -> None:
+        if fake.running():
+            raise Cancelled
+
+    with pytest.raises(Cancelled):
+        await tinyasr.transcribe(sound(6), tick=tick, every=0.05)
+    assert fake.running() == []
+    monkeypatch.setattr(tinyasr, "STALL_S", 0.3)
+    with pytest.raises(tinyasr.EngineFailed, match="said nothing"):
+        await tinyasr.transcribe(sound(6), every=0.05)
+    assert fake.running() == []
+
+
+@needs_script
+@pytest.mark.asyncio
+async def test_a_file_past_the_limit_waits_and_can_be_stopped_while_it_does(
+    fake: Fake, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pool = ThreadPoolExecutor(1)
+    monkeypatch.setattr(tinyasr, "_POOL", pool)
+    fake.answers(hear="hangs")
+    stop_first = False
+
+    async def first(at: float) -> None:
+        if stop_first:
+            raise Cancelled
+
+    async def second(at: float) -> None:
+        raise Cancelled
+
+    one = asyncio.create_task(tinyasr.transcribe(sound(6), tick=first, every=0.05))
+    while not any(x[0] == "hear" for x in fake.log()):
+        await asyncio.sleep(0.05)
+    # the second waits for its turn: no program of its own, and a cancel reaches it
+    with pytest.raises(Cancelled):
+        await tinyasr.transcribe(sound(6), tick=second, every=0.2)
+    assert len(fake.running()) == 1 and not one.done()
+    stop_first = True
+    with pytest.raises(Cancelled):
+        await one
+    assert [x[0] for x in fake.log()].count("start") == 1 and fake.running() == []
+    fake.answers(lines=LINES)  # the turn was given back
+    assert (await tinyasr.transcribe(sound(6))).sentences
+    pool.shutdown()
+
+
+def test_few_files_are_heard_at_once() -> None:
+    assert 1 <= tinyasr.FILES <= 2
+
+
+@pytest.mark.asyncio
+async def test_the_packs_are_read_only_and_a_new_one_restarts_the_runner(
+    fake: Fake, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The runner may start the pack's program, so it must not be able to change it; and a
+    sandbox built from another version's folders refuses the new program."""
+    from maktaba_pipeline.plugins import native
+    from maktaba_plugin_runner import sandbox
+
+    for k, d in {
+        "HOME": "home", "MAKTABA_MODELS_DIR": "models", "MAKTABA_RUNNER_DIR": "runners",
+    }.items():  # fmt: skip
+        monkeypatch.setenv(k, str(tmp_path / d))
+    home = tmp_path / "packs" / tinyasr.PACK
+    program = Path(os.path.realpath(fake.dir / "maktaba-tinyasr"))
+    monkeypatch.setattr(sandbox, "tool_path", lambda name: str(program))
+
+    async def seen() -> tuple[dict[str, str], str]:
+        """What a runner reads, as the worker writes it (a database with no library)."""
+        digest = await native.write_areas(object())
+        written = json.loads((tmp_path / "runners" / native.AREAS_FILE).read_text())
+        assert written["digest"] == digest
+        return written["areas"], digest
+
+    def policy(areas: dict[str, str]) -> sandbox.Policy:
+        trusted: list[dict[str, object]] = [
+            {"files": {"read": ["models"], "write": ["models"]}, "exec": ["tinyasr"]}
+        ]
+        return sandbox.policy_for(trusted, areas=areas, api_socket="", own_socket="", run_dir="")
+
+    areas, first = await seen()
+    p = policy(areas)
+    assert p.exec == [str(program)]
+    assert os.path.realpath(home) in p.read and os.path.realpath(tmp_path / "models") in p.write
+    assert not [w for w in p.write if str(program).startswith(w)]
+    # were it ever in a folder the group writes (a setting), it is not started at all
+    assert policy({"models": str(tmp_path)}).exec == []
+
+    # the same version again, in a folder made anew
+    fake.dir.parent.rename(home / "old")
+    (home / "1.0").mkdir()
+    again = (await seen())[1]
+    assert again != first
+    (home / "2.0").mkdir()
+    (home / "current").write_text("2.0\n")
+    areas, updated = await seen()
+    assert updated != again and os.path.realpath(home / "2.0") in areas["models"].split(";")

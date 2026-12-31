@@ -255,5 +255,7 @@ async def test_a_cancelled_job_is_not_given_to_whisper(monkeypatch: pytest.Monke
 def test_an_unknown_confidence_is_stored_as_none() -> None:
     (unknown,) = tinyasr.sentences(WORDS)
     known = replace(unknown, avg_logprob=math.log(0.5))
-    rows, any_words = tr.segment_rows([unknown, known])
-    assert [r[4] for r in rows] == [None, 0.5] and any_words
+    # the second listen reads a stored None back as this, and stores the sentence again
+    passed = replace(unknown, avg_logprob=-10.0)
+    rows, any_words = tr.segment_rows([unknown, known, passed])
+    assert [r[4] for r in rows] == [None, 0.5, None] and any_words

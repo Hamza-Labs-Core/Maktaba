@@ -1351,7 +1351,10 @@ async def areas_doc(db: Any, path_map: Any = None) -> dict[str, str]:
         # each writable root's trash (library_mgmt.trash.TRASH_DIR)
         "trash": ";".join(f"{r}/.maktaba/trash" for r in sorted(writable)),
         "data.thumbnails": thumbs,
-        "models": ";".join(_model_folders()),
+        "models": ";".join(sorted({*_model_folders(), *_pack_folders()})),
+        # the packs are read, never written: a group that may write models could otherwise
+        # change a program it may start (tool.tinyasr, story 54.55)
+        "models.write": ";".join(_model_folders()),
         # the YouTube downloads' work folder (MAKTABA_YT_WORK, else ~/.maktaba/work/yt) and
         # the audio cache extract writes its WAV in (audio.extract.cache_path_for, story 54.36)
         "data.cache": ";".join(
@@ -1409,29 +1412,45 @@ def _pack_folders() -> list[str]:
     (``runtime.lang`` and each ``lang.*``: their dictionaries and data), which ``word_check``
     reads in tv.maktaba.review's runner (story 62.07), and the light Arabic listener
     (``tool.tinyasr``: its program and models), which ``transcribe`` runs (story 54.55). Only
-    those that exist: a pack installed later changes the areas, and the runner starts again on
-    them."""
+    those that exist, each with the version in use: a pack installed or updated later changes
+    the areas, and the runner starts again on them."""
     from ..components import packs as component_packs
 
     root = component_packs.root()
     if root is None or not root.is_dir():
         return []
-    return [
-        str(d)
-        for d in sorted(root.iterdir())
-        if d.is_dir() and (d.name in ("runtime.lang", "tool.tinyasr") or d.name.startswith("lang."))
-    ]
+    out: list[str] = []
+    for d in sorted(root.iterdir()):
+        if d.is_dir() and (
+            d.name in ("runtime.lang", "tool.tinyasr") or d.name.startswith("lang.")
+        ):
+            out.append(os.path.realpath(d))
+            if (used := component_packs.pack_dir(d.name, root)) is not None:
+                out.append(os.path.realpath(used))
+    return out
+
+
+def _packs_mark() -> str:
+    """Which folders the packs in use are, beyond their paths: a pack removed and installed
+    again at the same version has the same path, but a sandbox built before still holds the
+    old folder and refuses the new program."""
+    out: list[str] = []
+    for d in _pack_folders():
+        with contextlib.suppress(OSError):
+            st = os.stat(d)
+            out.append(f"{d}={st.st_ino}")
+    return ";".join(out)
 
 
 def _model_folders() -> list[str]:
-    """Where this machine's models are: the Hugging Face cache (``HF_HOME``, else its
-    default), CAMeL Tools' data, the model cache root, the share's models folder and the
-    packs with models installed on this machine (:func:`_pack_folders`)."""
+    """Where this machine's models are kept and fetched to: the Hugging Face cache
+    (``HF_HOME``, else its default), CAMeL Tools' data, the model cache root and the share's
+    models folder. Not the packs (:func:`_pack_folders`), which only the installer writes."""
     env = os.environ
     hf = env.get("HF_HOME") or os.path.join(
         env.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"), "huggingface"
     )
-    out = {hf, *_pack_folders()}
+    out = {hf}
     for k in ("CAMELTOOLS_DATA", "MAKTABA_MODEL_CACHE_DIR", "MAKTABA_MODELS_DIR"):
         if (env.get(k) or "").strip():
             out.add(env[k].strip())
@@ -1453,7 +1472,7 @@ async def write_areas(db: Any, path_map: Any = None) -> str:
     from maktaba_plugin_runner import runner_dir
 
     doc = await areas_doc(db, path_map)
-    digest = areas_digest(doc)
+    digest = areas_digest({**doc, "packs": _packs_mark()})
     if _AREAS_WRITTEN and _AREAS_WRITTEN[-1] == digest:
         return digest
     d = runner_dir()

@@ -128,5 +128,5 @@ def test_the_catalog_says_what_the_manifests_do() -> None:
         assert c is not None, p["id"]
         if "screen" in m:
             assert "person" in c.starts, f"{p['id']} has a page that a person waits on"
-        if {s["lane"] for s in m["stage"]} == {"channels"}:
+        if {s["lane"] for s in m.get("stage", [])} == {"channels"}:
             assert {"air", "service"} & set(c.gives), f"{p['id']} works for live TV"

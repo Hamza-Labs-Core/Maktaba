@@ -111,6 +111,14 @@
         "metadata"
       ]
     },
+    "transcription.tinyasr": {
+      "starts": [
+        "media"
+      ],
+      "gives": [
+        "metadata"
+      ]
+    },
     "subtitles": {
       "starts": [
         "work"

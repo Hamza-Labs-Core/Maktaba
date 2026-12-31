@@ -31,6 +31,7 @@ import sys
 import threading
 import time
 from collections.abc import Callable, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 from types import TracebackType
@@ -77,6 +78,12 @@ LANGUAGE_MIN_PROB = 0.5
 ASK_S = 60.0
 #: no answer for this long: the program is stuck, and is ended (s)
 STALL_S = 600.0
+#: how many files it hears at once in a process: a worker with no GPU still has many
+#: transcribe jobs open, and each program takes its threads and about 150 MB
+FILES = max(1, min(2, (os.cpu_count() or 2) // 4))
+#: the threads that wait on a program: its own, so a long file holds none of the pool the
+#: file reads share, and the files past FILES wait for their turn here
+_POOL = ThreadPoolExecutor(FILES, thread_name_prefix="tinyasr")
 
 _ASK = 1 << 31
 _CHUNK = 10 * SAMPLE_RATE
@@ -143,7 +150,14 @@ def threads(configured: int = 0) -> int:
 class Listener:
     """The running program. One stretch at a time, from one thread; :meth:`stop` from any."""
 
-    def __init__(self, n_threads: int = 1, found: Files | None = None) -> None:
+    def __init__(
+        self,
+        n_threads: int = 1,
+        found: Files | None = None,
+        started: Callable[[Listener], None] | None = None,
+    ) -> None:
+        """Start it and wait until its models are loaded. ``started`` is given it before that
+        wait, so another thread can end a program that never becomes ready."""
         f = found or files()
         if f is None:
             raise EngineFailed(f"{PACK} is not installed")
@@ -167,6 +181,8 @@ class Listener:
         #: when it last answered (``time.monotonic``)
         self.answered = time.monotonic()
         try:
+            if started is not None:
+                started(self)
             self.version = int(self._line()["ready"])
         except BaseException:
             self.close()
@@ -268,9 +284,9 @@ class Listener:
 
 def spoken(listener: Listener, audio: np.ndarray) -> str | None:
     """The language of a file's speech, or None when it is not sure (or nobody speaks).
-    Three places are heard (the start, a third and two thirds in). Arabic in one of them is
-    enough, unless two others are surely in another language: a foreign opening, or a
-    quotation, does not make an Arabic lecture foreign."""
+    Three places are heard (the start, a third and two thirds in), and Arabic must be sure in
+    more of them than other languages are: a foreign opening does not make an Arabic lecture
+    foreign, and one Arabic quotation does not make a foreign one Arabic."""
     n = int(ASK_S * SAMPLE_RATE)
     places = [0] if audio.size <= 2 * n else [0, audio.size // 3, 2 * audio.size // 3]
     sure: list[str] = []
@@ -279,9 +295,10 @@ def spoken(listener: Listener, audio: np.ndarray) -> str | None:
         if got is not None and got[1] >= LANGUAGE_MIN_PROB:
             sure.append(got[0])
     foreign = [g for g in sure if not is_arabic(g)]
-    if len(foreign) < len(sure) and len(foreign) < 2:
+    arabic = len(sure) - len(foreign)
+    if arabic > len(foreign):
         return LANGUAGE
-    return foreign[0] if foreign else None
+    return foreign[0] if len(foreign) > arabic else None
 
 
 _END = re.compile(r"[.!?؟…][\"'»”)\]]*$")
@@ -342,7 +359,8 @@ async def transcribe(
 ) -> Transcript:
     """The whole file. ``tick`` (a coroutine function) is awaited every ``every`` seconds with
     how far it has heard (s); what it raises (a job cancelled or paused) stops the program and
-    is raised here. Raises :class:`NotArabic` or :class:`EngineFailed`."""
+    is raised here, also while the file waits for its turn (``FILES``). Raises
+    :class:`NotArabic` or :class:`EngineFailed`."""
     at = 0.0
     running: list[Listener] = []
     given_up = threading.Event()
@@ -351,12 +369,14 @@ async def transcribe(
         nonlocal at
         at = s
 
+    def started(it: Listener) -> None:
+        running.append(it)
+        if given_up.is_set():
+            it.stop()
+
     def work() -> Transcript:
         t0 = time.monotonic()
-        with Listener(n_threads) as it:
-            running.append(it)
-            if given_up.is_set():
-                it.stop()
+        with Listener(n_threads, started=started) as it:
             language = spoken(it, audio)
             if not is_arabic(language):
                 raise NotArabic(language)
@@ -372,7 +392,8 @@ async def transcribe(
                 backend_version=f"tinyasr-{it.version}",
             )
 
-    task = asyncio.ensure_future(asyncio.to_thread(work))
+    turn = _POOL.submit(work)
+    task = asyncio.wrap_future(turn)
     try:
         while True:
             done, _ = await asyncio.wait({task}, timeout=every)
@@ -383,7 +404,7 @@ async def transcribe(
             if running and time.monotonic() - running[0].answered > STALL_S:
                 raise EngineFailed(f"it said nothing for {STALL_S:.0f} s")
     finally:
-        if not task.done():
+        if not task.done() and not turn.cancel():  # not one still waiting for its turn
             given_up.set()
             for it in running:
                 it.stop()
