@@ -13,6 +13,8 @@ import sys
 import textwrap
 import time
 import unicodedata
+from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import numpy as np
@@ -28,7 +30,7 @@ pytestmark = pytest.mark.skipif(not PACK, reason="MAKTABA_TEST_TINYASR_PACK name
 
 
 @pytest.fixture(autouse=True)
-def installed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def installed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     """The pack as an installed one: ``<components>/tool.tinyasr/<version>``."""
     import shutil
 
@@ -36,6 +38,9 @@ def installed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     shutil.copytree(PACK, home / "1.0")
     (home / "current").write_text("1.0\n")
     monkeypatch.setenv("MAKTABA_COMPONENTS_DIR", str(tmp_path))
+    with ThreadPoolExecutor(1) as pool:  # its thread ends with the test
+        monkeypatch.setattr(tinyasr, "_POOL", pool)
+        yield
 
 
 def clip(name: str) -> np.ndarray:

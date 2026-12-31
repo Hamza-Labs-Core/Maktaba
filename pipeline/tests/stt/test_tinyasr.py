@@ -376,7 +376,9 @@ async def test_the_packs_are_read_only_and_a_new_one_restarts_the_runner(
         monkeypatch.setenv(k, str(tmp_path / d))
     home = tmp_path / "packs" / tinyasr.PACK
     program = Path(os.path.realpath(fake.dir / "maktaba-tinyasr"))
-    monkeypatch.setattr(sandbox, "tool_path", lambda name: str(program))
+    other = tmp_path / "packs" / "tool.ffmpeg" / "ffmpeg"
+    tools = {"tinyasr": str(program), "ffmpeg": str(other)}
+    monkeypatch.setattr(sandbox, "tool_path", tools.get)
 
     async def seen() -> tuple[dict[str, str], str]:
         """What a runner reads, as the worker writes it (a database with no library)."""
@@ -387,17 +389,18 @@ async def test_the_packs_are_read_only_and_a_new_one_restarts_the_runner(
 
     def policy(areas: dict[str, str]) -> sandbox.Policy:
         trusted: list[dict[str, object]] = [
-            {"files": {"read": ["models"], "write": ["models"]}, "exec": ["tinyasr"]}
+            {"files": {"read": ["models"], "write": ["models"]}, "exec": ["ffmpeg", "tinyasr"]}
         ]
         return sandbox.policy_for(trusted, areas=areas, api_socket="", own_socket="", run_dir="")
 
     areas, first = await seen()
     p = policy(areas)
-    assert p.exec == [str(program)]
+    assert p.exec == sorted(tools.values())
     assert os.path.realpath(home) in p.read and os.path.realpath(tmp_path / "models") in p.write
     assert not [w for w in p.write if str(program).startswith(w)]
-    # were it ever in a folder the group writes (a setting), it is not started at all
-    assert policy({"models": str(tmp_path)}).exec == []
+    # were it ever in a folder the group writes (a setting), it is not started at all; a tool
+    # its stages cannot do without still is
+    assert policy({"models": os.path.realpath(tmp_path)}).exec == [str(other)]
 
     # the same version again, in a folder made anew
     fake.dir.parent.rename(home / "old")

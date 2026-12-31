@@ -784,6 +784,7 @@ def policy_for(
     def paths(area: str) -> list[str]:
         return [x for x in areas.get(area, "").split(";") if x]
 
+    engines: set[str] = set()
     for t in trusted:
         own = str(t.get("runner") or "")
         if group is not None and own not in (group, "own"):
@@ -813,13 +814,17 @@ def policy_for(
             found = tool_path(str(tool))
             if found:
                 p.exec.append(found)
+                if tool == "tinyasr":
+                    engines.add(found)
         p.net |= bool(t.get("net"))
         p.gpu |= str(t.get("gpu") or "none") != "none"
     if group is not None and group != "net":
         p.net = False
     p.read, p.write, p.exec = sorted(set(p.read)), sorted(set(p.write)), sorted(set(p.exec))
-    # nothing the group may write may be started by it: whatever a setting puts where
-    p.exec = [x for x in p.exec if not any(_under(x, w) for w in (*p.write, p.run_dir) if w)]
+    # the speech engine is not started where the group could change it (a models folder set
+    # above the packs): Whisper hears the file instead. The older tools stay: without its
+    # tool a stage runs in the worker, with no sandbox at all
+    p.exec = [x for x in p.exec if x not in engines or not any(_under(x, w) for w in p.write)]
     # a folder the group may write in full needs no name rule
     p.write_named = sorted(x for x in set(p.write_named) if not any(_under(x, w) for w in p.write))
     return p
