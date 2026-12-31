@@ -493,7 +493,11 @@ def test_what_cohere_hears_twice_on_speech_is_believed_over_whisper() -> None:
     assert len(hear.secs) == 3 and sum(hear.secs[1:]) == pytest.approx(hear.secs[0], abs=0.01)
     words = [w for s in t.sentences for w in s.words or []]
     assert all(w.flags == HEARD_DIFFERENTLY and w.prob == 0.9 for w in words)
-    assert t.sentences[0].alt is not None and t.sentences[0].alt[0]["whisper"] == WHISPER
+    assert (
+        t.sentences[0].alt is not None
+        and " ".join(a["whisper"] for s in t.sentences for a in s.alt or [] if a["whisper"])
+        == WHISPER
+    )
 
 
 @pytest.mark.parametrize(
@@ -510,6 +514,8 @@ def test_what_cohere_hears_twice_on_speech_is_believed_over_whisper() -> None:
         ("ذَهَبَ الوَلَدُ إِلَى السُّوقِ مُبَكِّرًا وَاشتَرَى خُبزًا كَثِيرًا لَهُم وَعَادَ",) * 2,  # as recitation is
         ("5] ذهبنا أمس إلى السوق واشترينا خبزا وجبنا ثم رجعنا",) * 2,  # a verse's number
         ("i keep my breath and let the lamp go down slowly",) * 2,  # a song's English
+        (VERSE + " وشاهد ومشهود قتل أصحاب الأخدود",) * 2,  # a verse Whisper misheard
+        ("والسماء ذات البروج كلام وشاهد ومشهود قتل كلام آخر",) * 2,  # half of it in short runs
         ("@@@@موسيقى", "@@@@موسيقى"),
         ("", ""),
     ],
@@ -518,6 +524,38 @@ def test_what_cohere_invents_never_replaces_whisper(heard: str, again: str) -> N
     t, stats, _ = disagree(heard, *halves(again))
     assert text_of(t) == WHISPER and stats.kept == 1 and stats.preferred == 0
     assert t.sentences[0].alt is None
+
+
+def test_a_verse_quoted_in_speech_is_believed_and_marked() -> None:
+    quote = " ".join(COHERE.split()[:10] + VERSE.split()[:4])
+    for t in (disagree(quote, *halves(quote))[0], gap(quote, *halves(quote))[0]):
+        words = {w.text: w.flags for s in t.sentences for w in s.words or []}
+        assert quote in text_of(t)
+        assert all(words[w] & QURAN for w in VERSE.split()[:4]) and not words["السوق"] & QURAN
+
+
+def test_a_sentence_that_starts_before_its_words_is_held_to_them() -> None:
+    text = "انتهى الدرس اليوم"
+    late = Sentence(8.1, 31.0, text, -0.1, 0.0, timed(text, 29.0))
+    t = Transcript([sentence(WHISPER, 0, 1.0), late], 31.0, "ar", "m", 0.0)
+    hear = Hearings(COHERE, text, *halves(COHERE))
+    rf.refine(t, speech((0, 9), total=31.0), hear, None, "c", listener=hears_speech)
+    assert text_of(t) == f"{COHERE} {text}"
+    assert 8.1 < t.sentences[-2].end <= t.sentences[-1].start
+
+
+def test_a_sentence_of_punctuation_gives_way_to_believed_words() -> None:
+    dots = Sentence(8.1, 9.0, "...", -1, 0.0, None)
+    t = Transcript([sentence(WHISPER, 0, 1.0), dots], 9.0, "ar", "m", 0.0)
+    hear = Hearings(COHERE, *halves(COHERE))
+    rf.refine(t, speech((0, 9), total=9.0), hear, None, "c", listener=hears_speech)
+    assert text_of(t) == COHERE
+
+
+def test_a_line_heard_in_one_half_alone_is_not_heard_twice() -> None:
+    for both in ((COHERE, ""), ("", COHERE)):
+        t, stats, _ = disagree(COHERE, *both)
+        assert text_of(t) == WHISPER and stats.preferred == 0
 
 
 def test_whisper_is_believed_where_nobody_speaks() -> None:
@@ -587,14 +625,40 @@ def test_believed_words_are_placed_by_what_both_heard_and_where_somebody_speaks(
     assert [x.start for x in words[5:]] == [10.0, 10.5, 11.0, 11.5]
     assert words[0].start == 2.0 and words[4].end == 6.0  # not over the silence before 2 s
     assert [x.flags for x in words] == [HEARD_DIFFERENTLY] * 5 + [0] * 4
-    assert alts == [rf.Alt(0, 5, "ترجمة", "خرجنا نشتري خبزا وجبنا ثم")]
+    # said word by word: the review offers what a word's mark says as its correction
+    assert [(x.i, x.n, x.cohere) for x in alts] == [
+        (i, 1, w) for i, w in enumerate(["خرجنا", "نشتري", "خبزا", "وجبنا", "ثم"])
+    ]
+    assert "".join(x.whisper for x in alts) == "ترجمة"
+
+
+def test_a_word_is_never_drawn_over_a_pause() -> None:
+    words = rf._spread(0, 30, ["كلمة"] * 21, speech=((4.0, 9.0), (20.0, 25.5)))
+    assert len(words) == 21 and max(w.end - w.start for w in words) < 1
+    assert words[0].start == 4.0 and words[-1].end == 25.5
+    assert all(w.end <= 9.0 or w.start >= 20.0 for w in words)
+    # too little speech to hold them: the whole of it
+    few = rf._spread(0, 4, ["كلمة"] * 8, speech=((0.0, 0.1),))
+    assert few[-1].end == 4.0
+
+
+@pytest.mark.parametrize("early", [True, False])
+def test_what_both_heard_with_no_time_for_the_words_beside_it_places_nothing(early: bool) -> None:
+    same = timed("خبزا وجبنا", 0.0 if early else 7.2, 0.4)
+    other = [Word(3.0, 3.5, "كلام", 0.9)]
+    w = [*same, *other] if early else [*other, *same]
+    more = "ذهبنا أمس إلى السوق الكبير ومعنا أخي الصغير."
+    text = f"{more} خبزا وجبنا" if early else f"خبزا وجبنا {more}"
+    sound = rf.Sound(0.0, 8.0, 8.0, runs=((0.0, 8.0),))
+    words, _ = rf._instead(w, text, sound, no_speller())
+    assert [x.start for x in words] == [pytest.approx(0.8 * i) for i in range(10)]
 
 
 def test_a_word_drawn_over_a_silence_places_nothing() -> None:
-    w = [Word(0.0, 0.5, "نشتري", 0.9), Word(0.5, 7.5, "خبزا", 0.9), *timed("كلام آخر", 7.5, 0.2)]
-    sound = rf.Sound(0.0, 8.0, 8.0, runs=((0.0, 8.0),))
+    w = [Word(1.0, 1.5, "نشتري", 0.9), Word(1.5, 7.5, "خبزا", 0.9), *timed("كلام آخر", 7.5, 0.2)]
+    sound = rf.Sound(0.0, 10.0, 10.0, runs=((0.0, 10.0),))
     words, _ = rf._instead(w, "خرجنا نشتري خبزا من البيت", sound, no_speller())
-    assert [x.start for x in words] == [0.0, 1.6, 3.2, 4.8, 6.4]
+    assert [x.start for x in words] == [0.0, 2.0, 4.0, 6.0, 8.0]
 
 
 def test_one_word_both_heard_places_nothing() -> None:
@@ -608,9 +672,9 @@ def test_believed_words_become_sentences_that_fit_a_subtitle() -> None:
     long = " ".join(f"كلمة{c}" for c in "ابتثجحخدذرزسشصضطظعغفقكلمنهوي")
     sound = rf.Sound(0.0, 28.0, 28.0)
     words = rf._spread(0.0, 28.0, long.split())
-    out = rf._as_sentences(words, [rf.Alt(0, len(words), "واحد", long)], 0.6, sound)
+    out = rf._as_sentences(words, rf._alts(0, long.split(), ["واحد"]), 0.6, sound)
     assert max(s.end - s.start for s in out) <= 8.0 and " ".join(s.text for s in out) == long
-    assert [a["whisper"] for s in out for a in s.alt or []] == ["واحد"] + [""] * (len(out) - 1)
+    assert "".join(a["whisper"] for s in out for a in s.alt or []) == "واحد"
     for s in out:
         for a in s.alt or []:
             its = (s.words or [])[a["i"] : a["i"] + a["n"]]
@@ -644,7 +708,7 @@ def test_speech_whisper_wrote_nothing_for_is_put_in() -> None:
     ends = [(s.start, s.end) for s in t.sentences]
     assert all(a[1] <= b[0] for a, b in zip(ends, ends[1:], strict=False))
     assert middle[0].alt == [
-        {"i": 0, "n": len(middle[0].text.split()), "whisper": "", "cohere": middle[0].text}
+        {"i": i, "n": 1, "whisper": "", "cohere": w} for i, w in enumerate(middle[0].text.split())
     ]
 
 
@@ -654,13 +718,73 @@ def test_speech_whisper_wrote_nothing_for_is_put_in() -> None:
         (COHERE, OTHER),
         (CREDIT, CREDIT),
         ("@@@@ضوضاء", "@@@@ضوضاء"),
-        # a verse is Whisper's to write
+        (COHERE, ""),
+        # a verse is Whisper's to write, whatever is said after it
+        (VERSE + " وشاهد ومشهود ثم رجعنا إلى البيت مشيا مع أخي الصغير",) * 2,
         (VERSE + " وشاهد ومشهود قتل أصحاب الأخدود", VERSE + " وشاهد ومشهود قتل أصحاب الأخدود"),
     ],
 )
 def test_nothing_is_invented_in_a_pause_of_whisper_s(heard: str, again: str) -> None:
     t, stats, _ = gap(heard, *halves(again), *(["كلام غيره تماما هنا"] * 9))
     assert len(t.sentences) == 2 and stats.gaps == 0 and "gaps" not in stats.as_dict()
+
+
+def test_what_whisper_wrote_at_the_wrong_time_is_not_written_twice() -> None:
+    # 22 words said evenly over 12 s; Whisper has them all, the first 20 within 5 s
+    said = (COHERE + " " + OTHER).split()[:22]
+    w = [*timed(" ".join(said[:20]), 0, 0.25), *timed(" ".join(said[20:]), 11, 0.5)]
+    t = Transcript([Sentence(0, 12, " ".join(said), -0.1, 0.0, w)], 12.0, "ar", "m", 0.0)
+    pause = " ".join(said[9:20])
+    hear = Hearings(" ".join(said), pause, *halves(pause), "", "")
+    stats = rf.refine(
+        t,
+        speech((0, 12), total=12.0),
+        hear,
+        None,
+        "c",
+        listener=lambda: lambda a: [0.9] * (len(a) // 512),
+    )
+    assert len(hear.secs) >= 4 and text_of(t) == " ".join(said) and stats.gaps == 0
+
+
+def test_only_what_is_new_beside_the_words_around_a_pause_is_put_in() -> None:
+    whole = f"الدرس الأول {COHERE} انتهى الدرس"
+    t, stats, _ = gap(whole, *halves(whole))
+    assert text_of(t) == f"بدأ الدرس الأول {COHERE} انتهى الدرس اليوم"
+    assert stats.gap_words == len(COHERE.split())
+    assert rf._overlap(["كلام", "ثم"], ["ثم", "قال"]) == 1
+    assert rf._overlap(["ثم", "كلام"], ["ثم", "قال"]) == 0
+    assert rf._overlap(["ثم", "خرج"], (OTHER + " ثم خرج").split()) == 0  # said again, later
+    assert rf._overlap(["قال", "ثم", "خرج", "من", "البيت", "مسرعا"], ["ثم", "خرج", "وعاد"]) == 0
+
+
+def test_faint_speech_put_in_is_still_reviewed() -> None:
+    sound = rf.Sound(0.0, 10.0, 3.2)
+    (s,) = rf._as_sentences(rf._spread(0, 6, COHERE.split()[:8]), [], 0.6, sound)
+    assert s.no_speech_prob <= 0.6  # above it the review skips the sentence
+
+
+def test_speech_after_recitation_in_one_long_pause_is_put_in() -> None:
+    verse = VERSE + " وشاهد ومشهود"
+    t = Transcript([sentence(verse, 0)], 70.0, "ar", "m", 0.0)
+    audio = speech((0, 4), (8, 14), (50, 58), total=70.0)
+    hear = Hearings(verse, COHERE, *halves(COHERE))
+    stats = rf.refine(t, audio, hear, None, "c", listener=hears_speech)
+    assert stats.gaps == 1 and text_of(t) == f"{verse} {COHERE}" and hear.texts == []
+    assert t.sentences[1].start > 49
+
+
+def test_a_sentence_of_punctuation_hides_no_speech_and_none_overlap() -> None:
+    first = sentence("بدأ الدرس الأول", 0)
+    first.end = 9.0  # later than its last word
+    dots = Sentence(2, 29, "...", -1, 0.0, None)
+    t = Transcript([first, dots, sentence("انتهى الدرس اليوم", 32)], 34.5, "ar", "m", 0.0)
+    hear = Hearings("بدأ الدرس الأول", "انتهى الدرس اليوم", COHERE, *halves(COHERE))
+    audio = speech((0, 1.5), (6, 14), (32, 33.5), total=34.5)
+    rf.refine(t, audio, hear, None, "c", listener=hears_speech)
+    assert text_of(t) == f"بدأ الدرس الأول {COHERE} انتهى الدرس اليوم"
+    ends = [(s.start, s.end) for s in t.sentences]
+    assert all(a[1] <= b[0] for a, b in zip(ends, ends[1:], strict=False))
 
 
 def test_silence_and_short_pauses_are_not_listened_to() -> None:
@@ -694,7 +818,7 @@ def test_words_put_in_inside_a_sentence_keep_its_marks_in_place() -> None:
     assert [x.text for x in t.sentences] == [f"قال المعلم {COHERE} ثم خرج مسرعا"]
     n = len(COHERE.split())
     assert t.sentences[0].alt == [
-        {"i": 2, "n": n, "whisper": "", "cohere": COHERE},
+        *({"i": 2 + i, "n": 1, "whisper": "", "cohere": w} for i, w in enumerate(COHERE.split())),
         {"i": n + 4, "n": 1, "whisper": "مسرعن", "cohere": "مسرعا"},
     ]
 
@@ -713,3 +837,4 @@ def test_cohere_s_notes_on_noises_are_no_words() -> None:
     rf.refine(t, silence(), lambda _a: ["قال الشيخ @@@@موسيقى خليفة"], None, "c")
     assert t.sentences[0].text == "قال الشيخ خليفة"
     assert rf.heard_words("####قال غير_واضح... الشيخ كااااااا ♪♪") == "قال الشيخ"
+    assert rf.heard_words("دفع 1000000 دينار") == "دفع 1000000 دينار"  # digits are no held letter

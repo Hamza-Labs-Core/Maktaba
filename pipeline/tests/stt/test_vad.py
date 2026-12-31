@@ -126,6 +126,22 @@ def test_faster_whisper_s_copy_of_the_model_never_writes_in_the_audio(
     assert audio.all() and vad._faster_whisper_probs(audio[:10]) == []
 
 
+def test_faster_whisper_s_copy_hears_a_long_file_in_blocks(monkeypatch: pytest.MonkeyPatch) -> None:
+    sizes: list[int] = []
+
+    def model(audio: np.ndarray) -> np.ndarray:
+        sizes.append(len(audio) // WINDOW)
+        return audio.reshape(-1, WINDOW)[:, 0].copy()
+
+    monkeypatch.setitem(
+        sys.modules, "faster_whisper.vad", SimpleNamespace(get_vad_model=lambda: model)
+    )
+    monkeypatch.setattr(vad, "_FW_BLOCK", 100)
+    each = np.arange(250, dtype=np.float32)
+    assert vad._faster_whisper_probs(np.repeat(each, WINDOW)) == each.tolist()
+    assert sizes == [100, 132, 82]
+
+
 def test_what_tells_speech_is_what_the_machine_has(monkeypatch: pytest.MonkeyPatch) -> None:
     have: set[str] = set()
     monkeypatch.setattr(

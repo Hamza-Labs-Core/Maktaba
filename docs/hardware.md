@@ -439,7 +439,7 @@ A job waits while free memory is under `min_free_pct`.
   one file (measured on a fixture, section 3).
 - Where it and Whisper barely agree, or Whisper wrote nothing for 4 s while somebody speaks,
   Cohere hears the stretch again cut in two, and its words are used only when it hears the same
-  twice (`stt/refine.py`, `choose`). Clear speech, recitation and music cost 0–4% more audio for
+  twice and nothing says it is recitation, music or a made-up line (`stt/refine.py`, `choose`). Clear speech, recitation and music cost 0–4% more audio for
   it; a noisy debate 52–64% more, a recording full of songs 91% (measured on the M3 Ultra).
   Transcripts made before keep their words until the video is transcribed again.
 - **A Windows or Linux machine that cannot run it still transcribes**; a machine that runs it

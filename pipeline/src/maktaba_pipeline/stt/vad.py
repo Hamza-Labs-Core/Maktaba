@@ -176,6 +176,11 @@ def _silero_weights() -> dict[str, Any] | None:
     return dict(load_file(str(path)))
 
 
+#: windows given to faster-whisper's model at once (10 minutes), after a second of what is
+#: before them for it to settle
+_FW_BLOCK, _FW_LEAD = 18750, 32
+
+
 def _faster_whisper_probs(audio: Any) -> list[float]:
     """faster-whisper's copy of the model (Windows and Linux), on onnxruntime."""
     import numpy as np
@@ -183,12 +188,15 @@ def _faster_whisper_probs(audio: Any) -> list[float]:
         get_vad_model,
     )
 
-    whole = len(audio) // WINDOW * WINDOW
-    if not whole:
-        return []
-    # a copy: it writes zeros into the audio it is given
-    heard = get_vad_model()(np.array(audio[:whole], np.float32))
-    return [float(p) for p in np.asarray(heard).reshape(-1)]
+    model = get_vad_model()
+    out: list[float] = []
+    n = len(audio) // WINDOW
+    for k in range(0, n, _FW_BLOCK):  # it holds all it is given several times over
+        lead = min(k, _FW_LEAD)
+        # a copy: it writes zeros into the audio it is given
+        part = np.array(audio[(k - lead) * WINDOW : min(n, k + _FW_BLOCK) * WINDOW], np.float32)
+        out.extend(float(p) for p in np.asarray(model(part)).reshape(-1)[lead:])
+    return out
 
 
 def speech_listener() -> Callable[[Any], list[float]] | None:

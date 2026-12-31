@@ -100,10 +100,18 @@ MAX_COMPRESSION = 3.0
 #: leaves speech bare
 MAX_VOWELLED = 0.25
 
+#: with more of its words in runs of a verse than this, it is recitation: a verse quoted in a
+#: debate was under 0.3 of its stretch
+MAX_VERSE = 1 / 3
+
 #: this many words in a row that both heard, none longer than this (s), say where they are in
 #: a stretch where Whisper is not believed: one alone can be chance, or drawn over a silence
 ANCHOR_WORDS = 2
 MAX_WORD_SEC = 1.5
+
+#: faint speech heard twice is still speech: above 0.6 the word review takes a sentence for one
+#: made up over silence and passes over its words, the ones that need a look most
+MAX_NO_SPEECH = 0.5
 
 #: recitation this near (s) makes a stretch one of recitation: then Whisper alone is believed
 RECITATION_NEAR_SEC = 30.0
@@ -126,7 +134,7 @@ class Alt:
 #: what Cohere writes for what is no word: «@@@@موسيقى» (a noise), «غير_واضح» (unclear)
 _NO_WORD = re.compile(r"@@|_|♪")
 #: one letter held on and on: it does this over a long recited vowel
-_HELD = re.compile(r"(\w)\1{4,}")
+_HELD = re.compile(r"([^\W\d_])\1{4,}")
 
 
 #: credits of the recordings it learnt from, which it writes over recitation, the same each
@@ -219,26 +227,25 @@ def _spread(
     if not words:
         return []
     said = [(max(a, start), min(b, end)) for a, b in speech if min(b, end) > max(a, start)]
-    said = said or [(start, max(start, end))]
+    if sum(b - a for a, b in said) * WORDS_PER_SEC[1] < len(words):
+        said = [(start, max(start, end))]  # too little speech to hold them
+    # each word is in the run its middle falls in, so none is drawn over a pause
     step = sum(b - a for a, b in said) / len(words)
-
-    def at(t: float, *, ends: bool) -> float:
-        """``t`` seconds into the speech, on the file's own time."""
-        for a, b in said:
-            if t < b - a - 1e-6 or (ends and t <= b - a + 1e-6):
-                return a + t
-            t -= b - a
-        return said[-1][1]
-
+    held = [0] * len(said)
+    k, before = 0, 0.0
+    for i in range(len(words)):
+        while k < len(said) - 1 and (i + 0.5) * step > before + said[k][1] - said[k][0]:
+            before += said[k][1] - said[k][0]
+            k += 1
+        held[k] += 1
+    times = [
+        (a + i * (b - a) / n, a + (i + 1) * (b - a) / n)
+        for (a, b), n in zip(said, held, strict=True)
+        for i in range(n)
+    ]
     return [
-        Word(
-            round(at(i * step, ends=False), 3),
-            round(at((i + 1) * step, ends=True), 3),
-            w,
-            probs[min(i, len(probs) - 1)] if probs else None,
-            flags,
-        )
-        for i, w in enumerate(words)
+        Word(round(a, 3), round(b, 3), w, probs[min(i, len(probs) - 1)] if probs else None, flags)
+        for i, (w, (a, b)) in enumerate(zip(words, times, strict=True))
     ]
 
 
@@ -449,7 +456,15 @@ def _plausible(text: str, speech_sec: float) -> bool:
         and sum(bool(_VOWELLED.search(w[:-2])) for w in words) <= MAX_VOWELLED * len(words)
         and not _VERSE_NO.search(text)
         and not any(credit in fold(text) for credit in _CREDITS)
+        and not _verse(words)
     )
+
+
+def _verse(words: Sequence[str]) -> bool:
+    """Whether ``words`` are recitation: it is Whisper's to write, never as Cohere spells it. A
+    verse quoted in speech is a small part of what is said."""
+    keys = [k for k in map(_key, words) if k]
+    return sum(verse_runs(keys, 3)) > MAX_VERSE * len(keys)
 
 
 def choose(whisper: str, heard: str, others: Sequence[str], sound: Sound) -> bool:
@@ -582,9 +597,12 @@ class _Ears:
 
 
 def _joined(one: str, other: str) -> str:
-    """Two halves' texts as one, or nothing where they are the same: nobody says it all in
-    each half, it is a line Cohere writes whatever it hears."""
-    return "" if _agreement(one, other) >= MIN_AGREEMENT else f"{one} {other}".strip()
+    """Two halves' texts as one, or nothing where they are the same or one is empty: nobody
+    says it all in each half, or in one of them alone (the cut is at a pause near the middle),
+    it is a line Cohere writes whatever it hears."""
+    if not one or not other or _agreement(one, other) >= MIN_AGREEMENT:
+        return ""
+    return f"{one} {other}"
 
 
 def refine(
@@ -690,6 +708,7 @@ def refine(
             stats.preferred += 1
             words, alts = _instead(st.whisper, text, what, speller)
             stats.changed += sum(a.n for a in alts)
+            words = _mark(words, verse_runs([_key(w.text) for w in words]))
             instead[st.group[0]] = _as_sentences(words, alts, _agreement(text, second), what)
             gone.update(range(st.group[0], st.group[-1] + 1))
         else:
@@ -698,6 +717,8 @@ def refine(
         s for i, old in enumerate(sentences) for s in instead.get(i, [] if i in gone else [old])
     ]
 
+    for new in instead.values():
+        result.sentences = _give_way(result.sentences, new[0].start, new[-1].end)
     _fill_gaps(result, audio, ears, sound, speller, stats)
 
     # merging drops no word, but a replacement's time can move a short sentence's only
@@ -712,6 +733,7 @@ def _gaps(sentences: Sequence[Sentence], end: float) -> list[tuple[float, float]
     spans = _merged(
         span
         for s in sentences
+        if spoken(s.text)  # a "..." over a pause is not what was said in it
         for span in (
             [(w.start, w.end) for w in s.words]
             if s.words and covers(s.text, s.words)
@@ -753,21 +775,53 @@ def _fill_gaps(
         gap = sound(int(start * SAMPLE_RATE), int(end * SAMPLE_RATE))
         if gap is None:
             return
-        if not gap.recited:
-            todo.append(gap)
+        todo.append(gap)
     tried: set[tuple[float, float]] = set()
     for limit in GAP_SEC:
         spans = [w for gap in todo for w in _windows(gap.runs, limit) if w not in tried]
         tried.update(spans)
         found = [sound(int(a * SAMPLE_RATE), int(b * SAMPLE_RATE)) for a, b in spans]
-        heard = _heard_twice([g for g in found if g is not None], audio, ears)
-        stats.gaps += len(heard)
+        heard = _heard_twice([g for g in found if g is not None and not g.recited], audio, ears)
         for g, text, sure in heard:
             words = [speller.spell(w) for w in text.split() if _key(w)]
             placed = _spread(g.start, g.end, words, flags=INSERTED, speech=g.runs)
-            stats.gap_words += len(placed)
-            _insert(sentences, placed, sure, g)
+            placed = _mark(placed, verse_runs([_key(w.text) for w in placed]))
+            placed = _unwritten(placed, sentences)
+            if placed:
+                stats.gaps += 1
+                stats.gap_words += len(placed)
+                _insert(sentences, placed, sure, g)
         todo = [_without(gap, [g for g, _, _ in heard]) for gap in todo]
+
+
+def _unwritten(words: list[TimedWord], sentences: Sequence[Sentence]) -> list[TimedWord]:
+    """``words`` heard in a pause without those written just before it or just after: Whisper's
+    times can be wrong, and then what it wrote is heard in a pause that is none."""
+    before: list[str] = []
+    after: list[str] = []
+    for s in sentences:
+        for w in s.words or [Word(s.start, s.end, w) for w in s.text.split()]:
+            if key := _key(w.text):
+                (before if w.start < words[0].start else after).append(key)
+    keys = [_key(w.text) for w in words]
+    reach = len(keys) + ANCHOR_WORDS
+    first = _overlap(before[-reach:], keys)
+    last = _overlap(after[:reach][::-1], keys[::-1])
+    return words[first : max(first, len(keys) - last)]
+
+
+def _overlap(written: Sequence[str], heard: Sequence[str]) -> int:
+    """How many of ``heard``'s first words are ``written``'s last: mostly the same ones, up to
+    a run of :data:`ANCHOR_WORDS` that ends it (give or take as many), or one at the very edge."""
+    sm = difflib.SequenceMatcher(None, written, heard, autojunk=False)
+    same = cut = 0
+    for i, j, n in sm.get_matching_blocks():
+        same += n
+        rest = len(written) - i - n
+        run = n >= ANCHOR_WORDS and rest <= ANCHOR_WORDS
+        if (run or (n and not j and not rest)) and 2 * same >= j + n:
+            cut = j + n
+    return cut
 
 
 def _without(gap: Sound, filled: Sequence[Sound]) -> Sound:
@@ -780,18 +834,24 @@ def _heard_twice(
     places: Sequence[Sound], audio: Any, ears: _Ears
 ) -> list[tuple[Sound, str, float]]:
     """Those of ``places`` where Cohere hears the same twice: its text, and how alike the two
-    hearings are. A verse is not taken: it is Whisper's to write, never as Cohere spells it."""
+    hearings are."""
     first = ears(audio, [(int(g.start * SAMPLE_RATE), int(g.end * SAMPLE_RATE)) for g in places])
     likely = [(g, t) for g, t in zip(places, first, strict=True) if t and choose("", t, [t], g)]
     out: list[tuple[Sound, str, float]] = []
     second = ears.again(audio, [g for g, _ in likely])
     for (g, text), again in zip(likely, second, strict=True):
-        if again is None or not choose("", text, [again], g):
-            continue
-        verse = verse_runs([_key(w) for w in text.split()], 3)
-        if 2 * sum(verse) < len(verse):
+        if again is not None and choose("", text, [again], g):
             out.append((g, text, _agreement(text, again)))
     return out
+
+
+def _alts(at: int, new: Sequence[str], was: Sequence[str] = ()) -> list[Alt]:
+    """What each word of a run heard anew stands for: the run can be a whole stretch, and the
+    word review offers what is recorded for a word as its correction."""
+    n, m = len(new), len(was)
+    return [
+        Alt(at + i, 1, " ".join(was[i * m // n : (i + 1) * m // n]), w) for i, w in enumerate(new)
+    ]
 
 
 def _instead(
@@ -814,12 +874,17 @@ def _instead(
         probs = [w.prob for w in whisper[i1:i2]]
         new = [speller.spell(w) for w in heard[j1:j2]]
         words.extend(_spread(0, 0, new, probs, HEARD_DIFFERENTLY if probs else INSERTED))
-        if new:
-            alts.append(Alt(j1, len(new), _sentence_text(whisper[i1:i2]), " ".join(new)))
+        alts.extend(_alts(j1, new, [w.text.strip() for w in whisper[i1:i2]]))
     done, at = 0, what.start
     for i, j, n in sm.get_matching_blocks():  # the last one is empty, at the end
         anchor = whisper[i : i + n]
-        if n and (n < ANCHOR_WORDS or any(w.end - w.start > MAX_WORD_SEC for w in anchor)):
+        if n and (
+            n < ANCHOR_WORDS
+            or any(w.end - w.start > MAX_WORD_SEC for w in anchor)
+            # no time for the words before it, or after: Whisper's times are wrong here
+            or (anchor[0].start - at) * WORDS_PER_SEC[1] < j - done
+            or (what.end - anchor[-1].end) * WORDS_PER_SEC[1] < len(words) - j - n
+        ):
             continue
         until = max(at, anchor[0].start) if anchor else what.end
         placed = _spread(at, until, [w.text for w in words[done:j]], speech=what.runs)
@@ -851,13 +916,11 @@ def _as_sentences(
             starts.append(i)
     out: list[Sentence] = []
     for a, b in zip(starts, [*starts[1:], len(words)], strict=True):
-        alt: list[dict[str, Any]] = []
-        for x in alts:
-            i, j = max(a, x.i), min(b, x.i + x.n)
-            if i < j:  # what Whisper heard is said once, with the first of its words
-                was = x.whisper if i == x.i else ""
-                now = _sentence_text(words[i:j])
-                alt.append({"i": i - a, "n": j - i, "whisper": was, "cohere": now})
+        alt = [
+            {"i": x.i - a, "n": x.n, "whisper": x.whisper, "cohere": x.cohere}
+            for x in alts
+            if a <= x.i < b
+        ]
         part = list(words[a:b])
         out.append(
             Sentence(
@@ -865,12 +928,23 @@ def _as_sentences(
                 end=max(part[-1].end, part[0].start + 0.01),
                 text=_sentence_text(part),
                 avg_logprob=math.log(max(sure, 0.01)),
-                no_speech_prob=1 - min(1.0, what.share),
+                no_speech_prob=min(MAX_NO_SPEECH, 1 - what.share),
                 words=part,
                 alt=alt or None,
             )
         )
     return out
+
+
+def _give_way(sentences: Sequence[Sentence], start: float, end: float) -> list[Sentence]:
+    """``sentences`` with nothing over the words from ``start`` to ``end``: a "..." there goes,
+    and a sentence whose own end or start is not its words' is held to them."""
+    for s in sentences:
+        if s.words and s.words[-1].end <= start:
+            s.end = min(s.end, start)
+        elif s.words and s.words[0].start >= end:
+            s.start = max(s.start, end)
+    return [s for s in sentences if spoken(s.text) or s.end <= start or s.start >= end]
 
 
 def _insert(sentences: list[Sentence], words: list[TimedWord], sure: float, what: Sound) -> None:
@@ -882,15 +956,17 @@ def _insert(sentences: list[Sentence], words: list[TimedWord], sure: float, what
         if s.words and 0 < k < len(s.words):
             for alt in s.alt or []:
                 alt["i"] += len(words) if alt["i"] >= k else 0
-            text = _sentence_text(words)
-            new = {"i": k, "n": len(words), "whisper": "", "cohere": text}
-            s.alt = sorted([*(s.alt or []), new], key=lambda x: int(x["i"]))
+            new = [
+                {"i": k + i, "n": 1, "whisper": "", "cohere": w.text} for i, w in enumerate(words)
+            ]
+            s.alt = sorted([*(s.alt or []), *new], key=lambda x: int(x["i"]))
             s.words = [*s.words[:k], *words, *s.words[k:]]
             s.text = _sentence_text(s.words)
             return
+    end = words[-1].end
+    sentences[:] = _give_way(sentences, start, end)
     at = sum(_span(s)[0] < start for s in sentences)
-    alts = [Alt(0, len(words), "", _sentence_text(words))]
-    sentences[at:at] = _as_sentences(words, alts, sure, what)
+    sentences[at:at] = _as_sentences(words, _alts(0, [w.text for w in words]), sure, what)
 
 
 def _redistribute(
