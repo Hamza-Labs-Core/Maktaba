@@ -197,14 +197,17 @@ class Listener:
             while block := self._proc.stderr.read1(4096):  # type: ignore[attr-defined]
                 self._tail = (self._tail + block)[-2000:]
 
+    def said(self) -> str:
+        """The end of what it wrote on its standard error."""
+        return self._tail.decode("utf-8", "replace").strip()[-300:]
+
     def _line(self) -> dict[str, Any]:
         assert self._proc.stdout is not None
         raw = self._proc.stdout.readline()
         if not raw.endswith(b"\n"):
             code = self._proc.wait()
             self._err.join(1)
-            said = self._tail.decode("utf-8", "replace").strip()[-300:]
-            raise EngineFailed("stopped" if self._stopped else f"it ended ({code}): {said}")
+            raise EngineFailed("stopped" if self._stopped else f"it ended ({code}): {self.said()}")
         self.answered = time.monotonic()
         doc: dict[str, Any] = json.loads(raw)
         return doc
@@ -350,6 +353,7 @@ def hear(
     model is loaded once. Raises :class:`EngineFailed`, also when the program says nothing for
     ``stall_s``."""
     out: list[list[Word]] = []
+    running: list[Listener] = []
     done, stuck = threading.Event(), threading.Event()
 
     def watch(it: Listener) -> None:
@@ -360,6 +364,7 @@ def hear(
                 return
 
     def started(it: Listener) -> None:
+        running.append(it)
         threading.Thread(target=watch, args=(it,), daemon=True).start()
 
     try:
@@ -370,7 +375,8 @@ def hear(
                 out.append(it.hear(audio[a:b], a / SAMPLE_RATE) if b > a else [])
     except EngineFailed as exc:
         if stuck.is_set():
-            raise EngineFailed(f"it said nothing for {stall_s:.0f} s") from exc
+            said = running[0].said() if running else ""
+            raise EngineFailed(f"it said nothing for {stall_s:.0f} s: {said}") from exc
         raise
     finally:
         done.set()

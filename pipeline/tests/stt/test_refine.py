@@ -698,6 +698,13 @@ def test_a_third_listener_on_recitation_confirms_nothing() -> None:
     assert rf._confirms("", plain, plain, sound)
     assert not rf._confirms("", f"{plain} {VERSE}", plain, sound)
     assert not rf._confirms("", plain, f"{plain} {VERSE}", sound)
+    quoted = f"{COHERE} {' '.join(VERSE.split()[:4])}"  # a small part of what is said
+    assert not rf._confirms("", quoted, COHERE, sound)
+    assert not rf._confirms("", COHERE, quoted, sound)
+    # a verse both misheard: no four words of it in a row are right
+    wrong = "والسماء ذات القصور واليوم الموعود وشاهد ومنشور قتل أصحاب الأنهار النار ذات"
+    assert not any(verse_runs([rf._key(w) for w in wrong.split()]))
+    assert not rf._confirms("", wrong, wrong, sound)
     # a short text needs as many words the same as a long one
     short = rf.Sound(0.0, 4.0, 4.0)
     assert not rf._confirms("", "ذهبنا أمس إلى السوق", "ذهبنا أمس إلى المطار", short)
@@ -787,6 +794,33 @@ def gap(
     hear = Hearings(*between, *heard)
     audio = speech((0, 1.5), said, (32, 33.5), total=34.5)
     return t, rf.refine(t, audio, hear, None, "c", listener=hears_speech, light=light), hear
+
+
+def test_a_third_listener_does_not_outvote_a_second_hearing_for_whisper() -> None:
+    for again in (halves(WHISPER), (COHERE, COHERE), (COHERE, "")):  # Whisper's; no hearing
+        light = Light(COHERE)
+        t, stats, _ = disagree(COHERE, *again, light=light)
+        assert text_of(t) == WHISPER and stats.kept == 1 and light.asked == []
+
+
+def test_the_stage_gives_the_second_listen_its_witness(monkeypatch: pytest.MonkeyPatch) -> None:
+    from maktaba_pipeline.stt import cohere, tinyasr
+
+    def heard(light: Any) -> tuple[str, dict[str, Any]]:
+        hear = Hearings(*UNSURE)
+        monkeypatch.setattr(cohere, "recogniser", lambda *_a, **_k: hear)
+        monkeypatch.setattr(cohere, "dictionary", lambda: None)
+        monkeypatch.setattr(rf.refine, "__defaults__", ((), hears_speech, None))
+        n = len(WHISPER.split())
+        t = Transcript([sentence(WHISPER, 0, 8.0 / n)], 8.25, "ar", "turbo", 1.0)
+        out = stage._refine(t, speech((0, 8.25), total=8.25), "m", light=light)
+        return text_of(t), out
+
+    text, out = heard(Light(COHERE))
+    assert text == COHERE and out["third_confirmed"] == 1
+    assert out["third_model"] == tinyasr.MODEL
+    text, out = heard(None)
+    assert text == WHISPER and not any(k.startswith("third") for k in out)
 
 
 @pytest.mark.parametrize("make", [disagree, gap])

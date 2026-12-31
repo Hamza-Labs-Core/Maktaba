@@ -44,6 +44,7 @@ PROGRAM = textwrap.dedent(
         print(json.dumps(doc), flush=True)
     note("start", os.getpid(), args)
     if script.get("start") == "hangs":
+        print("reading the model", file=sys.stderr, flush=True)
         time.sleep(600)
     if script.get("start") == "fails":
         sys.exit("the model did not load")
@@ -267,6 +268,10 @@ def test_a_program_stuck_on_a_stretch_is_ended(fake: Fake, stuck: dict[str, str]
     with pytest.raises(tinyasr.EngineFailed, match="said nothing"):
         tinyasr.hear(sound(6), [(0.0, 6.0)], stall_s=0.3)
     assert fake.running() == []
+    if "start" in stuck:  # what it said last is told
+        fake.answers(**stuck)
+        with pytest.raises(tinyasr.EngineFailed, match="said nothing.*reading the model"):
+            tinyasr.hear(sound(6), [(0.0, 6.0)], stall_s=2.0)
     fake.answers(hear="dies")
     with pytest.raises(tinyasr.EngineFailed, match="a fault of its own"):
         tinyasr.hear(sound(6), [(0.0, 6.0)])

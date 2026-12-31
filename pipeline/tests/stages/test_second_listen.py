@@ -249,14 +249,23 @@ def test_the_light_listener_is_a_witness_only_for_arabic_where_it_is_installed(
     on: Any = SimpleNamespace(tinyasr_on=True)
     # whatever Whisper this machine has: ``rules.tinyasr.use`` is about whole files
     s = WhisperSettings(model="large-v3-turbo", cpu_threads=3)
-    light = tr.third_listener(on, "ar", audio, s)
+
+    def arabic(language: str = "ar", heard: str | None = "ar") -> Transcript:
+        return Transcript([], 1.0, language, "w", 0.0, detected_language=heard)
+
+    light = tr.third_listener(on, arabic(), audio, s)
     assert light is not None and light([(0.0, 1.0)]) == []
     assert asked == [(True, [(0.0, 1.0)], {"n_threads": 3})]
-    assert tr.third_listener(on, "en", audio, s) is None
-    assert tr.third_listener(SimpleNamespace(tinyasr_on=False), "ar", audio, s) is None  # type: ignore[arg-type]
-    assert tr.third_listener(SimpleNamespace(), "ar", audio, s) is None  # type: ignore[arg-type]
+    assert tr.third_listener(on, arabic(heard=None), audio, s) is not None
+    assert tr.third_listener(on, arabic("en", None), audio, s) is None
+    # a home that writes Arabic, and a French file: Whisper was told "ar" and heard "fr"
+    assert tr.third_listener(on, arabic(heard="fr"), audio, s) is None
+    off: Any = SimpleNamespace(tinyasr_on=False)
+    assert tr.third_listener(off, arabic(), audio, s) is None
+    off = SimpleNamespace()
+    assert tr.third_listener(off, arabic(), audio, s) is None
     monkeypatch.setattr(tinyasr, "unavailable", lambda: "tool.tinyasr is not installed")
-    assert tr.third_listener(on, "ar", audio, s) is None
+    assert tr.third_listener(on, arabic(), audio, s) is None
 
 
 @pytest.mark.asyncio

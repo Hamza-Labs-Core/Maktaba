@@ -224,7 +224,7 @@ async def run(db: Any, job: Job, ctx: StageContext) -> StageResult:
             backend=str(row["backend"] or ""),
             backend_version=row["backend_version"],
         )
-        light = tr.third_listener(ctx, result.language, audio, tr.settings_from_env())
+        light = tr.third_listener(ctx, result, audio, tr.settings_from_env())
         terms = await speller_terms(db, v.library_id)
         refined = await listen(db, result, audio, model, terms, light)
         del audio, light

@@ -464,13 +464,16 @@ async def light_listener(
 
 
 def third_listener(
-    ctx: StageContext, language: str | None, audio: Any, settings: WhisperSettings
+    ctx: StageContext, result: Transcript, audio: Any, settings: WhisperSettings
 ) -> Light | None:
     """The light Arabic listener as the second listen's witness
     (:func:`maktaba_pipeline.stt.refine.refine`, story 54.55), or None: its plugin is off, it is
-    not on this machine, or the transcript is not Arabic. ``rules.tinyasr.use`` says who hears
+    not on this machine, or the file is not Arabic: ``language`` is the one Whisper was told to
+    write, so a foreign file is told by the one it heard. ``rules.tinyasr.use`` says who hears
     whole files, not this."""
-    if not getattr(ctx, "tinyasr_on", False) or not tinyasr.is_arabic(language):
+    if not getattr(ctx, "tinyasr_on", False) or not tinyasr.is_arabic(result.language):
+        return None
+    if result.detected_language and not tinyasr.is_arabic(result.detected_language):
         return None
     if (why := tinyasr.unavailable()) is not None:
         _log.info("second_listen.tinyasr_not_here", why=why)
