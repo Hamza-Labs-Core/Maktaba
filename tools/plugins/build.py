@@ -22,7 +22,8 @@ same commit and version give the same bytes, so a re-run of the release writes t
 signed checksums.
 
 A first-party plugin with no stage is refused (it would be an empty component, 54.27 edge
-cases). There is no ``_lib`` folder yet: no plugin shares code with another.
+cases), unless it gives transcription a speech engine (``[trusted] speech``). There is no
+``_lib`` folder yet: no plugin shares code with another.
 """
 
 from __future__ import annotations
@@ -166,7 +167,7 @@ def contents(folder: Path, version: str) -> tuple[str, dict[str, bytes]]:
     plugin_id = m.get("id", "")
     if not plugin_id.startswith("tv.maktaba."):
         raise BuildError(f"{folder.name}: {plugin_id!r} is not a Maktaba id")
-    if not m.get("stage"):
+    if not m.get("stage") and not m.get("trusted", {}).get("speech"):
         raise BuildError(f"{folder.name}: a first-party plugin with no stage is an empty component")
     compiled = bundle.plugin(folder)  # the same strings and statements the server embeds
     name, whl = wheel(folder, plugin_id, version)

@@ -6586,6 +6586,32 @@
       "metadata": {
         "slug": "background-pace"
       }
+    },
+    {
+      "id": "story-54.55",
+      "type": "story",
+      "title": "A plugin with a speech engine: light Arabic transcription",
+      "epic": "54-plugins",
+      "phase": 5,
+      "content": "# Story 54.55 — A plugin with a speech engine: light Arabic transcription\n\n> Epic 54 · Phase 5 · Depends on: 54.30, 54.44, Epic 51 (51.15) · Built\n\n## Why\n\nA small home server without a graphics card falls back to Whisper small or base, which get about half and two thirds of the words of real Arabic lectures wrong. TinyASR is a 46 MB Arabic model that runs on the processor and gets far fewer wrong. A home should be able to choose it, as a plugin, and nothing should change for a home that does not.\n\n## Description\n\n- `tv.maktaba.tinyasr` is a first-party plugin with no stage: its manifest says ",
+      "tags": [
+        "story",
+        "54-plugins",
+        "phase-5"
+      ],
+      "related": [
+        "epic-54-plugins"
+      ],
+      "files": {
+        "story": "specs/epics/54-plugins/story-54-55-light-arabic-speech-engine.md",
+        "plan": null,
+        "mockups": []
+      },
+      "api_endpoints": [],
+      "db_tables": [],
+      "metadata": {
+        "slug": "light-arabic-speech-engine"
+      }
     }
   ]
 }

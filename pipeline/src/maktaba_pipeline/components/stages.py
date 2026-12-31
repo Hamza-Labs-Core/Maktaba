@@ -48,6 +48,7 @@ __all__ = [
     "machine_reasons",
     "review_on",
     "stage_components",
+    "tinyasr_on",
 ]
 
 ON = "on"
@@ -261,3 +262,16 @@ async def review_on(db: Any, cat: Catalog | None = None) -> bool:
         return True  # a catalog without the component: today's behaviour
     rows, _ = await desired(db, HOME)
     return _own(c, rows.get(REVIEW_COMPONENT)).open
+
+
+async def tinyasr_on(db: Any) -> bool:
+    """Whether the light Arabic listener is on for this machine (Epic 54, story 54.55): its
+    component's desired row, with this machine's own switch over the home's, says ``enabled``,
+    with no hold. No row is **off**, unlike the components a home had before this rule: an
+    engine that changes who transcribes is used only once an admin chose it."""
+    from ..stt.tinyasr import COMPONENT
+    from .runner import current_machine
+    from .store import desired
+
+    row = (await desired(db, current_machine()))[0].get(COMPONENT)
+    return row is not None and row.want == "enabled" and row.hold is None

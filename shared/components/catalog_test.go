@@ -351,6 +351,21 @@ func TestPluginField(t *testing.T) {
 	if strings.Contains(err.Error(), "classify:") {
 		t.Fatalf("a valid plugin field refused: %v", err)
 	}
+	// story 54.55: an extension may name its plugin with no stage of its own; a loop may not
+	src := string(mustRead(t, "plugin_field.toml"))
+	src = strings.Replace(src, "kind       = \"loop\"", "kind       = \"extension\"", 1)
+	src = strings.Replace(src, "loops      = [\"pipeline:x\"]\n", "", 1)
+	src = strings.Replace(src, "dev.example.x", "tv.maktaba.x", 1)
+	if _, err := Load([]byte(src)); err != nil && strings.Contains(err.Error(), "plugin names") {
+		t.Fatalf("an extension's plugin refused: %v", err)
+	}
+	src = strings.Replace(src, "kind       = \"extension\"", "kind       = \"loop\"", 1)
+	if _, err := Load([]byte(src)); err == nil || !strings.Contains(err.Error(), "livetv.inprocess: plugin names") {
+		t.Fatalf("a loop's plugin taken: %v", err)
+	}
+	if c, ok := Default().Get("transcription.tinyasr"); !ok || c.Plugin != "tv.maktaba.tinyasr" || len(c.Stages) != 0 {
+		t.Fatalf("transcription.tinyasr: %+v", c)
+	}
 	for _, c := range Default().Components() {
 		if c.Plugin != "" && !strings.HasPrefix(c.Plugin, "tv.maktaba.") {
 			t.Fatalf("%s: plugin %s", c.ID, c.Plugin)

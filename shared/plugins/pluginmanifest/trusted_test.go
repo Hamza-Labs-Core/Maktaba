@@ -203,3 +203,28 @@ func TestAScreenReadsOnlyItsOwnParams(t *testing.T) {
 		t.Fatalf("%v", errs)
 	}
 }
+
+// Story 54.55: a plugin of Maktaba's with a speech engine needs no stage; without the engine
+// it is missing one, and a third party's may not name one.
+func TestOnlyASpeechEngineNeedsNoStage(t *testing.T) {
+	src := string(readCase(t, "valid/trusted_speech.toml"))
+	m, errs := ValidateTrusted([]byte(src), packageFiles(t))
+	if errs != nil {
+		t.Fatal(errs)
+	}
+	if stages := m["stage"].([]any); len(stages) != 0 || !hasSpeech(m) {
+		t.Fatalf("%v", m)
+	}
+	_, errs = ValidateTrusted(readCase(t, "invalid/trusted_no_stage_no_speech.toml"), packageFiles(t))
+	if len(errs) != 1 || errs[0].Code != CodeMissingKey || errs[0].Path != "stage" {
+		t.Fatalf("%v", errs)
+	}
+	_, errs = Validate([]byte(src), packageFiles(t))
+	found := false
+	for _, e := range errs {
+		found = found || e.Code == CodeTrustedField && e.Path == "trusted/speech"
+	}
+	if !found {
+		t.Fatalf("%v", errs)
+	}
+}

@@ -100,6 +100,12 @@ func TestAssetBytes(t *testing.T) {
 	if ml.AssetBytes("linux-amd64") == 0 {
 		t.Fatal("runtime.ml has no size")
 	}
+	tiny, _ := cat.Get("tool.tinyasr")
+	for _, p := range []string{"darwin-arm64", "linux-amd64", "linux-arm64", "windows-amd64"} {
+		if n := tiny.AssetBytes(p); n < 30<<20 || n > 60<<20 {
+			t.Fatalf("tool.tinyasr on %s: %d", p, n)
+		}
+	}
 	api, _ := cat.Get("core.api")
 	if api.AssetBytes("linux-amd64") != 0 {
 		t.Fatal("a process downloads nothing")

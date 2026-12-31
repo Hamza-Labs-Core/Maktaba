@@ -3,7 +3,7 @@
   "generated_for": "Maktaba",
   "totals": {
     "epics": 62,
-    "stories": 779,
+    "stories": 780,
     "plans": 373,
     "diagrams": 14,
     "mockups": 63
@@ -7204,6 +7204,15 @@
       "slug": "background-pace",
       "title": "متى يعمل ما في الخلفية",
       "story_file": "specs/epics/54-plugins/story-54-54-background-pace.md",
+      "plan_files": []
+    },
+    {
+      "id": "54.55",
+      "epic": 54,
+      "num": "55",
+      "slug": "light-arabic-speech-engine",
+      "title": "إضافة لها محرك كلام: تفريغ عربي خفيف",
+      "story_file": "specs/epics/54-plugins/story-54-55-light-arabic-speech-engine.md",
       "plan_files": []
     },
     {

@@ -1,0 +1,20 @@
+# tv.maktaba.tinyasr: a first-party plugin of Maktaba with no stage (Epic 54, story 54.55). It
+# gives the transcribe stage (tv.maktaba.transcription) a second speech engine for Arabic, small
+# enough for a home server with no GPU. The engine is a program in the tool.tinyasr pack; the
+# stage runs it in its own runner, so this plugin asks for no table, file or runner itself.
+schema     = 1
+id         = "tv.maktaba.tinyasr"
+version    = "0.0.0-dev"
+plugin_api = "1.0"
+maktaba    = ">=0.0.0"
+licence    = "AGPL-3.0-only"
+runtime    = "native-python"
+
+[strings]
+name    = "fp.tinyasr.name"
+summary = "fp.tinyasr.summary"
+
+[trusted]
+component = "transcription.tinyasr"
+speech    = "tinyasr"
+settings  = ["tinyasr"]

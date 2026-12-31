@@ -5805,6 +5805,29 @@
    ]
   },
   {
+   "key": "tinyasr",
+   "title": "Light Arabic transcription",
+   "what": "which machines transcribe Arabic with the small TinyASR model, while its plugin is on",
+   "version": [
+    1,
+    0
+   ],
+   "fields": [
+    {
+     "name": "use",
+     "kind": "str",
+     "group": "Light Arabic transcription",
+     "label": "Machines that use it",
+     "help": "small: the machines whose Whisper is small, base or tiny, such as a home server without a graphics card. all: every machine that has it installed. It hears Arabic only: a file in another language is transcribed by Whisper as before. Transcripts already made are left as they are.",
+     "default": "small",
+     "choices": [
+      "small",
+      "all"
+     ]
+    }
+   ]
+  },
+  {
    "key": "system_health",
    "title": "System health",
    "what": "when the System health page calls a worker late or gone, the database slow, a dependency check stale, and how long one check may take",

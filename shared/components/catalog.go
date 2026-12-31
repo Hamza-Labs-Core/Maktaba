@@ -551,11 +551,11 @@ func validate(c *Component, where string, features []string, bad func(string, ..
 	if c.OnDemand && !c.HasPart(KindProcess) {
 		bad("%s: on_demand is for a component with a process", where)
 	}
-	// an extension component with stages (ext.plex) keeps its kind and names its plugin
-	// too (story 54.27 §3)
-	ownsStages := c.HasPart(KindStages) || (c.Kind == KindExtension && len(c.Stages) > 0)
-	if c.Plugin != "" && (!strings.HasPrefix(c.Plugin, "tv.maktaba.") || !ownsStages) {
-		bad("%s: plugin names a first-party plugin (tv.maktaba.*) of a component with stages", where)
+	// an extension component names its plugin too (story 54.27 §3): one with stages (ext.plex),
+	// and one that gives another component's stage an engine (transcription.tinyasr)
+	mayName := c.HasPart(KindStages) || c.Kind == KindExtension
+	if c.Plugin != "" && (!strings.HasPrefix(c.Plugin, "tv.maktaba.") || !mayName) {
+		bad("%s: plugin names a first-party plugin (tv.maktaba.*) of a component with stages or an extension", where)
 	}
 	core := strings.HasPrefix(c.ID, "core.")
 	if core && c.Switchable {

@@ -1,0 +1,28 @@
+# maktaba-tinyasr: the TinyASR speech engine as a program (Epic 54, story 54.55), which the
+# pack tool.tinyasr ships and maktaba_pipeline.stt.tinyasr runs. A program, not a library in
+# the worker: TinyASR aborts on a panic, and its memory goes when it ends.
+[package]
+name = "maktaba-tinyasr"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.90"
+license = "MIT"
+publish = false
+
+[dependencies]
+# Apache-2.0 since ded454f (GPL before it): never pin an earlier commit. The model pinned in
+# tools/release/packs/pins.env is this commit's.
+tinyasr = { git = "https://github.com/dkaraush/tinyasr", rev = "c2e03f26442ab2e4b9e14c3919a85eede2f86d84" }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+panic = "abort"
+strip = "symbols"
+
+# the tests decode sound: unoptimized, the model is some fifty times slower
+[profile.dev.package.tinyasr]
+opt-level = 3
+
+[workspace]

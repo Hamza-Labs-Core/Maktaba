@@ -58,6 +58,12 @@ While the second listen is on, transcription is left to the machines that run it
 
 The number of tries and the waits between them are in [Settings, Transcription](/help/rules#transcription). The wait counts from the end of each try. A try that found no room on the GPU does not count. A transcript left as it is gets its tries again by itself with a second-listen model the home has not used before, or when a machine runs the second listen on a GPU, driver or packages the home has not seen; **Try the stopped transcripts again (round)** there gives them all their tries again. Deleted and missing videos are not tried.
 
+### Is there something better than small Whisper without a graphics card? {#faq-light}
+
+Yes, for Arabic. Turn on **Light Arabic transcription** on the [Plugins](/help/plugins) page. It writes down Arabic speech on the processor with a small model, TinyASR, which gets far fewer words wrong than Whisper small, base or tiny. It downloads about 40 MB.
+
+It is off until an administrator turns it on. A machine uses it where its Whisper is small, base or tiny; **Machines that use it** in [Settings, Light Arabic transcription](/help/rules#tinyasr) can make every machine use it. A video in another language, or one it is not sure is Arabic, is transcribed by Whisper as before. Videos that are already transcribed stay as they are: run **Transcribe** on one again if you want it done with this model.
+
 ### Why is a video transcribed but not searchable? {#faq-not-searchable}
 
 **Search index** runs after **Transcribe**. Check its counters under **Stages**: the video may still be waiting there, or have failed.

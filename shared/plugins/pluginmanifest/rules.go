@@ -59,6 +59,11 @@ func rules(m map[string]any, files Files, trusted bool) Errors {
 		}
 	}
 	stages := m["stage"].([]any)
+	// a plugin does its work in a stage; only one of Maktaba's own may have none, when it
+	// gives a stage of another plugin a speech engine ([trusted] speech)
+	if len(stages) == 0 && !hasSpeech(m) {
+		errs = append(errs, Error{Code: CodeMissingKey, Path: "stage"})
+	}
 	subjects := map[string]string{}
 	for i, s := range stages {
 		st := s.(map[string]any)
@@ -318,4 +323,11 @@ func ReservedStage(name string) bool {
 		}
 	})
 	return reservedStages[name]
+}
+
+// hasSpeech says whether the manifest names a speech engine it adds ([trusted] speech).
+func hasSpeech(m map[string]any) bool {
+	t, _ := m["trusted"].(map[string]any)
+	engine, _ := t["speech"].(string)
+	return engine != ""
 }

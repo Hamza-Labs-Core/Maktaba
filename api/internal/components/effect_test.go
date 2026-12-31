@@ -107,7 +107,7 @@ func TestRemoveRefusedWhileRequired(t *testing.T) {
 	_, err = planOf(t, rows, Request{Changes: []Change{
 		want("model.whisper-turbo", components.WantAbsent), want("model.whisper-large-v3", components.WantAbsent)}}, nil)
 	r = refusalOf(t, err, CodeRequiredBy, http.StatusConflict)
-	if !slices.Equal(r.RequiredBy, []string{"transcription", "subtitles"}) || r.ID != "model.whisper-large-v3" {
+	if !slices.Equal(r.RequiredBy, []string{"transcription", "transcription.tinyasr", "subtitles"}) || r.ID != "model.whisper-large-v3" {
 		t.Fatalf("second removal: %+v", r)
 	}
 	// disabling (files kept) is never refused for a dependency

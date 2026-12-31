@@ -148,6 +148,8 @@ def test_the_roles_of_a_plugin_grant_only_its_tables() -> None:
     assert "'speakers'" in tr_sql
     assert "GRANT SELECT, UPDATE ON correction_rules TO maktaba_fp_transcription" in tr_sql
     assert "'correction_rules'" not in tr_sql.split("GRANT SELECT, INSERT, UPDATE, DELETE")[0]
+    # a plugin with no stage and no table runs no statement: no role (story 54.55)
+    assert "maktaba_fp_transcription" in roles.body() and "maktaba_fp_tinyasr" not in roles.body()
 
 
 def test_parity_toml_refuses_unknown_keys() -> None:

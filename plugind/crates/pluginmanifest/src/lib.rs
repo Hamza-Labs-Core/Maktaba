@@ -598,6 +598,11 @@ fn rules(m: &Map<String, Value>, files: Option<&dyn Files>, trusted: bool) -> Ve
         }
     }
     let stages = arr(&mv, "stage");
+    // a plugin does its work in a stage; only one of Maktaba's own may have none, when it
+    // gives a stage of another plugin a speech engine ([trusted] speech)
+    if stages.is_empty() && mv.pointer("/trusted/speech").is_none() {
+        errs.push(ManifestError::new(CODE_MISSING_KEY, "stage", ""));
+    }
     let mut subjects: BTreeMap<String, String> = BTreeMap::new();
     for (i, st) in stages.iter().enumerate() {
         let name = s(st, "name");

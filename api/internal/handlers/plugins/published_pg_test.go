@@ -504,6 +504,10 @@ func TestRemovingAMaktabaPluginOthersNeedIsRefused(t *testing.T) {
 			t.Fatalf("enable %s: %v", c, err)
 		}
 	}
+	// as a home's seed leaves it: a plugin nobody turned on needs nothing (story 54.55)
+	if _, err := f.s.Apply(ctx, svc.Request{Changes: []svc.Change{{ID: "transcription.tinyasr", Want: "installed"}}}, svc.Actor{By: "owner", Source: "web"}); err != nil {
+		t.Fatalf("light Arabic transcription off: %v", err)
+	}
 	// ?purge=true never removes anything (story 62.06)
 	if code, got := f.call(f.admin, http.MethodDelete, "/api/plugins/tv.maktaba.transcription?purge=true"); code != http.StatusConflict || got["code"] != inventory.CodeItemised {
 		t.Fatalf("purging what subtitles needs: %d %v", code, got)

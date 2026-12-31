@@ -828,6 +828,64 @@
       ]
     },
     {
+      "bundles": [],
+      "conflicts": [],
+      "desc_key": "components.transcription.tinyasr.desc",
+      "drain": {
+        "checkpoint": false,
+        "grace_s": 30
+      },
+      "features": [],
+      "gated": false,
+      "gives": [
+        "metadata"
+      ],
+      "group": "processing",
+      "id": "transcription.tinyasr",
+      "in_payload": false,
+      "kind": "extension",
+      "licence": "",
+      "loops": [],
+      "on_demand": false,
+      "placement": "any",
+      "platforms": [
+        "darwin-arm64",
+        "windows-amd64",
+        "linux-amd64",
+        "linux-arm64"
+      ],
+      "plugin": "tv.maktaba.tinyasr",
+      "processes": [],
+      "requires": [
+        [
+          "transcription"
+        ],
+        [
+          "tool.tinyasr"
+        ]
+      ],
+      "resources": {
+        "disk_mb": 0,
+        "gpu": "none",
+        "ram_mb": 600
+      },
+      "response": "background",
+      "settings": [
+        "rules.tinyasr"
+      ],
+      "since": "0.3.213",
+      "source": "",
+      "sources": {},
+      "stages": [],
+      "starts": [
+        "media"
+      ],
+      "stop_grace_s": 0,
+      "switchable": true,
+      "title_key": "components.transcription.tinyasr.title",
+      "wants": []
+    },
+    {
       "bundles": [
         "full",
         "worker"
@@ -3341,6 +3399,51 @@
     {
       "bundles": [],
       "conflicts": [],
+      "desc_key": "components.tool.tinyasr.desc",
+      "drain": {
+        "checkpoint": false,
+        "grace_s": 30
+      },
+      "features": [],
+      "gated": false,
+      "gives": [],
+      "group": "tools",
+      "id": "tool.tinyasr",
+      "in_payload": false,
+      "kind": "asset",
+      "licence": "",
+      "loops": [],
+      "on_demand": false,
+      "placement": "any",
+      "platforms": [
+        "darwin-arm64",
+        "windows-amd64",
+        "linux-amd64",
+        "linux-arm64"
+      ],
+      "plugin": "",
+      "processes": [],
+      "requires": [],
+      "resources": {
+        "disk_mb": 0,
+        "gpu": "",
+        "ram_mb": 0
+      },
+      "response": "",
+      "settings": [],
+      "since": "0.3.213",
+      "source": "pack:tool.tinyasr",
+      "sources": {},
+      "stages": [],
+      "starts": [],
+      "stop_grace_s": 0,
+      "switchable": true,
+      "title_key": "components.tool.tinyasr.title",
+      "wants": []
+    },
+    {
+      "bundles": [],
+      "conflicts": [],
       "desc_key": "components.tool.ffmpeg.desc",
       "drain": {
         "checkpoint": false,
@@ -4066,6 +4169,8 @@
     "model.whisper-base",
     "model.whisper-tiny",
     "transcription",
+    "tool.tinyasr",
+    "transcription.tinyasr",
     "subtitles",
     "runtime.lang",
     "review.words",

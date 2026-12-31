@@ -154,6 +154,10 @@ Decides which machines transcribe. While the second listen is on, only the machi
 
 **Second-listen tries per transcript** (6), **Wait after a try (hours)** (1) and **Longest wait between tries (hours)** (24) decide how a machine that runs the second listen gives a transcript made without it another go when it cannot give it its own: the wait counts from the end of each try and doubles after each, and after the last try the transcript is left as it is. It gets its tries again by itself with a second-listen model the home has not used before, or when a machine runs the second listen on a GPU, driver or packages the home has not seen; a try that found no room on the GPU does not count. Raise **Try the stopped transcripts again (round)** (0) by one to give them all their tries again yourself. Deleted and missing videos are not tried.
 
+### Light Arabic transcription {#tinyasr}
+
+Decides which machines write down Arabic speech with the small TinyASR model, while the **Light Arabic transcription** plugin is on. **Machines that use it** (small): `small` is the machines whose Whisper is small, base or tiny, and `all` is every machine that has it installed. Transcripts already made stay as they are. See [Transcription](/help/transcription#faq-light).
+
 ### Queue health {#queue-health}
 
 Decides how often a failure is tried, what waits instead of failing, and when a queue turns red. See [Failure classes](/help/failures#classes).

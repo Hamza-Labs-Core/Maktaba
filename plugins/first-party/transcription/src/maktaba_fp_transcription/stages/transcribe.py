@@ -83,7 +83,7 @@ from maktaba_pipeline.engine.stages._common import load_video, require_video
 from maktaba_pipeline.engine.stages.registry import StageImpl
 from maktaba_pipeline.identity.on_disk import READ_TIMEOUT_S, on_disk
 from maktaba_pipeline.log import get_logger
-from maktaba_pipeline.stt import engine
+from maktaba_pipeline.stt import engine, tinyasr
 
 # the settings and the audio decode live in the pipeline (maktaba_pipeline.stt.env), which
 # reads them too; this stage's own name for each is kept (second_listen and tests use it)
@@ -425,6 +425,65 @@ async def read_rules(db: Any) -> None:
     from maktaba_pipeline.rules import read
 
     _RULES = (await read(db, "transcription"))[0]
+
+
+#: the Whisper sizes a small home server falls back to, which the light Arabic listener
+#: hears better than (``rules.tinyasr.use = small``)
+LIGHT_WHISPER = re.compile(
+    r"(?:[\w.-]+/)?(?:faster-)?(?:whisper-)?(?:tiny|base|small)(?:-mlx)?(?:-(?:\d+bit|fp\d+))?"
+)
+
+
+async def light_listener(
+    db: Any, ctx: StageContext, settings: WhisperSettings, track_id: int | None
+) -> bool:
+    """Whether the light Arabic listener (TinyASR, story 54.55) hears this file in Whisper's
+    place: the home turned its plugin on, it is installed here, the rules want it on a machine
+    with this Whisper, no custom model was chosen, and nothing says that the file is in
+    another language (the setting, or the track's own tag). It asks the sound itself next.
+
+    Never part of :func:`input_fingerprint`: turning it on queues nothing again."""
+    if not getattr(ctx, "tinyasr_on", False) or _RULES.custom_model:
+        return False
+    why = tinyasr.unavailable()
+    if why is not None:
+        _log.info("transcribe.tinyasr_not_here", why=why)
+        return False
+    if not tinyasr.is_arabic(settings.language):
+        return False
+    from maktaba_pipeline.rules import read
+
+    # a repo's name, for either engine; an operator's own model by another name is not one
+    if (await read(db, "tinyasr"))[0].use != "all" and not LIGHT_WHISPER.fullmatch(settings.model):
+        return False
+    tag = None
+    if track_id is not None:
+        tag = await db.fetchval("SELECT language FROM audio_tracks WHERE id = $1", track_id)
+    return tag in (None, "", "und", "mul", "zxx", "mis") or tinyasr.is_arabic(str(tag))
+
+
+async def _hear_light(
+    ctx: StageContext, audio: Any, settings: WhisperSettings
+) -> tuple[Transcript | None, str]:
+    """The file's transcript by the light Arabic listener, or None and why Whisper hears it:
+    it is not surely Arabic, or the listener failed (logged: the file is not lost with it)."""
+    total = round(audio.size / SAMPLE_RATE)
+
+    async def tick(at: float) -> None:
+        stop = await _asked_to_stop(ctx)
+        if stop is not None:
+            raise stop
+        await ctx.progress("transcribe", min(round(at), total), total, "on the CPU")
+
+    try:
+        return await tinyasr.transcribe(
+            audio, n_threads=tinyasr.threads(settings.cpu_threads), tick=tick, every=STOP_CHECK_S
+        ), ""
+    except tinyasr.NotArabic as exc:
+        return None, str(exc)
+    except tinyasr.EngineFailed as exc:
+        _log.warning("transcribe.tinyasr_failed", error=str(exc)[:300])
+        return None, f"it failed: {exc}"[:300]
 
 
 async def relisten(db: Any) -> int:
@@ -1377,20 +1436,25 @@ async def _transcribe_file(
             f"custom speech model not installed on this machine: {exc}",
             CUSTOM_MODEL_DEFER_S,
         ) from exc
+    light = await light_listener(db, ctx, settings, audio_track_id)
     await ctx.progress(
-        "transcribe", 0, round(audio.size / SAMPLE_RATE), _where(settings),
+        "transcribe", 0, round(audio.size / SAMPLE_RATE),
+        "on the CPU" if light else _where(settings),
         steps=["decode", "transcribe", "store"], force=True,
     )  # fmt: skip
     total_sec = audio.size / SAMPLE_RATE
+    heard, passed_on = await _hear_light(ctx, audio, settings) if light else (None, "")
     tmap: Any = None
-    if use_vad():
+    if heard is None and use_vad():
         from maktaba_pipeline.stt.vad import pack, speech_chunks
 
         # the pauses out (CPU, beside the GPU): Whisper decodes the speech only
         chunks = await asyncio.to_thread(speech_chunks, audio)
         audio, tmap = pack(audio, chunks)
     try:
-        if audio.size < SAMPLE_RATE // 2:  # no speech at all: nothing to decode
+        if heard is not None:
+            result = heard
+        elif audio.size < SAMPLE_RATE // 2:  # no speech at all: nothing to decode
             result = Transcript([], total_sec, settings.language, settings.model, 0.0)
         else:
             from maktaba_pipeline.stt import gpu_turns
@@ -1437,6 +1501,8 @@ async def _transcribe_file(
             "model": result.model,
             "language": result.language,
             "detected_language": result.detected_language,
+            **({"backend": result.backend} if heard is not None else {}),
+            **({"tinyasr": passed_on} if passed_on else {}),
         },
     )
 
@@ -1520,7 +1586,11 @@ async def _store(
     return str(tid)
 
 
-SegmentRow = tuple[int, float, float, str, float, str, "bytes | None"]
+SegmentRow = tuple[int, float, float, str, "float | None", str, "bytes | None"]
+
+
+#: what ``second_listen`` gives a stored sentence with no confidence
+UNKNOWN_LOGPROB = -10.0
 
 
 def segment_rows(sentences: list[Any]) -> tuple[list[SegmentRow], bool]:
@@ -1544,9 +1614,11 @@ def segment_rows(sentences: list[Any]) -> tuple[list[SegmentRow], bool]:
                 meta["word_misses"] = packed.misses
         if s.alt:
             meta["alt"] = s.alt
-        rows.append(
-            (seq, s.start, s.end, s.text, round(math.exp(s.avg_logprob), 4), dumps(meta), data)
-        )
+        # an engine that gives no probability (TinyASR) says nothing of its confidence, and
+        # the second listen reads a sentence stored so as UNKNOWN_LOGPROB
+        unknown = math.isnan(s.avg_logprob) or s.avg_logprob <= UNKNOWN_LOGPROB
+        sure = None if unknown else round(math.exp(s.avg_logprob), 4)
+        rows.append((seq, s.start, s.end, s.text, sure, dumps(meta), data))
     return rows, any_words
 
 

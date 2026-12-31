@@ -217,8 +217,16 @@ def _role_block(
     return "\n".join(lines) + "\n"
 
 
+def needs_role(m: dict[str, object]) -> bool:
+    """Whether a plugin runs statements at all: one with no stage and no table (a speech
+    engine, story 54.55) never does, so it has no role."""
+    trusted = m.get("trusted") or {}
+    assert isinstance(trusted, dict)
+    return bool(m.get("stage") or trusted.get("db"))
+
+
 def body(root: Path = FIRST_PARTY) -> str:
-    return "\n".join(role_sql(m) for m in manifests(root))
+    return "\n".join(role_sql(m) for m in manifests(root) if needs_role(m))
 
 
 def newest_roles_migration() -> Path | None:

@@ -21,7 +21,7 @@
     "phase": 17,
     "plan": 373,
     "review": 15,
-    "story": 779
+    "story": 780
   },
   "parts": [
     "wiki-epics-01-09.json",
@@ -3245,13 +3245,14 @@
         "story-54.51",
         "story-54.52",
         "story-54.53",
-        "story-54.54"
+        "story-54.54",
+        "story-54.55"
       ],
       "files": {
         "readme": "specs/epics/54-plugins/README.md"
       },
       "metadata": {
-        "story_count": 54,
+        "story_count": 55,
         "plan_count": 0,
         "mockup_count": 0
       },
