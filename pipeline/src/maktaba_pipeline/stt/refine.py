@@ -41,6 +41,7 @@ import zlib
 from collections import Counter
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field, replace
+from itertools import accumulate
 from typing import Any, Protocol
 
 from ..classify.quran import verse_runs
@@ -544,7 +545,10 @@ class _Listener:
             for x, y in chunks_from_probs(probs, b - a, _RUNS)
         ]
         n = len(probs)
-        middle = range(n // 4, max(n // 4 + 1, n - n // 4))
+        # a quarter of the speech at least on each side, and of the time where that can be
+        spoke = [0, *accumulate(p >= _RUNS.threshold for p in probs)]
+        shared = [i for i in range(n) if 4 * min(spoke[i], spoke[n] - spoke[i]) >= spoke[n]]
+        middle = [i for i in shared if n // 4 <= i < n - n // 4] or shared or [n // 2]
         cut = min(middle, key=lambda i: (sum(probs[max(0, i - 3) : i + 4]), abs(i - n // 2)))
         said = sum(p >= _RUNS.threshold for p in probs) * _STEP
         return Sound(at, b / SAMPLE_RATE, said, tuple(runs), recited, at + cut * _STEP)
@@ -804,22 +808,23 @@ def _unwritten(words: list[TimedWord], sentences: Sequence[Sentence]) -> list[Ti
             if key := _key(w.text):
                 (before if w.start < words[0].start else after).append(key)
     keys = [_key(w.text) for w in words]
-    reach = len(keys) + ANCHOR_WORDS
+    reach = len(keys) + max(ANCHOR_WORDS, len(keys) // 2)
     first = _overlap(before[-reach:], keys)
     last = _overlap(after[:reach][::-1], keys[::-1])
     return words[first : max(first, len(keys) - last)]
 
 
 def _overlap(written: Sequence[str], heard: Sequence[str]) -> int:
-    """How many of ``heard``'s first words are ``written``'s last: mostly the same ones, up to
-    a run of :data:`ANCHOR_WORDS` that ends it (give or take as many), or one at the very edge."""
+    """How many of ``heard``'s first words are ``written``'s last: three in four the same (a set
+    phrase said again after a few new words is not), up to a run that ends it, give or take
+    :data:`ANCHOR_WORDS` or half the run, or up to one word at the very edge."""
     sm = difflib.SequenceMatcher(None, written, heard, autojunk=False)
     same = cut = 0
     for i, j, n in sm.get_matching_blocks():
         same += n
         rest = len(written) - i - n
-        run = n >= ANCHOR_WORDS and rest <= ANCHOR_WORDS
-        if (run or (n and not j and not rest)) and 2 * same >= j + n:
+        run = n >= ANCHOR_WORDS and rest <= max(ANCHOR_WORDS, n // 2)
+        if (run or (n and not j and not rest)) and 4 * same >= 3 * (j + n):
             cut = j + n
     return cut
 
@@ -883,7 +888,8 @@ def _instead(
             or any(w.end - w.start > MAX_WORD_SEC for w in anchor)
             # no time for the words before it, or after: Whisper's times are wrong here
             or (anchor[0].start - at) * WORDS_PER_SEC[1] < j - done
-            or (what.end - anchor[-1].end) * WORDS_PER_SEC[1] < len(words) - j - n
+            # (a stretch ends at a whole sample, up to a millisecond before its last word)
+            or (what.end - anchor[-1].end + 0.001) * WORDS_PER_SEC[1] < len(words) - j - n
         ):
             continue
         until = max(at, anchor[0].start) if anchor else what.end

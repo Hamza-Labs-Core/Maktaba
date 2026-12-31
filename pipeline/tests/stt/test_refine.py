@@ -758,6 +758,42 @@ def test_only_what_is_new_beside_the_words_around_a_pause_is_put_in() -> None:
     assert rf._overlap(["قال", "ثم", "خرج", "من", "البيت", "مسرعا"], ["ثم", "خرج", "وعاد"]) == 0
 
 
+def test_a_set_phrase_said_again_takes_no_new_words_with_it() -> None:
+    written = ["قال", "ذلك", "رسول", "الله", "صلى", "الله", "عليه", "وسلم"]
+    assert (
+        rf._overlap(
+            written, ["ثم", "إن", "النبي", "صلى", "الله", "عليه", "وسلم", "خرج", "مع", "أصحابه"]
+        )
+        == 0
+    )
+    assert (
+        rf._overlap(written, ["وكان", "الصحابة", "عند", "النبي", "صلى", "الله", "عليه", "وسلم"])
+        == 0
+    )
+
+
+def test_words_written_early_on_both_sides_of_a_pause_are_not_written_twice() -> None:
+    said = (COHERE + " " + OTHER).split()
+    # three words written before the pause are said after it
+    assert rf._overlap(said[:18], said[7:15]) == 8
+    assert rf._overlap(said[:18], said[7:9]) == 0  # two words, nine before the end
+
+
+def test_a_stretch_is_cut_where_both_halves_have_speech() -> None:
+    listen = rf._Listener(speech((0, 10.8), total=22.0), hears_speech())
+    sound = listen(0, 22 * SAMPLE_RATE)
+    assert 2.7 <= sound.cut <= 8.2
+    assert 5.4 < rf._Listener(speech((0, 22), total=22.0), hears_speech())(0, 352000).cut < 16.6
+    assert rf._Listener(speech(total=8.0), hears_speech())(0, 128000).cut == pytest.approx(4, abs=1)
+
+
+def test_words_both_heard_at_the_very_end_place_the_others() -> None:
+    w = [Word(1.0, 1.5, "كلام", 0.9), *timed("خبزا وجبنا", 6.107, 1.0)]
+    sound = rf.Sound(0.0, int(8.107 * SAMPLE_RATE) / SAMPLE_RATE, 8.0, runs=((0.0, 8.107),))
+    words, _ = rf._instead(w, "ذهبنا أمس واشترينا خبزا وجبنا", sound, no_speller())
+    assert words[3].start == 6.107
+
+
 def test_faint_speech_put_in_is_still_reviewed() -> None:
     sound = rf.Sound(0.0, 10.0, 3.2)
     (s,) = rf._as_sentences(rf._spread(0, 6, COHERE.split()[:8]), [], 0.6, sound)
