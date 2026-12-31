@@ -964,7 +964,11 @@ def _review_frame(stage: str, ctx: Any) -> dict[str, Any]:
 
     if stage not in REVIEW_GATED_STAGES:
         return {}
-    return {"review_on": bool(getattr(ctx, "review_on", True))}
+    frame = {"review_on": bool(getattr(ctx, "review_on", True))}
+    if stage == "transcribe":
+        # Epic 54 story 54.55: the light Arabic listener, when the home turned it on
+        frame["tinyasr_on"] = bool(getattr(ctx, "tinyasr_on", False))
+    return frame
 
 
 def _path_map_frame(pm: Any) -> dict[str, Any]:
@@ -1400,11 +1404,13 @@ async def _channel_art_folders(db: Any) -> list[str]:
     return sorted(os.path.realpath(os.path.expanduser(x)) for x in out if x)
 
 
-def _language_pack_folders() -> list[str]:
-    """The language packs' folders under ``MAKTABA_COMPONENTS_DIR`` (``runtime.lang`` and each
-    ``lang.*``: their dictionaries and data), which ``word_check`` reads in tv.maktaba.review's
-    runner (story 62.07). Only those that exist: a pack installed later changes the areas, and
-    the runner starts again on them."""
+def _pack_folders() -> list[str]:
+    """The packs' folders under ``MAKTABA_COMPONENTS_DIR`` a runner reads: the language packs
+    (``runtime.lang`` and each ``lang.*``: their dictionaries and data), which ``word_check``
+    reads in tv.maktaba.review's runner (story 62.07), and the light Arabic listener
+    (``tool.tinyasr``: its program and models), which ``transcribe`` runs (story 54.55). Only
+    those that exist: a pack installed later changes the areas, and the runner starts again on
+    them."""
     from ..components import packs as component_packs
 
     root = component_packs.root()
@@ -1413,19 +1419,19 @@ def _language_pack_folders() -> list[str]:
     return [
         str(d)
         for d in sorted(root.iterdir())
-        if d.is_dir() and (d.name == "runtime.lang" or d.name.startswith("lang."))
+        if d.is_dir() and (d.name in ("runtime.lang", "tool.tinyasr") or d.name.startswith("lang."))
     ]
 
 
 def _model_folders() -> list[str]:
     """Where this machine's models are: the Hugging Face cache (``HF_HOME``, else its
     default), CAMeL Tools' data, the model cache root, the share's models folder and the
-    language packs installed on this machine (:func:`_language_pack_folders`)."""
+    packs with models installed on this machine (:func:`_pack_folders`)."""
     env = os.environ
     hf = env.get("HF_HOME") or os.path.join(
         env.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"), "huggingface"
     )
-    out = {hf, *_language_pack_folders()}
+    out = {hf, *_pack_folders()}
     for k in ("CAMELTOOLS_DATA", "MAKTABA_MODEL_CACHE_DIR", "MAKTABA_MODELS_DIR"):
         if (env.get(k) or "").strip():
             out.add(env[k].strip())

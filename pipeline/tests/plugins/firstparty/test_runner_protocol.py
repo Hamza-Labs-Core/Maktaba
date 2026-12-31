@@ -572,7 +572,15 @@ async def test_the_frame_carries_review_on_for_the_commit_stages_only() -> None:
     from maktaba_pipeline.plugins.native import _review_frame
     from maktaba_plugin_runner.server import with_services
 
-    assert _review_frame("transcribe", SimpleNamespace(review_on=False)) == {"review_on": False}
+    # story 54.55: transcribe's frame says whether the light Arabic listener is on, too
+    assert _review_frame("transcribe", SimpleNamespace(review_on=False)) == {
+        "review_on": False,
+        "tinyasr_on": False,
+    }
+    on = SimpleNamespace(review_on=True, tinyasr_on=True)
+    assert _review_frame("transcribe", on) == {"review_on": True, "tinyasr_on": True}
+    assert with_services(SimpleNamespace(), {"tinyasr_on": True}).tinyasr_on is True
+    assert with_services(SimpleNamespace(), {}).tinyasr_on is False  # an older worker's frame
     assert _review_frame("second_listen", SimpleNamespace(review_on=True)) == {"review_on": True}
     assert _review_frame("subtitle_gen", SimpleNamespace(review_on=False)) == {}
     assert with_services(SimpleNamespace(), {"review_on": False}).review_on is False

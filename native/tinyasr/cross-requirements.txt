@@ -1,0 +1,24 @@
+# What the recipe tools/release/packs/recipes/tool.tinyasr.sh links the four platforms with, from
+# one Linux runner: uv pip compile --generate-hashes --universal --no-header (of the two pins)
+cargo-zigbuild==0.25.1 \
+    --hash=sha256:0a59cf90b305e236976de207eafd9cda689d41056e599a01bc95e80a54f5ab59 \
+    --hash=sha256:1d6647f41e8557538f15504031eb1029ca61b7e6d892dcadb01bb03a15a3abd2 \
+    --hash=sha256:629980ec64a07528b21e0493efe88780fe7faec40a473e25fcbfcff65261b76d \
+    --hash=sha256:cb8bd454c0f4a063c0e6c3e22958653f6ee225399cc3c3bbe86e527882791762
+    # via -r in.txt
+ziglang==0.15.2 \
+    --hash=sha256:04eb9c4135ef431487b920c73312cd3a5e754019839024eeed3521772d1585a2 \
+    --hash=sha256:47af4f85e3e59bd672126cc026d3a01b516cad24b9a9ea075abfe8532f4c6bc1 \
+    --hash=sha256:806316453d1ede7174ed3fefb8e5348154629089c3bb5fe812dfd0e172fac130 \
+    --hash=sha256:85faefbd4cfe420de92aaa8f8300bec2b9afe8d1f1d8c5abf71bf92754682536 \
+    --hash=sha256:978ebcc3c6c9624cbc999dd8dcb65427e7474650d9709a889aace8e325705ce2 \
+    --hash=sha256:a81ebfc61e1b7aa43a33add23f93b98954d757434f894eb21bd40b176b6688aa \
+    --hash=sha256:acae2a9ce67ed249ad68d42c21bc73b5f9d51a33ba5ea42f609f78683e8d9bb7 \
+    --hash=sha256:ad43a4692311512ab55cc918596c814ff44fb811b1299fa9a57cc4e2bf315c6b \
+    --hash=sha256:b174f7ebb9d1f2210d32d1420333120f6117ebee3de8b3e221e6ebb0c3beec4b \
+    --hash=sha256:ca80dc9c70dbdfdd9ee51d000de3501a95d33d9782ab9ab9b56f700484ebcd83 \
+    --hash=sha256:d3fe40825e18238e986b305cbf3a4d93a50461b893339e31c81b0d6c73f33937 \
+    --hash=sha256:edc0aa60ec964a4cf462d40f68d7de242ddf37fd9a80f2afaee6397059463230
+    # via
+    #   -r in.txt
+    #   cargo-zigbuild

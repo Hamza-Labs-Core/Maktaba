@@ -1,0 +1,20 @@
+This folder holds Maktaba's light Arabic transcription: a program and three models.
+
+tinyasr/maktaba-tinyasr
+    Maktaba's program around the TinyASR library, https://github.com/dkaraush/tinyasr, at
+    commit c2e03f26442ab2e4b9e14c3919a85eede2f86d84, used unmodified. Apache License 2.0
+    (tinyasr.txt). It also holds Rust's standard library, MIT or Apache License 2.0 (rust.txt).
+
+tinyasr/ar.tzf
+    TinyASR's Arabic model, https://huggingface.co/TelegramMessenger/TinyASR, at commit
+    0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239, unmodified. Apache License 2.0 (tinyasr.txt).
+    Its authors trained it on speech that includes YODAS (Creative Commons Attribution 3.0).
+
+tinyasr/silero_vad.onnx
+    Silero VAD, https://github.com/snakers4/silero-vad, as that repository of TinyASR's
+    gives it. MIT License, Copyright (c) 2020-present Silero Team (silero-vad.txt).
+
+tinyasr/tinylid.bin
+    TinyASR's language identifier, from the same repository, Apache License 2.0
+    (tinyasr.txt). It is made from the encoder of OpenAI's Whisper tiny,
+    https://github.com/openai/whisper. MIT License, Copyright (c) 2022 OpenAI (whisper.txt).

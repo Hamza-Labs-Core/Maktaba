@@ -77,6 +77,18 @@ def test_a_plugin_with_no_stage_is_refused(tmp_path: Path) -> None:
         build.contents(folder, "1.0.0")
 
 
+def test_a_plugin_with_no_stage_may_give_a_speech_engine(tmp_path: Path) -> None:
+    """Story 54.55: tv.maktaba.tinyasr is a whole package; without its engine it is empty."""
+    folder = _copy_plugin(tmp_path, "tinyasr")
+    plugin_id, files = build.contents(folder, "1.0.0")
+    assert plugin_id == "tv.maktaba.tinyasr"
+    assert {"manifest.toml", "i18n/en.json", "i18n/ar.json"} <= set(files)
+    text = (folder / "manifest.toml").read_text()
+    (folder / "manifest.toml").write_text(text.replace('speech    = "tinyasr"\n', ""))
+    with pytest.raises(build.BuildError, match="no stage"):
+        build.contents(folder, "1.0.0")
+
+
 def test_a_third_party_id_is_refused(tmp_path: Path) -> None:
     folder = _copy_plugin(tmp_path)
     text = (folder / "manifest.toml").read_text()

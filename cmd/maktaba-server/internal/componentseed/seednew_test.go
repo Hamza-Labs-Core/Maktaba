@@ -95,3 +95,24 @@ func TestSeedNewLeavesANeededAssetUnset(t *testing.T) {
 		t.Fatalf("runtime.ml planned %q under an enabled transcription", got["runtime.ml"])
 	}
 }
+
+// Story 54.55: an update that brings the light Arabic listener turns it on in no home and
+// downloads nothing, whatever the bundle and even where transcription is on.
+func TestSeedNewLeavesLightArabicTranscriptionOff(t *testing.T) {
+	cat := components.Default()
+	for _, bundle := range []string{"core", "full", "worker"} {
+		have := PlanNew(cat, bundle, nil)
+		delete(have, "transcription.tinyasr")
+		delete(have, "tool.tinyasr")
+		have["transcription"] = components.WantEnabled
+		got := PlanNew(cat, bundle, have)
+		if got["transcription.tinyasr"] != components.WantInstalled || got["tool.tinyasr"] != components.WantAbsent {
+			t.Errorf("%s: %v", bundle, got)
+		}
+		// and in a home being set up
+		first := Plan(cat, Facts{})
+		if first["transcription.tinyasr"] != components.WantInstalled || first["tool.tinyasr"] != components.WantAbsent {
+			t.Errorf("first seed: %s, %s", first["transcription.tinyasr"], first["tool.tinyasr"])
+		}
+	}
+}

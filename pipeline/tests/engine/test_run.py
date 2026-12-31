@@ -567,3 +567,32 @@ async def test_the_commit_stages_get_the_homes_review_switch(
     other = SimpleNamespace(review_on="unread")
     await _review_gate(db, "subtitle_gen", cast(Any, other))
     assert other.review_on == "unread"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("want", "hold", "on"),
+    [(None, False, False), ("installed", False, False), ("enabled", True, False),
+     ("enabled", False, True)],
+    ids=["never_chosen", "off", "held", "on"],
+)  # fmt: skip
+async def test_transcribe_gets_the_homes_light_listener_switch(
+    db: Database, want: str | None, hold: bool, on: bool
+) -> None:
+    """Story 54.55: only a home whose admin turned it on; a home with no row never chose it."""
+    from types import SimpleNamespace
+    from typing import Any, cast
+
+    from maktaba_pipeline.engine.run import _review_gate
+    from maktaba_pipeline.stt.tinyasr import COMPONENT
+    from tests.components._helpers import set_want
+
+    assert StageContext.__dataclass_fields__["tinyasr_on"].default is False
+    if want is not None:
+        await set_want(db, COMPONENT, want, hold=hold)
+    ctx = SimpleNamespace(tinyasr_on=not on)
+    await _review_gate(db, "transcribe", cast(Any, ctx))
+    assert ctx.tinyasr_on is on
+    other = SimpleNamespace(tinyasr_on="unread")
+    await _review_gate(db, "second_listen", cast(Any, other))
+    assert other.tinyasr_on == "unread"

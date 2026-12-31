@@ -821,9 +821,25 @@ components_packs:
   - 'shared/go/releaseverify/components*'
   - 'shared/go/releaseverify/releaseverifytest/**'
   - 'shared/components/catalog.toml'
+  # the program of tool.tinyasr
+  - 'native/tinyasr/**'
   - 'pipeline/pyproject.toml'
   - 'pipeline/uv.lock'
   - 'pipeline/.python-version'
+
+# Epic 54 story 54.55: the light Arabic listener, its program and pack and what runs them
+tinyasr:
+  - *ci
+  - '.github/workflows/_tinyasr.yml'
+  - 'native/tinyasr/**'
+  - 'tools/release/packs/build.sh'
+  - 'tools/release/packs/fetch.sh'
+  - 'tools/release/packs/pins.env'
+  - 'tools/release/packs/recipes/tool.tinyasr.sh'
+  - 'pipeline/src/maktaba_pipeline/stt/tinyasr*.py'
+  - 'pipeline/src/maktaba_pipeline/stt/assets/**'
+  - 'pipeline/src/maktaba_plugin_runner/sandbox.py'
+  - 'pipeline/tests/stt/test_tinyasr*.py'
 
 # the release venv built by the server's own code (internal/appvenv) from the wheel
 release_venv:

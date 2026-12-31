@@ -7,7 +7,7 @@
   "x-code": "manifest_invalid",
   "x-unknown-code": "manifest_unknown_key",
   "additionalProperties": false,
-  "required": ["schema", "id", "version", "plugin_api", "maktaba", "licence", "strings", "stage"],
+  "required": ["schema", "id", "version", "plugin_api", "maktaba", "licence", "strings"],
   "properties": {
     "schema": {
       "type": "integer",
@@ -213,6 +213,7 @@
     },
     "stage": {
       "type": "array",
+      "default": [],
       "minItems": 1,
       "maxItems": 20,
       "x-code": "manifest_bad_stage",
@@ -694,8 +695,12 @@
           "uniqueItems": true,
           "items": {
             "type": "string",
-            "enum": ["ffmpeg", "ffprobe", "fpcalc", "yt-dlp"]
+            "enum": ["ffmpeg", "ffprobe", "fpcalc", "yt-dlp", "tinyasr"]
           }
+        },
+        "speech": {
+          "type": "string",
+          "enum": ["tinyasr"]
         },
         "gpu": {
           "type": "string",

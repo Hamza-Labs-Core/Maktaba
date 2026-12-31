@@ -413,6 +413,17 @@ def test_a_components_plugin_field_names_a_first_party_plugin_of_its_stages() ->
         catalog.load(bad)
 
 
+def test_an_extension_may_name_a_plugin_with_no_stage() -> None:
+    """Epic 54, story 54.55: transcription.tinyasr gives another component's stage an engine.
+    It is in no bundle: a home has it only once an admin turns it on."""
+    c = catalog.default().get("transcription.tinyasr")
+    assert c is not None and c.plugin == "tv.maktaba.tinyasr"
+    assert c.kind == "extension" and c.stages == () and c.bundles == ()
+    assert set(c.requires) == {"transcription", "tool.tinyasr"}
+    pack = catalog.default().get("tool.tinyasr")
+    assert pack is not None and pack.bundles == () and set(pack.platforms) == set(c.platforms)
+
+
 def test_a_first_party_plugins_stages_are_its_components() -> None:
     """Epic 54, story 54.27 §3: a component's ``plugin`` defines stages of that component
     only (the rest of a component moves in a later wave), and each first-party stage's

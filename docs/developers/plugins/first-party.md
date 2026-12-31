@@ -113,6 +113,31 @@ version    = 1
 entry      = "maktaba_fp_classify.stages.promo_links:IMPL"
 ```
 
+### A plugin with a speech engine
+
+Every plugin needs at least one `[[stage]]`, with one exception: a plugin of Maktaba's that gives
+transcription a **speech engine**. `tv.maktaba.tinyasr` is the first (story 54.55):
+
+```toml
+id        = "tv.maktaba.tinyasr"
+
+[trusted]
+component = "transcription.tinyasr"   # its switch: off until an admin turns it on
+speech    = "tinyasr"                 # the engine `transcribe` may use while it is on
+settings  = ["tinyasr"]
+```
+
+The engine is a program with its models in an asset pack (`tool.tinyasr`), which the component
+requires, so turning the plugin on installs it. The `transcribe` stage of
+`tv.maktaba.transcription` runs the program inside its own runner: that plugin's manifest lists it
+in `exec`, and the sandbox lets the runner start the pack's own copy and no other. The worker
+reads the switch and sends it with each job. The engine is not part of the stage's fingerprint, so
+turning it on or off queues nothing again.
+
+`speech` is a trusted key: a third party's manifest that has it is refused with
+`plugin_trusted_field`, and a manifest with neither a stage nor `speech` with
+`manifest_missing_key`.
+
 ### Screens, actions and data
 
 A built-in plugin can also bring pages to the web app, the actions those pages call, and the

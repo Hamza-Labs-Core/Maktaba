@@ -1,0 +1,18 @@
+# mode: trusted
+# A first-party manifest with no stage: it gives transcription a speech engine (story 54.55).
+schema = 1
+id = "tv.maktaba.speech"
+version = "0.0.0-dev"
+plugin_api = "1.0"
+maktaba = ">=0.0.0"
+licence = "AGPL-3.0-only"
+runtime = "native-python"
+
+[strings]
+name = "plugin.name"
+summary = "plugin.summary"
+
+[trusted]
+component = "transcription.tinyasr"
+speech = "tinyasr"
+settings = ["tinyasr"]

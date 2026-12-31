@@ -1,5 +1,5 @@
 {
- "digest": "ac011a1eccc1e9721820ec54dfb10f9b2187e2a21cbf7f31567b8bb218b6d4e5",
+ "digest": "3b3df295061bd0ad65664fca4e35c93dabf6b10dbdd96f3d14f67836673888b6",
  "plugins": [
   {
    "digest": "90cee3b8a50fbfef9b0b1d9f12fbf0516ee5098ee7913c1d5133714f73b1b1b3",
@@ -8226,10 +8226,27 @@
    }
   },
   {
-   "digest": "efa65c8e4a27cfafee481c20e462ca8f1e0176eb6f65ed647e9ce5daa349d5a4",
+   "digest": "f7c70894e856cc55cc16c5a752fdda9c290e4923c9c75ae0562b69bf22cd2438",
+   "folder": "tinyasr",
+   "id": "tv.maktaba.tinyasr",
+   "manifest": "# tv.maktaba.tinyasr: a first-party plugin of Maktaba with no stage (Epic 54, story 54.55). It\n# gives the transcribe stage (tv.maktaba.transcription) a second speech engine for Arabic, small\n# enough for a home server with no GPU. The engine is a program in the tool.tinyasr pack; the\n# stage runs it in its own runner, so this plugin asks for no table, file or runner itself.\nschema     = 1\nid         = \"tv.maktaba.tinyasr\"\nversion    = \"0.0.0-dev\"\nplugin_api = \"1.0\"\nmaktaba    = \">=0.0.0\"\nlicence    = \"AGPL-3.0-only\"\nruntime    = \"native-python\"\n\n[strings]\nname    = \"fp.tinyasr.name\"\nsummary = \"fp.tinyasr.summary\"\n\n[trusted]\ncomponent = \"transcription.tinyasr\"\nspeech    = \"tinyasr\"\nsettings  = [\"tinyasr\"]\n",
+   "statements": [],
+   "strings": {
+    "ar": {
+     "fp.tinyasr.name": "تفريغ عربي خفيف",
+     "fp.tinyasr.summary": "يكتب الكلام العربي بنموذج صغير وسريع لا يحتاج إلى بطاقة رسوميات."
+    },
+    "en": {
+     "fp.tinyasr.name": "Light Arabic transcription",
+     "fp.tinyasr.summary": "Writes down Arabic speech with a small, fast model that needs no graphics card."
+    }
+   }
+  },
+  {
+   "digest": "c8d2d5bdd593d4e861b4bbd264f62ecc03a3b9584b868fe5879f477514463977",
    "folder": "transcription",
    "id": "tv.maktaba.transcription",
-   "manifest": "# tv.maktaba.transcription: a first-party plugin of Maktaba (Epic 54, README §15.2), wave 3\n# (story 54.30): Whisper and the second listen, on the GPU, in the ml runner of each\n# transcription worker. Wave 9 (story 54.36 §1): extract, the WAV a speech backend that reads\n# a file needs (the audio cache, data.cache), once it ran on the engine (54.36 §2).\nschema     = 1\nid         = \"tv.maktaba.transcription\"\nversion    = \"0.0.0-dev\"\nplugin_api = \"1.0\"\nmaktaba    = \">=0.0.0\"\nlicence    = \"AGPL-3.0-only\"\nruntime    = \"native-python\"\n\n[strings]\nname    = \"fp.transcription.name\"\nsummary = \"fp.transcription.summary\"\n\n[trusted]\nrunner    = \"ml\"\ncomponent = \"transcription\"\ndb.read   = [\"app_settings\", \"libraries\", \"library_roots\", \"media_info\", \"processing_jobs\", \"speakers\", \"vocab_pairs\", \"vocabulary\"]\ndb.write  = [\"audio_cache\", \"audio_tracks\", \"correction_rules\", \"relisten_attempts\", \"transcribe_checkpoints\", \"transcript_edits\", \"transcript_segments\", \"transcripts\", \"videos\", \"word_flags\"]\nsettings  = [\"transcription\"]\nfiles.read  = [\"library\", \"models\", \"data.cache\"]\nfiles.write = [\"models\", \"data.cache\"]\nexec      = [\"ffmpeg\"]\ngpu       = \"preferred\"\n\n[[stage]]\nname         = \"extract\"\nsubject      = \"video\"\nexport       = \"extract\"\nversion      = 1\nlabel        = \"Extract audio\"\nsubject_kinds = [\"video\"]\npool         = \"nas_read\"\nlane         = \"media\"\nlane_order   = 1\nmay_request  = [\"transcribe\"]\nentry        = \"maktaba_fp_transcription.stages.extract:IMPL\"\n\n[[stage]]\nname         = \"transcribe\"\nsubject      = \"video\"\nexport       = \"transcribe\"\nversion      = 1\nlabel        = \"Transcribe\"\nsubject_kinds = [\"video\"]\npool         = \"gpu\"\nlane         = \"speech\"\nlane_order   = 2\nmay_request  = [\"extract\"]\nstorage      = \"read\"\nedges        = [{ to = \"second_listen\", map = \"same\" }]\nentry        = \"maktaba_fp_transcription.stages.transcribe:IMPL\"\nfingerprint  = { input = true, output = false }\n\n[[stage]]\nname         = \"second_listen\"\nsubject      = \"video\"\nexport       = \"second-listen\"\nversion      = 1\nlabel        = \"Second listen\"\nsubject_kinds = [\"video\"]\npool         = \"listen\"\nlane         = \"speech\"\nlane_order   = 3\nstorage      = \"read\"\nedges        = [{ to = \"subtitle_gen\", map = \"same\" }, { to = \"index\", map = \"same\" }, { to = \"tag\", map = \"season_of\" }, { to = \"tag\", map = \"loose_library_of\" }, { to = \"word_check\", map = \"same\" }, { to = \"content_screen\", map = \"same\" }, { to = \"keyword_index\", map = \"same\" }]\nentry        = \"maktaba_fp_transcription.stages.second_listen:IMPL\"\nfingerprint  = { input = true, output = false }\n",
+   "manifest": "# tv.maktaba.transcription: a first-party plugin of Maktaba (Epic 54, README §15.2), wave 3\n# (story 54.30): Whisper and the second listen, on the GPU, in the ml runner of each\n# transcription worker. Wave 9 (story 54.36 §1): extract, the WAV a speech backend that reads\n# a file needs (the audio cache, data.cache), once it ran on the engine (54.36 §2).\nschema     = 1\nid         = \"tv.maktaba.transcription\"\nversion    = \"0.0.0-dev\"\nplugin_api = \"1.0\"\nmaktaba    = \">=0.0.0\"\nlicence    = \"AGPL-3.0-only\"\nruntime    = \"native-python\"\n\n[strings]\nname    = \"fp.transcription.name\"\nsummary = \"fp.transcription.summary\"\n\n[trusted]\nrunner    = \"ml\"\ncomponent = \"transcription\"\ndb.read   = [\"app_settings\", \"libraries\", \"library_roots\", \"media_info\", \"processing_jobs\", \"speakers\", \"vocab_pairs\", \"vocabulary\"]\ndb.write  = [\"audio_cache\", \"audio_tracks\", \"correction_rules\", \"relisten_attempts\", \"transcribe_checkpoints\", \"transcript_edits\", \"transcript_segments\", \"transcripts\", \"videos\", \"word_flags\"]\nsettings  = [\"transcription\", \"tinyasr\"]\nfiles.read  = [\"library\", \"models\", \"data.cache\"]\nfiles.write = [\"models\", \"data.cache\"]\n# tinyasr: the light Arabic listener's program, from its pack alone (tv.maktaba.tinyasr)\nexec      = [\"ffmpeg\", \"tinyasr\"]\ngpu       = \"preferred\"\n\n[[stage]]\nname         = \"extract\"\nsubject      = \"video\"\nexport       = \"extract\"\nversion      = 1\nlabel        = \"Extract audio\"\nsubject_kinds = [\"video\"]\npool         = \"nas_read\"\nlane         = \"media\"\nlane_order   = 1\nmay_request  = [\"transcribe\"]\nentry        = \"maktaba_fp_transcription.stages.extract:IMPL\"\n\n[[stage]]\nname         = \"transcribe\"\nsubject      = \"video\"\nexport       = \"transcribe\"\nversion      = 1\nlabel        = \"Transcribe\"\nsubject_kinds = [\"video\"]\npool         = \"gpu\"\nlane         = \"speech\"\nlane_order   = 2\nmay_request  = [\"extract\"]\nstorage      = \"read\"\nedges        = [{ to = \"second_listen\", map = \"same\" }]\nentry        = \"maktaba_fp_transcription.stages.transcribe:IMPL\"\nfingerprint  = { input = true, output = false }\n\n[[stage]]\nname         = \"second_listen\"\nsubject      = \"video\"\nexport       = \"second-listen\"\nversion      = 1\nlabel        = \"Second listen\"\nsubject_kinds = [\"video\"]\npool         = \"listen\"\nlane         = \"speech\"\nlane_order   = 3\nstorage      = \"read\"\nedges        = [{ to = \"subtitle_gen\", map = \"same\" }, { to = \"index\", map = \"same\" }, { to = \"tag\", map = \"season_of\" }, { to = \"tag\", map = \"loose_library_of\" }, { to = \"word_check\", map = \"same\" }, { to = \"content_screen\", map = \"same\" }, { to = \"keyword_index\", map = \"same\" }]\nentry        = \"maktaba_fp_transcription.stages.second_listen:IMPL\"\nfingerprint  = { input = true, output = false }\n",
    "statements": [
     {
      "mode": "read",
@@ -8881,6 +8898,18 @@
      "scope_arg": 1,
      "sha256": "364d5c61745eb2646089b38f2a60b1f80b04305f2b29c0ca2d7b7067c89d7eaf",
      "text": "SELECT state, error_cause, error FROM processing_jobs WHERE id = $1",
+     "writes": []
+    },
+    {
+     "mode": "read",
+     "name": "transcribe.light_listener",
+     "reads": [
+      "audio_tracks"
+     ],
+     "scope": "audio_track",
+     "scope_arg": 1,
+     "sha256": "085a4eb32d2392cc53ce8f0521089c44975b8c9f9cc6b1fa898824c55a136a73",
+     "text": "SELECT language FROM audio_tracks WHERE id = $1",
      "writes": []
     },
     {

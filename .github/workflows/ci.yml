@@ -128,6 +128,7 @@ jobs:
       images: ${{ steps.scope.outputs.full == 'true' || steps.filter.outputs.images == 'true' }}
       node_packaging: ${{ steps.scope.outputs.full == 'true' || steps.filter.outputs.node_packaging == 'true' }}
       components_packs: ${{ steps.scope.outputs.full == 'true' || steps.filter.outputs.components_packs == 'true' }}
+      tinyasr: ${{ steps.scope.outputs.full == 'true' || steps.filter.outputs.tinyasr == 'true' }}
       release_venv: ${{ steps.scope.outputs.full == 'true' || steps.filter.outputs.release_venv == 'true' }}
       launcher: ${{ steps.scope.outputs.full == 'true' || steps.filter.outputs.launcher == 'true' }}
       mac_app: ${{ steps.scope.outputs.full == 'true' || steps.filter.outputs.mac_app == 'true' }}
@@ -376,6 +377,13 @@ jobs:
     needs: [changes]
     if: needs.changes.outputs.components_packs == 'true'
     uses: ./.github/workflows/_components-packs.yml
+
+  tinyasr:
+    # Epic 54 story 54.55: the light Arabic listener's program and packs, built as a release
+    # builds them and heard on each platform's own runner (see _tinyasr.yml)
+    needs: [changes]
+    if: needs.changes.outputs.tinyasr == 'true'
+    uses: ./.github/workflows/_tinyasr.yml
 
   launcher:
     needs: [changes]
@@ -674,6 +682,7 @@ jobs:
       - images
       - node-packaging
       - components-packs
+      - tinyasr
       - launcher
       - mac-app
       - win-app

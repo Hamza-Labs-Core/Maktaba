@@ -370,6 +370,10 @@ def _rules(m: dict[str, Any], files: Files | None, trusted: bool = False) -> lis
             if name in seen:
                 errs.append(ManifestError(CODE_DUPLICATE_CAPABILITY, path, name))
             seen.add(name)
+    # a plugin does its work in a stage; only one of Maktaba's own may have none, when it gives
+    # a stage of another plugin a speech engine ([trusted] speech)
+    if not m["stage"] and not m.get("trusted", {}).get("speech"):
+        errs.append(ManifestError(CODE_MISSING_KEY, "stage"))
     subjects: dict[str, str] = {}
     for i, st in enumerate(m["stage"]):
         if st["name"] in subjects:

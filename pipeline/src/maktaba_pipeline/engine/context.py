@@ -73,6 +73,9 @@ class StageContext:
     #: stages whose commit applies the correction rules (``transcribe``, ``second_listen``)
     #: and sends it in their job frame; off, the commit applies no rule
     review_on: bool = True
+    #: whether the home turned the light Arabic listener on (Epic 54, story 54.55): the worker
+    #: reads it for ``transcribe`` and sends it in the job's frame
+    tinyasr_on: bool = False
     _last_progress: float = field(default=float("-inf"), repr=False)
     _rules: dict[str, Any] = field(default_factory=dict, repr=False)
 

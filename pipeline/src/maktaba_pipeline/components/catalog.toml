@@ -343,6 +343,24 @@ features  = ["transcripts"]
 since     = "0.3.66"
 
 [[component]]
+# TinyASR: a small Arabic speech engine the transcribe stage runs as a program of its own, so
+# it adds no stage. Off until an admin turns it on; every other language stays with Whisper
+id        = "transcription.tinyasr"
+plugin    = "tv.maktaba.tinyasr"
+kind      = "extension"
+starts    = ["media"]
+gives     = ["metadata"]
+group     = "processing"
+title_key = "components.transcription.tinyasr.title"
+desc_key  = "components.transcription.tinyasr.desc"
+requires  = ["transcription", "tool.tinyasr"]
+settings  = ["rules.tinyasr"]
+platforms = ["darwin-arm64", "windows-amd64", "linux-amd64", "linux-arm64"]
+resources = { ram_mb = 600, disk_mb = 0, gpu = "none" }
+bundles   = []
+since     = "0.3.213"
+
+[[component]]
 id        = "subtitles"
 plugin    = "tv.maktaba.subtitles"
 kind      = "stages"
@@ -1178,6 +1196,19 @@ in_payload = false
 platforms  = ["darwin-arm64", "windows-amd64", "linux-amd64", "linux-arm64"]
 bundles    = ["full", "worker"]
 since      = "0.3.66"
+
+[[component]]
+# TinyASR's program and models in one pack: Arabic speech, the pauses, the language question
+id         = "tool.tinyasr"
+kind       = "asset"
+group      = "tools"
+title_key  = "components.tool.tinyasr.title"
+desc_key   = "components.tool.tinyasr.desc"
+source     = "pack:tool.tinyasr"
+in_payload = false
+platforms  = ["darwin-arm64", "windows-amd64", "linux-amd64", "linux-arm64"]
+bundles    = []
+since      = "0.3.213"
 
 [[component]]
 id         = "tool.ffmpeg"

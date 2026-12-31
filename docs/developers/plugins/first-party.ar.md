@@ -102,6 +102,28 @@ version    = 1
 entry      = "maktaba_fp_classify.stages.promo_links:IMPL"
 ```
 
+### إضافة لها محرك كلام
+
+كل إضافة تحتاج إلى `[[stage]]` واحدة على الأقل، إلا إضافة من مكتبة تعطي التفريغ **محرك كلام**. وأولها
+`tv.maktaba.tinyasr` (القصة 54.55):
+
+```toml
+id        = "tv.maktaba.tinyasr"
+
+[trusted]
+component = "transcription.tinyasr"   # its switch: off until an admin turns it on
+speech    = "tinyasr"                 # the engine `transcribe` may use while it is on
+settings  = ["tinyasr"]
+```
+
+المحرك برنامج مع نماذجه في حزمة أصول (`tool.tinyasr`) يحتاج إليها المكوّن، فتشغيل الإضافة يثبّتها.
+وتشغّل مرحلة `transcribe` في `tv.maktaba.transcription` البرنامج داخل مشغّلها: يذكره بيان تلك الإضافة
+في `exec`، ويسمح العزل للمشغّل بنسخة الحزمة وحدها. ويقرأ العامل المفتاح ويرسله مع كل مهمة. وليس
+المحرك جزءًا من بصمة المرحلة، فتشغيله أو إيقافه لا يعيد شيئًا إلى الطابور.
+
+و`speech` مفتاح موثوق: يُرفض بيان الطرف الثالث الذي فيه هذا المفتاح بالرمز `plugin_trusted_field`،
+ويُرفض البيان الذي ليس فيه مرحلة ولا `speech` بالرمز `manifest_missing_key`.
+
 ### الشاشات والإجراءات والبيانات
 
 ويجوز للإضافة المدمجة أيضًا أن تأتي بصفحات لتطبيق الويب، وبالإجراءات التي تستدعيها تلك الصفحات،

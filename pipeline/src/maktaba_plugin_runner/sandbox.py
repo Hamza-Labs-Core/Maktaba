@@ -287,6 +287,13 @@ def tool_path(name: str) -> str | None:
         else:
             found = shutil.which(name)
         return os.path.realpath(found) if found else None
+    if name == "tinyasr":
+        # the pack's own program and never one on PATH (story 54.55); a pack installed or
+        # updated later changes the areas, and the runner starts again with it
+        from maktaba_pipeline.stt.tinyasr import files
+
+        pack = files()
+        return os.path.realpath(pack.program) if pack is not None else None
     found = explicit or shutil.which(name)
     return os.path.realpath(found) if found else None
 

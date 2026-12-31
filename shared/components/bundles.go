@@ -30,6 +30,7 @@ var packEstimates = map[string]int64{
 	"runtime.ml":     2000 << 20, // torch / MLX / faster-whisper / transformers wheels
 	"runtime.ollama": 170 << 20,
 	"tool.yt-dlp":    15 << 20,
+	"tool.tinyasr":   38 << 20, // the program and its three models
 }
 
 // AssetBytes is what installing asset c downloads on platform: the files of its source

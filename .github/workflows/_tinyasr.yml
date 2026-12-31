@@ -1,0 +1,145 @@
+# The light Arabic listener (Epic 54 story 54.55): the program native/tinyasr, and its pack
+# tool.tinyasr as a release builds it, for every platform from one Linux runner; then each
+# platform's own runner hears the bundled public-domain clips with its pack: the Arabic one
+# is written down, the English one is left to Whisper, and the program runs inside the plugin
+# runner's sandbox. The logs say how fast each platform hears.
+
+name: TinyASR
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+env:
+  # a checkout whose download goes silent for a minute is dropped, and the action tries again
+  GIT_HTTP_LOW_SPEED_LIMIT: "20"
+  GIT_HTTP_LOW_SPEED_TIME: "60"
+
+jobs:
+  pack:
+    name: tinyasr (the program and the packs)
+    # the release's own runner for the packs
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - uses: actions/setup-go@v7.1.0
+        with:
+          go-version-file: tools/release/go.mod
+          cache: false
+
+      # restore only: main's entries (.github/actions/go-cache); only a push to main saves
+      - name: Go caches
+        id: go-cache
+        uses: ./.github/actions/go-cache
+
+      - name: Go modules
+        uses: ./.github/actions/go-mod-download
+        with:
+          modules: tools/release
+
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          # release.yml's uv: the same pins
+          version: "0.13.4"
+
+      # the toolchain native/tinyasr/rust-toolchain.toml names, which rustup installs
+      - name: The program's format, lint and tests
+        working-directory: native/tinyasr
+        run: |
+          set -euo pipefail
+          rustup toolchain install
+          cargo fmt --check
+          cargo clippy --locked --all-targets -- -D warnings
+          cargo test --locked
+
+      - name: Each platform's pack, as a release builds it
+        run: |
+          set -euo pipefail
+          for p in linux-amd64 linux-arm64 windows-amd64 darwin-arm64; do
+            tools/release/packs/build.sh --version 0.0.0-ci --platform "$p" --only tool.tinyasr \
+              --out "${RUNNER_TEMP}/out" 2>&1 | tee "tinyasr-logs-$p.log"
+            mkdir -p "${RUNNER_TEMP}/packs/$p"
+            zstd -dc "${RUNNER_TEMP}/out/tool.tinyasr-0.0.0-ci-$p.tar.zst" | tar -xf - -C "${RUNNER_TEMP}/packs/$p"
+          done
+
+      # the clips as sound any runner reads, so none of them needs ffmpeg
+      - name: The clips
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends ffmpeg
+          mkdir -p "${RUNNER_TEMP}/packs/clips"
+          for l in ar en; do
+            ffmpeg -nostdin -v error -i "pipeline/src/maktaba_pipeline/stt/assets/$l.ogg" -ar 16000 -ac 1 -f f32le "${RUNNER_TEMP}/packs/clips/$l.f32"
+          done
+
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: tinyasr-packs
+          path: ${{ runner.temp }}/packs
+          if-no-files-found: error
+          retention-days: 1
+
+      - name: Keep the logs
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: tinyasr-logs-build
+          path: tinyasr-logs-*.log
+          if-no-files-found: ignore
+          retention-days: 7
+
+  hears:
+    name: tinyasr hears (${{ matrix.platform }})
+    needs: [pack]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { platform: linux-amd64, runner: ubuntu-22.04 }
+          - { platform: linux-arm64, runner: ubuntu-24.04-arm }
+          - { platform: windows-amd64, runner: windows-2022 }
+          - { platform: darwin-arm64, runner: macos-15 }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          name: tinyasr-packs
+          path: ${{ runner.temp }}/packs
+
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: true
+          cache-dependency-glob: pipeline/uv.lock
+
+      - name: Pipeline deps
+        working-directory: pipeline
+        run: uv sync --frozen --extra dev
+
+      - name: The clips, heard with this platform's pack
+        shell: bash
+        working-directory: pipeline
+        env:
+          MAKTABA_TEST_TINYASR_PACK: ${{ runner.temp }}/packs/${{ matrix.platform }}
+          MAKTABA_TEST_TINYASR_CLIPS: ${{ runner.temp }}/packs/clips
+          PYTHONUTF8: "1"
+        run: |
+          set -euo pipefail
+          # an artifact keeps no execute bit
+          chmod +x "$MAKTABA_TEST_TINYASR_PACK"/tinyasr/maktaba-tinyasr*
+          uv run pytest -q -s -rs -p no:cacheprovider tests/stt/test_tinyasr_pack.py tests/stt/test_tinyasr.py 2>&1 | tee tinyasr-logs.log
+
+      - name: Keep the log
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: tinyasr-logs-${{ matrix.platform }}
+          path: pipeline/tinyasr-logs.log
+          if-no-files-found: ignore
+          retention-days: 7

@@ -42,6 +42,7 @@ func TestSettingsAreKeptOnDisableAndRemove(t *testing.T) {
 		{"POST", "/api/components/transcription/stop", ""},
 		{"POST", "/api/components/transcription/start", ""},
 		{"PUT", "/api/components/subtitles", `{"want":"absent"}`},
+		{"PUT", "/api/components/transcription.tinyasr", `{"want":"absent"}`},
 		{"PUT", "/api/components/transcription", `{"want":"absent"}`},
 		{"PUT", "/api/components/transcription", `{"want":"enabled"}`},
 	} {

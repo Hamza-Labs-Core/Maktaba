@@ -444,6 +444,9 @@ function rules(m: Obj, files?: Files, trusted = false): ManifestError[] {
     });
   }
   const stages = m.stage as Obj[];
+  // a plugin does its work in a stage; only one of Maktaba's own may have none, when it gives
+  // a stage of another plugin a speech engine ([trusted] speech)
+  if (stages.length === 0 && !(m.trusted as Obj | undefined)?.speech) push(CODES.missingKey, "stage", "");
   const subjects = new Map<string, string>();
   stages.forEach((st, i) => {
     if (subjects.has(st.name as string)) push(CODES.duplicateStage, `stage/${i}/name`, st.name as string);

@@ -284,6 +284,8 @@ def with_services(ctx: Any, msg: dict[str, Any]) -> Any:
     ctx.service_via = str(msg.get("service_via") or "api")
     # story 62.10: the home's review state, which the worker read (absent: on, as before)
     ctx.review_on = msg.get("review_on") is not False
+    # story 54.55: whether the home turned the light Arabic listener on (absent: off)
+    ctx.tinyasr_on = msg.get("tinyasr_on") is True
     return ctx
 
 

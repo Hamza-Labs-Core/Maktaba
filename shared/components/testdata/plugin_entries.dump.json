@@ -140,6 +140,8 @@
     "model.whisper-base",
     "model.whisper-tiny",
     "transcription",
+    "tool.tinyasr",
+    "transcription.tinyasr",
     "subtitles",
     "runtime.lang",
     "review.words",
