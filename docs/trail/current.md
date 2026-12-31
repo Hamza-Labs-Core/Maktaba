@@ -1,11 +1,11 @@
 ---
 schema: 1
-tag: v0.3.213
-up_to_commit: 741d47e7e
-built_from: v0.3.212
+tag: v0.3.214
+up_to_commit: 7fec5ec89
+built_from: v0.3.213
 ---
 
-# Trail snapshot: v0.3.213
+# Trail snapshot: v0.3.214
 
 
 
@@ -33,6 +33,8 @@ built_from: v0.3.212
 - Test each allowed review value against its source table or settings; full plugin word tables mask missing API keys. (#2109)
 - When a page moves, search every app's strings, help and portal for its old name in the same change. (#2111)
 - After an import between `web/src/pages` folders, run `pnpm build:player`; unit tests and lint miss forbidden Settings imports. (#2112)
+- Test speech acceptance against held-out recitation, music and silence; after each guard fix, rerun the full mutation list. (#2122)
+- Build a pack twice in folders with different name lengths before calling it reproducible. (#2123)
 
 **Releases and live**
 - Nothing touching update, restore or migration ships unless `update-rehearsal` passed on that exact commit. (d20261031-standing-rules)
@@ -101,6 +103,11 @@ built_from: v0.3.212
 - Use `Object.hasOwn` for names from a manifest; inherited names such as `constructor` are valid inputs. (#2090)
 - A new `ci-paths.yml` path needs matching cases in `tools/ci/tests/test_ci_paths.py`. (#2090)
 - A table sync's `COPY` walsender has no timeout of its own; guard it externally and make first copies fit the WAL cap. (#1845)
+
+- Agreement between two hearings is not proof by itself: recitation can trigger stock text, confidence can be high over silence, and bad word times can hide duplicates or losses. (#2122)
+- A program under `files.write` is writable and executable; keep `Policy.exec` paths outside every `Policy.write` area. (#2123)
+- A component with no row is enabled for older components; give a new work-changing component an explicit off-by-default rule. (#2123)
+- Process-based engines need their own concurrency limit, including when the GPU pool runs without a GPU. (#2123)
 
 **Architecture decisions**
 - Everything is a queue job pulled by machines from the home (#47, #56, #58)
@@ -259,6 +266,9 @@ built_from: v0.3.212
 
 ## Open
 
+- Check pause-filled speech by ear, test the faster-whisper detector with real Silero weights, and test noisy recitation recordings. (#2122)
+- Run TinyASR inside the Windows sandbox and arrange mirrors for its models and source before release. (#2123)
+
 - Find why Windows stopped reading seven table `COPY`s at once from per-worker wait events. (#1845)
 - Re-queue jobs failed during NFS loss and validate remount folders in the API (#1796, #1904)
 - Vector inserts still miss about 300 pages a row; start the live Mac's PostgreSQL with 20.6 GB shared buffers. (#1804, #1826)
@@ -387,7 +397,7 @@ built_from: v0.3.212
 | #2052 | 2026-12-26 | chore(web): bump lightningcss from 1.29.3 to 1.33.0 |
 | #2053 | 2026-12-26 | chore(web): bump prettier from 3.4.2 to 3.10.3 and reformat |
 | #2055 | 2026-12-26 | chore(web): bump es-check from 8.0.2 to 9.9.2 |
-| #2122 | 2026-12-30 | fix(stt): the second listen decides who is right on noisy speech, and hears Whisper's gaps |
+| #2128 | 2026-12-31 | feat(transcription): TinyASR as a third listener where Whisper and Cohere disagree |
 
 ## Index
 
@@ -1378,4 +1388,6 @@ built_from: v0.3.212
 | 2111-app-messages-manage-pages | 2026-12-30 | pr | The apps' messages name the Manage pages, and the TV's changes links open |
 | 2112-home-code-connect-app | 2026-12-30 | pr | Connect an app shows the home's code to everyone |
 | 2113-unreliable-tests | 2026-12-30 | pr | Six unreliable failures that kept main red, fixed at their causes |
+| 2122-second-listen-noisy-speech | 2026-12-30 | pr | The second listen decides who is right on noisy speech, and hears Whisper's gaps |
+| 2123-tinyasr-light-arabic-listener | 2026-12-30 | pr | Light Arabic transcription with TinyASR, a plugin with no stage |
 
