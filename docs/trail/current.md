@@ -1,18 +1,19 @@
 ---
 schema: 1
-tag: v0.3.212
-up_to_commit: 96bdd1a5d
-built_from: v0.3.211
+tag: v0.3.213
+up_to_commit: 741d47e7e
+built_from: v0.3.212
 ---
 
-# Trail snapshot: v0.3.212
+# Trail snapshot: v0.3.213
+
 
 
 ## Keep doing
 
 **Working**
 - Verify every claim before acting: search `origin/main` (not the stale checkout) and the code, not the spec, before saying something is missing, unfixed or undecided. (#1158, #1228)
-- Prove each guard and new test by removing the fix or restoring the old behaviour and watching it fail (#1810, #679, #1639)
+- Prove each guard and new test by removing the fix or restoring the old behaviour and watching it fail (#1810, #679, #1639, #2113)
 - Test roles, updates and restores against real homes, released binaries and old dumps. (#1591, #1609, #1605)
 - Run the PR flow to the merge (d20261031-standing-rules, #1610)
 - Merge only the reviewed head after reading each required rollup as green (d20261107-watcher-check-name, #893, #1080)
@@ -30,6 +31,8 @@ built_from: v0.3.211
 - One owner per branch; read a child's report as a claim and check the PR's state. (#1390, #1237)
 - Map new API errors through the web app's existing `error.<code>` keys. (#873)
 - Test each allowed review value against its source table or settings; full plugin word tables mask missing API keys. (#2109)
+- When a page moves, search every app's strings, help and portal for its old name in the same change. (#2111)
+- After an import between `web/src/pages` folders, run `pnpm build:player`; unit tests and lint miss forbidden Settings imports. (#2112)
 
 **Releases and live**
 - Nothing touching update, restore or migration ships unless `update-rehearsal` passed on that exact commit. (d20261031-standing-rules)
@@ -61,7 +64,7 @@ built_from: v0.3.211
 - NAS cells: read each cell's `report.json` before trusting a green, set `[schedule] quiet_hours = ""` in harnesses, and include a large library. (#1091, #1104, #1138)
 - Run whole-stack rehearsal before pushing; set state through app routes and give every assertion a message. (#705, #953, #1922)
 - Match fake servers and SDKs to real shapes, ranges and failures (#864, #1354, #1511, #1994)
-- Wait for the asserted state, never a fixed delay or "not busy" (#1119, #1914, #1593, #1630)
+- Wait for the asserted state, never a fixed delay or "not busy" (#1119, #1914, #1593, #1630, #2113)
 - Pin clock-sensitive fixtures and reproduce time windows by moving the clock or `TZ=`, not by waiting. (#1772, #1265, #1560)
 - Read `tools/ci/tests` before changing a workflow: they record why each choice was made. (#1862)
 - Fetch pinned assets through `tools/release/fetch-pinned.sh` (#1003, #1118)
@@ -92,6 +95,7 @@ built_from: v0.3.211
 ## What we learned
 
 - A clean merge of a refactored function still needs its tests run: context-only merging can move another branch's call without a conflict. (#1810)
+- OkHttp counts a call as running until its callback returns; on tvOS the transport bar hides on its own clock; Roku discovery asks the home before `ApiTask` listens. (#2113)
 - Background job pools need a seed row and graph entry; set time fixtures past limits to avoid boundary flakes. (#2086)
 - Derive plugin realtime/background kind from its starts/gives contract and publish the kind per version for older homes. (#2086, #2090)
 - Use `Object.hasOwn` for names from a manifest; inherited names such as `constructor` are valid inputs. (#2090)
@@ -135,6 +139,7 @@ built_from: v0.3.211
 - `gh run rerun --job` is refused while the run is still in progress (a single failed job can be re-run once its whole run has finished), and auto-merge is not available on this repository. (#1905, #2084)
 - `tools/release/packs/fetch.sh` retries for about 15 s, too short for a dictionary-host outage. (#2084)
 - A check that cannot see (empty `git status`, nil reference) must fail closed. (#1209, #1014)
+- A CI runner lost its tvOS runtime under a booted simulator; the cause is unknown, and a mid-test loss still fails the job. (#2113)
 - Run `git ls-files` checks (`ci_paths.py guard` too) after `git add`: they pass an untracked file. (#932, #1593)
 - Production cloud config is the repo plus GitHub secrets, deployed by CI: read the template and target env to know what is live, without SSH. (#1922)
 - Main's ruleset requires a PR and `ci-success`, with no up-to-date rule (#1864)
@@ -382,9 +387,7 @@ built_from: v0.3.211
 | #2052 | 2026-12-26 | chore(web): bump lightningcss from 1.29.3 to 1.33.0 |
 | #2053 | 2026-12-26 | chore(web): bump prettier from 3.4.2 to 3.10.3 and reformat |
 | #2055 | 2026-12-26 | chore(web): bump es-check from 8.0.2 to 9.9.2 |
-| #2111 | 2026-12-29 | fix(apps): the messages name the home's pages where its menu has them |
-| #2112 | 2026-12-30 | feat(web): Connect an app shows the home's code to everyone |
-| #2113 | 2026-12-30 | fix(tests): the six unreliable failures that kept main red on 29 and 30 December |
+| #2122 | 2026-12-30 | fix(stt): the second listen decides who is right on noisy speech, and hears Whisper's gaps |
 
 ## Index
 
@@ -1372,4 +1375,7 @@ built_from: v0.3.211
 | 2105-tv-rejoins-the-clock | 2026-12-29 | pr | A TV channel far behind the clock rejoins the schedule |
 | 2107-server-navigation | 2026-12-29 | pr | The web app's menu is split into Watch and Manage |
 | 2109-review-value-words | 2026-12-30 | pr | Every value on the review screens has words in English and Arabic |
+| 2111-app-messages-manage-pages | 2026-12-30 | pr | The apps' messages name the Manage pages, and the TV's changes links open |
+| 2112-home-code-connect-app | 2026-12-30 | pr | Connect an app shows the home's code to everyone |
+| 2113-unreliable-tests | 2026-12-30 | pr | Six unreliable failures that kept main red, fixed at their causes |
 
