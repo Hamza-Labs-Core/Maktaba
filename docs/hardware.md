@@ -437,6 +437,11 @@ A job waits while free memory is under `min_free_pct`.
   Admin > Machines says which ("beside Whisper", "taking turns with Whisper").
 - Speed: 43× at a batch of 4 on the 2080 SUPER, 11× alone (code). On the M3 Ultra 91–116× for
   one file (measured on a fixture, section 3).
+- Where it and Whisper barely agree, or Whisper wrote nothing for 4 s while somebody speaks,
+  Cohere hears the stretch again cut in two, and its words are used only when it hears the same
+  twice and nothing says it is recitation, music or a made-up line (`stt/refine.py`, `choose`). Clear speech, recitation and music cost 0–5% more audio for
+  it; a noisy debate 52–65% more, a recording full of songs 91% (measured on the M3 Ultra).
+  Transcripts made before keep their words until the video is transcribed again.
 - **A Windows or Linux machine that cannot run it still transcribes**; a machine that runs it
   corrects those transcripts. Settings > Transcription > *Transcribe without the second listen*
   lets a machine without it pass a transcript on with Whisper's words when no machine with it

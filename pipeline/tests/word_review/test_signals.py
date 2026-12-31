@@ -8,7 +8,8 @@ from uuid import UUID, uuid4
 
 from maktaba_pipeline.language_packs.en import EnglishPack
 from maktaba_pipeline.language_packs.fallback import FallbackPack
-from maktaba_pipeline.stt.settings import Word
+from maktaba_pipeline.stt import refine
+from maktaba_pipeline.stt.settings import INSERTED, Word
 from maktaba_pipeline.word_review import signals
 from maktaba_pipeline.word_review.gazetteer import load_names
 from maktaba_pipeline.word_review.settings import WordReviewConfig, effective
@@ -134,3 +135,16 @@ def test_load_names_runs_each_fixed_text_with_its_id_and_skips_a_missing_source(
     assert [UUID(str(a[0])) for _, a in db.calls] == [lib] * 4 + [vid]
     # an empty name is skipped, and the missing channels table is no failure
     assert names == ["دروس الشيخ", "Tafsir", "Ibn Uthaymeen", "Lesson 1"]
+
+
+def test_a_long_run_heard_anew_offers_its_own_words_once_and_is_looked_at_when_faint() -> None:
+    new = ["the", "zxa", "zxb", "sky", "zxc", "blue", "zxd", "is"]
+    sound = refine.Sound(0.0, 8.0, 2.6)  # a third of it speech
+    (s,) = refine._as_sentences(
+        refine._spread(0.0, 8.0, new, flags=INSERTED), refine._alts(0, new), 0.6, sound
+    )
+    inp = _inp([signals.SentenceIn(0, s.start, s.end, s.text, s.words, s.alt, s.no_speech_prob)])
+    flags = [f for f in signals.check(inp) if f.word_count]
+    assert flags
+    for f in flags:
+        assert all(len(c["text"].split()) <= f.word_count for c in f.candidates)
