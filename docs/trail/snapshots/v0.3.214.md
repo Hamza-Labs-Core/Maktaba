@@ -7,10 +7,10 @@ built_from: v0.3.213
 
 # Trail snapshot: v0.3.214
 
-
-
 ## Keep doing
 
+- Keep recordings aside while tuning speech gates, and rerun the full mutation list after each guard fix; a fix for one assertion can hide another. (#2122)
+- Build a pack twice from differently named folders before calling it reproducible. (#2123)
 **Working**
 - Verify every claim before acting: search `origin/main` (not the stale checkout) and the code, not the spec, before saying something is missing, unfixed or undecided. (#1158, #1228)
 - Prove each guard and new test by removing the fix or restoring the old behaviour and watching it fail (#1810, #679, #1639, #2113)
@@ -33,8 +33,6 @@ built_from: v0.3.213
 - Test each allowed review value against its source table or settings; full plugin word tables mask missing API keys. (#2109)
 - When a page moves, search every app's strings, help and portal for its old name in the same change. (#2111)
 - After an import between `web/src/pages` folders, run `pnpm build:player`; unit tests and lint miss forbidden Settings imports. (#2112)
-- Test speech acceptance against held-out recitation, music and silence; after each guard fix, rerun the full mutation list. (#2122)
-- Build a pack twice in folders with different name lengths before calling it reproducible. (#2123)
 
 **Releases and live**
 - Nothing touching update, restore or migration ships unless `update-rehearsal` passed on that exact commit. (d20261031-standing-rules)
@@ -96,6 +94,9 @@ built_from: v0.3.213
 
 ## What we learned
 
+- Agreement between two hearings of one model can still invent recitation text; Whisper confidence also stays high over silence, and bad word times can make pauses appear empty. Validate against speech, recitation, music and silence, then compare inserted text with neighboring words. (#2122)
+- A writable pack area must not contain executable program paths. Runner restarts follow the areas digest, and a pack path alone does not change on update. (#2123)
+- Components with no row default on for older components; new opt-in work needs an explicit off-by-default rule. Process-backed engines need their own concurrency limit and threads beyond file reads' default executor. (#2123)
 - A clean merge of a refactored function still needs its tests run: context-only merging can move another branch's call without a conflict. (#1810)
 - OkHttp counts a call as running until its callback returns; on tvOS the transport bar hides on its own clock; Roku discovery asks the home before `ApiTask` listens. (#2113)
 - Background job pools need a seed row and graph entry; set time fixtures past limits to avoid boundary flakes. (#2086)
@@ -103,11 +104,6 @@ built_from: v0.3.213
 - Use `Object.hasOwn` for names from a manifest; inherited names such as `constructor` are valid inputs. (#2090)
 - A new `ci-paths.yml` path needs matching cases in `tools/ci/tests/test_ci_paths.py`. (#2090)
 - A table sync's `COPY` walsender has no timeout of its own; guard it externally and make first copies fit the WAL cap. (#1845)
-
-- Agreement between two hearings is not proof by itself: recitation can trigger stock text, confidence can be high over silence, and bad word times can hide duplicates or losses. (#2122)
-- A program under `files.write` is writable and executable; keep `Policy.exec` paths outside every `Policy.write` area. (#2123)
-- A component with no row is enabled for older components; give a new work-changing component an explicit off-by-default rule. (#2123)
-- Process-based engines need their own concurrency limit, including when the GPU pool runs without a GPU. (#2123)
 
 **Architecture decisions**
 - Everything is a queue job pulled by machines from the home (#47, #56, #58)
@@ -266,9 +262,8 @@ built_from: v0.3.213
 
 ## Open
 
-- Check pause-filled speech by ear, test the faster-whisper detector with real Silero weights, and test noisy recitation recordings. (#2122)
+- Check pause-filled speech by ear, compare the faster-whisper detector with real Silero weights, and test recitation in noisy recordings. (#2122)
 - Run TinyASR inside the Windows sandbox and arrange mirrors for its models and source before release. (#2123)
-
 - Find why Windows stopped reading seven table `COPY`s at once from per-worker wait events. (#1845)
 - Re-queue jobs failed during NFS loss and validate remount folders in the API (#1796, #1904)
 - Vector inserts still miss about 300 pages a row; start the live Mac's PostgreSQL with 20.6 GB shared buffers. (#1804, #1826)
