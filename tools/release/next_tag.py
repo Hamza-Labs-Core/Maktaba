@@ -33,6 +33,10 @@ A green commit is tag-eligible only when:
     A newly merged commit with no nightly CVE gate run yet stays eligible because its CI push
     run already passed `cve-gate`; if a later nightly fails on an unchanged main, the commit is
     held back until main fixes or suppresses the advisory.
+  - the plugin store serves this commit's package rules (STORE_RULES, store_verdict): each
+    release submits Maktaba's plugins to the store, which refuses for good a version its older
+    rules do not know (v0.3.214's tv.maktaba.tinyasr and tv.maktaba.transcription). The store
+    deploys on a store-v tag, so that tag comes first. A repository with no such tag has no store.
 
 The commit is the newest green and eligible one on main (first-parent order: main's own
 commits, newest first). It is tagged only when:
@@ -50,6 +54,7 @@ Run from a checkout with main and the tags fetched (`--main REF`, default origin
 from __future__ import annotations
 
 import argparse
+import functools
 import json
 import re
 import subprocess
@@ -103,6 +108,32 @@ BROADCAST_CODE: tuple[str, ...] = (
 # `set: nightly`): the commit it rehearsed. test_next_tag.py keeps the workflow's the same.
 BROADCAST_NIGHTLY_TITLE = "Broadcast rehearsal nightly of "
 _NIGHTLY_TITLED = re.compile("^" + re.escape(BROADCAST_NIGHTLY_TITLE) + r"([0-9a-f]{40})$")
+
+# The package rules the plugin store's Worker is built with: the crates in its WebAssembly module
+# (store/scripts/build-wasm.sh) with every file they embed (test_next_tag.py keeps the two the
+# same), and the store's own checks.
+STORE_RULES: tuple[str, ...] = (
+    "plugind/crates/storewasm/src/**",
+    "plugind/crates/pluginmanifest/src/**",
+    "plugind/crates/audit/src/**",
+    "shared/plugins/manifest.schema.json",
+    "shared/plugins/capabilities.toml",
+    "shared/plugins/events.toml",
+    "shared/plugins/reserved_stages.txt",
+    "shared/plugins/wit/maktaba-plugin.wit",
+    "shared/plugins/screen.schema.json",
+    "shared/plugins/screen-routes.json",
+    "shared/plugins/hostops.json",
+    "shared/plugins/core-routes.json",
+    "store/checks/capabilities.json",
+    "store/checks/components.json",
+    "store/checks/rules.json",
+    "store/checks/flow.ts",
+    "store/checks/links.ts",
+    "store/checks/work.ts",
+)
+STORE_TAG = re.compile(r"^store-v(\d+)\.(\d+)\.(\d+)$")
+STORE_WORKFLOW = "store-deploy.yml"
 
 # A run that ended so is no result either way (stopped, or never ran): it is passed over.
 NO_RESULT = frozenset({"cancelled", "skipped", "neutral", "stale", ""})
@@ -353,6 +384,37 @@ def cve_verdict(
     return None
 
 
+def store_verdict(
+    sha: str,
+    store_tags: Sequence[str],
+    rules: Callable[[str], str | None],
+    deployed: Callable[[str], bool],
+) -> str | None:
+    """Why sha is not tag-eligible on the plugin store's rules, or None when it is.
+
+    store_tags: the store-vX.Y.Z tags, newest first. rules(ref): ref's STORE_RULES (any value
+    equal for two refs whose files are the same), None when they cannot be read. deployed(tag):
+    the tag's store-deploy.yml run passed; asked only when that matters: a store still on the tag
+    before it, with other rules, would refuse the release's plugins.
+    """
+    if not store_tags:
+        return None
+    newest = store_tags[0]
+    mine = rules(sha)
+    if mine is None:
+        return f"{sha}'s plugin store rules could not be read"
+    if rules(newest) != mine:
+        return f"the plugin store ({newest}) does not have {sha}'s package rules and would refuse its plugins: push the next store-v tag first"
+    if len(store_tags) > 1 and rules(store_tags[1]) == mine:
+        return None
+    try:
+        if deployed(newest):
+            return None
+    except FetchError as e:
+        return f"whether the plugin store's {newest} is deployed could not be read: {e}"
+    return f"the plugin store's {newest}, which has {sha}'s package rules, is not deployed (its {STORE_WORKFLOW} run has not passed)"
+
+
 def newest_eligible(main_order: Sequence[str], green: Iterable[str], verdict: Callable[[str], str | None]) -> tuple[str | None, list[str]]:
     """The first commit of main_order (newest first) that is green and whose verdict is None,
     and why each newer green commit was passed over."""
@@ -440,6 +502,19 @@ def _broadcast_pathspecs() -> list[str]:
 def git_broadcast_code(sha: str) -> str | None:
     """sha's BROADCAST_CODE files and their blobs (equal for two commits with the same code)."""
     r = subprocess.run(["git", "ls-tree", "-r", sha, "--", *_broadcast_pathspecs()], check=False, capture_output=True, text=True)
+    return r.stdout if r.returncode == 0 else None
+
+
+def git_store_tags() -> list[str]:
+    """The store-vX.Y.Z tags, newest version first."""
+    found = [(tuple(map(int, m.groups())), t) for t in git("tag", "--list", "store-v*").split() if (m := STORE_TAG.match(t))]
+    return [t for _, t in sorted(found, reverse=True)]
+
+
+def git_store_rules(ref: str) -> str | None:
+    """ref's STORE_RULES files and their blobs (equal for two refs with the same rules)."""
+    paths = [p[:-2] if p.endswith("/**") else p for p in STORE_RULES]
+    r = subprocess.run(["git", "ls-tree", "-r", f"{ref}^{{commit}}", "--", *paths], check=False, capture_output=True, text=True)
     return r.stdout if r.returncode == 0 else None
 
 
@@ -549,6 +624,23 @@ def _run(cmd: list[str]) -> subprocess.CompletedProcess[str]:
     return subprocess.run(cmd, check=False, capture_output=True, text=True, timeout=120)
 
 
+def _gh_runs(cmd: list[str], run: Runner) -> list[dict[str, Any]]:
+    try:
+        r = run(cmd)
+    except (OSError, subprocess.SubprocessError) as e:
+        raise FetchError(f"gh could not run ({e})") from e
+    if r.returncode != 0:
+        detail = (r.stderr or r.stdout or "").strip().splitlines()
+        raise FetchError(f"gh run list failed (exit {r.returncode}{': ' + detail[-1] if detail else ''})")
+    try:
+        got = json.loads(r.stdout)
+    except ValueError as e:
+        raise FetchError(f"gh run list printed no JSON ({e})") from e
+    if not isinstance(got, list) or not all(isinstance(x, dict) for x in got):
+        raise FetchError("gh run list printed JSON that is not a list of runs")
+    return got
+
+
 def _fetch_workflow_runs(
     workflow: str,
     events: Sequence[str],
@@ -562,20 +654,7 @@ def _fetch_workflow_runs(
             "gh", "run", "list", "--workflow", workflow, "--branch", "main",
             "--event", event, "--limit", str(limit), "--json", fields,
         ]  # fmt: skip
-        try:
-            r = run(cmd)
-        except (OSError, subprocess.SubprocessError) as e:
-            raise FetchError(f"gh could not run ({e})") from e
-        if r.returncode != 0:
-            detail = (r.stderr or r.stdout or "").strip().splitlines()
-            raise FetchError(f"gh run list failed (exit {r.returncode}{': ' + detail[-1] if detail else ''})")
-        try:
-            got = json.loads(r.stdout)
-        except ValueError as e:
-            raise FetchError(f"gh run list printed no JSON ({e})") from e
-        if not isinstance(got, list) or not all(isinstance(x, dict) for x in got):
-            raise FetchError("gh run list printed JSON that is not a list of runs")
-        runs.extend(got)
+        runs.extend(_gh_runs(cmd, run))
     return runs
 
 
@@ -589,6 +668,13 @@ def fetch_cve_runs(run: Runner = _run, workflow: str = CVE_WORKFLOW) -> list[dic
     """cve-gate-nightly.yml's runs on main, every status, as `gh run list --json` gives
     them. Raises FetchError when gh is missing, fails, or prints something that is not a list."""
     return _fetch_workflow_runs(workflow, CVE_EVENTS, CVE_LIMIT, CVE_FIELDS, run)
+
+
+def store_deployed(tag: str, run: Runner = _run) -> bool:
+    """Whether a store-deploy.yml run on tag passed (it ends with the store on all its traffic).
+    Raises FetchError when gh is missing, fails, or prints something that is not a list."""
+    cmd = ["gh", "run", "list", "--workflow", STORE_WORKFLOW, "--branch", tag, "--limit", "20", "--json", "headBranch,status,conclusion"]
+    return any(r.get("headBranch") == tag and r.get("status") == "completed" and r.get("conclusion") == "success" for r in _gh_runs(cmd, run))
 
 
 def load_broadcast_runs(path: str) -> list[dict[str, Any]]:
@@ -679,6 +765,9 @@ def main(argv: Sequence[str] | None = None, run: Runner = _run) -> int:
         return 0
     nightlies = nightly_results(runs)
     cve_nightlies = _cve_nightly_entries(cve_runs)
+    store_tags = git_store_tags()
+    store_rules = functools.cache(git_store_rules)
+    deployed = functools.cache(functools.partial(store_deployed, run=run))
     codes: dict[str, str | None] = {}
 
     def code(c: str) -> str | None:
@@ -687,18 +776,23 @@ def main(argv: Sequence[str] | None = None, run: Runner = _run) -> int:
         return codes[c]
 
     def verdict(c: str) -> str | None:
-        return broadcast_verdict(c, nightlies, code) or cve_verdict(
-            c,
-            cve_nightlies,
-            git_same_non_trail,
-            git_is_ancestor,
-            raw_runs=cve_runs,
-            earliest_same_tree=git_earliest_same_non_trail,
+        return (
+            broadcast_verdict(c, nightlies, code)
+            or cve_verdict(
+                c,
+                cve_nightlies,
+                git_same_non_trail,
+                git_is_ancestor,
+                raw_runs=cve_runs,
+                earliest_same_tree=git_earliest_same_non_trail,
+            )
+            or store_verdict(c, store_tags, store_rules, deployed)
         )
 
     sha, passed_over = newest_eligible(order, green, verdict)
     if sha is None:
-        why = f"no commit of {args.main}'s newest {args.depth} passed CI, the update rehearsal, the broadcast rehearsal and the nightly CVE gate"
+        gates = "CI, the update rehearsal, the broadcast rehearsal, the nightly CVE gate and the plugin store's rules"
+        why = f"no commit of {args.main}'s newest {args.depth} passed {gates}"
         d = Decision("", "", "; ".join([why, *passed_over]))
     else:
         d = decide(sha, git_tags(), git_is_ancestor, git_changed)
