@@ -1,15 +1,15 @@
 ---
 schema: 1
-tag: v0.3.214
-up_to_commit: 7fec5ec89
-built_from: v0.3.213
+tag: v0.3.215
+up_to_commit: 9d7434b40
+built_from: v0.3.214
 ---
 
-# Trail snapshot: v0.3.214
+# Trail snapshot: v0.3.215
 
 ## Keep doing
 
-- Keep recordings aside while tuning speech gates, and rerun the full mutation list after each guard fix; a fix for one assertion can hide another. (#2122)
+- Keep recordings aside while tuning speech gates, and rerun the full mutation list after each guard fix; a fix for one assertion can hide another. Test a guard with text only that guard refuses. (#2122, #2128)
 - Build a pack twice from differently named folders before calling it reproducible. (#2123)
 **Working**
 - Verify every claim before acting: search `origin/main` (not the stale checkout) and the code, not the spec, before saying something is missing, unfixed or undecided. (#1158, #1228)
@@ -94,7 +94,7 @@ built_from: v0.3.213
 
 ## What we learned
 
-- Agreement between two hearings of one model can still invent recitation text; Whisper confidence also stays high over silence, and bad word times can make pauses appear empty. Validate against speech, recitation, music and silence, then compare inserted text with neighboring words. (#2122)
+- Agreement between two hearings of one model can still invent recitation text, and two different models can share that error. Whisper confidence stays high over silence and bad word times can make pauses appear empty; compare inserted text with neighbors and distinguish recitation using two-word Quran runs (median 0.89 versus 0.06 for speech), even when no four words in a row are correct. Use `detected_language` to identify a foreign file; `transcripts.language` is only the language Whisper was asked to write. (#2122, #2128)
 - A writable pack area must not contain executable program paths. Runner restarts follow the areas digest, and a pack path alone does not change on update. (#2123)
 - Components with no row default on for older components; new opt-in work needs an explicit off-by-default rule. Process-backed engines need their own concurrency limit and threads beyond file reads' default executor. (#2123)
 - A clean merge of a refactored function still needs its tests run: context-only merging can move another branch's call without a conflict. (#1810)
@@ -262,7 +262,7 @@ built_from: v0.3.213
 
 ## Open
 
-- Check pause-filled speech by ear, compare the faster-whisper detector with real Silero weights, and test recitation in noisy recordings. (#2122)
+- Check pause-filled speech by ear, compare the faster-whisper detector with real Silero weights, and test recitation in noisy recordings; measure gains across more than one recording and listener. (#2122, #2128)
 - Run TinyASR inside the Windows sandbox and arrange mirrors for its models and source before release. (#2123)
 - Find why Windows stopped reading seven table `COPY`s at once from per-worker wait events. (#1845)
 - Re-queue jobs failed during NFS loss and validate remount folders in the API (#1796, #1904)
@@ -392,7 +392,7 @@ built_from: v0.3.213
 | #2052 | 2026-12-26 | chore(web): bump lightningcss from 1.29.3 to 1.33.0 |
 | #2053 | 2026-12-26 | chore(web): bump prettier from 3.4.2 to 3.10.3 and reformat |
 | #2055 | 2026-12-26 | chore(web): bump es-check from 8.0.2 to 9.9.2 |
-| #2128 | 2026-12-31 | feat(transcription): TinyASR as a third listener where Whisper and Cohere disagree |
+| #2132 | 2027-01-01 | fix(release): the plugin store gets new package rules before a release does |
 
 ## Index
 
@@ -1385,4 +1385,5 @@ built_from: v0.3.213
 | 2113-unreliable-tests | 2026-12-30 | pr | Six unreliable failures that kept main red, fixed at their causes |
 | 2122-second-listen-noisy-speech | 2026-12-30 | pr | The second listen decides who is right on noisy speech, and hears Whisper's gaps |
 | 2123-tinyasr-light-arabic-listener | 2026-12-30 | pr | Light Arabic transcription with TinyASR, a plugin with no stage |
+| 2128-tinyasr-third-listener | 2026-12-31 | pr | TinyASR as a witness where Whisper and Cohere disagree |
 
