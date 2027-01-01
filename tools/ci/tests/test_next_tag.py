@@ -401,6 +401,98 @@ def test_in_a_repository_the_broadcast_rehearsal_gates_the_tag(
     assert choose(repo, [b, c, d], monkeypatch, capsys, nightlies=[])["tag"] == ""
 
 
+# --- the plugin store's package rules -----------------------------------------------------------
+
+
+def test_the_store_rules_are_all_the_files_its_module_embeds() -> None:
+    import re
+
+    crates = ROOT / "plugind" / "crates"
+    # the crates in the module: storewasm's own, and those it takes by path, and theirs
+    seen: set[str] = set()
+    todo = ["storewasm"]
+    while todo:
+        c = todo.pop()
+        if c not in seen:
+            seen.add(c)
+            todo += re.findall(r'path = "\.\./([\w-]+)"', (crates / c / "Cargo.toml").read_text(encoding="utf-8"))
+    embedded: set[str] = set()
+    for c in seen:
+        assert f"plugind/crates/{c}/src/**" in nt.STORE_RULES
+        for f in (crates / c / "src").rglob("*.rs"):
+            for m in re.findall(r'include_(?:str|bytes)!\(\s*"([^"]+)"', f.read_text(encoding="utf-8")):
+                embedded.add(str((f.parent / m).resolve().relative_to(ROOT.resolve())))
+    assert embedded and embedded == {p for p in nt.STORE_RULES if p.startswith("shared/")}
+    for p in nt.STORE_RULES:
+        assert (ROOT / p.removesuffix("/**")).exists(), p
+
+
+@pytest.mark.parametrize(
+    ("newest", "before", "live", "blocked"),
+    [
+        ("same", "same", False, None),  # whichever of the two serves, it has the rules
+        ("same", "old", True, None),
+        ("same", "old", False, "is not deployed"),  # deploying, or failed and rolled back
+        ("old", "same", True, "would refuse its plugins"),
+        ("same", None, False, "is not deployed"),  # the first tag
+    ],
+)
+def test_store_verdict(newest: str, before: str | None, live: bool, blocked: str | None) -> None:
+    rules = {"sha": "same", "store-v0.1.2": newest, "store-v0.1.1": before}
+    tags = ["store-v0.1.2"] + (["store-v0.1.1"] if before else [])
+    why = nt.store_verdict("sha", tags, rules.get, lambda _t: live)
+    assert (why is None) if blocked is None else (why is not None and blocked in why)
+
+
+def test_store_verdict_fails_closed_and_needs_a_store() -> None:
+    def unreadable(_tag: str) -> bool:
+        raise nt.FetchError("gh is out")
+
+    assert nt.store_verdict("sha", [], lambda _r: "x", unreadable) is None
+    rules = {"sha": "x", "store-v0.1.1": "x"}.get
+    assert "gh is out" in (nt.store_verdict("sha", ["store-v0.1.1"], rules, unreadable) or "")
+    assert "could not be read" in (nt.store_verdict("other", ["store-v0.1.1"], rules, unreadable) or "")
+
+
+def test_in_a_repository_the_store_gets_new_package_rules_first(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    repo = tmp_path / "r"
+    repo.mkdir()
+    run(repo, "init", "-q", "-b", "main")
+    a = commit(repo, "shared/plugins/manifest.schema.json")
+    run(repo, "tag", "v0.3.82", a)
+    run(repo, "tag", "store-v0.1.9", a)
+    b = commit(repo, "web/app.ts")
+    c = commit(repo, "shared/plugins/manifest.schema.json")
+    live: list[str] = []
+    monkeypatch.setattr(nt, "store_deployed", lambda tag, run: tag in live)
+
+    out = choose(repo, [b, c], monkeypatch, capsys)  # the store has b's rules (its first tag, live or not)
+    assert out["tag"] == "" and "store-v tag first" in out["reason"]
+    live.append("store-v0.1.9")
+    assert choose(repo, [b, c], monkeypatch, capsys)["sha"] == b
+
+    run(repo, "tag", "-a", "store-v0.1.10", "-m", "x", c)  # an annotated tag, newer than .9
+    assert "is not deployed" in choose(repo, [c], monkeypatch, capsys)["reason"]
+    live.append("store-v0.1.10")
+    assert choose(repo, [b, c], monkeypatch, capsys)["sha"] == c
+
+
+def test_store_deployed_reads_the_tags_own_passed_run() -> None:
+    import json
+
+    def answer(*runs: tuple[str, str, str], code: int = 0) -> nt.Runner:
+        got = [dict(zip(("headBranch", "status", "conclusion"), r, strict=True)) for r in runs]
+        return lambda cmd: subprocess.CompletedProcess(cmd, code, json.dumps(got), "")
+
+    t = "store-v0.1.9"
+    assert nt.store_deployed(t, answer((t, "completed", "failure"), (t, "completed", "success")))
+    assert not nt.store_deployed(t, answer((t, "in_progress", ""), ("store-v0.1.8", "completed", "success")))
+    with pytest.raises(nt.FetchError):
+        nt.store_deployed(t, answer(code=1))
+
+
 # --- without --broadcast-runs: the runs fetched with gh ------------------------------------------
 
 

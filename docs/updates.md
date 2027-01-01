@@ -978,6 +978,15 @@ nightly run yet remains eligible because its `ci.yml` push run already passed `c
 newer nightly fails on it, the tag is held back until `main` upgrades or suppresses the
 advisory (or a newer dispatch passes).
 
+**The plugin store gets new package rules before a release does** (story 54.45). Each release
+submits Maktaba's plugins to plugins.maktaba.tv, and a store built with older rules refuses a
+manifest they do not know, for good: that version cannot be submitted again. So a commit is
+eligible only when the newest `store-v*` tag has its package rules (`STORE_RULES` in
+`next_tag.py`: the manifest schema and the other files in the store's WebAssembly module, and
+`store/checks`), and, when the tag before it has other rules, its `store-deploy.yml` run passed.
+When `reason=` names the store, push the next `store-v*` tag on a commit of main with those rules
+and wait for its deploy (about 45 minutes); the next session then tags the release.
+
 A rehearsal run of main is named `Update rehearsal of <sha>`, after the commit it rehearsed:
 its own `headSha` is main's head at the moment it started, so `next_tag.py` reads the commit
 from the name. (`--green FILE`, one SHA a line, still takes the commits directly.) It
