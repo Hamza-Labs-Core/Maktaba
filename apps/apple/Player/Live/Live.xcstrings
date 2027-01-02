@@ -177,6 +177,39 @@
         }
       }
     },
+    "Open library" : {
+      "comment" : "A programme's sheet: open the library its video is in",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "افتح المكتبة"
+          }
+        }
+      }
+    },
+    "Open series" : {
+      "comment" : "A programme's sheet: open its series' page in the library",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "افتح السلسلة"
+          }
+        }
+      }
+    },
+    "Open video" : {
+      "comment" : "A programme's sheet: open its video's page in the library",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "افتح الفيديو"
+          }
+        }
+      }
+    },
     "Pause" : {
       "comment" : "The live player: pause",
       "localizations" : {

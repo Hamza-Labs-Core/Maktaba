@@ -69,6 +69,9 @@ function renderGuide() {
             <Route path="/guide" element={<Guide />} />
             <Route path="/live/:number" element={<div>LIVE PLAYER</div>} />
             <Route path="/admin/channels" element={<div>ADMIN</div>} />
+            <Route path="/videos/:id" element={<div>VIDEO PAGE</div>} />
+            <Route path="/series/:id" element={<div>SERIES PAGE</div>} />
+            <Route path="/library/:id" element={<div>LIBRARY PAGE</div>} />
           </Routes>
         </TestAuth>
       </I18nProvider>
@@ -167,6 +170,74 @@ describe("Guide (EPG grid)", () => {
     future.click();
     await waitFor(() => expect(screen.getByText("Later Show")).toBeInTheDocument());
     expect(screen.queryByText("LIVE PLAYER")).not.toBeInTheDocument();
+  });
+
+  // The details lead to the programme's pages in the library.
+  function linkedPayload(extra: Record<string, unknown> = {}) {
+    const payload = guidePayload();
+    for (const b of payload.channels[0].blocks) {
+      Object.assign(b, {
+        series: "Seerah",
+        series_id: "s/1",
+        library_id: "lib 1",
+        library_name: "Lessons",
+        ...extra,
+      });
+    }
+    return payload;
+  }
+  const openLater = async () => {
+    fireEvent.click(await screen.findByRole("button", { name: "Later Show" }));
+    return screen.findByRole("dialog");
+  };
+
+  it("links a programme's details to its video, series and library", async () => {
+    get.mockResolvedValue(linkedPayload());
+    renderGuide();
+    const dialog = within(await openLater());
+    const href = (name: string) => dialog.getByRole("link", { name }).getAttribute("href");
+    expect(href("Open video")).toBe("/videos/v-later");
+    expect(href("Open series")).toBe("/series/s%2F1");
+    expect(href("Seerah")).toBe("/series/s%2F1"); // the series' name leads there too
+    expect(href("Open library")).toBe("/library/lib%201");
+    expect(dialog.getByText("Lessons")).toBeInTheDocument();
+    // what has not started cannot be watched
+    expect(dialog.queryByRole("button", { name: "Watch live" })).toBeNull();
+    fireEvent.click(dialog.getByRole("link", { name: "Open video" }));
+    expect(await screen.findByText("VIDEO PAGE")).toBeInTheDocument();
+  });
+
+  it("offers only the links the home sent", async () => {
+    get.mockResolvedValue(linkedPayload({ video_id: undefined, series_id: undefined }));
+    renderGuide();
+    const dialog = within(await openLater());
+    expect(dialog.getAllByRole("link").map((a) => a.textContent)).toEqual(["Open library"]);
+    expect(dialog.getByText("Seerah")).toBeInTheDocument();
+  });
+
+  it("opens an airing programme's details from its own button, with Watch live", async () => {
+    get.mockResolvedValue(linkedPayload());
+    renderGuide();
+    fireEvent.click(await screen.findByRole("button", { name: "Details of Now Playing" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    expect(screen.queryByText("LIVE PLAYER")).toBeNull();
+    expect(dialog.getByRole("link", { name: "Open video" })).toHaveAttribute(
+      "href",
+      "/videos/v-now"
+    );
+    fireEvent.click(dialog.getByRole("button", { name: "Watch live" }));
+    expect(await screen.findByText("LIVE PLAYER")).toBeInTheDocument();
+  });
+
+  it("a programme above the parental limit leads nowhere, even if ids arrive", async () => {
+    get.mockResolvedValue(linkedPayload({ restricted: true, title: "" }));
+    renderGuide();
+    const cells = await screen.findAllByTestId("guide-cell");
+    expect(screen.queryByTestId("guide-cell-details")).toBeNull();
+    fireEvent.click(cells.find((c) => !c.className.includes("airing"))!);
+    const dialog = within(await screen.findByRole("dialog"));
+    expect(dialog.queryAllByRole("link")).toEqual([]);
+    expect(dialog.queryByText("Lessons")).toBeNull();
   });
 
   // TC6 — the "What's On Now" toggle swaps to the compact list.

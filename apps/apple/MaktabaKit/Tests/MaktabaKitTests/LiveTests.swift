@@ -25,7 +25,8 @@ enum LiveFixtures {
       {"channel":{"id":"c1","number":101,"name":"Classics","slug":"classics"},"blocks":[
         {"channel_id":"c1","kind":"movie","start":"2026-10-31T20:00:00Z","stop":"2026-10-31T21:00:00Z","title":"Casablanca","is_live":true,"progress":0.25},
         {"channel_id":"c1","kind":"episode","start":"2026-10-31T21:00:00Z","stop":"2026-10-31T21:30:00Z","title":"Columbo",
-         "sub_title":"Murder by the Book","season":1,"episode":2,"series":"Columbo"},
+         "sub_title":"Murder by the Book","season":1,"episode":2,"series":"Columbo",
+         "video_id":"v2","series_id":"s1","library_id":"l1","library_name":"Shows"},
         {"channel_id":"c1","kind":"movie","start":"not a time","stop":"2026-10-31T22:00:00Z","title":"broken"}]},
       {"channel":{"id":"c2","number":102,"name":"Kids","slug":"kids"},"blocks":[]}]}
     """#
@@ -162,6 +163,10 @@ private func at(_ s: String) -> Date { ISO8601DateFormatter().date(from: s)! }
         #expect(row.blocks.map(\.title) == ["Casablanca", "Columbo"])
         let ep = row.blocks[1]
         #expect(ep.subTitle == "Murder by the Book" && ep.season == 1 && ep.episode == 2 && ep.duration == 1800)
+        // where a programme leads in the library: as the home names it, nothing when it does not
+        #expect(ep.videoID == "v2" && ep.seriesID == "s1" && ep.libraryID == "l1" && ep.libraryName == "Shows")
+        let film = row.blocks[0]
+        #expect(film.videoID == nil && film.seriesID == nil && film.libraryID == nil && film.libraryName == nil)
         #expect(row.block(at: at("2026-10-31T21:10:00Z"))?.title == "Columbo")
         #expect(row.block(at: at("2026-10-31T21:30:00Z")) == nil)
         #expect(g.channels[1].blocks.isEmpty)

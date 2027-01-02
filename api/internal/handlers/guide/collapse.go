@@ -36,6 +36,12 @@ type Block struct {
 	StripRef     string  `json:"strip_ref,omitempty"`
 	IsLive       bool    `json:"is_live,omitempty"`
 	Progress     float64 `json:"progress,omitempty"`
+	// Where the programme leads in the library (links.go): absent for filler, for a
+	// video in a library the caller may not read, and for a restricted programme.
+	VideoID     string `json:"video_id,omitempty"`
+	SeriesID    string `json:"series_id,omitempty"`
+	LibraryID   string `json:"library_id,omitempty"`
+	LibraryName string `json:"library_name,omitempty"`
 	// Restricted: the programme is above the account's parental limit. It carries
 	// its time only; the apps show "Not available" (Epic 57, story 57.10).
 	Restricted bool `json:"restricted,omitempty"`

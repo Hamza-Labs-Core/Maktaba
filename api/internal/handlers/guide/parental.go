@@ -66,11 +66,13 @@ func (h *Handler) filter(r *http.Request, p *principal.Principal, chans []Channe
 	return kept, &liveFilter{view: v, chans: permitted, progs: progs}, nil
 }
 
-// block is toBlock under the filter: a programme the account is not permitted keeps
-// its channel, kind and time and nothing that says what it is.
-func (f *liveFilter) block(p ProgramRow, now time.Time) Block {
+// block is toBlock under the filter, with its links: a programme the account is not
+// permitted keeps its channel, kind and time and nothing that says what it is or
+// where it is in the library.
+func (f *liveFilter) block(p ProgramRow, links videoLinks, now time.Time) Block {
 	b := toBlock(p, now)
 	if f == nil || f.progs.Allowed(p.ChannelID, p.Seq) {
+		links.add(&b, p)
 		return b
 	}
 	return Block{

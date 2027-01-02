@@ -4,7 +4,9 @@
 // horizontal axis is time, each cell is a program sized proportional to
 // its duration. A now-line marks the current wall-clock moment; clicking
 // the airing cell tunes the channel (→ the live player, 27.7) while a
-// future cell opens its details. A category filter narrows the lineup and
+// future cell opens its details. Details lead to the programme's video, series and
+// library; an airing cell that leads there has a small button for them beside it.
+// A category filter narrows the lineup and
 // a "What's On Now" compact toggle (the default on mobile) lists each
 // channel's current program as cards.
 //
@@ -12,7 +14,7 @@
 // from `now` against the absolute `start_at`/`end_at` the stream itself
 // uses, with `now` reconciled to the guide payload's `server_time` so a
 // wrong client clock can't misplace the line (EC4).
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Button } from "@ds/components/Button/Button";
 import { Card } from "@ds/components/Card/Card";
@@ -48,6 +50,8 @@ const TICK_MIN = 30;
 // A tick needs this many minutes before the window's end to show its label.
 const TICK_LABEL_MIN = 8;
 const REFRESH_MS = 30_000;
+// An airing cell this many minutes wide or more has room for its details button.
+const DETAILS_MIN = 10;
 
 function minutesBetween(a: number, b: number): number {
   return (b - a) / 60_000;
@@ -123,6 +127,11 @@ function collapseFiller(programs: Program[]): Program[] {
   return out;
 }
 
+// leadsSomewhere: the programme has a page in the library this account may open.
+function leadsSomewhere(p: Program): boolean {
+  return !p.restricted && Boolean(p.video_id || p.series_id || p.library_id);
+}
+
 export function Guide() {
   const { t, formatDate } = useI18n();
   const nav = useNavigate();
@@ -143,7 +152,8 @@ export function Guide() {
       ? (window.matchMedia?.("(max-width: 640px)").matches ?? false)
       : false
   );
-  const [details, setDetails] = useState<Program | null>(null);
+  const [opened, setOpened] = useState<{ program: Program; channelNumber: number } | null>(null);
+  const details = opened?.program ?? null;
   // Server-clock offset (serverTime − clientTime at fetch) so the now-line
   // tracks server truth, not the device clock (EC4).
   const offsetRef = useRef(0);
@@ -214,7 +224,7 @@ export function Guide() {
     if (isAiring(p, nowMs) && !isFiller(p.kind)) {
       nav(`/live/${channelNumber}`);
     } else {
-      setDetails(p);
+      setOpened({ program: p, channelNumber });
     }
   }
 
@@ -358,10 +368,13 @@ export function Guide() {
                     if (isFiller(p.kind)) classes.push("mkt-guide__cell--filler");
                     if (box.cutStart) classes.push("mkt-guide__cell--cut-start");
                     if (box.cutEnd) classes.push("mkt-guide__cell--cut-end");
-                    return (
+                    // clicking what is on tunes, so its details have their own button
+                    const detailsButton =
+                      airing && !isFiller(p.kind) && leadsSomewhere(p) && box.width >= DETAILS_MIN;
+                    if (detailsButton) classes.push("mkt-guide__cell--has-details");
+                    const cell = (
                       <button
                         type="button"
-                        key={`${p.seq}-${p.start_at}`}
                         className={classes.join(" ")}
                         data-testid="guide-cell"
                         title={p.title}
@@ -397,6 +410,24 @@ export function Guide() {
                         )}
                       </button>
                     );
+                    return (
+                      <Fragment key={`${p.seq}-${p.start_at}`}>
+                        {cell}
+                        {detailsButton && (
+                          <button
+                            type="button"
+                            className="mkt-guide__celldetails"
+                            data-testid="guide-cell-details"
+                            aria-label={t("guide.detailsOf", { title: p.title })}
+                            title={t("guide.details")}
+                            style={{ insetInlineEnd: pct(WINDOW_MIN - box.start - box.width) }}
+                            onClick={() => setOpened({ program: p, channelNumber: channel.number })}
+                          >
+                            <span aria-hidden="true">i</span>
+                          </button>
+                        )}
+                      </Fragment>
+                    );
                   })}
                 </div>
               </div>
@@ -413,7 +444,7 @@ export function Guide() {
         </div>
       )}
 
-      <Modal open={details !== null} onClose={() => setDetails(null)} title={details?.title ?? ""}>
+      <Modal open={details !== null} onClose={() => setOpened(null)} title={details?.title ?? ""}>
         {details && (
           <div className="mkt-guide__details">
             {details.poster_url && (
@@ -428,9 +459,21 @@ export function Guide() {
                 <div>
                   <dt>{t("guide.series")}</dt>
                   <dd>
-                    {details.series}
+                    {details.series_id && !details.restricted ? (
+                      <Link to={`/series/${encodeURIComponent(details.series_id)}`}>
+                        <bdi>{details.series}</bdi>
+                      </Link>
+                    ) : (
+                      details.series
+                    )}
                     {details.episode ? ` · ${details.episode}` : ""}
                   </dd>
+                </div>
+              )}
+              {details.library_name && !details.restricted && (
+                <div>
+                  <dt>{t("guide.library")}</dt>
+                  <dd dir="auto">{details.library_name}</dd>
                 </div>
               )}
               <div>
@@ -445,10 +488,55 @@ export function Guide() {
             </dl>
             {details.description && <p>{details.description}</p>}
             <Badge tone="neutral">{details.kind}</Badge>
+            <ProgramActions
+              program={details}
+              airing={isAiring(details, nowMs)}
+              onWatch={() => opened && nav(`/live/${opened.channelNumber}`)}
+            />
           </div>
         )}
       </Modal>
     </section>
+  );
+}
+
+// ProgramActions — where a programme's details lead: the channel while it is on, and
+// its video, series and library when the home says this account may open them. A
+// programme above the account's parental limit leads nowhere.
+function ProgramActions({
+  program: p,
+  airing,
+  onWatch,
+}: {
+  program: Program;
+  airing: boolean;
+  onWatch: () => void;
+}) {
+  const { t } = useI18n();
+  if (p.restricted || (!airing && !leadsSomewhere(p))) return null;
+  return (
+    <div className="mkt-guide__actions">
+      {airing && (
+        <button type="button" className="mkt-btn mkt-btn--primary" onClick={onWatch}>
+          {t("guide.watchLive")}
+        </button>
+      )}
+      {p.video_id && (
+        <Link className="mkt-btn" to={`/videos/${encodeURIComponent(p.video_id)}`}>
+          {t("guide.openVideo")}
+        </Link>
+      )}
+      {p.series_id && (
+        <Link className="mkt-btn" to={`/series/${encodeURIComponent(p.series_id)}`}>
+          {t("guide.openSeries")}
+        </Link>
+      )}
+      {p.library_id && (
+        <Link className="mkt-btn" to={`/library/${encodeURIComponent(p.library_id)}`}>
+          {t("guide.openLibrary")}
+        </Link>
+      )}
+    </div>
   );
 }
 

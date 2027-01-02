@@ -1,5 +1,6 @@
 package com.hamzalabs.maktaba.player.live
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
@@ -23,6 +24,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
@@ -36,6 +38,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -67,6 +70,7 @@ import com.hamzalabs.maktaba.core.live.GuideWindow
 import com.hamzalabs.maktaba.core.ui.ErrorState
 import com.hamzalabs.maktaba.core.ui.MaktabaTheme
 import com.hamzalabs.maktaba.player.R
+import com.hamzalabs.maktaba.player.shell.Route
 import com.hamzalabs.maktaba.player.ui.components.ChannelLogo
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -85,11 +89,11 @@ private val GuideRowHeight = 72.dp
  * The Guide (FR-22): channels down, time across (three hours on a phone, six on a tablet), with
  * the now-line, scrolling both ways; a day picker (today and the six days after, at the same time
  * of day) and Earlier / Later. A programme opens its sheet: title, time and description, with
- * Watch for what is on now. Times run from the start edge, so from the right in Arabic.
+ * Watch for what is on now, and its video, series and library ([onOpen]). Times run from the start edge, so from the right in Arabic.
  */
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
-internal fun GuideTab(live: LiveTv, nowMs: Long, wide: Boolean, onWatch: (String) -> Unit) {
+internal fun GuideTab(live: LiveTv, nowMs: Long, wide: Boolean, onWatch: (String) -> Unit, onOpen: (Route) -> Unit) {
     val env = LocalLiveEnv.current
     val zone = env.zone()
     val hours = GuideWindow.hours(wide)
@@ -127,7 +131,11 @@ internal fun GuideTab(live: LiveTv, nowMs: Long, wide: Boolean, onWatch: (String
 
     sheet?.let { (channel, p) ->
         ModalBottomSheet(onDismissRequest = { sheet = null }, modifier = Modifier.testTag("programme-sheet")) {
-            ProgrammeSheet(channel, p, airing = p.isAiring(nowMs), onWatch = { sheet = null; onWatch(channel.id) })
+            ProgrammeSheet(
+                channel, p, airing = p.isAiring(nowMs),
+                onWatch = { sheet = null; onWatch(channel.id) },
+                onOpen = { sheet = null; onOpen(it) },
+            )
         }
     }
 }
@@ -252,8 +260,8 @@ private fun Block(window: GuideWindow, p: Programme, nowMs: Long, onClick: () ->
 }
 
 @Composable
-private fun ProgrammeSheet(channel: LiveChannel, p: Programme, airing: Boolean, onWatch: () -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+private fun ProgrammeSheet(channel: LiveChannel, p: Programme, airing: Boolean, onWatch: () -> Unit, onOpen: (Route) -> Unit) {
+    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (airing) Text(stringResource(R.string.live_on_now), style = MaterialTheme.typography.labelLarge, color = MaktabaTheme.brand.accentText)
         Text(com.hamzalabs.maktaba.core.ui.programmeTitle(p), style = MaterialTheme.typography.titleLarge)
         p.episodeLabel?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
@@ -267,7 +275,18 @@ private fun ProgrammeSheet(channel: LiveChannel, p: Programme, airing: Boolean, 
         if (airing && !p.restricted) {
             Button(onClick = onWatch, modifier = Modifier.padding(top = 8.dp).testTag("programme-watch")) { Text(stringResource(R.string.live_watch)) }
         }
+        // where it leads in the library: the home names only what this account may open
+        if (!p.restricted) {
+            p.videoId?.let { OpenButton("programme-video", R.string.live_open_video) { onOpen(Route.Video(it)) } }
+            p.seriesId?.let { OpenButton("programme-series", R.string.live_open_series) { onOpen(Route.Series(it)) } }
+            p.libraryId?.let { OpenButton("programme-library", R.string.live_open_library) { onOpen(Route.Library(it)) } }
+        }
     }
+}
+
+@Composable
+private fun OpenButton(tag: String, @StringRes label: Int, onClick: () -> Unit) {
+    OutlinedButton(onClick = onClick, modifier = Modifier.testTag(tag)) { Text(stringResource(label)) }
 }
 
 /** Today and the six days after. */

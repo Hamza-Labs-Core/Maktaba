@@ -8,7 +8,7 @@
       "blocks": [
         {"channel_id": "c1", "kind": "program", "start": "2026-10-31T18:00:00Z", "stop": "2026-10-31T18:40:00Z", "title": "Tafsir", "is_live": true, "progress": 0.5},
         {"channel_id": "c1", "kind": "filler", "start": "2026-10-31T18:40:00Z", "stop": "2026-10-31T18:42:00Z", "title": "Up next"},
-        {"channel_id": "c1", "kind": "program", "start": "2026-10-31T18:42:00Z", "stop": "2026-10-31T21:00:00Z", "title": "Seerah", "genre": "history", "rating": "G"}
+        {"channel_id": "c1", "kind": "program", "start": "2026-10-31T18:42:00Z", "stop": "2026-10-31T21:00:00Z", "title": "Seerah", "genre": "history","video_id":"v3","series_id":"s1","library_id":"l1","library_name":"Lessons", "rating": "G"}
       ]
     },
     {"channel": {"id": "c2", "number": 2, "name": "Talks", "slug": "talks"}, "blocks": []}

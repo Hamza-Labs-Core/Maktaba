@@ -123,9 +123,10 @@ func (h *Handler) Grid(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	now := h.now()
+	links := h.links(r.Context(), p, rows)
 	byChan := map[string][]Block{}
 	for _, pr := range rows {
-		byChan[pr.ChannelID] = append(byChan[pr.ChannelID], lf.block(pr, now))
+		byChan[pr.ChannelID] = append(byChan[pr.ChannelID], lf.block(pr, links, now))
 	}
 	// Filler collapse (rules tv.guide_*) defaults on (AC10); ?collapse=false|off|0 disables.
 	collapse := true
@@ -199,9 +200,10 @@ func (h *Handler) ChannelGuide(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	now := h.now()
+	links := h.links(r.Context(), p, rows)
 	blocks := make([]Block, 0, len(rows))
 	for _, pr := range rows {
-		blocks = append(blocks, lf.block(pr, now))
+		blocks = append(blocks, lf.block(pr, links, now))
 	}
 	if v := r.URL.Query().Get("collapse"); v != "false" && v != "off" && v != "0" {
 		blocks = collapseFiller(blocks, loadFillerRules(r.Context(), h.DB), c.Name, now)
@@ -245,19 +247,35 @@ func (h *Handler) Now(w http.ResponseWriter, r *http.Request) {
 		OnAir bool `json:"on_air"`
 	}
 	live := h.onAir(r.Context(), now)
-	out := make([]nowEntry, 0, len(chans))
+	// every channel's programmes first, so their links are one query
+	type pair struct {
+		c         ChannelMeta
+		cur, next *ProgramRow
+	}
+	pairs := make([]pair, 0, len(chans))
+	rows := make([]ProgramRow, 0, 2*len(chans))
 	for _, c := range chans {
 		cur, next, err := h.repo().currentAndNext(r.Context(), c.ID, now)
 		if err != nil {
 			continue
 		}
-		e := nowEntry{Channel: toHeader(c), OnAir: live[strings.ToLower(c.ID)]}
-		if cur != nil {
-			b := lf.block(*cur, now)
+		pairs = append(pairs, pair{c, cur, next})
+		for _, pr := range []*ProgramRow{cur, next} {
+			if pr != nil {
+				rows = append(rows, *pr)
+			}
+		}
+	}
+	links := h.links(r.Context(), p, rows)
+	out := make([]nowEntry, 0, len(pairs))
+	for _, pn := range pairs {
+		e := nowEntry{Channel: toHeader(pn.c), OnAir: live[strings.ToLower(pn.c.ID)]}
+		if pn.cur != nil {
+			b := lf.block(*pn.cur, links, now)
 			e.Current = &b
 		}
-		if next != nil {
-			b := lf.block(*next, now)
+		if pn.next != nil {
+			b := lf.block(*pn.next, links, now)
 			e.Next = &b
 		}
 		out = append(out, e)

@@ -120,7 +120,7 @@ fun LiveTvScreen(nav: PlayerNavigator) {
                     if (tab == 0) {
                         NowTab(live, now.channels, nowMs, wide, onOpen = watch)
                     } else {
-                        GuideTab(live, nowMs, wide, onWatch = watch)
+                        GuideTab(live, nowMs, wide, onWatch = watch, onOpen = { nav.open(it) })
                     }
                 }
             }

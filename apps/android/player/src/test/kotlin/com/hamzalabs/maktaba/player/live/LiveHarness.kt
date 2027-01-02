@@ -99,8 +99,11 @@ object LiveFixtures {
     private fun channelJson(c: Ch) =
         """{"id":"${c.id}","number":${c.number},"name":"${c.name}","slug":"${c.id}"${if (c.logo) ""","logo_url":"/api/channels/${c.id}/logo"""" else ""}}"""
 
+    /** What the home adds to channel 1's programmes (links, a mask): `"video_id":"v1",` */
+    var onC1 = ""
+
     private fun blockJson(b: Block, now: Long) =
-        """{"channel_id":"${b.channel}","kind":"program","start":"${iso(b.start)}","stop":"${iso(b.stop)}","title":"${b.title}",""" +
+        """{${if (b.channel == "c1") onC1 else ""}"channel_id":"${b.channel}","kind":"program","start":"${iso(b.start)}","stop":"${iso(b.stop)}","title":"${b.title}",""" +
             """"desc":"An episode of ${b.title}.","is_live":${now in b.start until b.stop},"progress":0}"""
 
     fun nowJson(channels: List<Ch> = CHANNELS, now: Long = NOW): String = channels.joinToString(",", """{"server_time":"${iso(now)}","channels":[""", "]}") { c ->

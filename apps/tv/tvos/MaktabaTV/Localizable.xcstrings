@@ -666,6 +666,28 @@
         }
       }
     },
+    "Open series" : {
+      "comment" : "The guide: a programme's details, open its series",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "افتح السلسلة"
+          }
+        }
+      }
+    },
+    "Open video" : {
+      "comment" : "The guide: a programme's details, open its video",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "افتح الفيديو"
+          }
+        }
+      }
+    },
     "Play" : {
       "localizations" : {
         "ar" : {

@@ -846,10 +846,7 @@ describe("Player (test-cases/live-player.md)", () => {
     expect(screen.queryByTestId("watch-remote")).toBeNull();
   });
 
-  // Bug: fromBlock() in src/lib/channels.ts never copies video_id (WireBlock
-  // has no such field), so current.video_id is always undefined and the
-  // button never shows. Fix in channels.ts.
-  it.fails("LPL-23: Watch from beginning opens the VOD at t=0", async () => {
+  it("LPL-23: Watch from beginning opens the VOD at t=0", async () => {
     mockGet();
     const user = userEvent.setup();
     await startOn("1");

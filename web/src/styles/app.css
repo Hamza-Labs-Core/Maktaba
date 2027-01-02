@@ -1819,6 +1819,45 @@ a.mkt-guide__chanhead:hover {
   border-radius: var(--radius-md);
 }
 
+/* where a programme's details lead: watch live, its video, series, library */
+.mkt-guide__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.mkt-guide__actions .mkt-btn {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}
+/* an airing cell tunes, so its details have a button of their own at its end */
+.mkt-guide__cell--has-details {
+  padding-inline-end: 36px;
+}
+.mkt-guide__celldetails {
+  position: absolute;
+  inset-block: 4px;
+  inline-size: 32px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-fg);
+  font-weight: 600;
+  z-index: 1;
+}
+.mkt-guide__celldetails span {
+  display: inline-block;
+  inline-size: 20px;
+  block-size: 20px;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  line-height: 18px;
+  font-size: var(--font-size-sm);
+}
+.mkt-guide__celldetails:hover {
+  color: var(--color-accent);
+}
+
 /* now-card (compact "what's on now" list, shared shape with the rail) */
 .mkt-nowcard__btn {
   display: flex;

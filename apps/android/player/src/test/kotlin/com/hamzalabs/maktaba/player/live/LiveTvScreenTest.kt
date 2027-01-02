@@ -14,6 +14,7 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
@@ -152,5 +153,51 @@ class LiveTvScreenTest {
         waitForTag("programme-sheet")
         compose.onNode(hasText("An episode of Tafsir of Al-Baqarah, part 5.")).assertIsDisplayed()
         compose.onAllNodes(hasTestTag("programme-watch")).fetchSemanticsNodes().let { assertTrue(it.isEmpty()) }
+        // the home named no video, series or library: nothing to open
+        for (tag in LINKS) assertTrue(tag, compose.onAllNodes(hasTestTag(tag)).fetchSemanticsNodes().isEmpty())
+    }
+
+    private fun openLaterSheet(onC1: String) {
+        LiveFixtures.onC1 = onC1
+        try {
+            openLive()
+            compose.onNodeWithTag("tab-guide").performClick()
+            waitForTag("guide-row-c1")
+            compose.onNodeWithTag("programme-c1-${Instant.parse("2026-10-31T18:40:00Z")}").performClick()
+            waitForTag("programme-sheet")
+        } finally {
+            LiveFixtures.onC1 = ""
+        }
+    }
+
+    /** From a programme's sheet, [tag] asks the home for the page at [path]. */
+    private fun linkOpens(tag: String, path: String) {
+        openLaterSheet(""""video_id":"v1","series_id":"s1","library_id":"l1","library_name":"Lessons",""")
+        compose.onNodeWithTag(tag).performScrollTo().performClick()
+        compose.settledUntil(5_000) { home.paths.any { it == path || it.startsWith("$path/") } }
+        compose.onAllNodes(hasTestTag("programme-sheet")).fetchSemanticsNodes().let { assertTrue("the sheet closed", it.isEmpty()) }
+    }
+
+    @Test
+    fun aProgrammesSheetOpensItsVideo() = linkOpens("programme-video", "/api/videos/v1")
+
+    @Test
+    fun aProgrammesSheetOpensItsSeries() = linkOpens("programme-series", "/api/series/s1")
+
+    @Test
+    fun aProgrammesSheetOpensItsLibrary() {
+        openLaterSheet(""""library_id":"l1",""")
+        compose.onNodeWithTag("programme-library").performScrollTo().performClick()
+        compose.settledUntil(5_000) { home.requests.any { it.url.toString().contains("l1") } }
+    }
+
+    @Test
+    fun aProgrammeAboveTheLimitLeadsNowhere() {
+        openLaterSheet(""""restricted":true,"video_id":"v1","series_id":"s1","library_id":"l1",""")
+        for (tag in LINKS) assertTrue(tag, compose.onAllNodes(hasTestTag(tag)).fetchSemanticsNodes().isEmpty())
+    }
+
+    private companion object {
+        val LINKS = listOf("programme-video", "programme-series", "programme-library")
     }
 }

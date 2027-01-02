@@ -5,12 +5,16 @@ import SwiftUI
 /// line at now. Every programme is a focusable block (the focus engine moves between them
 /// by where they are, so ▲ / ▼ lands on what is on at the same time on the next channel).
 /// Select on what is on now tunes; on a later one it shows the programme (title, time,
-/// description). Under Arabic the time runs right to left, as the layout does.
+/// description, and its video and series in the library). Under Arabic the time runs right to left, as the layout does.
 struct LiveGuideView: View {
     let model: LiveModel
     let tune: (String) -> Void
 
     @State private var detail: GuideBlock?
+    /// A page chosen in the programme's sheet, opened once the sheet has gone: a push under a
+    /// sheet that is still up would be lost.
+    @State private var chosen: GuidePage?
+    @State private var page: GuidePage?
     /// The focused programme (`GuideBlock.id`): what is on now on the first channel when
     /// the guide opens.
     @FocusState private var focused: String?
@@ -31,15 +35,29 @@ struct LiveGuideView: View {
             // focus moves in, not by hand at layout: that scrolled the grid before it had a size)
             .defaultFocus($focused, firstOnNow, priority: .userInitiated)
             .focusSection()
-            .sheet(item: $detail) { block in
+            .sheet(item: $detail, onDismiss: openChosen) { block in
                 GuideDetail(block: block, channel: model.channels.first { $0.id == block.channelID }) {
                     detail = nil
                     tune(block.channelID)
+                } open: {
+                    chosen = $0
+                    detail = nil
+                }
+            }
+            .navigationDestination(item: $page) { page in
+                switch page {
+                case let .video(id): VideoPage(id: id).parentalFresh()
+                case let .series(id): SeriesView(id: id).parentalFresh()
                 }
             }
         } else {
             ProgressView().frame(maxWidth: .infinity).padding(.vertical, 80)
         }
+    }
+
+    private func openChosen() {
+        page = chosen
+        chosen = nil
     }
 
     /// What is on now on the first channel that has something on (its `GuideBlock.id`).
@@ -115,6 +133,11 @@ struct LiveGuideView: View {
     static func width(minutes: Double) -> CGFloat { CGFloat(minutes) * pointsPerMinute }
 
     static func width(from a: Date, to b: Date) -> CGFloat { width(minutes: max(0, b.timeIntervalSince(a) / 60)) }
+}
+
+/// Where a programme leads in the library.
+private enum GuidePage: Hashable {
+    case video(String), series(String)
 }
 
 /// A channel at the start of its row.
@@ -251,11 +274,13 @@ private struct GuideBlockStyle: ButtonStyle {
 }
 
 /// A programme's page from the guide: its title, time and description; Watch while it is
-/// on, else only Close (live TV cannot play what has not started).
+/// on, else only Close (live TV cannot play what has not started). Its video and series open
+/// when the home says this account may.
 private struct GuideDetail: View {
     let block: GuideBlock
     let channel: LiveChannel?
     let watch: () -> Void
+    let open: (GuidePage) -> Void
 
     @Environment(\.dismiss) private var dismiss
 
@@ -288,6 +313,19 @@ private struct GuideDetail: View {
                     .accessibilityIdentifier("live.detail.close")
             }
             .buttonStyle(.gold)
+            if !block.restricted, block.videoID != nil || block.seriesID != nil {
+                HStack(spacing: 32) {
+                    if let id = block.videoID {
+                        Button("Open video") { open(.video(id)) }
+                            .accessibilityIdentifier("live.detail.video")
+                    }
+                    if let id = block.seriesID {
+                        Button("Open series") { open(.series(id)) }
+                            .accessibilityIdentifier("live.detail.series")
+                    }
+                }
+                .buttonStyle(.gold)
+            }
         }
         .frame(maxWidth: 1100, alignment: .leading)
         .padding(64)

@@ -32,7 +32,7 @@
 | LPL-20 | Remote path: tune, heartbeat, end session                        | Happy path    | P1       | Yes (`Player.test.tsx`)                                                                                             |
 | LPL-21 | Remote refusals show the right words                             | Error         | P2       | Yes (`Player.cases.test.tsx`; heartbeat 410 retune not covered)                                                     |
 | LPL-22 | Three LAN failures offer "Watch remotely"                        | Error         | P2       | Yes (`Player.cases.test.tsx`); move-to-remote variant is No (it.fails: bug)                                         |
-| LPL-23 | "Watch from beginning" opens the VOD at t=0                      | Happy path    | P2       | No (it.fails: bug)                                                                                                  |
+| LPL-23 | "Watch from beginning" opens the VOD at t=0                      | Happy path    | P2       | Yes (`Player.cases.test.tsx`)                                                                                       |
 | LPL-24 | Autoplay blocked shows "Tap for sound"; PiP failure is quiet     | Happy path    | P3       | No                                                                                                                  |
 | LPL-25 | Loading text before the lineup arrives                           | Loading       | P3       | No                                                                                                                  |
 | LPL-26 | Signed-out user is sent to `/login`                              | Permissions   | P1       | Yes (`Player.cases.test.tsx`)                                                                                       |
@@ -293,11 +293,11 @@ Shared data (from `Player.test.tsx`): `lineup = {items:[{id:"c1",number:1,name:"
 
 - **Priority:** P2
 - **Category:** Happy path
-- **Covered by existing test?** No (it.fails: bug)
+- **Covered by existing test?** Yes (`Player.cases.test.tsx`)
 - **Preconditions / data:** shared data; the now payload's `c1.current` carries `video_id:"v1"` and is airing.
 - **Steps:**
   1. Play `/live/1`; click "Watch from beginning".
-- **Expected:** Navigates to `/videos/v1/watch?t=0`. Note: `fromBlock()` in `src/lib/channels.ts` never copies `video_id` (`WireBlock` has no such field), so today `current.video_id` is always undefined and the button never shows (currently unhandled — likely bug).
+- **Expected:** Navigates to `/videos/v1/watch?t=0`.
 
 ### LPL-24 — Autoplay blocked shows "Tap for sound"; PiP failure is quiet
 
