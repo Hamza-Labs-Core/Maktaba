@@ -97,13 +97,12 @@ func telemetryURL(cloud func() subh.CloudLink) func() string {
 }
 
 // cloudWebFromAPI guesses the cloud web app from its API origin
-// (https://api.example → https://example); "" when it cannot.
+// (https://api.example → https://app.example); "" when it cannot.
 func cloudWebFromAPI(api string) string {
 	u, err := url.Parse(api)
-	if err != nil || u.Host == "" || !strings.HasPrefix(u.Host, "api.") {
+	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || !strings.HasPrefix(u.Host, "api.") {
 		return ""
 	}
-	u.Host = strings.TrimPrefix(u.Host, "api.")
-	u.Path = ""
-	return u.String()
+	web := url.URL{Scheme: u.Scheme, Host: "app." + strings.TrimPrefix(u.Host, "api.")}
+	return web.String()
 }

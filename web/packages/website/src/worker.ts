@@ -44,6 +44,10 @@ export default {
       });
       return withHeaders(res, url.pathname);
     }
+    // Older homes linked to billing on the marketing site.
+    if (url.hostname === APEX && (url.pathname === "/billing" || url.pathname === "/billing/")) {
+      return redirect(`https://app.${APEX}/billing`);
+    }
     // the site's redirects (src/redirects.json, which the link check reads too): /docs, the
     // address apps and old links print, to help in the visitor's language
     if (Object.hasOwn(REDIRECTS, url.pathname)) return redirect(REDIRECTS[url.pathname]);
