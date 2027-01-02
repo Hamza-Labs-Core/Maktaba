@@ -794,7 +794,7 @@ describe("Admin Channels (test-cases/admin-channels.md)", () => {
     expect(blocks[0].className).toMatch(/filler/);
   });
 
-  it("CHN-24: marathon needs a series; shuffle and smart mix show their rule", async () => {
+  it("CHN-24: marathon needs a source; shuffle and smart mix show their rule", async () => {
     answers["/api/channels/sources"] = {
       kind: "series",
       items: [{ kind: "series", id: "s1", name: "Omar", count: 30, duration_ms: 108_000_000 }],
@@ -804,7 +804,9 @@ describe("Admin Channels (test-cases/admin-channels.md)", () => {
     const mode = within(dialog).getByLabelText("Programming mode");
     await user.selectOptions(mode, "marathon");
     expect(
-      within(dialog).getByText("Plays one series in order, back to back.")
+      within(dialog).getByText(
+        "Plays a series, a library, a collection or a list of videos back to back."
+      )
     ).toBeInTheDocument();
     expect(saveButton(dialog)).toBeDisabled();
     await user.click(within(dialog).getByRole("tab", { name: "Schedule •" }));
@@ -815,7 +817,7 @@ describe("Admin Channels (test-cases/admin-channels.md)", () => {
     await user.click(within(dialog).getByRole("tab", { name: "Basics" }));
     await user.selectOptions(within(dialog).getByLabelText("Programming mode"), "shuffle");
     expect(
-      within(dialog).getByText("Plays the whole library in a fair shuffle.")
+      within(dialog).getByText("Plays a library, a collection or selected videos in random order.")
     ).toBeInTheDocument();
     await user.selectOptions(within(dialog).getByLabelText("Programming mode"), "smart_mix");
     await user.click(within(dialog).getByRole("tab", { name: /^schedule/i }));

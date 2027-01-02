@@ -4,7 +4,7 @@ package channels
 // editor need beyond the CRUD.
 //
 //	POST /api/channels/{id}/follow-plan   hand a plan channel back to the lineup plan (admin)
-//	GET  /api/channels/sources            ?kind=series|collection|lane|video &q= &limit=
+//	GET  /api/channels/sources            ?kind=series|collection|lane|library|video &q= &limit=
 //	                                      what a slot (or a filler pool) can play, with counts
 //
 // and two read-side additions on the list / get payload:
@@ -224,17 +224,18 @@ const (
 	SourceSeries     = "series"
 	SourceCollection = "collection"
 	SourceLane       = "lane"
+	SourceLibrary    = "library"
 	SourceVideo      = "video"
 )
 
-// Source is one pickable thing: a series, a collection, a plan lane (a
-// slot's queue) or a single video (a filler clip).
+// Source is a series, collection, plan lane, library or playable video.
 type Source struct {
 	Kind       string   `json:"kind"`
 	ID         string   `json:"id"`
 	Name       string   `json:"name"`
 	Count      int      `json:"count"`
 	DurationMS int64    `json:"duration_ms"`
+	IsSmart    bool     `json:"is_smart,omitempty"`
 	Detail     []string `json:"detail,omitempty"` // a lane's shows
 }
 
@@ -244,7 +245,7 @@ const (
 )
 
 // Sources answers GET /api/channels/sources: the series, collections, plan
-// lanes or videos whose name matches q, with how many episodes/items each
+// lanes, libraries or videos whose name matches q, with how many episodes/items each
 // holds and how long they run. Admin-only (it is the builder's picker).
 func (h *Handler) Sources(w http.ResponseWriter, r *http.Request) {
 	p := principal.FromContext(r.Context())
@@ -272,10 +273,20 @@ func (h *Handler) Sources(w http.ResponseWriter, r *http.Request) {
 		items, err = h.collectionSources(r.Context(), q, limit)
 	case SourceLane:
 		items, err = h.laneSources(r.Context(), q, limit)
+	case SourceLibrary:
+		items, err = h.querySources(r.Context(), SourceLibrary, `
+            SELECT l.id, l.name, count(v.id), COALESCE(sum(v.duration_sec), 0)
+            FROM libraries l
+            LEFT JOIN videos v ON v.library_id = l.id AND v.deleted_at IS NULL
+                AND v.duration_sec IS NOT NULL AND v.duration_sec > 0
+            WHERE lower(l.name) LIKE $1 ESCAPE '\'
+            GROUP BY l.id, l.name
+            ORDER BY count(v.id) DESC, l.name, l.id
+            LIMIT $2`, q, limit)
 	case SourceVideo:
 		items, err = h.videoSources(r.Context(), q, limit)
 	default:
-		httperror.Write(w, r, httperror.InvalidQuery("kind must be one of series, collection, lane, video"))
+		httperror.Write(w, r, httperror.InvalidQuery("kind must be one of series, collection, lane, library, video"))
 		return
 	}
 	if err != nil {
@@ -308,12 +319,12 @@ func (h *Handler) seriesSources(ctx context.Context, q string, limit int) ([]Sou
 
 func (h *Handler) collectionSources(ctx context.Context, q string, limit int) ([]Source, error) {
 	return h.querySources(ctx, SourceCollection, `
-		SELECT c.id, c.name, count(v.id), COALESCE(sum(v.duration_sec), 0)
+		SELECT c.id, c.name, count(v.id), COALESCE(sum(v.duration_sec), 0), c.is_smart
 		FROM collections c
 		LEFT JOIN collection_items ci ON ci.collection_id = c.id
 		LEFT JOIN videos v ON v.id = ci.video_id AND v.deleted_at IS NULL
 		WHERE lower(c.name) LIKE $1 ESCAPE '\'
-		GROUP BY c.id, c.name
+		GROUP BY c.id, c.name, c.is_smart
 		ORDER BY count(v.id) DESC, 2
 		LIMIT $2`, q, limit)
 }
@@ -322,7 +333,7 @@ func (h *Handler) videoSources(ctx context.Context, q string, limit int) ([]Sour
 	return h.querySources(ctx, SourceVideo, `
 		SELECT v.id, `+videotitle.SQL("v.title", "v.filename")+`, 1, COALESCE(v.duration_sec, 0)
 		FROM videos v
-		WHERE v.deleted_at IS NULL
+		WHERE v.deleted_at IS NULL AND v.duration_sec > 0
 		  AND (lower(COALESCE(v.title, '')) LIKE $1 ESCAPE '\' OR lower(v.filename) LIKE $1 ESCAPE '\')
 		ORDER BY 2
 		LIMIT $2`, q, limit)
@@ -338,7 +349,11 @@ func (h *Handler) querySources(ctx context.Context, kind, query, q string, limit
 	for rows.Next() {
 		var s Source
 		var secs float64
-		if err := rows.Scan(&s.ID, &s.Name, &s.Count, &secs); err != nil {
+		fields := []any{&s.ID, &s.Name, &s.Count, &secs}
+		if kind == SourceCollection {
+			fields = append(fields, &s.IsSmart)
+		}
+		if err := rows.Scan(fields...); err != nil {
 			continue
 		}
 		s.Kind = kind

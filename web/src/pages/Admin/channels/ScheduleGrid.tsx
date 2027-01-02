@@ -6,6 +6,7 @@ import type { MouseEvent } from "react";
 import { useI18n } from "../../../lib/i18n";
 import {
   DAYS,
+  CHOICES,
   DAY_MINUTES,
   fromMinutes,
   layoutLive,
@@ -135,7 +136,7 @@ export function GridLegend() {
   const { t } = useI18n();
   return (
     <ul className="mkt-cb-legend" aria-label={t("channels.grid.legend")}>
-      {(["lane", "series", "collection", "filler", "live"] as const).map((k) => (
+      {CHOICES.map((k) => (
         <li key={k}>
           <span className={`mkt-cb-swatch mkt-cb-block--${k}`} aria-hidden="true" />
           {t(`channels.source.kind.${k}`)}

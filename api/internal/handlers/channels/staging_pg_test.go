@@ -189,3 +189,20 @@ func TestLiveReadersFilterGeneration(t *testing.T) {
 		t.Fatalf("lineup %v", items)
 	}
 }
+
+func TestDraftLibraryMove(t *testing.T) {
+	w := newStagingWorld(t)
+	w.exec(`INSERT INTO libraries (id,name,roots) VALUES ($1,'Library','{}')`, chB)
+	w.exec(`INSERT INTO channels (id, number, name, slug, mode) VALUES ($1, 101, 'One', 'one', 'shuffle')`, chA)
+	path := "/api/channels/" + chA
+	if code, c := w.do("PATCH", path, `{"library_id":"`+chB+`"}`); code != 200 || c["library_id"] != chB || c["draft"] == nil {
+		t.Fatalf("draft move: %d %+v", code, c)
+	}
+	var live sql.NullString
+	if err := w.db.QueryRow("SELECT library_id FROM channels WHERE id=$1", chA).Scan(&live); err != nil || live.Valid {
+		t.Fatalf("live changed: %v %v", live, err)
+	}
+	if code, c := w.do("PATCH", path, `{"library_id":null}`); code != 200 || c["library_id"] != nil {
+		t.Fatalf("draft clear: %d %+v", code, c)
+	}
+}

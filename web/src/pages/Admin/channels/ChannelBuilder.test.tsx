@@ -69,8 +69,33 @@ let channels: unknown[] = [];
 let liveRows: unknown[] = [];
 
 function routeGet(path: string) {
+  if (path === "/api/libraries")
+    return Promise.resolve({ items: [{ id: "lib1", name: "Talk library" }] });
+  if (path.startsWith("/api/videos/facets"))
+    return Promise.resolve({ speakers: [{ name: "Salim" }], languages: [{ code: "ar" }] });
   if (path.startsWith("/api/channels/sources")) {
     const kind = new URLSearchParams(path.split("?")[1]).get("kind");
+    if (kind === "library" || kind === "collection")
+      return Promise.resolve({
+        kind,
+        items: [
+          {
+            kind,
+            id: kind === "library" ? "lib1" : "col1",
+            name: kind === "library" ? "Talk library" : "My playlist",
+            count: 2,
+            duration_ms: 180000,
+          },
+        ],
+      });
+    if (kind === "video")
+      return Promise.resolve({
+        kind,
+        items: [
+          { kind, id: "v1", name: "First episode", duration_ms: 60000 },
+          { kind, id: "v2", name: "Second episode", duration_ms: 120000 },
+        ],
+      });
     if (kind === "series")
       return Promise.resolve({
         kind,
@@ -205,6 +230,144 @@ describe("channel editor", () => {
     channels = [planChannel(), manual];
     liveRows = [];
   });
+
+  it.each(["shuffle", "smart_mix"])(
+    "saves the library in %s and permits a number from another scope",
+    async (mode) => {
+      channels = [{ ...manual, mode }, planChannel()];
+      const user = await openEditor("Talks");
+      await user.selectOptions(screen.getByLabelText(/^Library$/), "lib1");
+      fireEvent.change(screen.getByLabelText(/channel number/i), { target: { value: "101" } });
+      await user.click(screen.getByRole("button", { name: "Save" }));
+      expect(patch).toHaveBeenCalledWith("/api/channels/c2", { library_id: "lib1", number: 101 });
+    }
+  );
+
+  it("clears an existing library with an explicit null", async () => {
+    channels = [{ ...manual, library_id: "lib1" }];
+    const user = await openEditor("Talks");
+    await user.selectOptions(screen.getByLabelText(/^Library$/), "");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(patch).toHaveBeenCalledWith("/api/channels/c2", { library_id: null });
+  });
+
+  it("edits a marathon list by position, including duplicate episodes", async () => {
+    channels = [
+      { ...manual, mode: "marathon", mode_config: { series_id: "s1", series_name: "Old series" } },
+    ];
+    const user = await openEditor("Talks");
+    await user.click(screen.getByRole("tab", { name: /schedule/i }));
+    await user.selectOptions(screen.getByLabelText("Plays"), "videos");
+    const save = screen.getByRole("button", { name: "Save" });
+    expect(save).toBeDisabled();
+    expect(screen.getByRole("combobox", { name: "Order" })).toHaveValue("manual");
+    const first = await screen.findByRole("button", { name: /First episode/i });
+    const second = screen.getByRole("button", { name: /Second episode/i });
+    await user.click(first);
+    await user.click(second);
+    await user.click(first);
+    const list = within(screen.getByRole("list", { name: /selected episodes/i }));
+    await user.click(list.getAllByRole("button", { name: "Move up" })[1]);
+    expect(list.getAllByRole("listitem")[0]).toHaveTextContent("Second episode");
+    await user.click(list.getAllByRole("button", { name: "Move down" })[0]);
+    await user.click(list.getAllByRole("button", { name: "Remove" })[0]);
+    await user.click(screen.getByLabelText(/Repeat after/i));
+    await user.click(save);
+    const body = patch.mock.calls[0][1].mode_config;
+    expect(body.series_id).toBeUndefined();
+    expect(body).toMatchObject({
+      order: "manual",
+      loop: false,
+      source: {
+        type: "videos",
+        video_ids: ["v2", "v1"],
+        items: [
+          { id: "v2", name: "Second episode", duration_ms: 120000 },
+          { id: "v1", name: "First episode", duration_ms: 60000 },
+        ],
+      },
+    });
+  });
+
+  it.each([
+    ["marathon", "library", "lib1", "Talk library"],
+    ["marathon", "collection", "col1", "My playlist"],
+    ["shuffle", "collection", "col1", "My playlist"],
+  ])("picks a %s source of type %s", async (mode, type, id, name) => {
+    channels = [{ ...manual, mode }];
+    const user = await openEditor("Talks");
+    await user.click(screen.getByRole("tab", { name: /schedule/i }));
+    await user.selectOptions(screen.getByLabelText("Plays"), type);
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+    await user.click(await screen.findByRole("button", { name: new RegExp(name) }));
+    if (mode === "marathon")
+      await user.selectOptions(screen.getByRole("combobox", { name: "Order" }), "newest");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    const config = patch.mock.calls[0][1].mode_config;
+    expect(config.source).toMatchObject({ type, [type + "_id"]: id, name });
+    if (mode === "marathon") expect(config.order).toBe("newest");
+  });
+
+  it.each([
+    ["library", "Talk library"],
+    ["videos", "First episode"],
+  ])("edits a %s slot and shows the selection on the grid", async (type, name) => {
+    const user = await openEditor();
+    await user.click(screen.getByRole("tab", { name: /schedule/i }));
+    await user.click(screen.getAllByRole("button", { name: /06:00–09:00/ })[0]);
+    const editor = within(screen.getByRole("region", { name: "Slot" }));
+    await user.click(
+      editor.getByRole("radio", { name: type === "library" ? "Library" : /manual episodes/i })
+    );
+    const save = screen.getByRole("button", { name: /save and stop/i });
+    expect(save).toBeDisabled();
+    await user.click(await editor.findByRole("button", { name: new RegExp(name) }));
+    if (type === "videos") await user.click(editor.getByRole("button", { name: /Second episode/ }));
+    expect(
+      screen.getAllByRole("button", { name: new RegExp("06:00–09:00: " + name) })
+    ).toHaveLength(7);
+    await user.selectOptions(editor.getByLabelText("Order"), "shuffle");
+    await user.click(save);
+    expect(patch.mock.calls[0][1].mode_config.slots[0].source).toMatchObject({
+      type,
+      order: "shuffle",
+      ...(type === "videos" ? { video_ids: ["v1", "v2"] } : { library_id: "lib1" }),
+    });
+  });
+
+  it.each(["shuffle", "schedule"])(
+    "saves a %s smart filter with library facets and checks the time range",
+    async (mode) => {
+      const user = await openEditor(mode === "shuffle" ? "Talks" : "Kids");
+      await user.click(screen.getByRole("tab", { name: /schedule/i }));
+      if (mode === "schedule") {
+        await user.click(screen.getAllByRole("button", { name: /06:00–09:00/ })[0]);
+        await user.click(screen.getByRole("radio", { name: "Smart filter" }));
+      } else await user.selectOptions(screen.getByLabelText("Plays"), "filter");
+      await user.selectOptions(screen.getByLabelText("Filter by library"), "lib1");
+      expect(get).toHaveBeenCalledWith("/api/videos/facets?library=lib1");
+      expect(document.querySelector('datalist option[value="Salim"]')).toBeTruthy();
+      await user.type(screen.getByLabelText("Speaker"), "Salim");
+      await user.type(screen.getByLabelText("Language"), "ar");
+      await user.type(screen.getByLabelText("Topic or tag"), "Nature");
+      await user.type(screen.getByLabelText(/minimum length/i), "10");
+      await user.type(screen.getByLabelText(/maximum length/i), "2");
+      const save = screen.getByRole("button", { name: /^Save/ });
+      expect(save).toBeDisabled();
+      await user.type(screen.getByLabelText(/maximum length/i), "0");
+      await user.click(save);
+      const config = patch.mock.calls[0][1].mode_config;
+      const f = mode === "shuffle" ? config.filter : config.slots[0].source.filter;
+      expect(f).toEqual({
+        library_id: "lib1",
+        language: "ar",
+        speaker: "Salim",
+        topic: "Nature",
+        min_minutes: 10,
+        max_minutes: 20,
+      });
+    }
+  );
 
   it("draws the grid and edits a slot's time and source", async () => {
     const user = await openEditor();

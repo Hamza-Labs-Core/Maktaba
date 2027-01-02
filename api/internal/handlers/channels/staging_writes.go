@@ -56,7 +56,7 @@ func (h *Handler) createDraft(w http.ResponseWriter, r *http.Request, req Create
 func (h *Handler) patchDraft(w http.ResponseWriter, r *http.Request, existing Channel, req PatchRequest,
 	logoChange bool, newLogo string) {
 	c := existing
-	def := false
+	def := len(req.LibraryID) > 0 // Patch already applied the scope and slug
 	if req.Name != nil {
 		c.Name, def = strings.TrimSpace(*req.Name), true
 	}

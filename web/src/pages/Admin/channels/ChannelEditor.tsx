@@ -16,6 +16,8 @@ import { Toggle } from "@ds/components/Choice/Toggle";
 import { useToast } from "@ds/components/Toast/Toast";
 import { ApiError } from "../../../lib/api";
 import { useI18n } from "../../../lib/i18n";
+import { libraryAdminApi, type LibraryOption } from "../../../lib/libraryAdminApi";
+import { LibrarySelect } from "./SourceFields";
 import { rulesApi, rulesError } from "../../../lib/rulesApi";
 import {
   channelArtApi,
@@ -39,6 +41,7 @@ import { liveProblems, slotProblems, type LiveRow, type Slot } from "./schedule"
 
 const MODES: ChannelMode[] = ["schedule", "shuffle", "marathon", "smart_mix"];
 const DEFINITION_FIELDS = [
+  "library_id",
   "name",
   "number",
   "category",
@@ -99,6 +102,7 @@ export function ChannelEditor({
   const [tab, setTab] = useState(initialTab ?? "basics");
   const [saving, setSaving] = useState(false);
   const [pending, setPending] = useState<PendingArt>({});
+  const [libraries, setLibraries] = useState<LibraryOption[]>([]);
   const [pools, setPools] = useState<FillerPool[]>([]);
   const [live, setLive] = useState<LiveState>({
     rows: [],
@@ -116,6 +120,10 @@ export function ChannelEditor({
   const origin = channelOrigin(draft);
 
   useEffect(() => {
+    libraryAdminApi
+      .list()
+      .then((r) => setLibraries(r.items ?? []))
+      .catch(() => setLibraries([]));
     fillerApi
       .pools()
       .then((r) => setPools(r.items ?? []))
@@ -145,6 +153,13 @@ export function ChannelEditor({
   function setConfig(key: string, value: unknown) {
     setForm((f) => ({ ...f, mode_config: { ...(f.mode_config ?? {}), [key]: value } }));
   }
+  function setMode(mode: ChannelMode) {
+    // A previous rule must never override the new mode's default library.
+    const next = { ...config };
+    for (const key of ["source", "series_id", "series_name", "filter", "order", "loop"])
+      delete next[key];
+    setForm({ ...form, mode, mode_config: next });
+  }
   function setLiveRows(rows: LiveRow[]) {
     setLive((l) => ({ ...l, rows, dirty: true }));
   }
@@ -155,7 +170,13 @@ export function ChannelEditor({
     [existing]
   );
   const ownId = draft.id ?? createdId;
-  const numberCollision = existing.find((c) => c.number === form.number && c.id !== ownId);
+  const numberCollision = existing.find(
+    (c) =>
+      c.number === form.number &&
+      c.id !== ownId &&
+      (c.library_id ?? null) === (form.library_id ?? null) &&
+      !c.draft?.removed
+  );
   const nameError = !form.name?.trim() ? t("channels.err.nameRequired") : undefined;
   const numberError =
     !form.number || form.number <= 0
@@ -293,7 +314,7 @@ export function ChannelEditor({
           value={mode}
           options={MODES.map((m) => ({ value: m, label: t(`channels.mode.${m}`) }))}
           description={t(`channels.mode.help.${mode}`)}
-          onChange={(e) => set("mode", e.target.value as ChannelMode)}
+          onChange={(e) => setMode(e.target.value as ChannelMode)}
         />
         <Select
           label={t("channels.field.transition")}
@@ -305,6 +326,12 @@ export function ChannelEditor({
           onChange={(e) => set("transition", e.target.value as Channel["transition"])}
         />
       </div>
+      <LibrarySelect
+        channel
+        libraries={libraries}
+        value={form.library_id}
+        onChange={(id) => set("library_id", id || null)}
+      />
       <Toggle
         checked={form.enabled ?? false}
         onChange={(e) => set("enabled", e.target.checked)}
@@ -338,6 +365,7 @@ export function ChannelEditor({
   const schedule =
     mode === "schedule" ? (
       <ScheduleSection
+        libraries={libraries}
         config={config}
         setConfig={setConfig}
         live={live.rows}
@@ -353,7 +381,13 @@ export function ChannelEditor({
         }}
       />
     ) : (
-      <RuleSection mode={mode} config={config} setConfig={setConfig} />
+      <RuleSection
+        libraryId={form.library_id}
+        libraries={libraries}
+        mode={mode}
+        config={config}
+        setConfig={setConfig}
+      />
     );
 
   const dot = (bad: boolean) => (bad ? " •" : "");

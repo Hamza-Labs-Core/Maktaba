@@ -1,5 +1,5 @@
 {
- "digest": "c5d388378a89dff9a9af2c9b9ce9af4bb7d2dadc86191f75ad085af07588f5f5",
+ "digest": "36e482824e403848e56f31e923b69d905ef8a8da11416cd8eb2716b7da4d3c50",
  "plugins": [
   {
    "digest": "90cee3b8a50fbfef9b0b1d9f12fbf0516ee5098ee7913c1d5133714f73b1b1b3",
@@ -3433,7 +3433,7 @@
    }
   },
   {
-   "digest": "d9d01e489edbc84553deb078c08c32d4c28a67767ecbf4f1a2bf540ca7ef010a",
+   "digest": "1e034c641b08608fbb7289168f675d854085ad21026c6e8b398281a378794a41",
    "folder": "livetv",
    "id": "tv.maktaba.livetv",
    "manifest": "# tv.maktaba.livetv: a first-party plugin of Maktaba (Epic 54, README §15.2), wave 7\n# (story 54.34): plans the live TV channels and writes them (or stages them as a TV change).\nschema     = 1\nid         = \"tv.maktaba.livetv\"\nversion    = \"0.0.0-dev\"\nplugin_api = \"1.0\"\nmaktaba    = \">=0.0.0\"\nlicence    = \"AGPL-3.0-only\"\nruntime    = \"native-python\"\n\n[strings]\nname    = \"fp.livetv.name\"\nsummary = \"fp.livetv.summary\"\n\n[trusted]\nrunner    = \"light\"\ncomponent = \"livetv\"\ndb.read   = [\"app_settings\", \"channel_art_overrides\", \"clip_group_items\", \"clip_groups\", \"collection_items\", \"episode_tags\", \"job_stages\", \"libraries\", \"media_metadata_enrichment\", \"processing_jobs\", \"promo_links\", \"season_style\", \"season_tags\", \"series\", \"series_episodes\", \"series_seasons\", \"tv_slots\", \"video_topic_tags\", \"videos\", \"youtube_channels\", \"youtube_videos\"]\ndb.write  = [\"channel_plans\", \"channel_programs\", \"channel_schedule_state\", \"channels\", \"external_links\", \"filler_items\", \"filler_pools\", \"tv_change_events\", \"tv_changes\", \"tv_release_channels\", \"tv_releases\", \"tv_routing\", \"tv_sched_gen_seq\"]\nsettings  = [\"planner\", \"detect\", \"tv\", \"tv_output\", \"tv_staging\", \"display_titles\"]\nfiles.read  = [\"data.channels\"]\nfiles.write = [\"data.review\"]\n\n[[stage]]\nname         = \"plan_channels\"\nsubject      = \"catalog\"\nexport       = \"plan-channels\"\nversion      = 5\nlabel        = \"Plan channels\"\nsubject_kinds = [\"catalog\"]\npool         = \"cpu\"\nlane         = \"channels\"\nlane_order   = 1\nentry_for    = [\"catalog\"]\ndebounce_sec = 300\ndebounce_max_sec = 3600\nplacement    = \"home\"\nedges        = [{ to = \"write_channels\", map = \"same\" }]\nentry        = \"maktaba_fp_livetv.stages.plan_channels:IMPL\"\nfingerprint  = { input = true, output = false }\n\n[[stage]]\nname         = \"write_channels\"\nsubject      = \"catalog\"\nexport       = \"write-channels\"\nversion      = 5\nlabel        = \"Write channels\"\nsubject_kinds = [\"catalog\"]\npool         = \"cpu\"\nlane         = \"channels\"\nlane_order   = 2\nplacement    = \"home\"\nentry        = \"maktaba_fp_livetv.stages.write_channels:IMPL\"\nfingerprint  = { input = true, output = false }\n",
@@ -4231,10 +4231,10 @@
       "series_episodes",
       "videos"
      ],
-     "scope": "series",
+     "scope": "subject",
      "scope_arg": 1,
-     "sha256": "4619df04a80dc76b0d352986e9c0b6e7a315b669c92eb49412d7da07835b9677",
-     "text": "SELECT v.id, v.title, v.duration_sec FROM series_episodes se JOIN videos v ON v.id = se.video_id WHERE se.series_id = $1::uuid AND v.deleted_at IS NULL AND v.duration_sec IS NOT NULL AND v.duration_sec > 0 ORDER BY COALESCE(se.season_override, se.season, 0), COALESCE(se.episode_override, se.episode, se.absolute_number, 0), v.title",
+     "sha256": "c7178ba0f275ff27508e29037fcf28a0b66baadc4e31ca04cebde43c0d7c3dc8",
+     "text": "SELECT v.id, v.title, v.duration_sec, v.published_at, v.created_at, se.series_id,\n           COALESCE(se.season_override, se.season) AS season,\n           COALESCE(se.episode_override, se.episode, se.absolute_number) AS episode\n    FROM videos v LEFT JOIN series_episodes se ON se.video_id = v.id WHERE v.deleted_at IS NULL AND v.duration_sec > 0 AND v.id = ANY($1::uuid[])",
      "writes": []
     },
     {
@@ -4244,36 +4244,50 @@
       "series_episodes",
       "videos"
      ],
-     "scope": "series",
+     "scope": "subject",
      "scope_arg": 1,
-     "sha256": "ed3d9984301d3ee7c12b633d298d1a5525a405d0ed8e3f78bb8b40ab3c8b2198",
-     "text": "SELECT v.id, v.title, v.duration_sec FROM series_episodes se JOIN videos v ON v.id = se.video_id WHERE se.series_id = $1 AND v.deleted_at IS NULL AND v.duration_sec IS NOT NULL AND v.duration_sec > 0 ORDER BY COALESCE(se.season_override, se.season, 0), COALESCE(se.episode_override, se.episode, se.absolute_number, 0), v.title",
+     "sha256": "b3f5b129498a3da678663caca7ae329a3140703280474161d5df09b5a5f503d2",
+     "text": "SELECT v.id, v.title, v.duration_sec, v.published_at, v.created_at, se.series_id,\n           COALESCE(se.season_override, se.season) AS season,\n           COALESCE(se.episode_override, se.episode, se.absolute_number) AS episode\n    FROM videos v LEFT JOIN series_episodes se ON se.video_id = v.id WHERE v.deleted_at IS NULL AND v.duration_sec > 0 AND v.id IN (SELECT value FROM json_each($1))",
      "writes": []
     },
     {
      "mode": "read",
      "name": "repo.ref_items.3",
      "reads": [
-      "collection_items",
+      "series_episodes",
       "videos"
      ],
-     "scope": "collection",
+     "scope": "library",
      "scope_arg": 1,
-     "sha256": "7135149ed66947346a7d67fecffd8c4d030a918a08f1ae96d19815731299fdf6",
-     "text": "SELECT v.id, v.title, v.duration_sec FROM collection_items ci JOIN videos v ON v.id = ci.video_id WHERE ci.collection_id = $1::uuid AND v.deleted_at IS NULL AND v.duration_sec IS NOT NULL AND v.duration_sec > 0 ORDER BY ci.position, v.title",
+     "sha256": "c21da42eb373cc20c2c89fc13dc8341a58f6483e9a7f46615bd4bde8d9a61753",
+     "text": "SELECT v.id, v.title, v.duration_sec, v.published_at, v.created_at, se.series_id,\n           COALESCE(se.season_override, se.season) AS season,\n           COALESCE(se.episode_override, se.episode, se.absolute_number) AS episode\n    FROM videos v LEFT JOIN series_episodes se ON se.video_id = v.id WHERE v.deleted_at IS NULL AND v.duration_sec > 0 AND v.library_id = $1 ORDER BY v.title, v.id",
      "writes": []
     },
     {
      "mode": "read",
      "name": "repo.ref_items.4",
      "reads": [
+      "series_episodes",
+      "videos"
+     ],
+     "scope": "series",
+     "scope_arg": 1,
+     "sha256": "01cd041200759a941c568e1fc4915a29597c5a94f27ba038fd42205e6898c568",
+     "text": "SELECT v.id, v.title, v.duration_sec, v.published_at, v.created_at, se.series_id,\n           COALESCE(se.season_override, se.season) AS season,\n           COALESCE(se.episode_override, se.episode, se.absolute_number) AS episode\n    FROM videos v LEFT JOIN series_episodes se ON se.video_id = v.id WHERE v.deleted_at IS NULL AND v.duration_sec > 0 AND se.series_id = $1 ORDER BY season, episode, v.title, v.id",
+     "writes": []
+    },
+    {
+     "mode": "read",
+     "name": "repo.ref_items.6",
+     "reads": [
       "collection_items",
+      "series_episodes",
       "videos"
      ],
      "scope": "collection",
      "scope_arg": 1,
-     "sha256": "46b4c85a9b05d51aa35b1c24057a00cd31188e9ced1488e332cdc66271242e85",
-     "text": "SELECT v.id, v.title, v.duration_sec FROM collection_items ci JOIN videos v ON v.id = ci.video_id WHERE ci.collection_id = $1 AND v.deleted_at IS NULL AND v.duration_sec IS NOT NULL AND v.duration_sec > 0 ORDER BY ci.position, v.title",
+     "sha256": "b3b646ef2d3fdb2896ad5ec15c0bc0aebc4724b6b739d27cd86de2d4bb0e26cb",
+     "text": "SELECT v.id, v.title, v.duration_sec, v.published_at, v.created_at, se.series_id,\n           COALESCE(se.season_override, se.season) AS season,\n           COALESCE(se.episode_override, se.episode, se.absolute_number) AS episode\n    FROM videos v LEFT JOIN series_episodes se ON se.video_id = v.id JOIN collection_items ci ON ci.video_id = v.id WHERE ci.collection_id = $1 AND v.deleted_at IS NULL AND v.duration_sec > 0 ORDER BY ci.position, v.title, v.id",
      "writes": []
     },
     {
@@ -4318,24 +4332,13 @@
      "mode": "read",
      "name": "repo.resolve_content",
      "reads": [
-      "videos"
-     ],
-     "scope": "library",
-     "scope_arg": 1,
-     "sha256": "48d05bb9eeea9a89cb65b484ff71ab655f3eeacbd64a1daff0ab312e004f2fd8",
-     "text": "SELECT id, title, duration_sec\n                FROM videos\n                WHERE library_id = $1 AND duration_sec IS NOT NULL AND duration_sec > 0\n                  AND deleted_at IS NULL\n                ORDER BY title ASC",
-     "writes": []
-    },
-    {
-     "mode": "read",
-     "name": "repo.resolve_content.2",
-     "reads": [
+      "series_episodes",
       "videos"
      ],
      "scope": "catalog",
      "scope_arg": 0,
-     "sha256": "d63e89d54d32431a87476e6be2ee2a4f04c7ac7a69321ad5d3b0ad084bf5c917",
-     "text": "SELECT id, title, duration_sec\n                FROM videos\n                WHERE duration_sec IS NOT NULL AND duration_sec > 0 AND deleted_at IS NULL\n                ORDER BY title ASC",
+     "sha256": "b11cbdbeffcbf25ef596ca490902654abdc8f1fe20ef3432989c362cb64d75bb",
+     "text": "SELECT v.id, v.title, v.duration_sec, v.published_at, v.created_at, se.series_id,\n           COALESCE(se.season_override, se.season) AS season,\n           COALESCE(se.episode_override, se.episode, se.absolute_number) AS episode\n    FROM videos v LEFT JOIN series_episodes se ON se.video_id = v.id WHERE v.deleted_at IS NULL AND v.duration_sec > 0 ORDER BY v.title, v.id",
      "writes": []
     },
     {
@@ -4951,7 +4954,7 @@
    }
   },
   {
-   "digest": "bdd759855527a17c1c7cf44ee2577945c093a8f851d82a7e01671b2679028ba6",
+   "digest": "6a7928f15114dabdc76eb8e51ac91505dfb61815f4c8f0a44faab686e2112a31",
    "folder": "livetv-slots",
    "id": "tv.maktaba.livetv-slots",
    "manifest": "# tv.maktaba.livetv-slots: a first-party plugin of Maktaba (Epic 54, README §15.2), wave 7\n# (story 54.34): stages, swaps, rolls back and cleans up TV changes (Epic 33's slots).\nschema     = 1\nid         = \"tv.maktaba.livetv-slots\"\nversion    = \"0.0.0-dev\"\nplugin_api = \"1.0\"\nmaktaba    = \">=0.0.0\"\nlicence    = \"AGPL-3.0-only\"\nruntime    = \"native-python\"\n\n[strings]\nname    = \"fp.livetv-slots.name\"\nsummary = \"fp.livetv-slots.summary\"\n\n[trusted]\nrunner    = \"light\"\ncomponent = \"livetv.slots\"\ndb.read   = [\"app_settings\", \"channel_art_overrides\", \"channel_plans\", \"collection_items\", \"filler_items\", \"filler_pools\", \"job_stages\", \"series\", \"series_episodes\", \"tv_slots\", \"videos\"]\ndb.write  = [\"channel_programs\", \"channel_schedule_state\", \"channels\", \"external_links\", \"tv_change_events\", \"tv_changes\", \"tv_release_channels\", \"tv_releases\", \"tv_routing\", \"tv_sched_gen_seq\"]\nsettings  = [\"tv\", \"tv_output\", \"tv_staging\", \"display_titles\"]\nfiles.read  = [\"data.channels\"]\nfiles.write = []\n\n[[stage]]\nname         = \"tv_stage\"\nsubject      = \"catalog\"\nexport       = \"tv-stage\"\nversion      = 1\nlabel        = \"Stage TV change\"\nsubject_kinds = [\"catalog\"]\npool         = \"cpu\"\nlane         = \"channels\"\nlane_order   = 3\nplacement    = \"home\"\nmax_attempts = 2\nentry        = \"maktaba_fp_livetv_slots.stages.tv_stage:IMPL\"\n\n[[stage]]\nname         = \"tv_swap\"\nsubject      = \"catalog\"\nexport       = \"tv-swap\"\nversion      = 1\nlabel        = \"Swap TV change\"\nsubject_kinds = [\"catalog\"]\npool         = \"cpu\"\nlane         = \"channels\"\nlane_order   = 4\nplacement    = \"home\"\nmax_attempts = 1\nentry        = \"maktaba_fp_livetv_slots.stages.tv_swap:IMPL\"\n\n[[stage]]\nname         = \"tv_gc\"\nsubject      = \"catalog\"\nexport       = \"tv-gc\"\nversion      = 1\nlabel        = \"TV staging clean-up\"\nsubject_kinds = [\"catalog\"]\npool         = \"cpu\"\nlane         = \"channels\"\nlane_order   = 5\nplacement    = \"home\"\nentry        = \"maktaba_fp_livetv_slots.stages.tv_gc:IMPL\"\n\n[[stage]]\nname         = \"tv_rollback\"\nsubject      = \"catalog\"\nexport       = \"tv-rollback\"\nversion      = 1\nlabel        = \"Roll back TV change\"\nsubject_kinds = [\"catalog\"]\npool         = \"cpu\"\nlane         = \"channels\"\nlane_order   = 6\nplacement    = \"home\"\nmax_attempts = 2\nentry        = \"maktaba_fp_livetv_slots.stages.tv_rollback:IMPL\"\n",
@@ -5797,10 +5800,10 @@
       "series_episodes",
       "videos"
      ],
-     "scope": "series",
+     "scope": "subject",
      "scope_arg": 1,
-     "sha256": "4619df04a80dc76b0d352986e9c0b6e7a315b669c92eb49412d7da07835b9677",
-     "text": "SELECT v.id, v.title, v.duration_sec FROM series_episodes se JOIN videos v ON v.id = se.video_id WHERE se.series_id = $1::uuid AND v.deleted_at IS NULL AND v.duration_sec IS NOT NULL AND v.duration_sec > 0 ORDER BY COALESCE(se.season_override, se.season, 0), COALESCE(se.episode_override, se.episode, se.absolute_number, 0), v.title",
+     "sha256": "c7178ba0f275ff27508e29037fcf28a0b66baadc4e31ca04cebde43c0d7c3dc8",
+     "text": "SELECT v.id, v.title, v.duration_sec, v.published_at, v.created_at, se.series_id,\n           COALESCE(se.season_override, se.season) AS season,\n           COALESCE(se.episode_override, se.episode, se.absolute_number) AS episode\n    FROM videos v LEFT JOIN series_episodes se ON se.video_id = v.id WHERE v.deleted_at IS NULL AND v.duration_sec > 0 AND v.id = ANY($1::uuid[])",
      "writes": []
     },
     {
@@ -5810,36 +5813,50 @@
       "series_episodes",
       "videos"
      ],
-     "scope": "series",
+     "scope": "subject",
      "scope_arg": 1,
-     "sha256": "ed3d9984301d3ee7c12b633d298d1a5525a405d0ed8e3f78bb8b40ab3c8b2198",
-     "text": "SELECT v.id, v.title, v.duration_sec FROM series_episodes se JOIN videos v ON v.id = se.video_id WHERE se.series_id = $1 AND v.deleted_at IS NULL AND v.duration_sec IS NOT NULL AND v.duration_sec > 0 ORDER BY COALESCE(se.season_override, se.season, 0), COALESCE(se.episode_override, se.episode, se.absolute_number, 0), v.title",
+     "sha256": "b3f5b129498a3da678663caca7ae329a3140703280474161d5df09b5a5f503d2",
+     "text": "SELECT v.id, v.title, v.duration_sec, v.published_at, v.created_at, se.series_id,\n           COALESCE(se.season_override, se.season) AS season,\n           COALESCE(se.episode_override, se.episode, se.absolute_number) AS episode\n    FROM videos v LEFT JOIN series_episodes se ON se.video_id = v.id WHERE v.deleted_at IS NULL AND v.duration_sec > 0 AND v.id IN (SELECT value FROM json_each($1))",
      "writes": []
     },
     {
      "mode": "read",
      "name": "repo.ref_items.3",
      "reads": [
-      "collection_items",
+      "series_episodes",
       "videos"
      ],
-     "scope": "collection",
+     "scope": "library",
      "scope_arg": 1,
-     "sha256": "7135149ed66947346a7d67fecffd8c4d030a918a08f1ae96d19815731299fdf6",
-     "text": "SELECT v.id, v.title, v.duration_sec FROM collection_items ci JOIN videos v ON v.id = ci.video_id WHERE ci.collection_id = $1::uuid AND v.deleted_at IS NULL AND v.duration_sec IS NOT NULL AND v.duration_sec > 0 ORDER BY ci.position, v.title",
+     "sha256": "c21da42eb373cc20c2c89fc13dc8341a58f6483e9a7f46615bd4bde8d9a61753",
+     "text": "SELECT v.id, v.title, v.duration_sec, v.published_at, v.created_at, se.series_id,\n           COALESCE(se.season_override, se.season) AS season,\n           COALESCE(se.episode_override, se.episode, se.absolute_number) AS episode\n    FROM videos v LEFT JOIN series_episodes se ON se.video_id = v.id WHERE v.deleted_at IS NULL AND v.duration_sec > 0 AND v.library_id = $1 ORDER BY v.title, v.id",
      "writes": []
     },
     {
      "mode": "read",
      "name": "repo.ref_items.4",
      "reads": [
+      "series_episodes",
+      "videos"
+     ],
+     "scope": "series",
+     "scope_arg": 1,
+     "sha256": "01cd041200759a941c568e1fc4915a29597c5a94f27ba038fd42205e6898c568",
+     "text": "SELECT v.id, v.title, v.duration_sec, v.published_at, v.created_at, se.series_id,\n           COALESCE(se.season_override, se.season) AS season,\n           COALESCE(se.episode_override, se.episode, se.absolute_number) AS episode\n    FROM videos v LEFT JOIN series_episodes se ON se.video_id = v.id WHERE v.deleted_at IS NULL AND v.duration_sec > 0 AND se.series_id = $1 ORDER BY season, episode, v.title, v.id",
+     "writes": []
+    },
+    {
+     "mode": "read",
+     "name": "repo.ref_items.6",
+     "reads": [
       "collection_items",
+      "series_episodes",
       "videos"
      ],
      "scope": "collection",
      "scope_arg": 1,
-     "sha256": "46b4c85a9b05d51aa35b1c24057a00cd31188e9ced1488e332cdc66271242e85",
-     "text": "SELECT v.id, v.title, v.duration_sec FROM collection_items ci JOIN videos v ON v.id = ci.video_id WHERE ci.collection_id = $1 AND v.deleted_at IS NULL AND v.duration_sec IS NOT NULL AND v.duration_sec > 0 ORDER BY ci.position, v.title",
+     "sha256": "b3b646ef2d3fdb2896ad5ec15c0bc0aebc4724b6b739d27cd86de2d4bb0e26cb",
+     "text": "SELECT v.id, v.title, v.duration_sec, v.published_at, v.created_at, se.series_id,\n           COALESCE(se.season_override, se.season) AS season,\n           COALESCE(se.episode_override, se.episode, se.absolute_number) AS episode\n    FROM videos v LEFT JOIN series_episodes se ON se.video_id = v.id JOIN collection_items ci ON ci.video_id = v.id WHERE ci.collection_id = $1 AND v.deleted_at IS NULL AND v.duration_sec > 0 ORDER BY ci.position, v.title, v.id",
      "writes": []
     },
     {
@@ -5884,24 +5901,13 @@
      "mode": "read",
      "name": "repo.resolve_content",
      "reads": [
-      "videos"
-     ],
-     "scope": "library",
-     "scope_arg": 1,
-     "sha256": "48d05bb9eeea9a89cb65b484ff71ab655f3eeacbd64a1daff0ab312e004f2fd8",
-     "text": "SELECT id, title, duration_sec\n                FROM videos\n                WHERE library_id = $1 AND duration_sec IS NOT NULL AND duration_sec > 0\n                  AND deleted_at IS NULL\n                ORDER BY title ASC",
-     "writes": []
-    },
-    {
-     "mode": "read",
-     "name": "repo.resolve_content.2",
-     "reads": [
+      "series_episodes",
       "videos"
      ],
      "scope": "catalog",
      "scope_arg": 0,
-     "sha256": "d63e89d54d32431a87476e6be2ee2a4f04c7ac7a69321ad5d3b0ad084bf5c917",
-     "text": "SELECT id, title, duration_sec\n                FROM videos\n                WHERE duration_sec IS NOT NULL AND duration_sec > 0 AND deleted_at IS NULL\n                ORDER BY title ASC",
+     "sha256": "b11cbdbeffcbf25ef596ca490902654abdc8f1fe20ef3432989c362cb64d75bb",
+     "text": "SELECT v.id, v.title, v.duration_sec, v.published_at, v.created_at, se.series_id,\n           COALESCE(se.season_override, se.season) AS season,\n           COALESCE(se.episode_override, se.episode, se.absolute_number) AS episode\n    FROM videos v LEFT JOIN series_episodes se ON se.video_id = v.id WHERE v.deleted_at IS NULL AND v.duration_sec > 0 ORDER BY v.title, v.id",
      "writes": []
     },
     {

@@ -209,7 +209,10 @@ export interface MergeResult {
 
 const lib = (id: string) => `/api/libraries/${encodeURIComponent(id)}`;
 
+export type LibraryOption = Pick<ManagedLibrary, "id" | "name">;
+
 export const libraryAdminApi = {
+  list: () => api.get<{ items: LibraryOption[] }>("/api/libraries"),
   manage: async () => api.get<ManageResponse>("/api/libraries/manage"),
   places: async () => api.get<Places>("/api/libraries/folders"),
   folder: async (path: string) =>

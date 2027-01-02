@@ -1,9 +1,8 @@
 -- name: repo.resolve_content
 -- mode: read
--- scope: library $1
--- tables: videos
-SELECT id, title, duration_sec
-                FROM videos
-                WHERE library_id = $1 AND duration_sec IS NOT NULL AND duration_sec > 0
-                  AND deleted_at IS NULL
-                ORDER BY title ASC
+-- scope: catalog
+-- tables: series_episodes, videos
+SELECT v.id, v.title, v.duration_sec, v.published_at, v.created_at, se.series_id,
+           COALESCE(se.season_override, se.season) AS season,
+           COALESCE(se.episode_override, se.episode, se.absolute_number) AS episode
+    FROM videos v LEFT JOIN series_episodes se ON se.video_id = v.id WHERE v.deleted_at IS NULL AND v.duration_sec > 0 ORDER BY v.title, v.id

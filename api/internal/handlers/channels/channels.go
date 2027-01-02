@@ -130,6 +130,26 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	common.WriteJSON(w, r, http.StatusOK, map[string]any{"items": items})
 }
 
+// checkLibrary also runs for draft edits, before a foreign key can check the id.
+func (h *Handler) checkLibrary(w http.ResponseWriter, r *http.Request, id *string) bool {
+	if id == nil {
+		return true
+	}
+	if isUUID(*id) {
+		*id = strings.ToLower(*id)
+		found, err := h.repo().libraryExists(r.Context(), *id)
+		if err != nil {
+			httperror.Write(w, r, httperror.Internal("load library").Wrap(err))
+			return false
+		}
+		if found {
+			return true
+		}
+	}
+	httperror.Write(w, r, httperror.Unprocessable([]httperror.FieldError{{Field: "library_id", Message: "must identify an existing library"}}))
+	return false
+}
+
 // Create inserts a new channel after validating mode/config/transition
 // and deriving a stable, scope-unique slug.
 func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
@@ -152,10 +172,8 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 	if err := ValidateMode(req.Mode); err != nil {
 		fieldErrs = append(fieldErrs, httperror.FieldError{Field: "mode", Message: "must be one of shuffle, marathon, schedule, smart_mix"})
 	}
-	if req.LibraryID != nil {
-		if _, err := uuid.Parse(*req.LibraryID); err != nil {
-			fieldErrs = append(fieldErrs, httperror.FieldError{Field: "library_id", Message: "must be a uuid"})
-		}
+	if !h.checkLibrary(w, r, req.LibraryID) {
+		return
 	}
 	if req.Number != nil && *req.Number <= 0 {
 		fieldErrs = append(fieldErrs, httperror.FieldError{Field: "number", Message: "must be positive"})
@@ -377,6 +395,40 @@ func (h *Handler) Patch(w http.ResponseWriter, r *http.Request) {
 		args = append(args, val)
 		idx++
 	}
+	moved := false
+	if len(req.LibraryID) > 0 {
+		var target *string
+		if err := json.Unmarshal(req.LibraryID, &target); err != nil {
+			httperror.Write(w, r, httperror.Unprocessable([]httperror.FieldError{{Field: "library_id", Message: "must be a UUID or null"}}))
+			return
+		}
+		if target != nil && *target == "" {
+			target = nil
+		}
+		if !h.checkLibrary(w, r, target) {
+			return
+		}
+		moved = nullStr(existing.LibraryID) != nullStr(target)
+		if moved {
+			var lineup map[string]Channel
+			if staged {
+				lineup = h.projected(r.Context(), h.editorDraft(r.Context()))
+			} else {
+				var err error
+				lineup, err = h.repo().liveScope(r.Context(), target)
+				if err != nil {
+					httperror.Write(w, r, httperror.Internal("load target scope").Wrap(err))
+					return
+				}
+			}
+			if err := moveScope(&existing, target, derefInt(req.Number, existing.Number), lineup); err != nil {
+				httperror.Write(w, r, err)
+				return
+			}
+			add("library_id", nullStr(existing.LibraryID))
+			add("slug", existing.Slug)
+		}
+	}
 	if req.Name != nil {
 		add("name", strings.TrimSpace(*req.Name))
 	}
@@ -459,11 +511,11 @@ func (h *Handler) Patch(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	// D5: a rule change (mode / mode_config / source_filter) marks the
+	// D5: a library or rule change marks the
 	// schedule stale so the scheduler regens from the next boundary.
 	// Best-effort: missing channel_schedule_state (27.2 not yet applied)
 	// is not an error.
-	if req.Mode != nil || len(req.ModeConfig) > 0 || len(req.SourceFilter) > 0 {
+	if moved || req.Mode != nil || len(req.ModeConfig) > 0 || len(req.SourceFilter) > 0 {
 		h.markStale(r.Context(), id)
 	}
 

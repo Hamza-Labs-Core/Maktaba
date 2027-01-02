@@ -12,6 +12,7 @@ from __future__ import annotations
 import os
 import types
 import uuid
+from collections.abc import Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -76,6 +77,45 @@ def seeder(ids: SameIds) -> Any:
             d = await channel_def(db, a)
             added = {**d, "id": "00000000-0000-0000-0000-00000000b0d1", "number": 150}
             added["slug"] = "added"
+            # Exercise the registered queries through the real runner, including the
+            # array argument of a repeated manual selection and a saved grid filter.
+            rows = await db.fetch(
+                "SELECT id FROM videos WHERE library_id = $1 ORDER BY title", str(lib)
+            )
+            picks = [str(rows[i]["id"]) for i in (2, 0, 2)]
+            col = "00000000-0000-0000-0000-00000000b0d2"
+            await db.execute(
+                "INSERT INTO collections (id, library_id, name, is_smart, smart_query)"
+                " VALUES ($1, $2, 'Features', true, $3)",
+                col,
+                str(lib),
+                dumps({"filters": {"duration": "medium"}}),
+            )
+            added["mode"] = "schedule"
+            added["mode_config"] = {
+                "slots": [
+                    {
+                        "start": "00:00",
+                        "end": "06:00",
+                        "source": {"type": "videos", "video_ids": picks},
+                    },
+                    {
+                        "start": "06:00",
+                        "end": "12:00",
+                        "source": {"type": "library", "library_id": str(other)},
+                    },
+                    {
+                        "start": "12:00",
+                        "end": "18:00",
+                        "source": {"type": "filter", "filter": {"min_minutes": 10}},
+                    },
+                    {
+                        "start": "18:00",
+                        "end": "24:00",
+                        "source": {"type": "collection", "collection_id": col},
+                    },
+                ]
+            }
             pending: dict[str, Any] = {
                 "channels": {a: {**d, "library_id": str(other), "number": 111}, added["id"]: added},
                 "settings": {"tv": {"guide_days": 5}},
@@ -139,7 +179,7 @@ async def test_livetv_slots_wave_7_is_identical(
     freeze(monkeypatch, ids)
     cfg = ParityConfig.load(HERE.parent / "parity.toml")
     tables = [(t, KEYS[t]) for t in cfg.tables]
-    ignore = {k: list(v) for k, v in cfg.ignore.items()}
+    ignore: dict[str, Sequence[str]] = {k: list(v) for k, v in cfg.ignore.items()}
     async with parity(
         PG_URL,
         template,

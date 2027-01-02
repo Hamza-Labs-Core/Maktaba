@@ -7,8 +7,10 @@ import { Button } from "@ds/components/Button/Button";
 import { Input } from "@ds/components/Input/Input";
 import { Select } from "@ds/components/Select/Select";
 import { useI18n } from "../../../lib/i18n";
-import type { FillerPool, SourceHit, SourceKind } from "../../../lib/channels";
-import { DayChips, SourceSearch } from "./pickers";
+import type { FillerPool } from "../../../lib/channels";
+import { SourceFields } from "./SourceFields";
+import type { LibraryOption } from "../../../lib/libraryAdminApi";
+import { DayChips } from "./pickers";
 import {
   DAY_MINUTES,
   endMinutes,
@@ -16,20 +18,13 @@ import {
   slotDays,
   slotOrder,
   slotProblems,
-  sourceLabel,
+  sourceClass,
+  CHOICES,
+  type Choice,
   toMinutes,
   type LiveRow,
   type Slot,
 } from "./schedule";
-
-type Choice = "lane" | "series" | "collection" | "filler" | "live";
-const CHOICES: Choice[] = ["lane", "series", "collection", "filler", "live"];
-
-function choiceOf(slot: Slot): Choice {
-  const t = slot.source?.type;
-  if (slot.kind === "flex" || !t || t === "filler") return "filler";
-  return t === "lane" || t === "series" || t === "collection" ? t : "filler";
-}
 
 /** The time input value for a slot end ("24:00" shows as 00:00, the end of the day). */
 function timeValue(s: string): string {
@@ -42,6 +37,7 @@ export function SlotEditor({
   all,
   weekly,
   pools,
+  libraries,
   onChange,
   onDelete,
   onSplit,
@@ -53,6 +49,7 @@ export function SlotEditor({
   all: Slot[];
   weekly: boolean;
   pools: FillerPool[];
+  libraries: LibraryOption[];
   onChange: (slot: Slot) => void;
   onDelete: () => void;
   onSplit: () => void;
@@ -60,7 +57,8 @@ export function SlotEditor({
   onClose: () => void;
 }) {
   const { t } = useI18n();
-  const [choice, setChoice] = useState<Choice>(choiceOf(slot));
+  const initial = sourceClass(slot);
+  const [choice, setChoice] = useState<Choice>(initial === "other" ? "filler" : initial);
   const [liveUrl, setLiveUrl] = useState("");
   const [liveTitle, setLiveTitle] = useState("");
   const problems = slotProblems(slot, all, index);
@@ -74,33 +72,15 @@ export function SlotEditor({
 
   function pickChoice(c: Choice) {
     setChoice(c);
-    if (c === "filler") {
-      const { kind: _k, ...rest } = slot;
-      void _k;
-      onChange({ ...rest, source: { type: "filler" } });
-    } else if (c !== "live" && slot.source?.type !== c) {
-      onChange({ ...slot, source: { type: c, order: slotOrder(slot) } });
-    }
+    if (c === "live" || (slot.source?.type === c && slot.kind !== "flex")) return;
+    const next = { ...slot };
+    if (next.kind === "flex") delete next.kind;
+    next.source =
+      c === "filler"
+        ? { type: c }
+        : { type: c, order: slotOrder(slot), ...(c === "filter" ? { filter: {} } : {}) };
+    onChange(next);
   }
-
-  function pick(hit: SourceHit) {
-    const key =
-      hit.kind === "lane" ? "lane" : hit.kind === "series" ? "series_id" : "collection_id";
-    const base = slot.source?.type === hit.kind ? slot.source : { type: hit.kind };
-    onChange({
-      ...slot,
-      source: { ...base, type: hit.kind, [key]: hit.id, name: hit.name, order: slotOrder(slot) },
-    });
-  }
-
-  const pickedId =
-    slot.source?.type === "lane"
-      ? slot.source.lane
-      : slot.source?.type === "series"
-        ? slot.source.series_id
-        : slot.source?.type === "collection"
-          ? slot.source.collection_id
-          : undefined;
 
   const liveOk = /^(https?|rtmps?|rtsp|udp|srt):\/\//i.test(liveUrl.trim());
 
@@ -157,18 +137,12 @@ export function SlotEditor({
         </div>
       </fieldset>
 
-      {(choice === "lane" || choice === "series" || choice === "collection") && (
+      {choice !== "live" && choice !== "filler" && (
         <>
-          {pickedId && (
-            <p className="mkt-cb-picked">
-              {t("channels.slot.picked")}: <strong>{sourceLabel(slot) || pickedId}</strong>
-            </p>
-          )}
-          <SourceSearch
-            kind={choice as SourceKind}
-            selectedId={pickedId}
-            label={t(`channels.source.search.${choice}`)}
-            onPick={pick}
+          <SourceFields
+            source={slot.source ?? { type: choice }}
+            libraries={libraries}
+            onChange={(source) => onChange({ ...slot, source })}
           />
           <Select
             label={t("channels.slot.order")}

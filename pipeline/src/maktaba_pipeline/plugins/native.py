@@ -748,6 +748,19 @@ def engine_handler(db: Any, ctx: Any, plugin_id: str = "") -> EngineHandler:
             return await _relayed_unsupersede(db, ctx, {k: decode_any(v) for k, v in a.items()})
         if op == "dedup_commit":
             return await _relayed_dedup_commit(db, ctx, {k: decode_any(v) for k, v in a.items()})
+        if op == "tv_source_ids":
+            from ..channels.repo import SqlRepo
+
+            # Only the catalog stages which build a TV generation may ask for
+            # membership. No query text or private catalog metadata crosses the relay.
+            if ctx.job.subject.kind != "catalog" or (plugin_id, ctx.job.stage) not in {
+                ("tv.maktaba.livetv", "write_channels"),
+                ("tv.maktaba.livetv-slots", "tv_stage"),
+                ("tv.maktaba.livetv-slots", "tv_rollback"),
+            }:
+                raise EnqueueRefused("plugin_scope: TV sources require a catalog schedule job")
+            items = await SqlRepo(db).catalog_source(str(a["kind"]), str(a["ref_id"]))
+            return None if items is None else [str(item.video_id) for item in items]
         if op in ("tv_commit", "tv_rollback"):
             return await _relayed_tv(db, ctx, op)
         if op == "advance":

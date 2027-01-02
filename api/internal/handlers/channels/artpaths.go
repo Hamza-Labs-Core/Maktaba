@@ -170,10 +170,24 @@ func redactPaths(p *principal.Principal, c *Channel) {
 		return
 	}
 	mc := decodeMap(c.ModeConfig)
-	look, ok := mc["look"].(map[string]any)
-	if !ok {
-		return
+	// The editor caches the entire manual lineup, including titles that may
+	// be hidden by the viewer's library or age restrictions in the guide.
+	hidePicks := func(rule map[string]any) {
+		if src, _ := rule["source"].(map[string]any); src["type"] == "videos" {
+			delete(src, "items")
+			delete(src, "video_ids")
+		}
 	}
+	hidePicks(mc)
+	ramadan, _ := mc["ramadan"].(map[string]any)
+	for _, grid := range []map[string]any{mc, ramadan} {
+		slots, _ := grid["slots"].([]any)
+		for _, raw := range slots {
+			slot, _ := raw.(map[string]any)
+			hidePicks(slot)
+		}
+	}
+	look, _ := mc["look"].(map[string]any)
 	if lp := strOf(look["loading_path"]); lp != "" && !isRemoteLogo(lp) {
 		delete(look, "loading_path")
 	}

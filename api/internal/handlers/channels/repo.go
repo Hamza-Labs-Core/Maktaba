@@ -101,6 +101,38 @@ func (rp *repo) slugTaken(ctx context.Context, libraryID *string, slug string) (
 	return n > 0, err
 }
 
+func (rp *repo) libraryExists(ctx context.Context, id string) (bool, error) {
+	var found bool
+	err := rp.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM libraries WHERE id = $1)`, id).Scan(&found)
+	return found, err
+}
+
+// liveScope reads only the fields needed to check a move between libraries.
+func (rp *repo) liveScope(ctx context.Context, id *string) (map[string]Channel, error) {
+	q := `SELECT id, number, slug FROM channels WHERE lifecycle = 'live' AND library_id `
+	var args []any
+	if id == nil {
+		q += "IS NULL"
+	} else {
+		q += "= $1"
+		args = append(args, *id)
+	}
+	rows, err := rp.db.QueryContext(ctx, q, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	lineup := map[string]Channel{}
+	for rows.Next() {
+		c := Channel{LibraryID: id}
+		if err := rows.Scan(&c.ID, &c.Number, &c.Slug); err != nil {
+			return nil, err
+		}
+		lineup[c.ID] = c
+	}
+	return lineup, rows.Err()
+}
+
 func (rp *repo) insert(ctx context.Context, c Channel) error {
 	_, err := rp.db.ExecContext(ctx, `
 		INSERT INTO channels (`+channelCols+`)

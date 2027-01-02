@@ -199,6 +199,24 @@
 .mkt-cb-hit__detail {
   grid-column: 1 / -1;
 }
+.mkt-cb-lineup {
+  padding-inline-start: var(--space-5);
+  max-block-size: 18rem;
+  overflow-y: auto;
+  margin: 0;
+}
+.mkt-cb-lineup__row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  align-items: center;
+  padding-block: var(--space-1);
+  border-block-end: 1px solid var(--color-border);
+}
+.mkt-cb-lineup__row > span {
+  flex: 1 1 10rem;
+  overflow-wrap: anywhere;
+}
 .mkt-cb-picked {
   margin: 0;
 }
@@ -351,6 +369,15 @@
 .mkt-cb-block--collection {
   background-color: #f6d38b;
 }
+.mkt-cb-block--library {
+  background-color: #c7b6ff;
+}
+.mkt-cb-block--videos {
+  background-color: #8ce2d8;
+}
+.mkt-cb-block--filter {
+  background-color: #f5b5da;
+}
 .mkt-cb-block--filler,
 .mkt-cb-block--other {
   background-color: #d5d9e0;
@@ -364,6 +391,9 @@
 .mkt-cb-seg__btn.mkt-cb-block--lane,
 .mkt-cb-seg__btn.mkt-cb-block--series,
 .mkt-cb-seg__btn.mkt-cb-block--collection,
+.mkt-cb-seg__btn.mkt-cb-block--library,
+.mkt-cb-seg__btn.mkt-cb-block--videos,
+.mkt-cb-seg__btn.mkt-cb-block--filter,
 .mkt-cb-seg__btn.mkt-cb-block--filler,
 .mkt-cb-seg__btn.mkt-cb-block--live {
   position: static;

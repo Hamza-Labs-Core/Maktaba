@@ -4,7 +4,9 @@
 //
 //   { start: "HH:MM", end: "HH:MM" | "24:00", days?: ["mon", ...],
 //     source: { type: "lane", lane, order? } | { type: "series", series_id, order? }
-//           | { type: "collection", collection_id, order? } | { type: "filler" },
+//           | { type: "collection", collection_id, order? } | { type: "library", library_id, order? }
+//           | { type: "videos", video_ids, order? } | { type: "filter", filter, order? }
+//           | { type: "filler" },
 //     kind?: "flex", filler_pool?: string, ... }
 //
 // Absent `days` = every day. Keys the editor does not know (daypart, the
@@ -20,7 +22,32 @@ export const DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const;
 export type Day = (typeof DAYS)[number];
 export const DAY_MINUTES = 24 * 60;
 
-export type SlotSourceType = "lane" | "series" | "collection" | "filler";
+export const CHOICES = [
+  "lane",
+  "series",
+  "collection",
+  "library",
+  "videos",
+  "filter",
+  "filler",
+  "live",
+] as const;
+export type Choice = (typeof CHOICES)[number];
+export type SlotSourceType = Exclude<Choice, "live">;
+export interface VideoPick {
+  id: string;
+  name: string;
+  duration_ms: number;
+}
+export interface VideoFilter {
+  library_id?: string;
+  language?: string;
+  speaker?: string;
+  topic?: string;
+  tag?: string;
+  min_minutes?: number;
+  max_minutes?: number;
+}
 export type SlotOrder = "next" | "shuffle";
 
 export interface SlotSource {
@@ -28,6 +55,10 @@ export interface SlotSource {
   lane?: string;
   series_id?: string;
   collection_id?: string;
+  library_id?: string;
+  video_ids?: string[];
+  items?: VideoPick[];
+  filter?: VideoFilter;
   order?: string;
   /** the picked thing's name, kept so the grid can label it */
   name?: string;
@@ -95,12 +126,12 @@ export function isWeekly(slots: Slot[]): boolean {
 }
 
 /** What a slot plays, for colour and label. */
-export type SourceClass = "lane" | "series" | "collection" | "filler" | "live" | "other";
+export type SourceClass = Choice | "other";
 
 export function sourceClass(slot: Slot): SourceClass {
   const t = slot.source?.type;
   if (slot.kind === "flex" || t === "filler" || !t) return "filler";
-  if (t === "lane" || t === "series" || t === "collection") return t;
+  if (CHOICES.includes(t as Choice)) return t as Choice;
   return "other";
 }
 
@@ -112,9 +143,53 @@ export function sourceLabel(slot: Slot): string {
     const shows = Array.isArray(src.shows) ? (src.shows as unknown[]).map(String) : [];
     return shows.length ? shows.join(" · ") : String(src.lane ?? "");
   }
-  if (src.type === "series") return String(src.series_id ?? "");
-  if (src.type === "collection") return String(src.collection_id ?? "");
-  return "";
+  if (src.type === "videos")
+    return videoPicks(src)
+      .map((item) => item.name)
+      .join(" · ");
+  if (src.type === "filter") {
+    const f = src.filter;
+    return [f?.speaker, f?.topic || f?.tag, f?.language].filter(Boolean).join(" · ");
+  }
+  return sourceId(src) || "";
+}
+
+export function sourceId(src: SlotSource): string | undefined {
+  if (src.type === "lane") return src.lane;
+  if (src.type === "series") return src.series_id;
+  if (src.type === "collection") return src.collection_id;
+  if (src.type === "library") return src.library_id;
+  return undefined;
+}
+
+export function videoPicks(src: SlotSource): VideoPick[] {
+  if (!Array.isArray(src.video_ids)) return [];
+  return src.video_ids.map((id, i) => {
+    const item = src.items?.[i];
+    return item?.id === id ? item : { id, name: id, duration_ms: 0 };
+  });
+}
+
+export function filterProblem(f: VideoFilter = {}): string | null {
+  const low = f.min_minutes ?? 0;
+  return low < 0 || (f.max_minutes !== undefined && f.max_minutes < low)
+    ? "channels.filter.err.range"
+    : null;
+}
+
+export function sourceProblem(src: SlotSource): string | null {
+  if (src.type === "filter") return filterProblem(src.filter);
+  if (src.type === "videos")
+    return Array.isArray(src.video_ids) &&
+      src.video_ids.length &&
+      src.video_ids.every((id) => typeof id === "string" && id.trim())
+      ? null
+      : "channels.source.pickVideos";
+  if (src.type === "library" && !src.library_id) return "channels.source.pickLibrary";
+  if (src.type === "collection" && !src.collection_id) return "channels.source.pickCollection";
+  if ((src.type === "lane" || src.type === "series") && !sourceId(src))
+    return "channels.slot.err.source";
+  return null;
 }
 
 export function slotOrder(slot: Slot): SlotOrder {
@@ -205,9 +280,8 @@ export function slotProblems(slot: Slot, all: Slot[], index: number): string[] {
   if (end === null) out.push("channels.slot.err.end");
   if (start !== null && end !== null && end <= start) out.push("channels.slot.err.order");
   const src = slot.source;
-  if (src?.type === "lane" && !src.lane) out.push("channels.slot.err.source");
-  if (src?.type === "series" && !src.series_id) out.push("channels.slot.err.source");
-  if (src?.type === "collection" && !src.collection_id) out.push("channels.slot.err.source");
+  const problem = src && sourceProblem(src);
+  if (problem) out.push(problem);
   if (start !== null && end !== null && end > start) {
     const days = slotDays(slot);
     const clash = all.some((o, j) => {
