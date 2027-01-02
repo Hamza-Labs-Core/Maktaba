@@ -22,6 +22,8 @@ vi.mock("../../../lib/api", async () => {
   return { ...actual, api: { ...actual.api, get, patch, delete: del } };
 });
 
+import en from "../../../i18n/en.json";
+import ar from "../../../i18n/ar.json";
 import { StripSection, stripBody } from "./StripSection";
 
 const NOW = "من زاوية أخرى · الحلقة 45 — في الخنادق… لا يوجد ملحدون!";
@@ -170,6 +172,18 @@ describe("StripPreview", () => {
     });
     expect(screen.getByTestId("strip-clock")).toHaveTextContent("نيويورك");
     expect(screen.getByTestId("strip-clock")).toHaveTextContent("٠٨:٠٠");
+  });
+
+  it("uses neutral English sample text for English UI and Arabic sample text for Arabic UI", () => {
+    const keys = [
+      "channels.strip.sample.channel",
+      "channels.strip.sample.now",
+      "channels.strip.sample.next",
+    ] as const;
+    for (const k of keys) {
+      expect(stripDirection(DEFAULT_STRIP, [en[k]])).toBe("ltr");
+      expect(stripDirection(DEFAULT_STRIP, [ar[k]])).toBe("rtl");
+    }
   });
 
   it("hides the clock when it is off", () => {
