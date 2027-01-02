@@ -580,6 +580,7 @@ func runServe(cfg config.Config, opts serveOptions) (err error) {
 	}
 	// the web's Storage & discovery settings (serve_config.go)
 	cadm := newConfigAdmin(cfg, token, releaseDir)
+	cadm.singleRole = !wholeMachine
 	// Epic 53 story 53.11: the Retention page and detailed logs (serve_logs_config.go)
 	cadm.logs = &logsAdmin{keeper: keeper, restart: sup.RestartComponent}
 	admin = cadm.adminHandler(admin)

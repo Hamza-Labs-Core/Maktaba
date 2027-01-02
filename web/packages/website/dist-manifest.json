@@ -2343,6 +2343,7 @@
     "/ar/help/cloud/index.html": [
       "announce",
       "billing",
+      "claim-pending",
       "cloud-status",
       "cloud-unreachable",
       "cloud-web",
@@ -12760,6 +12761,7 @@
     "/help/cloud/index.html": [
       "announce",
       "billing",
+      "claim-pending",
       "cloud-status",
       "cloud-unreachable",
       "cloud-web",

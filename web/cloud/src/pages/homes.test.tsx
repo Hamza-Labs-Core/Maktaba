@@ -1,7 +1,7 @@
 // /homes (Epic 42.9): a linked home's player and remote, served by the cloud on the home's
 // relay address and opened signed in with a one-use assertion (in the fragment only).
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { setAccessToken } from "../shared/api";
 import { renderAt, session, stubFetch, user } from "../test/harness";
@@ -120,6 +120,96 @@ describe("your homes", () => {
     expect(() =>
       editionUrl({ ...KITCHEN, relay_url: "javascript:alert(1)" }, "play", "x")
     ).toThrow();
+  });
+});
+
+// A home that is not in the account yet: its claim code, and where it goes on the home
+describe("connecting a home", () => {
+  const inTen = () => new Date(Date.now() + 600_000).toISOString();
+  afterEach(() => vi.useRealTimers());
+
+  it.each([
+    ["no home yet", []],
+    ["beside the homes", [KITCHEN]],
+  ])("gives a claim code, its expiry and the steps (%s)", async (_, list) => {
+    const f = stubFetch({
+      "POST /v1/auth/refresh": session(user()),
+      "GET /v1/homes": [200, { homes: list }],
+      "POST /v1/servers/claims": [200, { code: "ABCD2345", expires_at: inTen() }],
+    });
+    renderAt("/homes");
+    const card = await screen.findByRole("region", { name: "Connect a home" });
+    const steps = within(card).getAllByRole("listitem");
+    expect(steps).toHaveLength(2);
+    expect(steps[0]).toHaveTextContent("Manage → System → Cloud status");
+    expect(steps[1]).toHaveTextContent("Account → Linked accounts");
+    expect(within(card).queryByTestId("claim-code")).toBeNull();
+    expect(f.find("POST", "/v1/servers/claims")).toHaveLength(0);
+
+    const u = userEvent.setup();
+    await u.click(within(card).getByRole("button", { name: "Get claim code" }));
+    const code = await within(card).findByTestId("claim-code");
+    expect(code).toHaveTextContent("ABCD2345");
+    expect(code).toHaveAttribute("dir", "ltr");
+    expect(within(card).getByText(/^Expires /)).toBeInTheDocument();
+    await u.click(within(card).getByRole("button", { name: "Copy" }));
+    expect(await within(card).findByRole("button", { name: "Copied" })).toBeInTheDocument();
+    expect(await navigator.clipboard.readText()).toBe("ABCD2345");
+  });
+
+  it("with no home, says to connect it first and then link the account", async () => {
+    stubFetch({ "POST /v1/auth/refresh": session(user()), "GET /v1/homes": [200, { homes: [] }] });
+    renderAt("/homes");
+    const none = await screen.findByText(/^No home is linked to this account yet/);
+    expect(none).toHaveTextContent(
+      /claim code.*Manage → System → Cloud status.*Account → Linked accounts/
+    );
+  });
+
+  it("an expired code is taken away, and a new one offered", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    stubFetch({
+      "POST /v1/auth/refresh": session(user()),
+      "GET /v1/homes": [200, { homes: [] }],
+      "POST /v1/servers/claims": () =>
+        new Response(JSON.stringify({ code: "ABCD2345", expires_at: inTen() }), { status: 200 }),
+    });
+    renderAt("/homes");
+    const u = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    await u.click(await screen.findByRole("button", { name: "Get claim code" }));
+    await screen.findByTestId("claim-code");
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(601_000);
+    });
+    expect(screen.getByText("This code has expired. Get a new one.")).toBeInTheDocument();
+    expect(screen.queryByTestId("claim-code")).toBeNull();
+    await u.click(screen.getByRole("button", { name: "Get a new code" }));
+    expect(await screen.findByTestId("claim-code")).toBeInTheDocument();
+    expect(screen.queryByText(/has expired/)).toBeNull();
+  });
+
+  it("says why when no code could be made", async () => {
+    stubFetch({
+      "POST /v1/auth/refresh": session(user()),
+      "GET /v1/homes": [200, { homes: [] }],
+      "POST /v1/servers/claims": [500, { error: "mint_failed", message: "no luck" }],
+    });
+    renderAt("/homes");
+    await userEvent.setup().click(await screen.findByRole("button", { name: "Get claim code" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("no luck");
+    expect(screen.getByRole("button", { name: "Get claim code" })).toBeEnabled();
+  });
+
+  it("is not offered beside the saved list, while the cloud can't be reached", async () => {
+    saveHomes("u1", [KITCHEN]);
+    stubFetch({
+      "POST /v1/auth/refresh": session(user()),
+      "GET /v1/homes": [503, { error: "unavailable" }],
+    });
+    renderAt("/homes");
+    expect(await screen.findByText(/Showing your homes from/)).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Connect a home" })).toBeNull();
+    forgetSavedHomes();
   });
 });
 

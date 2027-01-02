@@ -27,6 +27,7 @@ import { useSession } from "../shared/session";
 import { navigateExternal } from "../nav";
 import { useBroadcastOn } from "../providers";
 import { Banner, LoadError, Loading, Page, useErrorMessage, useLoad } from "../shared/ui";
+import { ConnectHome } from "./ConnectHome";
 
 export interface CloudHome {
   server_id: string;
@@ -147,6 +148,8 @@ export function Homes() {
             )}
           </Card>
         ))}
+      {/* a new home needs the cloud: not beside the saved list, shown while it is unreachable */}
+      {homes.data && !homes.data.saved && <ConnectHome />}
       <p className="mkc-muted">{t("homes.rights")}</p>
     </Page>
   );

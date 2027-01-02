@@ -86,14 +86,12 @@ describe("ServerStatus (test-cases/cloud-status.md)", () => {
   ])("CST-01: no cloud service (%s) shows not configured and setup steps", async (_, h) => {
     serve([h]);
     open();
-    expect(await screen.findByText("Cloud relay not configured")).toBeInTheDocument();
+    expect(await screen.findByText("Not connected to Maktaba Cloud")).toBeInTheDocument();
     expect(
       screen.getByRole("heading", { level: 1, name: "Cloud server status" })
     ).toBeInTheDocument();
     expect(screen.getByText("Auto-refreshes every 30s")).toBeInTheDocument();
-    expect(
-      screen.getByText("This server isn't connected to a Maktaba Cloud relay yet.")
-    ).toBeInTheDocument();
+    expect(screen.getByText("This home isn't connected to Maktaba Cloud yet.")).toBeInTheDocument();
     expect(screen.getByText("Connect to Maktaba Cloud")).toBeInTheDocument();
     expect(screen.getAllByRole("listitem")).toHaveLength(3);
     expect(screen.queryByText("Connected")).toBeNull();
@@ -107,7 +105,7 @@ describe("ServerStatus (test-cases/cloud-status.md)", () => {
     expect(screen.getByText("abcdef012345")).toHaveClass("mkt-mono");
     expect(card("Last heartbeat")).toHaveTextContent("2s ago");
     expect(card("Bandwidth")).toHaveTextContent("Not reported");
-    expect(screen.queryByText("Cloud relay not configured")).toBeNull();
+    expect(screen.queryByText("Not connected to Maktaba Cloud")).toBeNull();
     expect(screen.queryByText("Connect to Maktaba Cloud")).toBeNull();
   });
 
@@ -234,7 +232,7 @@ describe("ServerStatus (test-cases/cloud-status.md)", () => {
     expect(await screen.findByText("Down")).toBeInTheDocument();
     expect(screen.queryByText("Connected")).toBeNull();
     await tick();
-    expect(await screen.findByText("Cloud relay not configured")).toBeInTheDocument();
+    expect(await screen.findByText("Not connected to Maktaba Cloud")).toBeInTheDocument();
     expect(screen.getByText("Connect to Maktaba Cloud")).toBeInTheDocument();
   });
 
@@ -260,7 +258,7 @@ describe("ServerStatus (test-cases/cloud-status.md)", () => {
   ])("CST-12: %s shows the not-configured state, no crash", async (_, h) => {
     serve([h]);
     open();
-    expect(await screen.findByText("Cloud relay not configured")).toBeInTheDocument();
+    expect(await screen.findByText("Not connected to Maktaba Cloud")).toBeInTheDocument();
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
@@ -316,7 +314,7 @@ describe("ServerStatus (test-cases/cloud-status.md)", () => {
   it.fails("CST-15: cloudflare_stream is not mistaken for the relay", async () => {
     serve([{ status: "ok", services: { cloudflare_stream: { status: "ok" } } }]);
     open();
-    expect(await screen.findByText("Cloud relay not configured")).toBeInTheDocument();
+    expect(await screen.findByText("Not connected to Maktaba Cloud")).toBeInTheDocument();
   });
 
   it.each([
@@ -386,5 +384,186 @@ describe("ServerStatus (test-cases/cloud-status.md)", () => {
       screen.getByRole("heading", { level: 1, name: ar["cloud.status.title"] })
     ).toBeInTheDocument();
     expect(screen.getByText(ar["health.autoRefresh"])).toBeInTheDocument();
+  });
+});
+
+// Connecting the home from the page (CST-24 on). `cloud` answers GET /api/server/cloud and
+// `linkable` GET /api/me/cloud-link's available.
+describe("connecting to Maktaba Cloud", () => {
+  const HOME = {
+    available: true,
+    configured: false,
+    claimed: false,
+    enabled: false,
+    slug: "",
+    name: "",
+    can_connect: true,
+    can_restart: true,
+  };
+  const CLAIMED = { ...HOME, configured: true, claimed: true, enabled: true, slug: "our-house" };
+
+  let cloud: unknown;
+  let linkable: boolean;
+  let down: boolean;
+  beforeEach(() => {
+    for (const f of [get, post, put, patch, del]) f.mockReset();
+    cloud = HOME;
+    linkable = false;
+    down = false;
+    get.mockImplementation((url: string) => {
+      if (down) return Promise.reject(new TypeError("Failed to fetch"));
+      if (url === "/api/system/health") return Promise.resolve(NOT_CONFIGURED);
+      if (url === "/api/system/version") return Promise.resolve(VERSION);
+      if (url === "/api/me/cloud-link") return Promise.resolve({ available: linkable, link: null });
+      if (url === "/api/server/cloud")
+        return cloud instanceof Error ? Promise.reject(cloud) : Promise.resolve(cloud);
+      return Promise.reject(new Error(`unmocked GET ${url}`));
+    });
+  });
+  afterEach(() => vi.useRealTimers());
+
+  const form = () => screen.findByRole("form", { name: "Connect to Maktaba Cloud" });
+  const field = (name: RegExp) => screen.getByRole("textbox", { name });
+
+  it("CST-24: an admin connects the home; the restart is waited out, then it is linked", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    post.mockResolvedValue({ restarting: true });
+    open();
+    await form();
+    expect(screen.getByRole("link", { name: "app.maktaba.tv/homes" })).toHaveAttribute(
+      "href",
+      "https://app.maktaba.tv/homes"
+    );
+    const u = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    expect(screen.getByTestId("cloud-address")).toHaveTextContent("your-home.relay.maktaba.tv");
+    await u.type(field(/Claim code/), "abcd-2345");
+    await u.type(field(/Subdomain/), "Our-House");
+    await u.type(field(/Home name/), " Our house ");
+    expect(screen.getByTestId("cloud-address")).toHaveTextContent("our-house.relay.maktaba.tv");
+    await u.click(screen.getByRole("button", { name: "Connect" }));
+    expect(post).toHaveBeenCalledWith("/api/server/cloud/connect", {
+      claim_code: "ABCD2345",
+      slug: "our-house",
+      name: "Our house",
+    });
+    const connecting = /Connecting — the server is restarting to link with Maktaba Cloud/;
+    expect(await screen.findByText(connecting)).toBeInTheDocument();
+
+    down = true; // restarting: not "Down"
+    await tick(6_000);
+    expect(screen.getByText(connecting)).toBeInTheDocument();
+    expect(screen.queryByText("Down")).toBeNull();
+
+    down = false;
+    cloud = CLAIMED;
+    await tick(3_000);
+    expect(await screen.findByText("Linked")).toBeInTheDocument();
+    expect(screen.queryByText(connecting)).toBeNull();
+    expect(screen.getByText("our-house.relay.maktaba.tv")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Open Linked accounts" })).toHaveAttribute(
+      "href",
+      "/account"
+    );
+  });
+
+  it("CST-25: a code the cloud never accepts comes back to the form, saying why", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    post.mockResolvedValue({ restarting: true });
+    open();
+    await form();
+    const u = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    await u.type(field(/Claim code/), "ABCD2345");
+    await u.type(field(/Subdomain/), "taken");
+    await u.click(screen.getByRole("button", { name: "Connect" }));
+    cloud = { ...HOME, configured: true, enabled: true, slug: "taken" };
+    await tick(121_000);
+    expect(screen.getByText(/has not accepted this home's claim code yet/)).toBeInTheDocument();
+    expect(field(/Subdomain/)).toHaveValue("taken");
+    expect(field(/Claim code/)).toHaveValue("");
+    expect(screen.queryByText("Linked")).toBeNull();
+  });
+
+  it("CST-26: wrong values are said at their fields and not sent", async () => {
+    open();
+    await form();
+    const u = userEvent.setup();
+    await u.type(field(/Claim code/), "ABC");
+    await u.type(field(/Subdomain/), "-home");
+    await u.click(screen.getByRole("button", { name: "Connect" }));
+    expect(field(/Claim code/)).toBeInvalid();
+    expect(field(/Subdomain/)).toBeInvalid();
+    expect(screen.getByText(/Enter the 8 letters and digits/)).toBeInTheDocument();
+    expect(screen.getByText(/Use 2 to 30 lowercase letters/)).toBeInTheDocument();
+    expect(post).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [
+      "422 at a field",
+      new ApiError({
+        status: 422,
+        errors: [{ field: "slug", message: "no" }],
+      } as unknown as ConstructorParameters<typeof ApiError>[0]),
+      /Use 2 to 30 lowercase letters/,
+    ],
+    [
+      "409 already connected",
+      new ApiError({
+        status: 409,
+        error: "already_claimed",
+        detail: "x",
+      } as unknown as ConstructorParameters<typeof ApiError>[0]),
+      /already connected to Maktaba Cloud/,
+    ],
+    ["502", problem(502, "Bad Gateway", "the supervisor did not answer"), /did not answer/],
+    ["network failure", new TypeError("Failed to fetch"), /Something went wrong|error/i],
+  ])("CST-27: the server's refusal is shown and the form stays (%s)", async (_, err, says) => {
+    post.mockRejectedValue(err);
+    open();
+    await form();
+    const u = userEvent.setup();
+    await u.type(field(/Claim code/), "ABCD2345");
+    await u.type(field(/Subdomain/), "home");
+    await u.click(screen.getByRole("button", { name: "Connect" }));
+    expect(await screen.findByText(says)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Connect" })).toBeEnabled();
+    expect(screen.queryByText(/^Connecting/)).toBeNull();
+  });
+
+  it.each([
+    ["no supervisor", { available: false, reason: "none" }, adminUser],
+    ["a machine that cannot connect", { ...HOME, can_connect: false }, adminUser],
+    ["an older server", problem(404, "Not Found"), adminUser],
+    ["a member", HOME, memberUser],
+  ])("CST-28: instructions in place of the form (%s)", async (_, answer, user) => {
+    cloud = answer;
+    open({ user });
+    expect(await screen.findByText("Connect to Maktaba Cloud")).toBeInTheDocument();
+    const steps = screen.getAllByRole("listitem");
+    expect(steps).toHaveLength(3);
+    expect(steps[0]).toHaveTextContent("app.maktaba.tv/homes");
+    expect(steps[1]).toHaveTextContent(/server\.toml.*\[cloud\].*claim_code.*slug/);
+    expect(screen.queryByRole("form")).toBeNull();
+    const member = user === memberUser;
+    expect(screen.queryAllByText("An admin of this home does this:")).toHaveLength(member ? 1 : 0);
+    expect(calls("/api/server/cloud")).toBe(member ? 0 : 1);
+  });
+
+  it("CST-29: a member of a connected home is sent to Linked accounts", async () => {
+    linkable = true;
+    open({ user: memberUser });
+    expect(await screen.findByText("Linked")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Open Linked accounts" })).toBeInTheDocument();
+    expect(screen.queryByText("Not connected to Maktaba Cloud")).toBeNull();
+  });
+
+  it("CST-30: the form in Arabic", async () => {
+    localStorage.setItem("mkt:locale", "ar");
+    open();
+    expect(
+      await screen.findByRole("form", { name: ar["cloud.status.setup.title"] })
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: ar["cloud.connect.submit"] })).toBeInTheDocument();
+    expect(field(new RegExp(ar["cloud.connect.slug"]))).toHaveAttribute("dir", "ltr");
   });
 });
