@@ -814,6 +814,21 @@ a:hover {
 .mkc-muted {
   color: var(--color-muted);
 }
+/* a home's claim code (/homes): large enough to read across a room, selected in one click */
+.mkc-claim {
+  font-family: ui-monospace, monospace;
+  font-size: 28px;
+  line-height: 1.3;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  user-select: all;
+}
+.mkc-guide {
+  display: grid;
+  gap: var(--space-2);
+  margin-block: var(--space-4);
+  padding-inline-start: var(--space-5);
+}
 .mkc-mono {
   font-family: ui-monospace, monospace;
   font-size: var(--font-size-sm);

@@ -6,7 +6,7 @@ Three pages about your installation itself: the devices that get notifications, 
 
 - **[All devices](/admin/devices)** (**Manage → People**): the phones, tablets and browsers registered to receive push notifications. Despite its name, it lists the devices registered to **your** account.
 - **[Subscription](/settings/subscription)** (Manage → Subscription): this home's plan (Free, Home or Pro), its users against what the plan allows, what the plan includes and, for administrators, the license and Maktaba Cloud.
-- **[Cloud status](/cloud/status)** (**Cloud server status**): whether this server is connected to a Maktaba Cloud relay.
+- **[Cloud status](/cloud/status)** (**Cloud server status**): whether this home is connected to Maktaba Cloud, and where an administrator connects it.
 
 For admins, Subscription and Cloud status are in Manage, under **System**, and All devices under **People**. Everyone else finds Subscription and Cloud status in their own menu, at the top.
 
@@ -48,15 +48,25 @@ Maktaba Cloud serves the player and the remote; the home serves everything they 
 
 ### Cloud status {#cloud-status}
 
-When this server is connected to a Maktaba Cloud relay, the page shows the **Tunnel** (**Connected** or **Disconnected**), the **Server ID** and the **Last heartbeat**. It refreshes every 30 seconds.
+When this home is connected, the page shows it as **Linked**, with its **Address** for administrators. A home whose relay reports to the health check shows the **Tunnel** (**Connected** or **Disconnected**), the **Server ID** and the **Last heartbeat** instead. The page refreshes every 30 seconds.
 
-When it is not connected, the page says **Cloud relay not configured** and lists the steps under **Connect to Maktaba Cloud**: create a Maktaba Cloud account and register this server, set the relay endpoint and token in the server configuration, then restart the server.
+When it is not connected, the page says **Not connected to Maktaba Cloud**. An administrator connects it there, under **Connect to Maktaba Cloud**:
+
+1. Sign in at [app.maktaba.tv/homes](https://app.maktaba.tv/homes) and, under **Connect a home**, press **Get claim code**. The code has 8 letters and digits, works once and expires after 10 minutes.
+2. On this page, enter the **Claim code**, choose a **Subdomain** (the home's address through Maktaba Cloud: 2 to 30 lowercase letters, digits and hyphens) and, if you like, a **Home name**.
+3. Press **Connect**. The server restarts to link with Maktaba Cloud, so anything playing stops for a moment, and the page then shows **Linked**.
+
+Then each person links their own Maktaba Cloud account: **Open Linked accounts** on this page, or **Account → Linked accounts** in your profile menu (see [Linked accounts](/help/account#linked-accounts)).
+
+Some servers cannot be connected from the page, for example when Maktaba's parts run as separate containers. The page then lists the steps by hand: in the server's `server.toml`, under `[cloud]`, set `enabled = true`, `claim_code` to the code and `slug` to the subdomain, then restart the server.
 
 ## What the states and messages mean {#states}
 
 - **Enabled** / **Disabled** (Entitlements): the feature is on or off in your plan.
 - **License applied.**: the new licence is active.
 - **Reverted to free tier.**: the licence was removed.
+- **Linked**: this home is connected to your Maktaba Cloud account.
+- **Connecting**: the server is restarting to link with Maktaba Cloud.
 - **Connected**: the relay tunnel is up.
 - **Disconnected**: the relay is set up but the tunnel is down.
 - **Not reported**: the relay does not send that value (Bandwidth is never reported yet).
@@ -79,7 +89,7 @@ No. Without a licence Maktaba runs on the free tier. The **Entitlements** table 
 
 ### Do I need Maktaba Cloud? {#faq-cloud}
 
-No. It is optional. To watch Live TV away from home, see [Remote TV](/help/remote-tv). Once your home is connected, each person can link their own Maktaba Cloud account to sign in through it from anywhere: see [Linked accounts](/help/account#linked-accounts).
+No. It is optional. To connect this home, see [Cloud status](#cloud-status). To watch Live TV away from home, see [Remote TV](/help/remote-tv). Once your home is connected, each person can link their own Maktaba Cloud account to sign in through it from anywhere: see [Linked accounts](/help/account#linked-accounts).
 
 ## When something goes wrong {#troubleshooting}
 
@@ -107,8 +117,14 @@ No. It is optional. To watch Live TV away from home, see [Remote TV](/help/remot
 - **Does Maktaba fix it itself?** The page tries again every 30 seconds.
 - **What you can do:** check [System health](/help/system-health). If the server itself is down, start it again.
 
+### Maktaba Cloud has not accepted this home's claim code yet {#claim-pending}
+
+- **What it means:** the home was set up with a claim code, but Maktaba Cloud has not linked it. The code expired or was already used, the subdomain is taken, or this server cannot reach the internet.
+- **Does Maktaba fix it itself?** The page keeps checking and shows **Linked** once the code is accepted. An expired code is never accepted later.
+- **What you can do:** get a new code at [app.maktaba.tv/homes](https://app.maktaba.tv/homes) and connect again on this page, with another subdomain if needed.
+
 ### Disconnected {#relay-down}
 
 - **What it means:** the cloud relay is set up but its tunnel is not connected.
 - **Does Maktaba fix it itself?** The page checks again every 30 seconds and shows **Connected** once the tunnel is back.
-- **What you can do:** check this server's internet connection and the relay token in the server configuration, then restart the server.
+- **What you can do:** check this server's internet connection, then restart the server.

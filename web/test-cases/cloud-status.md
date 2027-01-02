@@ -1,10 +1,10 @@
 # Cloud server status
 
 - **Route:** `/cloud/status` (no params, no query state)
-- **Component:** `src/pages/Cloud/ServerStatus.tsx`; children (same file): `ConnectedView`, helper `findCloudService()`; design system `Card`, `Badge`, `EmptyState`. Does not use any cluster API.
-- **API calls:** `GET /api/system/health` → `{ status, services: Record<string, { status: string, checks?: Record<string, { status, reason? }>, reason?: string }> }` (server `api/internal/system/aggregator.go`; `services` is always a map there); `GET /api/system/version` → `{ version, build_sha, ... }`. Both via `api` in `src/lib/api.ts`; both are on the server's public allowlist (no auth needed). Polls both every 30 s (`REFRESH_MS = 30_000`, `setInterval`, cleared on unmount). The "cloud" service is the first key in `services` matching `/cloud|relay|tunnel/i`.
-- **Access:** signed-in user (`RequireAuth` + `AppShell`). No admin check. Sidebar link `nav.cloudStatus` ("Cloud status").
-- **Existing tests:** none. Gaps: everything.
+- **Component:** `src/pages/Cloud/ServerStatus.tsx`; children (same file): `ConnectedView`, helper `findCloudService()`, and `ConnectForm`, `ConnectSteps`, `LinkAccountCard` (`src/pages/Cloud/ConnectCloud.tsx`); design system `Card`, `Badge`, `EmptyState`. Does not use any cluster API.
+- **API calls:** `GET /api/system/health` → `{ status, services: Record<string, { status: string, checks?: Record<string, { status, reason? }>, reason?: string }> }` (server `api/internal/system/aggregator.go`; `services` is always a map there); `GET /api/system/version` → `{ version, build_sha, ... }`. Both via `api` in `src/lib/api.ts`; both are on the server's public allowlist (no auth needed). Polls both every 30 s (`REFRESH_MS = 30_000`, `setInterval`, cleared on unmount). The "cloud" service is the first key in `services` matching `/cloud|relay|tunnel/i`. Connecting: `GET /api/server/cloud` (admins; whether the home is connected, never the claim code), `POST /api/server/cloud/connect` `{ claim_code, slug, name? }` → 202 and the server restarts, 422 `{ errors: [{ field, message }] }`, 409 `{ error, detail }`; `GET /api/me/cloud-link` `available` tells everyone else whether the home is connected.
+- **Access:** signed-in user (`RequireAuth` + `AppShell`). Only an admin gets the connect form. Sidebar link `nav.cloudStatus` ("Cloud status").
+- **Existing tests:** `src/pages/Cloud/ServerStatus.test.tsx`.
 
 ## Summary
 
@@ -33,6 +33,13 @@
 | CST-21 | Light and dark theme                                           | Theme         | P3       | No                                                                                                                   |
 | CST-22 | Phone width 375px                                              | Responsive    | P3       | No                                                                                                                   |
 | CST-23 | Status changes are announced                                   | Accessibility | P3       | No                                                                                                                   |
+| CST-24 | Admin connects the home from the page                          | Happy path    | P1       | Yes (ServerStatus.test.tsx)                                                                                          |
+| CST-25 | Claim code never accepted: back to the form                    | Error         | P1       | Yes (ServerStatus.test.tsx)                                                                                          |
+| CST-26 | Wrong values are said at their fields and not sent             | Validation    | P1       | Yes (ServerStatus.test.tsx)                                                                                          |
+| CST-27 | The server's refusal is shown and the form stays               | Error         | P1       | Yes (ServerStatus.test.tsx)                                                                                          |
+| CST-28 | Instructions in place of the form                              | Permissions   | P1       | Yes (ServerStatus.test.tsx)                                                                                          |
+| CST-29 | A member of a connected home is sent to Linked accounts        | Happy path    | P2       | Yes (ServerStatus.test.tsx)                                                                                          |
+| CST-30 | The form in Arabic                                             | RTL           | P2       | Yes (ServerStatus.test.tsx)                                                                                          |
 
 ## Cases
 
@@ -44,7 +51,7 @@
 - **Preconditions / data:** signed in; `GET /api/system/health` → `{ "status": "ok", "services": { "api": { "status": "ok" }, "streaming": { "status": "ok" } } }`; `GET /api/system/version` → `{ "version": "1.9.0", "build_sha": "abcdef0123456789" }`
 - **Steps:**
   1. Open `/cloud/status`.
-- **Expected:** Heading "Cloud server status" and muted "Auto-refreshes every 30s". EmptyState "Cloud relay not configured" with "This server isn't connected to a Maktaba Cloud relay yet." Card "Connect to Maktaba Cloud" with an ordered list of three steps (`cloud.status.setup.step1..3`). No "Connected" badge anywhere (no false green). Also `"services": {}` gives the same.
+- **Expected:** Heading "Cloud server status" and muted "Auto-refreshes every 30s". EmptyState "Not connected to Maktaba Cloud" with "This home isn't connected to Maktaba Cloud yet." Card "Connect to Maktaba Cloud" with an ordered list of three steps (`cloud.status.setup.step1..3`) where the form cannot work (CST-28), else the form (CST-24). No "Connected" badge anywhere (no false green). Also `"services": {}` gives the same.
 
 ### CST-02 — Cloud relay connected
 
@@ -156,7 +163,7 @@
 - **Preconditions / data:** health variants: (a) `{ "status": "ok", "services": null }`; (b) `{ "status": "ok" }`
 - **Steps:**
   1. Open `/cloud/status`.
-- **Expected:** "Cloud relay not configured" empty state with setup steps (or the "Down" card); no blank screen. Today `findCloudService()` calls `Object.entries(null/undefined)` during render and throws a TypeError, crashing the page (currently unhandled — likely bug, `ServerStatus.tsx` line ~39). This is the same bug class as the Live TV `hosts: null` crash.
+- **Expected:** "Not connected to Maktaba Cloud" empty state with setup steps (or the "Down" card); no blank screen. Today `findCloudService()` calls `Object.entries(null/undefined)` during render and throws a TypeError, crashing the page (currently unhandled — likely bug, `ServerStatus.tsx` line ~39). This is the same bug class as the Live TV `hosts: null` crash.
 
 ### CST-13 — Cloud service with null / missing `status`, `checks`, `reason`
 
@@ -238,7 +245,7 @@
 - **Preconditions / data:** `localStorage["mkt:locale"] = "ar"`; run CST-01, CST-02 and CST-07 data
 - **Steps:**
   1. Open `/cloud/status` for each.
-- **Expected:** `<html dir="rtl" lang="ar">`. Heading "حالة خادم السحابة", "يُحدَّث تلقائيًا كل ٣٠ ثانية"; empty state "مُرحّل السحابة غير مُهيّأ" with setup card "الاتصال بـ Maktaba Cloud" and three Arabic steps (list numbers on the right); cards "النفق", "متصل"/"غير متصل", "معرّف الخادم", "آخر نبضة", "النطاق الترددي", "غير متوفر"; down card "متوقفة" and "تعذّر الوصول إلى نقطة فحص صحة الخادم.". The build hash stays left-to-right.
+- **Expected:** `<html dir="rtl" lang="ar">`. Heading "حالة خادم السحابة", "يُحدَّث تلقائيًا كل ٣٠ ثانية"; empty state "غير متصل بسحابة مكتبة" with setup card "الاتصال بسحابة مكتبة" and three Arabic steps (list numbers on the right); cards "النفق", "متصل"/"غير متصل", "معرّف الخادم", "آخر نبضة", "النطاق الترددي", "غير متوفر"; down card "متوقفة" and "تعذّر الوصول إلى نقطة فحص صحة الخادم.". The build hash stays left-to-right.
 
 ### CST-21 — Light and dark theme
 
@@ -269,3 +276,73 @@
 - **Steps:**
   1. Use a screen reader / check ARIA while the status flips.
 - **Expected:** The tunnel status sits in a live region (`role="status"`) so a change from "Connected" to "Disconnected" is announced; the "Down" card should be `role="alert"`. Today none of these cards has a live region (currently unhandled — minor a11y gap). Card labels use `<strong>` only; headings or `dt/dd` would help navigation.
+
+### CST-24 — Admin connects the home from the page
+
+- **Priority:** P1
+- **Category:** Happy path
+- **Covered by existing test?** Yes (ServerStatus.test.tsx)
+- **Preconditions / data:** admin; `GET /api/server/cloud` → not claimed, then claimed after the restart; `POST …/connect` → 202
+- **Steps:**
+  1. Enter a code in lower case, a subdomain and a name; press Connect.
+- **Expected:** The code is sent in capitals. "Connecting…" while the server restarts (failed calls are not shown as "Down"), then "Linked" with the address and the card to Linked accounts.
+
+### CST-25 — Claim code never accepted: back to the form
+
+- **Priority:** P1
+- **Category:** Error
+- **Covered by existing test?** Yes (ServerStatus.test.tsx)
+- **Preconditions / data:** as CST-24, but the home stays unclaimed
+- **Steps:**
+  1. Connect and wait two minutes.
+- **Expected:** The pending notice says the code expired or the subdomain is taken; the form is back with the saved subdomain and an empty code.
+
+### CST-26 — Wrong values are said at their fields and not sent
+
+- **Priority:** P1
+- **Category:** Validation
+- **Covered by existing test?** Yes (ServerStatus.test.tsx)
+- **Preconditions / data:** admin, not connected
+- **Steps:**
+  1. Press Connect with a short code and a subdomain that breaks the rules.
+- **Expected:** Each field says what it needs; no request is sent.
+
+### CST-27 — The server's refusal is shown and the form stays
+
+- **Priority:** P1
+- **Category:** Error
+- **Covered by existing test?** Yes (ServerStatus.test.tsx)
+- **Preconditions / data:** `POST …/connect` → 409, 422 or 502
+- **Steps:**
+  1. Press Connect.
+- **Expected:** The reason is shown (`role="alert"`, or at the field for a 422), and the form keeps what was typed.
+
+### CST-28 — Instructions in place of the form
+
+- **Priority:** P1
+- **Category:** Permissions
+- **Covered by existing test?** Yes (ServerStatus.test.tsx)
+- **Preconditions / data:** a member who is not an admin; or an admin whose server has no supervisor to ask
+- **Steps:**
+  1. Open the page.
+- **Expected:** The three steps by hand instead of the form; a member is told an admin does this.
+
+### CST-29 — A member of a connected home is sent to Linked accounts
+
+- **Priority:** P2
+- **Category:** Happy path
+- **Covered by existing test?** Yes (ServerStatus.test.tsx)
+- **Preconditions / data:** not an admin; `GET /api/me/cloud-link` → `available: true`
+- **Steps:**
+  1. Open the page.
+- **Expected:** "Linked", and the card's link opens `/account`.
+
+### CST-30 — The form in Arabic
+
+- **Priority:** P2
+- **Category:** RTL
+- **Covered by existing test?** Yes (ServerStatus.test.tsx)
+- **Preconditions / data:** `mkt:locale` = `ar`; admin, not connected
+- **Steps:**
+  1. Open the page.
+- **Expected:** Labels in Arabic; the code, the subdomain and the address stay left to right.

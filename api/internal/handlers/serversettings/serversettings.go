@@ -139,6 +139,7 @@ func (h *Handler) Mount(r chi.Router) {
 	h.mountBackups(r)
 	h.mountMachine(r)
 	h.mountSpeech(r)
+	h.mountCloud(r)
 }
 
 func (h *Handler) admin(next http.HandlerFunc) http.HandlerFunc {

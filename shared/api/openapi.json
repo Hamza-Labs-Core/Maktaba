@@ -12552,6 +12552,210 @@
         "operationId": "measureSpeech"
       }
     },
+    "/server/cloud": {
+      "get": {
+        "tags": [
+          "Server"
+        ],
+        "summary": "This home's connection to Maktaba Cloud",
+        "description": "Whether this home is connected to Maktaba Cloud, or can be from here, and the subdomain and name it asked for. The claim code is never in the answer.",
+        "x-maktaba-role": "admin",
+        "responses": {
+          "200": {
+            "description": "The connection.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "properties": {
+                    "available": {
+                      "type": "boolean",
+                      "description": "False when this API runs under no supervisor, or the supervisor did not answer (`reason` says why)."
+                    },
+                    "configured": {
+                      "type": "boolean",
+                      "description": "The home is connected, or has a claim code Maktaba Cloud has not accepted yet."
+                    },
+                    "claimed": {
+                      "type": "boolean",
+                      "description": "Maktaba Cloud accepted the claim code: the home has its credentials."
+                    },
+                    "enabled": {
+                      "type": "boolean",
+                      "description": "The cloud link is on in the server's configuration."
+                    },
+                    "slug": {
+                      "type": "string",
+                      "description": "The home's subdomain, as asked for (empty: none)."
+                    },
+                    "name": {
+                      "type": "string",
+                      "description": "The home's name in Maktaba Cloud, as asked for (empty: none)."
+                    },
+                    "can_connect": {
+                      "type": "boolean",
+                      "description": "This machine is a home that can be connected from the web."
+                    },
+                    "can_restart": {
+                      "type": "boolean",
+                      "description": "The server can restart itself."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "Admin only.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "default": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        },
+        "operationId": "getCloudConnection"
+      }
+    },
+    "/server/cloud/connect": {
+      "post": {
+        "tags": [
+          "Server"
+        ],
+        "summary": "Connect this home to Maktaba Cloud",
+        "description": "Saves the claim code from Maktaba Cloud's Homes page and the subdomain, turns the cloud link on and restarts the server, which then redeems the code. Whether Maktaba Cloud accepted it shows in a later GET (`claimed`). Audited, without the code.",
+        "x-maktaba-role": "admin",
+        "requestBody": {
+          "required": true,
+          "description": "The claim code and the subdomain.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "claim_code",
+                  "slug"
+                ],
+                "properties": {
+                  "claim_code": {
+                    "type": "string",
+                    "description": "The 8-character claim code, valid for 10 minutes."
+                  },
+                  "slug": {
+                    "type": "string",
+                    "pattern": "^[a-z0-9][a-z0-9-]{0,28}[a-z0-9]$",
+                    "description": "The home's subdomain under the relay's address."
+                  },
+                  "name": {
+                    "type": "string",
+                    "maxLength": 60,
+                    "description": "The home's name in Maktaba Cloud."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Saved; the server is restarting.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "restarting": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "This home is connected already, or cannot be connected from the web (a machine joined to a home, an offline server, no supervisor)."
+          },
+          "422": {
+            "description": "A value was refused; the answer names each.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "errors": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "field": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The supervisor did not answer.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "Admin only.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "default": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        },
+        "operationId": "connectCloud"
+      }
+    },
     "/libraries/{id}/access": {
       "parameters": [
         {

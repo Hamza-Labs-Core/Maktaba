@@ -93,6 +93,20 @@ describe("the front page", () => {
     );
   });
 
+  it.each([
+    ["en", en, ["Manage → System → Cloud status", "Account → Linked accounts"]],
+    ["ar", ar, ["الإدارة ← النظام ← حالة السحابة", "الحساب ← الحسابات المرتبطة"]],
+  ] as const)(
+    "the last step connects the home, then links the account (%s)",
+    async (l, m, says) => {
+      localStorage.setItem("mkt:cloud:locale", l);
+      signedOutCloud();
+      renderAt("/");
+      const body = await screen.findByText(m["landing.step3.body"]);
+      for (const s of says) expect(body).toHaveTextContent(s);
+    }
+  );
+
   it("is in Arabic, right to left, with maktaba.tv's Arabic pages", async () => {
     localStorage.setItem("mkt:cloud:locale", "ar");
     signedOutCloud();

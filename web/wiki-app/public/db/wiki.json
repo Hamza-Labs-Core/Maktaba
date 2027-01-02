@@ -13,7 +13,7 @@
   ],
   "counts": {
     "diagram": 14,
-    "endpoint": 319,
+    "endpoint": 321,
     "entity": 42,
     "epic": 62,
     "feature": 3,
@@ -10171,6 +10171,48 @@
         "path": "/server/speech/measure",
         "tag": "Server",
         "operationId": "measureSpeech"
+      }
+    },
+    {
+      "id": "ep-get-server-cloud",
+      "type": "endpoint",
+      "title": "GET /server/cloud",
+      "content": "This home's connection to Maktaba Cloud",
+      "tags": [
+        "api",
+        "Server",
+        "get"
+      ],
+      "related": [],
+      "files": {
+        "openapi": "shared/api/openapi.yaml"
+      },
+      "metadata": {
+        "method": "GET",
+        "path": "/server/cloud",
+        "tag": "Server",
+        "operationId": "getCloudConnection"
+      }
+    },
+    {
+      "id": "ep-post-server-cloud-connect",
+      "type": "endpoint",
+      "title": "POST /server/cloud/connect",
+      "content": "Connect this home to Maktaba Cloud",
+      "tags": [
+        "api",
+        "Server",
+        "post"
+      ],
+      "related": [],
+      "files": {
+        "openapi": "shared/api/openapi.yaml"
+      },
+      "metadata": {
+        "method": "POST",
+        "path": "/server/cloud/connect",
+        "tag": "Server",
+        "operationId": "connectCloud"
       }
     },
     {

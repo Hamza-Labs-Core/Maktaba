@@ -428,6 +428,23 @@ function asMachineDoc(d: unknown): MachineDoc {
   return ("available" in o ? o : { ...o, available: true }) as MachineDoc;
 }
 
+/** This home's connection to Maktaba Cloud (GET /api/server/cloud). */
+export type CloudDoc =
+  | { available: false; reason: string }
+  | {
+      available: true;
+      /** connected, or with a claim code the cloud has not accepted yet */
+      configured: boolean;
+      /** the cloud accepted the claim code */
+      claimed: boolean;
+      enabled: boolean;
+      slug: string;
+      name: string;
+      /** this machine is a home that can be connected from the web */
+      can_connect: boolean;
+      can_restart: boolean;
+    };
+
 /** The addresses and public URLs, in the order the page shows them. */
 export const ADDRESS_KEYS = ["listen", "web_listen", "stream_addr"] as const;
 export const URL_KEYS = ["public_url", "web_public_url"] as const;
@@ -453,6 +470,10 @@ export const serverSettingsApi = {
     asBackupsDoc(
       await api.delete<unknown>(`/api/server/backups/dumps/${encodeURIComponent(name)}`)
     ),
+  cloud: async () => api.get<CloudDoc>("/api/server/cloud"),
+  /** 202: saved, and the server restarts to redeem the code; 422 as save(); 409 { error, detail } */
+  connectCloud: async (body: { claim_code: string; slug: string; name?: string }) =>
+    api.post<{ restarting: boolean }>("/api/server/cloud/connect", body),
   machine: async () => api.get<MachineDoc>("/api/server/machine"),
   saveTier: async (tier: Tier | "auto") =>
     asMachineDoc(await api.put<unknown>("/api/server/machine", { tier })),

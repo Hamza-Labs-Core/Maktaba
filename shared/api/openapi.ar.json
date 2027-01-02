@@ -3317,6 +3317,102 @@
       "en": "Admin only.",
       "ar": "للمشرفين وحدهم."
     },
+    "/paths/~1server~1cloud/get/summary": {
+      "en": "This home's connection to Maktaba Cloud",
+      "ar": "اتصال هذا المنزل بسحابة مكتبة"
+    },
+    "/paths/~1server~1cloud/get/description": {
+      "en": "Whether this home is connected to Maktaba Cloud, or can be from here, and the subdomain and name it asked for. The claim code is never in the answer.",
+      "ar": "هل هذا المنزل متصل بسحابة مكتبة، أو هل يمكن توصيله من هنا، والنطاق الفرعي والاسم اللذان طلبهما. ولا يرد رمز الربط في الجواب أبدًا."
+    },
+    "/paths/~1server~1cloud/get/responses/200/description": {
+      "en": "The connection.",
+      "ar": "الاتصال."
+    },
+    "/paths/~1server~1cloud/get/responses/200/content/application~1json/schema/properties/available/description": {
+      "en": "False when this API runs under no supervisor, or the supervisor did not answer (`reason` says why).",
+      "ar": "تكون false حين لا تعمل هذه الواجهة البرمجية تحت مشرف على العمليات، أو حين لا يجيب المشرف (ويقول `reason` السبب)."
+    },
+    "/paths/~1server~1cloud/get/responses/200/content/application~1json/schema/properties/configured/description": {
+      "en": "The home is connected, or has a claim code Maktaba Cloud has not accepted yet.",
+      "ar": "المنزل متصل، أو لديه رمز ربط لم تقبله سحابة مكتبة بعد."
+    },
+    "/paths/~1server~1cloud/get/responses/200/content/application~1json/schema/properties/claimed/description": {
+      "en": "Maktaba Cloud accepted the claim code: the home has its credentials.",
+      "ar": "قبلت سحابة مكتبة رمز الربط: لدى المنزل بيانات اعتماده."
+    },
+    "/paths/~1server~1cloud/get/responses/200/content/application~1json/schema/properties/enabled/description": {
+      "en": "The cloud link is on in the server's configuration.",
+      "ar": "الربط بالسحابة مفعّل في إعدادات الخادم."
+    },
+    "/paths/~1server~1cloud/get/responses/200/content/application~1json/schema/properties/slug/description": {
+      "en": "The home's subdomain, as asked for (empty: none).",
+      "ar": "النطاق الفرعي للمنزل كما طُلب (وفارغ: لا شيء)."
+    },
+    "/paths/~1server~1cloud/get/responses/200/content/application~1json/schema/properties/name/description": {
+      "en": "The home's name in Maktaba Cloud, as asked for (empty: none).",
+      "ar": "اسم المنزل في سحابة مكتبة كما طُلب (وفارغ: لا شيء)."
+    },
+    "/paths/~1server~1cloud/get/responses/200/content/application~1json/schema/properties/can_connect/description": {
+      "en": "This machine is a home that can be connected from the web.",
+      "ar": "هذا الجهاز منزل يمكن توصيله من الويب."
+    },
+    "/paths/~1server~1cloud/get/responses/200/content/application~1json/schema/properties/can_restart/description": {
+      "en": "The server can restart itself.",
+      "ar": "يستطيع الخادم إعادة تشغيل نفسه."
+    },
+    "/paths/~1server~1cloud/get/responses/403/description": {
+      "en": "Admin only.",
+      "ar": "للمشرفين وحدهم."
+    },
+    "/paths/~1server~1cloud~1connect/post/summary": {
+      "en": "Connect this home to Maktaba Cloud",
+      "ar": "توصيل هذا المنزل بسحابة مكتبة"
+    },
+    "/paths/~1server~1cloud~1connect/post/description": {
+      "en": "Saves the claim code from Maktaba Cloud's Homes page and the subdomain, turns the cloud link on and restarts the server, which then redeems the code. Whether Maktaba Cloud accepted it shows in a later GET (`claimed`). Audited, without the code.",
+      "ar": "يحفظ رمز الربط من صفحة المنازل في سحابة مكتبة والنطاق الفرعي، ويفعّل الربط بالسحابة ويعيد تشغيل الخادم، ثم يستعمل الخادم الرمز. ويظهر قبول سحابة مكتبة له في طلب GET لاحق (`claimed`). ويُسجَّل في سجل التدقيق من دون الرمز."
+    },
+    "/paths/~1server~1cloud~1connect/post/requestBody/description": {
+      "en": "The claim code and the subdomain.",
+      "ar": "رمز الربط والنطاق الفرعي."
+    },
+    "/paths/~1server~1cloud~1connect/post/requestBody/content/application~1json/schema/properties/claim_code/description": {
+      "en": "The 8-character claim code, valid for 10 minutes.",
+      "ar": "رمز الربط المكوّن من 8 خانات، وهو صالح 10 دقائق."
+    },
+    "/paths/~1server~1cloud~1connect/post/requestBody/content/application~1json/schema/properties/slug/description": {
+      "en": "The home's subdomain under the relay's address.",
+      "ar": "النطاق الفرعي للمنزل تحت عنوان المُرحّل."
+    },
+    "/paths/~1server~1cloud~1connect/post/requestBody/content/application~1json/schema/properties/name/description": {
+      "en": "The home's name in Maktaba Cloud.",
+      "ar": "اسم المنزل في سحابة مكتبة."
+    },
+    "/paths/~1server~1cloud~1connect/post/responses/202/description": {
+      "en": "Saved; the server is restarting.",
+      "ar": "حُفظ؛ والخادم يعيد التشغيل."
+    },
+    "/paths/~1server~1cloud~1connect/post/responses/400/description": {
+      "en": "Invalid request.",
+      "ar": "طلب غير صالح."
+    },
+    "/paths/~1server~1cloud~1connect/post/responses/409/description": {
+      "en": "This home is connected already, or cannot be connected from the web (a machine joined to a home, an offline server, no supervisor).",
+      "ar": "هذا المنزل متصل من قبل، أو لا يمكن توصيله من الويب (جهاز منضم إلى منزل، أو خادم يعمل دون اتصال، أو لا مشرف على العمليات)."
+    },
+    "/paths/~1server~1cloud~1connect/post/responses/422/description": {
+      "en": "A value was refused; the answer names each.",
+      "ar": "رُفضت قيمة؛ والجواب يسمّي كل واحدة."
+    },
+    "/paths/~1server~1cloud~1connect/post/responses/502/description": {
+      "en": "The supervisor did not answer.",
+      "ar": "لم يُجب المشرف على العمليات."
+    },
+    "/paths/~1server~1cloud~1connect/post/responses/403/description": {
+      "en": "Admin only.",
+      "ar": "للمشرفين وحدهم."
+    },
     "/paths/~1libraries~1{id}~1access/parameters/0/description": {
       "en": "The library's id.",
       "ar": "معرّف المكتبة."

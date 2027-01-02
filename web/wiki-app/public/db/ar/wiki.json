@@ -13,7 +13,7 @@
   ],
   "counts": {
     "diagram": 14,
-    "endpoint": 319,
+    "endpoint": 321,
     "entity": 42,
     "epic": 62,
     "feature": 3,
@@ -12465,6 +12465,60 @@
         "lang": "ar",
         "source": {
           "content": "e893d7565b8e1059"
+        }
+      }
+    },
+    {
+      "id": "ep-get-server-cloud",
+      "type": "endpoint",
+      "title": "GET /server/cloud",
+      "content": "اتصال هذا المنزل بسحابة مكتبة",
+      "tags": [
+        "api",
+        "Server",
+        "get"
+      ],
+      "related": [],
+      "files": {
+        "openapi": "shared/api/openapi.yaml"
+      },
+      "metadata": {
+        "method": "GET",
+        "path": "/server/cloud",
+        "tag": "Server",
+        "operationId": "getCloudConnection"
+      },
+      "i18n": {
+        "lang": "ar",
+        "source": {
+          "content": "8ba3a1a6c147eda7"
+        }
+      }
+    },
+    {
+      "id": "ep-post-server-cloud-connect",
+      "type": "endpoint",
+      "title": "POST /server/cloud/connect",
+      "content": "توصيل هذا المنزل بسحابة مكتبة",
+      "tags": [
+        "api",
+        "Server",
+        "post"
+      ],
+      "related": [],
+      "files": {
+        "openapi": "shared/api/openapi.yaml"
+      },
+      "metadata": {
+        "method": "POST",
+        "path": "/server/cloud/connect",
+        "tag": "Server",
+        "operationId": "connectCloud"
+      },
+      "i18n": {
+        "lang": "ar",
+        "source": {
+          "content": "25380c210890d6dd"
         }
       }
     },

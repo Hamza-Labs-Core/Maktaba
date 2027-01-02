@@ -39,6 +39,8 @@ type configAdmin struct {
 	runningBackups *config.BackupSettings
 	// logs: the keeper and the log index's restart, for /config/logs (nil: no keeper)
 	logs *logsAdmin
+	// singleRole: this serve runs one role (--role), so no relay agent runs beside it
+	singleRole bool
 
 	mu sync.Mutex // one write at a time
 }
@@ -109,7 +111,7 @@ func (c *configAdmin) adminHandler(base http.Handler) http.Handler {
 			http.Error(w, "forbidden", http.StatusForbidden)
 			return
 		}
-		if c.storageRoutes(w, r) || c.backupsRoutes(w, r) || c.logsRoutes(w, r) || c.machineRoutes(w, r) || c.speechRoutes(w, r) {
+		if c.storageRoutes(w, r) || c.backupsRoutes(w, r) || c.logsRoutes(w, r) || c.machineRoutes(w, r) || c.speechRoutes(w, r) || c.cloudRoutes(w, r) {
 			return
 		}
 		switch {
