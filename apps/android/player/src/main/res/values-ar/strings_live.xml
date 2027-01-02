@@ -18,6 +18,9 @@
     <string name="live_later">لاحقًا</string>
     <string name="live_on_now">يُعرض الآن</string>
     <string name="live_watch">شاهد</string>
+    <string name="live_open_video">افتح الفيديو</string>
+    <string name="live_open_series">افتح السلسلة</string>
+    <string name="live_open_library">افتح المكتبة</string>
     <string name="live_badge">مباشر</string>
     <string name="live_back_to_live">العودة إلى البث المباشر</string>
     <string name="live_pause">إيقاف مؤقت</string>

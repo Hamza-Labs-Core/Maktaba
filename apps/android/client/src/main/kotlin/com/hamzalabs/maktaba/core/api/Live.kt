@@ -75,6 +75,14 @@ data class Programme(
     @SerialName("on_air") val onAir: String? = null,
     /** The reference of a Quran verse the title quotes («البقرة ١٨٣»). */
     @SerialName("strip_ref") val stripRef: String? = null,
+    /**
+     * Where it leads in the library: its video, that video's series and its library. The home
+     * sends them only for what this account may open, and never for a [restricted] programme.
+     */
+    @SerialName("video_id") val videoId: String? = null,
+    @SerialName("series_id") val seriesId: String? = null,
+    @SerialName("library_id") val libraryId: String? = null,
+    @SerialName("library_name") val libraryName: String? = null,
     @SerialName("is_live") val isLive: Boolean = false,
     val progress: Double = 0.0,
     /**

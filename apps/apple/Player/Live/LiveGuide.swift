@@ -243,12 +243,15 @@ private struct GuideBlockLabel: View {
 }
 
 /// A programme's sheet: its channel, title, day and time, description; Watch while it is on
-/// (live TV cannot play what has not started).
+/// (live TV cannot play what has not started); and its video, series and library, when the
+/// home says this account may open them.
 struct LiveProgrammeSheet: View {
     let block: GuideBlock
     let channel: LiveChannel?
 
     let watch: (String) -> Void
+    /// Opens a page in the library on the section's stack; nil where there is no stack to push on.
+    let open: PlayerPush?
 
     @Environment(\.dismiss) private var dismiss
 
@@ -289,6 +292,7 @@ struct LiveProgrammeSheet: View {
                         .padding(.top, MaktabaTokens.Spacing.s2)
                         .accessibilityIdentifier("live.detail.watch")
                     }
+                    if open != nil, !block.restricted { links }
                 }
                 .padding(MaktabaTokens.Spacing.s4)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -302,5 +306,37 @@ struct LiveProgrammeSheet: View {
             }
         }
         .presentationDetents([.medium, .large])
+    }
+
+    @ViewBuilder private var links: some View {
+        if let id = block.videoID {
+            link(.video(id: id), systemImage: "film", identifier: "live.detail.video") {
+                Text("Open video", tableName: "Live", comment: "A programme's sheet: open its video's page in the library")
+            }
+        }
+        if let id = block.seriesID {
+            link(.series(id: id), systemImage: "list.bullet", identifier: "live.detail.series") {
+                Text("Open series", tableName: "Live", comment: "A programme's sheet: open its series' page in the library")
+            }
+        }
+        if let id = block.libraryID {
+            link(.library(id: id), systemImage: "books.vertical", identifier: "live.detail.library") {
+                Text("Open library", tableName: "Live", comment: "A programme's sheet: open the library its video is in")
+            }
+        }
+    }
+
+    private func link(_ route: PlayerRoute, systemImage: String, identifier: String,
+                      @ViewBuilder title: () -> Text) -> some View {
+        Button {
+            dismiss()
+            open?(route)
+        } label: {
+            Label(title: title, icon: { Image(systemName: systemImage) })
+                .frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.bordered)
+        .controlSize(.large)
+        .accessibilityIdentifier(identifier)
     }
 }

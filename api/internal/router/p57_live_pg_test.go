@@ -366,6 +366,48 @@ func TestP57LiveTVPG(t *testing.T) {
 			t.Errorf("a blocked channel = %d, want 404", code)
 		}
 	})
+
+	t.Run("a programme above the limit names no video, series or library", func(t *testing.T) {
+		linked, lib, series := uuid.NewString(), uuid.NewString(), uuid.NewString()
+		within, above := uuid.NewString(), uuid.NewString()
+		e.exec(`INSERT INTO libraries (id, name, roots) VALUES ($1, 'Linked library', ARRAY['/media/linked'])`, lib)
+		e.exec(`INSERT INTO series (id, library_id, name) VALUES ($1, $2, 'Linked series')`, series, lib)
+		e.exec(`INSERT INTO channels (id, number, name, slug, mode, age_tier) VALUES ($1, 903, 'Linked', 'linked', 'shuffle', 9)`, linked)
+		for i, v := range []struct {
+			id   string
+			tier int
+		}{{within, 9}, {above, 16}} {
+			e.exec(`INSERT INTO videos (id, library_id, path, filename, content_hash, size_bytes, mtime, state, title)
+				VALUES ($1::uuid, $2::uuid, '/media/linked/' || $1::text, $1::text, encode(sha256(convert_to($1::text, 'UTF8')), 'hex'),
+				        1000, now(), 'ready', 't')`, v.id, lib)
+			e.exec(`UPDATE videos SET age_tier = $2 WHERE id = $1`, v.id, v.tier)
+			e.exec(`INSERT INTO series_episodes (series_id, video_id) VALUES ($1, $2)`, series, v.id)
+			from := e.boundary.Add(time.Duration(i-1) * time.Hour) // one on now, one next
+			e.exec(`INSERT INTO channel_programs (channel_id, seq, kind, video_id, start_at, end_at, source_duration, title_snapshot, age_tier, sched_gen)
+				VALUES ($1, $2, 'program', $3, $4, $5, 3600000, '{"title":"Linked"}', $6, tv_live_gen())`,
+				linked, i, v.id, from, from.Add(time.Hour), v.tier)
+		}
+		// a restricted account has only the libraries it was given: none yet
+		if _, raw, _ := e.do("child", "GET", ch+linked+"/guide", ""); !strings.Contains(raw, "Linked") ||
+			strings.Contains(raw, `"video_id"`) {
+			t.Errorf("a library the child was not given is linked: %s", raw)
+		}
+		e.exec(`INSERT INTO library_acl (user_id, library_id) VALUES ($1, $2)`, e.users["child"], lib)
+		for _, path := range []string{"/api/channels/guide", ch + linked + "/guide", "/api/channels/now"} {
+			for who, seesAbove := range map[string]bool{"child": false, "viewer": true, "guardian": true, "admin": true} {
+				_, raw, _ := e.do(who, "GET", path, "")
+				if !strings.Contains(raw, `"video_id":"`+within+`","series_id":"`+series+`","library_id":"`+lib+`","library_name":"Linked library"`) {
+					t.Errorf("%s as %s: the permitted programme has no links: %s", path, who, raw)
+				}
+				if got := strings.Contains(raw, above); got != seesAbove {
+					t.Errorf("%s as %s names the video above the limit = %v, want %v: %s", path, who, got, seesAbove, raw)
+				}
+				if got := strings.Count(raw, `"series_id"`); (got == 2) != seesAbove {
+					t.Errorf("%s as %s: %d programmes name their series: %s", path, who, got, raw)
+				}
+			}
+		}
+	})
 }
 
 // The remote viewing routes' check (POST /api/tv/remote/tune, …/heartbeat), which the

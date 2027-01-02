@@ -23,6 +23,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -34,7 +35,9 @@ import androidx.compose.ui.unit.dp
 import com.hamzalabs.maktaba.core.api.Capabilities
 import com.hamzalabs.maktaba.core.api.Feature
 import com.hamzalabs.maktaba.core.api.LiveApi
+import com.hamzalabs.maktaba.core.api.LiveChannel
 import com.hamzalabs.maktaba.core.api.NowEntry
+import com.hamzalabs.maktaba.core.api.Programme
 import com.hamzalabs.maktaba.core.live.GuideWindow
 import com.hamzalabs.maktaba.desktop.EmptyBox
 import com.hamzalabs.maktaba.desktop.ErrorBox
@@ -146,6 +149,7 @@ private fun GuideTab(state: LiveTvState, home: DesktopHome) {
     val zone = remember { ZoneId.systemDefault() }
     val base = remember { state.serverNow() }
     var nowMs by remember { mutableLongStateOf(state.serverNow()) }
+    var opened by remember { mutableStateOf<Pair<LiveChannel, Programme>?>(null) }
     val window = remember(state.guideShift) { GuideWindow.around(base, zone, GuideWindow.hours(wide = true)).shifted(state.guideShift * GUIDE_STEP_HOURS) }
     LaunchedEffect(window) {
         while (true) {
@@ -182,8 +186,17 @@ private fun GuideTab(state: LiveTvState, home: DesktopHome) {
             guide == null -> Loading()
             guide.channels.isEmpty() -> EmptyBox(t["live.none"], t["live.noneDetail"])
             else -> Box(Modifier.fillMaxSize()) {
-                GuideGrid(window, guide.channels.sortedBy { it.channel.number }, nowMs, state.api) { home.nav.push(Route.Channel(it)) }
+                GuideGrid(
+                    window, guide.channels.sortedBy { it.channel.number }, nowMs, state.api,
+                    onProgramme = { channel, p -> opened = channel to p },
+                ) { home.nav.push(Route.Channel(it)) }
             }
+        }
+    }
+    opened?.let { (channel, p) ->
+        ProgrammeDialog(channel, p, airing = p.isAiring(state.serverNow()), onDismiss = { opened = null }) { route ->
+            opened = null
+            home.nav.push(route)
         }
     }
 }

@@ -87,7 +87,7 @@ Where you stopped is kept: Continue Watching on your other devices starts there.
 
 ### Live TV {#live-tv}
 
-**Now** lists the channels you may watch, with what is on and what is next. **Guide** shows them by time: **Earlier** and **Later** move it by two hours; the wheel scrolls the channels and **Shift**+wheel the time. A channel opens its player: the picture with **LIVE**, what is on now and next, and the rest of the day. **Pause** stops the picture and **Back to live** returns to what is airing; **Previous channel** and **Next channel** (also **Page Up** / **Page Down** and **↑** / **↓**) change channel; **Escape** closes it. Away from home (through Maktaba Cloud) the channel comes through a remote session the home allows; leaving the channel ends it.
+**Now** lists the channels you may watch, with what is on and what is next. **Guide** shows them by time: **Earlier** and **Later** move it by two hours; the wheel scrolls the channels and **Shift**+wheel the time. A programme shows its details, with **Watch live** while it is on, and **Open video**, **Open series** and **Open library** when you may open them. A channel opens its player: the picture with **LIVE**, what is on now and next, and the rest of the day. **Pause** stops the picture and **Back to live** returns to what is airing; **Previous channel** and **Next channel** (also **Page Up** / **Page Down** and **↑** / **↓**) change channel; **Escape** closes it. Away from home (through Maktaba Cloud) the channel comes through a remote session the home allows; leaving the channel ends it.
 
 ### Profile {#profile}
 

@@ -20,7 +20,7 @@ You only see the channels you are allowed to watch. Channels are made by an admi
 
 1. Open **TV Guide** from the menu.
 2. Each row is a channel; the time runs from left to right. A line marks the current time and the programme airing now shows its progress.
-3. Click the programme airing now to tune the channel. Click a later programme to see its details: **Starts at**, **Series**, **Duration** and a description when there is one.
+3. Click the programme airing now to tune the channel. Click a later programme to see its details: **Starts at**, **Series**, **Duration** and a description when there is one. **Open video**, **Open series** and **Open library** go to its pages in your library, when you may open them. The programme airing now has a small **i** button at its end for the same details, with **Watch live**.
 4. Use **Category** to show only one kind of channel (**All categories** shows them all).
 5. Click **What's on now** for a simple list of cards, one per channel, with the current programme, its progress and what is **Next**. Click **Grid view** to go back. Phones open the card list by default.
 

@@ -83,6 +83,12 @@ public struct GuideBlock: Decodable, Hashable, Sendable, Identifiable {
     public let episode: Int?
     /// The channel strip's line (what the web shows under the channel's name).
     public let onAir: String?
+    /// Where it leads in the library: its video, that video's series and its library. The
+    /// home sends them only for what this account may open, never for a `restricted` one.
+    public let videoID: String?
+    public let seriesID: String?
+    public let libraryID: String?
+    public let libraryName: String?
     /// On now, by the home's clock when it answered.
     public let isLive: Bool
     /// How far in, 0...1, by the home's clock when it answered (`progress(at:)` for now).
@@ -103,6 +109,10 @@ public struct GuideBlock: Decodable, Hashable, Sendable, Identifiable {
         case channelID = "channel_id"
         case subTitle = "sub_title"
         case onAir = "on_air"
+        case videoID = "video_id"
+        case seriesID = "series_id"
+        case libraryID = "library_id"
+        case libraryName = "library_name"
         case isLive = "is_live"
     }
 
@@ -122,6 +132,10 @@ public struct GuideBlock: Decodable, Hashable, Sendable, Identifiable {
         season = nil
         episode = nil
         onAir = nil
+        videoID = nil
+        seriesID = nil
+        libraryID = nil
+        libraryName = nil
         self.isLive = isLive
         self.progress = progress
         restricted = false
@@ -143,6 +157,10 @@ public struct GuideBlock: Decodable, Hashable, Sendable, Identifiable {
         season = c.lenient(.season)
         episode = c.lenient(.episode)
         onAir = c.lenient(.onAir)
+        videoID = c.lenient(.videoID)
+        seriesID = c.lenient(.seriesID)
+        libraryID = c.lenient(.libraryID)
+        libraryName = c.lenient(.libraryName)
         isLive = c.lenient(.isLive) ?? false
         progress = c.lenient(.progress) ?? 0
         restricted = c.lenient(.restricted) ?? false

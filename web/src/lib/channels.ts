@@ -222,7 +222,14 @@ export interface Program {
   channel_id: string;
   seq: number;
   kind: ProgramKind;
+  /**
+   * Where the programme leads in the library: its video, that video's series and its
+   * library. The home sends them only for what this account may open.
+   */
   video_id?: string | null;
+  series_id?: string | null;
+  library_id?: string | null;
+  library_name?: string | null;
   title: string;
   start_at: string;
   end_at: string;
@@ -409,6 +416,10 @@ interface WireBlock {
   episode?: number;
   on_air?: string;
   strip_ref?: string;
+  video_id?: string | null;
+  series_id?: string | null;
+  library_id?: string | null;
+  library_name?: string | null;
   restricted?: boolean;
 }
 
@@ -477,6 +488,10 @@ function fromBlock(b: WireBlock, seq: number): Program {
     episode: episodeLabel(b),
     on_air: b.on_air || null,
     strip_ref: b.strip_ref || null,
+    video_id: b.video_id || null,
+    series_id: b.series_id || null,
+    library_id: b.library_id || null,
+    library_name: b.library_name || null,
   };
 }
 

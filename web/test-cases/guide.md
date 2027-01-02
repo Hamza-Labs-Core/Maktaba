@@ -2,7 +2,7 @@
 
 - **Route:** `/guide` (no params; no query-string state)
 - **Component:** `src/pages/LiveTV/Guide.tsx`; children in the same file: `WhatsOnNowList` (compact "What's on now" cards), `ChannelLogo`; design system `Modal`, `EmptyState`, `ErrorState`, `ProgressBar`, `Card`, `Badge`, `Button`.
-- **API calls:** `GET /api/channels/guide?start=<iso>&end=<iso>[&category=<c>]` via `channelsApi.guide()` in `src/lib/channels.ts`. The wire shape is `{ server_time?, channels?: [{ channel: {id, number, name, slug?, logo?, logo_url?}, blocks?: [{channel_id, kind, start, stop, title, sub_title?, desc?, poster?, series?, season?, episode?}] }] }`; `guideFrom()` maps it to `GuideResponse { server_time, channels: [{ channel: Channel, programs: Program[] }] }` (`channels ?? []`, `blocks ?? []`). Window is now − 30 min to now + 90 min (two hours), spread across the full width beside the channel column; programmes are clipped to it. Re-fetched every 30 s (`REFRESH_MS`); a 1 s tick moves the now-line and progress without a refetch.
+- **API calls:** `GET /api/channels/guide?start=<iso>&end=<iso>[&category=<c>]` via `channelsApi.guide()` in `src/lib/channels.ts`. The wire shape is `{ server_time?, channels?: [{ channel: {id, number, name, slug?, logo?, logo_url?}, blocks?: [{channel_id, kind, start, stop, title, sub_title?, desc?, poster?, series?, season?, episode?, video_id?, series_id?, library_id?, library_name?}] }] }`; `guideFrom()` maps it to `GuideResponse { server_time, channels: [{ channel: Channel, programs: Program[] }] }` (`channels ?? []`, `blocks ?? []`). Window is now − 30 min to now + 90 min (two hours), spread across the full width beside the channel column; programmes are clipped to it. Re-fetched every 30 s (`REFRESH_MS`); a 1 s tick moves the now-line and progress without a refetch.
 - **Access:** any signed-in user (`RequireAuth` in `src/lib/auth.tsx` around `AppShell`); not admin-gated. Signed out → `/login`.
 - **Existing tests:** `src/pages/LiveTV/Guide.test.tsx` (mocks `api.get` from `src/lib/api`, so `channels.ts` mapping runs for real) — covers: proportional cell widths (30 vs 120 min = 1:4), logo shown and hidden on `error`, now-line present, airing cell click navigates to `/live/1`, future cell opens details without tuning, What's On Now toggle shows the current title, empty `channels: []` shows "No channels yet" + "Create a channel". Gaps: error/loading states, null and missing lists, filler collapse, category filter, mobile default, refresh/stale behaviour, server clock offset, keyboard/a11y, RTL, theme, crash recovery.
 
@@ -82,6 +82,17 @@
   1. Open `/guide`, click "Later Show".
   2. Press Escape.
 - **Expected:** `role="dialog"` titled "Later Show" shows "Starts at" with a formatted date, "Series" with "Seerah · S1E3 · Badr", "Duration" "120 min", the description, the poster `<img alt="">` and a badge "program". URL stays `/guide`. Escape closes the dialog and focus returns to the cell.
+
+### GDE-04b — A programme's details lead to its video, series and library
+
+- **Priority:** P2
+- **Category:** Happy path
+- **Covered by existing test?** Yes (`Guide.test.tsx`)
+- **Preconditions / data:** as GDE-01, both blocks with `video_id`, `series:"Seerah"`, `series_id`, `library_id`, `library_name:"Lessons"`. Second run: no `video_id` and no `series_id`. Third run: `restricted:true`.
+- **Steps:**
+  1. Open `/guide`, click "Later Show".
+  2. Close it; on "Now Playing" click the details button ("Details of Now Playing") at the cell's end.
+- **Expected:** The dialog names the library and has the links "Open video" → `/videos/<id>`, "Open series" (and the series' name) → `/series/<id>`, "Open library" → `/library/<id>`. Only "Now Playing" also has "Watch live", which goes to `/live/1`. Second run: only "Open library". Third run: no links, no library name, and no details button. Clicking the "Now Playing" cell itself still tunes (GDE-03).
 
 ### GDE-05 — Filler runs collapse into one cell titled as the API says
 

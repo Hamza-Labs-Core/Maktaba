@@ -19,6 +19,9 @@
     <string name="live_later">Later</string>
     <string name="live_on_now">On now</string>
     <string name="live_watch">Watch</string>
+    <string name="live_open_video">Open video</string>
+    <string name="live_open_series">Open series</string>
+    <string name="live_open_library">Open library</string>
     <string name="live_badge">LIVE</string>
     <string name="live_back_to_live">Back to live</string>
     <string name="live_pause">Pause</string>

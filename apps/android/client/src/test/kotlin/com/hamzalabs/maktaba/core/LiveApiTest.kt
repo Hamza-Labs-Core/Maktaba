@@ -105,6 +105,9 @@ class LiveApiTest {
         val blocks = g.channels[0].blocks
         assertEquals(listOf(false, true, false), blocks.map { it.isFiller })
         assertEquals("history", blocks[2].genre)
+        // where a programme leads in the library: as the home names it, null when it does not
+        assertEquals(listOf("v3", "s1", "l1", "Lessons"), blocks[2].run { listOf(videoId, seriesId, libraryId, libraryName) })
+        assertEquals(listOf(null, null, null, null), blocks[0].run { listOf(videoId, seriesId, libraryId, libraryName) })
         assertTrue(g.channels[1].blocks.isEmpty())
     }
 

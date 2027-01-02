@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.hamzalabs.maktaba.core.api.GuideRow
 import com.hamzalabs.maktaba.core.api.LiveApi
+import com.hamzalabs.maktaba.core.api.LiveChannel
 import com.hamzalabs.maktaba.core.api.Programme
 import com.hamzalabs.maktaba.core.live.GuideWindow
 import com.hamzalabs.maktaba.desktop.choosable
@@ -57,10 +58,18 @@ fun timeRange(p: Programme, zone: ZoneId = ZoneId.systemDefault()): String {
  * The guide (story 55.07): channels down the start side, time across (from the right in
  * Arabic: the layout direction runs it), blocks sized by length and cut to [window] by `:client`'s
  * [GuideWindow], and the now line. The ruler and every row scroll together; the wheel scrolls
- * the rows, Shift+wheel the time.
+ * the rows, Shift+wheel the time. A channel tunes ([onChannel]); a programme opens its details
+ * ([onProgramme]).
  */
 @Composable
-fun GuideGrid(window: GuideWindow, rows: List<GuideRow>, nowMs: Long, api: LiveApi, onChannel: (String) -> Unit) {
+fun GuideGrid(
+    window: GuideWindow,
+    rows: List<GuideRow>,
+    nowMs: Long,
+    api: LiveApi,
+    onProgramme: (LiveChannel, Programme) -> Unit,
+    onChannel: (String) -> Unit,
+) {
     val across = rememberScrollState()
     val nowAt = window.nowLine(nowMs)
     LazyColumn(Modifier.fillMaxSize().testTag("guide-rows")) {
@@ -102,7 +111,7 @@ fun GuideGrid(window: GuideWindow, rows: List<GuideRow>, nowMs: Long, api: LiveA
                             Modifier.offset(x = GuideDpPerMinute * from).width(GuideDpPerMinute * (to - from)).fillMaxHeight().padding(2.dp)
                                 .clip(RoundedCornerShape(6.dp))
                                 .background(if (airing) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh)
-                                .choosable({ onChannel(row.channel.id) }, RoundedCornerShape(6.dp))
+                                .choosable({ onProgramme(row.channel, p) }, RoundedCornerShape(6.dp))
                                 .testTag("programme-${p.channelId}-${p.start}"),
                         ) {
                             Column(Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {

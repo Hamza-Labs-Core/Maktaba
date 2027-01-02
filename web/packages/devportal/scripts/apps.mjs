@@ -386,8 +386,8 @@ export const APPS = [
                 "**قائمة الانتظار**: **شغّل تاليًا** و**أضف إلى قائمة الانتظار** في المقطع، ويبدأ «التالي» من قائمة الانتظار أولًا، و**تابع قائمة الانتظار** في الرئيسية. وعلى أندرويد **الحفظ كقائمة تشغيل ذكية** من مرشّحات المكتبة."
               ),
               t(
-                "**Live TV**: **Now**, with what is on each channel and how far it has gone, and the **Guide**; choose a channel to watch it live. On Windows and Linux a channel plays with the same engine as the videos, libmpv: the next channel starts in the same player, its last picture held until the new one's first, and **Back to live** after a pause goes back to the live edge.",
-                "**البث المباشر**: قسم **الآن** بما يُعرض على كل قناة ومقدار ما مضى منه، و**الدليل**؛ اختر قناة لتشاهدها مباشرة. وعلى ويندوز ولينكس تُشغَّل القناة بالمحرّك نفسه الذي تُشغَّل به المقاطع، مكتبة libmpv: تبدأ القناة التالية في المشغّل نفسه وتبقى آخر صورة ظاهرة حتى تظهر أول صورة من القناة الجديدة، و**العودة إلى البث المباشر** بعد الإيقاف المؤقت تعود إلى أحدث نقطة في البث."
+                "**Live TV**: **Now**, with what is on each channel and how far it has gone, and the **Guide**; choose a channel to watch it live. A programme in the guide opens its details, with **Open video**, **Open series** and **Open library**. On Windows and Linux a channel plays with the same engine as the videos, libmpv: the next channel starts in the same player, its last picture held until the new one's first, and **Back to live** after a pause goes back to the live edge.",
+                "**البث المباشر**: قسم **الآن** بما يُعرض على كل قناة ومقدار ما مضى منه، و**الدليل**؛ اختر قناة لتشاهدها مباشرة. ويفتح البرنامج في الدليل تفاصيله، ومعها **افتح الفيديو** و**افتح السلسلة** و**افتح المكتبة**. وعلى ويندوز ولينكس تُشغَّل القناة بالمحرّك نفسه الذي تُشغَّل به المقاطع، مكتبة libmpv: تبدأ القناة التالية في المشغّل نفسه وتبقى آخر صورة ظاهرة حتى تظهر أول صورة من القناة الجديدة، و**العودة إلى البث المباشر** بعد الإيقاف المؤقت تعود إلى أحدث نقطة في البث."
               ),
               t(
                 "**Search**: titles and transcripts; a transcript result plays the video at that moment. On Android and on Windows and Linux, suggestions as you type say what each one is (an earlier search, a word, a video's title, which opens it, or a speaker); **Did you mean** offers the closest spelling when a search finds few videos; **Filters** count the videos found by library, language, speaker, year and length (in a sheet on a phone, as chips above the results on a computer), several at once, each removable, with **Clear all filters**; and **Sort by** orders the results by relevance, newest or most matches.",
@@ -963,8 +963,8 @@ export const APPS = [
                 "**عبر اللغتين على أندرويد تي في وجوجل تي في وفاير تي في وروكو**: يبحث البحث أيضًا بترجمته إلى لغة المكتبة الأخرى، فالبحث بالإنجليزية يبحث بالعربية والبحث بالعربية يبحث بالإنجليزية، ويذكرها سطر هادئ فوق النتائج: **بحثنا أيضًا عن**. وتأتي مطابقات الكلمات المكتوبة أولًا."
               ),
               t(
-                "**Live TV**, when the person may watch a channel: **Now**, with every channel and what is on, and the **Guide**; choose a channel to watch it live.",
-                "**البث المباشر** حين يُسمح للشخص بمشاهدة قناة: قسم **الآن** بكل قناة وما يُعرض عليها، و**الدليل**؛ اختر قناة لتشاهدها مباشرة."
+                "**Live TV**, when the person may watch a channel: **Now**, with every channel and what is on, and the **Guide**; choose a channel to watch it live. On an Apple TV a later programme in the guide has **Open video** and **Open series**.",
+                "**البث المباشر** حين يُسمح للشخص بمشاهدة قناة: قسم **الآن** بكل قناة وما يُعرض عليها، و**الدليل**؛ اختر قناة لتشاهدها مباشرة. وعلى آبل تي في للبرنامج اللاحق في الدليل **افتح الفيديو** و**افتح السلسلة**."
               ),
               t(
                 "**Settings** on Apple TV, **Account** on Android TV: who is signed in, switch home, sign out.",
@@ -1541,8 +1541,8 @@ export const APPS = [
           {
             ul: [
               t(
-                "**Home**, **Libraries**, **Series**, **Playlists**, the **TV Guide** and **Search**, which finds what is said in the videos.",
-                "**الرئيسية** و**المكتبات** و**السلاسل** و**قوائم التشغيل** و**دليل التلفاز** و**البحث**، الذي يجد ما يُقال داخل المقاطع."
+                "**Home**, **Libraries**, **Series**, **Playlists**, the **TV Guide**, whose programmes lead to their video, series and library, and **Search**, which finds what is said in the videos.",
+                "**الرئيسية** و**المكتبات** و**السلاسل** و**قوائم التشغيل** و**دليل التلفاز** الذي تقود برامجه إلى مقطعها وسلسلتها ومكتبتها، و**البحث**، الذي يجد ما يُقال داخل المقاطع."
               ),
               t(
                 "**Search** suggests as you type, saying what each suggestion is: an earlier search, a word the videos say, a video's title (which opens it) or a speaker. A search that finds few videos offers **Did you mean**. Chips count the videos found by library, language, speaker, year and length, and narrow the search to the ones you choose; the results sort by relevance, newest or most matches. The address keeps all of it, so a search can be shared and **Back** returns to it. A **Recent** or **Saved** search opens with the order and filters it was asked with, on any device.",

@@ -17,6 +17,7 @@ struct LiveTVScreen: View {
     /// Now or Guide; a UI test may open on the guide (`ShellLaunch.liveMode`).
     @SceneStorage("live.mode") private var mode = ShellLaunch.liveMode().flatMap(Mode.init(rawValue:)) ?? .now
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.playerPush) private var push
     /// Whether Live TV was off when the screen came into view (story 51.11): decided as it
     /// opens, so a screen already open is not torn down when Live TV goes off; its next call
     /// answers 409 `component_off` and says so.
@@ -98,7 +99,8 @@ struct LiveTVScreen: View {
         .accessibilityIdentifier("screen.liveTV")
         .navigationDestination(item: $watching) { ChannelScreen(context: context, id: $0) }
         .sheet(item: Binding(get: { model.programme }, set: { model.programme = $0 })) { block in
-            LiveProgrammeSheet(block: block, channel: model.channels.first { $0.id == block.channelID }) { watching = $0 }
+            LiveProgrammeSheet(block: block, channel: model.channels.first { $0.id == block.channelID },
+                               watch: { watching = $0 }, open: push)
         }
         .onAppear {
             guard !Self.launchModeApplied else { return }
