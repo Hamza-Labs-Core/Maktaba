@@ -38,7 +38,7 @@ export interface Channel {
   enabled: boolean;
   sort_order: number;
   transition?: ChannelTransition;
-  library_id?: string;
+  library_id?: string | null;
   updated_at?: string;
   /** The effective logo / watermark / loading screen and which were set by hand. */
   art?: ChannelArt;
@@ -90,7 +90,7 @@ export function guideHoursAhead(c: Pick<Channel, "guide_until">, nowMs: number):
 }
 
 // ─── Builder sources (GET /api/channels/sources) ──────────────────────
-export type SourceKind = "series" | "collection" | "lane" | "video";
+export type SourceKind = "series" | "collection" | "lane" | "library" | "video";
 
 export interface SourceHit {
   kind: SourceKind;
@@ -98,6 +98,7 @@ export interface SourceHit {
   name: string;
   count: number;
   duration_ms: number;
+  is_smart?: boolean;
   /** a lane's shows */
   detail?: string[];
 }
@@ -526,6 +527,7 @@ async function nowFrom(
 // only the writable fields are sent — never id/slug/timestamps/now_playing
 // or the derived logo_url an edit form carries along.
 const PATCH_FIELDS = [
+  "library_id",
   "number",
   "name",
   "logo_path",
@@ -537,7 +539,6 @@ const PATCH_FIELDS = [
   "enabled",
   "sort_order",
 ] as const;
-const CREATE_FIELDS = [...PATCH_FIELDS, "library_id"] as const;
 
 export function channelBody(
   c: Partial<Channel>,
@@ -546,7 +547,7 @@ export function channelBody(
   const out: Record<string, unknown> = {};
   for (const f of fields) {
     const v = c[f];
-    if (v !== undefined && v !== null) out[f] = v;
+    if (v !== undefined && (v !== null || f === "library_id")) out[f] = v;
   }
   // An emptied logo field clears the logo (the API maps "" to NULL).
   if (fields.includes("logo_path") && c.logo_path === null) out.logo_path = "";
@@ -563,8 +564,7 @@ export const channelsApi = {
     return api.get<{ items: Channel[] }>(`/api/channels${qs ? `?${qs}` : ""}`);
   },
   get: (id: string) => api.get<Channel>(`/api/channels/${encodeURIComponent(id)}`),
-  create: (body: Partial<Channel>) =>
-    api.post<Channel>("/api/channels", channelBody(body, CREATE_FIELDS)),
+  create: (body: Partial<Channel>) => api.post<Channel>("/api/channels", channelBody(body)),
   update: (id: string, body: Partial<Channel>) =>
     api.patch<Channel>(`/api/channels/${encodeURIComponent(id)}`, channelBody(body, PATCH_FIELDS)),
   remove: (id: string) => api.delete<void>(`/api/channels/${encodeURIComponent(id)}`),

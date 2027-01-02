@@ -4,6 +4,7 @@
 import { useState } from "react";
 import { Button } from "@ds/components/Button/Button";
 import { useI18n } from "../../../lib/i18n";
+import type { LibraryOption } from "../../../lib/libraryAdminApi";
 import type { FillerPool } from "../../../lib/channels";
 import { GridLegend, ScheduleGrid } from "./ScheduleGrid";
 import { SlotEditor } from "./SlotEditor";
@@ -29,6 +30,7 @@ export function ScheduleSection({
   live,
   number,
   pools,
+  libraries,
   onAddLive,
   onOpenLive,
 }: {
@@ -37,6 +39,7 @@ export function ScheduleSection({
   live: LiveRow[];
   number: number;
   pools: FillerPool[];
+  libraries: LibraryOption[];
   onAddLive: (row: LiveRow) => void;
   onOpenLive: (index: number) => void;
 }) {
@@ -152,6 +155,7 @@ export function ScheduleSection({
             all={slots}
             weekly={weekly}
             pools={pools}
+            libraries={libraries}
             onChange={(s) => write(replaceSlot(slots, selected, s))}
             onDelete={() => {
               write(removeSlot(slots, selected));

@@ -232,6 +232,27 @@ func (h *Handler) projected(ctx context.Context, dr *tvchange.Change) map[string
 	return out
 }
 
+// moveScope keeps the stable slug when possible. As at creation, a name
+// collision gets a suffix, while an occupied dial number needs a new number.
+func moveScope(c *Channel, libraryID *string, number int, lineup map[string]Channel) error {
+	used := map[string]bool{}
+	for id, other := range lineup {
+		if id == c.ID || nullStr(other.LibraryID) != nullStr(libraryID) {
+			continue
+		}
+		if other.Number == number {
+			return httperror.Conflict(httperror.Type("channel-number-exists"), "a channel with that number already exists in this library")
+		}
+		used[other.Slug] = true
+	}
+	c.LibraryID = libraryID
+	base := c.Slug
+	for n := 2; used[c.Slug]; n++ {
+		c.Slug = SlugWithSuffix(base, n)
+	}
+	return nil
+}
+
 // conflictsIn reports a number or slug used twice in a scope of the projected lineup.
 func conflictsIn(lineup map[string]Channel) string {
 	nums, slugs := map[string]string{}, map[string]string{}

@@ -7,12 +7,8 @@ database. SQL is parameterised with ``$N`` placeholders (the SQLite path
 rewrites them at the connection-wrapper layer, the same convention as
 ``db/jobs.py``).
 
-Content resolution is intentionally best-effort: it selects the library's
-playable videos. Epic 26 enrichment (genre for smart-mix, season/episode
-for marathon) is layered in when the columns are present; when absent the
-planners degrade exactly as documented (smart-mix → shuffle, marathon →
-title order). The ``smart_query`` ``source_filter`` evaluator is a future
-reuse hook (Plan 27.2 §6) — until then resolution is library-scoped.
+Channel rules and grid slots share the same playable sources. Explicit selections
+take precedence over the default library or catalog.
 """
 
 from __future__ import annotations
@@ -21,7 +17,7 @@ import json
 import random
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass, field, replace
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any, Protocol
 from uuid import UUID
 
@@ -146,6 +142,65 @@ class ScheduleRepo(Protocol):
     async def channels_needing_topup(self, now: datetime, low_water: datetime) -> list[UUID]: ...
 
 
+# A video belongs to at most one series (series_episodes_video_idx).
+_VIDEO_FIELDS = """
+    SELECT v.id, v.title, v.duration_sec, v.published_at, v.created_at, se.series_id,
+           COALESCE(se.season_override, se.season) AS season,
+           COALESCE(se.episode_override, se.episode, se.absolute_number) AS episode"""
+_VIDEO_FROM = """
+    FROM videos v LEFT JOIN series_episodes se ON se.video_id = v.id"""
+_VIDEO_COLUMNS = _VIDEO_FIELDS + _VIDEO_FROM
+_PLAYABLE = _VIDEO_COLUMNS + " WHERE v.deleted_at IS NULL AND v.duration_sec > 0"
+
+
+def _content(r: _Row) -> ContentItem:
+    return ContentItem(
+        video_id=UUID(str(r["id"])),
+        duration_ms=int(float(r["duration_sec"]) * 1000),
+        title=r["title"] or "",
+        series_id=UUID(str(r["series_id"])) if r["series_id"] else None,
+        season=r["season"],
+        episode=r["episode"],
+        published_at=_ts(r["published_at"]),
+        created_at=_ts(r["created_at"]),
+    )
+
+
+def _grid_match(r: _Row, f: dict[str, Any]) -> bool:
+    """The video grid's saved filters and bands (handlers/videos/bands.go)."""
+    if f.get("language") and r["detected_language"] != f["language"]:
+        return False
+    if f.get("series") and str(r["series_id"]) != f["series"]:
+        return False
+    if f.get("year"):
+        when = _ts(r["published_at"] or r["mtime"])
+        if not when or str(when.year) != f["year"]:
+            return False
+    if f.get("added"):
+        days = {"week": 7, "month": 30, "year": 365}.get(f["added"])
+        created = _ts(r["created_at"])
+        if not days or not created or created < datetime.now(UTC) - timedelta(days=days):
+            return False
+    if f.get("letter"):
+        first = (r["title"] or "")[:1]
+        if (first.lower() if first.isalpha() else "#") != f["letter"].lower():
+            return False
+    if f.get("duration"):
+        seconds = r["duration_sec"]
+        if ("short" if seconds < 900 else "medium" if seconds < 3600 else "long") != f["duration"]:
+            return False
+    if f.get("resolution"):
+        height = r["height"]
+        if not height:
+            return False
+        band = (
+            "sd" if height < 720 else "hd" if height < 1080 else "fhd" if height < 2160 else "uhd"
+        )
+        if band != f["resolution"]:
+            return False
+    return True
+
+
 class SqlRepo:
     """Production repo over a pipeline DB connection, for one schedule generation
     (``gen``; None: the live one, read once). A generation other than the live one
@@ -223,37 +278,20 @@ class SqlRepo:
         )
 
     async def resolve_content(self, channel: ChannelDef) -> list[ContentItem]:
-        if channel.library_id is not None:
-            rows = await self._c.fetch(
-                """
-                SELECT id, title, duration_sec
-                FROM videos
-                WHERE library_id = $1 AND duration_sec IS NOT NULL AND duration_sec > 0
-                  AND deleted_at IS NULL
-                ORDER BY title ASC
-                """,
-                channel.library_id,
-            )
-        else:
-            rows = await self._c.fetch(
-                """
-                SELECT id, title, duration_sec
-                FROM videos
-                WHERE duration_sec IS NOT NULL AND duration_sec > 0 AND deleted_at IS NULL
-                ORDER BY title ASC
-                """,
-            )
-        out: list[ContentItem] = []
-        for r in rows:
-            dur_ms = int(float(r["duration_sec"]) * 1000)
-            out.append(
-                ContentItem(
-                    video_id=UUID(str(r["id"])),
-                    duration_ms=dur_ms,
-                    title=r["title"] or "",
-                )
-            )
-        return out
+        mc = channel.mode_config
+        ref = slot_ref(mc)
+        if ref:
+            return await self._ref_items(*ref)
+        if mc.get("series_id"):
+            return await self._ref_items("series", str(mc["series_id"]))
+        if channel.mode == ChannelMode.SHUFFLE and isinstance(mc.get("filter"), dict):
+            f = mc["filter"]
+            spec = {**f, "library_id": f.get("library_id") or str(channel.library_id or "")}
+            return await self._ref_items("filter", json.dumps(spec, sort_keys=True))
+        if channel.library_id:
+            return await self._ref_items("library", str(channel.library_id))
+        rows = await self._c.fetch(_PLAYABLE + " ORDER BY v.title, v.id")
+        return [_content(r) for r in rows]
 
     async def resolve_slot_content(
         self, channel: ChannelDef
@@ -263,7 +301,8 @@ class SqlRepo:
         channel plan (which also holds the planner's synthetic "loose" shows, so
         it, not ``series_episodes``, is the source); a ``series`` source (one a person
         picked in the channel editor) is that series' episodes in season / episode
-        order; a ``collection`` source is the collection's items in their order. With
+        order; collections follow their saved order, videos follow the picks, and
+        libraries and filtered videos use title order. With
         ``order: "shuffle"`` the queue is shuffled once, the same way every time (so a
         top-up carries on the same queue). Any other slot is None (the channel-wide
         content). None when no slot has a source of its own. The Ramadan grid's slots
@@ -324,38 +363,177 @@ class SqlRepo:
         return {UUID(str(r["id"])) for r in rows}
 
     async def _ref_items(self, kind: str, ref_id: str) -> list[ContentItem]:
-        """A ``series`` or ``collection`` slot source's playable videos, in order."""
+        """Resolve one explicit source. An empty selection never widens to the catalog."""
+        if kind in ("filter", "collection"):
+            relay = getattr(self._c, "engine_relay", None)
+            if relay is None:
+                resolved = await self.catalog_source(kind, ref_id)
+                if resolved is not None:
+                    return resolved
+            else:
+                # The plugin reads videos under its own role. Only the worker has
+                # the catalog tables needed to evaluate a dynamic collection/filter.
+                selected = await relay.ask("tv_source_ids", kind=kind, ref_id=ref_id)
+                if selected is not None:
+                    return await self._picked_items(selected)
+        if kind == "videos":
+            ids = []
+            for raw in json.loads(ref_id):
+                try:
+                    ids.append(str(UUID(str(raw))))
+                except ValueError:
+                    continue
+            return await self._picked_items(ids)
         try:
-            UUID(ref_id)
+            ref_id = str(UUID(ref_id))
         except ValueError:
             return []
-        cast = "::uuid" if self._pg else ""
-        if kind == "series":
-            sql = (
-                "SELECT v.id, v.title, v.duration_sec FROM series_episodes se"
-                " JOIN videos v ON v.id = se.video_id"
-                f" WHERE se.series_id = $1{cast} AND v.deleted_at IS NULL"
-                " AND v.duration_sec IS NOT NULL AND v.duration_sec > 0"
-                " ORDER BY COALESCE(se.season_override, se.season, 0),"
-                " COALESCE(se.episode_override, se.episode, se.absolute_number, 0), v.title"
+        if kind == "library":
+            rows = await self._c.fetch(
+                _PLAYABLE + " AND v.library_id = $1 ORDER BY v.title, v.id", ref_id
+            )
+        elif kind == "series":
+            rows = await self._c.fetch(
+                _PLAYABLE + " AND se.series_id = $1 ORDER BY season, episode, v.title, v.id",
+                ref_id,
+            )
+        elif kind == "collection":
+            rows = await self._c.fetch(
+                _VIDEO_COLUMNS + " JOIN collection_items ci ON ci.video_id = v.id"
+                " WHERE ci.collection_id = $1 AND v.deleted_at IS NULL AND v.duration_sec > 0"
+                " ORDER BY ci.position, v.title, v.id",
+                ref_id,
             )
         else:
-            sql = (
-                "SELECT v.id, v.title, v.duration_sec FROM collection_items ci"
-                " JOIN videos v ON v.id = ci.video_id"
-                f" WHERE ci.collection_id = $1{cast} AND v.deleted_at IS NULL"
-                " AND v.duration_sec IS NOT NULL AND v.duration_sec > 0"
-                " ORDER BY ci.position, v.title"
+            return []
+        return [_content(r) for r in rows]
+
+    async def _picked_items(self, ids: list[str]) -> list[ContentItem]:
+        if not ids:
+            return []
+        if self._pg:
+            rows = await self._c.fetch(_PLAYABLE + " AND v.id = ANY($1::uuid[])", ids)
+        else:
+            rows = await self._c.fetch(
+                _PLAYABLE + " AND v.id IN (SELECT value FROM json_each($1))", json.dumps(ids)
             )
-        rows = await self._c.fetch(sql, ref_id)
-        return [
-            ContentItem(
-                video_id=UUID(str(r["id"])),
-                duration_ms=int(float(r["duration_sec"]) * 1000),
-                title=r["title"] or "",
-            )
-            for r in rows
-        ]
+        # The database returns each row once. Replay the selection, including repeats.
+        by_id = {str(r["id"]): _content(r) for r in rows}
+        return [by_id[vid] for vid in ids if vid in by_id]
+
+    async def catalog_source(self, kind: str, ref_id: str) -> list[ContentItem] | None:
+        """Worker-only dynamic membership. None leaves a static collection to the runner."""
+        if kind == "filter":
+            return await self._filter_items(_json(ref_id))
+        if kind != "collection":
+            raise ValueError("unsupported dynamic TV source")
+        try:
+            cid = str(UUID(ref_id))
+        except ValueError:
+            return []
+        smart = await self._c.fetchrow(
+            "SELECT library_id, smart_query FROM collections WHERE id = $1 AND is_smart", cid
+        )
+        if smart is None:
+            return None
+        return await self._smart_items(str(smart["library_id"]), _json(smart["smart_query"]))
+
+    async def _smart_items(self, library: str, query: dict[str, Any]) -> list[ContentItem]:
+        """Smart collections store a saved grid filter or a legacy ranked query, not rows."""
+        grid = query.get("filters")
+        if isinstance(grid, dict):
+            # Playback state is private to the viewer. A broadcast has no viewer.
+            if grid.get("watched"):
+                return []
+            f = grid
+            tags = [f["tag"]] if f.get("tag") else []
+        else:
+            f = {}
+            library = query.get("library_id") or library
+            tags = query.get("tag") or []
+        try:
+            library = str(UUID(library))
+        except (ValueError, TypeError, AttributeError):
+            return []
+        tag_match = " = ANY($2::text[])" if self._pg else " IN (SELECT value FROM json_each($2))"
+        rows = await self._c.fetch(
+            _VIDEO_FIELDS
+            + """, v.detected_language, v.content_type, v.state, v.mtime, v.updated_at,
+            (SELECT max(mi.height) FROM media_info mi WHERE mi.video_id = v.id) AS height"""
+            + _VIDEO_FROM
+            + """
+            WHERE v.library_id = $1 AND v.deleted_at IS NULL AND v.duration_sec > 0
+            AND ($3 OR EXISTS (SELECT 1 FROM video_tags vt JOIN tags t ON t.id = vt.tag_id
+                WHERE vt.video_id = v.id AND
+                CASE WHEN $6 THEN CAST(t.id AS TEXT) ELSE t.name_norm END"""
+            + tag_match
+            + """))
+            AND ($4 = '' OR EXISTS (SELECT 1 FROM speakers s
+                 WHERE s.video_id = v.id AND s.name = $4))
+            AND ($5 = '' OR v.title LIKE $5 OR v.description LIKE $5)
+            ORDER BY v.id
+            """,
+            library,
+            tags if self._pg else json.dumps(tags),
+            not tags,
+            f.get("speaker", ""),
+            f"%{f['q']}%" if f.get("q") else "",
+            isinstance(grid, dict),
+        )
+        if isinstance(grid, dict):
+            rows = [r for r in rows if _grid_match(r, f)]
+        else:
+            for key, col in (
+                ("language", "detected_language"),
+                ("state", "state"),
+                ("content_type", "content_type"),
+            ):
+                if query.get(key):
+                    rows = [r for r in rows if r[col] in query[key]]
+        order = f.get("sort") or query.get("order_by") or "created_at"
+        if order not in ("title", "published_at", "created_at", "duration_sec", "updated_at"):
+            order = "created_at"
+        descending = f.get("order", "asc" if order == "title" else "desc") == "desc"
+        rows.sort(
+            key=lambda r: (
+                (r["published_at"] or r["mtime"]) if order == "published_at" else (r[order] or "")
+            ),
+            reverse=descending,
+        )
+        return [_content(r) for r in rows]
+
+    async def _filter_items(self, f: dict[str, Any]) -> list[ContentItem]:
+        """The picker uses speaker names, language codes and tag names or ids."""
+        try:
+            library = str(UUID(str(f["library_id"]))) if f.get("library_id") else None
+            low = float(f.get("min_minutes", 0)) * 60
+            high = float(f["max_minutes"]) * 60 if f.get("max_minutes") is not None else None
+        except (TypeError, ValueError):
+            return []
+        topic = str(f.get("topic") or f.get("tag") or "").strip()
+        rows = await self._c.fetch(
+            _PLAYABLE
+            + """
+            AND v.library_id = COALESCE($1, v.library_id)
+            AND ($2 = '' OR v.detected_language = $2)
+            AND ($3 = '' OR EXISTS (SELECT 1 FROM speakers s
+                 WHERE s.video_id = v.id AND s.name = $3))
+            AND ($4 = '' OR EXISTS (SELECT 1 FROM video_tags vt JOIN tags t ON t.id = vt.tag_id
+                 WHERE vt.video_id = v.id
+                   AND (CAST(t.id AS TEXT) = $4 OR lower(t.name) = lower($4)))
+                 OR EXISTS (SELECT 1 FROM video_topic_tags tt
+                 WHERE tt.video_id = v.id AND lower(tt.tag) = lower($4)))
+            AND v.duration_sec >= $5 AND v.duration_sec <= COALESCE($6, v.duration_sec)
+            ORDER BY v.title, v.id
+            """,
+            library,
+            str(f.get("language") or "").strip(),
+            str(f.get("speaker") or "").strip(),
+            topic,
+            low,
+            high,
+        )
+        return [_content(r) for r in rows]
 
     @property
     def _pg(self) -> bool:
@@ -812,15 +990,20 @@ def slot_lane(slot: dict[str, Any]) -> str | None:
 
 
 def slot_ref(slot: dict[str, Any]) -> tuple[str, str] | None:
-    """``(kind, id)`` of a slot's ``series`` / ``collection`` source, if it has one."""
-    src = slot.get("source") or {}
+    """A hashable queue key, including the order and repetitions of picked ids."""
+    src = slot.get("source")
     if not isinstance(src, dict):
         return None
-    kind = src.get("type")
-    key = {"series": "series_id", "collection": "collection_id"}.get(str(kind))
-    if key is None or not src.get(key):
-        return None
-    return str(kind), str(src[key])
+    kind = src.get("type") or ("library" if src.get("library_id") else None)
+    if kind == "videos":
+        ids = src.get("video_ids")
+        return kind, json.dumps(ids if isinstance(ids, list) else [])
+    if kind == "filter":
+        spec = src.get("filter")
+        return kind, json.dumps(spec if isinstance(spec, dict) else {}, sort_keys=True)
+    if kind in ("series", "collection", "library"):
+        return kind, str(src.get(f"{kind}_id") or "")
+    return None
 
 
 def slot_order(slot: dict[str, Any]) -> str:

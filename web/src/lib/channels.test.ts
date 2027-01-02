@@ -96,6 +96,7 @@ describe("channels client", () => {
       sort_order: 0,
     });
     expect(patch).toHaveBeenCalledWith("/api/channels/c1", {
+      library_id: "lib",
       name: "A",
       number: 3,
       logo_path: "https://x/a.png",
@@ -103,6 +104,11 @@ describe("channels client", () => {
       enabled: true,
       sort_order: 0,
     });
+  });
+
+  it("distinguishes a cleared library from an omitted one", () => {
+    expect(channelBody({ library_id: null })).toEqual({ library_id: null });
+    expect(channelBody({ library_id: undefined })).toEqual({});
   });
 
   it("keeps library_id on create and clears a nulled logo", () => {

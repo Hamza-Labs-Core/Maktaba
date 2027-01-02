@@ -56,6 +56,19 @@ describe("layoutSlots", () => {
     expect(blocks[0].cls).toBe("lane");
     expect(blocks[0].label).toBe("Prophets");
   });
+  it("validates library and manual selections and labels the grid in pick order", () => {
+    const bare = lane("06:00", "07:00");
+    for (const type of ["library", "videos"]) {
+      expect(slotProblems({ ...bare, source: { type } }, [], 0)).toHaveLength(1);
+    }
+    const items = ["B", "A", "B"].map((name) => ({ id: name, name, duration_ms: 60000 }));
+    const blocks = layoutSlots([
+      { ...bare, source: { type: "videos", video_ids: ["B", "A", "B"], items } },
+      { ...bare, source: { type: "library", library_id: "lib", name: "Library A" } },
+    ]);
+    expect(blocks[0]).toMatchObject({ cls: "videos", label: "B · A · B" });
+    expect(blocks[7]).toMatchObject({ cls: "library", label: "Library A" });
+  });
   it("marks overlaps on the same day only", () => {
     const blocks = layoutSlots([
       lane("06:00", "09:00", { days: ["mon"] }),

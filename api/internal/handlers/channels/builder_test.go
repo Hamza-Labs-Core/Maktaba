@@ -31,11 +31,12 @@ func newBuilderEnv(t *testing.T) artEnv {
 			end_at TEXT NOT NULL, title_snapshot TEXT)`,
 		// slot 0128: the live readers read the live generation's view
 		`CREATE VIEW channel_programs_live AS SELECT * FROM channel_programs`,
-		`CREATE TABLE videos (id TEXT PRIMARY KEY, title TEXT, filename TEXT NOT NULL,
+		`CREATE TABLE libraries (id TEXT PRIMARY KEY, name TEXT NOT NULL)`,
+		`CREATE TABLE videos (id TEXT PRIMARY KEY, library_id TEXT, title TEXT, filename TEXT NOT NULL,
 			duration_sec REAL, deleted_at TEXT)`,
 		`CREATE TABLE series (id TEXT PRIMARY KEY, name TEXT NOT NULL, name_override TEXT)`,
 		`CREATE TABLE series_episodes (series_id TEXT NOT NULL, video_id TEXT NOT NULL)`,
-		`CREATE TABLE collections (id TEXT PRIMARY KEY, name TEXT NOT NULL)`,
+		`CREATE TABLE collections (id TEXT PRIMARY KEY, name TEXT NOT NULL, is_smart BOOLEAN DEFAULT false)`,
 		`CREATE TABLE collection_items (collection_id TEXT NOT NULL, video_id TEXT NOT NULL)`,
 	} {
 		if _, err := e.db.Exec(ddl); err != nil {
@@ -200,8 +201,12 @@ func TestSources(t *testing.T) {
 		`INSERT INTO videos (id, title, filename, duration_sec) VALUES ('v1', 'Ep 1', 'e1.mp4', 1500), ('v2', 'Ep 2', 'e2.mp4', 1500), ('v3', 'Clip', 'clip.mp4', 30)`,
 		`INSERT INTO videos (id, title, filename, duration_sec, deleted_at) VALUES ('v4', 'Gone', 'g.mp4', 60, '2026-01-01')`,
 		`INSERT INTO videos (id, title, filename, duration_sec) VALUES ('v5', NULL, 'Night Lecture.mkv', 90)`,
+		`INSERT INTO libraries VALUES ('lib1','Documentaries'),('lib2','Series')`,
+		`INSERT INTO videos (id,filename,duration_sec) VALUES ('v6','unknown',NULL),('v7','empty',0)`,
+		`UPDATE videos SET library_id='lib1' WHERE id IN ('v1','v3','v4','v6','v7')`,
 		`INSERT INTO series (id, name) VALUES ('s1', 'Prophets'), ('s2', 'Other')`,
 		`INSERT INTO series_episodes (series_id, video_id) VALUES ('s1', 'v1'), ('s1', 'v2'), ('s1', 'v4')`,
+		`INSERT INTO collections (id, name, is_smart) VALUES ('smart', 'Dynamic', true)`,
 		`INSERT INTO collections (id, name) VALUES ('00000000-0000-4000-8000-0000000000c1', 'Short clips')`,
 		`INSERT INTO collection_items (collection_id, video_id) VALUES ('00000000-0000-4000-8000-0000000000c1', 'v3')`,
 		`INSERT INTO channel_plans (input_hash, plan) VALUES ('h', '{"lanes":{"kids.weekly":{"name":"Kids weekly","shows":["Prophets"],"hours":2.5,"episode_count":6},"news":{"name":"News","shows":[],"hours":1,"episode_count":2}}}')`,
@@ -216,10 +221,16 @@ func TestSources(t *testing.T) {
 		_ = json.Unmarshal(rec.Body.Bytes(), &out)
 		return rec.Code, out.Items
 	}
+	if code, s := get("kind=library&q=DOCUMENT"); code != 200 || len(s) != 1 || s[0].ID != "lib1" || s[0].Count != 2 || s[0].DurationMS != 1530000 {
+		t.Fatalf("libraries: %d %+v", code, s)
+	}
+	if _, s := get("kind=video"); len(s) != 4 {
+		t.Fatalf("playable videos: %+v", s)
+	}
 	if code, s := get("kind=series&q=proph"); code != 200 || len(s) != 1 || s[0].ID != "s1" || s[0].Count != 2 || s[0].DurationMS != 3_000_000 {
 		t.Fatalf("series: %d %+v", code, s)
 	}
-	if _, s := get("kind=collection"); len(s) != 1 || s[0].Count != 1 || s[0].Name != "Short clips" {
+	if _, s := get("kind=collection"); len(s) != 2 || !s[1].IsSmart || s[0].Count != 1 || s[0].Name != "Short clips" {
 		t.Fatalf("collections: %+v", s)
 	}
 	if _, s := get("kind=lane&q=prophets"); len(s) != 1 || s[0].ID != "kids.weekly" || s[0].Count != 6 || s[0].DurationMS != 9_000_000 {
@@ -270,6 +281,75 @@ func TestEnqueueWriteChannelsNamesTheRequest(t *testing.T) {
 		}
 		if want := `{"origin_request_id":"` + id.String() + `"}`; args[8] != want {
 			t.Errorf("payload = %#v want %s", args[8], want)
+		}
+	}
+}
+
+func TestPatchChannelLibrary(t *testing.T) {
+	e := newBuilderEnv(t)
+	insertChannel(t, e.db, chA, nil)
+	insertChannel(t, e.db, chB, nil)
+	lib := uuid.NewString()
+	if _, err := e.db.Exec("INSERT INTO libraries VALUES ($1,'Library')", lib); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.db.Exec("UPDATE channels SET library_id = $1 WHERE id=$2", lib, chB); err != nil {
+		t.Fatal(err)
+	}
+	path := "/api/channels/" + chA
+	patch := func(body string, status int) Channel {
+		t.Helper()
+		rec, c := e.do(t, artAdmin, jsonReq("PATCH", path, body))
+		if rec.Code != status {
+			t.Fatalf("%s: %d %s", body, rec.Code, rec.Body.String())
+		}
+		return c
+	}
+	user := &principal.Principal{UserID: "viewer"}
+	if rec, _ := e.do(t, user, jsonReq("PATCH", path, `{"library_id":null}`)); rec.Code != 403 {
+		t.Fatal(rec.Code)
+	}
+	for _, value := range []string{`"bad"`, `false`, `"` + uuid.NewString() + `"`} {
+		patch(`{"library_id":`+value+`}`, 422)
+	}
+	set := `{"library_id":"` + lib + `"}`
+	patch(set, 409)
+	c := patch(`{"library_id":"`+lib+`","number":2}`, 200)
+	if nullStr(c.LibraryID) != lib || c.Slug != "kids-2" {
+		t.Fatalf("move: %+v", c)
+	}
+	var stale bool
+	if err := e.db.QueryRow("SELECT stale FROM channel_schedule_state WHERE channel_id=$1", chA).Scan(&stale); err != nil || !stale {
+		t.Fatalf("stale: %t %v", stale, err)
+	}
+	if rec, _ := e.do(t, user, httptest.NewRequest("GET", path, nil)); rec.Code != 404 {
+		t.Fatal(rec.Code)
+	}
+	if nullStr(patch(`{"name":"New"}`, 200).LibraryID) != lib {
+		t.Fatal("omitted scope cleared")
+	}
+	for _, body := range []string{`{"library_id":null}`, `{"library_id":""}`} {
+		patch(set, 200)
+		if patch(body, 200).LibraryID != nil {
+			t.Fatal("scope retained")
+		}
+		if rec, _ := e.do(t, user, httptest.NewRequest("GET", path, nil)); rec.Code != 200 {
+			t.Fatal(rec.Code)
+		}
+	}
+}
+
+func TestManualLineupsStayInTheEditor(t *testing.T) {
+	const pick = `{"source":{"type":"videos","video_ids":["v1"],"items":[{"name":"Hidden"}]}}`
+	for _, config := range []string{pick, `{"slots":[` + pick + `],"ramadan":{"slots":[` + pick + `]}}`} {
+		c := Channel{ModeConfig: json.RawMessage(config)}
+		redactPaths(artAdmin, &c)
+		if string(c.ModeConfig) != config {
+			t.Fatal("admin lost the lineup")
+		}
+		redactPaths(nil, &c)
+		if strings.Contains(string(c.ModeConfig), "Hidden") || strings.Contains(string(c.ModeConfig), "v1") {
+			t.Fatalf("viewer received a manual lineup: %s", c.ModeConfig)
 		}
 	}
 }

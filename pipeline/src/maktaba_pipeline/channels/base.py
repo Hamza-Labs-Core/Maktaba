@@ -76,6 +76,8 @@ class ContentItem:
     series_id: UUID | None = None
     season: int | None = None
     episode: int | None = None
+    published_at: datetime | None = None
+    created_at: datetime | None = None
 
     def to_snapshot(self) -> dict[str, Any]:
         """Build the cached guide metadata blob for this item (D8). The

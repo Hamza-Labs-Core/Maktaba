@@ -103,8 +103,10 @@ type CreateRequest struct {
 
 // PatchRequest is the PATCH body — all optional.
 type PatchRequest struct {
-	Number *int    `json:"number,omitempty"`
-	Name   *string `json:"name,omitempty"`
+	// Absent leaves the scope unchanged. Both null and "" clear it.
+	LibraryID json.RawMessage `json:"library_id,omitempty"`
+	Number    *int            `json:"number,omitempty"`
+	Name      *string         `json:"name,omitempty"`
 	// LogoPath: an absolute image file path on the server or an http(s)
 	// URL; "" clears it.
 	LogoPath     *string         `json:"logo_path,omitempty"`

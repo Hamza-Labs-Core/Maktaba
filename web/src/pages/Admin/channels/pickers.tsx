@@ -139,9 +139,16 @@ export function SourceSearch({
               >
                 <span className="mkt-cb-hit__name">{h.name}</span>
                 <span className="mkt-cb-hit__meta">
-                  {kind === "video"
-                    ? dur(h.duration_ms)
-                    : t("channels.source.count", { n: n(h.count), dur: dur(h.duration_ms) })}
+                  {h.is_smart
+                    ? t("channels.source.smart")
+                    : kind === "video"
+                      ? dur(h.duration_ms)
+                      : t(
+                          kind === "library"
+                            ? "channels.source.videoCount"
+                            : "channels.source.count",
+                          { n: n(h.count), dur: dur(h.duration_ms) }
+                        )}
                 </span>
                 {h.detail && h.detail.length > 0 && (
                   <span className="mkt-cb-hit__detail">{h.detail.join(" · ")}</span>

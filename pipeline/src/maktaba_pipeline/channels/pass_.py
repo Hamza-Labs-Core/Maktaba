@@ -241,7 +241,13 @@ async def run_schedule(
         return 0
 
     slot_content = await repo.resolve_slot_content(channel)
-    content = await repo.resolve_content(channel)
+    # A fully sourced grid never reads the channel-wide fallback queue.
+    own_queues = (
+        channel.mode == ChannelMode.SCHEDULE
+        and slot_content
+        and all(q is not None for q in slot_content)
+    )
+    content = [] if own_queues else await repo.resolve_content(channel)
     filler = await repo.load_filler(channel)
     content, slot_content, filler = await publishable_only(
         repo, channel, content, slot_content, filler

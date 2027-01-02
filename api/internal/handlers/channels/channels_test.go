@@ -229,3 +229,34 @@ func TestItoa(t *testing.T) {
 		}
 	}
 }
+
+func TestSourceValidation(t *testing.T) {
+	for _, cfg := range []string{
+		`{"source":{"type":"videos","video_ids":["` + chA + `","` + chA + `"]},"order":"manual"}`,
+		`{"source":{"type":"library","library_id":"` + chA + `"},"order":"shuffle"}`,
+		`{"source":{"type":"collection","collection_id":"` + chB + `"},"order":"newest"}`,
+		`{"source":{"type":"series","series_id":"` + chB + `"}}`,
+	} {
+		for _, mode := range []string{ModeShuffle, ModeMarathon} {
+			if err := ValidateModeConfig(mode, []byte(cfg)); err != nil {
+				t.Errorf("%s %s: %v", mode, cfg, err)
+			}
+		}
+	}
+	for _, src := range []string{`{"type":"videos","video_ids":[]}`, `{"type":"videos","video_ids":[42]}`, `{"type":"library"}`} {
+		if ValidateModeConfig(ModeMarathon, []byte(`{"source":`+src+`}`)) == nil {
+			t.Errorf("accepted %s", src)
+		}
+		if ValidateModeConfig(ModeSchedule, []byte(`{"slots":[{"start":"00:00","end":"24:00","source":`+src+`}]}`)) == nil {
+			t.Errorf("accepted slot %s", src)
+		}
+	}
+	for _, f := range []string{`{"min_minutes":20,"max_minutes":10}`, `{"min_minutes":-1}`, `{"speaker":1}`, `{"library_id":"bad"}`} {
+		if ValidateModeConfig(ModeShuffle, []byte(`{"filter":`+f+`}`)) == nil {
+			t.Errorf("accepted %s", f)
+		}
+		if ValidateModeConfig(ModeSchedule, []byte(`{"slots":[{"start":"00:00","end":"24:00","source":{"type":"filter","filter":`+f+`}}]}`)) == nil {
+			t.Errorf("accepted slot %s", f)
+		}
+	}
+}

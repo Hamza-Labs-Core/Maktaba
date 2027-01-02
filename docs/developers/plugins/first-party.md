@@ -798,6 +798,14 @@ Epic 33's TV change stages (`tv_stage`, `tv_swap`, `tv_rollback`, `tv_gc`). The 
 keep the channels playing (top-up, the change controller, streaming's TV loops) stay where
 they are.
 
+- **Channel sources.** An explicit source takes precedence over a legacy `series_id`,
+  then a Shuffle filter, then the channel library (all libraries if unset). A slot can
+  supply its own queue. Manual queues keep repeated picks and skip deleted videos and
+  videos without a positive duration.
+- **Dynamic sources.** The worker evaluates filters and smart collections for TV catalog
+  jobs. The `tv_source_ids` operation returns ordered video IDs to the runner, which reads
+  those videos under its existing role. A collection based on a viewer's watch history
+  yields no videos on a shared channel.
 - **Files.** `plan_channels` writes the plan's page to the reports folder
   (`files.write = ["data.review"]`). Both plugins read the channels' art (`data.channels`):
   the art an admin uploaded and the logo and watermark folders the planner's rules name. The

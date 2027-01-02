@@ -16,3 +16,6 @@ modules = [
     "maktaba_pipeline.tvrelease.stage",
     "maktaba_pipeline.tvrelease.store",
 ]
+
+# Dynamic sources are resolved in the worker. The runner only receives video ids.
+worker = ["catalog_source", "_filter_items", "_smart_items"]
