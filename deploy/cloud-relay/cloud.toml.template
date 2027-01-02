@@ -25,7 +25,7 @@ admin_host        = "admin.internal"
 # "resend" when the node has the provider's key and MAIL_ALLOW says whom it may write to; else
 # "log": a mail is written to the api's log, never delivered (setup.sh, docs/cloud-mail.md)
 driver               = "${MAIL_DRIVER}"
-from                 = "Maktaba <no-reply@maktaba.tv>"
+from                 = "Maktaba Cloud <account@maktaba.tv>"
 reply_to             = "support@maktaba.tv"
 resend_api_key_path        = "/etc/maktaba/cloud/secrets/resend.key"
 resend_webhook_secret_path = "/etc/maktaba/cloud/secrets/resend-webhook.key"

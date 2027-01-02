@@ -43,8 +43,13 @@ type content struct {
 	before  []string
 	// the link: its button's label and its path on the web app ("" is none)
 	label, path string
-	after       []string
+	// a second, quieter link in a line of its own, after the button (nil is none)
+	also  *also
+	after []string
 }
+
+// also is a line that ends in a link: the words before it, the link's own, and its path.
+type also struct{ text, label, path string }
 
 // l2 is English and Arabic of one text.
 type l2 struct{ en, ar string }
@@ -76,6 +81,9 @@ func (t Templates) message(lang, to, kind string, foot l2, c content) Message {
 		link = t.url(c.path)
 		parts = append(parts, c.label+":\n"+link)
 	}
+	if c.also != nil {
+		parts = append(parts, c.also.text+" "+c.also.label+": "+t.url(c.also.path))
+	}
 	parts = append(parts, c.after...)
 	m.Body = strings.Join(append(parts, "-- \n"+foot.in(lang)), "\n\n") + "\n"
 
@@ -89,10 +97,14 @@ func (t Templates) message(lang, to, kind string, foot l2, c content) Message {
 			`background:` + brass + `;color:` + onBrass + `;text-decoration:none;font-weight:600">` + html.EscapeString(c.label) + `</a></p>` +
 			`<p dir="ltr" style="margin:0 0 16px;font-size:13px;color:` + muted + `;word-break:break-all;text-align:start">` + u + `</p>`)
 	}
+	if c.also != nil {
+		b.WriteString(`<p style="margin:0 0 16px">` + html.EscapeString(c.also.text) + ` <a href="` + html.EscapeString(t.url(c.also.path)) +
+			`" style="color:` + ink + `;text-decoration:underline">` + html.EscapeString(c.also.label) + `</a></p>`)
+	}
 	for _, p := range c.after {
 		b.WriteString(para(p))
 	}
-	m.HTML = page(lang, c.subject, b.String(), foot.in(lang))
+	m.HTML = page(lang, c.subject, c.before[0], b.String(), foot.in(lang))
 	return m
 }
 
@@ -129,7 +141,9 @@ func wordmark(lang string) string {
 
 // page is the mail's one layout, in maktaba.tv's look: the wordmark on a navy band with a brass
 // line, the text and a link on a light card, and the footer; nothing loaded from anywhere.
-func page(lang, title, inner, foot string) string {
+// preview is what an inbox shows beside the subject: hidden, and first in the body, so that
+// the wordmark is not what it shows.
+func page(lang, title, preview, inner, foot string) string {
 	dir := "ltr"
 	if lang == LangAR {
 		dir = "rtl"
@@ -138,6 +152,7 @@ func page(lang, title, inner, foot string) string {
 		`<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light only">` +
 		`<title>` + html.EscapeString(title) + `</title></head>` +
 		`<body dir="` + dir + `" style="margin:0;padding:24px 12px;background:` + cream + `;color:` + ink + `;font-family:-apple-system,'Segoe UI',Tahoma,Arial,sans-serif;font-size:16px;line-height:1.6">` +
+		`<div style="display:none;max-height:0;overflow:hidden;mso-hide:all">` + html.EscapeString(preview) + `</div>` +
 		`<div dir="` + dir + `" style="max-width:560px;margin:0 auto;text-align:start;background:#FFFFFF;border:1px solid ` + rule + `;border-radius:12px;overflow:hidden">` +
 		`<div style="padding:18px 28px;background:` + navy + `;border-bottom:3px solid ` + brass + `">` + wordmark(lang) + `</div>` +
 		`<div style="padding:28px 28px 12px">` +
@@ -179,13 +194,16 @@ func (t Templates) PasswordReset(lang, to, token string) Message {
 // register its address, so registration does not reveal which
 // addresses have accounts.
 func (t Templates) AlreadyRegistered(lang, to string) Message {
-	c := content{subject: "Someone tried to sign up with your email", path: "/sign-in", label: "Sign in",
-		before: []string{"Someone tried to create a Maktaba Cloud account with this address, which already has one."},
-		after:  []string{"Forgot your password? Choose a new one: " + t.url("/forgot-password"), "If it was not you, there is nothing to do."}}
+	const forgot = "/forgot-password"
+	c := content{subject: "Your Maktaba Cloud account", path: "/sign-in", label: "Sign in",
+		before: []string{"A sign-up request was made for this address, which already has a Maktaba Cloud account."},
+		also:   &also{"Forgot your password?", "Choose a new one", forgot},
+		after:  []string{"If it was not you, there is nothing to do."}}
 	if lang == LangAR {
-		c = content{subject: "حاول أحدهم التسجيل ببريدك", path: "/sign-in", label: "تسجيل الدخول",
-			before: []string{"حاول أحدهم إنشاء حساب في سحابة مكتبة بهذا العنوان، وله حساب بالفعل."},
-			after:  []string{"نسيت كلمة مرورك؟ اختر كلمة جديدة: " + t.url("/forgot-password"), "إن لم تكن أنت، فلا شيء عليك فعله."}}
+		c = content{subject: "حسابك في سحابة مكتبة", path: "/sign-in", label: "تسجيل الدخول",
+			before: []string{"تم إرسال طلب إنشاء حساب بهذا العنوان، ولديك حساب في سحابة مكتبة بالفعل."},
+			also:   &also{"نسيت كلمة مرورك؟", "اختر كلمة جديدة", forgot},
+			after:  []string{"إن لم تكن أنت، فلا شيء عليك فعله."}}
 	}
 	return t.message(lang, to, KindAlreadyRegistered, footer, c)
 }
@@ -266,7 +284,8 @@ func Both(to, kind, subject, en, ar string) Message {
 	half := func(lang, dir, s string) string {
 		return `<div lang="` + lang + `" dir="` + dir + `" style="text-align:start">` + para(s) + `</div>`
 	}
+	preview, _, _ := strings.Cut(en, "\n")
 	return Message{To: to, Kind: kind, Subject: subject, Body: en + "\n\n———\n\n" + ar,
-		HTML: page(LangEN, subject, half(LangEN, "ltr", en)+`<hr style="border:0;border-top:1px solid `+rule+`;margin:24px 0">`+half(LangAR, "rtl", ar),
+		HTML: page(LangEN, subject, preview, half(LangEN, "ltr", en)+`<hr style="border:0;border-top:1px solid `+rule+`;margin:24px 0">`+half(LangAR, "rtl", ar),
 			"Maktaba Cloud · سحابة مكتبة")}
 }

@@ -451,7 +451,7 @@ def test_a_node_with_the_key_sends_mail_to_whom_its_target_says(tmp_path: Path) 
         mail_env = {k: v for k, v in t.items() if k.startswith("MAIL_")}
         code, said, toml = mail_block(tmp, {"RESEND_API_KEY": KEY, **mail_env})
         assert code == 0, said
-        assert toml["driver"] == "resend" and toml["from"] == "Maktaba <no-reply@maktaba.tv>" and toml["reply_to"] == "support@maktaba.tv"
+        assert toml["driver"] == "resend" and toml["from"] == "Maktaba Cloud <account@maktaba.tv>" and toml["reply_to"] == "support@maktaba.tv"
         assert toml["allow_recipients"] == allow and toml["subject_prefix"] == prefix
         key = tmp / "secrets/resend.key"
         assert key.read_text() == KEY and key.stat().st_mode & 0o777 == 0o600

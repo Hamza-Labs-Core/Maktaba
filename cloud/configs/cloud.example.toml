@@ -120,7 +120,7 @@ service_account_path = ""
 # "resend" sends them through resend.com (docs/cloud-mail.md): its key is never in this file, but
 # in the file below or in MAKTABA_CLOUD_RESEND_API_KEY, and server.web_url is https.
 driver = "log"
-# from                = "Maktaba <no-reply@maktaba.tv>"
+# from                = "Maktaba Cloud <account@maktaba.tv>"
 # reply_to            = "support@maktaba.tv"
 # resend_api_key_path = "/etc/maktaba/cloud/secrets/resend.key"
 # Resend's webhook signing secret (Svix whsec_*), for POST /v1/mail/webhook/resend; unset or missing file answers 404.

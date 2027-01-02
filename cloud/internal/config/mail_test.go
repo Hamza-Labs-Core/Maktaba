@@ -27,7 +27,7 @@ func keyFile(t *testing.T, s string) string {
 }
 
 const resendTOML = `driver = "resend"
-from = "Maktaba <no-reply@maktaba.tv>"
+from = "Maktaba Cloud <account@maktaba.tv>"
 reply_to = "support@maktaba.tv"
 allow_recipients = ["@maktaba.tv", "delivered@resend.dev"]
 subject_prefix = "[QA]"
@@ -50,7 +50,7 @@ func TestMailResend(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if m := c.Mail; m.From != "Maktaba <no-reply@maktaba.tv>" || m.ReplyTo != "support@maktaba.tv" || m.SubjectPrefix != "[QA]" ||
+	if m := c.Mail; m.From != "Maktaba Cloud <account@maktaba.tv>" || m.ReplyTo != "support@maktaba.tv" || m.SubjectPrefix != "[QA]" ||
 		m.DailyLimit != 20 || m.MonthlyLimit != 300 || strings.Join(m.AllowRecipients, " ") != "@maktaba.tv delivered@resend.dev" {
 		t.Fatalf("%+v", m)
 	}

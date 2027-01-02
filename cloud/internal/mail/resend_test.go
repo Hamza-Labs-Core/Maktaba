@@ -59,7 +59,7 @@ func answer(status int, body string, header ...string) func(http.ResponseWriter,
 var ok200 = answer(200, `{"id":"49a3999c-0ce1-4ea6-ab68-afcd6dc2e794"}`)
 
 func (f *fakeResend) driver() *Resend {
-	r := NewResend(func() (string, error) { return testKey, nil }, "Maktaba <no-reply@maktaba.tv>", "support@maktaba.tv", 2)
+	r := NewResend(func() (string, error) { return testKey, nil }, "Maktaba Cloud <account@maktaba.tv>", "support@maktaba.tv", 2)
 	r.URL, r.BaseWait, r.Timeout, r.MaxWait = f.srv.URL, time.Millisecond, 2*time.Second, 1500*time.Millisecond
 	return r
 }
@@ -85,9 +85,13 @@ func TestResendSendsOneMail(t *testing.T) {
 	if err := json.Unmarshal([]byte(f.bodies[0]), &m); err != nil {
 		t.Fatal(err)
 	}
-	if m["from"] != "Maktaba <no-reply@maktaba.tv>" || m["reply_to"] != "support@maktaba.tv" || m["html"] != "<p>html</p>" ||
+	if m["from"] != "Maktaba Cloud <account@maktaba.tv>" || m["reply_to"] != "support@maktaba.tv" || m["html"] != "<p>html</p>" ||
 		m["text"] != testMail.Body || len(m["to"].([]any)) != 1 || m["to"].([]any)[0] != testMail.To {
 		t.Fatalf("%v", m)
+	}
+	// an account mail is no automatic reply: nothing marks it as one
+	if h, ok := m["headers"]; ok {
+		t.Fatalf("headers = %v", h)
 	}
 	if s := m["subject"].(string); strings.ContainsAny(s, "\r\n") {
 		t.Fatalf("a subject over several lines: %q", s)

@@ -112,8 +112,7 @@ func (r *Resend) SendID(ctx context.Context, m Message) (string, error) {
 	}
 	body, err := json.Marshal(resendMail{From: r.From, To: []string{m.To}, Subject: oneLine(m.Subject), Text: m.Body,
 		HTML: m.HTML, ReplyTo: r.ReplyTo,
-		Headers: map[string]string{"Auto-Submitted": "auto-generated"},
-		Tags:    []resendTag{{Name: "kind", Value: tagValue(m.Kind)}}})
+		Tags: []resendTag{{Name: "kind", Value: tagValue(m.Kind)}}})
 	if err != nil {
 		return "", err
 	}

@@ -2,7 +2,7 @@
 
 > The account mails (email confirmation, password reset, "this address already has an account",
 > payment and limit notices, copyright mails) go through [Resend](https://resend.com), from
-> `Maktaba <no-reply@maktaba.tv>`, with replies to `support@maktaba.tv`. A cloud without a
+> `Maktaba Cloud <account@maktaba.tv>`, with replies to `support@maktaba.tv`. A cloud without a
 > provider's key writes them to the api's log instead (`mail.driver = "log"`, the default).
 
 ## How a mail is sent
