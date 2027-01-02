@@ -26,8 +26,8 @@ import en from "../../../i18n/en.json";
 import ar from "../../../i18n/ar.json";
 import { StripSection, stripBody } from "./StripSection";
 
-const NOW = "من زاوية أخرى · الحلقة 45 — في الخنادق… لا يوجد ملحدون!";
-const NEXT = "الإيمان سؤال وجواب · الحلقة 14 — ثمرات عبادة الله";
+const NOW = "سلسلة تجريبية · الحلقة 12 — محاضرة المساء";
+const NEXT = "لقاءات أسبوعية · الحلقة 4 — حوار مفتوح";
 
 function wrap(ui: React.ReactElement) {
   return render(<I18nProvider>{ui}</I18nProvider>);

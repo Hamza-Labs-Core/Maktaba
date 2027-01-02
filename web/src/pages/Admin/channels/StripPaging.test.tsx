@@ -50,7 +50,7 @@ describe("pageLine", () => {
   });
 
   it("breaks an Arabic line at words and keeps a short one whole", () => {
-    const text = "من زاوية أخرى · الحلقة 45 — في الخنادق… لا يوجد ملحدون!";
+    const text = "سلسلة تجريبية · الحلقة 12 — محاضرة المساء في قاعة الدراسات";
     const pages = pageLine(text, 300, m10);
     expect(pages.length).toBeGreaterThan(1);
     expect(words(pages.join(" "))).toEqual(words(text));
