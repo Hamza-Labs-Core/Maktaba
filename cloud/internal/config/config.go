@@ -259,7 +259,7 @@ type MailConfig struct {
 	// Driver is "log" (the default: a mail is written to the api's log, never delivered) or
 	// "resend" (sent through resend.com).
 	Driver string
-	// From ("Maktaba <no-reply@maktaba.tv>") is on the domain verified at the provider; ReplyTo
+	// From ("Maktaba Cloud <account@maktaba.tv>") is on the domain verified at the provider; ReplyTo
 	// is where an answer goes.
 	From, ReplyTo string
 	// The provider's API key: env MAKTABA_CLOUD_RESEND_API_KEY, or the file at

@@ -81,6 +81,54 @@ func TestTemplatesInEnglishAndArabic(t *testing.T) {
 	}
 }
 
+// The mail to an address that has an account: calm words, and both its links can be clicked.
+func TestAlreadyRegistered(t *testing.T) {
+	const forgot = "https://app.example.test/forgot-password"
+	tpl := Templates{WebURL: "https://app.example.test/"}
+	for lang, want := range map[string]struct{ subject, first, link, text string }{
+		LangEN: {"Your Maktaba Cloud account",
+			"A sign-up request was made for this address, which already has a Maktaba Cloud account.",
+			"Choose a new one", "Forgot your password? Choose a new one: " + forgot},
+		LangAR: {"حسابك في سحابة مكتبة",
+			"تم إرسال طلب إنشاء حساب بهذا العنوان، ولديك حساب في سحابة مكتبة بالفعل.",
+			"اختر كلمة جديدة", "نسيت كلمة مرورك؟ اختر كلمة جديدة: " + forgot},
+	} {
+		m := tpl.AlreadyRegistered(lang, "a@example.test")
+		if m.Subject != want.subject || !strings.HasPrefix(m.Body, want.first+"\n\n") {
+			t.Errorf("%s: %q: %q", lang, m.Subject, m.Body)
+		}
+		if !strings.Contains(m.Body, "\n\n"+want.text+"\n\n") {
+			t.Errorf("%s: no address to choose a new password in the text: %q", lang, m.Body)
+		}
+		if !regexp.MustCompile(`<a href="` + regexp.QuoteMeta(forgot) + `"[^>]*>` + want.link + `</a>`).MatchString(m.HTML) {
+			t.Errorf("%s: the forgot-password link is not a link: %s", lang, m.HTML)
+		}
+		if strings.Count(m.HTML, forgot) != 1 {
+			t.Errorf("%s: the forgot-password address is shown bare: %s", lang, m.HTML)
+		}
+	}
+}
+
+// An inbox's preview is the mail's first words, hidden at the top of the body, not its header.
+func TestThePreheader(t *testing.T) {
+	tpl := Templates{WebURL: "https://app.example.test"}
+	notice, _ := tpl.Notice(LangAR, "a@example.test", "payment_failed")
+	for name, c := range map[string]struct {
+		m    Message
+		want string
+	}{
+		"confirm": {tpl.VerifyEmail(LangEN, "a@example.test", "t"), "Confirm your email to finish setting up your Maktaba Cloud account."},
+		"notice":  {notice, notices["payment_failed"].body.ar},
+		"both":    {Both("a@example.test", "moderation_x", "S", "One <b>\n\ntwo", "واحد"), "One &lt;b&gt;"},
+	} {
+		_, body, _ := strings.Cut(c.m.HTML, "<body")
+		_, body, _ = strings.Cut(body, ">")
+		if want := `<div style="display:none;max-height:0;overflow:hidden;mso-hide:all">` + c.want + `</div>`; !strings.HasPrefix(body, want) {
+			t.Errorf("%s: the body does not begin with %q: %.300s", name, want, body)
+		}
+	}
+}
+
 // A link goes into the HTML escaped, whatever the web app's address holds.
 func TestTheLinkIsEscaped(t *testing.T) {
 	m := Templates{WebURL: `https://app.example.test/"><b>&x=1`}.PasswordReset(LangEN, "a@example.test", "t")
