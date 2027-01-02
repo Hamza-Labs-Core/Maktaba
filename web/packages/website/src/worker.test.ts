@@ -47,6 +47,12 @@ describe("redirects (T01, T04)", () => {
     expect(res.headers.get("Location")).toBe("https://maktaba.tv/install/docker/?from=app");
   });
 
+  it.each(["/billing", "/billing/"])("sends legacy %s links to Cloud billing", async (path) => {
+    const res = await get(`https://maktaba.tv${path}`);
+    expect(res.status).toBe(301);
+    expect(res.headers.get("Location")).toBe("https://app.maktaba.tv/billing");
+  });
+
   it("sends http to https", async () => {
     const res = await get("http://maktaba.tv/ar/");
     expect(res.status).toBe(301);
@@ -150,6 +156,8 @@ describe("headers (T02)", () => {
       "https://maktaba.tv/",
       "https://maktaba.tv/ar/",
       "https://www.maktaba.tv/",
+      "https://maktaba.tv/billing",
+      "https://maktaba.tv/billing/",
       "https://maktaba.tv/nope",
       "https://maktaba.tv/schema/log-line.json",
     ]) {
